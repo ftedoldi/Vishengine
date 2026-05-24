@@ -208,7 +208,15 @@ void InspectorPanel::_drawDirectionalLightComponent(const entt::entity selectedE
 
     if (ImGui::TreeNodeEx("##DirectionalLight", flags, "Directional Light")) {
         auto& directionalLight{registry.get<DirectionalLight>(selectedEntity)};
-        DrawAndUpdateVec3Widget("Direction", directionalLight.Direction);
+        glm::vec3 directionalLightDirection{};
+        DrawAndUpdateVec3Widget("Direction", directionalLightDirection);
+
+        directionalLightDirection = glm::normalize(directionalLightDirection);
+        const auto up{std::abs(directionalLightDirection.y) > 0.99f ? glm::vec3{0.f, 0.f, 1.f} : glm::vec3{0.f, 1.f, 0.f}};
+
+        auto& directionalLightWorldTransform{registry.get<WorldTransform>(selectedEntity)};
+        directionalLightWorldTransform.Value.Rotation = glm::quatLookAt(directionalLightDirection, up);
+
         ImGui::ColorEdit3("Ambient",  &directionalLight.Ambient.x);
         ImGui::ColorEdit3("Diffuse",  &directionalLight.Diffuse.x);
         ImGui::ColorEdit3("Specular", &directionalLight.Specular.x);

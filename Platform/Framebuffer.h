@@ -1,10 +1,59 @@
 #pragma once
 
+#include "glm/vec4.hpp"
+
+#include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <vector>
+
+enum class AttachmentFormat : uint8_t {
+    RGB8,
+    RGBA8,
+    Depth24Stencil8,
+    Depth32F,
+};
+
+enum class AttachmentStorage : uint8_t {
+    Texture,
+    Renderbuffer,
+};
+
+enum class TextureFilter : uint8_t {
+    Nearest,
+    Linear,
+};
+
+enum class TextureWrap : uint8_t {
+    Repeat,
+    ClampToEdge,
+    ClampToBorder,
+};
+
+struct AttachmentSpec {
+    AttachmentFormat Format{AttachmentFormat::RGBA8};
+    AttachmentStorage Storage{AttachmentStorage::Texture};
+    TextureFilter MinFilter{TextureFilter::Linear};
+    TextureFilter MagFilter{TextureFilter::Linear};
+    TextureWrap WrapS{TextureWrap::ClampToEdge};
+    TextureWrap WrapT{TextureWrap::ClampToEdge};
+};
+
+struct FramebufferSpec {
+    int32_t Width{};
+    int32_t Height{};
+    int32_t ViewportX{0};
+    int32_t ViewportY{0};
+    std::vector<AttachmentSpec> ColorAttachments{};
+    std::optional<AttachmentSpec> DepthAttachment{};
+    glm::vec4 ClearColor{0.1f, 0.1f, 0.1f, 1.0f};
+    // When false, Resize() is a no-op — useful for fixed-size targets like shadow maps.
+    bool ResizableWithViewport{true};
+};
 
 class Framebuffer {
 public:
-    Framebuffer(int32_t positionX, int32_t positionY, int32_t width, int32_t height);
+    explicit Framebuffer(FramebufferSpec spec);
 
     ~Framebuffer();
 
@@ -15,24 +64,22 @@ public:
 
     void Bind() const;
 
-    [[nodiscard]] uint32_t GetColorAttachmentID() const;
+    [[nodiscard]] uint32_t GetColorAttachmentID(size_t index = 0) const;
+
+    [[nodiscard]] uint32_t GetDepthAttachmentID() const;
 
     void Resize(int32_t width, int32_t height);
 
 private:
-    void _createFramebuffer();
+    void _createAttachments();
+
+    void _destroyAttachments();
+
+    FramebufferSpec _spec{};
 
     uint32_t _framebuffer{};
 
-    uint32_t _colorAttachment{};
+    std::vector<uint32_t> _colorAttachments{};
 
     uint32_t _depthAttachment{};
-
-    int32_t _positionX{};
-
-    int32_t _positionY{};
-
-    int32_t _width{};
-
-    int32_t _height{};
 };

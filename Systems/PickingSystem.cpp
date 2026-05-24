@@ -7,6 +7,8 @@
 #include "Core/Raycaster.h"
 #include "RenderingComponents/LineDrawer.h"
 
+#include "Components/Projections.h"
+#include "Components/Transforms/ViewTransform.h"
 #include "GLFW/glfw3.h"
 #include "imgui.h"
 #include "ImGuizmo.h"
@@ -57,20 +59,18 @@ void PickingSystem::_onMouseButtonPressed(const WindowsEvents::MousePressedEvent
     }
 
     // Map click position to NDC relative to the scene panel.
-    const float xNDC{(2.f * (mouseX - _scenePanelMousePosition.x)) / _scenePanelSize.x - 1.f};
-    const float yNDC{1.f - (2.f * (mouseY - _scenePanelMousePosition.y)) / _scenePanelSize.y};
+    const float xNDC{2.f * (mouseX - _scenePanelMousePosition.x) / _scenePanelSize.x - 1.f};
+    const float yNDC{1.f - 2.f * (mouseY - _scenePanelMousePosition.y) / _scenePanelSize.y};
 
     const glm::vec4 rayClipSpace{xNDC, yNDC, -1.f, 1.f};
 
-    const auto cameraView{_registry.view<Camera, EditorCameraTag>()};
+    const auto cameraView{_registry.view<Camera, ViewTransform, Projection, EditorCameraTag>()};
 
-    for (const auto entity : cameraView) {
-        const auto& camera{_registry.get<Camera>(entity)};
-
-        const auto rayEyeSpace{glm::inverse(camera.ProjectionMatrix) * rayClipSpace};
+    cameraView.each([this, rayClipSpace](const Camera& camera, const ViewTransform& viewTransform, const Projection& projection) {
+        const auto rayEyeSpace{glm::inverse(projection.Matrix) * rayClipSpace};
         const glm::vec3 rayEyeDir{rayEyeSpace.x, rayEyeSpace.y, -1.f};
 
-        const Transform cameraWorld{camera.ViewTransform.Invert()};
+        const Transform cameraWorld{viewTransform.Value.Invert()};
         const glm::vec3 rayOrigin{cameraWorld.Position};
         const glm::vec3 rayDir{glm::normalize(cameraWorld.Rotation * rayEyeDir)};
 
@@ -88,7 +88,7 @@ void PickingSystem::_onMouseButtonPressed(const WindowsEvents::MousePressedEvent
             _removeSelectedEntities();
             std::cout << "No entity picked\n";
         }
-    }
+    });
 }
 void PickingSystem::_onScenePanelResized(const ScenePanelEvents::ScenePanelResizedEvent scenePanelResizedEvent) {
     _scenePanelSize = scenePanelResizedEvent.ScenePanelSize;

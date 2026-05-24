@@ -6,11 +6,12 @@
 #include "Components/Light.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
-#include "Components/Name.h"
+#include "Components/Projections.h"
 #include "Components/Relationship.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
+#include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "DataStructures/Octree.h"
 #include "ModelLoader.h"
@@ -18,6 +19,8 @@
 #include "Platform/Time.h"
 #include "RenderingComponents/LineDrawer.h"
 #include "ScopedTimer.h"
+
+#include <glm/gtc/quaternion.hpp>
 
 #include <filesystem>
 
@@ -37,17 +40,43 @@ void Game::_initWindow() {
 void Game::_initRenderer() {
     const std::string shadersBasePath{std::string(PROJECT_SOURCE_DIR) + "/Shaders/GlslShaders/"};
 
-    // TODO: change with a UUID
     _framebuffersController = std::make_unique<FramebuffersController>();
-    _framebuffersController->AddFramebuffer(FramebufferID::Main,
-        std::make_unique<Framebuffer>(0, 0, _window->GetWidth(), _window->GetHeight()));
-    _framebuffersController->AddFramebuffer(FramebufferID::FrustumDebugView,
-        std::make_unique<Framebuffer>(0, 0, _window->GetWidth(), _window->GetHeight()));
 
-    // TODO: change with a UUID
+    const auto makeViewportColorFramebuffer{[&] {
+        FramebufferSpec spec{};
+        spec.Width = _window->GetWidth();
+        spec.Height = _window->GetHeight();
+        spec.ColorAttachments.push_back(AttachmentSpec{
+            .Format = AttachmentFormat::RGB8,
+            .Storage = AttachmentStorage::Texture});
+        spec.DepthAttachment = AttachmentSpec{
+            .Format = AttachmentFormat::Depth24Stencil8,
+            .Storage = AttachmentStorage::Renderbuffer};
+        return std::make_unique<Framebuffer>(std::move(spec));
+    }};
+    _framebuffersController->AddFramebuffer(FramebufferID::Main, makeViewportColorFramebuffer());
+    _framebuffersController->AddFramebuffer(FramebufferID::FrustumDebugView, makeViewportColorFramebuffer());
+
+    FramebufferSpec shadowSpec{};
+    shadowSpec.Width = 1024;
+    shadowSpec.Height = 1024;
+    shadowSpec.DepthAttachment = AttachmentSpec{
+        .Format = AttachmentFormat::Depth32F,
+        .Storage = AttachmentStorage::Texture,
+        .MinFilter = TextureFilter::Nearest,
+        .MagFilter = TextureFilter::Nearest,
+        .WrapS = TextureWrap::Repeat,
+        .WrapT = TextureWrap::Repeat};
+    shadowSpec.ResizableWithViewport = false;
+    _framebuffersController->AddFramebuffer(FramebufferID::Shadow, std::make_unique<Framebuffer>(std::move(shadowSpec)));
+
     _shadersController = std::make_unique<ShadersController>();
     auto litShader{std::make_unique<Shader>(shadersBasePath + "vertex.glsl", shadersBasePath + "fragment.glsl")};
     _shadersController->AddShader(ShaderID::Standard, std::move(litShader));
+
+    auto shadowShader{std::make_unique<Shader>(shadersBasePath + "ShadowVertex.glsl", shadersBasePath + "EmptyFrag.glsl")};
+    _shadersController->AddShader(ShaderID::Shadow, std::move(shadowShader));
+
     auto frustumDebugShader{std::make_unique<Shader>(shadersBasePath + "debug_vertex.glsl", shadersBasePath + "debug_fragment.glsl")};
     _shadersController->AddShader(ShaderID::FrustumDebug, std::move(frustumDebugShader));
 
@@ -72,15 +101,17 @@ void Game::_initSystems() {
 
     // Promote the editor camera into the main view: it now owns the framebuffer
     // and shader binding for the scene pass.
-    auto& editorCameraRenderTarget{_registry.emplace<RenderTarget>(editorCamera)};
+    const auto editorCameraRenderTargetEntity{_registry.create()};
+    auto& editorCameraRenderTarget{_registry.emplace<RenderTarget>(editorCameraRenderTargetEntity)};
+    editorCameraRenderTarget.Viewpoint = editorCamera;
     editorCameraRenderTarget.FramebufferHandle = FramebufferID::Main;
     std::bitset<32> layers{};
     layers.set(static_cast<size_t>(RenderLayer::SceneMeshes));
-    const RenderPass editorCameraRenderPass{.ShaderHandle = ShaderID::Standard, .RenderLayers = {layers}};
+    const RenderPass editorCameraRenderPass{.ShaderHandle = ShaderID::Standard, .LayersMask = {layers}};
     editorCameraRenderTarget.Passes.push_back(editorCameraRenderPass);
-    _registry.emplace<LitPassTag>(editorCamera);
+    _registry.emplace<LitPassTag>(editorCameraRenderTargetEntity);
 
-    _transformSystem = std::make_unique<TransformSystem>(_dispatcher);
+    _transformSystem = std::make_unique<TransformSystem>();
     _octree = std::make_unique<Octree>();
     _spatialSystem = std::make_unique<SpatialSystem>(_octree.get(), _registry, _dispatcher);
     _pickingSystem = std::make_unique<PickingSystem>(_octree.get(), _dispatcher, _registry);
@@ -108,14 +139,14 @@ void Game::Update() {
         _inputManager->Update();
         Time::UpdateDeltaTime();
 
-        { PROFILE_SCOPE("Transform");  _transformSystem->Update(_registry); }
+        { PROFILE_SCOPE("Transform");  _transformSystem->Update(_registry, _dispatcher); }
         { PROFILE_SCOPE("Camera");     _cameraSystem->Update(_registry); }
         { PROFILE_SCOPE("EditorCam");  _editorCameraMoveSystem->Update(Time::GetDeltaTime(), _registry); }
         { PROFILE_SCOPE("Spatial");    _spatialSystem->Update(_registry); }
         { PROFILE_SCOPE("GUI Begin");  _guiDrawer->BeginFrame(); }
         { PROFILE_SCOPE("Renderer");   _rendererSystem->Update(_registry); }
         { PROFILE_SCOPE("Picking");    _pickingSystem->DrawPickingRay(); }
-        { PROFILE_SCOPE("GUI Draw");   _guiDrawer->DrawUI(_dispatcher, _registry); }
+        { PROFILE_SCOPE("GUI Draw");   _guiDrawer->DrawUI(_registry,_dispatcher); }
         { PROFILE_SCOPE("GUI Render"); _guiDrawer->Render(); }
         { PROFILE_SCOPE("SwapBuffers"); _window->Update(); }
     }
@@ -124,21 +155,45 @@ void Game::Update() {
 void Game::_addLight() {
     const auto pointLightEntity{_registry.create()};
     auto& light{_registry.emplace<PointLight>(pointLightEntity)};
-    light.Diffuse  = {1.0, 1.0, 1.0};
-    light.Ambient  = {0.2, 0.2, 0.2};
+    light.Diffuse = {1.0, 1.0, 1.0};
+    light.Ambient = {0.2, 0.2, 0.2};
     light.Specular = {1.f, 1.f, 1.f};
 
     _registry.emplace<BoundingBox>(pointLightEntity, Box{glm::vec3{-0.15f}, glm::vec3{0.15f}});
     auto& relativeTransform{_registry.emplace<RelativeTransform>(pointLightEntity)};
     _registry.emplace<WorldTransform>(pointLightEntity);
+    _registry.emplace<Projection>(pointLightEntity);
+    _registry.emplace<ViewTransform>(pointLightEntity);
     _registry.emplace<TransformDirtyFlag>(pointLightEntity);
     _registry.emplace<Relationship>(pointLightEntity);
     relativeTransform.Value.Position = {0.f, 6.f, 0.f};
 
     const auto dirLightEntity{_registry.create()};
     auto& dirLight{_registry.emplace<DirectionalLight>(dirLightEntity)};
-    dirLight.Direction = {0.f, -1.f, 0.f};
-    dirLight.Ambient   = {.6f, .6f, .6f};
-    dirLight.Diffuse   = {0.5, 0.5, 0.5};
-    dirLight.Specular  = {1.f, 1.f, 1.f};
+    dirLight.Ambient = {.6f, .6f, .6f};
+    dirLight.Diffuse = {0.5, 0.5, 0.5};
+    dirLight.Specular = {1.f, 1.f, 1.f};
+
+    // Place the directional light high above the scene origin, looking straight down.
+    // The light's local forward is -Z; rotating -90° around X maps it to -Y (world down).
+    auto& dirLightWorld{_registry.emplace<WorldTransform>(dirLightEntity)};
+    dirLightWorld.Value.Position = {0.f, 50.f, 0.f};
+    dirLightWorld.Value.Rotation = glm::angleAxis(glm::radians(-90.f), glm::vec3{1.f, 0.f, 0.f});
+
+    auto& projectionMatrix{_registry.emplace<Projection>(dirLightEntity).Matrix};
+    // TODO: configure plz
+    projectionMatrix = glm::ortho(-50.f, 50.f, -50.f, 50.f, 1.f, 200.f);
+
+    auto& dirLightView{_registry.emplace<ViewTransform>(dirLightEntity)};
+    dirLightView.Value = dirLightWorld.Value.Invert();
+
+    const auto shadowRenderTargetEntity{_registry.create()};
+    auto& shadowRenderTarget{_registry.emplace<RenderTarget>(shadowRenderTargetEntity)};
+    shadowRenderTarget.Viewpoint = dirLightEntity;
+    shadowRenderTarget.FramebufferHandle = FramebufferID::Shadow;
+
+    LayersMask shadowRenderLayers{};
+    shadowRenderLayers.Layers.set(static_cast<size_t>(RenderLayer::ShadowCasters));
+    const RenderPass shadowPass{.ShaderHandle = ShaderID::Shadow, .LayersMask = shadowRenderLayers};
+    shadowRenderTarget.Passes.push_back(shadowPass);
 }

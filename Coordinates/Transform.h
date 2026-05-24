@@ -19,5 +19,5 @@ public:
 
     glm::quat Rotation{};
 
-    float Scale{};
+    float Scale{1.f};
 };

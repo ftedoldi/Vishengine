@@ -30,13 +30,13 @@ void DebugFramebufferPanel::OnRender(entt::dispatcher& dispatcher, entt::registr
         auto& cameraRenderTarget{registry.emplace<RenderTarget>(_debugViewEntity, FramebufferID::FrustumDebugView)};
         std::bitset<32> sceneMeshLayer{};
         sceneMeshLayer.set(static_cast<size_t>(RenderLayer::SceneMeshes));
-        const RenderPass sceneMeshRenderPass{.ShaderHandle = ShaderID::Standard, .RenderLayers = {sceneMeshLayer}};
+        const RenderPass sceneMeshRenderPass{.ShaderHandle = ShaderID::Standard, .LayersMask = {sceneMeshLayer}};
         cameraRenderTarget.Passes.push_back(sceneMeshRenderPass);
 
 
         std::bitset<32> debugLayer{};
         debugLayer.set(static_cast<size_t>(RenderLayer::DebugFrustumIntersections));
-        const RenderPass debugRenderPass{.ShaderHandle = ShaderID::FrustumDebug, .RenderLayers = {debugLayer}};
+        const RenderPass debugRenderPass{.ShaderHandle = ShaderID::FrustumDebug, .LayersMask = {debugLayer}};
         cameraRenderTarget.Passes.push_back(debugRenderPass);
     }
 

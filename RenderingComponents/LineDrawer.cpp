@@ -1,6 +1,8 @@
 #include "LineDrawer.h"
 
 #include "Components/Camera/EditorCameraTag.h"
+#include "Components/Projections.h"
+#include "Components/Transforms/ViewTransform.h"
 
 #include <glm/gtc/constants.hpp>
 
@@ -49,9 +51,9 @@ void AppendBoxEdges(const glm::vec3& min,
 } // namespace
 
 LineDrawer::Batch::Batch(const LineDrawer* owner,
-                         const Camera& camera,
+                         const Transform& cameraViewTransform,
                          const glm::vec3& color)
-    : _owner{owner}, _camera{camera}, _color{color} {
+    : _owner{owner}, _cameraViewTransform{cameraViewTransform}, _color{color} {
     // Reasonable default reservation; AddBox/AddSphere will grow as needed.
     _vertices.reserve(256);
 }
@@ -63,14 +65,14 @@ LineDrawer::Batch::~Batch() {
 }
 
 void LineDrawer::Batch::AddLine(const glm::vec3& startWorld, const glm::vec3& endWorld) {
-    _vertices.push_back(_camera.ViewTransform.TransformPosition(startWorld));
-    _vertices.push_back(_camera.ViewTransform.TransformPosition(endWorld));
+    _vertices.push_back(_cameraViewTransform.TransformPosition(startWorld));
+    _vertices.push_back(_cameraViewTransform.TransformPosition(endWorld));
 }
 
 void LineDrawer::Batch::AddSphere(const glm::vec3& centerWorld,
                                   const float radius,
                                   const uint32_t segments) {
-    const glm::vec3 centerView{_camera.ViewTransform.TransformPosition(centerWorld)};
+    const glm::vec3 centerView{_cameraViewTransform.TransformPosition(centerWorld)};
     const int seg{static_cast<int>(segments)};
 
     _vertices.reserve(_vertices.size() + static_cast<size_t>(segments) * 6);
@@ -86,7 +88,7 @@ void LineDrawer::Batch::AddBox(const glm::vec3& minWorld, const glm::vec3& maxWo
 
     // Transform the 24 vertices we just appended into view space.
     for (size_t i = startIndex; i < _vertices.size(); ++i) {
-        _vertices[i] = _camera.ViewTransform.TransformPosition(_vertices[i]);
+        _vertices[i] = _cameraViewTransform.TransformPosition(_vertices[i]);
     }
 }
 
@@ -100,7 +102,7 @@ void LineDrawer::Batch::Flush() {
     _flushed = true;
 
     if (!_vertices.empty()) {
-        _owner->_submit(_camera, _color, _vertices);
+        _owner->_submit(_color, _vertices);
     }
     _vertices.clear();
 }
@@ -134,19 +136,21 @@ LineDrawer::~LineDrawer() {
     glDeleteVertexArrays(1, &_vao);
 }
 
-const Camera* LineDrawer::_getEditorCamera() const {
-    const auto view{_registry.view<Camera, EditorCameraTag>()};
-    for (const auto& [entity, camera] : view.each()) {
-        return &camera;
+entt::entity LineDrawer::_getEditorCameraEntity() const {
+    // TODO: trash code to refactor
+    const auto view{_registry.view<Camera, EditorCameraTag, Projection>()};
+    for (const auto& [entity, _, __] : view.each()) {
+        return entity;
     }
-    return nullptr;
+    return {};
 }
 
-void LineDrawer::_submit(const Camera& camera,
-                         const glm::vec3& color,
+void LineDrawer::_submit(const glm::vec3& color,
                          const std::vector<glm::vec3>& viewSpaceVertices) const {
+
     _shader->UseProgram();
-    _shader->SetUniformMat4("Perspective", camera.ProjectionMatrix);
+    // TODO: wow this very disgusting, for the love of god fix this class.
+    _shader->SetUniformMat4("Projection", _registry.get<Projection>(_getEditorCameraEntity()).Matrix);
     _shader->SetUniformVec3("DebugColor", color.r, color.g, color.b);
 
     glBindVertexArray(_vao);
@@ -160,15 +164,16 @@ void LineDrawer::_submit(const Camera& camera,
     glBindVertexArray(0);
 }
 
-LineDrawer::Batch LineDrawer::BeginBatch(const Camera& camera, const glm::vec3 color) const {
+LineDrawer::Batch LineDrawer::BeginBatch(const entt::entity editorCameraEntity, const glm::vec3 color) const {
     // TODO: I should add the possibility to add more cameras
-    return Batch{this, camera, color};
+    const auto& viewTransform{_registry.get<ViewTransform>(editorCameraEntity).Value};
+    return Batch{this, viewTransform, color};
 }
 
 void LineDrawer::DrawLine(const glm::vec3 startWorld,
                           const glm::vec3 endWorld,
                           const glm::vec3 color) const {
-    auto batch{BeginBatch(*_getEditorCamera(), color)};
+    auto batch{BeginBatch(_getEditorCameraEntity(), color)};
     batch.AddLine(startWorld, endWorld);
 }
 
@@ -176,13 +181,13 @@ void LineDrawer::DrawSphere(const glm::vec3 centerWorld,
                             const float radius,
                             const uint32_t segments,
                             const glm::vec3 color) const {
-    auto batch{BeginBatch(*_getEditorCamera(), color)};
+    auto batch{BeginBatch(_getEditorCameraEntity(), color)};
     batch.AddSphere(centerWorld, radius, segments);
 }
 
 void LineDrawer::DrawBox(const glm::vec3 minWorld,
                          const glm::vec3 maxWorld,
                          const glm::vec3 color) const {
-    auto batch{BeginBatch(*_getEditorCamera(), color)};
+    auto batch{BeginBatch(_getEditorCameraEntity(), color)};
     batch.AddBox(minWorld, maxWorld);
 }

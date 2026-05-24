@@ -41,7 +41,7 @@ void GUIDrawer::BeginFrame() {
     ImGuizmo::BeginFrame();
 }
 
-void GUIDrawer::DrawUI(entt::dispatcher& dispatcher, entt::registry& registry) {
+void GUIDrawer::DrawUI(entt::registry& registry, entt::dispatcher& dispatcher) {
     // The scene has already been rendered into the offscreen framebuffer by
     // this point, so ScenePanel::OnRender() will sample the correct texture.
     _editorLayer.OnRender(dispatcher, registry);

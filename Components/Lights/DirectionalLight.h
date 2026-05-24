@@ -7,5 +7,5 @@ struct DirectionalLight {
     glm::vec3 Specular{};
     glm::vec3 Ambient{};
 
-    glm::vec3 Direction{};
+    float ShadowDistance{};
 };

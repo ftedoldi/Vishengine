@@ -2,9 +2,11 @@
 
 #include "Components/Camera/EditorCameraTag.h"
 #include "Components/Camera/GameCameraTag.h"
+#include "Components/Projections.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
+#include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 
 #include "glm/gtc/quaternion.hpp"
@@ -55,9 +57,14 @@ entt::entity CameraFactory::_createCamera(entt::registry& registry,
     relativeTransform.Rotation = glm::quatLookAtRH(camera.Front, camera.Up);
 
     registry.emplace<WorldTransform>(cameraEntity);
+    registry.emplace<ViewTransform>(cameraEntity);
 
+    auto& projection{registry.emplace<Projection>(cameraEntity)};
     if(cameraType == CameraType::Perspective) {
-        camera.ProjectionMatrix = glm::perspective(glm::radians(fov), aspectRatio, nearPlaneZDistance, farPlaneZDistance);
+        projection.Matrix = glm::perspective(glm::radians(fov), aspectRatio, nearPlaneZDistance, farPlaneZDistance);
+    } else if (cameraType == CameraType::Orthographic) {
+        // TODO: make this thing configurable
+        projection.Matrix = glm::ortho(0.f, 1.f, 0.f, 1.f, nearPlaneZDistance, farPlaneZDistance);
     }
 
     return cameraEntity;

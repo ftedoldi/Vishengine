@@ -22,41 +22,33 @@ struct PointLight {
     float Quadratic;
 };
 
-/*struct SpotLight {
-    vec3 Position;
-    vec3 Direction;
-    vec3 Ambient;
-    vec3 Diffuse;
-    vec3 Specular;
-
-    float CutOff;
-    float SpotExponent;
-};*/
-
 uniform int NumDirLights;
 uniform int NumPointLights;
 
 uniform DirectionalLight dirLights[MAX_DIR_LIGHTS];
 uniform PointLight pointLights[MAX_POINT_LIGHTS];
-//uniform SpotLight spotLight;
 
 in vec2 TexCoord;
 in vec3 FragViewPosition;
-in vec3 NormalViewPosition;
+in vec3 NormalViewDirection;
+in vec4 FragLightSpacePosition;
 
 out vec4 FragColor;
 
 uniform sampler2D TextureDiffuse0;
 uniform sampler2D TextureSpecular0;
+uniform sampler2D ShadowMap;
 
 uniform bool HasTextureDiffuse;
 uniform bool HasTextureSpecular;
+uniform bool HasShadowMap;
 
 uniform vec4 DiffuseColor;
 uniform vec3 SpecularColor;
 
-vec3 CalculateDirectionalLight(vec4 diffuse, vec3 specular, float shininess, vec3 normal, DirectionalLight light, vec3 viewDirection);
+vec3 CalculateDirectionalLight(vec4 diffuse, vec3 specular, float shininess, vec3 normal, DirectionalLight light, vec3 viewDirection, float shadow);
 vec3 CalculatePointLight(vec3 diffuse, vec3 specular, float shininess, vec3 normal, PointLight light, vec3 viewDirection);
+float ShadowCalculation(vec4 lightSpacePos, vec3 normal, vec3 lightDir);
 
 void main() {
     vec4 diffuseStrength = HasTextureDiffuse ? texture(TextureDiffuse0, TexCoord).rgba : DiffuseColor;
@@ -65,13 +57,18 @@ void main() {
     }
 
     vec3 specularStrength = HasTextureSpecular ? texture(TextureSpecular0, TexCoord).rgb : SpecularColor;
-    vec3 normal = normalize(NormalViewPosition);
+    vec3 normal = normalize(NormalViewDirection);
     vec3 viewDirection = normalize(-FragViewPosition);
 
     vec3 result = vec3(0.0);
 
     for (int i = 0; i < NumDirLights; i++) {
-        result += CalculateDirectionalLight(diffuseStrength, specularStrength, 256.0, normal, dirLights[i], viewDirection);
+        // Only the primary directional light (index 0) is shadow-casting.
+        float shadow = 0.0;
+        if (i == 0 && HasShadowMap) {
+            shadow = ShadowCalculation(FragLightSpacePosition, normal, normalize(-dirLights[0].Direction));
+        }
+        result += CalculateDirectionalLight(diffuseStrength, specularStrength, 256.0, normal, dirLights[i], viewDirection, shadow);
     }
 
     for (int i = 0; i < NumPointLights; i++) {
@@ -81,7 +78,7 @@ void main() {
     FragColor = vec4(result, diffuseStrength.a);
 }
 
-vec3 CalculateDirectionalLight(vec4 diffuse, vec3 specular, float shininess, vec3 normal, DirectionalLight light, vec3 viewDirection) {
+vec3 CalculateDirectionalLight(vec4 diffuse, vec3 specular, float shininess, vec3 normal, DirectionalLight light, vec3 viewDirection, float shadow) {
     // Since the input light direction is the vector from the light source to the objects
     // we need to get its inverse.
     vec3 lightDir = normalize(-light.Direction);
@@ -100,7 +97,7 @@ vec3 CalculateDirectionalLight(vec4 diffuse, vec3 specular, float shininess, vec
     vec3 totalDiffuse  = light.Diffuse  * diff * diffuse.rgb;
     vec3 totalSpecular = light.Specular * spec * specular;
 
-    return totalAmbient + totalDiffuse + totalSpecular;
+    return totalAmbient + (1.0 - shadow) * (totalDiffuse + totalSpecular);
 }
 
 vec3 CalculatePointLight(vec3 diffuse, vec3 specular, float shininess, vec3 normal, PointLight light, vec3 viewDirection) {
@@ -126,4 +123,30 @@ vec3 CalculatePointLight(vec3 diffuse, vec3 specular, float shininess, vec3 norm
     vec3 totalSpecular = light.Specular * spec * specular;
 
     return (totalAmbient + totalDiffuse + totalSpecular) * attenuation;
+}
+
+float ShadowCalculation(vec4 lightSpacePos, vec3 normal, vec3 lightDir) {
+    vec3 projCoords = lightSpacePos.xyz / lightSpacePos.w;
+    projCoords = projCoords * 0.5 + 0.5;
+
+    // Outside the light's frustum: not in shadow.
+    if (projCoords.z > 1.0 ||
+        projCoords.x < 0.0 || projCoords.x > 1.0 ||
+        projCoords.y < 0.0 || projCoords.y > 1.0) {
+        return 0.0;
+    }
+
+    float currentDepth = projCoords.z;
+    float bias = max(0.005 * (1.0 - dot(normal, lightDir)), 0.0005);
+
+    // 3x3 PCF
+    float shadow = 0.0;
+    vec2 texelSize = 1.0 / vec2(textureSize(ShadowMap, 0));
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            float pcfDepth = texture(ShadowMap, projCoords.xy + vec2(x, y) * texelSize).r;
+            shadow += currentDepth - bias > pcfDepth ? 1.0 : 0.0;
+        }
+    }
+    return shadow / 9.0;
 }

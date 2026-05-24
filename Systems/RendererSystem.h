@@ -12,7 +12,7 @@
 #include <entt/entt.hpp>
 
 #include <memory>
-#include <vector>
+#include <span>
 
 class RendererSystem {
 public:
@@ -25,19 +25,28 @@ public:
     void Update(entt::registry& registry);
 
 private:
-    void _drawSceneMeshes(entt::entity viewEntity,
+    void _drawSceneMeshes(const glm::mat4& projectionMatrix,
+                          const Transform& viewTransform,
+                          entt::entity viewEntity,
+                          ShaderID shaderId,
+                          entt::registry& registry);
+
+    void _drawShadowMap(const glm::mat4& projectionMatrix,
+                          const Transform& viewTransform,
+                          entt::entity viewEntity,
                           ShaderID shaderId,
                           entt::registry& registry);
 
     void _drawDebugFrustumIntersections(entt::entity viewEntity, ShaderID shaderId, entt::registry& registry);
 
     void _bindTextures(const Shader* shader,
-                       const std::vector<std::shared_ptr<Texture>>& diffuseTextures,
-                       const std::vector<std::shared_ptr<Texture>>& specularTextures);
+                       std::span<const std::shared_ptr<Texture>> diffuseTextures,
+                       std::span<const std::shared_ptr<Texture>> specularTextures);
 
     void _setupLighting(const Shader* shader,
                         const Transform& cameraViewTransform,
                         entt::registry& registry);
+
     void _onFramebufferSizeChanged(WindowsEvents::FrameBufferSizeChangedEvent frameBufferSizeChangedEvent) const;
 
     MaterialController* _materialController{};

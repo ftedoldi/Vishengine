@@ -3,6 +3,8 @@
 #include "Math/Math.h"
 #include "glm/vec3.hpp"
 
+#include <array>
+
 struct Box {
     glm::vec3 Min{};
 

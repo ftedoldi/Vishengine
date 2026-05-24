@@ -1,6 +1,7 @@
 #include "CameraProjectionUpdaterSystem.h"
 
 #include "Components/Camera/Camera.h"
+#include "Components/Projections.h"
 #include "Events/WindowEvents.h"
 
 #include "Math/Math.h"
@@ -23,9 +24,8 @@ void CameraProjectionUpdaterSystem::_updateProjection(const float width, const f
     if (height < 0.f || Math::IsNearlyEqual(height, 0.f)) {
         return;
     }
-    const auto view{_registry.view<Camera>()};
-    for (const auto entity : view) {
-        auto& camera{view.get<Camera>(entity)};
-        camera.ProjectionMatrix = glm::perspective(glm::radians(camera.FOV), width / height, camera.NearPlaneZDistance, camera.FarPlaneZDistance);
-    }
+    const auto view{_registry.view<Camera, Projection>()};
+    view.each([width, height](const Camera& camera, Projection& projection) {
+        projection.Matrix = glm::perspective(glm::radians(camera.FOV), width / height, camera.NearPlaneZDistance, camera.FarPlaneZDistance);
+    });
 }

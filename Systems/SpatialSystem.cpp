@@ -5,7 +5,7 @@
 #include "Components/Camera/Camera.h"
 #include "Components/MeshNode.h"
 #include "Components/OctreeLocation.h"
-#include "Components/RenderableTag.h"
+#include "Components/RenderingComponents.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Components/WorldBoundingBox.h"
 #include "DataStructures/Frustum.h"

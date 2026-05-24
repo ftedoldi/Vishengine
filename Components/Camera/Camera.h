@@ -3,8 +3,6 @@
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
 
-#include "glm/mat4x4.hpp"
-
 class Camera {
 public:
     explicit Camera(glm::vec3 up = glm::vec3{0., 1., 0.},
@@ -22,10 +20,6 @@ public:
     float AspectRatio{};
     float NearPlaneZDistance{};
     float FarPlaneZDistance{};
-
-    glm::mat4 ProjectionMatrix{};
-
-    Transform ViewTransform{};
 
     Frustum ViewFrustum{};
 };

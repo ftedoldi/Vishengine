@@ -10,7 +10,9 @@
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
 
+#include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
+#include "Components/Transforms/ViewTransform.h"
 #include "ImGuizmo.h"
 #include "glm/gtc/quaternion.hpp"
 #include "glm/gtc/type_ptr.hpp"
@@ -59,23 +61,23 @@ void ScenePanel::OnRender(entt::dispatcher& dispatcher, entt::registry& registry
 }
 
 void ScenePanel::_drawGizmo(const ImVec2 panelPos, const ImVec2 panelSize, entt::registry& registry) const {
-    // TODO: improve this code.
+    // TODO: improve this code. Currently it works only if there is a single selected entity
     // Find selected entity that has a world transform.
-    const auto selectedView{registry.view<SelectedTag, WorldTransform>()};
-    if (selectedView.begin() == selectedView.end()) return;
+    const auto selectedEntityView{registry.view<SelectedTag, WorldTransform>()};
+    if (selectedEntityView.begin() == selectedEntityView.end()) return;
 
-    const auto selectedEntity{*selectedView.begin()};
+    const auto selectedEntity{*selectedEntityView.begin()};
     const auto& worldTransform{registry.get<WorldTransform>(selectedEntity).Value};
 
     // Get editor camera.
-    const auto cameraView{registry.view<Camera, EditorCameraTag>()};
+    const auto cameraView{registry.view<EditorCameraTag, Projection, ViewTransform>()};
     if (cameraView.begin() == cameraView.end()) return;
 
-    const auto& camera{cameraView.get<Camera>(*cameraView.begin())};
+    const auto& projectionMatrix{cameraView.get<Projection>(*cameraView.begin()).Matrix};
+    const auto& viewTransform{cameraView.get<ViewTransform>(*cameraView.begin()).Value};
 
-    // Build view matrix from the camera's ViewTransform (which is world.Invert()).
-    glm::mat4 viewMat{glm::mat4_cast(camera.ViewTransform.Rotation)};
-    viewMat[3] = glm::vec4{camera.ViewTransform.Position, 1.f};
+    glm::mat4 viewMat{glm::mat4_cast(viewTransform.Rotation)};
+    viewMat[3] = glm::vec4{viewTransform.Position, 1.f};
 
     // Build world matrix for the selected entity: T * R * S.
     const glm::mat4 worldMat{
@@ -90,7 +92,7 @@ void ScenePanel::_drawGizmo(const ImVec2 panelPos, const ImVec2 panelSize, entt:
     glm::mat4 manipulated{worldMat};
     const bool changed{ImGuizmo::Manipulate(
         glm::value_ptr(viewMat),
-        glm::value_ptr(camera.ProjectionMatrix),
+        glm::value_ptr(projectionMatrix),
         ImGuizmo::TRANSLATE,
         ImGuizmo::WORLD,
         glm::value_ptr(manipulated))};

@@ -2,8 +2,8 @@
 
 layout (location = 0) in vec3 aPos;
 
-uniform mat4 Perspective;
+uniform mat4 Projection;
 
 void main() {
-    gl_Position = Perspective * vec4(aPos, 1.0);
+    gl_Position = Projection * vec4(aPos, 1.0);
 }

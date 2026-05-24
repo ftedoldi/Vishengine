@@ -6,7 +6,7 @@
 
 enum class CameraType {
     Perspective,
-    Orthogonal,
+    Orthographic,
 };
 
 class CameraFactory {
