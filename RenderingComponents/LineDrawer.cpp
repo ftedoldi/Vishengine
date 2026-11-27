@@ -1,5 +1,7 @@
 #include "LineDrawer.h"
 
+#include "Platform/Paths.h"
+
 #include "Components/Camera/EditorCameraTag.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
@@ -117,7 +119,7 @@ LineDrawer& LineDrawer::Get() {
 }
 
 LineDrawer::LineDrawer(entt::registry& registry) : _registry{registry} {
-    const std::string shadersBasePath{std::string(PROJECT_SOURCE_DIR) + "/Shaders/GlslShaders/"};
+    const std::string shadersBasePath{Paths::GetShadersDirectory().string() + "/"};
     _shader = std::make_unique<Shader>(shadersBasePath + "debug_vertex.glsl",
                                        shadersBasePath + "debug_fragment.glsl");
 

@@ -18,6 +18,7 @@
 #include "LightFactory.h"
 #include "ModelLoader.h"
 #include "Platform/Framebuffer.h"
+#include "Platform/Paths.h"
 #include "Platform/Time.h"
 #include "RenderingComponents/LineDrawer.h"
 #include "ScopedTimer.h"
@@ -41,7 +42,7 @@ void Game::_initWindow() {
 }
 
 void Game::_initRenderer() {
-    const std::string shadersBasePath{std::string(PROJECT_SOURCE_DIR) + "/Shaders/GlslShaders/"};
+    const std::string shadersBasePath{Paths::GetShadersDirectory().string() + "/"};
 
     _framebuffersController = std::make_unique<FramebuffersController>();
 
@@ -122,7 +123,7 @@ void Game::_initSystems() {
 }
 
 void Game::_loadScene(const std::string& modelPath) {
-    const std::filesystem::path defaultScenePath{std::filesystem::path{PROJECT_SOURCE_DIR} / "Assets" / "Default" / "DefaultScene.obj"};
+    const std::filesystem::path defaultScenePath{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.obj"};
 
     ModelLoader modelLoader{_registry, _meshController.get(), _materialController.get()};
     bool isSceneLoaded{false};
@@ -143,8 +144,7 @@ void Game::_loadScene(const std::string& modelPath) {
 void Game::_initEditor() {
     _inputManager = std::make_shared<InputManager>(_window->GetGLFWWindow());
     _editorCameraMoveSystem = std::make_unique<EditorCameraMoveSystem>(_inputManager);
-    const std::filesystem::path assetsRoot{std::string(PROJECT_SOURCE_DIR) + "/Assets"};
-    _guiDrawer = std::make_unique<GUIDrawer>(_window->GetGLFWWindow(), _framebuffersController.get(), assetsRoot);
+    _guiDrawer = std::make_unique<GUIDrawer>(_window->GetGLFWWindow(), _framebuffersController.get(), Paths::GetAssetsDirectory());
 }
 
 void Game::Update() {

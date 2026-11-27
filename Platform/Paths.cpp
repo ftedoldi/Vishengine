@@ -1,0 +1,74 @@
+#include "Paths.h"
+
+#if defined(_WIN32)
+    #ifndef WIN32_LEAN_AND_MEAN
+        #define WIN32_LEAN_AND_MEAN
+    #endif
+    #ifndef NOMINMAX
+        #define NOMINMAX
+    #endif
+    #include <windows.h>
+#elif defined(__APPLE__)
+    #include <mach-o/dyld.h>
+    #include <cstdint>
+    #include <vector>
+#endif
+
+#include <system_error>
+
+namespace Paths {
+
+std::filesystem::path GetExecutableDirectory() {
+#if defined(_WIN32)
+    std::wstring buffer(MAX_PATH, L'\0');
+    while (true) {
+        const auto length{GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()))};
+        if (length == 0) {
+            break;
+        }
+        if (length < buffer.size()) {
+            buffer.resize(length);
+            return std::filesystem::path{buffer}.parent_path();
+        }
+        buffer.resize(buffer.size() * 2);
+    }
+#elif defined(__APPLE__)
+    uint32_t size{0};
+    _NSGetExecutablePath(nullptr, &size);
+    std::vector<char> buffer(size);
+    if (_NSGetExecutablePath(buffer.data(), &size) == 0) {
+        std::error_code error{};
+        const auto canonicalPath{std::filesystem::weakly_canonical(buffer.data(), error)};
+        return (error ? std::filesystem::path{buffer.data()} : canonicalPath).parent_path();
+    }
+#else
+    std::error_code error{};
+    const auto executablePath{std::filesystem::read_symlink("/proc/self/exe", error)};
+    if (!error) {
+        return executablePath.parent_path();
+    }
+#endif
+    return std::filesystem::current_path();
+}
+
+const std::filesystem::path& GetResourceRoot() {
+    static const std::filesystem::path resourceRoot{[] {
+        const auto executableDirectory{GetExecutableDirectory()};
+        std::error_code error{};
+        if (std::filesystem::is_directory(executableDirectory / "Shaders", error)) {
+            return executableDirectory;
+        }
+        return std::filesystem::path{PROJECT_SOURCE_DIR};
+    }()};
+    return resourceRoot;
+}
+
+std::filesystem::path GetShadersDirectory() {
+    return GetResourceRoot() / "Shaders" / "GlslShaders";
+}
+
+std::filesystem::path GetAssetsDirectory() {
+    return GetResourceRoot() / "Assets";
+}
+
+}

@@ -87,8 +87,10 @@ The executable is placed at:
 build/Vishengine/Vishengine        # (or Vishengine.exe on Windows)
 ```
 
-The build step automatically copies `Shaders/` next to the executable so they
-are available at runtime.
+Every build copies `Shaders/GlslShaders/` and `Assets/` next to the executable
+(and, on Windows, the shared libraries it depends on), so the output folder can
+be moved or shipped on its own. At runtime the engine looks for these resources
+next to the executable first and falls back to the source tree it was built from.
 
 ## Running
 

@@ -1,5 +1,6 @@
 /.idea/
-/cmake-build-debug/
+/cmake-build-*/
+/build/
 # Local assets are not versioned, except the default scene that a fresh clone needs to run.
 /Assets/*
 !/Assets/Default/

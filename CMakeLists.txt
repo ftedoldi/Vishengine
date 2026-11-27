@@ -4,13 +4,14 @@ project(Vishengine)
 # -----------------------------
 # Options for dependencies
 # -----------------------------
-option(GLFW_BUILD_DOCS OFF)
-option(GLFW_BUILD_EXAMPLES OFF)
-option(GLFW_BUILD_TESTS OFF)
+# Cache defaults for the submodules' own options; they can still be overridden from the command line.
+set(GLFW_BUILD_DOCS OFF CACHE BOOL "Build the GLFW documentation")
+set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "Build the GLFW example programs")
+set(GLFW_BUILD_TESTS OFF CACHE BOOL "Build the GLFW test programs")
 
-option(ASSIMP_BUILD_ASSIMP_TOOLS OFF)
-option(ASSIMP_BUILD_SAMPLES OFF)
-option(ASSIMP_BUILD_TESTS OFF)
+set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "Build the Assimp command line tools")
+set(ASSIMP_BUILD_SAMPLES OFF CACHE BOOL "Build the Assimp samples")
+set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "Build the Assimp tests")
 
 # -----------------------------
 # Dependencies
@@ -113,15 +114,12 @@ file(GLOB PROJECT_SOURCES
 )
 
 file(GLOB PROJECT_SHADERS
-        Shaders/GlslShaders/*.comp
-        Shaders/GlslShaders/*.frag
-        Shaders/GlslShaders/*.geom
-        Shaders/GlslShaders/*.vert
+        Shaders/GlslShaders/*.glsl
 )
 
 file(GLOB PROJECT_CONFIGS
         CMakeLists.txt
-        Readme.md
+        README.md
         .gitattributes
         .gitignore
         .gitmodules
@@ -192,12 +190,26 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
 )
 
 # -----------------------------
-# Copy shaders after build
+# Runtime resources
 # -----------------------------
-add_custom_command(
-        TARGET ${PROJECT_NAME} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-        ${CMAKE_SOURCE_DIR}/Shaders
-        $<TARGET_FILE_DIR:${PROJECT_NAME}>
-        DEPENDS ${PROJECT_SHADERS}
+# Copy the shaders and assets next to the executable so the build output is self-contained (see Platform/Paths.h).
+# A custom target runs on every build, so editing a shader alone is enough to refresh the copy.
+add_custom_target(${PROJECT_NAME}Resources
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+                ${CMAKE_SOURCE_DIR}/Shaders/GlslShaders
+                $<TARGET_FILE_DIR:${PROJECT_NAME}>/Shaders/GlslShaders
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+                ${CMAKE_SOURCE_DIR}/Assets
+                $<TARGET_FILE_DIR:${PROJECT_NAME}>/Assets
+        COMMENT "Copying shaders and assets next to ${PROJECT_NAME}"
+        VERBATIM
 )
+add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}Resources)
+
+# On Windows, shared dependencies (e.g. assimp) must sit next to the executable to be found at startup.
+if(WIN32)
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND "$<IF:$<BOOL:$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>>,${CMAKE_COMMAND};-E;copy_if_different;$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>;$<TARGET_FILE_DIR:${PROJECT_NAME}>,${CMAKE_COMMAND};-E;true>"
+            COMMAND_EXPAND_LISTS
+    )
+endif()
