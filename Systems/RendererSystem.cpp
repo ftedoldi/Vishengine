@@ -34,10 +34,14 @@ RendererSystem::RendererSystem(entt::dispatcher& windowDispatcher,
     windowDispatcher.sink<WindowsEvents::FrameBufferSizeChangedEvent>().connect<&RendererSystem::_onFramebufferSizeChanged>(this);
 
     glCreateBuffers(1, &_globalInstanceSsbo);
-    // Optionally pre-size it to avoid early reallocations:
+    // Pre-size it to avoid early reallocations.
     constexpr GLsizeiptr initialCapacity{4096 * sizeof(InstanceData)};
     glNamedBufferData(_globalInstanceSsbo, initialCapacity, nullptr, GL_DYNAMIC_DRAW);
     _ssboCapacityBytes = initialCapacity;
+
+    GLint ssboOffsetAlignment{};
+    glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &ssboOffsetAlignment);
+    _ssboOffsetAlignment = static_cast<size_t>(std::max(ssboOffsetAlignment, 1));
 
     // Sampler used to read the shadow map in the lit pass. Keeping these states on a sampler object (instead of the
     // depth texture itself) lets the same texture still be displayed as a plain depth image, e.g. in a debug view.
@@ -78,18 +82,23 @@ void RendererSystem::Update(entt::registry& registry) {
 
     const auto drawTarget{[this, &registry](const entt::entity viewEntity) {
         const auto& renderTarget{registry.get<RenderTarget>(viewEntity)};
+        const auto renderTargetViewpoint{renderTarget.Viewpoint};
+        // The viewpoint (e.g. a light) may have been deleted from the editor.
+        if (!registry.valid(renderTargetViewpoint) || !registry.all_of<ViewTransform, Projection>(renderTargetViewpoint)) {
+            return;
+        }
+
         const auto* const framebuffer{_framebuffersController->GetFramebuffer(renderTarget.FramebufferHandle)};
         assert(framebuffer);
         framebuffer->Bind();
 
-        const auto renderTargetViewpoint{renderTarget.Viewpoint};
         const auto& viewPointViewTransform{registry.get<ViewTransform>(renderTargetViewpoint).Value};
         const auto& viewPointProjectionMatrix{registry.get<Projection>(renderTargetViewpoint).Matrix};
 
         for (const auto& pass : renderTarget.Passes) {
             // Draw on the shadow map.
             if (pass.LayersMask.Layers.test(static_cast<size_t>(RenderLayer::ShadowCasters))) {
-                _drawShadowMap(viewPointProjectionMatrix, viewPointViewTransform, viewEntity, pass.ShaderHandle, registry);
+                _drawShadowMap(viewPointProjectionMatrix, viewPointViewTransform, pass.ShaderHandle, registry);
             }
 
             // Draw actual scene.
@@ -104,6 +113,11 @@ void RendererSystem::Update(entt::registry& registry) {
         }
     }};
 
+    // Orphan last frame's instance data: the driver hands out fresh storage instead of waiting for the GPU to finish
+    // reading it, and the passes of this frame fill the buffer from the start again.
+    glNamedBufferData(_globalInstanceSsbo, static_cast<GLsizeiptr>(_ssboCapacityBytes), nullptr, GL_DYNAMIC_DRAW);
+    _ssboWriteOffsetBytes = 0;
+
     _gpuTimer.Begin();
     for (const auto viewEntity : shadowTargets) drawTarget(viewEntity);
     for (const auto viewEntity : otherTargets) drawTarget(viewEntity);
@@ -114,172 +128,108 @@ void RendererSystem::Update(entt::registry& registry) {
     }
 }
 
+template<typename MeshView>
+void RendererSystem::_drawMeshInstances(const MeshView& meshView, const Shader* const shader, const bool bindMaterials) {
+    // Group the instances by mesh so that every mesh is drawn with a single instanced draw call.
+    ankerl::unordered_dense::map<uint32_t, std::vector<InstanceData>> instancesPerMesh{};
+    meshView.each([&instancesPerMesh](const Mesh& mesh, const WorldTransform& meshWorldTransform) {
+        const auto& transform{meshWorldTransform.Value};
+        instancesPerMesh[mesh.MeshID].push_back(InstanceData{
+            glm::vec4{transform.Position, transform.Scale},
+            glm::vec4{transform.Rotation.x, transform.Rotation.y, transform.Rotation.z, transform.Rotation.w}});
+    });
+
+    // Flatten the instances into one contiguous array; each mesh draws its own range of it.
+    struct DrawRange {
+        uint32_t MeshID{};
+        GLuint BaseInstance{};
+        GLuint InstanceCount{};
+    };
+    std::vector<InstanceData> allInstances{};
+    std::vector<DrawRange> drawRanges{};
+    drawRanges.reserve(instancesPerMesh.size());
+    for (const auto& [meshID, instances] : instancesPerMesh) {
+        drawRanges.push_back({meshID, static_cast<GLuint>(allInstances.size()), static_cast<GLuint>(instances.size())});
+        allInstances.insert(allInstances.end(), instances.begin(), instances.end());
+    }
+
+    if (allInstances.empty()) {
+        return;
+    }
+    _uploadInstances(allInstances);
+
+    for (const auto& [meshID, baseInstance, instanceCount] : drawRanges) {
+        if (bindMaterials) {
+            const auto& materialData{_materialController->GetMaterialData(meshID)};
+            shader->SetUniformVec4("DiffuseColor", materialData.ColorDiffuse);
+            shader->SetUniformVec3("SpecularColor", materialData.ColorSpecular);
+            _bindTextures(shader, materialData.TexturesDiffuse, materialData.TexturesSpecular);
+        }
+
+        const auto& gpuData{_meshController->GetMeshGpuData(meshID)};
+        glBindVertexArray(gpuData.Vao);
+        glDrawElementsInstancedBaseInstance(
+            GL_TRIANGLES,
+            static_cast<GLsizei>(gpuData.IndexCount),
+            GL_UNSIGNED_INT,
+            nullptr,
+            static_cast<GLsizei>(instanceCount),
+            baseInstance);
+    }
+    glBindVertexArray(0);
+}
+
+void RendererSystem::_uploadInstances(const std::span<const InstanceData> instances) {
+    const auto sizeBytes{instances.size_bytes()};
+
+    // Every pass of the frame writes to its own region, so a pass never overwrites instance data that an earlier pass
+    // of the same frame may still be reading on the GPU.
+    auto offsetBytes{(_ssboWriteOffsetBytes + _ssboOffsetAlignment - 1) / _ssboOffsetAlignment * _ssboOffsetAlignment};
+    if (offsetBytes + sizeBytes > _ssboCapacityBytes) {
+        // Reallocating gives the buffer new storage; draws already submitted keep reading the old one.
+        _ssboCapacityBytes = std::max(_ssboCapacityBytes * 2, sizeBytes * 2);
+        glNamedBufferData(_globalInstanceSsbo, static_cast<GLsizeiptr>(_ssboCapacityBytes), nullptr, GL_DYNAMIC_DRAW);
+        offsetBytes = 0;
+    }
+
+    glNamedBufferSubData(_globalInstanceSsbo, static_cast<GLintptr>(offsetBytes), static_cast<GLsizeiptr>(sizeBytes), instances.data());
+    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, 0, _globalInstanceSsbo, static_cast<GLintptr>(offsetBytes), static_cast<GLsizeiptr>(sizeBytes));
+    _ssboWriteOffsetBytes = offsetBytes + sizeBytes;
+}
+
 void RendererSystem::_drawSceneMeshes(const glm::mat4& projectionMatrix,
                                       const Transform& viewTransform,
                                       const entt::entity viewEntity,
                                       const ShaderID shaderId,
                                       entt::registry& registry) {
+    PROFILE_SCOPE("Scene pass (CPU)");
     const auto* const shader{_shadersController->GetShader(shaderId)};
     assert(shader);
     shader->UseProgram();
     shader->SetUniformMat4("Projection", projectionMatrix);
     shader->SetUniformMat4("View", viewTransform.ToMatrix());
-
-    // Prendo tutte le directional light in scena e prendo la loro ViewMatrix. Quella corrisponde alla Light matrix che sara' usata
-    // per il calcolo delle ombre
 
     if (registry.all_of<LitPassTag>(viewEntity)) {
         _setupLighting(shader, viewTransform, registry);
     }
 
-    const auto meshGroup = registry.group<Mesh, WorldTransform, RenderableTag>();
-
-    ankerl::unordered_dense::map<uint32_t, std::vector<InstanceData>> perMeshData{};
-
-    perMeshData.reserve(meshGroup.size());
-
-    {
-        const auto makeInstanceData{[](const auto &vt) {
-            return InstanceData{
-                    glm::vec4{vt.Position, vt.Scale},
-                    glm::vec4{vt.Rotation.x, vt.Rotation.y, vt.Rotation.z, vt.Rotation.w}};
-        }};
-        PROFILE_SCOPE("Scene: build instances");
-        meshGroup.each([&perMeshData, makeInstanceData](const Mesh& mesh, const WorldTransform& meshWorldTransform) {
-            auto& vec{perMeshData[mesh.MeshID]};
-            vec.push_back(makeInstanceData(meshWorldTransform.Value));
-        });
-    }
-
-    // Flatten all instance data into one contiguous vector
-    std::vector<InstanceData> allInstances{};
-    struct DrawRange {
-        GLuint meshID{};
-        GLuint baseInstance{};
-        GLuint instanceCount{};
-    };
-    std::vector<DrawRange> drawRanges{};
-    drawRanges.reserve(perMeshData.size());
-
-    for (const auto& [meshID, viewTransforms] : perMeshData) {
-        drawRanges.push_back({
-            meshID,
-            static_cast<GLuint>(allInstances.size()),
-            static_cast<GLuint>(viewTransforms.size())
-        });
-        allInstances.insert(allInstances.end(), viewTransforms.begin(), viewTransforms.end());
-    }
-
-    const auto neededBytes{allInstances.size() * sizeof(InstanceData)};
-
-    if (neededBytes > _ssboCapacityBytes) {
-        // Grow with some headroom so we don't reallocate every frame
-        _ssboCapacityBytes = neededBytes * 2;
-        glNamedBufferData(_globalInstanceSsbo, _ssboCapacityBytes, nullptr, GL_DYNAMIC_DRAW);
-    }
-
-    glNamedBufferSubData(_globalInstanceSsbo, 0, neededBytes, allInstances.data());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, _globalInstanceSsbo);
-
-    {
-        PROFILE_SCOPE("Scene: draw calls");
-        for (const auto& [meshID, baseInstance, instanceCount] : drawRanges) {
-            const auto& materialData = _materialController->GetMaterialData(meshID);
-            shader->SetUniformVec4("DiffuseColor", materialData.ColorDiffuse);
-            shader->SetUniformVec3("SpecularColor", materialData.ColorSpecular);
-            _bindTextures(shader, materialData.TexturesDiffuse, materialData.TexturesSpecular);
-
-            const auto& gpuData{_meshController->GetMeshGpuData(meshID)};
-            glBindVertexArray(gpuData.Vao);
-            glDrawElementsInstancedBaseInstance(
-                GL_TRIANGLES,
-                static_cast<GLsizei>(gpuData.IndexCount),
-                GL_UNSIGNED_INT,
-                nullptr,
-                instanceCount,
-                baseInstance);
-        }
-    }
-    glBindVertexArray(0);
+    // Only the meshes that survived frustum culling.
+    _drawMeshInstances(registry.group<Mesh, WorldTransform, RenderableTag>(), shader, true);
 }
 
 void RendererSystem::_drawShadowMap(const glm::mat4& projectionMatrix,
                                     const Transform& viewTransform,
-                                    const entt::entity viewEntity,
                                     const ShaderID shaderId,
                                     entt::registry& registry) {
+    PROFILE_SCOPE("Shadow pass (CPU)");
     const auto* const shader{_shadersController->GetShader(shaderId)};
     assert(shader);
     shader->UseProgram();
     shader->SetUniformMat4("Projection", projectionMatrix);
     shader->SetUniformMat4("View", viewTransform.ToMatrix());
 
-    const auto meshGroup = registry.view<Mesh, WorldTransform>();
-
-    ankerl::unordered_dense::map<uint32_t, std::vector<InstanceData>> perMeshData{};
-
-    perMeshData.reserve(meshGroup.size_hint());
-
-    {
-        const auto makeInstanceData{[](const auto &vt) {
-            return InstanceData{
-                    glm::vec4{vt.Position, vt.Scale},
-                    glm::vec4{vt.Rotation.x, vt.Rotation.y, vt.Rotation.z, vt.Rotation.w}};
-        }};
-        PROFILE_SCOPE("Shadow: build instances");
-        meshGroup.each([&perMeshData, makeInstanceData](const Mesh& mesh, const WorldTransform& meshWorldTransform) {
-            auto& vec{perMeshData[mesh.MeshID]};
-            vec.push_back(makeInstanceData(meshWorldTransform.Value));
-        });
-    }
-
-    // Flatten all instance data into one contiguous vector
-    std::vector<InstanceData> allInstances{};
-    struct DrawRange {
-        GLuint meshID{};
-        GLuint baseInstance{};
-        GLuint instanceCount{};
-    };
-    std::vector<DrawRange> drawRanges{};
-    drawRanges.reserve(perMeshData.size());
-
-    for (const auto& [meshID, viewTransforms] : perMeshData) {
-        drawRanges.push_back({
-            meshID,
-            static_cast<GLuint>(allInstances.size()),
-            static_cast<GLuint>(viewTransforms.size())
-        });
-        allInstances.insert(allInstances.end(), viewTransforms.begin(), viewTransforms.end());
-    }
-
-    const auto neededBytes{allInstances.size() * sizeof(InstanceData)};
-    if (neededBytes == 0) {
-        return;
-    }
-    if (neededBytes > _ssboCapacityBytes) {
-        _ssboCapacityBytes = neededBytes * 2;
-        glNamedBufferData(_globalInstanceSsbo, _ssboCapacityBytes, nullptr, GL_DYNAMIC_DRAW);
-    }
-
-    glNamedBufferSubData(_globalInstanceSsbo, 0, neededBytes, allInstances.data());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, _globalInstanceSsbo);
-
-    {
-        PROFILE_SCOPE("Shadow: draw calls");
-        for (const auto& [meshID, baseInstance, instanceCount] : drawRanges) {
-            const auto& gpuData{_meshController->GetMeshGpuData(meshID)};
-
-            glBindVertexArray(gpuData.Vao);
-            glDrawElementsInstancedBaseInstance(
-                GL_TRIANGLES,
-                static_cast<GLsizei>(gpuData.IndexCount),
-                GL_UNSIGNED_INT,
-                nullptr,
-                instanceCount,
-                baseInstance);
-        }
-    }
-    glBindVertexArray(0);
+    // Every mesh: objects outside the camera frustum can still cast shadows into it.
+    _drawMeshInstances(registry.view<Mesh, WorldTransform>(), shader, false);
 }
 
 void RendererSystem::_drawDebugFrustumIntersections(const entt::entity viewEntity, const ShaderID shaderId, entt::registry& registry) {

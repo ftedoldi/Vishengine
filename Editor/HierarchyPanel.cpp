@@ -7,6 +7,7 @@
 #include "Components/Name.h"
 #include "Components/Relationship.h"
 #include "Components/SelectedTag.h"
+#include "Core/EntityUtils.h"
 #include "Core/LightFactory.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
@@ -19,8 +20,8 @@ void HierarchyPanel::OnRender(entt::dispatcher& dispatcher, entt::registry& regi
 
     ImGui::Begin("Hierarchy", nullptr, hierarchyFlags);
 
-    _drawMeshes(dispatcher, registry);
-    _drawLights(dispatcher, registry);
+    _drawMeshes(registry);
+    _drawLights(registry);
 
     // Click on empty space → deselect
     const auto selectedEntitiesView{registry.view<SelectedTag>()};
@@ -65,9 +66,14 @@ void HierarchyPanel::OnRender(entt::dispatcher& dispatcher, entt::registry& regi
     }
 
     ImGui::End();
+
+    if (_entityPendingDeletion != entt::null) {
+        EntityUtils::DestroyHierarchy(registry, dispatcher, _entityPendingDeletion);
+        _entityPendingDeletion = entt::null;
+    }
 }
 
-void HierarchyPanel::_drawEntity(entt::dispatcher& dispatcher, entt::registry& registry, const entt::entity entity, const char* displayName) {
+void HierarchyPanel::_drawEntity(entt::registry& registry, const entt::entity entity, const char* displayName) {
     const bool isSelected{registry.any_of<SelectedTag>(entity)};
 
     ImGuiTreeNodeFlags flags =
@@ -86,8 +92,7 @@ void HierarchyPanel::_drawEntity(entt::dispatcher& dispatcher, entt::registry& r
 
     if (ImGui::BeginPopupContextItem("entity_deletion_popup")) {
         if (ImGui::Selectable("Delete entity")) {
-            dispatcher.trigger<GameEvents::EntityBeginDeletion>({entity});
-            registry.destroy(entity);
+            _entityPendingDeletion = entity;
         }
         ImGui::EndPopup();
     }
@@ -97,7 +102,7 @@ void HierarchyPanel::_drawEntity(entt::dispatcher& dispatcher, entt::registry& r
     }
 }
 
-void HierarchyPanel::_drawMeshes(entt::dispatcher& dispatcher, entt::registry& registry) {
+void HierarchyPanel::_drawMeshes(entt::registry& registry) {
     const auto meshView{registry.view<MeshNode, Relationship, Name>()};
     //ImGui::TextDisabled("%zu object(s)", meshView.size());
     ImGui::Separator();
@@ -106,56 +111,55 @@ void HierarchyPanel::_drawMeshes(entt::dispatcher& dispatcher, entt::registry& r
         const auto& rel{meshView.get<Relationship>(entity)};
 
         if (rel.Parent == entt::null) {
-            _drawEntityNode(dispatcher, entity, registry);
+            _drawEntityNode(entity, registry);
         }
     }
 }
 
-void HierarchyPanel::_drawLights(entt::dispatcher& dispatcher, entt::registry& registry) {
+void HierarchyPanel::_drawLights(entt::registry& registry) {
     const auto pointLightView{registry.view<PointLight>()};
     ImGui::TextDisabled("%zu object(s)", pointLightView.size());
     ImGui::Separator();
 
-    pointLightView.each([this, &registry, &dispatcher](const entt::entity entity, const PointLight&) {
+    pointLightView.each([this, &registry](const entt::entity entity, const PointLight&) {
         const auto* name{registry.try_get<Name>(entity)};
-        _drawEntity(dispatcher, registry, entity, name ? name->Value.c_str() : "PointLight");
+        _drawEntity(registry, entity, name ? name->Value.c_str() : "PointLight");
     });
 
     const auto directionalLightView{registry.view<DirectionalLight>()};
     ImGui::TextDisabled("%zu object(s)", directionalLightView.size());
     ImGui::Separator();
 
-    directionalLightView.each([this, &registry, &dispatcher](const entt::entity entity, const DirectionalLight&) {
+    directionalLightView.each([this, &registry](const entt::entity entity, const DirectionalLight&) {
         const auto* name{registry.try_get<Name>(entity)};
-        _drawEntity(dispatcher, registry, entity, name ? name->Value.c_str() : "DirectionalLight");
+        _drawEntity(registry, entity, name ? name->Value.c_str() : "DirectionalLight");
     });
 }
 
-void HierarchyPanel::_drawEntityNode(entt::dispatcher& dispatcher, const entt::entity entity, entt::registry& registry) {
+void HierarchyPanel::_drawEntityNode(const entt::entity entity, entt::registry& registry) {
     const auto& name{registry.get<Name>(entity).Value};
 
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow;
 
-    if (ImGui::TreeNodeEx(reinterpret_cast<void*>(static_cast<intptr_t>(entt::to_integral(entity))), flags, "%s", name.c_str())) {
-        if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
-            registry.get_or_emplace<SelectedTag>(entity);
+    const bool isOpen{ImGui::TreeNodeEx(reinterpret_cast<void*>(static_cast<intptr_t>(entt::to_integral(entity))), flags, "%s", name.c_str())};
+
+    // Selection and the context menu must work on collapsed nodes too, so they are handled before checking isOpen.
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+        registry.get_or_emplace<SelectedTag>(entity);
+    }
+
+    if (ImGui::BeginPopupContextItem("entity_deletion_popup")) {
+        if (ImGui::Selectable("Delete entity")) {
+            _entityPendingDeletion = entity;
         }
+        ImGui::EndPopup();
+    }
 
-        if (ImGui::BeginPopupContextItem("entity_deletion_popup")) {
-            if (ImGui::Selectable("Delete entity")) {
-                dispatcher.trigger<GameEvents::EntityBeginDeletion>({entity});
-                registry.destroy(entity);
-            }
-                ImGui::EndPopup();
-        }
-
-        auto view{registry.view<Relationship, MeshNode>()};
-
-        for (auto child : view) {
-            const auto& rel = view.get<Relationship>(child);
-
-            if (rel.Parent == entity) {
-                _drawEntityNode(dispatcher, child, registry);
+    if (isOpen) {
+        // Walk the entity's own children instead of scanning every node for each node of the tree.
+        for (const auto child : registry.get<Relationship>(entity).Children) {
+            if (registry.all_of<MeshNode, Name>(child)) {
+                _drawEntityNode(child, registry);
             }
         }
 

@@ -1,27 +1,30 @@
 #include "MeshController.h"
 
-#include "Components/MeshNode.h"
-#include "Components/Relationship.h"
-#include "Events/GameEvents.h"
 #include "glad/gl.h"
-#include "glm/vec4.hpp"
+
+#include <cassert>
 
 MeshController::MeshController(entt::registry& registry) : _registry{registry} {
-    registry.on_destroy<MeshNode>().connect<&MeshController::_onMeshBeginDeletion>(this);
+    registry.on_construct<Mesh>().connect<&MeshController::_onMeshConstructed>(this);
+    registry.on_destroy<Mesh>().connect<&MeshController::_onMeshDestroyed>(this);
+}
+
+MeshController::~MeshController() {
+    _registry.on_construct<Mesh>().disconnect(this);
+    _registry.on_destroy<Mesh>().disconnect(this);
 }
 
 Mesh MeshController::CreateMesh(RawMeshData&& rawMeshData) {
-    MeshData meshData{};
-    meshData.RawMeshData = std::move(rawMeshData);
-    
-    auto& vbo{meshData.MeshGpuData.Vbo};
-    auto& ebo{meshData.MeshGpuData.Ebo};
-    auto& vao{meshData.MeshGpuData.Vao};
+    MeshGpuData gpuData{};
 
-    const auto& vertices{meshData.RawMeshData.Vertices};
-    const auto& textureCoords{meshData.RawMeshData.TextureCoords};
-    const auto& indices{meshData.RawMeshData.Indices};
-    const auto& normals{meshData.RawMeshData.Normals};
+    auto& vbo{gpuData.Vbo};
+    auto& ebo{gpuData.Ebo};
+    auto& vao{gpuData.Vao};
+
+    const auto& vertices{rawMeshData.Vertices};
+    const auto& textureCoords{rawMeshData.TextureCoords};
+    const auto& indices{rawMeshData.Indices};
+    const auto& normals{rawMeshData.Normals};
 
     assert(!vertices.empty() && !indices.empty());
     assert(textureCoords.size() == vertices.size());
@@ -67,46 +70,44 @@ Mesh MeshController::CreateMesh(RawMeshData&& rawMeshData) {
     glVertexArrayAttribBinding(vao, 1, 1);
     glVertexArrayAttribBinding(vao, 2, 2);
 
-    meshData.MeshGpuData.IndexCount = static_cast<uint32_t>(indices.size());
-    meshData.RawMeshData = {};
+    gpuData.IndexCount = static_cast<uint32_t>(indices.size());
 
-    _meshIDToMeshData.emplace(_nextMeshId, std::move(meshData));
+    _meshIDToGpuData.emplace(_nextMeshId, gpuData);
+    _meshIDToReferenceCount.emplace(_nextMeshId, 0);
     return Mesh{_nextMeshId++};
 }
 
 const MeshGpuData& MeshController::GetMeshGpuData(const uint32_t meshID) const {
-    assert(_meshIDToMeshData.contains(meshID));
+    assert(_meshIDToGpuData.contains(meshID));
 
-    return _meshIDToMeshData.at(meshID).MeshGpuData;
+    return _meshIDToGpuData.at(meshID);
 }
 
-const RawMeshData& MeshController::GetRawMeshData(const uint32_t meshID) const {
-    assert(_meshIDToMeshData.contains(meshID));
+void MeshController::_deleteMesh(const uint32_t meshID) {
+    assert(_meshIDToGpuData.contains(meshID));
 
-    return _meshIDToMeshData.at(meshID).RawMeshData;
+    const auto& gpuData{_meshIDToGpuData.at(meshID)};
+    glDeleteVertexArrays(1, &gpuData.Vao);
+    glDeleteBuffers(1, &gpuData.Vbo);
+    glDeleteBuffers(1, &gpuData.Ebo);
+
+    _meshIDToGpuData.erase(meshID);
+    _meshIDToReferenceCount.erase(meshID);
 }
 
-const MeshData& MeshController::GetMeshData(const uint32_t meshID) const {
-    assert(_meshIDToMeshData.contains(meshID));
-
-    return _meshIDToMeshData.at(meshID);
+void MeshController::_onMeshConstructed(entt::registry& registry, const entt::entity meshEntity) {
+    ++_meshIDToReferenceCount[registry.get<Mesh>(meshEntity).MeshID];
 }
 
-void MeshController::DeleteMesh(const uint32_t meshID) {
-    assert(_meshIDToMeshData.contains(meshID));
-
-    const auto& meshData{_meshIDToMeshData.at(meshID)};
-    glDeleteVertexArrays(1, &meshData.MeshGpuData.Vao);
-    glDeleteBuffers(1, &meshData.MeshGpuData.Vbo);
-    glDeleteBuffers(1, &meshData.MeshGpuData.Ebo);
-
-    _meshIDToMeshData.erase(meshID);
-}
-
-void MeshController::_onMeshBeginDeletion(const entt::entity meshNodeEntity) {
-    const auto& meshNode{_registry.get<MeshNode>(meshNodeEntity)};
-    for (const auto entity : meshNode.Meshes) {
-        DeleteMesh(_registry.get<Mesh>(entity).MeshID);
+void MeshController::_onMeshDestroyed(entt::registry& registry, const entt::entity meshEntity) {
+    const auto meshID{registry.get<Mesh>(meshEntity).MeshID};
+    const auto it{_meshIDToReferenceCount.find(meshID)};
+    if (it == _meshIDToReferenceCount.end()) {
+        return;
     }
-    // TODO: fix need to also delete the children
+
+    // The mesh may be instanced by other entities: only release the GPU data with its last user.
+    if (--it->second == 0) {
+        _deleteMesh(meshID);
+    }
 }

@@ -192,8 +192,10 @@ void Octree::Update(const entt::entity entity, entt::registry& registry) {
         octreeNode = _rootNode.get();
     }
 
-    // Remove entity from its old node.
-    assert(oldNode->Entities.remove(entity) == 1);
+    // Remove entity from its old node. (This must not live inside an assert: it would be compiled out in Release,
+    // leaving the entity in two nodes at once.)
+    [[maybe_unused]] const auto removedCount{oldNode->Entities.remove(entity)};
+    assert(removedCount == 1);
 
     // Insert entity starting from the ancestor found above.
     InsertEntity(octreeNode, entity, registry);

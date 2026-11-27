@@ -15,6 +15,18 @@
 SpatialSystem::SpatialSystem(Octree* const octree, entt::registry& registry, entt::dispatcher& sceneDispatcher)
     : _octree{octree}, _registry{registry} {
     sceneDispatcher.sink<GameEvents::TransformUpdated>().connect<&SpatialSystem::_onTransformUpdated>(this);
+    registry.on_destroy<OctreeLocation>().connect<&SpatialSystem::_onOctreeLocationDestroyed>(this);
+}
+
+SpatialSystem::~SpatialSystem() {
+    _registry.on_destroy<OctreeLocation>().disconnect(this);
+}
+
+void SpatialSystem::_onOctreeLocationDestroyed(entt::registry& registry, const entt::entity entity) {
+    if (auto* const node{registry.get<OctreeLocation>(entity).Node}) {
+        node->Entities.remove(entity);
+    }
+    _entities.erase(entity);
 }
 
 void SpatialSystem::Init() const {
@@ -48,7 +60,7 @@ void SpatialSystem::_onTransformUpdated(const GameEvents::TransformUpdated trans
 void SpatialSystem::_updateOctree(entt::registry& registry) const {
     assert(_octree);
     for (const auto entity : _entities) {
-        if (registry.try_get<OctreeLocation>(entity)) {
+        if (registry.valid(entity) && registry.all_of<OctreeLocation>(entity)) {
             _octree->Update(entity, registry);
         }
     }
