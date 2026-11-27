@@ -18,7 +18,8 @@ class ModelLoader {
 public:
     ModelLoader(entt::registry& registry, MeshController* meshController, MaterialController* materialController);
 
-    void ImportModel(const std::string& modelPath);
+    // Returns false (and logs the reason) when the model cannot be loaded.
+    [[nodiscard]] bool ImportModel(const std::string& modelPath);
 
 private:
     void _processNode(const aiNode* node, const aiScene* scene, entt::entity parentEntity, const aiMatrix4x4& accumulatedTransform);

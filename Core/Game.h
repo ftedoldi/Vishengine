@@ -19,10 +19,11 @@
 #include <entt/entt.hpp>
 
 #include <memory>
+#include <string>
 
 class Game {
 public:
-    Game();
+    explicit Game(const std::string& modelPath = {});
 
     void Update();
 
@@ -33,7 +34,8 @@ private:
 
     void _initSystems();
 
-    void _loadDefaultScene();
+    // Loads the model at modelPath, falling back to the bundled default scene when it is empty or fails to load.
+    void _loadScene(const std::string& modelPath);
 
     void _initEditor();
 

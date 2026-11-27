@@ -1,0 +1,36 @@
+# Materials for DefaultScene.obj
+
+newmtl Ground
+Ka 0.0 0.0 0.0
+Kd 0.60 0.60 0.60
+Ks 0.3 0.3 0.3
+Ns 64
+d 1.0
+
+newmtl Red
+Ka 0.0 0.0 0.0
+Kd 0.80 0.20 0.20
+Ks 0.3 0.3 0.3
+Ns 64
+d 1.0
+
+newmtl Blue
+Ka 0.0 0.0 0.0
+Kd 0.20 0.35 0.80
+Ks 0.3 0.3 0.3
+Ns 64
+d 1.0
+
+newmtl Green
+Ka 0.0 0.0 0.0
+Kd 0.25 0.70 0.30
+Ks 0.3 0.3 0.3
+Ns 64
+d 1.0
+
+newmtl Yellow
+Ka 0.0 0.0 0.0
+Kd 0.90 0.80 0.25
+Ks 0.3 0.3 0.3
+Ns 64
+d 1.0

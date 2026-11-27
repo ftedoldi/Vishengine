@@ -13,6 +13,7 @@
 
 #include "assimp/postprocess.h"
 
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <ranges>
@@ -37,14 +38,21 @@ ModelLoader::ModelLoader(entt::registry& registry,
                          MeshController* meshController,
                          MaterialController* materialController) : _registry{registry}, _meshController(meshController), _materialController(materialController) {}
 
-void ModelLoader::ImportModel(const std::string& modelPath) {
+bool ModelLoader::ImportModel(const std::string& modelPath) {
     const auto* const scene{_importer.ReadFile(modelPath,aiProcess_Triangulate | aiProcess_JoinIdenticalVertices | aiProcess_FlipUVs | aiProcess_OptimizeMeshes/* | aiProcess_OptimizeGraph*/)};
-    assert(scene);
+    if (!scene || !scene->mRootNode || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)) {
+        std::cerr << "Failed to load model '" << modelPath << "': " << _importer.GetErrorString() << '\n';
+        _importer.FreeScene();
+        return false;
+    }
 
-    _modelDirectory = modelPath.substr(0, modelPath.find_last_of('/'));
+    _modelDirectory = std::filesystem::path{modelPath}.parent_path().generic_string();
+    // Assimp mesh indices are only meaningful within a single scene.
+    _processedMeshes.clear();
 
     _processNode(scene->mRootNode, scene, entt::null, aiMatrix4x4{});
     _importer.FreeScene();
+    return true;
 }
 
 void ModelLoader::_processNode(const aiNode* const node,

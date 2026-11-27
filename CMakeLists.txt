@@ -56,6 +56,8 @@ target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
 add_library(imguizmo Libs/imguizmo/ImGuizmo.cpp)
 target_include_directories(imguizmo PUBLIC Libs/imguizmo)
 target_link_libraries(imguizmo PUBLIC imgui)
+# ImGuizmo relies on C++20 parenthesized aggregate initialization (e.g. vec_t(1.f, 0.f, 0.f)).
+target_compile_features(imguizmo PRIVATE cxx_std_20)
 
 # -----------------------------
 # Project files

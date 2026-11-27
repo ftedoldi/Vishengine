@@ -98,6 +98,16 @@ From the project root:
 ./build/Vishengine/Vishengine
 ```
 
+With no arguments the bundled default scene (`Assets/Default/DefaultScene.obj`)
+is loaded. Any format supported by Assimp can be opened by passing its path:
+
+```bash
+./build/Vishengine/Vishengine path/to/model.glb
+```
+
+If the model cannot be loaded the engine logs the reason and falls back to the
+default scene.
+
 ## Dependencies
 
 All third-party code is vendored as a submodule under `Libs/`:

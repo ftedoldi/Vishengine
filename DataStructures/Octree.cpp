@@ -140,6 +140,12 @@ void Octree::Init(entt::registry& registry, const int32_t maxDepth) {
         });
     }
 
+    // An empty scene has an inverted (invalid) box: start from a default volume, the octree expands as entities are added.
+    if (boundingBoxView.begin() == boundingBoxView.end()) {
+        constexpr float defaultHalfWidth{10.f};
+        sceneBoundingBox = Box{glm::vec3{-defaultHalfWidth}, glm::vec3{defaultHalfWidth}};
+    }
+
     _rootNode = std::make_unique<OC::Node>(sceneBoundingBox.GetCenter(), sceneBoundingBox.GetExtent()/* * LOOSE_FACTOR*/);
 
     const auto pickableEntitiesView{registry.view<BoundingBox, WorldTransform>()};

@@ -23,12 +23,13 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <filesystem>
+#include <iostream>
 
-Game::Game() {
+Game::Game(const std::string& modelPath) {
     _initWindow();
     _initRenderer();
     _initSystems();
-    _loadDefaultScene();
+    _loadScene(modelPath);
     _initEditor();
 }
 
@@ -118,9 +119,20 @@ void Game::_initSystems() {
     LineDrawer::Initialize(_registry);
 }
 
-void Game::_loadDefaultScene() {
+void Game::_loadScene(const std::string& modelPath) {
+    const std::filesystem::path defaultScenePath{std::filesystem::path{PROJECT_SOURCE_DIR} / "Assets" / "Default" / "DefaultScene.obj"};
+
     ModelLoader modelLoader{_registry, _meshController.get(), _materialController.get()};
-    modelLoader.ImportModel(std::string(PROJECT_SOURCE_DIR) + "/Assets/megaHierarchy.glb");
+    bool isSceneLoaded{false};
+    if (!modelPath.empty()) {
+        isSceneLoaded = modelLoader.ImportModel(modelPath);
+        if (!isSceneLoaded) {
+            std::cerr << "Falling back to the default scene: " << defaultScenePath.generic_string() << '\n';
+        }
+    }
+    if (!isSceneLoaded && !modelLoader.ImportModel(defaultScenePath.generic_string())) {
+        std::cerr << "Could not load the default scene, starting with an empty scene.\n";
+    }
     _transformSystem->Init(_registry);
     _spatialSystem->Init();
     _addLight();
