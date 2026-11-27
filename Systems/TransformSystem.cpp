@@ -31,6 +31,8 @@ Transform GetOrComputeWorldTransform(const entt::entity entity, entt::registry& 
     return finalTransform;
 }
 
+// Moves every directional light's shadow viewpoint so that it follows the active camera.
+// This runs every frame (not only when the light is dirty) because it depends on the camera, which moves independently.
 void UpdateDirectionalLightTransforms(entt::registry& registry) {
     // TODO: maybe change with mainCameraTag or something like that
     const auto activeCameraView{registry.view<Camera, WorldTransform, ActiveCameraTag>()};
@@ -38,11 +40,15 @@ void UpdateDirectionalLightTransforms(entt::registry& registry) {
         // TODO: this should be configurable
         constexpr glm::vec3 kLocalForward{0.f, 0.f, -1.f};
 
-        const auto directionalLights{registry.view<DirectionalLight, WorldTransform, TransformDirtyFlag>()};
+        const auto directionalLights{registry.view<DirectionalLight, WorldTransform, ViewTransform>()};
 
-        directionalLights.each([&cameraTransform, kLocalForward](entt::entity, const DirectionalLight& directionalLight, WorldTransform& directionalLightTransform) {
+        directionalLights.each([&cameraTransform, kLocalForward](const DirectionalLight& directionalLight,
+                                                                 WorldTransform& directionalLightTransform,
+                                                                 ViewTransform& directionalLightViewTransform) {
             const auto direction{directionalLightTransform.Value.Rotation * kLocalForward};
-            directionalLightTransform.Value.Position = cameraTransform.Value.Position + direction * directionalLight.ShadowDistance;
+            // Step back against the light direction so the camera sits in the middle of the light's depth range.
+            directionalLightTransform.Value.Position = cameraTransform.Value.Position - direction * directionalLight.ShadowDistance;
+            directionalLightViewTransform.Value = directionalLightTransform.Value.Invert();
         });
     });
 }
@@ -69,15 +75,14 @@ void TransformSystem::Update(entt::registry& registry, entt::dispatcher& eventDi
         _updateTransform(entity, registry, eventDispatcher);
     }
 
-    UpdateDirectionalLightTransforms(registry);
-
-    // Keep ViewTransform in sync with WorldTransform for every viewpoint (cameras + lights).
-    // Not gated on TransformDirtyFlag so it stays consistent when WorldTransform is mutated
-    // outside the dirty-flag path (e.g. directional-light follow above).
+    // Keep ViewTransform in sync with WorldTransform for the viewpoints (cameras, point lights) whose transform changed.
     const auto viewTransformView{registry.view<WorldTransform, ViewTransform, TransformDirtyFlag>()};
     viewTransformView.each([](const WorldTransform& worldTransform, ViewTransform& viewTransform) {
         viewTransform.Value = worldTransform.Value.Invert();
     });
+
+    // Directional lights follow the camera, so their world and view transforms are refreshed every frame.
+    UpdateDirectionalLightTransforms(registry);
 
     registry.clear<TransformDirtyFlag>();
 }

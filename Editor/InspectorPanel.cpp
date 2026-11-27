@@ -208,14 +208,20 @@ void InspectorPanel::_drawDirectionalLightComponent(const entt::entity selectedE
 
     if (ImGui::TreeNodeEx("##DirectionalLight", flags, "Directional Light")) {
         auto& directionalLight{registry.get<DirectionalLight>(selectedEntity)};
-        glm::vec3 directionalLightDirection{};
-        DrawAndUpdateVec3Widget("Direction", directionalLightDirection);
 
-        directionalLightDirection = glm::normalize(directionalLightDirection);
-        const auto up{std::abs(directionalLightDirection.y) > 0.99f ? glm::vec3{0.f, 0.f, 1.f} : glm::vec3{0.f, 1.f, 0.f}};
+        // The direction is stored as the rotation of the light's local forward (-Z).
+        if (auto* const directionalLightWorldTransform{registry.try_get<WorldTransform>(selectedEntity)}) {
+            auto& rotation{directionalLightWorldTransform->Value.Rotation};
+            glm::vec3 directionalLightDirection{rotation * glm::vec3{0.f, 0.f, -1.f}};
 
-        auto& directionalLightWorldTransform{registry.get<WorldTransform>(selectedEntity)};
-        directionalLightWorldTransform.Value.Rotation = glm::quatLookAt(directionalLightDirection, up);
+            // Only apply the edit when the user confirmed a value, and never with a zero vector (normalize would yield NaN).
+            if (DrawAndUpdateVec3Widget("Direction", directionalLightDirection) &&
+                glm::dot(directionalLightDirection, directionalLightDirection) > 1e-6f) {
+                directionalLightDirection = glm::normalize(directionalLightDirection);
+                const auto up{std::abs(directionalLightDirection.y) > 0.99f ? glm::vec3{0.f, 0.f, 1.f} : glm::vec3{0.f, 1.f, 0.f}};
+                rotation = glm::quatLookAt(directionalLightDirection, up);
+            }
+        }
 
         ImGui::ColorEdit3("Ambient",  &directionalLight.Ambient.x);
         ImGui::ColorEdit3("Diffuse",  &directionalLight.Diffuse.x);

@@ -186,11 +186,10 @@ void Game::_addLight() {
     dirLight.Diffuse = {0.5, 0.5, 0.5};
     dirLight.Specular = {1.f, 1.f, 1.f};
 
-    // Place the directional light high above the scene origin, looking straight down.
-    // The light's local forward is -Z; rotating -90° around X maps it to -Y (world down).
+    // The light's local forward is -Z; rotating -60° around X tilts it mostly downwards, so shadows have a visible length.
+    // Its position is driven by TransformSystem, which keeps it ShadowDistance behind the active camera.
     auto& dirLightWorld{_registry.emplace<WorldTransform>(dirLightEntity)};
-    dirLightWorld.Value.Position = {0.f, 50.f, 0.f};
-    dirLightWorld.Value.Rotation = glm::angleAxis(glm::radians(-90.f), glm::vec3{1.f, 0.f, 0.f});
+    dirLightWorld.Value.Rotation = glm::angleAxis(glm::radians(-60.f), glm::vec3{1.f, 0.f, 0.f});
 
     auto& projectionMatrix{_registry.emplace<Projection>(dirLightEntity).Matrix};
     // TODO: configure plz
