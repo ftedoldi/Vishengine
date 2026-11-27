@@ -1,5 +1,7 @@
 #include "Texture.h"
 
+#include "Core/Log.h"
+
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
@@ -32,7 +34,7 @@ void Texture::CreateEmbeddedTexture(const aiTexture* const texture) {
     }
 
     if (!textureData) {
-        std::cerr << "Failed to load texture: " << " (" << stbi_failure_reason() << ")\n";
+        Log::Error("Failed to load an embedded texture: {}", stbi_failure_reason());
         return;
     }
 
@@ -72,7 +74,7 @@ void Texture::_createTexture(const int textureWidth, const int textureHeight, co
                 sizedInternalFormat = GL_RGBA8;
                 break;
             default:
-                std::cerr << "Unsupported channel count: " << nrChannels << '\n';
+                Log::Error("Unsupported texture channel count: {}", nrChannels);
                 stbi_image_free(textureData);
                 return;
         }
@@ -83,7 +85,7 @@ void Texture::_createTexture(const int textureWidth, const int textureHeight, co
         glGenerateTextureMipmap(_id);
     }
     else
-        std::cout << "Cannot load texture" << std::endl;
+        Log::Error("Failed to load a texture: {}", stbi_failure_reason());
 
     stbi_image_free(textureData);
 }

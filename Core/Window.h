@@ -1,21 +1,30 @@
 #pragma once
 
+#include "Events/EditorEvents.h"
 #include "Events/WindowEvents.h"
 #include "GLFW/glfw3.h"
 
 #include <entt/entt.hpp>
 
+#include <functional>
 #include <string>
 
 class Window {
 public:
-    Window(entt::dispatcher& eventDispatcher);
+    explicit Window(entt::dispatcher& eventDispatcher);
 
     ~Window();
 
-    void Initialize(int width = 800, int height = 600, const std::string& windowName = "VishEngine");
+    Window(const Window&) = delete;
+    Window& operator=(const Window&) = delete;
+
+    // A size of 0 picks a size proportional to the primary monitor's work area, and centers the window.
+    void Initialize(int width = 0, int height = 0, const std::string& windowName = "Vishengine");
 
     [[nodiscard]] bool ShouldWindowClose() const;
+
+    // True while the window is minimized: there is nothing to draw.
+    [[nodiscard]] bool IsMinimized() const;
 
     void Update() const;
 
@@ -29,6 +38,10 @@ public:
 
     [[nodiscard]] GLFWwindow* GetGLFWWindow() const;
 
+    // Called when the window contents must be redrawn outside of the main loop, e.g. while the user drags the window
+    // border on Windows (the event loop is blocked during the resize, so without this the content would freeze).
+    void SetRefreshCallback(std::function<void()> refreshCallback);
+
 private:
     void _setFramebufferSizeCallback() const;
 
@@ -38,11 +51,13 @@ private:
 
     void _setMouseMovedCallback() const;
 
-    void _shouldCloseWindow(const WindowsEvents::KeyPressedEvent& keyPressedEvent) const;
+    void _onExitRequested(EditorEvents::ExitRequestedEvent) const;
 
     GLFWwindow* _window{};
 
     entt::dispatcher& _eventDispatcher;
+
+    std::function<void()> _refreshCallback{};
 
     int32_t _width{};
 

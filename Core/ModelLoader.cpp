@@ -9,12 +9,12 @@
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "DataStructures/Box.h"
+#include "Core/Log.h"
 #include "Material/Texture.h"
 
 #include "assimp/postprocess.h"
 
 #include <filesystem>
-#include <iostream>
 #include <limits>
 #include <ranges>
 #include <unordered_map>
@@ -41,7 +41,7 @@ ModelLoader::ModelLoader(entt::registry& registry,
 bool ModelLoader::ImportModel(const std::string& modelPath) {
     const auto* const scene{_importer.ReadFile(modelPath,aiProcess_Triangulate | aiProcess_JoinIdenticalVertices | aiProcess_FlipUVs | aiProcess_OptimizeMeshes/* | aiProcess_OptimizeGraph*/)};
     if (!scene || !scene->mRootNode || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)) {
-        std::cerr << "Failed to load model '" << modelPath << "': " << _importer.GetErrorString() << '\n';
+        Log::Error("Failed to load model '{}': {}", modelPath, _importer.GetErrorString());
         _importer.FreeScene();
         return false;
     }
@@ -266,7 +266,7 @@ void ModelLoader::_processMaterials(const aiScene* const scene, const aiMesh* co
         } else {
             // No color? You get a full black model :)
             diffuseColor = {0, 0, 0, 1};
-            std::cout << "No color!" << "\n";
+            Log::Warning("Material '{}' has neither a diffuse texture nor a diffuse color", aiMaterial->GetName().C_Str());
         }
     }
 

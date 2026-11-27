@@ -3,12 +3,11 @@
 #include "IPanel.h"
 
 #include <entt/entt.hpp>
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 /**
- * @brief Displays and edits the components of the selected entity (right panel).
- *
- * Shows Transform (Position, Rotation, Scale) and Mesh info.
- * The selected entity is provided by HierarchyPanel via SetSelectedEntity().
+ * @brief Shows and edits the components of the selected entity (right panel).
  */
 class InspectorPanel final : public IPanel {
 public:
@@ -17,15 +16,24 @@ public:
     void OnRender(entt::dispatcher& dispatcher, entt::registry& registry) override;
 
 private:
-    void _drawTransformComponent(entt::entity selectedEntity, entt::registry& registry) const;
+    void _drawHeader(entt::entity entity, entt::registry& registry);
 
-    void _drawMeshComponent(entt::entity selectedEntity, entt::registry& registry) const;
+    void _drawTransformComponent(entt::entity entity, entt::registry& registry);
 
-    void _drawPointLightComponent(entt::entity selectedEntity, entt::registry& registry) const;
+    void _drawMeshComponent(entt::entity entity, entt::registry& registry) const;
 
-    void _drawDirectionalLightComponent(entt::entity selectedEntity, entt::registry& registry) const;
+    void _drawPointLightComponent(entt::entity entity, entt::registry& registry) const;
 
-    void _drawCameraComponent(entt::entity selectedEntity, entt::registry& registry) const;
+    void _drawDirectionalLightComponent(entt::entity entity, entt::registry& registry) const;
 
-    void _drawAddComponentMenu(entt::entity selectedEntity, entt::registry& registry) const;
+    void _drawCameraComponent(entt::entity entity, entt::registry& registry) const;
+
+    void _drawAddComponentButton(entt::entity entity, entt::registry& registry) const;
+
+    // Euler angles shown for the selected rotation. Converting quaternion -> Euler every frame makes the values jump
+    // while dragging (several Euler triplets describe the same rotation), so the edited angles are kept as long as
+    // the rotation is the one they produced.
+    entt::entity _eulerEntity{entt::null};
+    glm::quat _eulerRotation{};
+    glm::vec3 _eulerDegrees{};
 };

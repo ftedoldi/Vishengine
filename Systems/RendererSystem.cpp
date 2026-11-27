@@ -22,7 +22,7 @@
 #include <span>
 #include <vector>
 
-RendererSystem::RendererSystem(entt::dispatcher& windowDispatcher,
+RendererSystem::RendererSystem(entt::dispatcher& dispatcher,
                                MaterialController* const materialController,
                                MeshController* const meshController,
                                ShadersController* const shadersController,
@@ -31,7 +31,7 @@ RendererSystem::RendererSystem(entt::dispatcher& windowDispatcher,
       _meshController{meshController},
       _shadersController{shadersController},
       _framebuffersController{framebuffersController} {
-    windowDispatcher.sink<WindowsEvents::FrameBufferSizeChangedEvent>().connect<&RendererSystem::_onFramebufferSizeChanged>(this);
+    dispatcher.sink<EditorEvents::ViewportResizedEvent>().connect<&RendererSystem::_onViewportResized>(this);
 
     glCreateBuffers(1, &_globalInstanceSsbo);
     // Pre-size it to avoid early reallocations.
@@ -64,6 +64,8 @@ RendererSystem::~RendererSystem() {
 }
 
 void RendererSystem::Update(entt::registry& registry) {
+    _applyPendingResizes();
+
     const auto viewEntities{registry.view<RenderTarget>()};
 
     // Partition into shadow-producing targets and the rest so shadow maps are
@@ -350,7 +352,17 @@ void RendererSystem::_setupLighting(const Shader* const shader,
     shader->SetUniformMat4("LightSpaceMatrix", shadowLightSpaceMatrix);
 }
 
-void RendererSystem::_onFramebufferSizeChanged(const WindowsEvents::FrameBufferSizeChangedEvent frameBufferSizeChangedEvent) const {
-    _framebuffersController->ResizeAll(static_cast<int32_t>(frameBufferSizeChangedEvent.Width),
-                                       static_cast<int32_t>(frameBufferSizeChangedEvent.Height));
+void RendererSystem::_onViewportResized(const EditorEvents::ViewportResizedEvent viewportResizedEvent) {
+    // The event is raised while the UI is drawn, i.e. after this frame was rendered: resizing now would display an
+    // empty texture for one frame. The resize is applied at the beginning of the next frame instead.
+    _pendingResizes[viewportResizedEvent.Framebuffer] = glm::ivec2{viewportResizedEvent.Width, viewportResizedEvent.Height};
+}
+
+void RendererSystem::_applyPendingResizes() {
+    for (const auto& [framebufferID, size] : _pendingResizes) {
+        if (size.x > 0 && size.y > 0) {
+            _framebuffersController->Resize(framebufferID, size.x, size.y);
+        }
+    }
+    _pendingResizes.clear();
 }

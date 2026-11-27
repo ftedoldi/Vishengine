@@ -22,4 +22,7 @@ public:
     float FarPlaneZDistance{};
 
     Frustum ViewFrustum{};
+
+    // Perspective projection from FOV (degrees), AspectRatio and the clip planes.
+    [[nodiscard]] glm::mat4 GetProjectionMatrix() const;
 };

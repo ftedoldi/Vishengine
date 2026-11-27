@@ -1,5 +1,7 @@
 #include "ShaderUtils.h"
 
+#include "Core/Log.h"
+
 namespace ShaderUtils{
     void CheckShaderCompileErrors(const unsigned int shader){
         int success;
@@ -8,7 +10,7 @@ namespace ShaderUtils{
         if (!success)
         {
             glGetShaderInfoLog(shader, 1024, nullptr, infoLog);
-            std::cout << "ERROR::SHADER_COMPILATION_ERROR: \n" << infoLog << "\n" << std::endl;
+            Log::Error("Shader compilation failed:{}{}", '\n', infoLog);
         }
     }
 
@@ -19,7 +21,7 @@ namespace ShaderUtils{
         if (!success)
         {
             glGetProgramInfoLog(program, 1024, nullptr, infoLog);
-            std::cout << "ERROR::PROGRAM_LINKING_ERROR of type: \n" << infoLog << "\n" << std::endl;
+            Log::Error("Shader program linking failed:{}{}", '\n', infoLog);
         }
     }
 }

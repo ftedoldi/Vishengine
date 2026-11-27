@@ -9,6 +9,8 @@
 
 #include "glm/gtc/quaternion.hpp"
 
+#include <cmath>
+
 EditorCameraMoveSystem::EditorCameraMoveSystem(const std::shared_ptr<InputManager>& inputManager)
     : _inputManager{inputManager} {
 }
@@ -37,7 +39,9 @@ void EditorCameraMoveSystem::Update(const float deltaTime, entt::registry& regis
 
     const bool rmb{rmbDown && _rmbCapturedByScene};
     const bool mmb{mmbDown && _mmbCapturedByScene};
-    const float scrollDelta{sceneHovered ? rawScrollDelta : 0.f};
+    // While flying the wheel changes the speed (the cursor may have left the viewport); otherwise it zooms.
+    const float speedDelta{rmb ? rawScrollDelta : 0.f};
+    const float scrollDelta{!rmb && sceneHovered ? rawScrollDelta : 0.f};
 
     auto view{registry.view<Camera, EditorCameraTag, ActiveCameraTag, RelativeTransform>()};
 
@@ -45,6 +49,10 @@ void EditorCameraMoveSystem::Update(const float deltaTime, entt::registry& regis
         auto& camera{view.get<Camera>(entity)};
         auto& relTransform{view.get<RelativeTransform>(entity).Value};
         bool changed{false};
+
+        if (speedDelta != 0.f) {
+            camera.Speed = glm::clamp(camera.Speed * std::pow(1.2f, speedDelta), 0.1f, 500.f);
+        }
 
         // RMB held: mouse look + WASD fly-through
         if (rmb) {

@@ -71,4 +71,13 @@ std::filesystem::path GetAssetsDirectory() {
     return GetResourceRoot() / "Assets";
 }
 
+std::filesystem::path GetFontsDirectory() {
+    const auto copiedFontsDirectory{GetResourceRoot() / "Fonts"};
+    std::error_code error{};
+    if (std::filesystem::is_directory(copiedFontsDirectory, error)) {
+        return copiedFontsDirectory;
+    }
+    return std::filesystem::path{PROJECT_SOURCE_DIR} / "Libs" / "imgui" / "misc" / "fonts";
+}
+
 }

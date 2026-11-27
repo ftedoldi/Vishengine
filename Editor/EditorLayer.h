@@ -4,6 +4,7 @@
 #include "ContentBrowserPanel.h"
 #include "Controllers/FramebuffersController.h"
 #include "DebugFramebufferPanel.h"
+#include "EditorState.h"
 #include "HierarchyPanel.h"
 #include "InspectorPanel.h"
 #include "ProfilerPanel.h"
@@ -13,23 +14,25 @@
 #include <entt/entt.hpp>
 #include <filesystem>
 
+// The editor UI: main menu, toolbar, dock space and every panel.
 class EditorLayer {
 public:
-    explicit EditorLayer(const FramebuffersController* framebuffersController,
-                         const std::filesystem::path& assetsRoot);
+    EditorLayer(const FramebuffersController* framebuffersController, const std::filesystem::path& assetsRoot);
 
     void OnRender(entt::dispatcher& dispatcher, entt::registry& registry);
 
-    [[nodiscard]] bool IsPlaying() const;
-
-    [[nodiscard]] bool IsPaused()  const;
-
 private:
-    void _renderMenuBar();
+    void _drawMenuBar(entt::dispatcher& dispatcher, entt::registry& registry);
 
-    void _layoutPanels(entt::dispatcher& dispatcher, entt::registry& registry);
+    void _drawDockSpace();
 
-    ToolbarPanel _toolbar{};
+    void _drawControlsWindow();
+
+    void _drawAboutPopup();
+
+    EditorState _editorState{};
+
+    ToolbarPanel _toolbar;
     HierarchyPanel _hierarchy{};
     InspectorPanel _inspector{};
     ScenePanel _scene;
@@ -37,4 +40,8 @@ private:
     ContentBrowserPanel _contentBrowser;
     DebugFramebufferPanel _debugFramebufferPanel;
     ProfilerPanel _profiler{};
+
+    bool _showControls{false};
+
+    bool _openAboutPopup{false};
 };

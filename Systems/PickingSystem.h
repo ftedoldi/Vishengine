@@ -8,6 +8,12 @@
 
 #include <optional>
 
+// Debug drawing options, stored in the registry context and toggled from the editor's Debug menu.
+struct DebugDrawSettings {
+    // Draw the last picking ray in the viewport.
+    bool ShowPickingRay{false};
+};
+
 class PickingSystem {
 public:
     PickingSystem(Octree* octree, entt::dispatcher& dispatcher, entt::registry& registry);
@@ -22,10 +28,6 @@ private:
     void _onScenePanelResized(ScenePanelEvents::ScenePanelResizedEvent scenePanelResizedEvent);
 
     void _onScenePanelMouseMovedEvent(ScenePanelEvents::ScenePanelMouseMovedEvent scenePanelMouseMovedEvent);
-
-    void _removeSelectedEntities() const;
-
-    void _drawDebug(const RaycastHit& raycastHit) const;
 
     Octree* _octree{};
 

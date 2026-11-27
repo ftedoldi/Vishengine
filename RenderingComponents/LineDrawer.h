@@ -51,6 +51,9 @@ public:
     static void Initialize(entt::registry& registry);
     static LineDrawer& Get();
 
+    // Releases the GL resources; must be called while the GL context is still alive.
+    static void Shutdown();
+
     ~LineDrawer();
 
     LineDrawer(const LineDrawer&) = delete;

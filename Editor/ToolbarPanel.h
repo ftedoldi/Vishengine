@@ -1,34 +1,21 @@
 #pragma once
 
-#include "IPanel.h"
-#include "imgui.h"
+#include "EditorState.h"
 
 /**
- * @brief Top toolbar with Play / Pause / Stop buttons.
+ * @brief The strip at the top of the editor: gizmo tools on the left, play controls in the middle.
  *
- * The toolbar is rendered as a full-width ImGui window pinned at the top of
- * the editor layout.  It exposes the current play-state so other systems can
- * query it.
+ * It is drawn inside the main editor window, above the dock space, so it always keeps the same height.
  */
-class ToolbarPanel final : public IPanel {
+class ToolbarPanel {
 public:
-    ToolbarPanel() = default;
+    explicit ToolbarPanel(EditorState& editorState);
 
-    void OnRender(entt::dispatcher& dispatcher, entt::registry& registry) override;
+    // Height of the toolbar for the current style.
+    [[nodiscard]] static float GetHeight();
 
-    [[nodiscard]] bool IsPlaying() const { return _isPlaying; }
-    [[nodiscard]] bool IsPaused()  const { return _isPaused;  }
+    void Draw();
 
 private:
-    void _renderPlayButton(float buttonWidth);
-
-    void _renderPauseButton(float buttonWidth);
-
-    void _renderStopButton(float buttonWidth);
-
-    bool _isPlaying{};
-
-    bool _isPaused{};
-
-    static constexpr ImVec4 _untoggledColor{.3f, .3f, .3f, 1.f};
+    EditorState& _editorState;
 };

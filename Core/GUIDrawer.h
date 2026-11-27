@@ -7,6 +7,7 @@
 #include <entt/entt.hpp>
 
 #include <filesystem>
+#include <string>
 
 /**
  * @brief Owns the ImGui context and drives the EditorLayer each frame.
@@ -36,4 +37,7 @@ public:
 
 private:
     EditorLayer _editorLayer;
+
+    // ImGui keeps a pointer to the layout file path: it must outlive the context.
+    std::string _layoutFilePath{};
 };

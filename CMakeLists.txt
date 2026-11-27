@@ -54,10 +54,9 @@ target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
 # -----------------------------
 # ImGuizmo
 # -----------------------------
-add_library(imguizmo Libs/imguizmo/ImGuizmo.cpp)
-target_include_directories(imguizmo PUBLIC Libs/imguizmo)
+add_library(imguizmo Libs/imguizmo/src/ImGuizmo.cpp)
+target_include_directories(imguizmo PUBLIC Libs/imguizmo/src)
 target_link_libraries(imguizmo PUBLIC imgui)
-# ImGuizmo relies on C++20 parenthesized aggregate initialization (e.g. vec_t(1.f, 0.f, 0.f)).
 target_compile_features(imguizmo PRIVATE cxx_std_20)
 
 # -----------------------------
@@ -154,7 +153,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)
 
 if(MSVC)
-    target_compile_options(${PROJECT_NAME} PRIVATE /W4)
+    # /utf-8: sources are UTF-8 (e.g. the degree sign shown in the inspector).
+    target_compile_options(${PROJECT_NAME} PRIVATE /W4 /utf-8)
     target_link_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Debug>:/DEBUG:FASTLINK>)
 else()
     target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wpedantic)
@@ -201,7 +201,13 @@ add_custom_target(${PROJECT_NAME}Resources
         COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
                 ${CMAKE_SOURCE_DIR}/Assets
                 $<TARGET_FILE_DIR:${PROJECT_NAME}>/Assets
-        COMMENT "Copying shaders and assets next to ${PROJECT_NAME}"
+        # Editor fonts (Apache 2.0, shipped with Dear ImGui).
+        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${PROJECT_NAME}>/Fonts
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${CMAKE_SOURCE_DIR}/Libs/imgui/misc/fonts/Roboto-Medium.ttf
+                ${CMAKE_SOURCE_DIR}/Libs/imgui/misc/fonts/Cousine-Regular.ttf
+                $<TARGET_FILE_DIR:${PROJECT_NAME}>/Fonts
+        COMMENT "Copying shaders, assets and fonts next to ${PROJECT_NAME}"
         VERBATIM
 )
 add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}Resources)

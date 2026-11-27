@@ -16,4 +16,7 @@ namespace Paths {
 
 [[nodiscard]] std::filesystem::path GetAssetsDirectory();
 
+// The editor fonts: copied next to the executable by the build, otherwise taken from the ImGui sources.
+[[nodiscard]] std::filesystem::path GetFontsDirectory();
+
 }

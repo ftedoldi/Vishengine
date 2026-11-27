@@ -14,7 +14,8 @@ public:
 
     [[nodiscard]] const Framebuffer* GetFramebuffer(FramebufferID framebufferID) const;
 
-    void ResizeAll(int32_t width, int32_t height);
+    // Resizes one framebuffer (a no-op for fixed-size framebuffers, such as the shadow map).
+    void Resize(FramebufferID framebufferID, int32_t width, int32_t height);
 
 private:
     ankerl::unordered_dense::map<FramebufferID, std::unique_ptr<Framebuffer>> _framebufferIDToFramebuffer{};

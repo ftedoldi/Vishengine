@@ -1,0 +1,71 @@
+#include "Log.h"
+
+#include <chrono>
+#include <cstdio>
+
+namespace {
+
+struct LogStorage {
+    std::mutex Mutex{};
+    std::deque<LogEntry> Entries{};
+    uint64_t Revision{};
+    std::chrono::steady_clock::time_point StartTime{std::chrono::steady_clock::now()};
+};
+
+// Function-local static: safe to use from static initializers of other translation units.
+LogStorage& GetStorage() {
+    static LogStorage storage{};
+    return storage;
+}
+
+const char* LevelPrefix(const LogLevel level) {
+    switch (level) {
+        case LogLevel::Info:    return "[info]";
+        case LogLevel::Warning: return "[warning]";
+        case LogLevel::Error:   return "[error]";
+    }
+    return "";
+}
+
+}
+
+void Log::Write(const LogLevel level, const std::string_view message) {
+    auto& storage{GetStorage()};
+
+    // Echo to the terminal as well, which is useful when the editor UI is not available (e.g. startup failures).
+    std::FILE* const stream{level == LogLevel::Info ? stdout : stderr};
+    std::fprintf(stream, "%s %.*s\n", LevelPrefix(level), static_cast<int>(message.size()), message.data());
+    if (level != LogLevel::Info) {
+        // Make sure problems reach the terminal (or a redirected file) even if the process is killed right after.
+        std::fflush(stream);
+    }
+
+    const std::lock_guard lock{storage.Mutex};
+    ++storage.Revision;
+
+    if (!storage.Entries.empty()) {
+        auto& last{storage.Entries.back()};
+        if (last.Level == level && last.Message == message) {
+            ++last.RepeatCount;
+            return;
+        }
+    }
+
+    const std::chrono::duration<double> elapsed{std::chrono::steady_clock::now() - storage.StartTime};
+    storage.Entries.push_back(LogEntry{level, std::string{message}, elapsed.count(), 1});
+    if (storage.Entries.size() > MaxEntries) {
+        storage.Entries.pop_front();
+    }
+}
+
+void Log::Clear() {
+    auto& storage{GetStorage()};
+    const std::lock_guard lock{storage.Mutex};
+    storage.Entries.clear();
+    ++storage.Revision;
+}
+
+Log::EntriesView Log::GetEntries() {
+    auto& storage{GetStorage()};
+    return EntriesView{storage.Mutex, storage.Entries, storage.Revision};
+}

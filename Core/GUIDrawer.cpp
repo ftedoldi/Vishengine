@@ -1,6 +1,7 @@
 #include "GUIDrawer.h"
 
-#include "Editor/EditorStyle.h"
+#include "Editor/EditorTheme.h"
+#include "Platform/Paths.h"
 
 #include "backends/imgui_impl_glfw.h"
 #include "backends/imgui_impl_opengl3.h"
@@ -8,6 +9,8 @@
 #include "ImGuizmo.h"
 
 #include <glad/gl.h>
+
+#include <algorithm>
 
 GUIDrawer::GUIDrawer(GLFWwindow* const window,
                      const FramebuffersController* const framebuffersController,
@@ -19,13 +22,22 @@ GUIDrawer::GUIDrawer(GLFWwindow* const window,
 
     ImGuiIO& io{ImGui::GetIO()};
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    // Windows can only be undocked by dragging their tab, not their empty area.
+    io.ConfigWindowsMoveFromTitleBarOnly = true;
 
-    EditorStyle::ApplyDarkTheme();
+    // Keep the dock layout next to the executable rather than in whatever the working directory happens to be.
+    _layoutFilePath = (Paths::GetExecutableDirectory() / "editor_layout.ini").string();
+    io.IniFilename = _layoutFilePath.c_str();
+
+    // Scale the UI on high-DPI monitors.
+    float xScale{1.f}, yScale{1.f};
+    glfwGetWindowContentScale(window, &xScale, &yScale);
+    EditorTheme::LoadFonts();
+    EditorTheme::Apply(std::max(xScale, yScale));
 
     ImGui_ImplGlfw_InitForOpenGL(window, true);
-    ImGui_ImplOpenGL3_Init();
+    ImGui_ImplOpenGL3_Init("#version 460");
 }
 
 GUIDrawer::~GUIDrawer() {
@@ -42,18 +54,22 @@ void GUIDrawer::BeginFrame() {
 }
 
 void GUIDrawer::DrawUI(entt::registry& registry, entt::dispatcher& dispatcher) {
-    // The scene has already been rendered into the offscreen framebuffer by
-    // this point, so ScenePanel::OnRender() will sample the correct texture.
+    // The scene has already been rendered into the offscreen framebuffers by this point,
+    // so the panels display this frame's images.
     _editorLayer.OnRender(dispatcher, registry);
 }
 
 void GUIDrawer::Render() {
-    // Make sure we are rendering ImGui onto the default framebuffer.
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    // Disable depth test so screen-space quad isn't discarded due to depth test.
-    glDisable(GL_DEPTH_TEST);
-    glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
     ImGui::Render();
+
+    // Draw the UI onto the window's default framebuffer.
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    const auto* const drawData{ImGui::GetDrawData()};
+    glViewport(0, 0, static_cast<GLsizei>(drawData->DisplaySize.x * drawData->FramebufferScale.x),
+               static_cast<GLsizei>(drawData->DisplaySize.y * drawData->FramebufferScale.y));
+    glDisable(GL_DEPTH_TEST);
+    const auto& clearColor{EditorTheme::Colors::BackgroundDark};
+    glClearColor(clearColor.x, clearColor.y, clearColor.z, 1.f);
+    glClear(GL_COLOR_BUFFER_BIT);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }

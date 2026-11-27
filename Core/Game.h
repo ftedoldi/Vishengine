@@ -14,6 +14,7 @@
 #include "Systems/RendererSystem.h"
 #include "Systems/SpatialSystem.h"
 #include "Systems/TransformSystem.h"
+#include "Events/EditorEvents.h"
 #include "Window.h"
 
 #include <entt/entt.hpp>
@@ -25,6 +26,12 @@ class Game {
 public:
     explicit Game(const std::string& modelPath = {});
 
+    ~Game();
+
+    Game(const Game&) = delete;
+    Game& operator=(const Game&) = delete;
+
+    // Runs the main loop until the window is closed.
     void Update();
 
 private:
@@ -41,7 +48,21 @@ private:
 
     void _addLight();
 
+    // Updates the systems and draws one frame. Also called by the window while it is being resized.
+    void _renderFrame();
+
+    void _onImportModelRequested(const EditorEvents::ImportModelRequestedEvent& importModelRequestedEvent);
+
+    // Declared first so they are destroyed last: every system below refers to the registry and the dispatcher,
+    // and releases GL resources that need the window's GL context.
     entt::registry _registry{};
+
+    entt::dispatcher _dispatcher{};
+
+    std::unique_ptr<Window> _window{};
+
+    // Prevents re-entrant frames (the window refresh callback can fire while events are being polled).
+    bool _isRenderingFrame{false};
 
     std::unique_ptr<MeshController> _meshController{};
 
@@ -52,8 +73,6 @@ private:
     std::unique_ptr<FramebuffersController> _framebuffersController{};
 
     std::unique_ptr<CameraProjectionUpdaterSystem> _cameraProjectionUpdaterSystem{};
-
-    std::unique_ptr<Window> _window{};
 
     std::unique_ptr<RendererSystem> _rendererSystem{};
 
@@ -72,8 +91,4 @@ private:
     std::unique_ptr<PickingSystem> _pickingSystem{};
 
     std::unique_ptr<CameraSystem> _cameraSystem{};
-
-    entt::dispatcher _dispatcher{};
-
-    std::vector<entt::entity> _renderingPasses{};
 };

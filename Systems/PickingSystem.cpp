@@ -2,9 +2,9 @@
 
 #include "Components/Camera/Camera.h"
 #include "Components/Camera/EditorCameraTag.h"
-#include "Components/Name.h"
-#include "Components/SelectedTag.h"
 #include "Core/Raycaster.h"
+#include "Editor/EditorSelection.h"
+#include "Editor/ScenePanelInputState.h"
 #include "RenderingComponents/LineDrawer.h"
 
 #include "Components/Projections.h"
@@ -14,7 +14,6 @@
 #include "ImGuizmo.h"
 #include "glm/glm.hpp"
 
-#include <iostream>
 
 PickingSystem::PickingSystem(Octree* octree, entt::dispatcher& dispatcher, entt::registry& registry)
     : _octree{octree}, _registry{registry} {
@@ -27,7 +26,8 @@ void PickingSystem::Update() {
 }
 
 void PickingSystem::DrawPickingRay() const {
-    if (_lastRay) {
+    const auto* const settings{_registry.ctx().find<DebugDrawSettings>()};
+    if (_lastRay && settings && settings->ShowPickingRay) {
         LineDrawer::Get().DrawLine(_lastRay->first, _lastRay->second);
     }
 }
@@ -43,6 +43,12 @@ void PickingSystem::_onMouseButtonPressed(const WindowsEvents::MousePressedEvent
     }
 
     if (!_octree) {
+        return;
+    }
+
+    // Only pick when the viewport itself is under the cursor (not a popup or another panel drawn over it).
+    const auto* const inputState{_registry.ctx().find<ScenePanelInputState>()};
+    if (!inputState || !inputState->IsHovered) {
         return;
     }
 
@@ -78,15 +84,11 @@ void PickingSystem::_onMouseButtonPressed(const WindowsEvents::MousePressedEvent
 
         _lastRay = {rayOrigin, rayOrigin + camera.FarPlaneZDistance * rayDir};
 
+        // Clicking on empty space clears the selection.
         if (const auto hit{_octree->Raycast(ray, _registry)}) {
-            // Remove the old selected entities
-            _removeSelectedEntities();
-            _registry.get_or_emplace<SelectedTag>(hit->Entity);
-            _drawDebug(*hit);
+            EditorSelection::Select(_registry, hit->Entity);
         } else {
-            // If no entity was hit remove all the entities from the selection.
-            _removeSelectedEntities();
-            std::cout << "No entity picked\n";
+            EditorSelection::Clear(_registry);
         }
     });
 }
@@ -98,17 +100,3 @@ void PickingSystem::_onScenePanelMouseMovedEvent(const ScenePanelEvents::ScenePa
     _scenePanelMousePosition = scenePanelMouseMovedEvent.ScenePanelMousePosition;
 }
 
-void PickingSystem::_removeSelectedEntities() const {
-    const auto selectedEntitiesView{_registry.view<SelectedTag>()};
-    for (const auto selectedEntity : selectedEntitiesView) {
-        _registry.remove<SelectedTag>(selectedEntity);
-    }
-}
-
-void PickingSystem::_drawDebug(const RaycastHit& raycastHit) const {
-    if (const auto* name{_registry.try_get<Name>(raycastHit.Entity)}) {
-        std::cout << "Picked entity: " << name->Value << " (distance: " << raycastHit.Distance << ")\n";
-    } else {
-        std::cout << "Picked entity id: " << static_cast<std::uint32_t>(raycastHit.Entity) << " (distance: " << raycastHit.Distance << ")\n";
-    }
-}

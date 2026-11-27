@@ -1,0 +1,83 @@
+#pragma once
+
+#include "imgui.h"
+
+#include <glm/glm.hpp>
+
+#include <string>
+
+// Reusable editor controls, so every panel looks and behaves the same way.
+namespace EditorWidgets {
+
+// Vector icons drawn with the ImGui draw list (no icon font required).
+enum class Icon {
+    Entity,
+    Mesh,
+    PointLight,
+    DirectionalLight,
+    Camera,
+    Folder,
+    File,
+    Model,
+    Image,
+    Play,
+    Pause,
+    Stop,
+    Translate,
+    Rotate,
+    Scale,
+    World,
+    Local,
+    Search,
+    Info,
+    Warning,
+    Error,
+    Plus,
+    More,
+    ChevronRight,
+};
+
+[[nodiscard]] ImU32 ToU32(const ImVec4& color);
+
+// Draws icon centered at center, fitting a size x size square.
+void DrawIcon(ImDrawList* drawList, Icon icon, ImVec2 center, float size, ImU32 color);
+
+// An icon occupying a text-line-sized square at the cursor position (behaves like an item, e.g. for SameLine()).
+void InlineIcon(Icon icon, const ImVec4& color);
+
+// A square, frame-height button showing an icon. Selected buttons are highlighted with the accent color.
+bool IconButton(const char* id, Icon icon, const char* tooltip, bool selected = false);
+
+// Two-column "label | value" layout used by the inspector. Every *Property call adds a row.
+bool BeginPropertyTable(const char* id);
+void EndPropertyTable();
+
+bool FloatProperty(const char* label, float& value, float speed = 0.05f, float min = 0.f, float max = 0.f,
+                   const char* format = "%.3f");
+
+// Three drag fields colored like the axes; clicking an axis label resets that component to resetValue.
+bool Vec3Property(const char* label, glm::vec3& value, float resetValue = 0.f, float speed = 0.05f,
+                  const char* format = "%.3f");
+
+bool ColorProperty(const char* label, glm::vec3& color);
+
+bool TextProperty(const char* label, std::string& text);
+
+void ReadOnlyProperty(const char* label, const char* value);
+
+// A framed, collapsible component section with an icon. When removeRequested is not null, a "..." menu offers to
+// remove the component. Call EndComponent() only when it returned true.
+bool BeginComponent(const char* label, Icon icon, const ImVec4& iconColor, bool* removeRequested = nullptr);
+void EndComponent();
+
+// A text field with a search icon and a clear button; returns true when the text changed.
+// width is the total width (field + clear button); 0 fills the available width.
+bool SearchField(const char* id, char* buffer, std::size_t bufferSize, const char* hint = "Search...", float width = 0.f);
+
+// Muted text centered in the remaining content region, for empty panels.
+void EmptyState(const char* text);
+
+// Case-insensitive substring match; an empty needle matches everything.
+[[nodiscard]] bool ContainsIgnoreCase(std::string_view haystack, std::string_view needle);
+
+}

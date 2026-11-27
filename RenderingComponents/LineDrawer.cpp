@@ -113,6 +113,10 @@ void LineDrawer::Initialize(entt::registry& registry) {
     _lineDrawer = std::unique_ptr<LineDrawer>(new LineDrawer(registry));
 }
 
+void LineDrawer::Shutdown() {
+    _lineDrawer.reset();
+}
+
 LineDrawer& LineDrawer::Get() {
     assert(_lineDrawer);
     return *_lineDrawer;
@@ -140,11 +144,10 @@ LineDrawer::~LineDrawer() {
 
 entt::entity LineDrawer::_getEditorCameraEntity() const {
     // TODO: trash code to refactor
+    // Plain entity iteration: MSVC 14.5x fails to compile EnTT's each() structured bindings on views with tag types.
     const auto view{_registry.view<Camera, EditorCameraTag, Projection>()};
-    for (const auto& [entity, _, __] : view.each()) {
-        return entity;
-    }
-    return {};
+    const auto it{view.begin()};
+    return it != view.end() ? *it : entt::entity{};
 }
 
 void LineDrawer::_submit(const glm::vec3& color,

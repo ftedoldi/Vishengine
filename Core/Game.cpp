@@ -16,6 +16,7 @@
 #include "Components/Transforms/WorldTransform.h"
 #include "DataStructures/Octree.h"
 #include "LightFactory.h"
+#include "Log.h"
 #include "ModelLoader.h"
 #include "Platform/Framebuffer.h"
 #include "Platform/Paths.h"
@@ -26,7 +27,6 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <filesystem>
-#include <iostream>
 
 Game::Game(const std::string& modelPath) {
     _initWindow();
@@ -123,18 +123,18 @@ void Game::_initSystems() {
 }
 
 void Game::_loadScene(const std::string& modelPath) {
-    const std::filesystem::path defaultScenePath{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.obj"};
+    const std::filesystem::path defaultScenePath{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf"};
 
     ModelLoader modelLoader{_registry, _meshController.get(), _materialController.get()};
     bool isSceneLoaded{false};
     if (!modelPath.empty()) {
         isSceneLoaded = modelLoader.ImportModel(modelPath);
         if (!isSceneLoaded) {
-            std::cerr << "Falling back to the default scene: " << defaultScenePath.generic_string() << '\n';
+            Log::Warning("Falling back to the default scene: {}", defaultScenePath.generic_string());
         }
     }
     if (!isSceneLoaded && !modelLoader.ImportModel(defaultScenePath.generic_string())) {
-        std::cerr << "Could not load the default scene, starting with an empty scene.\n";
+        Log::Error("Could not load the default scene, starting with an empty scene.");
     }
     _transformSystem->Init(_registry);
     _spatialSystem->Init();
@@ -142,32 +142,73 @@ void Game::_loadScene(const std::string& modelPath) {
 }
 
 void Game::_initEditor() {
+    _dispatcher.sink<EditorEvents::ImportModelRequestedEvent>().connect<&Game::_onImportModelRequested>(this);
     _inputManager = std::make_shared<InputManager>(_window->GetGLFWWindow());
     _editorCameraMoveSystem = std::make_unique<EditorCameraMoveSystem>(_inputManager);
     _guiDrawer = std::make_unique<GUIDrawer>(_window->GetGLFWWindow(), _framebuffersController.get(), Paths::GetAssetsDirectory());
 }
 
+Game::~Game() {
+    // Release the GL resources owned by singletons while the context still exists.
+    LineDrawer::Shutdown();
+}
+
 void Game::Update() {
+    // Keep drawing while the window is being resized (the event loop is blocked meanwhile on some platforms).
+    _window->SetRefreshCallback([this] { _renderFrame(); });
+
     while (!_window->ShouldWindowClose()) {
         glfwPollEvents();
-        _inputManager->Update();
-        Time::UpdateDeltaTime();
 
-        { PROFILE_SCOPE("Transform");  _transformSystem->Update(_registry, _dispatcher); }
-        { PROFILE_SCOPE("Camera");     _cameraSystem->Update(_registry); }
-        { PROFILE_SCOPE("EditorCam");  _editorCameraMoveSystem->Update(Time::GetDeltaTime(), _registry); }
-        { PROFILE_SCOPE("Spatial");    _spatialSystem->Update(_registry); }
-        { PROFILE_SCOPE("GUI Begin");  _guiDrawer->BeginFrame(); }
-        { PROFILE_SCOPE("Renderer");   _rendererSystem->Update(_registry); }
-        { PROFILE_SCOPE("Picking");    _pickingSystem->DrawPickingRay(); }
-        { PROFILE_SCOPE("GUI Draw");   _guiDrawer->DrawUI(_registry,_dispatcher); }
-        { PROFILE_SCOPE("GUI Render"); _guiDrawer->Render(); }
-        { PROFILE_SCOPE("SwapBuffers"); _window->Update(); }
+        // Nothing is visible while minimized: sleep until something happens instead of spinning.
+        if (_window->IsMinimized()) {
+            glfwWaitEvents();
+            continue;
+        }
+
+        _renderFrame();
+    }
+
+    _window->SetRefreshCallback({});
+}
+
+void Game::_renderFrame() {
+    if (_isRenderingFrame || _window->IsMinimized()) {
+        return;
+    }
+    _isRenderingFrame = true;
+
+    _inputManager->Update();
+    Time::UpdateDeltaTime();
+
+    // Requests queued by the editor during the previous frame (they create entities, so they are not run mid-frame).
+    _dispatcher.update<EditorEvents::ImportModelRequestedEvent>();
+
+    { PROFILE_SCOPE("Transform");  _transformSystem->Update(_registry, _dispatcher); }
+    { PROFILE_SCOPE("Camera");     _cameraSystem->Update(_registry); }
+    { PROFILE_SCOPE("EditorCam");  _editorCameraMoveSystem->Update(Time::GetDeltaTime(), _registry); }
+    { PROFILE_SCOPE("Spatial");    _spatialSystem->Update(_registry); }
+    { PROFILE_SCOPE("GUI Begin");  _guiDrawer->BeginFrame(); }
+    { PROFILE_SCOPE("Renderer");   _rendererSystem->Update(_registry); }
+    { PROFILE_SCOPE("Picking");    _pickingSystem->DrawPickingRay(); }
+    { PROFILE_SCOPE("GUI Draw");   _guiDrawer->DrawUI(_registry,_dispatcher); }
+    { PROFILE_SCOPE("GUI Render"); _guiDrawer->Render(); }
+    { PROFILE_SCOPE("SwapBuffers"); _window->Update(); }
+
+    _isRenderingFrame = false;
+}
+
+void Game::_onImportModelRequested(const EditorEvents::ImportModelRequestedEvent& importModelRequestedEvent) {
+    // New entities are picked up by the systems: TransformSystem (dirty flag) and SpatialSystem (new bounding boxes).
+    ModelLoader modelLoader{_registry, _meshController.get(), _materialController.get()};
+    if (modelLoader.ImportModel(importModelRequestedEvent.ModelPath.string())) {
+        Log::Info("Added {} to the scene", importModelRequestedEvent.ModelPath.filename().string());
     }
 }
 
 void Game::_addLight() {
     const auto pointLightEntity{_registry.create()};
+    _registry.emplace<Name>(pointLightEntity, "Point Light");
     auto& light{_registry.emplace<PointLight>(pointLightEntity)};
     light.Diffuse = {1.0, 1.0, 1.0};
     light.Ambient = {0.2, 0.2, 0.2};

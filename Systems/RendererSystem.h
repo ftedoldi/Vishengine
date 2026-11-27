@@ -6,7 +6,7 @@
 #include "Controllers/MeshController.h"
 #include "Controllers/ShadersController.h"
 #include "Coordinates/Transform.h"
-#include "Events/WindowEvents.h"
+#include "Events/EditorEvents.h"
 #include "Platform/GpuTimer.h"
 #include "Shaders/Shader.h"
 
@@ -17,7 +17,7 @@
 
 class RendererSystem {
 public:
-    RendererSystem(entt::dispatcher& windowDispatcher,
+    RendererSystem(entt::dispatcher& dispatcher,
                    MaterialController* materialController,
                    MeshController* meshController,
                    ShadersController* shadersController,
@@ -59,7 +59,10 @@ private:
                         const Transform& cameraViewTransform,
                         entt::registry& registry);
 
-    void _onFramebufferSizeChanged(WindowsEvents::FrameBufferSizeChangedEvent frameBufferSizeChangedEvent) const;
+    void _onViewportResized(EditorEvents::ViewportResizedEvent viewportResizedEvent);
+
+    // Applies the viewport sizes requested since the last frame, before anything is drawn into those framebuffers.
+    void _applyPendingResizes();
 
     MaterialController* _materialController{};
 
@@ -81,4 +84,6 @@ private:
     uint32_t _shadowMapSampler{};
 
     GpuTimer _gpuTimer{};
+
+    ankerl::unordered_dense::map<FramebufferID, glm::ivec2> _pendingResizes{};
 };

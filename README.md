@@ -87,8 +87,8 @@ The executable is placed at:
 build/Vishengine/Vishengine        # (or Vishengine.exe on Windows)
 ```
 
-Every build copies `Shaders/GlslShaders/` and `Assets/` next to the executable
-(and, on Windows, the shared libraries it depends on), so the output folder can
+Every build copies `Shaders/GlslShaders/`, `Assets/` and the editor fonts next
+to the executable (and, on Windows, the shared libraries it depends on), so the output folder can
 be moved or shipped on its own. At runtime the engine looks for these resources
 next to the executable first and falls back to the source tree it was built from.
 
@@ -100,7 +100,7 @@ From the project root:
 ./build/Vishengine/Vishengine
 ```
 
-With no arguments the bundled default scene (`Assets/Default/DefaultScene.obj`)
+With no arguments the bundled default scene (`Assets/Default/DefaultScene.gltf`)
 is loaded. Any format supported by Assimp can be opened by passing its path:
 
 ```bash
@@ -108,7 +108,30 @@ is loaded. Any format supported by Assimp can be opened by passing its path:
 ```
 
 If the model cannot be loaded the engine logs the reason and falls back to the
-default scene.
+default scene. More models can be added at runtime by double-clicking them in the
+Content Browser.
+
+## Using the editor
+
+The window is split into the **Hierarchy** (scene tree), the **Scene** viewport,
+the **Inspector** (components of the selected entity), the **Console** (engine
+log) and the **Content Browser** (the `Assets/` folder). Panels can be closed,
+re-docked and restored with *View > Reset Layout*; the layout is saved in
+`editor_layout.ini` next to the executable.
+
+| Action                         | Input                                        |
+| ------------------------------ | -------------------------------------------- |
+| Look around / fly              | Hold right mouse button, then W A S D, Q / E |
+| Change fly speed               | Right mouse button + mouse wheel             |
+| Pan / zoom                     | Middle mouse button / mouse wheel            |
+| Select                         | Left click in the viewport or the hierarchy  |
+| Move / rotate / scale gizmo    | W / E / R (T toggles world / local space)    |
+| Snap while dragging the gizmo  | Hold Ctrl                                    |
+| Delete the selection           | Del                                          |
+| Clear the selection            | Esc                                          |
+
+The same list is available in *Help > Controls*. *Debug > Profiler* shows CPU and
+GPU timings, *Debug > Culling Debug View* shows the frustum culling results.
 
 ## Dependencies
 

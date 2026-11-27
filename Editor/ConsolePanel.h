@@ -2,25 +2,10 @@
 
 #include "IPanel.h"
 
-#include <string>
-#include <vector>
-
-enum class LogLevel {
-    Info,
-    Warning,
-    Error
-};
-
-struct LogEntry {
-    LogLevel    level{LogLevel::Info};
-    std::string message;
-};
+#include <cstdint>
 
 /**
- * @brief Displays engine log messages (bottom-left panel).
- *
- * Other systems can push messages via the static Log() helpers.
- * The panel renders them with color-coded severity.
+ * @brief Shows the engine log (see Core/Log.h): severity filters, text search, auto-scroll and copy to clipboard.
  */
 class ConsolePanel final : public IPanel {
 public:
@@ -28,19 +13,14 @@ public:
 
     void OnRender(entt::dispatcher& dispatcher, entt::registry& registry) override;
 
-    /** Push a new log entry. */
-    void Log(LogLevel level, const std::string& message);
-    void LogInfo   (const std::string& msg) { Log(LogLevel::Info,    msg); }
-    void LogWarning(const std::string& msg) { Log(LogLevel::Warning, msg); }
-    void LogError  (const std::string& msg) { Log(LogLevel::Error,   msg); }
-
-    void Clear() { _entries.clear(); }
-
 private:
-    std::vector<LogEntry> _entries{};
-    bool _scrollToBottom{false};
+    void _drawToolbar(uint32_t infoCount, uint32_t warningCount, uint32_t errorCount);
 
     bool _showInfo{true};
     bool _showWarnings{true};
     bool _showErrors{true};
+
+    char _filter[128]{};
+
+    uint64_t _lastSeenRevision{};
 };

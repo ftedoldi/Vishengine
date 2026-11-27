@@ -1,172 +1,241 @@
 #include "EditorLayer.h"
 
+#include "EditorTheme.h"
+#include "EditorWidgets.h"
+#include "Events/EditorEvents.h"
+#include "ScenePanelInputState.h"
+#include "Systems/PickingSystem.h"
+
 #include "imgui.h"
 #include "imgui_internal.h"
 
 namespace {
 
-void BuildInitialDockLayout(const ImGuiID dockId, const ImVec2 size) {
+void BuildDefaultDockLayout(const ImGuiID dockId, const ImVec2 size) {
     ImGui::DockBuilderRemoveNode(dockId);
     ImGui::DockBuilderAddNode(dockId, ImGuiDockNodeFlags_DockSpace);
     ImGui::DockBuilderSetNodeSize(dockId, size);
 
-    // Top: toolbar strip (~5% of height).
-    ImGuiID dockToolbar{};
-    ImGuiID dockBody{};
-    ImGui::DockBuilderSplitNode(dockId, ImGuiDir_Up, 0.05f, &dockToolbar, &dockBody);
-
-    // Bottom: console + content browser (~25% of remaining height).
+    // Bottom: console | content browser.
     ImGuiID dockBottom{};
     ImGuiID dockMiddle{};
-    ImGui::DockBuilderSplitNode(dockBody, ImGuiDir_Down, 0.25f, &dockBottom, &dockMiddle);
+    ImGui::DockBuilderSplitNode(dockId, ImGuiDir_Down, 0.27f, &dockBottom, &dockMiddle);
 
     ImGuiID dockConsole{};
     ImGuiID dockContent{};
-    ImGui::DockBuilderSplitNode(dockBottom, ImGuiDir_Left, 0.4f, &dockConsole, &dockContent);
+    ImGui::DockBuilderSplitNode(dockBottom, ImGuiDir_Left, 0.45f, &dockConsole, &dockContent);
 
     // Middle row: hierarchy | scene | inspector.
     ImGuiID dockHierarchy{};
     ImGuiID dockCenterRight{};
-    ImGui::DockBuilderSplitNode(dockMiddle, ImGuiDir_Left, 0.15f, &dockHierarchy, &dockCenterRight);
+    ImGui::DockBuilderSplitNode(dockMiddle, ImGuiDir_Left, 0.18f, &dockHierarchy, &dockCenterRight);
 
     ImGuiID dockInspector{};
     ImGuiID dockScene{};
-    ImGui::DockBuilderSplitNode(dockCenterRight, ImGuiDir_Right, 0.28f, &dockInspector, &dockScene);
+    ImGui::DockBuilderSplitNode(dockCenterRight, ImGuiDir_Right, 0.27f, &dockInspector, &dockScene);
 
-    ImGui::DockBuilderDockWindow("##Toolbar", dockToolbar);
     ImGui::DockBuilderDockWindow("Hierarchy", dockHierarchy);
-    ImGui::DockBuilderDockWindow("Scene",dockScene);
+    ImGui::DockBuilderDockWindow("Scene", dockScene);
     ImGui::DockBuilderDockWindow("Inspector", dockInspector);
-    ImGui::DockBuilderDockWindow("Console",dockConsole);
+    ImGui::DockBuilderDockWindow("Console", dockConsole);
     ImGui::DockBuilderDockWindow("Content Browser", dockContent);
 
-    // Hide the tab bar on the toolbar strip so it looks like a proper toolbar.
-    if (auto* toolbarNode{ImGui::DockBuilderGetNode(dockToolbar)}) {
-        toolbarNode->LocalFlags |= ImGuiDockNodeFlags_NoTabBar;
+    // The viewport has a single window: no tab bar needed.
+    if (auto* const sceneNode{ImGui::DockBuilderGetNode(dockScene)}) {
+        sceneNode->LocalFlags |= ImGuiDockNodeFlags_AutoHideTabBar;
     }
 
     ImGui::DockBuilderFinish(dockId);
 }
 
+void ControlRow(const char* const action, const char* const keys) {
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::TextColored(EditorTheme::Colors::TextMuted, "%s", action);
+    ImGui::TableNextColumn();
+    ImGui::TextUnformatted(keys);
 }
 
-EditorLayer::EditorLayer(const FramebuffersController* const framebuffersController,
-                         const std::filesystem::path& assetsRoot)
-    : _scene{framebuffersController}
-    , _contentBrowser{assetsRoot}
-    , _debugFramebufferPanel{framebuffersController} {}
-
-bool EditorLayer::IsPlaying() const {
-    return _toolbar.IsPlaying();
 }
 
-bool EditorLayer::IsPaused() const {
-    return _toolbar.IsPaused();
-}
+EditorLayer::EditorLayer(const FramebuffersController* const framebuffersController, const std::filesystem::path& assetsRoot)
+    : _toolbar{_editorState},
+      _scene{framebuffersController, _editorState},
+      _contentBrowser{assetsRoot},
+      _debugFramebufferPanel{framebuffersController} {}
 
 void EditorLayer::OnRender(entt::dispatcher& dispatcher, entt::registry& registry) {
-    _renderMenuBar();
-    _layoutPanels(dispatcher, registry);
+    // The scene panel sets it again if it is visible and hovered.
+    registry.ctx().emplace<ScenePanelInputState>().IsHovered = false;
+
+    _drawMenuBar(dispatcher, registry);
+    _drawDockSpace();
+
+    // Panels are closed from their tab (and reopened from the View menu): hide the extra close button of dock nodes.
+    ImGuiWindowClass panelClass{};
+    panelClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoCloseButton;
+    const auto renderPanel{[&](IPanel& panel) {
+        if (panel.IsVisible) {
+            ImGui::SetNextWindowClass(&panelClass);
+            panel.OnRender(dispatcher, registry);
+        }
+    }};
+
+    renderPanel(_hierarchy);
+    renderPanel(_scene);
+    renderPanel(_inspector);
+    renderPanel(_console);
+    renderPanel(_contentBrowser);
+    renderPanel(_debugFramebufferPanel);
+    _debugFramebufferPanel.Update(registry);
+    renderPanel(_profiler);
+
+    _drawControlsWindow();
+    _drawAboutPopup();
 }
 
-void EditorLayer::_renderMenuBar() {
-    if (!ImGui::BeginMainMenuBar()) { return; }
-
-    if (ImGui::BeginMenu("File")) {
-        if (ImGui::MenuItem("New Scene",  "Ctrl+N")) {}
-        if (ImGui::MenuItem("Open Scene", "Ctrl+O")) {}
-        ImGui::Separator();
-        if (ImGui::MenuItem("Save Scene", "Ctrl+S")) {}
-        ImGui::Separator();
-        if (ImGui::MenuItem("Exit", "Alt+F4"))       {}
-        ImGui::EndMenu();
+void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& registry) {
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{ImGui::GetStyle().FramePadding.x, 6.f});
+    const bool isMenuBarOpen{ImGui::BeginMainMenuBar()};
+    ImGui::PopStyleVar();
+    if (!isMenuBarOpen) {
+        return;
     }
 
-    if (ImGui::BeginMenu("Edit")) {
-        if (ImGui::MenuItem("Undo", "Ctrl+Z")) {}
-        if (ImGui::MenuItem("Redo", "Ctrl+Y")) {}
-        ImGui::Separator();
-        if (ImGui::MenuItem("Preferences"))    {}
+    if (ImGui::BeginMenu("File")) {
+        if (ImGui::MenuItem("Exit", "Alt+F4")) {
+            dispatcher.trigger<EditorEvents::ExitRequestedEvent>();
+        }
         ImGui::EndMenu();
     }
 
     if (ImGui::BeginMenu("View")) {
-        ImGui::MenuItem("Hierarchy",       nullptr, &_hierarchy.IsVisible);
-        ImGui::MenuItem("Inspector",       nullptr, &_inspector.IsVisible);
-        ImGui::MenuItem("Scene",           nullptr, &_scene.IsVisible);
-        ImGui::MenuItem("Console",         nullptr, &_console.IsVisible);
+        ImGui::MenuItem("Hierarchy", nullptr, &_hierarchy.IsVisible);
+        ImGui::MenuItem("Scene", nullptr, &_scene.IsVisible);
+        ImGui::MenuItem("Inspector", nullptr, &_inspector.IsVisible);
+        ImGui::MenuItem("Console", nullptr, &_console.IsVisible);
         ImGui::MenuItem("Content Browser", nullptr, &_contentBrowser.IsVisible);
+        ImGui::Separator();
+        if (ImGui::MenuItem("Reset Layout")) {
+            _hierarchy.IsVisible = _scene.IsVisible = _inspector.IsVisible = true;
+            _console.IsVisible = _contentBrowser.IsVisible = true;
+            _editorState.ResetLayoutRequested = true;
+        }
         ImGui::EndMenu();
     }
 
     if (ImGui::BeginMenu("Debug")) {
-        ImGui::MenuItem("Debug Framebuffer", nullptr, &_debugFramebufferPanel.IsVisible);
-        ImGui::MenuItem("Profiler",          nullptr, &_profiler.IsVisible);
+        ImGui::MenuItem("Profiler", nullptr, &_profiler.IsVisible);
+        ImGui::MenuItem("Culling Debug View", nullptr, &_debugFramebufferPanel.IsVisible);
+        ImGui::Separator();
+        auto& debugDrawSettings{registry.ctx().emplace<DebugDrawSettings>()};
+        ImGui::MenuItem("Show Picking Ray", nullptr, &debugDrawSettings.ShowPickingRay);
+        ImGui::EndMenu();
+    }
+
+    if (ImGui::BeginMenu("Help")) {
+        ImGui::MenuItem("Controls", nullptr, &_showControls);
+        ImGui::Separator();
+        if (ImGui::MenuItem("About Vishengine")) {
+            _openAboutPopup = true;
+        }
         ImGui::EndMenu();
     }
 
     ImGui::EndMainMenuBar();
 }
 
-void EditorLayer::_layoutPanels(entt::dispatcher& dispatcher, entt::registry& registry) {
-    // Fullscreen transparent host window that owns the dockspace.
-    const ImGuiViewport* const vp{ImGui::GetMainViewport()};
-    ImGui::SetNextWindowPos(vp->WorkPos);
-    ImGui::SetNextWindowSize(vp->WorkSize);
-    ImGui::SetNextWindowViewport(vp->ID);
+void EditorLayer::_drawDockSpace() {
+    // A full-screen host window below the menu bar: the toolbar at the top, the dock space below it.
+    const ImGuiViewport* const viewport{ImGui::GetMainViewport()};
+    ImGui::SetNextWindowPos(viewport->WorkPos);
+    ImGui::SetNextWindowSize(viewport->WorkSize);
+    ImGui::SetNextWindowViewport(viewport->ID);
 
-    constexpr ImGuiWindowFlags kHostFlags{
-        ImGuiWindowFlags_NoTitleBar            |
-        ImGuiWindowFlags_NoCollapse            |
-        ImGuiWindowFlags_NoResize              |
-        ImGuiWindowFlags_NoMove                |
-        ImGuiWindowFlags_NoBringToFrontOnFocus |
-        ImGuiWindowFlags_NoNavFocus            |
-        ImGuiWindowFlags_NoBackground          };
+    constexpr ImGuiWindowFlags hostFlags{ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
+                                         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar |
+                                         ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus};
 
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,   0.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,    ImVec2{0.f, 0.f});
-    ImGui::Begin("##DockspaceHost", nullptr, kHostFlags);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.f, 0.f});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, EditorTheme::Colors::BackgroundDark);
+    ImGui::Begin("##EditorHost", nullptr, hostFlags);
+    ImGui::PopStyleColor();
     ImGui::PopStyleVar(3);
 
-    const ImGuiID dockId{ImGui::GetID("MainDockspace")};
+    _toolbar.Draw();
+    ImGui::SetCursorPosY(ToolbarPanel::GetHeight() + ImGui::GetStyle().WindowPadding.y * 0.5f);
+
+    const ImGuiID dockId{ImGui::GetID("EditorDockSpace")};
+    // The default layout is built on first launch (no saved layout) and when the user resets it.
+    if (const auto* const node{ImGui::DockBuilderGetNode(dockId)}; !node || node->IsLeafNode() || _editorState.ResetLayoutRequested) {
+        const ImVec2 available{ImGui::GetContentRegionAvail()};
+        BuildDefaultDockLayout(dockId, available);
+        _editorState.ResetLayoutRequested = false;
+    }
     ImGui::DockSpace(dockId, ImVec2{0.f, 0.f}, ImGuiDockNodeFlags_None);
 
-    // Build the default layout once. Skipped when imgui.ini already has a saved layout.
-    if (const auto* node{ImGui::DockBuilderGetNode(dockId)}; !node || node->IsLeafNode()) {
-        BuildInitialDockLayout(dockId, vp->WorkSize);
-    }
-
     ImGui::End();
+}
 
-    if (_toolbar.IsVisible) {
-        _toolbar.OnRender(dispatcher, registry);
+void EditorLayer::_drawControlsWindow() {
+    if (!_showControls) {
+        return;
     }
 
-    if (_hierarchy.IsVisible) {
-        _hierarchy.OnRender(dispatcher, registry);
+    ImGui::SetNextWindowSize(ImVec2{ImGui::GetFontSize() * 26.f, 0.f}, ImGuiCond_Appearing);
+    const ImGuiViewport* const viewport{ImGui::GetMainViewport()};
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+    if (ImGui::Begin("Controls", &_showControls, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_AlwaysAutoResize)) {
+        constexpr ImGuiTableFlags flags{ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings};
+
+        ImGui::SeparatorText("Viewport camera");
+        if (ImGui::BeginTable("##CameraControls", 2, flags)) {
+            ControlRow("Look around", "Hold right mouse button");
+            ControlRow("Fly", "Right mouse button + W A S D");
+            ControlRow("Up / down", "Right mouse button + E / Q");
+            ControlRow("Change fly speed", "Right mouse button + mouse wheel");
+            ControlRow("Pan", "Hold middle mouse button");
+            ControlRow("Zoom", "Mouse wheel");
+            ImGui::EndTable();
+        }
+
+        ImGui::SeparatorText("Editing");
+        if (ImGui::BeginTable("##EditingControls", 2, flags)) {
+            ControlRow("Select", "Left click (viewport or hierarchy)");
+            ControlRow("Clear selection", "Esc (viewport)");
+            ControlRow("Move / Rotate / Scale", "W / E / R");
+            ControlRow("World / local space", "T");
+            ControlRow("Snap while dragging", "Hold Ctrl");
+            ControlRow("Delete selection", "Del");
+            ControlRow("Add a model to the scene", "Double-click it in the Content Browser");
+            ImGui::EndTable();
+        }
+    }
+    ImGui::End();
+}
+
+void EditorLayer::_drawAboutPopup() {
+    if (_openAboutPopup) {
+        ImGui::OpenPopup("About Vishengine");
+        _openAboutPopup = false;
     }
 
-    if (_scene.IsVisible) {
-        _scene.OnRender(dispatcher, registry);
-    }
-
-    if (_inspector.IsVisible) {
-        _inspector.OnRender(dispatcher, registry);
-    }
-
-    if (_console.IsVisible) {
-        _console.OnRender(dispatcher, registry);
-    }
-
-    if (_contentBrowser.IsVisible) {
-        _contentBrowser.OnRender(dispatcher, registry);
-    }
-
-    _debugFramebufferPanel.OnRender(dispatcher, registry);
-
-    if (_profiler.IsVisible) {
-        _profiler.OnRender(dispatcher, registry);
+    const ImGuiViewport* const viewport{ImGui::GetMainViewport()};
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+    if (ImGui::BeginPopupModal("About Vishengine", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::PushFont(nullptr, EditorTheme::FontSize * 1.6f);
+        ImGui::TextUnformatted("Vishengine");
+        ImGui::PopFont();
+        ImGui::TextColored(EditorTheme::Colors::TextMuted, "A C++20 / OpenGL 4.6 engine with an ECS architecture.");
+        ImGui::Spacing();
+        ImGui::Text("Dear ImGui %s", IMGUI_VERSION);
+        ImGui::TextColored(EditorTheme::Colors::TextMuted, "Built with EnTT, GLFW, GLM, Assimp, ImGuizmo and stb.");
+        ImGui::Spacing();
+        if (ImGui::Button("Close", ImVec2{ImGui::GetFontSize() * 8.f, 0.f}) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
     }
 }

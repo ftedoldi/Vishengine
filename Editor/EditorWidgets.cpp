@@ -1,0 +1,468 @@
+#include "EditorWidgets.h"
+
+#include "EditorTheme.h"
+
+#include "imgui_internal.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstring>
+#include <numbers>
+
+namespace EditorWidgets {
+
+namespace {
+
+// Point of a [-1, 1] icon-space coordinate inside the icon square.
+ImVec2 P(const ImVec2 center, const float half, const float x, const float y) {
+    return ImVec2{center.x + x * half, center.y + y * half};
+}
+
+void DrawArrowHead(ImDrawList* const drawList, const ImVec2 tip, const ImVec2 direction, const float size, const ImU32 color) {
+    const ImVec2 normal{-direction.y, direction.x};
+    const ImVec2 base{tip.x - direction.x * size, tip.y - direction.y * size};
+    drawList->AddTriangleFilled(tip,
+                                ImVec2{base.x + normal.x * size * 0.6f, base.y + normal.y * size * 0.6f},
+                                ImVec2{base.x - normal.x * size * 0.6f, base.y - normal.y * size * 0.6f},
+                                color);
+}
+
+void DrawPage(ImDrawList* const drawList, const ImVec2 c, const float h, const ImU32 color, const float thickness) {
+    const ImVec2 points[]{P(c, h, -0.62f, -0.85f), P(c, h, 0.25f, -0.85f), P(c, h, 0.62f, -0.48f),
+                          P(c, h, 0.62f, 0.85f), P(c, h, -0.62f, 0.85f)};
+    drawList->AddPolyline(points, 5, color, thickness, ImDrawFlags_Closed);
+    drawList->AddLine(P(c, h, 0.25f, -0.85f), P(c, h, 0.25f, -0.48f), color, thickness);
+    drawList->AddLine(P(c, h, 0.25f, -0.48f), P(c, h, 0.62f, -0.48f), color, thickness);
+}
+
+void DrawCube(ImDrawList* const drawList, const ImVec2 c, const float h, const ImU32 color, const float thickness) {
+    // Isometric cube: outer hexagon and the three edges meeting at the front corner.
+    const ImVec2 top{P(c, h, 0.f, -0.85f)};
+    const ImVec2 topRight{P(c, h, 0.75f, -0.42f)};
+    const ImVec2 bottomRight{P(c, h, 0.75f, 0.42f)};
+    const ImVec2 bottom{P(c, h, 0.f, 0.85f)};
+    const ImVec2 bottomLeft{P(c, h, -0.75f, 0.42f)};
+    const ImVec2 topLeft{P(c, h, -0.75f, -0.42f)};
+    const ImVec2 middle{P(c, h, 0.f, 0.f)};
+    const ImVec2 hexagon[]{top, topRight, bottomRight, bottom, bottomLeft, topLeft};
+    drawList->AddPolyline(hexagon, 6, color, thickness, ImDrawFlags_Closed);
+    drawList->AddLine(topLeft, middle, color, thickness);
+    drawList->AddLine(topRight, middle, color, thickness);
+    drawList->AddLine(middle, bottom, color, thickness);
+}
+
+}
+
+ImU32 ToU32(const ImVec4& color) {
+    return ImGui::ColorConvertFloat4ToU32(color);
+}
+
+void DrawIcon(ImDrawList* const drawList, const Icon icon, const ImVec2 center, const float size, const ImU32 color) {
+    const float h{size * 0.5f};
+    const float t{std::max(1.f, size * 0.09f)};
+    const ImVec2 c{center};
+
+    switch (icon) {
+        case Icon::Entity: {
+            const ImVec2 diamond[]{P(c, h, 0.f, -0.75f), P(c, h, 0.75f, 0.f), P(c, h, 0.f, 0.75f), P(c, h, -0.75f, 0.f)};
+            drawList->AddPolyline(diamond, 4, color, t, ImDrawFlags_Closed);
+            break;
+        }
+        case Icon::Mesh:
+        case Icon::Local:
+            DrawCube(drawList, c, h, color, t);
+            break;
+        case Icon::PointLight: {
+            // Light bulb: glass, then the screw base.
+            drawList->AddCircleFilled(P(c, h, 0.f, -0.2f), h * 0.55f, color, 20);
+            drawList->AddRectFilled(P(c, h, -0.28f, 0.38f), P(c, h, 0.28f, 0.55f), color, 1.f);
+            drawList->AddRectFilled(P(c, h, -0.2f, 0.65f), P(c, h, 0.2f, 0.8f), color, 1.f);
+            break;
+        }
+        case Icon::DirectionalLight: {
+            drawList->AddCircleFilled(c, h * 0.32f, color, 20);
+            for (int i{0}; i < 8; ++i) {
+                const float angle{static_cast<float>(i) * std::numbers::pi_v<float> / 4.f};
+                const ImVec2 direction{std::cos(angle), std::sin(angle)};
+                drawList->AddLine(P(c, h, direction.x * 0.52f, direction.y * 0.52f),
+                                  P(c, h, direction.x * 0.85f, direction.y * 0.85f), color, t);
+            }
+            break;
+        }
+        case Icon::Camera: {
+            drawList->AddRectFilled(P(c, h, -0.85f, -0.45f), P(c, h, 0.3f, 0.45f), color, h * 0.15f);
+            drawList->AddTriangleFilled(P(c, h, 0.35f, 0.f), P(c, h, 0.85f, -0.4f), P(c, h, 0.85f, 0.4f), color);
+            break;
+        }
+        case Icon::Folder: {
+            drawList->AddRectFilled(P(c, h, -0.85f, -0.62f), P(c, h, -0.1f, -0.3f), color, h * 0.12f);
+            drawList->AddRectFilled(P(c, h, -0.85f, -0.4f), P(c, h, 0.85f, 0.7f), color, h * 0.12f);
+            break;
+        }
+        case Icon::File:
+            DrawPage(drawList, c, h, color, t);
+            break;
+        case Icon::Model: {
+            DrawPage(drawList, c, h, color, t);
+            DrawCube(drawList, P(c, h, 0.f, 0.18f), h * 0.42f, color, std::max(1.f, t * 0.8f));
+            break;
+        }
+        case Icon::Image: {
+            drawList->AddRect(P(c, h, -0.8f, -0.65f), P(c, h, 0.8f, 0.65f), color, h * 0.1f, t);
+            drawList->AddTriangleFilled(P(c, h, -0.6f, 0.45f), P(c, h, -0.15f, -0.15f), P(c, h, 0.25f, 0.45f), color);
+            drawList->AddTriangleFilled(P(c, h, 0.05f, 0.45f), P(c, h, 0.35f, 0.05f), P(c, h, 0.6f, 0.45f), color);
+            drawList->AddCircleFilled(P(c, h, 0.4f, -0.3f), h * 0.13f, color);
+            break;
+        }
+        case Icon::Play:
+            drawList->AddTriangleFilled(P(c, h, -0.5f, -0.65f), P(c, h, 0.7f, 0.f), P(c, h, -0.5f, 0.65f), color);
+            break;
+        case Icon::Pause:
+            drawList->AddRectFilled(P(c, h, -0.55f, -0.62f), P(c, h, -0.15f, 0.62f), color, 1.f);
+            drawList->AddRectFilled(P(c, h, 0.15f, -0.62f), P(c, h, 0.55f, 0.62f), color, 1.f);
+            break;
+        case Icon::Stop:
+            drawList->AddRectFilled(P(c, h, -0.55f, -0.55f), P(c, h, 0.55f, 0.55f), color, h * 0.12f);
+            break;
+        case Icon::Translate: {
+            const float arrow{h * 0.32f};
+            drawList->AddLine(P(c, h, -0.6f, 0.f), P(c, h, 0.6f, 0.f), color, t);
+            drawList->AddLine(P(c, h, 0.f, -0.6f), P(c, h, 0.f, 0.6f), color, t);
+            DrawArrowHead(drawList, P(c, h, 0.9f, 0.f), ImVec2{1.f, 0.f}, arrow, color);
+            DrawArrowHead(drawList, P(c, h, -0.9f, 0.f), ImVec2{-1.f, 0.f}, arrow, color);
+            DrawArrowHead(drawList, P(c, h, 0.f, -0.9f), ImVec2{0.f, -1.f}, arrow, color);
+            DrawArrowHead(drawList, P(c, h, 0.f, 0.9f), ImVec2{0.f, 1.f}, arrow, color);
+            break;
+        }
+        case Icon::Rotate: {
+            // Three quarters of a circle, with an arrow head continuing the arc at its end.
+            constexpr float pi{std::numbers::pi_v<float>};
+            const float radius{h * 0.6f};
+            const float startAngle{pi * 0.5f};
+            const float endAngle{pi * 1.85f};
+            drawList->PathArcTo(c, radius, startAngle, endAngle, 24);
+            drawList->PathStroke(color, t);
+            const ImVec2 end{c.x + std::cos(endAngle) * radius, c.y + std::sin(endAngle) * radius};
+            const ImVec2 tangent{-std::sin(endAngle), std::cos(endAngle)};
+            const float arrowSize{h * 0.42f};
+            DrawArrowHead(drawList, ImVec2{end.x + tangent.x * arrowSize * 0.6f, end.y + tangent.y * arrowSize * 0.6f},
+                          tangent, arrowSize, color);
+            break;
+        }
+        case Icon::Scale: {
+            drawList->AddRect(P(c, h, -0.8f, -0.1f), P(c, h, 0.1f, 0.8f), color, 1.f, t);
+            drawList->AddLine(P(c, h, -0.1f, 0.1f), P(c, h, 0.65f, -0.65f), color, t);
+            DrawArrowHead(drawList, P(c, h, 0.85f, -0.85f), ImVec2{0.707f, -0.707f}, h * 0.36f, color);
+            break;
+        }
+        case Icon::World: {
+            drawList->AddCircle(c, h * 0.8f, color, 24, t);
+            drawList->AddLine(P(c, h, -0.8f, 0.f), P(c, h, 0.8f, 0.f), color, t);
+            drawList->AddEllipse(c, ImVec2{h * 0.35f, h * 0.8f}, color, 0.f, 24, t);
+            break;
+        }
+        case Icon::Search: {
+            drawList->AddCircle(P(c, h, -0.15f, -0.15f), h * 0.5f, color, 20, t);
+            drawList->AddLine(P(c, h, 0.22f, 0.22f), P(c, h, 0.75f, 0.75f), color, t * 1.4f);
+            break;
+        }
+        case Icon::Info:
+        case Icon::Error: {
+            drawList->AddCircleFilled(c, h * 0.8f, color, 24);
+            const ImU32 inner{ToU32(EditorTheme::Colors::Background)};
+            if (icon == Icon::Info) {
+                drawList->AddRectFilled(P(c, h, -0.1f, -0.15f), P(c, h, 0.1f, 0.5f), inner);
+                drawList->AddCircleFilled(P(c, h, 0.f, -0.42f), h * 0.11f, inner);
+            } else {
+                drawList->AddLine(P(c, h, -0.35f, -0.35f), P(c, h, 0.35f, 0.35f), inner, t * 1.3f);
+                drawList->AddLine(P(c, h, 0.35f, -0.35f), P(c, h, -0.35f, 0.35f), inner, t * 1.3f);
+            }
+            break;
+        }
+        case Icon::Warning: {
+            drawList->AddTriangleFilled(P(c, h, 0.f, -0.85f), P(c, h, 0.9f, 0.75f), P(c, h, -0.9f, 0.75f), color);
+            const ImU32 inner{ToU32(EditorTheme::Colors::Background)};
+            drawList->AddRectFilled(P(c, h, -0.09f, -0.35f), P(c, h, 0.09f, 0.25f), inner);
+            drawList->AddCircleFilled(P(c, h, 0.f, 0.48f), h * 0.1f, inner);
+            break;
+        }
+        case Icon::Plus:
+            drawList->AddLine(P(c, h, -0.6f, 0.f), P(c, h, 0.6f, 0.f), color, t * 1.3f);
+            drawList->AddLine(P(c, h, 0.f, -0.6f), P(c, h, 0.f, 0.6f), color, t * 1.3f);
+            break;
+        case Icon::More:
+            for (int i{-1}; i <= 1; ++i) {
+                drawList->AddCircleFilled(P(c, h, 0.f, static_cast<float>(i) * 0.5f), h * 0.13f, color);
+            }
+            break;
+        case Icon::ChevronRight: {
+            const ImVec2 points[]{P(c, h, -0.2f, -0.5f), P(c, h, 0.3f, 0.f), P(c, h, -0.2f, 0.5f)};
+            drawList->AddPolyline(points, 3, color, t);
+            break;
+        }
+    }
+}
+
+void InlineIcon(const Icon icon, const ImVec4& color) {
+    const float size{ImGui::GetTextLineHeight()};
+    const ImVec2 position{ImGui::GetCursorScreenPos()};
+    ImGui::Dummy(ImVec2{size, size});
+    DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2{position.x + size * 0.5f, position.y + size * 0.5f}, size * 0.9f,
+             ToU32(color));
+}
+
+bool IconButton(const char* const id, const Icon icon, const char* const tooltip, const bool selected) {
+    const float size{ImGui::GetFrameHeight()};
+    const ImVec2 position{ImGui::GetCursorScreenPos()};
+    const bool isDisabled{(ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0};
+
+    const bool pressed{ImGui::InvisibleButton(id, ImVec2{size, size})};
+    const bool hovered{ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)};
+    const bool held{ImGui::IsItemActive()};
+
+    auto* const drawList{ImGui::GetWindowDrawList()};
+    const ImVec2 maximum{position.x + size, position.y + size};
+    const float rounding{ImGui::GetStyle().FrameRounding};
+    if (selected) {
+        const auto& accent{EditorTheme::Colors::Accent};
+        drawList->AddRectFilled(position, maximum, ToU32(ImVec4{accent.x, accent.y, accent.z, held ? 0.55f : 0.35f}), rounding);
+    } else if (hovered && !isDisabled) {
+        drawList->AddRectFilled(position, maximum, ImGui::GetColorU32(held ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered), rounding);
+    }
+
+    ImVec4 color{selected ? EditorTheme::Colors::Text : ImGui::GetStyleColorVec4(ImGuiCol_Text)};
+    if (isDisabled) {
+        color = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+    }
+    DrawIcon(drawList, icon, ImVec2{position.x + size * 0.5f, position.y + size * 0.5f}, size * 0.52f, ToU32(color));
+
+    if (tooltip && hovered) {
+        ImGui::SetTooltip("%s", tooltip);
+    }
+    return pressed && !isDisabled;
+}
+
+bool BeginPropertyTable(const char* const id) {
+    constexpr ImGuiTableFlags flags{ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_PadOuterX};
+    if (!ImGui::BeginTable(id, 2, flags)) {
+        return false;
+    }
+    const float labelWidth{std::max(ImGui::GetFontSize() * 6.f, ImGui::GetContentRegionAvail().x * 0.32f)};
+    ImGui::TableSetupColumn("Property", ImGuiTableColumnFlags_WidthFixed, labelWidth);
+    ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+    return true;
+}
+
+void EndPropertyTable() {
+    ImGui::EndTable();
+}
+
+namespace {
+
+// Starts a property row: label in the first column, then moves to the value column with a full-width next item.
+void BeginPropertyRow(const char* const label) {
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(EditorTheme::Colors::TextMuted, "%s", label);
+    ImGui::TableNextColumn();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+}
+
+bool AxisDrag(const char* const id, const char* const axisLabel, const ImVec4& axisColor, float& value,
+              const float resetValue, const float speed, const char* const format, const float width) {
+    bool changed{false};
+    const float buttonWidth{ImGui::GetFrameHeight() * 0.85f};
+
+    ImGui::PushID(id);
+    ImGui::PushStyleColor(ImGuiCol_Button, axisColor);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4{axisColor.x * 1.15f, axisColor.y * 1.15f, axisColor.z * 1.15f, 1.f});
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, axisColor);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.f);
+    if (ImGui::Button(axisLabel, ImVec2{buttonWidth, 0.f})) {
+        value = resetValue;
+        changed = true;
+    }
+    ImGui::SetItemTooltip("Reset to %g", static_cast<double>(resetValue));
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(3);
+
+    ImGui::SameLine(0.f, 0.f);
+    ImGui::SetNextItemWidth(std::max(1.f, width - buttonWidth));
+    changed |= ImGui::DragFloat("##value", &value, speed, 0.f, 0.f, format);
+    ImGui::PopID();
+    return changed;
+}
+
+}
+
+bool FloatProperty(const char* const label, float& value, const float speed, const float min, const float max,
+                   const char* const format) {
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+    const bool changed{ImGui::DragFloat("##value", &value, speed, min, max, format, ImGuiSliderFlags_AlwaysClamp)};
+    ImGui::PopID();
+    return changed;
+}
+
+bool Vec3Property(const char* const label, glm::vec3& value, const float resetValue, const float speed,
+                  const char* const format) {
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+
+    const float spacing{ImGui::GetStyle().ItemInnerSpacing.x};
+    const float fieldWidth{(ImGui::GetContentRegionAvail().x - spacing * 2.f) / 3.f};
+
+    bool changed{AxisDrag("X", "X", EditorTheme::Colors::AxisX, value.x, resetValue, speed, format, fieldWidth)};
+    ImGui::SameLine(0.f, spacing);
+    changed |= AxisDrag("Y", "Y", EditorTheme::Colors::AxisY, value.y, resetValue, speed, format, fieldWidth);
+    ImGui::SameLine(0.f, spacing);
+    changed |= AxisDrag("Z", "Z", EditorTheme::Colors::AxisZ, value.z, resetValue, speed, format, fieldWidth);
+
+    ImGui::PopID();
+    return changed;
+}
+
+bool ColorProperty(const char* const label, glm::vec3& color) {
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+    const bool changed{ImGui::ColorEdit3("##value", &color.x, ImGuiColorEditFlags_Float)};
+    ImGui::PopID();
+    return changed;
+}
+
+bool TextProperty(const char* const label, std::string& text) {
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+
+    char buffer[256]{};
+    const auto length{std::min(text.size(), sizeof(buffer) - 1)};
+    std::memcpy(buffer, text.data(), length);
+
+    // Applied on Enter or when the field loses focus, so the text is not rewritten on every keystroke.
+    bool changed{false};
+    if (ImGui::InputText("##value", buffer, sizeof(buffer), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll) ||
+        ImGui::IsItemDeactivatedAfterEdit()) {
+        if (text != buffer) {
+            text = buffer;
+            changed = true;
+        }
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+void ReadOnlyProperty(const char* const label, const char* const value) {
+    BeginPropertyRow(label);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(value);
+}
+
+bool BeginComponent(const char* const label, const Icon icon, const ImVec4& iconColor, bool* const removeRequested) {
+    constexpr ImGuiTreeNodeFlags flags{ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed |
+                                       ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap |
+                                       ImGuiTreeNodeFlags_FramePadding};
+
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{ImGui::GetStyle().FramePadding.x, ImGui::GetStyle().FramePadding.y + 1.f});
+    ImGui::PushStyleColor(ImGuiCol_Header, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgActive));
+
+    const ImVec2 headerPosition{ImGui::GetCursorScreenPos()};
+    const float rightEdge{ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x};
+    const float headerHeight{ImGui::GetFrameHeight()};
+    // The label is the node ID (the tree node stays on the ID stack until EndComponent()).
+    // Leading spaces leave room for the icon, drawn after the arrow.
+    const bool isOpen{ImGui::TreeNodeEx(label, flags, "      %s", label)};
+
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar();
+
+    const float iconSize{ImGui::GetTextLineHeight() * 0.85f};
+    const float iconX{headerPosition.x + ImGui::GetStyle().FramePadding.x + ImGui::GetFontSize() + ImGui::GetStyle().ItemInnerSpacing.x + iconSize * 0.5f};
+    DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2{iconX, headerPosition.y + headerHeight * 0.5f}, iconSize, ToU32(iconColor));
+
+    if (removeRequested) {
+        *removeRequested = false;
+        ImGui::PushID(label);
+        ImGui::SameLine(rightEdge - headerHeight);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{0.f, 0.f});
+        if (IconButton("##options", Icon::More, nullptr)) {
+            ImGui::OpenPopup("ComponentOptions");
+        }
+        ImGui::PopStyleVar();
+        if (ImGui::BeginPopup("ComponentOptions")) {
+            if (ImGui::MenuItem("Remove component")) {
+                *removeRequested = true;
+            }
+            ImGui::EndPopup();
+        }
+        ImGui::PopID();
+    }
+
+    if (isOpen) {
+        ImGui::Spacing();
+    }
+    return isOpen;
+}
+
+void EndComponent() {
+    ImGui::Spacing();
+    ImGui::TreePop();
+}
+
+bool SearchField(const char* const id, char* const buffer, const std::size_t bufferSize, const char* const hint, const float width) {
+    ImGui::PushID(id);
+    const float iconAreaWidth{ImGui::GetFrameHeight()};
+    const ImVec2 position{ImGui::GetCursorScreenPos()};
+    const bool hasText{buffer[0] != '\0'};
+    const float clearButtonWidth{hasText ? ImGui::GetFrameHeight() : 0.f};
+
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{iconAreaWidth, ImGui::GetStyle().FramePadding.y});
+    const float totalWidth{width > 0.f ? width : ImGui::GetContentRegionAvail().x};
+    ImGui::SetNextItemWidth(std::max(1.f, totalWidth - clearButtonWidth - (hasText ? ImGui::GetStyle().ItemInnerSpacing.x : 0.f)));
+    bool changed{ImGui::InputTextWithHint("##search", hint, buffer, bufferSize)};
+    ImGui::PopStyleVar();
+
+    const float height{ImGui::GetFrameHeight()};
+    DrawIcon(ImGui::GetWindowDrawList(), Icon::Search, ImVec2{position.x + iconAreaWidth * 0.55f, position.y + height * 0.5f},
+             height * 0.45f, ImGui::GetColorU32(ImGuiCol_TextDisabled));
+
+    if (hasText) {
+        ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
+        if (ImGui::Button("x", ImVec2{clearButtonWidth, 0.f})) {
+            buffer[0] = '\0';
+            changed = true;
+        }
+        ImGui::SetItemTooltip("Clear search");
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+void EmptyState(const char* const text) {
+    const ImVec2 available{ImGui::GetContentRegionAvail()};
+    const float wrapWidth{std::max(available.x * 0.8f, 1.f)};
+    const ImVec2 textSize{ImGui::CalcTextSize(text, nullptr, false, wrapWidth)};
+    const ImVec2 cursor{ImGui::GetCursorPos()};
+    ImGui::SetCursorPos(ImVec2{cursor.x + std::max(0.f, (available.x - textSize.x) * 0.5f),
+                               cursor.y + std::max(0.f, (available.y - textSize.y) * 0.4f)});
+    ImGui::PushStyleColor(ImGuiCol_Text, EditorTheme::Colors::TextMuted);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + wrapWidth);
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+}
+
+bool ContainsIgnoreCase(const std::string_view haystack, const std::string_view needle) {
+    if (needle.empty()) {
+        return true;
+    }
+    const auto it{std::search(haystack.begin(), haystack.end(), needle.begin(), needle.end(), [](const char a, const char b) {
+        return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+    })};
+    return it != haystack.end();
+}
+
+}
