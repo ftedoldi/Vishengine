@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Coordinates/Transform.h"
+
 #include "entt/entt.hpp"
 
 class TransformSystem {
@@ -9,8 +11,11 @@ public:
     void Update(entt::registry& registry, entt::dispatcher& eventDispatcher) const;
 
 private:
-    void _initTransform(entt::entity entity, entt::registry& registry) const;
-
-    void _updateTransform(entt::entity entity, entt::registry& registry, entt::dispatcher& eventDispatcher) const;
+    // Computes the world transform of entity and of its whole subtree, given the parent's world transform.
+    // When eventDispatcher is set, a TransformUpdated event is triggered for every updated entity.
+    void _propagateTransform(entt::entity entity,
+                             const Transform& parentWorldTransform,
+                             entt::registry& registry,
+                             entt::dispatcher* eventDispatcher) const;
 };
 

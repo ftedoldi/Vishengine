@@ -17,18 +17,28 @@
 
 namespace {
 
-Transform GetOrComputeWorldTransform(const entt::entity entity, entt::registry& registry) {
-    const auto relativeTransform{registry.get<RelativeTransform>(entity).Value};
-    auto finalTransform{relativeTransform};
-
-    if (registry.all_of<Relationship>(entity)) {
-        if (const auto parentEntity{registry.get<Relationship>(entity).Parent}; parentEntity != entt::null) {
-            const auto parentWorld{GetOrComputeWorldTransform(parentEntity, registry)};
-            finalTransform = parentWorld.Cumulate(relativeTransform);
+// World transform of the entity's parent, or the identity for root entities.
+Transform GetParentWorldTransform(const entt::entity entity, const entt::registry& registry) {
+    if (const auto* const relationship{registry.try_get<Relationship>(entity)}; relationship && relationship->Parent != entt::null) {
+        if (const auto* const parentWorldTransform{registry.try_get<WorldTransform>(relationship->Parent)}) {
+            return parentWorldTransform->Value;
         }
     }
+    return Transform{};
+}
 
-    return finalTransform;
+// True when an ancestor is also dirty: that ancestor's propagation already reaches this entity.
+template<typename DirtyGroup>
+bool HasDirtyAncestor(const entt::entity entity, const DirtyGroup& dirtyGroup, const entt::registry& registry) {
+    auto parent{registry.get<Relationship>(entity).Parent};
+    while (parent != entt::null) {
+        if (dirtyGroup.contains(parent)) {
+            return true;
+        }
+        const auto* const parentRelationship{registry.try_get<Relationship>(parent)};
+        parent = parentRelationship ? parentRelationship->Parent : entt::null;
+    }
+    return false;
 }
 
 // Moves every directional light's shadow viewpoint so that it follows the active camera.
@@ -59,7 +69,7 @@ void TransformSystem::Init(entt::registry& registry) const {
     const auto relationshipEntitiesView{registry.view<RelativeTransform, Relationship, WorldTransform>()};
     for (const auto entity : relationshipEntitiesView) {
         if (registry.get<Relationship>(entity).Parent == entt::null) {
-            _initTransform(entity, registry);
+            _propagateTransform(entity, Transform{}, registry, nullptr);
         }
     }
 
@@ -70,9 +80,13 @@ void TransformSystem::Init(entt::registry& registry) const {
 }
 
 void TransformSystem::Update(entt::registry& registry, entt::dispatcher& eventDispatcher) const {
+    // Propagate only from the top-most dirty entities: each subtree is visited exactly once,
+    // and every entity combines its parent's (already up to date) world transform instead of walking up to the root.
     const auto dirtyGroup{registry.group<RelativeTransform, TransformDirtyFlag>(entt::get<WorldTransform, Relationship>)};
     for (const auto entity: dirtyGroup) {
-        _updateTransform(entity, registry, eventDispatcher);
+        if (!HasDirtyAncestor(entity, dirtyGroup, registry)) {
+            _propagateTransform(entity, GetParentWorldTransform(entity, registry), registry, &eventDispatcher);
+        }
     }
 
     // Keep ViewTransform in sync with WorldTransform for the viewpoints (cameras, point lights) whose transform changed.
@@ -87,40 +101,29 @@ void TransformSystem::Update(entt::registry& registry, entt::dispatcher& eventDi
     registry.clear<TransformDirtyFlag>();
 }
 
-void TransformSystem::_initTransform(const entt::entity entity, entt::registry& registry) const {
-    const auto& relationship{registry.get<Relationship>(entity)};
-    registry.get<WorldTransform>(entity).Value = GetOrComputeWorldTransform(entity, registry);
+void TransformSystem::_propagateTransform(const entt::entity entity,
+                                          const Transform& parentWorldTransform,
+                                          entt::registry& registry,
+                                          entt::dispatcher* const eventDispatcher) const {
+    const auto worldTransform{parentWorldTransform.Cumulate(registry.get<RelativeTransform>(entity).Value)};
+    registry.get<WorldTransform>(entity).Value = worldTransform;
 
-    if (registry.all_of<BoundingBox>(entity)) {
-        registry.emplace_or_replace<WorldBoundingBox>(entity,
-            CoordUtils::ComputeWorldSpaceBox(entity, registry));
-    }
-
-    for (const auto child : relationship.Children) {
-        _initTransform(child, registry);
-    }
-}
-
-void TransformSystem::_updateTransform(const entt::entity entity, entt::registry& registry, entt::dispatcher& eventDispatcher) const {
-    const auto& relationship{registry.get<Relationship>(entity)};
-    const auto worldTransform{GetOrComputeWorldTransform(entity, registry)};
-
-    // TODO: profile this shit
-    if (auto* const meshNode{registry.try_get<MeshNode>(entity)}) {
+    // Mesh entities are not part of the hierarchy: they share the transform of the node that owns them.
+    if (const auto* const meshNode{registry.try_get<MeshNode>(entity)}) {
         for (const auto meshEntity : meshNode->Meshes) {
             registry.get<WorldTransform>(meshEntity).Value = worldTransform;
         }
     }
 
-    registry.get<WorldTransform>(entity).Value = worldTransform;
-
-    if (auto* wbb{registry.try_get<WorldBoundingBox>(entity)}) {
-        wbb->Box = CoordUtils::ComputeWorldSpaceBox(entity, registry);
+    if (registry.all_of<BoundingBox>(entity)) {
+        registry.emplace_or_replace<WorldBoundingBox>(entity, CoordUtils::ComputeWorldSpaceBox(entity, registry));
     }
 
-    eventDispatcher.trigger<GameEvents::TransformUpdated>({entity});
+    if (eventDispatcher) {
+        eventDispatcher->trigger<GameEvents::TransformUpdated>({entity});
+    }
 
-    for (const auto child : relationship.Children) {
-        _updateTransform(child, registry, eventDispatcher);
+    for (const auto child : registry.get<Relationship>(entity).Children) {
+        _propagateTransform(child, worldTransform, registry, eventDispatcher);
     }
 }
