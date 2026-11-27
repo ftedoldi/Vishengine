@@ -101,6 +101,7 @@ void EditorLayer::_renderMenuBar() {
 
     if (ImGui::BeginMenu("Debug")) {
         ImGui::MenuItem("Debug Framebuffer", nullptr, &_debugFramebufferPanel.IsVisible);
+        ImGui::MenuItem("Profiler",          nullptr, &_profiler.IsVisible);
         ImGui::EndMenu();
     }
 
@@ -164,4 +165,8 @@ void EditorLayer::_layoutPanels(entt::dispatcher& dispatcher, entt::registry& re
     }
 
     _debugFramebufferPanel.OnRender(dispatcher, registry);
+
+    if (_profiler.IsVisible) {
+        _profiler.OnRender(dispatcher, registry);
+    }
 }

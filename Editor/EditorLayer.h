@@ -6,6 +6,7 @@
 #include "DebugFramebufferPanel.h"
 #include "HierarchyPanel.h"
 #include "InspectorPanel.h"
+#include "ProfilerPanel.h"
 #include "ScenePanel.h"
 #include "ToolbarPanel.h"
 
@@ -35,4 +36,5 @@ private:
     ConsolePanel _console{};
     ContentBrowserPanel _contentBrowser;
     DebugFramebufferPanel _debugFramebufferPanel;
+    ProfilerPanel _profiler{};
 };

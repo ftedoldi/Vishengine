@@ -7,6 +7,7 @@
 #include "Controllers/ShadersController.h"
 #include "Coordinates/Transform.h"
 #include "Events/WindowEvents.h"
+#include "Platform/GpuTimer.h"
 #include "Shaders/Shader.h"
 
 #include <entt/entt.hpp>
@@ -60,4 +61,6 @@ private:
     uint32_t _globalInstanceSsbo{};
 
     size_t _ssboCapacityBytes{};
+
+    GpuTimer _gpuTimer{};
 };

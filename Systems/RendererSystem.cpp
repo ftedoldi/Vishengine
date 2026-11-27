@@ -12,6 +12,7 @@
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Platform/Framebuffer.h"
+#include "Platform/Profiler.h"
 #include "RenderingComponents/LineDrawer.h"
 #include "ScopedTimer.h"
 #include "Shaders/Shader.h"
@@ -84,8 +85,14 @@ void RendererSystem::Update(entt::registry& registry) {
         }
     }};
 
+    _gpuTimer.Begin();
     for (const auto viewEntity : shadowTargets) drawTarget(viewEntity);
     for (const auto viewEntity : otherTargets) drawTarget(viewEntity);
+    _gpuTimer.End();
+
+    if (const auto gpuMilliseconds{_gpuTimer.GetLatestMilliseconds()}) {
+        Profiler::Record("Renderer (GPU)", *gpuMilliseconds);
+    }
 }
 
 void RendererSystem::_drawSceneMeshes(const glm::mat4& projectionMatrix,
@@ -118,7 +125,7 @@ void RendererSystem::_drawSceneMeshes(const glm::mat4& projectionMatrix,
                     glm::vec4{vt.Position, vt.Scale},
                     glm::vec4{vt.Rotation.x, vt.Rotation.y, vt.Rotation.z, vt.Rotation.w}};
         }};
-        PROFILE_SCOPE("BuildInstances");
+        PROFILE_SCOPE("Scene: build instances");
         meshGroup.each([&perMeshData, makeInstanceData](const Mesh& mesh, const WorldTransform& meshWorldTransform) {
             auto& vec{perMeshData[mesh.MeshID]};
             vec.push_back(makeInstanceData(meshWorldTransform.Value));
@@ -156,22 +163,14 @@ void RendererSystem::_drawSceneMeshes(const glm::mat4& projectionMatrix,
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, _globalInstanceSsbo);
 
     {
-        PROFILE_SCOPE("DrawLoop");
-        using clock = std::chrono::steady_clock;
-        clock::duration uniformsTotal{}, uploadTotal{}, drawTotal{};
-        size_t totalInstances{0};
+        PROFILE_SCOPE("Scene: draw calls");
         for (const auto& [meshID, baseInstance, instanceCount] : drawRanges) {
             const auto& materialData = _materialController->GetMaterialData(meshID);
-
-            const auto t0 = clock::now();
             shader->SetUniformVec4("DiffuseColor", materialData.ColorDiffuse);
             shader->SetUniformVec3("SpecularColor", materialData.ColorSpecular);
             _bindTextures(shader, materialData.TexturesDiffuse, materialData.TexturesSpecular);
 
-            const auto t1 = clock::now();
             const auto& gpuData{_meshController->GetMeshGpuData(meshID)};
-
-            const auto t2 = clock::now();
             glBindVertexArray(gpuData.Vao);
             glDrawElementsInstancedBaseInstance(
                 GL_TRIANGLES,
@@ -180,21 +179,7 @@ void RendererSystem::_drawSceneMeshes(const glm::mat4& projectionMatrix,
                 nullptr,
                 instanceCount,
                 baseInstance);
-            const auto t3 = clock::now();
-
-            uniformsTotal += t1 - t0;
-            uploadTotal   += t2 - t1;
-            drawTotal     += t3 - t2;
-            totalInstances += instanceCount;
         }
-        const auto us = [](auto d) {
-            return std::chrono::duration_cast<std::chrono::microseconds>(d).count();
-        };
-        std::cout << "  uniqueMeshes=" << perMeshData.size()
-                  << " totalInstances=" << totalInstances
-                  << " | Uniforms+Tex=" << us(uniformsTotal) << "us"
-                  << " Upload=" << us(uploadTotal) << "us"
-                  << " Draw=" << us(drawTotal) << "us\n";
     }
     glBindVertexArray(0);
 }
@@ -222,7 +207,7 @@ void RendererSystem::_drawShadowMap(const glm::mat4& projectionMatrix,
                     glm::vec4{vt.Position, vt.Scale},
                     glm::vec4{vt.Rotation.x, vt.Rotation.y, vt.Rotation.z, vt.Rotation.w}};
         }};
-        PROFILE_SCOPE("BuildInstances");
+        PROFILE_SCOPE("Shadow: build instances");
         meshGroup.each([&perMeshData, makeInstanceData](const Mesh& mesh, const WorldTransform& meshWorldTransform) {
             auto& vec{perMeshData[mesh.MeshID]};
             vec.push_back(makeInstanceData(meshWorldTransform.Value));
@@ -261,7 +246,7 @@ void RendererSystem::_drawShadowMap(const glm::mat4& projectionMatrix,
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, _globalInstanceSsbo);
 
     {
-        PROFILE_SCOPE("DrawLoop");
+        PROFILE_SCOPE("Shadow: draw calls");
         for (const auto& [meshID, baseInstance, instanceCount] : drawRanges) {
             const auto& gpuData{_meshController->GetMeshGpuData(meshID)};
 

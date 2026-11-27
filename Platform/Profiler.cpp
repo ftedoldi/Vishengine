@@ -1,0 +1,22 @@
+#include "Profiler.h"
+
+#include <algorithm>
+
+std::vector<Profiler::Entry> Profiler::_entries{};
+
+void Profiler::Record(const std::string_view name, const float milliseconds) {
+    // A linear search is fine: there are only a handful of entries.
+    const auto it{std::ranges::find_if(_entries, [name](const Entry& entry) { return entry.Name == name; })};
+    if (it == _entries.end()) {
+        _entries.push_back(Entry{std::string{name}, milliseconds, milliseconds});
+        return;
+    }
+
+    constexpr float smoothing{0.05f};
+    it->LastMilliseconds = milliseconds;
+    it->AverageMilliseconds += (milliseconds - it->AverageMilliseconds) * smoothing;
+}
+
+const std::vector<Profiler::Entry>& Profiler::GetEntries() {
+    return _entries;
+}
