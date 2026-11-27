@@ -72,9 +72,7 @@ void ModelLoader::_processNode(const aiNode* const node,
         const auto nodeEntity{_createNodeEntity(parentEntity, worldTransform, node->mName.C_Str())};
 
         if (parentEntity != entt::null) {
-            auto& [_, currentNumberOfChildren, children]{_registry.get<Relationship>(parentEntity)};
-            children[currentNumberOfChildren++] = nodeEntity;
-            assert(currentNumberOfChildren < Relationship::MAX_NUM_OF_CHILDREN);
+            _registry.get<Relationship>(parentEntity).Children.push_back(nodeEntity);
         }
 
         // Pass 1: compute bounding box (min/max) and sphere center (average vertex)

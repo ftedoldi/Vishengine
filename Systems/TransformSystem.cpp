@@ -91,8 +91,8 @@ void TransformSystem::_initTransform(const entt::entity entity, entt::registry& 
             CoordUtils::ComputeWorldSpaceBox(entity, registry));
     }
 
-    for (uint32_t i{0}; i < relationship.Size; ++i) {
-        _initTransform(relationship.Children[i], registry);
+    for (const auto child : relationship.Children) {
+        _initTransform(child, registry);
     }
 }
 
@@ -115,7 +115,7 @@ void TransformSystem::_updateTransform(const entt::entity entity, entt::registry
 
     eventDispatcher.trigger<GameEvents::TransformUpdated>({entity});
 
-    for (uint32_t i{0}; i < relationship.Size; ++i) {
-        _updateTransform(relationship.Children[i], registry, eventDispatcher);
+    for (const auto child : relationship.Children) {
+        _updateTransform(child, registry, eventDispatcher);
     }
 }
