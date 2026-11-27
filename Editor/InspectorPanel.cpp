@@ -8,6 +8,7 @@
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
 #include "Components/SelectedTag.h"
+#include "Core/LightFactory.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
@@ -226,6 +227,12 @@ void InspectorPanel::_drawDirectionalLightComponent(const entt::entity selectedE
         ImGui::ColorEdit3("Ambient",  &directionalLight.Ambient.x);
         ImGui::ColorEdit3("Diffuse",  &directionalLight.Diffuse.x);
         ImGui::ColorEdit3("Specular", &directionalLight.Specular.x);
+
+        ImGui::SeparatorText("Shadows");
+        ImGui::DragFloat("Distance",    &directionalLight.ShadowDistance,   0.5f, 0.f, 1000.f);
+        ImGui::DragFloat("Half extent", &directionalLight.ShadowHalfExtent, 0.5f, 1.f, 1000.f);
+        ImGui::DragFloat("Near plane",  &directionalLight.ShadowNearPlane,  0.1f, 0.01f, directionalLight.ShadowFarPlane - 0.01f);
+        ImGui::DragFloat("Far plane",   &directionalLight.ShadowFarPlane,   0.5f, directionalLight.ShadowNearPlane + 0.01f, 5000.f);
         ImGui::TreePop();
     }
 }
@@ -266,7 +273,7 @@ void InspectorPanel::_drawAddComponentMenu(const entt::entity selectedEntity, en
         }
         if (!registry.all_of<DirectionalLight>(selectedEntity)) {
             if (ImGui::Selectable("Directional Light")) {
-                registry.emplace<DirectionalLight>(selectedEntity);
+                LightFactory::AddDirectionalLight(registry, selectedEntity);
             }
         }
         ImGui::EndPopup();

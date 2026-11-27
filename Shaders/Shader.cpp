@@ -6,6 +6,18 @@
 #include <sstream>
 #include <stdexcept>
 
+namespace {
+
+// Editors on Windows like to save files with a UTF-8 byte order mark, which GLSL compilers reject.
+std::string StripUtf8Bom(std::string source) {
+    if (source.starts_with("\xEF\xBB\xBF")) {
+        source.erase(0, 3);
+    }
+    return source;
+}
+
+}
+
 Shader::Shader(const std::string& vertexShaderRelativePath, const std::string& fragmentShaderRelativePath) {
     std::ifstream vShaderFile;
     std::ifstream fShaderFile;
@@ -17,7 +29,7 @@ Shader::Shader(const std::string& vertexShaderRelativePath, const std::string& f
         std::stringstream vShaderStream, fShaderStream;
         vShaderStream << vShaderFile.rdbuf();
         fShaderStream << fShaderFile.rdbuf();
-        _compileShaders(vShaderStream.str(), fShaderStream.str());
+        _compileShaders(StripUtf8Bom(vShaderStream.str()), StripUtf8Bom(fShaderStream.str()));
     }
     catch (const std::ifstream::failure& e) {
         throw std::runtime_error{"Failed to read shader files: " + vertexShaderRelativePath + " (" + e.what() + ")"};

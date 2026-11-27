@@ -37,11 +37,13 @@ out vec4 FragColor;
 
 uniform sampler2D TextureDiffuse0;
 uniform sampler2D TextureSpecular0;
-uniform sampler2D ShadowMap;
+// Depth comparison sampler: texture() returns how lit the fragment is (1 = fully lit).
+uniform sampler2DShadow ShadowMap;
 
 uniform bool HasTextureDiffuse;
 uniform bool HasTextureSpecular;
-uniform bool HasShadowMap;
+// Index in dirLights of the light rendered into ShadowMap, or -1 when there is none.
+uniform int ShadowLightIndex;
 
 uniform vec4 DiffuseColor;
 uniform vec3 SpecularColor;
@@ -63,10 +65,9 @@ void main() {
     vec3 result = vec3(0.0);
 
     for (int i = 0; i < NumDirLights; i++) {
-        // Only the primary directional light (index 0) is shadow-casting.
         float shadow = 0.0;
-        if (i == 0 && HasShadowMap) {
-            shadow = ShadowCalculation(FragLightSpacePosition, normal, normalize(-dirLights[0].Direction));
+        if (i == ShadowLightIndex) {
+            shadow = ShadowCalculation(FragLightSpacePosition, normal, normalize(-dirLights[i].Direction));
         }
         result += CalculateDirectionalLight(diffuseStrength, specularStrength, 256.0, normal, dirLights[i], viewDirection, shadow);
     }
@@ -129,24 +130,21 @@ float ShadowCalculation(vec4 lightSpacePos, vec3 normal, vec3 lightDir) {
     vec3 projCoords = lightSpacePos.xyz / lightSpacePos.w;
     projCoords = projCoords * 0.5 + 0.5;
 
-    // Outside the light's frustum: not in shadow.
-    if (projCoords.z > 1.0 ||
-        projCoords.x < 0.0 || projCoords.x > 1.0 ||
-        projCoords.y < 0.0 || projCoords.y > 1.0) {
+    // Beyond the light's far plane: not in shadow. Outside the map's x/y range the sampler's border (depth 1) keeps it lit.
+    if (projCoords.z > 1.0) {
         return 0.0;
     }
 
     float currentDepth = projCoords.z;
     float bias = max(0.005 * (1.0 - dot(normal, lightDir)), 0.0005);
 
-    // 3x3 PCF
-    float shadow = 0.0;
+    // 3x3 PCF; each tap is itself a hardware-filtered 2x2 comparison.
+    float lit = 0.0;
     vec2 texelSize = 1.0 / vec2(textureSize(ShadowMap, 0));
     for (int x = -1; x <= 1; ++x) {
         for (int y = -1; y <= 1; ++y) {
-            float pcfDepth = texture(ShadowMap, projCoords.xy + vec2(x, y) * texelSize).r;
-            shadow += currentDepth - bias > pcfDepth ? 1.0 : 0.0;
+            lit += texture(ShadowMap, vec3(projCoords.xy + vec2(x, y) * texelSize, currentDepth - bias));
         }
     }
-    return shadow / 9.0;
+    return 1.0 - lit / 9.0;
 }

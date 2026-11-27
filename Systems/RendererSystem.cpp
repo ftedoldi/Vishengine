@@ -38,6 +38,25 @@ RendererSystem::RendererSystem(entt::dispatcher& windowDispatcher,
     constexpr GLsizeiptr initialCapacity{4096 * sizeof(InstanceData)};
     glNamedBufferData(_globalInstanceSsbo, initialCapacity, nullptr, GL_DYNAMIC_DRAW);
     _ssboCapacityBytes = initialCapacity;
+
+    // Sampler used to read the shadow map in the lit pass. Keeping these states on a sampler object (instead of the
+    // depth texture itself) lets the same texture still be displayed as a plain depth image, e.g. in a debug view.
+    glCreateSamplers(1, &_shadowMapSampler);
+    // Hardware depth comparison: sampling returns the lit fraction, bilinearly filtered over 2x2 texels (free PCF).
+    glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+    glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    // Outside the shadow map everything is lit: the border depth is the far plane, and PCF taps no longer wrap around.
+    glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+    glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+    constexpr float borderDepth[]{1.f, 1.f, 1.f, 1.f};
+    glSamplerParameterfv(_shadowMapSampler, GL_TEXTURE_BORDER_COLOR, borderDepth);
+}
+
+RendererSystem::~RendererSystem() {
+    glDeleteSamplers(1, &_shadowMapSampler);
+    glDeleteBuffers(1, &_globalInstanceSsbo);
 }
 
 void RendererSystem::Update(entt::registry& registry) {
@@ -325,13 +344,23 @@ void RendererSystem::_setupLighting(const Shader* const shader,
     });
     shader->SetUniformInt("NumPointLights", pointLightCount);
 
+    // The shadow-casting light is the viewpoint of the render target that fills the shadow map.
+    entt::entity shadowLightEntity{entt::null};
+    for (const auto [entity, renderTarget] : registry.view<RenderTarget>().each()) {
+        if (renderTarget.FramebufferHandle == FramebufferID::Shadow) {
+            shadowLightEntity = renderTarget.Viewpoint;
+            break;
+        }
+    }
+
     constexpr int maxDirLights{4};
     int dirLightCount{0};
-    glm::mat4 primaryLightSpaceMatrix{1.f};
-    bool hasPrimaryShadowLight{false};
+    glm::mat4 shadowLightSpaceMatrix{1.f};
+    int shadowLightIndex{-1};
     const auto dirView{registry.view<DirectionalLight, WorldTransform, ViewTransform, Projection>()};
-    dirView.each([shader, &dirLightCount, &cameraViewTransform, &primaryLightSpaceMatrix, &hasPrimaryShadowLight]
-                 (const DirectionalLight& dirLight,
+    dirView.each([shader, &dirLightCount, &cameraViewTransform, &shadowLightSpaceMatrix, &shadowLightIndex, shadowLightEntity]
+                 (const entt::entity entity,
+                  const DirectionalLight& dirLight,
                   const WorldTransform& worldTransform,
                   const ViewTransform& viewTransform,
                   const Projection& projection) {
@@ -347,26 +376,28 @@ void RendererSystem::_setupLighting(const Shader* const shader,
         shader->SetUniformVec3(p + "Ambient", dirLight.Ambient);
         shader->SetUniformVec3(p + "Specular", dirLight.Specular);
 
-        // The primary directional light (index 0) drives the shadow map.
-        if (dirLightCount == 0) {
-            primaryLightSpaceMatrix = projection.Matrix * viewTransform.Value.ToMatrix();
-            hasPrimaryShadowLight = true;
+        if (entity == shadowLightEntity) {
+            shadowLightSpaceMatrix = projection.Matrix * viewTransform.Value.ToMatrix();
+            shadowLightIndex = dirLightCount;
         }
         ++dirLightCount;
     });
     shader->SetUniformInt("NumDirLights", dirLightCount);
 
-    shader->SetUniformMat4("LightSpaceMatrix", primaryLightSpaceMatrix);
-
     const auto* const shadowFramebuffer{_framebuffersController->GetFramebuffer(FramebufferID::Shadow)};
-    if (hasPrimaryShadowLight && shadowFramebuffer != nullptr) {
-        constexpr int shadowTextureUnit{8};
-        glBindTextureUnit(shadowTextureUnit, shadowFramebuffer->GetDepthAttachmentID());
-        shader->SetUniformInt("ShadowMap", shadowTextureUnit);
-        shader->SetBool("HasShadowMap", true);
-    } else {
-        shader->SetBool("HasShadowMap", false);
+    if (shadowFramebuffer == nullptr) {
+        shadowLightIndex = -1;
     }
+
+    // The sampler2DShadow must always be bound to a depth texture with comparison enabled, even when unused.
+    constexpr int shadowTextureUnit{8};
+    if (shadowFramebuffer != nullptr) {
+        glBindTextureUnit(shadowTextureUnit, shadowFramebuffer->GetDepthAttachmentID());
+        glBindSampler(shadowTextureUnit, _shadowMapSampler);
+    }
+    shader->SetUniformInt("ShadowMap", shadowTextureUnit);
+    shader->SetUniformInt("ShadowLightIndex", shadowLightIndex);
+    shader->SetUniformMat4("LightSpaceMatrix", shadowLightSpaceMatrix);
 }
 
 void RendererSystem::_onFramebufferSizeChanged(const WindowsEvents::FrameBufferSizeChangedEvent frameBufferSizeChangedEvent) const {

@@ -23,6 +23,11 @@ public:
                    ShadersController* shadersController,
                    FramebuffersController* framebuffersController);
 
+    ~RendererSystem();
+
+    RendererSystem(const RendererSystem&) = delete;
+    RendererSystem& operator=(const RendererSystem&) = delete;
+
     void Update(entt::registry& registry);
 
 private:
@@ -61,6 +66,8 @@ private:
     uint32_t _globalInstanceSsbo{};
 
     size_t _ssboCapacityBytes{};
+
+    uint32_t _shadowMapSampler{};
 
     GpuTimer _gpuTimer{};
 };

@@ -7,6 +7,7 @@
 #include "Components/Name.h"
 #include "Components/Relationship.h"
 #include "Components/SelectedTag.h"
+#include "Core/LightFactory.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
@@ -56,7 +57,7 @@ void HierarchyPanel::OnRender(entt::dispatcher& dispatcher, entt::registry& regi
             if (ImGui::MenuItem("Directional Light")) {
                 const auto entity{registry.create()};
                 registry.emplace<Name>(entity, "Directional Light");
-                registry.emplace<DirectionalLight>(entity);
+                LightFactory::AddDirectionalLight(registry, entity);
             }
             ImGui::EndMenu();
         }

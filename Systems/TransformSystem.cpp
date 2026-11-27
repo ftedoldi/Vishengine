@@ -5,6 +5,7 @@
 #include "Components/Camera/Camera.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/MeshNode.h"
+#include "Components/Projections.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
@@ -14,6 +15,8 @@
 #include "Coordinates/CoordinateUtils.h"
 #include "Coordinates/Transform.h"
 #include "Events/GameEvents.h"
+
+#include <glm/gtc/matrix_transform.hpp>
 
 namespace {
 
@@ -41,7 +44,7 @@ bool HasDirtyAncestor(const entt::entity entity, const DirtyGroup& dirtyGroup, c
     return false;
 }
 
-// Moves every directional light's shadow viewpoint so that it follows the active camera.
+// Moves every directional light's shadow viewpoint so that it follows the active camera, and updates its projection.
 // This runs every frame (not only when the light is dirty) because it depends on the camera, which moves independently.
 void UpdateDirectionalLightTransforms(entt::registry& registry) {
     // TODO: maybe change with mainCameraTag or something like that
@@ -60,6 +63,14 @@ void UpdateDirectionalLightTransforms(entt::registry& registry) {
             directionalLightTransform.Value.Position = cameraTransform.Value.Position - direction * directionalLight.ShadowDistance;
             directionalLightViewTransform.Value = directionalLightTransform.Value.Invert();
         });
+    });
+
+    // The shadow projection only depends on the light's settings, which can be edited at any time from the inspector.
+    const auto directionalLightProjections{registry.view<DirectionalLight, Projection>()};
+    directionalLightProjections.each([](const DirectionalLight& directionalLight, Projection& projection) {
+        const auto halfExtent{directionalLight.ShadowHalfExtent};
+        projection.Matrix = glm::ortho(-halfExtent, halfExtent, -halfExtent, halfExtent,
+                                       directionalLight.ShadowNearPlane, directionalLight.ShadowFarPlane);
     });
 }
 

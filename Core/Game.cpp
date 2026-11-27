@@ -4,6 +4,7 @@
 #include "Components/BoundingBox.h"
 #include "Components/Camera/ActiveCameraTag.h"
 #include "Components/Light.h"
+#include "Components/Name.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Projections.h"
@@ -14,6 +15,7 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "DataStructures/Octree.h"
+#include "LightFactory.h"
 #include "ModelLoader.h"
 #include "Platform/Framebuffer.h"
 #include "Platform/Time.h"
@@ -64,10 +66,10 @@ void Game::_initRenderer() {
     shadowSpec.DepthAttachment = AttachmentSpec{
         .Format = AttachmentFormat::Depth32F,
         .Storage = AttachmentStorage::Texture,
-        .MinFilter = TextureFilter::Nearest,
-        .MagFilter = TextureFilter::Nearest,
-        .WrapS = TextureWrap::Repeat,
-        .WrapT = TextureWrap::Repeat};
+        .MinFilter = TextureFilter::Linear,
+        .MagFilter = TextureFilter::Linear,
+        .WrapS = TextureWrap::ClampToEdge,
+        .WrapT = TextureWrap::ClampToEdge};
     shadowSpec.ResizableWithViewport = false;
     _framebuffersController->AddFramebuffer(FramebufferID::Shadow, std::make_unique<Framebuffer>(std::move(shadowSpec)));
 
@@ -181,22 +183,12 @@ void Game::_addLight() {
     relativeTransform.Value.Position = {0.f, 6.f, 0.f};
 
     const auto dirLightEntity{_registry.create()};
-    auto& dirLight{_registry.emplace<DirectionalLight>(dirLightEntity)};
+    _registry.emplace<Name>(dirLightEntity, "Directional Light");
+    LightFactory::AddDirectionalLight(_registry, dirLightEntity);
+    auto& dirLight{_registry.get<DirectionalLight>(dirLightEntity)};
     dirLight.Ambient = {.6f, .6f, .6f};
     dirLight.Diffuse = {0.5, 0.5, 0.5};
     dirLight.Specular = {1.f, 1.f, 1.f};
-
-    // The light's local forward is -Z; rotating -60° around X tilts it mostly downwards, so shadows have a visible length.
-    // Its position is driven by TransformSystem, which keeps it ShadowDistance behind the active camera.
-    auto& dirLightWorld{_registry.emplace<WorldTransform>(dirLightEntity)};
-    dirLightWorld.Value.Rotation = glm::angleAxis(glm::radians(-60.f), glm::vec3{1.f, 0.f, 0.f});
-
-    auto& projectionMatrix{_registry.emplace<Projection>(dirLightEntity).Matrix};
-    // TODO: configure plz
-    projectionMatrix = glm::ortho(-50.f, 50.f, -50.f, 50.f, 1.f, 200.f);
-
-    auto& dirLightView{_registry.emplace<ViewTransform>(dirLightEntity)};
-    dirLightView.Value = dirLightWorld.Value.Invert();
 
     const auto shadowRenderTargetEntity{_registry.create()};
     auto& shadowRenderTarget{_registry.emplace<RenderTarget>(shadowRenderTargetEntity)};
