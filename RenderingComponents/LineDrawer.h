@@ -35,11 +35,14 @@ public:
 
     private:
         friend class LineDrawer;
-        Batch(const LineDrawer* owner, const Transform& cameraViewTransform, const glm::vec3& color);
+        Batch(const LineDrawer* owner, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, const glm::vec3& color);
 
+        // Null for a no-op batch.
         const LineDrawer* _owner{};
 
         Transform _cameraViewTransform{};
+
+        glm::mat4 _projectionMatrix{1.f};
 
         glm::vec3 _color{1.f};
 
@@ -59,10 +62,10 @@ public:
     LineDrawer(const LineDrawer&) = delete;
     LineDrawer& operator=(const LineDrawer&) = delete;
 
-    // Start a batched draw. Returns an empty/no-op batch if no editor camera exists.
-    [[nodiscard]] Batch BeginBatch(entt::entity editorCameraEntity, glm::vec3 color = {0.f, 1.f, 0.f}) const;
+    // Start a batched draw, as seen from the given camera. Returns a no-op batch if the entity is not a camera.
+    [[nodiscard]] Batch BeginBatch(entt::entity cameraEntity, glm::vec3 color = {0.f, 1.f, 0.f}) const;
 
-    // Convenience immediate-mode wrappers (each creates a one-shot batch).
+    // Convenience immediate-mode wrappers (each creates a one-shot batch), as seen from the editor camera.
     void DrawLine(glm::vec3 startWorld, glm::vec3 endWorld, glm::vec3 color = {0.f, 1.f, 0.f}) const;
 
     void DrawSphere(glm::vec3 centerWorld, float radius, uint32_t segments = 16, glm::vec3 color = {0.f, 1.f, 0.f}) const;
@@ -72,9 +75,10 @@ public:
 private:
     explicit LineDrawer(entt::registry& registry);
 
+    // Null if there is no editor camera.
     entt::entity _getEditorCameraEntity() const;
 
-    void _submit(const glm::vec3& color, const std::vector<glm::vec3>& viewSpaceVertices) const;
+    void _submit(const glm::mat4& projectionMatrix, const glm::vec3& color, const std::vector<glm::vec3>& viewSpaceVertices) const;
 
     static std::unique_ptr<LineDrawer> _lineDrawer;
 

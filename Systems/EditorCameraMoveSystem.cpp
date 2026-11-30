@@ -107,7 +107,7 @@ void EditorCameraMoveSystem::Update(const float deltaTime, entt::registry& regis
         }
 
         if (changed) {
-            registry.emplace<TransformDirtyFlag>(entity);
+            registry.emplace_or_replace<TransformDirtyFlag>(entity);
         }
     }
 }

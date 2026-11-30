@@ -54,8 +54,9 @@ void AppendBoxEdges(const glm::vec3& min,
 
 LineDrawer::Batch::Batch(const LineDrawer* owner,
                          const Transform& cameraViewTransform,
+                         const glm::mat4& projectionMatrix,
                          const glm::vec3& color)
-    : _owner{owner}, _cameraViewTransform{cameraViewTransform}, _color{color} {
+    : _owner{owner}, _cameraViewTransform{cameraViewTransform}, _projectionMatrix{projectionMatrix}, _color{color} {
     // Reasonable default reservation; AddBox/AddSphere will grow as needed.
     _vertices.reserve(256);
 }
@@ -95,16 +96,14 @@ void LineDrawer::Batch::AddBox(const glm::vec3& minWorld, const glm::vec3& maxWo
 }
 
 void LineDrawer::Batch::Flush() {
-    assert(_owner);
-
     if (_flushed) {
         return;
     }
 
     _flushed = true;
 
-    if (!_vertices.empty()) {
-        _owner->_submit(_color, _vertices);
+    if (_owner && !_vertices.empty()) {
+        _owner->_submit(_projectionMatrix, _color, _vertices);
     }
     _vertices.clear();
 }
@@ -147,15 +146,15 @@ entt::entity LineDrawer::_getEditorCameraEntity() const {
     // Plain entity iteration: MSVC 14.5x fails to compile EnTT's each() structured bindings on views with tag types.
     const auto view{_registry.view<Camera, EditorCameraTag, Projection>()};
     const auto it{view.begin()};
-    return it != view.end() ? *it : entt::entity{};
+    return it != view.end() ? *it : entt::entity{entt::null};
 }
 
-void LineDrawer::_submit(const glm::vec3& color,
+void LineDrawer::_submit(const glm::mat4& projectionMatrix,
+                         const glm::vec3& color,
                          const std::vector<glm::vec3>& viewSpaceVertices) const {
 
     _shader->UseProgram();
-    // TODO: wow this very disgusting, for the love of god fix this class.
-    _shader->SetUniformMat4("Projection", _registry.get<Projection>(_getEditorCameraEntity()).Matrix);
+    _shader->SetUniformMat4("Projection", projectionMatrix);
     _shader->SetUniformVec3("DebugColor", color.r, color.g, color.b);
 
     glBindVertexArray(_vao);
@@ -169,10 +168,11 @@ void LineDrawer::_submit(const glm::vec3& color,
     glBindVertexArray(0);
 }
 
-LineDrawer::Batch LineDrawer::BeginBatch(const entt::entity editorCameraEntity, const glm::vec3 color) const {
-    // TODO: I should add the possibility to add more cameras
-    const auto& viewTransform{_registry.get<ViewTransform>(editorCameraEntity).Value};
-    return Batch{this, viewTransform, color};
+LineDrawer::Batch LineDrawer::BeginBatch(const entt::entity cameraEntity, const glm::vec3 color) const {
+    if (!_registry.valid(cameraEntity) || !_registry.all_of<ViewTransform, Projection>(cameraEntity)) {
+        return Batch{nullptr, Transform{}, glm::mat4{1.f}, color};
+    }
+    return Batch{this, _registry.get<ViewTransform>(cameraEntity).Value, _registry.get<Projection>(cameraEntity).Matrix, color};
 }
 
 void LineDrawer::DrawLine(const glm::vec3 startWorld,

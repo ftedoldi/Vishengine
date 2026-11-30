@@ -52,6 +52,7 @@ bool IconButton(const char* id, Icon icon, const char* tooltip, bool selected = 
 bool BeginPropertyTable(const char* id);
 void EndPropertyTable();
 
+// min = max = 0 means no limits.
 bool FloatProperty(const char* label, float& value, float speed = 0.05f, float min = 0.f, float max = 0.f,
                    const char* format = "%.3f");
 

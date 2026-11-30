@@ -3,14 +3,14 @@
 #include "GLFW/glfw3.h"
 
 float Time::_deltaTime{0.f};
-float Time::_lastFrame{0.f};
+double Time::_lastFrame{0.0};
 
 float Time::GetDeltaTime(){
     return _deltaTime;
 }
 
 void Time::UpdateDeltaTime(){
-    float currentTime{static_cast<float>(glfwGetTime())};
-    _deltaTime = currentTime - _lastFrame;
+    const double currentTime{glfwGetTime()};
+    _deltaTime = static_cast<float>(currentTime - _lastFrame);
     _lastFrame = currentTime;
 }

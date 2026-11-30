@@ -198,12 +198,9 @@ void InspectorPanel::_drawDirectionalLightComponent(const entt::entity entity, e
                 ImGui::SetItemTooltip("Elevation of the light direction: -90° points straight down");
                 directionChanged |= EditorWidgets::FloatProperty("Yaw", yaw, 0.5f, -180.f, 180.f, "%.1f°");
                 if (directionChanged) {
-                    const float pitchRadians{glm::radians(pitch)};
-                    const float yawRadians{glm::radians(yaw)};
-                    const glm::vec3 newDirection{std::cos(pitchRadians) * std::sin(yawRadians),
-                                                 std::sin(pitchRadians),
-                                                 -std::cos(pitchRadians) * std::cos(yawRadians)};
-                    rotation = glm::quatLookAt(newDirection, glm::vec3{0.f, 1.f, 0.f});
+                    // Composed from the angles: glm::quatLookAt() breaks down for nearly vertical directions.
+                    rotation = glm::normalize(glm::angleAxis(glm::radians(-yaw), glm::vec3{0.f, 1.f, 0.f}) *
+                                              glm::angleAxis(glm::radians(pitch), glm::vec3{1.f, 0.f, 0.f}));
                 }
             }
 

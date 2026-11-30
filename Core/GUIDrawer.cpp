@@ -27,7 +27,7 @@ GUIDrawer::GUIDrawer(GLFWwindow* const window,
     io.ConfigWindowsMoveFromTitleBarOnly = true;
 
     // Keep the dock layout next to the executable rather than in whatever the working directory happens to be.
-    _layoutFilePath = (Paths::GetExecutableDirectory() / "editor_layout.ini").string();
+    _layoutFilePath = Paths::ToUtf8(Paths::GetExecutableDirectory() / "editor_layout.ini");
     io.IniFilename = _layoutFilePath.c_str();
 
     // Scale the UI on high-DPI monitors.

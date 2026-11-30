@@ -11,6 +11,7 @@
 #include "DataStructures/Box.h"
 #include "Core/Log.h"
 #include "Material/Texture.h"
+#include "Platform/Paths.h"
 
 #include "assimp/postprocess.h"
 
@@ -38,15 +39,17 @@ ModelLoader::ModelLoader(entt::registry& registry,
                          MeshController* meshController,
                          MaterialController* materialController) : _registry{registry}, _meshController(meshController), _materialController(materialController) {}
 
-bool ModelLoader::ImportModel(const std::string& modelPath) {
-    const auto* const scene{_importer.ReadFile(modelPath,aiProcess_Triangulate | aiProcess_JoinIdenticalVertices | aiProcess_FlipUVs | aiProcess_OptimizeMeshes/* | aiProcess_OptimizeGraph*/)};
+bool ModelLoader::ImportModel(const std::filesystem::path& modelPath) {
+    // Assimp paths are UTF-8.
+    const auto utf8ModelPath{Paths::ToUtf8(modelPath)};
+    const auto* const scene{_importer.ReadFile(utf8ModelPath,aiProcess_Triangulate | aiProcess_JoinIdenticalVertices | aiProcess_FlipUVs | aiProcess_OptimizeMeshes/* | aiProcess_OptimizeGraph*/)};
     if (!scene || !scene->mRootNode || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)) {
-        Log::Error("Failed to load model '{}': {}", modelPath, _importer.GetErrorString());
+        Log::Error("Failed to load model '{}': {}", utf8ModelPath, _importer.GetErrorString());
         _importer.FreeScene();
         return false;
     }
 
-    _modelDirectory = std::filesystem::path{modelPath}.parent_path().generic_string();
+    _modelDirectory = modelPath.parent_path();
     // Assimp mesh indices are only meaningful within a single scene.
     _processedMeshes.clear();
 
@@ -208,16 +211,17 @@ std::vector<std::shared_ptr<Texture>> ModelLoader::_loadMaterialTextures(const a
         aiString str;
         mat->GetTexture(type, i, &str);
 
-        auto texturePath{_modelDirectory + "/" + str.C_Str()};
+        const auto texturePath{_modelDirectory / Paths::FromUtf8(str.C_Str())};
+        auto cacheKey{Paths::ToUtf8(texturePath)};
 
-        if (const auto it{_texturesByPath.find(texturePath)}; it != _texturesByPath.end()) {
+        if (const auto it{_texturesByPath.find(cacheKey)}; it != _texturesByPath.end()) {
             textures.push_back(it->second);
             continue;
         }
 
         auto texture{std::make_shared<Texture>()};
         texture->Create(texturePath);
-        _texturesByPath.emplace(std::move(texturePath), texture);
+        _texturesByPath.emplace(std::move(cacheKey), texture);
         textures.push_back(std::move(texture));
     }
     return textures;
@@ -227,7 +231,10 @@ std::vector<std::shared_ptr<Texture>> ModelLoader::_loadTextures(const aiScene* 
     std::vector<std::shared_ptr<Texture>> textures{};
 
     aiString texture_file{};
-    material->Get(AI_MATKEY_TEXTURE(type, 0), texture_file);
+    if (material->Get(AI_MATKEY_TEXTURE(type, 0), texture_file) != AI_SUCCESS) {
+        // Looking for an embedded texture with an empty name would return the first unnamed one.
+        return textures;
+    }
 
     if(const auto* const aiTexture{scene->GetEmbeddedTexture(texture_file.C_Str())}){
         // Embedded textures share the cache with file textures; prefix the key

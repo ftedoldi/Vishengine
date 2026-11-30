@@ -301,7 +301,10 @@ bool FloatProperty(const char* const label, float& value, const float speed, con
                    const char* const format) {
     ImGui::PushID(label);
     BeginPropertyRow(label);
-    const bool changed{ImGui::DragFloat("##value", &value, speed, min, max, format, ImGuiSliderFlags_AlwaysClamp)};
+    // min = max = 0 means no limits (AlwaysClamp would clamp every edit to 0).
+    const bool hasLimits{min != 0.f || max != 0.f};
+    const bool changed{ImGui::DragFloat("##value", &value, speed, min, max, format,
+                                        hasLimits ? ImGuiSliderFlags_AlwaysClamp : ImGuiSliderFlags_None)};
     ImGui::PopID();
     return changed;
 }

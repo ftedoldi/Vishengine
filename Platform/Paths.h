@@ -1,6 +1,8 @@
 #pragma once
 
 #include <filesystem>
+#include <string>
+#include <string_view>
 
 // Locates the runtime resources (Shaders/, Assets/) without relying on the current working directory.
 namespace Paths {
@@ -18,5 +20,11 @@ namespace Paths {
 
 // The editor fonts: copied next to the executable by the build, otherwise taken from the ImGui sources.
 [[nodiscard]] std::filesystem::path GetFontsDirectory();
+
+// Conversions from and to UTF-8, the encoding used by ImGui, Assimp and the log. On Windows path::string() must not be used
+// for them: it returns text in the ANSI code page, and throws when the path cannot be represented in it.
+[[nodiscard]] std::string ToUtf8(const std::filesystem::path& path);
+
+[[nodiscard]] std::filesystem::path FromUtf8(std::string_view text);
 
 }

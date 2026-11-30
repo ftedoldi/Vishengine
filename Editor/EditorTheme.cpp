@@ -14,10 +14,10 @@ Fonts g_fonts{};
 ImFont* LoadFont(const std::filesystem::path& path, const float size) {
     std::error_code error{};
     if (!std::filesystem::exists(path, error)) {
-        Log::Warning("Editor font not found: {}", path.generic_string());
+        Log::Warning("Editor font not found: {}", Paths::ToUtf8(path));
         return nullptr;
     }
-    return ImGui::GetIO().Fonts->AddFontFromFileTTF(path.string().c_str(), size);
+    return ImGui::GetIO().Fonts->AddFontFromFileTTF(Paths::ToUtf8(path).c_str(), size);
 }
 
 constexpr ImVec4 WithAlpha(const ImVec4 color, const float alpha) {

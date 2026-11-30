@@ -4,6 +4,16 @@
 
 #include <cassert>
 
+namespace {
+
+void DeleteGpuData(const MeshGpuData& gpuData) {
+    glDeleteVertexArrays(1, &gpuData.Vao);
+    glDeleteBuffers(1, &gpuData.Vbo);
+    glDeleteBuffers(1, &gpuData.Ebo);
+}
+
+}
+
 MeshController::MeshController(entt::registry& registry) : _registry{registry} {
     registry.on_construct<Mesh>().connect<&MeshController::_onMeshConstructed>(this);
     registry.on_destroy<Mesh>().connect<&MeshController::_onMeshDestroyed>(this);
@@ -12,6 +22,10 @@ MeshController::MeshController(entt::registry& registry) : _registry{registry} {
 MeshController::~MeshController() {
     _registry.on_construct<Mesh>().disconnect(this);
     _registry.on_destroy<Mesh>().disconnect(this);
+
+    for (const auto& [meshID, gpuData] : _meshIDToGpuData) {
+        DeleteGpuData(gpuData);
+    }
 }
 
 Mesh MeshController::CreateMesh(RawMeshData&& rawMeshData) {
@@ -86,10 +100,7 @@ const MeshGpuData& MeshController::GetMeshGpuData(const uint32_t meshID) const {
 void MeshController::_deleteMesh(const uint32_t meshID) {
     assert(_meshIDToGpuData.contains(meshID));
 
-    const auto& gpuData{_meshIDToGpuData.at(meshID)};
-    glDeleteVertexArrays(1, &gpuData.Vao);
-    glDeleteBuffers(1, &gpuData.Vbo);
-    glDeleteBuffers(1, &gpuData.Ebo);
+    DeleteGpuData(_meshIDToGpuData.at(meshID));
 
     _meshIDToGpuData.erase(meshID);
     _meshIDToReferenceCount.erase(meshID);

@@ -3,8 +3,7 @@
 #include "glad/gl.h"
 #include <assimp/scene.h>
 
-#include <iostream>
-#include <string>
+#include <filesystem>
 #include <utility>
 
 class Texture {
@@ -28,14 +27,16 @@ public:
         return *this;
     }
 
-	void Create(const std::string& path);
+    // Loads an image file. Like for embedded textures, the first row is the top of the image: the texture coordinates are
+    // flipped accordingly when a model is imported.
+    void Create(const std::filesystem::path& path);
 
     void CreateEmbeddedTexture(const aiTexture* texture);
 
 	void BindTexture(unsigned texNum) const;
 
 private:
-    void _createTexture(int textureWidth, int textureHeight, int nrChannels, uint8_t* textureData);
+    void _createTexture(int textureWidth, int textureHeight, int nrChannels, const uint8_t* textureData);
 
     unsigned _id{0};
 };

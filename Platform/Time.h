@@ -8,5 +8,6 @@ public:
 
 private:
     static float _deltaTime;
-    static float _lastFrame;
+    // Double precision: as a float, the absolute time is too coarse to measure a frame after some hours.
+    static double _lastFrame;
 };

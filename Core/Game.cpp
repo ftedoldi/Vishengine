@@ -28,7 +28,7 @@
 
 #include <filesystem>
 
-Game::Game(const std::string& modelPath) {
+Game::Game(const std::filesystem::path& modelPath) {
     _initWindow();
     _initRenderer();
     _initSystems();
@@ -122,7 +122,7 @@ void Game::_initSystems() {
     LineDrawer::Initialize(_registry);
 }
 
-void Game::_loadScene(const std::string& modelPath) {
+void Game::_loadScene(const std::filesystem::path& modelPath) {
     const std::filesystem::path defaultScenePath{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf"};
 
     ModelLoader modelLoader{_registry, _meshController.get(), _materialController.get()};
@@ -130,10 +130,10 @@ void Game::_loadScene(const std::string& modelPath) {
     if (!modelPath.empty()) {
         isSceneLoaded = modelLoader.ImportModel(modelPath);
         if (!isSceneLoaded) {
-            Log::Warning("Falling back to the default scene: {}", defaultScenePath.generic_string());
+            Log::Warning("Falling back to the default scene: {}", Paths::ToUtf8(defaultScenePath));
         }
     }
-    if (!isSceneLoaded && !modelLoader.ImportModel(defaultScenePath.generic_string())) {
+    if (!isSceneLoaded && !modelLoader.ImportModel(defaultScenePath)) {
         Log::Error("Could not load the default scene, starting with an empty scene.");
     }
     _transformSystem->Init(_registry);
@@ -201,8 +201,8 @@ void Game::_renderFrame() {
 void Game::_onImportModelRequested(const EditorEvents::ImportModelRequestedEvent& importModelRequestedEvent) {
     // New entities are picked up by the systems: TransformSystem (dirty flag) and SpatialSystem (new bounding boxes).
     ModelLoader modelLoader{_registry, _meshController.get(), _materialController.get()};
-    if (modelLoader.ImportModel(importModelRequestedEvent.ModelPath.string())) {
-        Log::Info("Added {} to the scene", importModelRequestedEvent.ModelPath.filename().string());
+    if (modelLoader.ImportModel(importModelRequestedEvent.ModelPath)) {
+        Log::Info("Added {} to the scene", Paths::ToUtf8(importModelRequestedEvent.ModelPath.filename()));
     }
 }
 

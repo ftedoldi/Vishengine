@@ -38,7 +38,7 @@ class Octree {
 public:
     void Init(entt::registry& registry, int32_t maxDepth);
 
-    // Public entry point: inserts entity starting from the given node at full allowed depth.
+    // Public entry point: inserts entity starting from the given node, down to the maximum depth of the tree.
     void InsertEntity(OC::Node* node, entt::entity entity, entt::registry& registry) const;
 
     void Update(entt::entity entity, entt::registry& registry);

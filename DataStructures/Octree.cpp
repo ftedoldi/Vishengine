@@ -11,6 +11,8 @@
 #include "entt/entity/registry.hpp"
 #include "glm/common.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <queue>
 #include <ranges>
@@ -146,7 +148,11 @@ void Octree::Init(entt::registry& registry, const int32_t maxDepth) {
         sceneBoundingBox = Box{glm::vec3{-defaultHalfWidth}, glm::vec3{defaultHalfWidth}};
     }
 
-    _rootNode = std::make_unique<OC::Node>(sceneBoundingBox.GetCenter(), sceneBoundingBox.GetExtent()/* * LOOSE_FACTOR*/);
+    // A flat scene (e.g. a single ground quad) has no extent on one axis: the root needs a volume to be able to expand by doubling.
+    constexpr float minHalfWidth{0.01f};
+    const auto rootHalfWidth{glm::max(sceneBoundingBox.GetExtent(), glm::vec3{minHalfWidth})};
+
+    _rootNode = std::make_unique<OC::Node>(sceneBoundingBox.GetCenter(), rootHalfWidth/* * LOOSE_FACTOR*/);
 
     const auto pickableEntitiesView{registry.view<BoundingBox, WorldTransform>()};
     for (const auto pickableEntity : pickableEntitiesView) {
@@ -156,7 +162,12 @@ void Octree::Init(entt::registry& registry, const int32_t maxDepth) {
 }
 
 void Octree::InsertEntity(OC::Node* const node, const entt::entity entity, entt::registry& registry) const {
-    OC::InsertEntityAtDepth(node, entity, registry, _maxDepth);
+    // Only the levels left below node can be used, otherwise repeated updates would make the tree deeper and deeper.
+    int32_t depth{0};
+    for (const auto* ancestor{node->Parent}; ancestor; ancestor = ancestor->Parent) {
+        ++depth;
+    }
+    OC::InsertEntityAtDepth(node, entity, registry, std::max(_maxDepth - depth, 0));
 }
 
 void Octree::Update(const entt::entity entity, entt::registry& registry) {
@@ -287,6 +298,13 @@ OC::Node* Octree::GetRootNode() const {
 }
 
 void Octree::_expand(const Box& entityBox) {
+    // No volume can contain an invalid box (e.g. the result of a broken transform): expanding would never end.
+    for (int i{0}; i < 3; ++i) {
+        if (!std::isfinite(entityBox.Min[i]) || !std::isfinite(entityBox.Max[i])) {
+            return;
+        }
+    }
+
     while (!Box::FromCenterHalfWidth(_rootNode->Center, _rootNode->HalfWidth).Contains(entityBox)) {
         const auto entityCenter{entityBox.GetCenter()};
 

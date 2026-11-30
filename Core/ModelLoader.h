@@ -10,6 +10,7 @@
 
 #include <ankerl/unordered_dense.h>
 
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -19,7 +20,7 @@ public:
     ModelLoader(entt::registry& registry, MeshController* meshController, MaterialController* materialController);
 
     // Returns false (and logs the reason) when the model cannot be loaded.
-    [[nodiscard]] bool ImportModel(const std::string& modelPath);
+    [[nodiscard]] bool ImportModel(const std::filesystem::path& modelPath);
 
 private:
     void _processNode(const aiNode* node, const aiScene* scene, entt::entity parentEntity, const aiMatrix4x4& accumulatedTransform);
@@ -42,7 +43,7 @@ private:
 
     Assimp::Importer _importer{};
 
-    std::string _modelDirectory{};
+    std::filesystem::path _modelDirectory{};
 
     ankerl::unordered_dense::map<std::string, std::shared_ptr<Texture>> _texturesByPath{};
 

@@ -3,6 +3,7 @@
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
 #include "Events/EditorEvents.h"
+#include "Platform/Paths.h"
 
 #include "imgui.h"
 
@@ -22,7 +23,7 @@ std::string ToLower(std::string text) {
 }
 
 bool HasExtension(const std::filesystem::path& path, const std::initializer_list<std::string_view> extensions) {
-    const auto extension{ToLower(path.extension().string())};
+    const auto extension{ToLower(Paths::ToUtf8(path.extension()))};
     return std::ranges::any_of(extensions, [&extension](const std::string_view candidate) { return extension == candidate; });
 }
 
@@ -108,7 +109,7 @@ void ContentBrowserPanel::OnRender(entt::dispatcher& dispatcher, entt::registry&
 }
 
 const std::vector<std::filesystem::path>& ContentBrowserPanel::_getSubdirectories(const std::filesystem::path& directory) {
-    const auto [it, inserted]{_subdirectoriesCache.try_emplace(directory.string())};
+    const auto [it, inserted]{_subdirectoriesCache.try_emplace(Paths::ToUtf8(directory))};
     if (inserted) {
         std::error_code error{};
         for (std::filesystem::directory_iterator entry{directory, std::filesystem::directory_options::skip_permission_denied, error}, end{};
@@ -139,9 +140,9 @@ void ContentBrowserPanel::_drawDirectoryTree(const std::filesystem::path& direct
         flags |= ImGuiTreeNodeFlags_DefaultOpen;
     }
 
-    const std::string name{directory == _assetsRoot ? "Assets" : directory.filename().string()};
+    const std::string name{directory == _assetsRoot ? "Assets" : Paths::ToUtf8(directory.filename())};
     const float iconLeft{ImGui::GetCursorScreenPos().x + ImGui::GetTreeNodeToLabelSpacing()};
-    const bool isOpen{ImGui::TreeNodeEx(directory.string().c_str(), flags, "      %s", name.c_str())};
+    const bool isOpen{ImGui::TreeNodeEx(Paths::ToUtf8(directory).c_str(), flags, "      %s", name.c_str())};
     const float iconSize{ImGui::GetTextLineHeight() * 0.9f};
     EditorWidgets::DrawIcon(ImGui::GetWindowDrawList(), Icon::Folder,
                             ImVec2{iconLeft + iconSize * 0.5f, ImGui::GetItemRectMin().y + ImGui::GetItemRectSize().y * 0.5f},
@@ -187,7 +188,7 @@ void ContentBrowserPanel::_drawNavigationBar() {
             EditorWidgets::InlineIcon(Icon::ChevronRight, EditorTheme::Colors::TextMuted);
             ImGui::SameLine(0.f, 0.f);
         }
-        const std::string label{i == 0 ? "Assets" : crumbs[i].filename().string()};
+        const std::string label{i == 0 ? "Assets" : Paths::ToUtf8(crumbs[i].filename())};
         ImGui::PushID(static_cast<int>(i));
         if (ImGui::Button(label.c_str())) {
             _navigateTo(crumbs[i]);
@@ -242,7 +243,7 @@ void ContentBrowserPanel::_drawContents(entt::dispatcher& dispatcher) {
             ImGui::SameLine(0.f, spacing);
         }
 
-        ImGui::PushID(entry.Path.string().c_str());
+        ImGui::PushID(Paths::ToUtf8(entry.Path).c_str());
         const ImVec2 tileMin{ImGui::GetCursorScreenPos()};
         const bool clicked{ImGui::InvisibleButton("##Tile", ImVec2{tileWidth, tileHeight})};
         const bool hovered{ImGui::IsItemHovered()};
@@ -292,7 +293,9 @@ void ContentBrowserPanel::_drawContents(entt::dispatcher& dispatcher) {
                 dispatcher.enqueue<EditorEvents::ImportModelRequestedEvent>({entry.Path});
             }
             if (ImGui::MenuItem("Copy path")) {
-                ImGui::SetClipboardText(entry.Path.generic_string().c_str());
+                auto text{Paths::ToUtf8(entry.Path)};
+                std::ranges::replace(text, '\\', '/');
+                ImGui::SetClipboardText(text.c_str());
             }
             ImGui::EndPopup();
         }
@@ -329,7 +332,7 @@ void ContentBrowserPanel::_refreshIfNeeded(const bool force) {
     for (std::filesystem::directory_iterator it{_currentDirectory, std::filesystem::directory_options::skip_permission_denied, error}, end{};
          !error && it != end; it.increment(error)) {
         std::error_code typeError{};
-        _entries.push_back(Entry{it->path(), it->path().filename().string(), it->is_directory(typeError)});
+        _entries.push_back(Entry{it->path(), Paths::ToUtf8(it->path().filename()), it->is_directory(typeError)});
     }
 
     // Folders first, then files, alphabetically.

@@ -80,4 +80,22 @@ std::filesystem::path GetFontsDirectory() {
     return std::filesystem::path{PROJECT_SOURCE_DIR} / "Libs" / "imgui" / "misc" / "fonts";
 }
 
+std::string ToUtf8(const std::filesystem::path& path) {
+    try {
+        const auto text{path.u8string()};
+        return {text.begin(), text.end()};
+    } catch (const std::system_error&) {
+        // Windows allows names that are not valid Unicode (unpaired surrogates).
+        std::string text{};
+        for (const auto character : path.native()) {
+            text.push_back(character > 0 && character < 128 ? static_cast<char>(character) : '?');
+        }
+        return text;
+    }
+}
+
+std::filesystem::path FromUtf8(const std::string_view text) {
+    return std::filesystem::path{std::u8string{text.begin(), text.end()}};
+}
+
 }
