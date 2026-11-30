@@ -1,0 +1,372 @@
+#include "Support/GlmTesting.h"
+#include "Support/LogTesting.h"
+#include "Support/OpenGLTest.h"
+#include "Support/TempDirectory.h"
+#include "Support/TestAssets.h"
+
+#include "Components/BoundingBox.h"
+#include "Components/BoundingSphere.h"
+#include "Components/Mesh.h"
+#include "Components/MeshNode.h"
+#include "Components/Name.h"
+#include "Components/Relationship.h"
+#include "Components/Transforms/RelativeTransform.h"
+#include "Components/Transforms/TransformDirtyFlag.h"
+#include "Components/Transforms/WorldTransform.h"
+#include "Core/ModelLoader.h"
+#include "Platform/Paths.h"
+#include "Systems/TransformSystem.h"
+
+#include <entt/entt.hpp>
+#include <gmock/gmock.h>
+
+#include <filesystem>
+#include <memory>
+#include <set>
+#include <string>
+
+using TestAssets::Color;
+using TestAssets::GltfQuads;
+using testing::ElementsAre;
+using testing::IsEmpty;
+using testing::UnorderedElementsAre;
+
+namespace {
+
+class ModelLoaderTest : public OpenGLTest {
+protected:
+    void SetUp() override {
+        OpenGLTest::SetUp();
+        if (!HasOpenGL()) {
+            return;
+        }
+        Log::Clear();
+        Meshes = std::make_unique<MeshController>(Registry);
+        Loader = std::make_unique<ModelLoader>(Registry, Meshes.get(), &Materials);
+    }
+
+    bool Import(const GltfQuads& model) { return Loader->ImportModel(Directory.Write("model.gltf", model.ToJson()).string()); }
+
+    entt::entity Find(const std::string_view name) {
+        for (const auto entity : Registry.view<Name>()) {
+            if (Registry.get<Name>(entity).Value == name) {
+                return entity;
+            }
+        }
+        ADD_FAILURE() << "there is no entity named " << name;
+        return entt::null;
+    }
+
+    const Transform& Relative(const std::string_view name) { return Registry.get<RelativeTransform>(Find(name)).Value; }
+
+    const std::vector<entt::entity>& MeshesOf(const std::string_view name) { return Registry.get<MeshNode>(Find(name)).Meshes; }
+
+    uint32_t MeshIdOf(const std::string_view name) { return Registry.get<Mesh>(MeshesOf(name).front()).MeshID; }
+
+    const MaterialData& MaterialOf(const std::string_view name) { return Materials.GetMaterialData(MeshIdOf(name)); }
+
+    std::string ImageFile() { return TestAssets::MakeBmp(1, 2, {Color{255, 0, 0, 255}, Color{0, 0, 255, 255}}, true); }
+
+    entt::registry Registry{};
+    TempDirectory Directory{};
+    MaterialController Materials{};
+    std::unique_ptr<MeshController> Meshes{};
+    std::unique_ptr<ModelLoader> Loader{};
+};
+
+constexpr const char* TexturedMaterial{R"({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}})"};
+
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The default scene
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class DefaultSceneTest : public ModelLoaderTest {
+protected:
+    void SetUp() override {
+        ModelLoaderTest::SetUp();
+        if (!HasOpenGL()) {
+            return;
+        }
+        ASSERT_TRUE(Loader->ImportModel((Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf").string()));
+    }
+};
+
+}
+
+TEST_F(DefaultSceneTest, LoadsWithoutProblems) {
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
+}
+
+TEST_F(DefaultSceneTest, HasTheExpectedObjects) {
+    std::vector<std::string> names{};
+    for (const auto entity : Registry.view<Name>()) {
+        names.push_back(Registry.get<Name>(entity).Value);
+    }
+    EXPECT_THAT(names, UnorderedElementsAre("Ground", "Cube", "Pillar", "SmallCube", "FloatingBox"));
+}
+
+TEST_F(DefaultSceneTest, NodesHaveEverythingTheSystemsNeed) {
+    for (const auto entity : Registry.view<Name>()) {
+        EXPECT_TRUE((Registry.all_of<MeshNode, Relationship, RelativeTransform, WorldTransform, TransformDirtyFlag, BoundingBox, BoundingSphere>(entity)));
+        for (const auto mesh : Registry.get<MeshNode>(entity).Meshes) {
+            EXPECT_TRUE((Registry.all_of<Mesh, WorldTransform>(mesh)));
+            EXPECT_FALSE((Registry.any_of<Relationship, RelativeTransform>(mesh))) << "meshes are not part of the hierarchy";
+        }
+    }
+}
+
+TEST_F(DefaultSceneTest, TransformsBoundsAndGeometry) {
+    EXPECT_VEC3_NEAR(Relative("Cube").Position, glm::vec3(0.f, -0.5f, -10.f), 1e-5f);
+    EXPECT_FLOAT_EQ(Relative("Cube").Scale, 1.f);
+    const auto& box{Registry.get<BoundingBox>(Find("Cube")).Box};
+    EXPECT_VEC3_NEAR(box.Min, glm::vec3{-1.f}, 1e-5f);
+    EXPECT_VEC3_NEAR(box.Max, glm::vec3{1.f}, 1e-5f);
+    const auto& sphere{Registry.get<BoundingSphere>(Find("Cube"))};
+    EXPECT_VEC3_NEAR(sphere.Center, glm::vec3{0.f}, 1e-5f);
+    EXPECT_NEAR(sphere.Radius, std::sqrt(3.f), 1e-4f);
+    EXPECT_EQ(Meshes->GetMeshGpuData(MeshIdOf("Cube")).IndexCount, 36u);
+}
+
+TEST_F(DefaultSceneTest, MaterialColors) {
+    const auto& material{MaterialOf("Cube")};
+    EXPECT_VEC3_NEAR(glm::vec3(material.ColorDiffuse), glm::vec3(0.8f, 0.2f, 0.2f), 1e-4f);
+    EXPECT_FLOAT_EQ(material.ColorDiffuse.a, 1.f);
+    EXPECT_THAT(material.TexturesDiffuse, IsEmpty());
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(ModelLoaderTest, AMissingFileIsReported) {
+    EXPECT_FALSE(Loader->ImportModel((Directory.Path() / "missing.obj").string()));
+    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "missing.obj"));
+    EXPECT_TRUE(Registry.view<MeshNode>().empty());
+}
+
+TEST_F(ModelLoaderTest, ACorruptedFileIsReported) {
+    EXPECT_FALSE(Loader->ImportModel(Directory.Write("broken.gltf", "{ this is not json").string()));
+    EXPECT_FALSE(LogTesting::Messages(LogLevel::Error).empty());
+    EXPECT_TRUE(Registry.view<MeshNode>().empty());
+}
+
+TEST_F(ModelLoaderTest, AnUnsupportedFormatIsReported) {
+    EXPECT_FALSE(Loader->ImportModel(Directory.Write("model.xyz", "text").string()));
+    EXPECT_FALSE(LogTesting::Messages(LogLevel::Error).empty());
+}
+
+TEST_F(ModelLoaderTest, CanLoadAfterAFailure) {
+    ASSERT_FALSE(Loader->ImportModel("missing.obj"));
+    EXPECT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})"}));
+    EXPECT_TRUE(Registry.valid(Find("Quad")));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Hierarchy
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(ModelLoaderTest, KeepsTheHierarchyOfMeshNodes) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Parent", "mesh": 0, "translation": [1, 0, 0], "children": [1, 2]},
+                                    {"name": "ChildA", "mesh": 0, "translation": [0, 2, 0]},
+                                    {"name": "ChildB", "mesh": 0, "translation": [0, 3, 0]})"}));
+    const auto parent{Find("Parent")};
+    EXPECT_TRUE(Registry.get<Relationship>(parent).Parent == entt::null);
+    EXPECT_THAT(Registry.get<Relationship>(parent).Children, UnorderedElementsAre(Find("ChildA"), Find("ChildB")));
+    EXPECT_EQ(Registry.get<Relationship>(Find("ChildA")).Parent, parent);
+    EXPECT_VEC3_NEAR(Relative("ChildA").Position, glm::vec3(0.f, 2.f, 0.f), 1e-5f);
+}
+
+TEST_F(ModelLoaderTest, NodesWithoutMeshesAreFoldedIntoTheirDescendants) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Group", "translation": [10, 0, 0], "scale": [2, 2, 2], "children": [1]},
+                                    {"name": "Quad", "mesh": 0, "translation": [0, 1, 0]})"}));
+    EXPECT_TRUE(Registry.get<Relationship>(Find("Quad")).Parent == entt::null);
+    EXPECT_VEC3_NEAR(Relative("Quad").Position, glm::vec3(10.f, 2.f, 0.f), 1e-4f);
+    EXPECT_NEAR(Relative("Quad").Scale, 2.f, 1e-4f);
+    EXPECT_EQ(Registry.view<Name>().size(), 1u);
+}
+
+TEST_F(ModelLoaderTest, AGroupBetweenTwoMeshNodesIsSkipped) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Outer", "mesh": 0, "translation": [1, 0, 0], "children": [1]},
+                                    {"name": "Group", "translation": [0, 5, 0], "children": [2]},
+                                    {"name": "Inner", "mesh": 0, "translation": [0, 0, 7]})"}));
+    EXPECT_EQ(Registry.get<Relationship>(Find("Inner")).Parent, Find("Outer"));
+    EXPECT_VEC3_NEAR(Relative("Inner").Position, glm::vec3(0.f, 5.f, 7.f), 1e-5f);
+
+    TransformSystem{}.Init(Registry);
+    EXPECT_VEC3_NEAR(Registry.get<WorldTransform>(Find("Inner")).Value.Position, glm::vec3(1.f, 5.f, 7.f), 1e-5f);
+}
+
+TEST_F(ModelLoaderTest, ImportsRotations) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0, "rotation": [0, 0.70710678, 0, 0.70710678]})"}));
+    EXPECT_ROTATION_NEAR(Relative("Quad").Rotation, glm::angleAxis(glm::radians(90.f), glm::vec3(0.f, 1.f, 0.f)), 1e-4f);
+}
+
+TEST_F(ModelLoaderTest, NonUniformScalesAreAveraged) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0, "scale": [1, 2, 3]})"}));
+    EXPECT_NEAR(Relative("Quad").Scale, 2.f, 1e-4f);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Meshes
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(ModelLoaderTest, NodesSharingAMeshAreInstances) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "A", "mesh": 0}, {"name": "B", "mesh": 0}, {"name": "C", "mesh": 1})",
+                        .RootNodes = "0, 1, 2",
+                        .Meshes = {{0}, {0}}}));
+    EXPECT_EQ(MeshIdOf("A"), MeshIdOf("B"));
+    EXPECT_NE(MeshIdOf("A"), MeshIdOf("C"));
+    EXPECT_NE(MeshesOf("A").front(), MeshesOf("B").front());
+}
+
+TEST_F(ModelLoaderTest, DestroyingAnInstanceKeepsTheSharedMesh) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "A", "mesh": 0}, {"name": "B", "mesh": 0})", .RootNodes = "0, 1"}));
+    const auto vao{Meshes->GetMeshGpuData(MeshIdOf("A")).Vao};
+    const auto meshA{MeshesOf("A").front()};
+    const auto meshB{MeshesOf("B").front()};
+    Registry.destroy(meshA);
+    EXPECT_EQ(glIsVertexArray(vao), GL_TRUE);
+    Registry.destroy(meshB);
+    EXPECT_EQ(glIsVertexArray(vao), GL_FALSE);
+}
+
+TEST_F(ModelLoaderTest, AMeshWithSeveralMaterialsIsSplit) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Quads", "mesh": 0})",
+                        .Meshes = {{0, 1}},
+                        .Materials = R"({"pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 1]}},
+                                        {"pbrMetallicRoughness": {"baseColorFactor": [0, 1, 0, 1]}})"}));
+    ASSERT_EQ(MeshesOf("Quads").size(), 2u);
+    std::vector<glm::vec3> colors{};
+    for (const auto mesh : MeshesOf("Quads")) {
+        colors.emplace_back(Materials.GetMaterialData(Registry.get<Mesh>(mesh).MeshID).ColorDiffuse);
+    }
+    EXPECT_THAT(colors, UnorderedElementsAre(glm::vec3(1.f, 0.f, 0.f), glm::vec3(0.f, 1.f, 0.f)));
+}
+
+TEST_F(ModelLoaderTest, ImportingTwiceAddsASecondCopy) {
+    const GltfQuads model{.Nodes = R"({"name": "Quad", "mesh": 0})"};
+    ASSERT_TRUE(Import(model));
+    ASSERT_TRUE(Import(model));
+    EXPECT_EQ(Registry.view<Name>().size(), 2u);
+    std::set<uint32_t> meshIds{};
+    for (const auto mesh : Registry.view<Mesh>()) {
+        meshIds.insert(Registry.get<Mesh>(mesh).MeshID);
+    }
+    EXPECT_EQ(meshIds.size(), 2u) << "mesh indices of different files must not be mixed up";
+}
+
+TEST_F(ModelLoaderTest, LoadsObjFiles) {
+    const auto path{Directory.Write("triangle.obj", "o Triangle\nv 0 0 0\nv 4 0 0\nv 0 2 0\nf 1 2 3\n")};
+    ASSERT_TRUE(Loader->ImportModel(path.string()));
+    const auto view{Registry.view<MeshNode>()};
+    ASSERT_EQ(view.size(), 1u);
+    EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(view.front()).Box.Max, glm::vec3(4.f, 2.f, 0.f), 1e-5f);
+    const auto mesh{Registry.get<MeshNode>(view.front()).Meshes.front()};
+    EXPECT_EQ(Meshes->GetMeshGpuData(Registry.get<Mesh>(mesh).MeshID).IndexCount, 3u);
+}
+
+TEST_F(ModelLoaderTest, PolygonsAreTriangulated) {
+    const auto path{Directory.Write("square.obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n")};
+    ASSERT_TRUE(Loader->ImportModel(path.string()));
+    const auto mesh{Registry.view<Mesh>().front()};
+    EXPECT_EQ(Meshes->GetMeshGpuData(Registry.get<Mesh>(mesh).MeshID).IndexCount, 6u);
+}
+
+TEST_F(ModelLoaderTest, MissingNormalsAndTextureCoordinatesGetDefaults) {
+    const auto path{Directory.Write("triangle.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")};
+    ASSERT_TRUE(Loader->ImportModel(path.string()));
+    const auto gpuData{Meshes->GetMeshGpuData(Registry.get<Mesh>(Registry.view<Mesh>().front()).MeshID)};
+    std::vector<glm::vec2> textureCoords(3, glm::vec2{9.f});
+    std::vector<glm::vec3> normals(3);
+    glGetNamedBufferSubData(gpuData.Vbo, 36, 24, textureCoords.data());
+    glGetNamedBufferSubData(gpuData.Vbo, 60, 36, normals.data());
+    EXPECT_THAT(textureCoords, testing::Each(glm::vec2(0.f, 0.f)));
+    EXPECT_THAT(normals, testing::Each(glm::vec3(0.f, 1.f, 0.f)));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Textures
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(ModelLoaderTest, LoadsTexturesNextToTheModel) {
+    Directory.Write("image.bmp", ImageFile());
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})", .Materials = TexturedMaterial, .ImageUri = "image.bmp"}));
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+    ASSERT_EQ(MaterialOf("Quad").TexturesDiffuse.size(), 1u);
+    EXPECT_EQ(ReadTexture(TextureID(*MaterialOf("Quad").TexturesDiffuse.front())).Height, 2);
+}
+
+TEST_F(ModelLoaderTest, LoadsEmbeddedTextures) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})",
+                        .Materials = TexturedMaterial,
+                        .ImageUri = "data:image/bmp;base64," + TestAssets::Base64(ImageFile())}));
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+    ASSERT_EQ(MaterialOf("Quad").TexturesDiffuse.size(), 1u);
+    EXPECT_EQ(ReadTexture(TextureID(*MaterialOf("Quad").TexturesDiffuse.front())).Height, 2);
+}
+
+TEST_F(ModelLoaderTest, TexturesAreSharedBetweenMaterials) {
+    Directory.Write("image.bmp", ImageFile());
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "A", "mesh": 0}, {"name": "B", "mesh": 1})",
+                        .RootNodes = "0, 1",
+                        .Meshes = {{0}, {1}},
+                        .Materials = R"({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}},
+                                        {"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "roughnessFactor": 0.2}})",
+                        .ImageUri = "image.bmp"}));
+    EXPECT_EQ(MaterialOf("A").TexturesDiffuse, MaterialOf("B").TexturesDiffuse);
+}
+
+TEST_F(ModelLoaderTest, AMissingTextureDoesNotPreventLoading) {
+    EXPECT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})", .Materials = TexturedMaterial, .ImageUri = "missing.png"}));
+    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "Failed to load a texture"));
+    EXPECT_TRUE(Registry.valid(Find("Quad")));
+}
+
+TEST_F(ModelLoaderTest, MaterialsWithoutTexturesUseTheirColor) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})",
+                        .Materials = R"({"pbrMetallicRoughness": {"baseColorFactor": [0.25, 0.5, 0.75, 0.5]}})"}));
+    const auto& material{MaterialOf("Quad")};
+    EXPECT_VEC3_NEAR(glm::vec3(material.ColorDiffuse), glm::vec3(0.25f, 0.5f, 0.75f), 1e-5f);
+    EXPECT_FLOAT_EQ(material.ColorDiffuse.a, 0.5f);
+    EXPECT_THAT(material.TexturesDiffuse, IsEmpty());
+    EXPECT_THAT(material.TexturesSpecular, IsEmpty());
+    EXPECT_THAT(material.TexturesNormal, IsEmpty());
+}
+
+TEST_F(ModelLoaderTest, MaterialsWithoutNormalMapHaveNoNormalTexture) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})",
+                        .Materials = TexturedMaterial,
+                        .ImageUri = "data:image/bmp;base64," + TestAssets::Base64(ImageFile())}));
+    EXPECT_THAT(MaterialOf("Quad").TexturesNormal, IsEmpty());
+}
+
+TEST_F(ModelLoaderTest, FileAndEmbeddedTexturesHaveTheSameOrientation) {
+    Directory.Write("image.bmp", ImageFile());
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "File", "mesh": 0})", .Materials = TexturedMaterial, .ImageUri = "image.bmp"}));
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Embedded", "mesh": 0})",
+                        .Materials = TexturedMaterial,
+                        .ImageUri = "data:image/bmp;base64," + TestAssets::Base64(ImageFile())}));
+    const auto file{ReadTexture(TextureID(*MaterialOf("File").TexturesDiffuse.front()))};
+    const auto embedded{ReadTexture(TextureID(*MaterialOf("Embedded").TexturesDiffuse.front()))};
+    EXPECT_EQ(file.Pixels, embedded.Pixels);
+}
+
+TEST_F(ModelLoaderTest, LoadsModelsAndTexturesWithUnicodeNames) {
+    const std::filesystem::path folder{u8"citt\u00E0 \u30E2\u30C7\u30EB"};
+    Directory.Write(folder / std::filesystem::path{u8"\u753B\u50CF.bmp"}, ImageFile());
+    const GltfQuads model{.Nodes = R"({"name": "Quad", "mesh": 0})", .Materials = TexturedMaterial, .ImageUri = "\xE7\x94\xBB\xE5\x83\x8F.bmp"};
+    ASSERT_TRUE(Loader->ImportModel(Directory.Write(folder / std::filesystem::path{u8"\u30E2\u30C7\u30EB.gltf"}, model.ToJson())));
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+    ASSERT_EQ(MaterialOf("Quad").TexturesDiffuse.size(), 1u);
+    EXPECT_NE(TextureID(*MaterialOf("Quad").TexturesDiffuse.front()), 0u);
+}
+
+TEST_F(ModelLoaderTest, AMissingFileWithAUnicodeNameIsReported) {
+    EXPECT_FALSE(Loader->ImportModel(Directory.Path() / std::filesystem::path{u8"\u30E2\u30C7\u30EB.obj"}));
+    EXPECT_FALSE(LogTesting::Messages(LogLevel::Error).empty());
+}

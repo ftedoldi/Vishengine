@@ -34,3 +34,6 @@
 	path = Libs/unordered_dense
 	url = https://github.com/martinus/unordered_dense.git
 
+[submodule "Libs/googletest"]
+	path = Libs/googletest
+	url = https://github.com/google/googletest.git

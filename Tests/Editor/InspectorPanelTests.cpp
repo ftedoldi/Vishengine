@@ -1,0 +1,345 @@
+#include "Support/GlmTesting.h"
+#include "Support/PanelTest.h"
+#include "Support/SceneTesting.h"
+
+#include "Components/Lights/DirectionalLight.h"
+#include "Components/Lights/PointLight.h"
+#include "Components/Mesh.h"
+#include "Components/Name.h"
+#include "Components/Projections.h"
+#include "Components/Transforms/ViewTransform.h"
+#include "Core/LightFactory.h"
+#include "Editor/EditorSelection.h"
+#include "Editor/InspectorPanel.h"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <string>
+
+namespace {
+
+class InspectorPanelTest : public PanelTest {
+protected:
+    void Inspect(const entt::entity entity) {
+        EditorSelection::Select(Registry, entity);
+        Registry.clear<TransformDirtyFlag>();
+        Entity = entity;
+        Show(Panel);
+    }
+
+    // The contents of the panel are in an ID scope named after the entity.
+    ImGuiPath Path() const {
+        return ImGuiPath{ImGuiHarness::FindWindow("Inspector")}.Int(static_cast<int>(entt::to_integral(Entity)));
+    }
+
+    ImGuiPath Property(const char* const component, const char* const table, const char* const property) const {
+        return Path().Str(component).Str(table).Str(property);
+    }
+
+    ImGuiPath TransformProperty(const char* const property) const { return Property("Transform", "TransformProperties", property); }
+
+    void AddComponent(const char* const component) {
+        Gui.Activate(Path().Str("Add Component"));
+        Gui.ChooseMenuItem(component);
+    }
+
+    void RemoveComponent(const char* const component) {
+        Gui.Activate(Path().Str(component).Str(component).Str("##options"));
+        Gui.ChooseMenuItem("Remove component");
+    }
+
+    bool IsDirty() { return Registry.all_of<TransformDirtyFlag>(Entity); }
+
+    Transform& RelativeTransformOf(const entt::entity entity) { return Registry.get<RelativeTransform>(entity).Value; }
+
+    InspectorPanel Panel{};
+    entt::entity Entity{entt::null};
+};
+
+}
+
+TEST_F(InspectorPanelTest, CanBeDrawnWithoutASelection) {
+    Show(Panel);
+    EXPECT_NE(ImGuiHarness::FindWindow("Inspector"), nullptr);
+}
+
+TEST_F(InspectorPanelTest, SurvivesTheDeletionOfTheSelection) {
+    Inspect(SceneTesting::MakeNode(Registry));
+    Registry.destroy(Entity);
+    EXPECT_NO_FATAL_FAILURE(Gui.Frame(2));
+}
+
+TEST_F(InspectorPanelTest, DrawingAloneChangesNothing) {
+    const auto entity{SceneTesting::MakeNode(Registry, Transform{{1.f, 2.f, 3.f}, glm::angleAxis(1.f, glm::normalize(glm::vec3{1.f, 2.f, 3.f})), 2.f})};
+    const auto before{RelativeTransformOf(entity)};
+    Inspect(entity);
+    EXPECT_TRANSFORM_NEAR(RelativeTransformOf(entity), before, 0.f);
+    EXPECT_FALSE(IsDirty());
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Name
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(InspectorPanelTest, RenamesTheEntity) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Name>(entity, "Old name");
+    Inspect(entity);
+    Gui.EnterText(Path().Str("##Name"), "New name");
+    EXPECT_EQ(Registry.get<Name>(entity).Value, "New name");
+}
+
+TEST_F(InspectorPanelTest, NamesAnEntityWithoutName) {
+    Inspect(SceneTesting::MakeNode(Registry));
+    Gui.EnterText(Path().Str("##Name"), "Name");
+    EXPECT_EQ(Registry.get<Name>(Entity).Value, "Name");
+}
+
+TEST_F(InspectorPanelTest, AcceptsNamesLongerThanTheField) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Name>(entity, std::string(1000, 'x'));
+    Inspect(entity);
+    EXPECT_EQ(Registry.get<Name>(entity).Value.size(), 1000u) << "the name must not be truncated until it is edited";
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Transform
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(InspectorPanelTest, EditsThePosition) {
+    Inspect(SceneTesting::MakeNode(Registry, Transform{{1.f, 2.f, 3.f}}));
+    Gui.EnterText(TransformProperty("Position").Str("Y").Str("##value"), "8");
+    EXPECT_VEC3_NEAR(RelativeTransformOf(Entity).Position, glm::vec3(1.f, 8.f, 3.f), 1e-5f);
+    EXPECT_TRUE(IsDirty());
+}
+
+TEST_F(InspectorPanelTest, ResetsOneAxisOfThePosition) {
+    Inspect(SceneTesting::MakeNode(Registry, Transform{{1.f, 2.f, 3.f}}));
+    Gui.Activate(TransformProperty("Position").Str("X").Str("X"));
+    EXPECT_VEC3_NEAR(RelativeTransformOf(Entity).Position, glm::vec3(0.f, 2.f, 3.f), 0.f);
+    EXPECT_TRUE(IsDirty());
+}
+
+TEST_F(InspectorPanelTest, EditsTheRotationInDegrees) {
+    Inspect(SceneTesting::MakeNode(Registry));
+    Gui.EnterText(TransformProperty("Rotation").Str("Y").Str("##value"), "90");
+    EXPECT_ROTATION_NEAR(RelativeTransformOf(Entity).Rotation, glm::angleAxis(glm::radians(90.f), glm::vec3(0.f, 1.f, 0.f)), 1e-4f);
+    EXPECT_TRUE(IsDirty());
+}
+
+TEST_F(InspectorPanelTest, RotationAxesAreEditedIndependently) {
+    Inspect(SceneTesting::MakeNode(Registry));
+    Gui.EnterText(TransformProperty("Rotation").Str("X").Str("##value"), "100");
+    Gui.EnterText(TransformProperty("Rotation").Str("Y").Str("##value"), "200");
+    Gui.EnterText(TransformProperty("Rotation").Str("Z").Str("##value"), "30");
+    EXPECT_ROTATION_NEAR(RelativeTransformOf(Entity).Rotation, glm::quat(glm::radians(glm::vec3(100.f, 200.f, 30.f))), 1e-4f);
+}
+
+TEST_F(InspectorPanelTest, RotationsChangedElsewhereAreShown) {
+    Inspect(SceneTesting::MakeNode(Registry));
+    Gui.EnterText(TransformProperty("Rotation").Str("Z").Str("##value"), "45");
+    // E.g. the gizmo.
+    RelativeTransformOf(Entity).Rotation = glm::angleAxis(glm::radians(20.f), glm::vec3{1.f, 0.f, 0.f});
+    Gui.Frame(2);
+    Gui.EnterText(TransformProperty("Rotation").Str("Z").Str("##value"), "0");
+    EXPECT_ROTATION_NEAR(RelativeTransformOf(Entity).Rotation, glm::angleAxis(glm::radians(20.f), glm::vec3(1.f, 0.f, 0.f)), 1e-4f);
+}
+
+TEST_F(InspectorPanelTest, EditsTheScale) {
+    Inspect(SceneTesting::MakeNode(Registry));
+    Gui.EnterText(TransformProperty("Scale").Str("##value"), "2.5");
+    EXPECT_FLOAT_EQ(RelativeTransformOf(Entity).Scale, 2.5f);
+    EXPECT_TRUE(IsDirty());
+}
+
+TEST_F(InspectorPanelTest, TheScaleIsAlwaysPositive) {
+    Inspect(SceneTesting::MakeNode(Registry));
+    Gui.EnterText(TransformProperty("Scale").Str("##value"), "-3");
+    EXPECT_GT(RelativeTransformOf(Entity).Scale, 0.f) << "a null or negative scale cannot be inverted";
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Mesh
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(InspectorPanelTest, ShowsMeshes) {
+    const auto node{SceneTesting::MakeNode(Registry)};
+    const auto mesh{SceneTesting::AddMeshEntity(Registry, node)};
+    Registry.emplace<Mesh>(mesh, 3u);
+    SceneTesting::AddMeshEntity(Registry, node);// without Mesh component
+    EXPECT_NO_FATAL_FAILURE(Inspect(node));
+}
+
+TEST_F(InspectorPanelTest, SurvivesMeshNodesWithoutMeshes) {
+    const auto node{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<MeshNode>(node);
+    EXPECT_NO_FATAL_FAILURE(Inspect(node));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Point light
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(InspectorPanelTest, EditsAPointLight) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<PointLight>(entity);
+    Inspect(entity);
+    Gui.EnterText(Property("Point Light", "PointLightProperties", "Linear").Str("##value"), "0.5");
+    Gui.EnterText(Property("Point Light", "PointLightProperties", "Quadratic").Str("##value"), "100");
+    EXPECT_FLOAT_EQ(Registry.get<PointLight>(entity).Linear, 0.5f);
+    EXPECT_FLOAT_EQ(Registry.get<PointLight>(entity).Quadratic, 10.f) << "clamped";
+}
+
+TEST_F(InspectorPanelTest, RemovesAPointLight) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<PointLight>(entity);
+    Inspect(entity);
+    RemoveComponent("Point Light");
+    EXPECT_FALSE(Registry.all_of<PointLight>(entity));
+    EXPECT_TRUE(Registry.valid(entity));
+}
+
+TEST_F(InspectorPanelTest, AddsAPointLight) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    AddComponent("Point Light");
+    EXPECT_TRUE((Registry.all_of<PointLight, BoundingBox, RelativeTransform, WorldTransform, Relationship, TransformDirtyFlag>(entity)));
+}
+
+TEST_F(InspectorPanelTest, AddingAPointLightKeepsTheExistingTransformAndBox) {
+    const auto entity{SceneTesting::MakeBoxNode(Registry, {1.f, 2.f, 3.f}, 4.f)};
+    Inspect(entity);
+    AddComponent("Point Light");
+    EXPECT_VEC3_NEAR(RelativeTransformOf(entity).Position, glm::vec3(1.f, 2.f, 3.f), 0.f);
+    EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(entity).Box.Max, glm::vec3{4.f}, 0.f);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Directional light
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class DirectionalLightInspectorTest : public InspectorPanelTest {
+protected:
+    void SetUp() override {
+        const auto light{Registry.create()};
+        LightFactory::AddDirectionalLight(Registry, light);
+        Inspect(light);
+    }
+
+    ImGuiPath LightProperty(const char* const property) const { return Property("Directional Light", "DirectionalLightProperties", property); }
+
+    ImGuiPath ShadowProperty(const char* const property) const { return Property("Directional Light", "DirectionalLightShadows", property); }
+
+    DirectionalLight& Light() { return Registry.get<DirectionalLight>(Entity); }
+
+    glm::vec3 Direction() { return Registry.get<WorldTransform>(Entity).Value.Rotation * glm::vec3{0.f, 0.f, -1.f}; }
+};
+
+}
+
+TEST_F(DirectionalLightInspectorTest, EditsThePitch) {
+    Gui.EnterText(LightProperty("Pitch").Str("##value"), "-30");
+    EXPECT_VEC3_NEAR(Direction(), glm::vec3(0.f, -0.5f, -std::cos(glm::radians(30.f))), 1e-4f);
+}
+
+TEST_F(DirectionalLightInspectorTest, EditsTheYaw) {
+    Gui.EnterText(LightProperty("Yaw").Str("##value"), "90");
+    // It keeps the default pitch of -60 degrees.
+    EXPECT_VEC3_NEAR(Direction(), glm::vec3(0.5f, -std::sin(glm::radians(60.f)), 0.f), 1e-4f);
+}
+
+TEST_F(DirectionalLightInspectorTest, EditingTheDirectionKeepsTheRotationNormalized) {
+    for (const auto* const pitch : {"0", "45", "-89", "89"}) {
+        Gui.EnterText(LightProperty("Pitch").Str("##value"), pitch);
+        EXPECT_NEAR(glm::length(Registry.get<WorldTransform>(Entity).Value.Rotation), 1.f, 1e-3f) << "pitch " << pitch;
+    }
+}
+
+TEST_F(DirectionalLightInspectorTest, TheLightCanPointStraightDown) {
+    Gui.EnterText(LightProperty("Pitch").Str("##value"), "-90");
+    EXPECT_NEAR(glm::length(Registry.get<WorldTransform>(Entity).Value.Rotation), 1.f, 1e-3f);
+    EXPECT_NEAR(Direction().y, -1.f, 1e-3f);
+}
+
+TEST_F(DirectionalLightInspectorTest, TheYawSurvivesAVerticalDirection) {
+    Gui.EnterText(LightProperty("Yaw").Str("##value"), "90");
+    Gui.EnterText(LightProperty("Pitch").Str("##value"), "-90");
+    Gui.EnterText(LightProperty("Pitch").Str("##value"), "0");
+    EXPECT_VEC3_NEAR(Direction(), glm::vec3(1.f, 0.f, 0.f), 2e-2f);
+}
+
+TEST_F(DirectionalLightInspectorTest, EditsTheShadowSettings) {
+    Gui.EnterText(ShadowProperty("Distance").Str("##value"), "42");
+    Gui.EnterText(ShadowProperty("Half extent").Str("##value"), "12");
+    EXPECT_FLOAT_EQ(Light().ShadowDistance, 42.f);
+    EXPECT_FLOAT_EQ(Light().ShadowHalfExtent, 12.f);
+}
+
+TEST_F(DirectionalLightInspectorTest, TheShadowPlanesCannotCross) {
+    Gui.EnterText(ShadowProperty("Near plane").Str("##value"), "9999");
+    EXPECT_LT(Light().ShadowNearPlane, Light().ShadowFarPlane);
+    Gui.EnterText(ShadowProperty("Far plane").Str("##value"), "0");
+    EXPECT_LT(Light().ShadowNearPlane, Light().ShadowFarPlane);
+}
+
+TEST_F(DirectionalLightInspectorTest, CanBeRemoved) {
+    RemoveComponent("Directional Light");
+    EXPECT_FALSE(Registry.all_of<DirectionalLight>(Entity));
+    EXPECT_TRUE(Registry.valid(Entity));
+}
+
+TEST_F(InspectorPanelTest, AddsADirectionalLight) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    AddComponent("Directional Light");
+    EXPECT_TRUE((Registry.all_of<DirectionalLight, WorldTransform, ViewTransform, Projection>(entity)));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Camera
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(InspectorPanelTest, EditsACameraAndItsProjection) {
+    const auto camera{SceneTesting::MakeActiveEditorCamera(Registry)};
+    Inspect(camera);
+    Gui.EnterText(Property("Camera", "CameraProperties", "Field of view").Str("##value"), "60");
+    EXPECT_FLOAT_EQ(Registry.get<Camera>(camera).FOV, 60.f);
+    EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, Registry.get<Camera>(camera).GetProjectionMatrix(), 1e-6f);
+}
+
+TEST_F(InspectorPanelTest, CameraPlanesCannotCross) {
+    const auto entity{SceneTesting::MakeActiveEditorCamera(Registry)};
+    Inspect(entity);
+    const auto& camera{Registry.get<Camera>(entity)};
+    Gui.EnterText(Property("Camera", "CameraProperties", "Near plane").Str("##value"), "9999");
+    EXPECT_LT(camera.NearPlaneZDistance, camera.FarPlaneZDistance);
+    Gui.EnterText(Property("Camera", "CameraProperties", "Far plane").Str("##value"), "0");
+    EXPECT_LT(camera.NearPlaneZDistance, camera.FarPlaneZDistance);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Add component
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(InspectorPanelTest, AddsATransform) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    AddComponent("Transform");
+    EXPECT_TRUE((Registry.all_of<RelativeTransform, WorldTransform, Relationship, TransformDirtyFlag>(entity)));
+}
+
+TEST_F(InspectorPanelTest, ALightCannotBeAddedTwice) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<PointLight>(entity).Constant = 5.f;
+    Inspect(entity);
+    AddComponent("Directional Light");
+    AddComponent("Point Light");
+    EXPECT_FALSE(Registry.all_of<DirectionalLight>(entity));
+    EXPECT_FLOAT_EQ(Registry.get<PointLight>(entity).Constant, 5.f);
+}

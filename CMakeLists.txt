@@ -13,6 +13,8 @@ set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "Build the Assimp command line tool
 set(ASSIMP_BUILD_SAMPLES OFF CACHE BOOL "Build the Assimp samples")
 set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "Build the Assimp tests")
 
+option(VISHENGINE_BUILD_TESTS "Build the Vishengine automated tests (requires the Libs/googletest submodule)" ${PROJECT_IS_TOP_LEVEL})
+
 # -----------------------------
 # Dependencies
 # -----------------------------
@@ -124,20 +126,21 @@ file(GLOB PROJECT_CONFIGS
         .gitmodules
 )
 
+# Everything but the entry point lives in a library, so the tests can link it too.
+list(FILTER PROJECT_SOURCES EXCLUDE REGEX "/main[.]cpp$")
+
 # -----------------------------
-# Executable
+# Engine library
 # -----------------------------
-add_executable(${PROJECT_NAME}
+add_library(${PROJECT_NAME}Core STATIC
         ${PROJECT_SOURCES}
         ${PROJECT_HEADERS}
-        ${PROJECT_SHADERS}
-        ${PROJECT_CONFIGS}
 )
 
 # -----------------------------
 # Include directories
 # -----------------------------
-target_include_directories(${PROJECT_NAME} PRIVATE
+target_include_directories(${PROJECT_NAME}Core PUBLIC
         ${CMAKE_SOURCE_DIR}
         Libs/glfw/include
         Libs/assimp/include
@@ -150,20 +153,19 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 # -----------------------------
 # Compiler settings
 # -----------------------------
-target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)
+target_compile_features(${PROJECT_NAME}Core PUBLIC cxx_std_20)
 
 if(MSVC)
     # /utf-8: sources are UTF-8 (e.g. the degree sign shown in the inspector).
-    target_compile_options(${PROJECT_NAME} PRIVATE /W4 /utf-8)
-    target_link_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Debug>:/DEBUG:FASTLINK>)
+    target_compile_options(${PROJECT_NAME}Core PUBLIC /W4 /utf-8)
 else()
-    target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(${PROJECT_NAME}Core PUBLIC -Wall -Wextra -Wpedantic)
 endif()
 
 # -----------------------------
 # Definitions
 # -----------------------------
-target_compile_definitions(${PROJECT_NAME} PRIVATE
+target_compile_definitions(${PROJECT_NAME}Core PUBLIC
         GLFW_INCLUDE_NONE
         PROJECT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
         GLM_FORCE_QUAT_DATA_XYZW
@@ -172,7 +174,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 # -----------------------------
 # Linking
 # -----------------------------
-target_link_libraries(${PROJECT_NAME} PRIVATE
+target_link_libraries(${PROJECT_NAME}Core PUBLIC
         assimp
         glfw
         EnTT::EnTT
@@ -181,6 +183,20 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         glad
         OpenGL::GL
 )
+
+# -----------------------------
+# Executable
+# -----------------------------
+add_executable(${PROJECT_NAME}
+        main.cpp
+        ${PROJECT_SHADERS}
+        ${PROJECT_CONFIGS}
+)
+target_link_libraries(${PROJECT_NAME} PRIVATE ${PROJECT_NAME}Core)
+
+if(MSVC)
+    target_link_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Debug>:/DEBUG:FASTLINK>)
+endif()
 
 # -----------------------------
 # Output directory
@@ -218,4 +234,16 @@ if(WIN32)
             COMMAND "$<IF:$<BOOL:$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>>,${CMAKE_COMMAND};-E;copy_if_different;$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>;$<TARGET_FILE_DIR:${PROJECT_NAME}>,${CMAKE_COMMAND};-E;true>"
             COMMAND_EXPAND_LISTS
     )
+endif()
+
+# -----------------------------
+# Tests
+# -----------------------------
+if(VISHENGINE_BUILD_TESTS)
+    if(EXISTS ${CMAKE_SOURCE_DIR}/Libs/googletest/CMakeLists.txt)
+        enable_testing()
+        add_subdirectory(Tests)
+    else()
+        message(WARNING "Libs/googletest is missing, the tests will not be built. Run: git submodule update --init Libs/googletest")
+    endif()
 endif()

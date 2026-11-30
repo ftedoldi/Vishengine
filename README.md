@@ -40,6 +40,7 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 ├── RenderingComponents/  # Renderer-side component data
 ├── Shaders/GlslShaders/  # GLSL vertex/fragment/geometry/compute shaders
 ├── Systems/              # ECS systems (rendering, input, ...)
+├── Tests/                # Automated tests (GoogleTest)
 ├── CMakeLists.txt
 └── main.cpp
 ```
@@ -133,6 +134,34 @@ re-docked and restored with *View > Reset Layout*; the layout is saved in
 The same list is available in *Help > Controls*. *Debug > Profiler* shows CPU and
 GPU timings, *Debug > Culling Debug View* shows the frustum culling results.
 
+## Tests
+
+The automated tests use [GoogleTest](https://github.com/google/googletest)
+(`Libs/googletest`) and are built by default; configure with
+`-DVISHENGINE_BUILD_TESTS=OFF` to leave them out. If you cloned before they were
+added, run `git submodule update --init Libs/googletest` first.
+
+```bash
+cmake -S . -B build
+cmake --build build --config Debug -j
+ctest --test-dir build -C Debug -j 8 --output-on-failure
+```
+
+| Executable              | CTest label | Contents                                                                                      |
+| ----------------------- | ----------- | --------------------------------------------------------------------------------------------- |
+| `VishengineUnitTests`   | `unit`      | Engine logic and editor panels. Needs neither a GPU nor a display                             |
+| `VishengineOpenGLTests` | `opengl`    | GPU resources, rendering (checks the pixels), window, whole editor and the whole application  |
+
+Run a single group with `ctest -L unit` or `ctest -L opengl`, or run the
+executables under `build/Tests` directly (e.g. with `--gtest_filter=OctreeTest.*`).
+The OpenGL tests briefly open some windows; they are skipped when an OpenGL 4.6
+context is not available, unless the environment variable
+`VISHENGINE_REQUIRE_OPENGL` is set to `1`.
+
+A test named `DISABLED_*` documents a known bug: it describes the expected behavior
+and fails until the bug is fixed, then the prefix is removed. There are none at the
+moment.
+
 ## Dependencies
 
 All third-party code is vendored as a submodule under `Libs/`:
@@ -147,6 +176,7 @@ All third-party code is vendored as a submodule under `Libs/`:
 | Dear ImGui | Immediate-mode editor UI         |
 | ImGuizmo   | 3D manipulation gizmos           |
 | stb        | Image loading (`stb_image.h`)    |
+| GoogleTest | Automated tests                  |
 
 ## License
 

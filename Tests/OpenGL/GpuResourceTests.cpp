@@ -1,0 +1,678 @@
+// Framebuffers, meshes, textures, GPU timers and lines.
+
+#include "Support/GlmTesting.h"
+#include "Support/LogTesting.h"
+#include "Support/OpenGLTest.h"
+#include "Support/SceneTesting.h"
+#include "Support/TempDirectory.h"
+#include "Support/TestAssets.h"
+
+#include "Components/Projections.h"
+#include "Components/Transforms/ViewTransform.h"
+#include "Controllers/FramebuffersController.h"
+#include "Controllers/MeshController.h"
+#include "Material/Texture.h"
+#include "Platform/Framebuffer.h"
+#include "Platform/GpuTimer.h"
+#include "RenderingComponents/LineDrawer.h"
+#include "Systems/TransformSystem.h"
+
+#include <assimp/texture.h>
+#include <entt/entt.hpp>
+#include <gmock/gmock.h>
+
+#include <array>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+using TestAssets::Color;
+
+namespace {
+
+FramebufferSpec ColorSpec(const int width, const int height) {
+    FramebufferSpec spec{};
+    spec.Width = width;
+    spec.Height = height;
+    spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGBA8});
+    spec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth24Stencil8, .Storage = AttachmentStorage::Renderbuffer};
+    return spec;
+}
+
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Framebuffer
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class FramebufferTest : public OpenGLTest {};
+
+}
+
+TEST_F(FramebufferTest, CreatesItsAttachments) {
+    const Framebuffer framebuffer{ColorSpec(64, 32)};
+    const auto color{framebuffer.GetColorAttachmentID()};
+    EXPECT_EQ(glIsTexture(color), GL_TRUE);
+    EXPECT_EQ(TextureParameter(color, GL_TEXTURE_WIDTH), 64);
+    EXPECT_EQ(TextureParameter(color, GL_TEXTURE_HEIGHT), 32);
+    EXPECT_EQ(TextureParameter(color, GL_TEXTURE_INTERNAL_FORMAT), GL_RGBA8);
+    EXPECT_EQ(glIsRenderbuffer(framebuffer.GetDepthAttachmentID()), GL_TRUE);
+}
+
+TEST_F(FramebufferTest, BindMakesItCurrentAndClearsIt) {
+    auto spec{ColorSpec(16, 8)};
+    spec.ClearColor = glm::vec4{1.f, 0.f, 1.f, 1.f};
+    const Framebuffer framebuffer{spec};
+
+    framebuffer.Bind();
+
+    GLint viewport[4]{};
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    EXPECT_THAT(viewport, testing::ElementsAre(0, 0, 16, 8));
+    EXPECT_EQ(glCheckFramebufferStatus(GL_FRAMEBUFFER), static_cast<GLenum>(GL_FRAMEBUFFER_COMPLETE));
+    EXPECT_EQ(glIsEnabled(GL_DEPTH_TEST), GL_TRUE);
+    const auto image{ReadTexture(framebuffer.GetColorAttachmentID())};
+    EXPECT_EQ(image.Count([](const Pixel& pixel) { return pixel == Pixel{255, 0, 255, 255}; }), 16 * 8);
+}
+
+TEST_F(FramebufferTest, BindClearsTheDepth) {
+    FramebufferSpec spec{.Width = 4, .Height = 4};
+    spec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth32F};
+    const Framebuffer framebuffer{spec};
+    framebuffer.Bind();
+    std::vector<float> depth(16, 0.f);
+    glGetTextureImage(framebuffer.GetDepthAttachmentID(), 0, GL_DEPTH_COMPONENT, GL_FLOAT, static_cast<GLsizei>(depth.size() * sizeof(float)), depth.data());
+    EXPECT_THAT(depth, testing::Each(1.f));
+}
+
+TEST_F(FramebufferTest, DepthOnlyFramebuffersAreComplete) {
+    FramebufferSpec spec{.Width = 128, .Height = 128};
+    spec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth32F};
+    const Framebuffer framebuffer{spec};
+    framebuffer.Bind();
+    EXPECT_EQ(glCheckFramebufferStatus(GL_FRAMEBUFFER), static_cast<GLenum>(GL_FRAMEBUFFER_COMPLETE));
+    EXPECT_EQ(TextureParameter(framebuffer.GetDepthAttachmentID(), GL_TEXTURE_INTERNAL_FORMAT), GL_DEPTH_COMPONENT32F);
+}
+
+TEST_F(FramebufferTest, SupportsSeveralColorAttachments) {
+    auto spec{ColorSpec(8, 8)};
+    spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGB8});
+    spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGBA8, .Storage = AttachmentStorage::Renderbuffer});
+    const Framebuffer framebuffer{spec};
+    EXPECT_NE(framebuffer.GetColorAttachmentID(0), framebuffer.GetColorAttachmentID(1));
+    EXPECT_EQ(TextureParameter(framebuffer.GetColorAttachmentID(1), GL_TEXTURE_INTERNAL_FORMAT), GL_RGB8);
+    EXPECT_EQ(glIsRenderbuffer(framebuffer.GetColorAttachmentID(2)), GL_TRUE);
+}
+
+TEST_F(FramebufferTest, WithoutDepthThereIsNoDepthAttachment) {
+    auto spec{ColorSpec(8, 8)};
+    spec.DepthAttachment.reset();
+    const Framebuffer framebuffer{spec};
+    EXPECT_EQ(framebuffer.GetDepthAttachmentID(), 0u);
+    framebuffer.Bind();
+}
+
+TEST_F(FramebufferTest, AppliesFiltersAndWrapModes) {
+    auto spec{ColorSpec(8, 8)};
+    spec.ColorAttachments[0].MinFilter = TextureFilter::Nearest;
+    spec.ColorAttachments[0].MagFilter = TextureFilter::Linear;
+    spec.ColorAttachments[0].WrapS = TextureWrap::Repeat;
+    spec.ColorAttachments[0].WrapT = TextureWrap::ClampToBorder;
+    const Framebuffer framebuffer{spec};
+    const auto parameter{[&](const GLenum name) {
+        GLint value{};
+        glGetTextureParameteriv(framebuffer.GetColorAttachmentID(), name, &value);
+        return value;
+    }};
+    EXPECT_EQ(parameter(GL_TEXTURE_MIN_FILTER), GL_NEAREST);
+    EXPECT_EQ(parameter(GL_TEXTURE_MAG_FILTER), GL_LINEAR);
+    EXPECT_EQ(parameter(GL_TEXTURE_WRAP_S), GL_REPEAT);
+    EXPECT_EQ(parameter(GL_TEXTURE_WRAP_T), GL_CLAMP_TO_BORDER);
+}
+
+TEST_F(FramebufferTest, ResizeRecreatesTheAttachments) {
+    Framebuffer framebuffer{ColorSpec(16, 16)};
+    framebuffer.Resize(100, 50);
+    EXPECT_EQ(TextureParameter(framebuffer.GetColorAttachmentID(), GL_TEXTURE_WIDTH), 100);
+    EXPECT_EQ(TextureParameter(framebuffer.GetColorAttachmentID(), GL_TEXTURE_HEIGHT), 50);
+    framebuffer.Bind();
+    GLint viewport[4]{};
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    EXPECT_THAT(viewport, testing::ElementsAre(0, 0, 100, 50));
+}
+
+TEST_F(FramebufferTest, ResizeToAnEmptySizeIsIgnored) {
+    Framebuffer framebuffer{ColorSpec(16, 16)};
+    framebuffer.Resize(0, 50);
+    framebuffer.Resize(50, 0);
+    EXPECT_EQ(TextureParameter(framebuffer.GetColorAttachmentID(), GL_TEXTURE_WIDTH), 16);
+}
+
+TEST_F(FramebufferTest, FixedSizeFramebuffersAreNotResized) {
+    auto spec{ColorSpec(16, 16)};
+    spec.ResizableWithViewport = false;
+    Framebuffer framebuffer{spec};
+    framebuffer.Resize(100, 50);
+    EXPECT_EQ(TextureParameter(framebuffer.GetColorAttachmentID(), GL_TEXTURE_WIDTH), 16);
+}
+
+TEST_F(FramebufferTest, ReleasesItsAttachments) {
+    auto framebuffer{std::make_unique<Framebuffer>(ColorSpec(16, 16))};
+    const auto color{framebuffer->GetColorAttachmentID()};
+    const auto depth{framebuffer->GetDepthAttachmentID()};
+    framebuffer.reset();
+    EXPECT_EQ(glIsTexture(color), GL_FALSE);
+    EXPECT_EQ(glIsRenderbuffer(depth), GL_FALSE);
+}
+
+TEST_F(FramebufferTest, ControllerResizesOnlyTheRequestedFramebuffer) {
+    FramebuffersController controller{};
+    controller.AddFramebuffer(FramebufferID::Main, std::make_unique<Framebuffer>(ColorSpec(16, 16)));
+    controller.AddFramebuffer(FramebufferID::FrustumDebugView, std::make_unique<Framebuffer>(ColorSpec(16, 16)));
+    controller.Resize(FramebufferID::Main, 40, 20);
+    EXPECT_EQ(TextureParameter(controller.GetFramebuffer(FramebufferID::Main)->GetColorAttachmentID(), GL_TEXTURE_WIDTH), 40);
+    EXPECT_EQ(TextureParameter(controller.GetFramebuffer(FramebufferID::FrustumDebugView)->GetColorAttachmentID(), GL_TEXTURE_WIDTH), 16);
+}
+
+TEST_F(FramebufferTest, ControllerIgnoresUnknownFramebuffersOnResize) {
+    FramebuffersController controller{};
+    EXPECT_NO_FATAL_FAILURE(controller.Resize(FramebufferID::Shadow, 10, 10));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// MeshController
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class MeshControllerTest : public OpenGLTest {
+protected:
+    void SetUp() override {
+        OpenGLTest::SetUp();
+        if (!HasOpenGL()) {
+            return;
+        }
+        Controller = std::make_unique<MeshController>(Registry);
+    }
+
+    static RawMeshData Triangle() {
+        return RawMeshData{.Vertices = {{0.f, 0.f, 0.f}, {1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}},
+                           .Indices = {0, 1, 2},
+                           .TextureCoords = {{0.f, 0.f}, {1.f, 0.f}, {0.f, 1.f}},
+                           .Normals = {{0.f, 0.f, 1.f}, {0.f, 0.f, 1.f}, {0.f, 0.f, 1.f}}};
+    }
+
+    entt::entity MakeEntity(const Mesh mesh) {
+        const auto entity{Registry.create()};
+        Registry.emplace<Mesh>(entity, mesh);
+        return entity;
+    }
+
+    entt::registry Registry{};
+    std::unique_ptr<MeshController> Controller{};
+};
+
+}
+
+TEST_F(MeshControllerTest, EveryMeshHasItsOwnIdAndBuffers) {
+    const auto a{Controller->CreateMesh(Triangle())};
+    const auto b{Controller->CreateMesh(Triangle())};
+    EXPECT_NE(a.MeshID, b.MeshID);
+    EXPECT_NE(Controller->GetMeshGpuData(a.MeshID).Vao, Controller->GetMeshGpuData(b.MeshID).Vao);
+}
+
+TEST_F(MeshControllerTest, UploadsTheGeometry) {
+    const auto mesh{Controller->CreateMesh(Triangle())};
+    const auto gpuData{Controller->GetMeshGpuData(mesh.MeshID)};
+    EXPECT_EQ(gpuData.IndexCount, 3u);
+    EXPECT_EQ(glIsVertexArray(gpuData.Vao), GL_TRUE);
+
+    // Positions, then texture coordinates, then normals.
+    const auto expected{Triangle()};
+    std::vector<glm::vec3> positions(3);
+    std::vector<glm::vec2> textureCoords(3);
+    std::vector<glm::vec3> normals(3);
+    glGetNamedBufferSubData(gpuData.Vbo, 0, 36, positions.data());
+    glGetNamedBufferSubData(gpuData.Vbo, 36, 24, textureCoords.data());
+    glGetNamedBufferSubData(gpuData.Vbo, 60, 36, normals.data());
+    EXPECT_EQ(positions, expected.Vertices);
+    EXPECT_EQ(textureCoords, expected.TextureCoords);
+    EXPECT_EQ(normals, expected.Normals);
+
+    std::vector<uint32_t> indices(3);
+    glGetNamedBufferSubData(gpuData.Ebo, 0, 12, indices.data());
+    EXPECT_EQ(indices, expected.Indices);
+}
+
+TEST_F(MeshControllerTest, TheMeshIsReleasedWithItsEntity) {
+    const auto mesh{Controller->CreateMesh(Triangle())};
+    const auto entity{MakeEntity(mesh)};
+    const auto gpuData{Controller->GetMeshGpuData(mesh.MeshID)};
+
+    Registry.destroy(entity);
+
+    EXPECT_EQ(glIsVertexArray(gpuData.Vao), GL_FALSE);
+    EXPECT_EQ(glIsBuffer(gpuData.Vbo), GL_FALSE);
+    EXPECT_EQ(glIsBuffer(gpuData.Ebo), GL_FALSE);
+}
+
+TEST_F(MeshControllerTest, ASharedMeshIsReleasedWithItsLastEntity) {
+    const auto mesh{Controller->CreateMesh(Triangle())};
+    const auto first{MakeEntity(mesh)};
+    const auto second{MakeEntity(mesh)};
+    const auto gpuData{Controller->GetMeshGpuData(mesh.MeshID)};
+
+    Registry.destroy(first);
+    EXPECT_EQ(glIsVertexArray(gpuData.Vao), GL_TRUE);
+    Registry.remove<Mesh>(second);
+    EXPECT_EQ(glIsVertexArray(gpuData.Vao), GL_FALSE);
+}
+
+TEST_F(MeshControllerTest, ReleasingAMeshDoesNotAffectTheOthers) {
+    const auto released{Controller->CreateMesh(Triangle())};
+    const auto kept{Controller->CreateMesh(Triangle())};
+    const auto entity{MakeEntity(released)};
+    MakeEntity(kept);
+    Registry.destroy(entity);
+    EXPECT_EQ(glIsVertexArray(Controller->GetMeshGpuData(kept.MeshID).Vao), GL_TRUE);
+}
+
+TEST_F(MeshControllerTest, IdsAreNotReused) {
+    const auto first{Controller->CreateMesh(Triangle())};
+    Registry.destroy(MakeEntity(first));
+    EXPECT_NE(Controller->CreateMesh(Triangle()).MeshID, first.MeshID);
+}
+
+TEST_F(MeshControllerTest, StopsListeningToTheRegistryWhenDestroyed) {
+    const auto entity{MakeEntity(Controller->CreateMesh(Triangle()))};
+    Controller.reset();
+    EXPECT_NO_FATAL_FAILURE(Registry.destroy(entity));
+}
+
+TEST_F(MeshControllerTest, ReleasesTheRemainingMeshesWhenDestroyed) {
+    const auto mesh{Controller->CreateMesh(Triangle())};
+    MakeEntity(mesh);
+    const auto gpuData{Controller->GetMeshGpuData(mesh.MeshID)};
+    Controller.reset();
+    EXPECT_EQ(glIsVertexArray(gpuData.Vao), GL_FALSE);
+    EXPECT_EQ(glIsBuffer(gpuData.Vbo), GL_FALSE);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Texture
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+constexpr Color Red{255, 0, 0, 255};
+constexpr Color Green{0, 255, 0, 255};
+constexpr Color Blue{0, 0, 255, 255};
+constexpr Color White{255, 255, 255, 255};
+
+class TextureTest : public OpenGLTest {
+protected:
+    void SetUp() override {
+        OpenGLTest::SetUp();
+        Log::Clear();
+    }
+
+    PixelImage Load(const std::string& content) {
+        Texture texture{};
+        texture.Create(Directory.Write("image", content).string());
+        const auto id{TextureID(texture)};
+        return id != 0 ? ReadTexture(id) : PixelImage{};
+    }
+
+    // An image file stored inside a model.
+    static std::unique_ptr<aiTexture> MakeEmbedded(const std::string& content) {
+        auto texture{std::make_unique<aiTexture>()};
+        texture->pcData = new aiTexel[(content.size() + sizeof(aiTexel) - 1) / sizeof(aiTexel)];
+        std::memcpy(texture->pcData, content.data(), content.size());
+        texture->mWidth = static_cast<unsigned>(content.size());
+        texture->mHeight = 0;
+        return texture;
+    }
+
+    TempDirectory Directory{};
+};
+
+}
+
+TEST_F(TextureTest, LoadsAnRgbaImage) {
+    const auto image{Load(TestAssets::MakeBmp(4, 1, {Red, Green, Blue, Color{10, 20, 30, 40}}, true))};
+    EXPECT_EQ(image.Width, 4);
+    EXPECT_EQ(image.Height, 1);
+    EXPECT_EQ(image.At(0, 0), (Pixel{255, 0, 0, 255}));
+    EXPECT_EQ(image.At(1, 0), (Pixel{0, 255, 0, 255}));
+    EXPECT_EQ(image.At(2, 0), (Pixel{0, 0, 255, 255}));
+    EXPECT_EQ(image.At(3, 0), (Pixel{10, 20, 30, 40}));
+}
+
+TEST_F(TextureTest, LoadsAnRgbImage) {
+    const auto image{Load(TestAssets::MakeBmp(4, 1, {Red, Green, Blue, White}, false))};
+    EXPECT_EQ(image.At(0, 0), (Pixel{255, 0, 0, 255}));
+    EXPECT_EQ(image.At(1, 0), (Pixel{0, 255, 0, 255}));
+    EXPECT_EQ(image.At(2, 0), (Pixel{0, 0, 255, 255}));
+    EXPECT_EQ(image.At(3, 0), (Pixel{255, 255, 255, 255}));
+}
+
+TEST_F(TextureTest, LoadsAGrayscaleImage) {
+    const auto image{Load(TestAssets::MakeGrayscale(4, 1, {0, 100, 200, 255}))};
+    EXPECT_EQ(image.At(1, 0).R, 100);
+    EXPECT_EQ(image.At(3, 0).R, 255);
+}
+
+TEST_F(TextureTest, UsesMipmapFiltering) {
+    Texture texture{};
+    texture.Create(Directory.Write("image", TestAssets::MakeBmp(2, 2, {Red, Red, Red, Red}, true)).string());
+    GLint filter{};
+    glGetTextureParameteriv(TextureID(texture), GL_TEXTURE_MIN_FILTER, &filter);
+    EXPECT_EQ(filter, GL_LINEAR_MIPMAP_LINEAR);
+}
+
+TEST_F(TextureTest, MissingFilesAreReported) {
+    Texture texture{};
+    texture.Create((Directory.Path() / "missing.png").string());
+    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "Failed to load a texture"));
+}
+
+TEST_F(TextureTest, CorruptedFilesAreReported) {
+    Load("this is not an image");
+    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "Failed to load a texture"));
+}
+
+TEST_F(TextureTest, LoadsAnEmbeddedImage) {
+    const auto embedded{MakeEmbedded(TestAssets::MakeBmp(1, 2, {Red, Blue}, true))};
+    Texture texture{};
+    texture.CreateEmbeddedTexture(embedded.get());
+    const auto image{ReadTexture(TextureID(texture))};
+    // Embedded images are not flipped: row 0 is the top one.
+    EXPECT_EQ(image.At(0, 0), (Pixel{255, 0, 0, 255}));
+    EXPECT_EQ(image.At(0, 1), (Pixel{0, 0, 255, 255}));
+}
+
+TEST_F(TextureTest, CorruptedEmbeddedImagesAreReported) {
+    const auto embedded{MakeEmbedded("this is not an image")};
+    Texture texture{};
+    texture.CreateEmbeddedTexture(embedded.get());
+    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "Failed to load an embedded texture"));
+    EXPECT_EQ(TextureID(texture), 0u);
+}
+
+TEST_F(TextureTest, BindsToTheRequestedUnit) {
+    Texture texture{};
+    texture.Create(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Red}, true)).string());
+    texture.BindTexture(3);
+    glActiveTexture(GL_TEXTURE3);
+    GLint bound{};
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+    EXPECT_NE(bound, 0);
+    EXPECT_EQ(static_cast<uint32_t>(bound), TextureID(texture));
+}
+
+TEST_F(TextureTest, MoveTransfersTheOwnership) {
+    Texture source{};
+    source.Create(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Red}, true)).string());
+    const auto id{TextureID(source)};
+
+    Texture moved{std::move(source)};
+    EXPECT_EQ(TextureID(moved), id);
+    EXPECT_EQ(TextureID(source), 0u);
+
+    Texture target{};
+    target.Create(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Blue}, true)).string());
+    const auto replacedId{TextureID(target)};
+    target = std::move(moved);
+    EXPECT_EQ(TextureID(target), id);
+    EXPECT_EQ(glIsTexture(replacedId), GL_FALSE) << "the replaced texture must be released";
+}
+
+TEST_F(TextureTest, ReleasesTheTexture) {
+    uint32_t id{};
+    {
+        Texture texture{};
+        texture.Create(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Red}, true)).string());
+        id = TextureID(texture);
+        EXPECT_EQ(glIsTexture(id), GL_TRUE);
+    }
+    EXPECT_EQ(glIsTexture(id), GL_FALSE);
+}
+
+TEST_F(TextureTest, LoadsRgbImagesOfAnyWidth) {
+    const auto image{Load(TestAssets::MakeBmp(3, 2, {Red, Green, Blue, Red, Green, Blue}, false))};
+    for (const int y : {0, 1}) {
+        EXPECT_EQ(image.At(0, y), (Pixel{255, 0, 0, 255})) << "row " << y;
+        EXPECT_EQ(image.At(1, y), (Pixel{0, 255, 0, 255})) << "row " << y;
+        EXPECT_EQ(image.At(2, y), (Pixel{0, 0, 255, 255})) << "row " << y;
+    }
+}
+
+TEST_F(TextureTest, LoadsUncompressedEmbeddedTextures) {
+    aiTexture embedded{};
+    embedded.mWidth = 2;
+    embedded.mHeight = 1;
+    embedded.pcData = new aiTexel[2];
+    embedded.pcData[0] = aiTexel{.b = 0, .g = 0, .r = 255, .a = 255};
+    embedded.pcData[1] = aiTexel{.b = 255, .g = 0, .r = 0, .a = 255};
+    Texture texture{};
+    texture.CreateEmbeddedTexture(&embedded);
+    ASSERT_NE(TextureID(texture), 0u);
+    const auto image{ReadTexture(TextureID(texture))};
+    EXPECT_EQ(image.At(0, 0), (Pixel{255, 0, 0, 255}));
+    EXPECT_EQ(image.At(1, 0), (Pixel{0, 0, 255, 255}));
+}
+
+TEST_F(TextureTest, LoadsGrayscaleImagesOfAnyWidth) {
+    const auto image{Load(TestAssets::MakeGrayscale(3, 2, {10, 20, 30, 10, 20, 30}))};
+    for (const int y : {0, 1}) {
+        EXPECT_EQ(image.At(0, y).R, 10) << "row " << y;
+        EXPECT_EQ(image.At(2, y).R, 30) << "row " << y;
+    }
+}
+
+TEST_F(TextureTest, TheFirstRowIsTheTopOfTheImage) {
+    const auto image{Load(TestAssets::MakeBmp(1, 2, {Red, Blue}, true))};
+    EXPECT_EQ(image.At(0, 0), (Pixel{255, 0, 0, 255}));
+    EXPECT_EQ(image.At(0, 1), (Pixel{0, 0, 255, 255}));
+}
+
+TEST_F(TextureTest, DoesNotChangeTheGlobalUnpackAlignment) {
+    Load(TestAssets::MakeBmp(3, 1, {Red, Red, Red}, false));
+    GLint alignment{};
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
+    EXPECT_EQ(alignment, 4);
+}
+
+TEST_F(TextureTest, LoadingAgainReplacesTheImage) {
+    Texture texture{};
+    texture.Create(Directory.Write("first", TestAssets::MakeBmp(1, 1, {Red}, true)));
+    texture.Create(Directory.Write("second", TestAssets::MakeBmp(1, 1, {Blue}, true)));
+    EXPECT_EQ(ReadTexture(TextureID(texture)).Center(), (Pixel{0, 0, 255, 255}));
+}
+
+TEST_F(TextureTest, LoadsFilesWithUnicodeNames) {
+    Texture texture{};
+    texture.Create(Directory.Write(std::filesystem::path{u8"citt\u00E0 \u30E2\u30C7\u30EB.bmp"}, TestAssets::MakeBmp(1, 1, {Red}, true)));
+    ASSERT_NE(TextureID(texture), 0u);
+    EXPECT_EQ(ReadTexture(TextureID(texture)).Center(), (Pixel{255, 0, 0, 255}));
+}
+
+TEST_F(TextureTest, HasMipmaps) {
+    const auto levelsOf{[this](const int width, const int height) {
+        Texture texture{};
+        texture.Create(Directory.Write("image", TestAssets::MakeBmp(width, height, std::vector(static_cast<std::size_t>(width * height), Red), true)));
+        GLint levels{};
+        glGetTextureParameteriv(TextureID(texture), GL_TEXTURE_IMMUTABLE_LEVELS, &levels);
+        // The smallest level is filled too.
+        std::array<uint8_t, 4> pixel{};
+        glGetTextureImage(TextureID(texture), levels - 1, GL_RGBA, GL_UNSIGNED_BYTE, 4, pixel.data());
+        EXPECT_THAT(pixel, testing::ElementsAre(255, 0, 0, 255));
+        return levels;
+    }};
+    EXPECT_EQ(levelsOf(1, 1), 1);
+    EXPECT_EQ(levelsOf(4, 4), 3);
+    EXPECT_EQ(levelsOf(5, 2), 3);
+    EXPECT_EQ(levelsOf(2, 16), 5);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// GpuTimer
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class GpuTimerTest : public OpenGLTest {};
+
+}
+
+TEST_F(GpuTimerTest, HasNoResultAtFirst) {
+    const GpuTimer timer{};
+    EXPECT_FALSE(timer.GetLatestMilliseconds().has_value());
+}
+
+TEST_F(GpuTimerTest, ReturnsAResultOnceTheGpuIsDone) {
+    GpuTimer timer{};
+    timer.Begin();
+    glClear(GL_COLOR_BUFFER_BIT);
+    timer.End();
+    EXPECT_FALSE(timer.GetLatestMilliseconds().has_value()) << "results are collected by the next Begin()";
+    glFinish();
+    timer.Begin();
+    timer.End();
+    ASSERT_TRUE(timer.GetLatestMilliseconds().has_value());
+    EXPECT_GE(*timer.GetLatestMilliseconds(), 0.f);
+    EXPECT_LT(*timer.GetLatestMilliseconds(), 10000.f);
+}
+
+TEST_F(GpuTimerTest, CanBeUsedForManyFramesWithoutWaiting) {
+    GpuTimer timer{};
+    for (int i{0}; i < 100; ++i) {
+        timer.Begin();
+        timer.End();
+    }
+    EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// LineDrawer
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// A 64 x 64 view of a camera at the origin looking down -Z, with a 90 degrees FOV.
+class LineDrawerTest : public OpenGLTest {
+protected:
+    void SetUp() override {
+        OpenGLTest::SetUp();
+        if (!HasOpenGL()) {
+            return;
+        }
+        auto spec{ColorSpec(64, 64)};
+        spec.ClearColor = glm::vec4{0.f, 0.f, 0.f, 1.f};
+        Target = std::make_unique<Framebuffer>(spec);
+        CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
+        TransformSystem{}.Init(Registry);
+        LineDrawer::Initialize(Registry);
+        Target->Bind();
+    }
+
+    PixelImage Image() const { return ReadTexture(Target->GetColorAttachmentID()); }
+
+    static bool IsLit(const Pixel& pixel) { return pixel.R > 0 || pixel.G > 0 || pixel.B > 0; }
+
+    int LitPixels() const { return Image().Count(IsLit); }
+
+    entt::registry Registry{};
+    entt::entity CameraEntity{};
+    std::unique_ptr<Framebuffer> Target{};
+};
+
+}
+
+TEST_F(LineDrawerTest, DrawsALineWithItsColor) {
+    LineDrawer::Get().DrawLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f}, {1.f, 0.f, 0.f});
+    const auto image{Image()};
+    const int red{image.Count([](const Pixel& pixel) { return pixel == Pixel{255, 0, 0, 255}; })};
+    // Half of the width of the view.
+    EXPECT_NEAR(red, 32, 2);
+    EXPECT_EQ(red, image.Count(IsLit));
+}
+
+TEST_F(LineDrawerTest, LinesBehindTheCameraAreNotVisible) {
+    LineDrawer::Get().DrawLine({-5.f, 0.f, 10.f}, {5.f, 0.f, 10.f});
+    EXPECT_EQ(LitPixels(), 0);
+}
+
+TEST_F(LineDrawerTest, DrawsTheEdgesOfABox) {
+    LineDrawer::Get().DrawBox({-5.f, -5.f, -10.f}, {5.f, 5.f, -9.f}, {0.f, 1.f, 0.f});
+    const auto image{Image()};
+    EXPECT_GT(image.Count(IsLit), 100);
+    EXPECT_FALSE(IsLit(image.Center())) << "only the edges are drawn";
+}
+
+TEST_F(LineDrawerTest, DrawsASphere) {
+    LineDrawer::Get().DrawSphere({0.f, 0.f, -10.f}, 5.f, 32);
+    EXPECT_GT(LitPixels(), 60);
+}
+
+TEST_F(LineDrawerTest, FollowsTheCamera) {
+    Registry.get<RelativeTransform>(CameraEntity).Value.Position = {100.f, 0.f, 0.f};
+    TransformSystem{}.Init(Registry);
+    LineDrawer::Get().DrawLine({95.f, 0.f, -10.f}, {105.f, 0.f, -10.f});
+    EXPECT_GT(LitPixels(), 20);
+}
+
+TEST_F(LineDrawerTest, ABatchIsDrawnWhenItIsDestroyed) {
+    {
+        auto batch{LineDrawer::Get().BeginBatch(CameraEntity)};
+        batch.AddLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f});
+        batch.AddBox({-5.f, -5.f, -10.f}, {5.f, 5.f, -9.f});
+        batch.AddSphere({0.f, 0.f, -10.f}, 2.f);
+        EXPECT_EQ(LitPixels(), 0);
+    }
+    EXPECT_GT(LitPixels(), 0);
+}
+
+TEST_F(LineDrawerTest, ABatchIsDrawnOnlyOnce) {
+    auto batch{LineDrawer::Get().BeginBatch(CameraEntity)};
+    batch.AddLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f});
+    batch.Flush();
+    EXPECT_GT(LitPixels(), 0);
+    Target->Bind();// clears
+    batch.Flush();
+    EXPECT_EQ(LitPixels(), 0);
+}
+
+TEST_F(LineDrawerTest, AnEmptyBatchDrawsNothing) {
+    { const auto batch{LineDrawer::Get().BeginBatch(CameraEntity)}; }
+    EXPECT_EQ(LitPixels(), 0);
+}
+
+TEST_F(LineDrawerTest, CanBeShutDownAndInitializedAgain) {
+    LineDrawer::Shutdown();
+    LineDrawer::Shutdown();
+    LineDrawer::Initialize(Registry);
+    LineDrawer::Get().DrawLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f});
+    EXPECT_GT(LitPixels(), 0);
+}
+
+TEST_F(LineDrawerTest, DrawingWithoutAnEditorCameraDoesNothing) {
+    Registry.destroy(CameraEntity);
+    LineDrawer::Get().DrawLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f});
+    LineDrawer::Get().DrawBox({-5.f, -5.f, -10.f}, {5.f, 5.f, -9.f});
+    LineDrawer::Get().DrawSphere({0.f, 0.f, -10.f}, 2.f);
+    EXPECT_EQ(LitPixels(), 0);
+}
+
+TEST_F(LineDrawerTest, ABatchForSomethingThatIsNotACameraDrawsNothing) {
+    const auto entity{Registry.create()};
+    for (const auto viewpoint : {entity, entt::entity{entt::null}}) {
+        auto batch{LineDrawer::Get().BeginBatch(viewpoint)};
+        batch.AddLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f});
+    }
+    EXPECT_EQ(LitPixels(), 0);
+}
