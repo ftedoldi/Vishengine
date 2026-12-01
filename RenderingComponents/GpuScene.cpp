@@ -175,6 +175,7 @@ void GpuScene::_markDirty(const uint32_t slot) {
 }
 
 void GpuScene::Update() {
+    _acquiredViewCount = 0;
     _updateInstances();
     if (_areCommandsDirty || _materialsRevision != _materialController.GetRevision()) {
         _updateCommands();

@@ -1,0 +1,25 @@
+#pragma once
+
+#include "RenderingComponents/RenderContext.h"
+
+#include <entt/entt.hpp>
+
+#include <cstdint>
+
+// Draws the scene with its materials and lights. A class because of its sampler, on the GPU.
+// reads: RenderTarget, LitPassTag, ViewTransform, Projection, WorldTransform, PointLight, DirectionalLight, GpuScene (GPU)
+// writes: Framebuffer (GPU)
+class ScenePassSystem {
+public:
+    ScenePassSystem();
+
+    ~ScenePassSystem();
+
+    ScenePassSystem(const ScenePassSystem&) = delete;
+    ScenePassSystem& operator=(const ScenePassSystem&) = delete;
+
+    void Update(entt::registry& registry, RenderContext& context) const;
+
+private:
+    uint32_t _shadowMapSampler{};
+};

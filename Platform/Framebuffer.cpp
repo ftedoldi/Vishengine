@@ -69,10 +69,14 @@ Framebuffer::~Framebuffer() {
     _destroyAttachments();
 }
 
-void Framebuffer::Bind() const {
+void Framebuffer::BindWithoutClearing() const {
     glViewport(_spec.ViewportX, _spec.ViewportY, _spec.Width, _spec.Height);
     glBindFramebuffer(GL_FRAMEBUFFER, _framebuffer);
     glEnable(GL_DEPTH_TEST);
+}
+
+void Framebuffer::Bind() const {
+    BindWithoutClearing();
 
     GLbitfield clearMask{0};
     if (!_spec.ColorAttachments.empty()) {

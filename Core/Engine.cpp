@@ -85,7 +85,7 @@ void Engine::_initRenderer() {
 
     _meshController = std::make_unique<MeshController>(_registry);
     _materialController = std::make_unique<MaterialController>();
-    _rendererSystem = std::make_unique<RendererSystem>(_registry, _materialController.get(), _meshController.get(), _shadersController.get(), _framebuffersController.get());
+    _renderPipeline = std::make_unique<RenderPipeline>(_registry, *_materialController, *_meshController, *_shadersController, *_framebuffersController);
 }
 
 void Engine::AddViewportFramebuffer(const FramebufferID framebufferID) {
@@ -174,8 +174,7 @@ void Engine::Simulate() {
 }
 
 void Engine::Render() {
-    // writes: PickResult
-    { PROFILE_SCOPE("Renderer"); _rendererSystem->Update(_registry); }
+    { PROFILE_SCOPE("Renderer"); _renderPipeline->Update(_registry); }
 }
 
 void Engine::EndFrame() {

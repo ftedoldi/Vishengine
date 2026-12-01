@@ -69,7 +69,7 @@ TEST(Architecture, SystemsDoNotKnowEachOther) {
 TEST(Architecture, SystemsDoNotKnowTheUserInterfaceNorThePipeline) {
     for (const auto& file : ReadSystems()) {
         file.Forbid(R"(#include "Editor/(?!Components/|Resources/|EditorSelection)[^"]*")", "The editor talks to the systems through components and resources.");
-        file.Forbid(R"(#include "Core/(Engine|Game|Window|InputManager)\.h")", "Systems do not depend on what runs them.");
+        file.Forbid(R"(#include "Core/(Engine|RenderPipeline|Game|Window|InputManager)\.h")", "Systems do not depend on what runs them.");
         file.Forbid(R"(#include "(imgui|ImGuizmo)[^"]*")", "The state of the user interface is a resource.");
     }
 }

@@ -38,6 +38,9 @@ public:
     // Sends the changes since the last call to the GPU. Must be called once per frame, before culling.
     void Update();
 
+    // A view that has not been used yet since the last Update(). They are numbered from 0.
+    [[nodiscard]] std::size_t AcquireView() { return _acquiredViewCount++; }
+
     // Fills the draw commands of a view (any number, starting from 0) with the instances inside frustum.
     void Cull(std::size_t view, const Frustum& frustum, const Shader& cullingShader);
 
@@ -160,6 +163,8 @@ private:
     uint32_t _commandTemplateBuffer{};
 
     std::vector<View> _views{};
+
+    std::size_t _acquiredViewCount{0};
 
     uint32_t _uploadedInstanceCount{0};
 };

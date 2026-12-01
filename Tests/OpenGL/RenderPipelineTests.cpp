@@ -27,7 +27,7 @@
 #include "Resources/ViewportSizes.h"
 #include "Systems/CameraSystem.h"
 #include "Systems/DirectionalLightSystem.h"
-#include "Systems/RendererSystem.h"
+#include "Core/RenderPipeline.h"
 #include "Systems/TransformSystem.h"
 
 #include <entt/entt.hpp>
@@ -51,7 +51,7 @@ const glm::vec4 Green{0.f, 1.f, 0.f, 1.f};
 const glm::vec4 White{1.f};
 
 // The main camera is at the origin, looks down -Z and has a 90 degrees FOV: at distance d it sees [-d, d] on both axes.
-class RendererSystemTest : public OpenGLTest {
+class RenderPipelineTest : public OpenGLTest {
 protected:
     void SetUp() override {
         OpenGLTest::SetUp();
@@ -81,7 +81,7 @@ protected:
         Shaders.AddShader(ShaderID::Picking, std::make_unique<Shader>(shaders + "PickingVertex.glsl", shaders + "PickingFragment.glsl"));
 
         Meshes = std::make_unique<MeshController>(Registry);
-        Renderer = std::make_unique<RendererSystem>(Registry, &Materials, Meshes.get(), &Shaders, &Framebuffers);
+        Renderer = std::make_unique<RenderPipeline>(Registry, Materials, *Meshes, Shaders, Framebuffers);
 
         CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
         TargetEntity = AddRenderTarget(CameraEntity, FramebufferID::Main, ShaderID::Standard, RenderLayer::SceneMeshes);
@@ -200,7 +200,7 @@ protected:
     FramebuffersController Framebuffers{};
     ShadersController Shaders{};
     std::unique_ptr<MeshController> Meshes{};
-    std::unique_ptr<RendererSystem> Renderer{};
+    std::unique_ptr<RenderPipeline> Renderer{};
     entt::entity CameraEntity{};
     entt::entity TargetEntity{};
 };
@@ -211,11 +211,11 @@ protected:
 // Meshes
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(RendererSystemTest, AnEmptySceneShowsTheBackground) {
+TEST_F(RenderPipelineTest, AnEmptySceneShowsTheBackground) {
     EXPECT_EQ(Render().Count(IsBackground), ViewSize * ViewSize);
 }
 
-TEST_F(RendererSystemTest, DrawsAMeshAtItsPosition) {
+TEST_F(RenderPipelineTest, DrawsAMeshAtItsPosition) {
     AddAmbientLight();
     AddQuad(Red, {0.f, 0.f, -2.f});
     const auto image{Render()};
@@ -225,7 +225,7 @@ TEST_F(RendererSystemTest, DrawsAMeshAtItsPosition) {
     EXPECT_NEAR(image.Count([](const Pixel& pixel) { return pixel.R == 255; }), ViewSize * ViewSize / 4, 64);
 }
 
-TEST_F(RendererSystemTest, AppliesPositionRotationAndScale) {
+TEST_F(RenderPipelineTest, AppliesPositionRotationAndScale) {
     AddAmbientLight();
     // Twice as large, moved to the upper right quarter, upside down (a half turn around Z keeps it facing the camera).
     AddInstance(MakeQuadMesh(Red), Transform{{2.f, 2.f, -4.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 0.f, 1.f}), 2.f});
@@ -236,13 +236,13 @@ TEST_F(RendererSystemTest, AppliesPositionRotationAndScale) {
     EXPECT_TRUE(IsBackground(image.At(16, 16)));
 }
 
-TEST_F(RendererSystemTest, BackFacesAreNotDrawn) {
+TEST_F(RenderPipelineTest, BackFacesAreNotDrawn) {
     AddAmbientLight();
     AddInstance(MakeQuadMesh(Red), Transform{{0.f, 0.f, -2.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})});
     EXPECT_TRUE(IsBackground(Render().Center()));
 }
 
-TEST_F(RendererSystemTest, OnlyTheMeshesInTheViewAreSubmitted) {
+TEST_F(RenderPipelineTest, OnlyTheMeshesInTheViewAreSubmitted) {
     AddAmbientLight();
     const auto visible{AddQuad(Red, {0.f, 0.f, -2.f})};
     AddQuad(Red, {0.f, 0.f, 2.f});
@@ -252,7 +252,7 @@ TEST_F(RendererSystemTest, OnlyTheMeshesInTheViewAreSubmitted) {
     EXPECT_THAT(Renderer->GetGpuScene().ReadVisibleEntities(0), testing::UnorderedElementsAre(visible, atTheBorder));
 }
 
-TEST_F(RendererSystemTest, ACullingViewpointShowsWhatItCullsFromOutside) {
+TEST_F(RenderPipelineTest, ACullingViewpointShowsWhatItCullsFromOutside) {
     AddAmbientLight();
     AddQuad(Red, {0.f, 0.f, -2.f});
     AddQuad(Green, {100.f, 0.f, -2.f});
@@ -269,7 +269,7 @@ TEST_F(RendererSystemTest, ACullingViewpointShowsWhatItCullsFromOutside) {
     EXPECT_EQ(Render(FramebufferID::FrustumDebugView).Center(), (Pixel{0, 255, 0, 255}));
 }
 
-TEST_F(RendererSystemTest, MeshesFollowTheirTransform) {
+TEST_F(RenderPipelineTest, MeshesFollowTheirTransform) {
     AddAmbientLight();
     const auto quad{AddQuad(Red, {-2.f, 0.f, -4.f})};
     ASSERT_EQ(Render().At(16, 32), (Pixel{255, 0, 0, 255}));
@@ -279,7 +279,7 @@ TEST_F(RendererSystemTest, MeshesFollowTheirTransform) {
     EXPECT_EQ(image.At(48, 32), (Pixel{255, 0, 0, 255}));
 }
 
-TEST_F(RendererSystemTest, MeshesAddedAfterOthersWereDeletedAreDrawn) {
+TEST_F(RenderPipelineTest, MeshesAddedAfterOthersWereDeletedAreDrawn) {
     AddAmbientLight();
     for (int i{0}; i < 5; ++i) {
         const auto red{AddQuad(Red, {0.f, 0.f, -2.f})};
@@ -292,7 +292,7 @@ TEST_F(RendererSystemTest, MeshesAddedAfterOthersWereDeletedAreDrawn) {
     }
 }
 
-TEST_F(RendererSystemTest, TheGeometryBuffersCanGrowBetweenFrames) {
+TEST_F(RenderPipelineTest, TheGeometryBuffersCanGrowBetweenFrames) {
     // The color depends on the normals, and on the texture coordinates for the textured quad.
     AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
     AddQuad(Red, {-2.f, 0.f, -4.f});
@@ -317,7 +317,7 @@ TEST_F(RendererSystemTest, TheGeometryBuffersCanGrowBetweenFrames) {
     EXPECT_NEAR(image.At(52, 32).R, 255, 2) << "right half of the texture";
 }
 
-TEST_F(RendererSystemTest, CloserMeshesHideFartherOnes) {
+TEST_F(RenderPipelineTest, CloserMeshesHideFartherOnes) {
     AddAmbientLight();
     AddQuad(Green, {0.f, 0.f, -3.f});
     AddQuad(Red, {0.f, 0.f, -2.f}, 0.5f);
@@ -325,7 +325,7 @@ TEST_F(RendererSystemTest, CloserMeshesHideFartherOnes) {
     EXPECT_EQ(Render().Center(), (Pixel{255, 0, 0, 255}));
 }
 
-TEST_F(RendererSystemTest, InstancesOfAMeshAreAllDrawn) {
+TEST_F(RenderPipelineTest, InstancesOfAMeshAreAllDrawn) {
     AddAmbientLight();
     const auto mesh{MakeQuadMesh(Red)};
     for (const float x : {-1.f, 1.f}) {
@@ -342,7 +342,7 @@ TEST_F(RendererSystemTest, InstancesOfAMeshAreAllDrawn) {
     EXPECT_TRUE(IsBackground(image.Center()));
 }
 
-TEST_F(RendererSystemTest, EveryMeshUsesItsOwnMaterialAndInstances) {
+TEST_F(RenderPipelineTest, EveryMeshUsesItsOwnMaterialAndInstances) {
     AddAmbientLight();
     const auto red{MakeQuadMesh(Red)};
     const auto green{MakeQuadMesh(Green)};
@@ -357,7 +357,7 @@ TEST_F(RendererSystemTest, EveryMeshUsesItsOwnMaterialAndInstances) {
     EXPECT_EQ(image.At(16, 48), (Pixel{0, 255, 0, 255}));
 }
 
-TEST_F(RendererSystemTest, TheInstanceBufferGrows) {
+TEST_F(RenderPipelineTest, TheInstanceBufferGrows) {
     AddAmbientLight();
     const auto mesh{MakeQuadMesh(Red)};
     // More than the initial capacity (4096 instances), all outside the view but the first and the last one.
@@ -373,7 +373,7 @@ TEST_F(RendererSystemTest, TheInstanceBufferGrows) {
     }
 }
 
-TEST_F(RendererSystemTest, TheInstanceBufferCanGrowBetweenTwoPasses) {
+TEST_F(RenderPipelineTest, TheInstanceBufferCanGrowBetweenTwoPasses) {
     AddAmbientLight();
     const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{0.f})};
     AddRenderTarget(light, FramebufferID::Shadow, ShaderID::Shadow, RenderLayer::ShadowCasters);
@@ -386,7 +386,7 @@ TEST_F(RendererSystemTest, TheInstanceBufferCanGrowBetweenTwoPasses) {
     EXPECT_EQ(Render().Center(), (Pixel{255, 0, 0, 255}));
 }
 
-TEST_F(RendererSystemTest, ManyMeshesWithInterleavedInstancesAreDrawnCorrectly) {
+TEST_F(RenderPipelineTest, ManyMeshesWithInterleavedInstancesAreDrawnCorrectly) {
     AddAmbientLight();
     // An 8 x 8 grid: every cell has its own color, every mesh several instances created in a scattered order.
     std::vector<Mesh> meshes{};
@@ -411,7 +411,7 @@ TEST_F(RendererSystemTest, ManyMeshesWithInterleavedInstancesAreDrawnCorrectly) 
     }
 }
 
-TEST_F(RendererSystemTest, DestroyedMeshesDisappear) {
+TEST_F(RenderPipelineTest, DestroyedMeshesDisappear) {
     AddAmbientLight();
     const auto quad{AddQuad(Red, {0.f, 0.f, -2.f})};
     ASSERT_EQ(Render().Center(), (Pixel{255, 0, 0, 255}));
@@ -423,13 +423,13 @@ TEST_F(RendererSystemTest, DestroyedMeshesDisappear) {
 // Materials
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(RendererSystemTest, TransparentFragmentsAreDiscarded) {
+TEST_F(RenderPipelineTest, TransparentFragmentsAreDiscarded) {
     AddAmbientLight();
     AddQuad(glm::vec4{1.f, 0.f, 0.f, 0.05f}, {0.f, 0.f, -2.f});
     EXPECT_TRUE(IsBackground(Render().Center()));
 }
 
-TEST_F(RendererSystemTest, DiffuseTexturesReplaceTheColor) {
+TEST_F(RenderPipelineTest, DiffuseTexturesReplaceTheColor) {
     const TempDirectory directory{};
     const auto texture{std::make_shared<Texture>()};
     texture->Create(directory.Write("image.bmp", TestAssets::MakeBmp(1, 1, {{0, 255, 0, 255}}, true)).string());
@@ -449,7 +449,7 @@ TEST_F(RendererSystemTest, DiffuseTexturesReplaceTheColor) {
 
 namespace {
 
-class ModelTextureOrientation : public RendererSystemTest {
+class ModelTextureOrientation : public RenderPipelineTest {
 protected:
     // The image of a model whose texture is red at the top and green at the bottom.
     PixelImage RenderModel(const bool isEmbedded) {
@@ -504,12 +504,12 @@ TEST_F(ModelTextureOrientation, TexturesLoadedFromFilesAreUpright) {
 // Lights
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(RendererSystemTest, WithoutLightsMeshesAreBlack) {
+TEST_F(RenderPipelineTest, WithoutLightsMeshesAreBlack) {
     AddQuad(White, {0.f, 0.f, -2.f});
     EXPECT_EQ(Render().Center(), (Pixel{0, 0, 0, 255}));
 }
 
-TEST_F(RendererSystemTest, DirectionalLightDependsOnTheAngle) {
+TEST_F(RenderPipelineTest, DirectionalLightDependsOnTheAngle) {
     AddQuad(White, {0.f, 0.f, -2.f});
     const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f})};
     EXPECT_NEAR(Render().Center().R, 255, 2) << "perpendicular";
@@ -521,7 +521,7 @@ TEST_F(RendererSystemTest, DirectionalLightDependsOnTheAngle) {
     EXPECT_EQ(Render().Center().R, 0) << "from behind";
 }
 
-TEST_F(RendererSystemTest, DirectionalLightDoesNotDependOnTheCamera) {
+TEST_F(RenderPipelineTest, DirectionalLightDoesNotDependOnTheCamera) {
     AddQuad(White, {0.f, 0.f, -2.f});
     AddDirectionalLight({1.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
     // The camera moves around the quad, but keeps looking at it.
@@ -532,7 +532,7 @@ TEST_F(RendererSystemTest, DirectionalLightDoesNotDependOnTheCamera) {
     EXPECT_NEAR(Render().Center().R, 180, 3);
 }
 
-TEST_F(RendererSystemTest, AmbientLightIsAddedToTheDiffuseLight) {
+TEST_F(RenderPipelineTest, AmbientLightIsAddedToTheDiffuseLight) {
     AddQuad(White, {0.f, 0.f, -2.f});
     AddDirectionalLight({0.f, 0.f, -1.f}, {0.2f, 0.f, 0.f}, {0.2f, 0.4f, 0.f});
     const auto pixel{Render().Center()};
@@ -541,14 +541,14 @@ TEST_F(RendererSystemTest, AmbientLightIsAddedToTheDiffuseLight) {
     EXPECT_EQ(pixel.B, 0);
 }
 
-TEST_F(RendererSystemTest, SeveralDirectionalLightsAreAdded) {
+TEST_F(RenderPipelineTest, SeveralDirectionalLightsAreAdded) {
     AddQuad(White, {0.f, 0.f, -2.f});
     AddDirectionalLight({0.f, 0.f, -1.f}, {0.f, 0.f, 0.f}, {1.f, 0.f, 0.f});
     AddDirectionalLight({0.f, 0.f, -1.f}, {0.f, 0.f, 0.f}, {0.f, 1.f, 0.f});
     EXPECT_EQ(Render().Center(), (Pixel{255, 255, 0, 255}));
 }
 
-TEST_F(RendererSystemTest, MoreLightsThanTheShaderSupportsAreAccepted) {
+TEST_F(RenderPipelineTest, MoreLightsThanTheShaderSupportsAreAccepted) {
     AddQuad(White, {0.f, 0.f, -2.f});
     for (int i{0}; i < 10; ++i) {
         AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.05f}, glm::vec3{0.f});
@@ -560,7 +560,7 @@ TEST_F(RendererSystemTest, MoreLightsThanTheShaderSupportsAreAccepted) {
     EXPECT_NEAR(Render().Center().R, 51, 2);
 }
 
-TEST_F(RendererSystemTest, PointLightFadesWithTheDistance) {
+TEST_F(RenderPipelineTest, PointLightFadesWithTheDistance) {
     AddQuad(White, {0.f, 0.f, -10.f}, 10.f);
     AddPointLight({0.f, 0.f, -8.f});
     const auto image{Render()};
@@ -569,7 +569,7 @@ TEST_F(RendererSystemTest, PointLightFadesWithTheDistance) {
     EXPECT_LT(image.At(5, 32).R, image.Center().R / 2);
 }
 
-TEST_F(RendererSystemTest, PointLightFollowsTheCameraView) {
+TEST_F(RenderPipelineTest, PointLightFollowsTheCameraView) {
     AddQuad(White, {0.f, 0.f, -10.f}, 10.f);
     AddPointLight({5.f, 0.f, -8.f});
     auto& camera{Registry.get<RelativeTransform>(CameraEntity).Value};
@@ -578,7 +578,7 @@ TEST_F(RendererSystemTest, PointLightFollowsTheCameraView) {
     EXPECT_NEAR(Render().Center().R, 255.f / 1.308f, 6);
 }
 
-TEST_F(RendererSystemTest, PointLightAttenuationCanBeConfigured) {
+TEST_F(RenderPipelineTest, PointLightAttenuationCanBeConfigured) {
     AddQuad(White, {0.f, 0.f, -10.f}, 10.f);
     auto& light{Registry.get<PointLight>(AddPointLight({0.f, 0.f, -8.f}))};
     light.Constant = 4.f;
@@ -587,7 +587,7 @@ TEST_F(RendererSystemTest, PointLightAttenuationCanBeConfigured) {
     EXPECT_NEAR(Render().Center().R, 64, 2);
 }
 
-TEST_F(RendererSystemTest, SpecularHighlights) {
+TEST_F(RenderPipelineTest, SpecularHighlights) {
     const auto mesh{MakeQuadMesh(glm::vec4{0.f, 0.f, 0.f, 1.f})};
     MaterialData material{};
     material.ColorDiffuse = glm::vec4{0.f, 0.f, 0.f, 1.f};
@@ -608,10 +608,10 @@ TEST_F(RendererSystemTest, SpecularHighlights) {
 namespace {
 
 // A wall at z = -10 lit from the left; the occluder at (-5, 0, -5) casts its shadow on the center of the wall.
-class ShadowTest : public RendererSystemTest {
+class ShadowTest : public RenderPipelineTest {
 protected:
     void SetUp() override {
-        RendererSystemTest::SetUp();
+        RenderPipelineTest::SetUp();
         if (!HasOpenGL()) {
             return;
         }
@@ -705,7 +705,7 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
     everythingShaders.AddShader(ShaderID::Standard, std::make_unique<Shader>(shaders + "vertex.glsl", shaders + "fragment.glsl"));
     everythingShaders.AddShader(ShaderID::Shadow, std::make_unique<Shader>(shaders + "ShadowVertex.glsl", shaders + "EmptyFrag.glsl"));
     everythingShaders.AddShader(ShaderID::InstanceCulling, std::make_unique<Shader>(directory.Write("cull.glsl", source).string()));
-    RendererSystem everythingRenderer{Registry, &Materials, Meshes.get(), &everythingShaders, &Framebuffers};
+    RenderPipeline everythingRenderer{Registry, Materials, *Meshes, everythingShaders, Framebuffers};
 
     const auto readShadowMap{[this] {
         std::vector<float> depth(1024 * 1024);
@@ -814,7 +814,7 @@ TEST_F(ShadowTest, TheShadowMapIsDrawnBeforeItIsUsed) {
 // Render targets
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(RendererSystemTest, EachRenderTargetUsesItsOwnCamera) {
+TEST_F(RenderPipelineTest, EachRenderTargetUsesItsOwnCamera) {
     AddAmbientLight();
     AddQuad(Red, {0.f, 0.f, -2.f});
     AddQuad(Green, {100.f, 0.f, -2.f});
@@ -825,17 +825,17 @@ TEST_F(RendererSystemTest, EachRenderTargetUsesItsOwnCamera) {
     EXPECT_EQ(Render(FramebufferID::FrustumDebugView).Center(), (Pixel{0, 255, 0, 255}));
 }
 
-TEST_F(RendererSystemTest, ADeletedViewpointIsSkipped) {
+TEST_F(RenderPipelineTest, ADeletedViewpointIsSkipped) {
     Registry.destroy(CameraEntity);
     EXPECT_NO_FATAL_FAILURE(RenderFrame());
 }
 
-TEST_F(RendererSystemTest, AViewpointWithoutProjectionIsSkipped) {
+TEST_F(RenderPipelineTest, AViewpointWithoutProjectionIsSkipped) {
     Registry.remove<Projection>(CameraEntity);
     EXPECT_NO_FATAL_FAILURE(RenderFrame());
 }
 
-TEST_F(RendererSystemTest, ViewportResizesAreAppliedByTheNextFrame) {
+TEST_F(RenderPipelineTest, ViewportResizesAreAppliedByTheNextFrame) {
     RenderFrame();
     const auto* const framebuffer{Framebuffers.GetFramebuffer(FramebufferID::Main)};
     ResizeViewport(FramebufferID::Main, {100, 40});
@@ -846,26 +846,48 @@ TEST_F(RendererSystemTest, ViewportResizesAreAppliedByTheNextFrame) {
     EXPECT_EQ(image.Count(IsBackground), 100 * 40);
 }
 
-TEST_F(RendererSystemTest, OnlyTheLastResizeCounts) {
+TEST_F(RenderPipelineTest, OnlyTheLastResizeCounts) {
     ResizeViewport(FramebufferID::Main, {100, 40});
     ResizeViewport(FramebufferID::Main, {30, 20});
     EXPECT_EQ(Render().Width, 30);
 }
 
-TEST_F(RendererSystemTest, InvalidSizesAreIgnored) {
+TEST_F(RenderPipelineTest, InvalidSizesAreIgnored) {
     ResizeViewport(FramebufferID::Main, {0, 40});
     EXPECT_EQ(Render().Width, ViewSize);
     ResizeViewport(FramebufferID::Main, {-10, -10});
     EXPECT_EQ(Render().Width, ViewSize);
 }
 
-TEST_F(RendererSystemTest, TheShadowMapIsNeverResized) {
+TEST_F(RenderPipelineTest, TheShadowMapIsNeverResized) {
     ResizeViewport(FramebufferID::Shadow, {100, 40});
     RenderFrame();
     EXPECT_EQ(TextureParameter(Framebuffers.GetFramebuffer(FramebufferID::Shadow)->GetDepthAttachmentID(), GL_TEXTURE_WIDTH), 1024);
 }
 
-TEST_F(RendererSystemTest, GpuTimingsAreRecorded) {
+TEST_F(RenderPipelineTest, AnEmptySceneCanBeRendered) {
+    entt::registry registry{};
+    MeshController meshes{registry};
+    RenderPipeline pipeline{registry, Materials, meshes, Shaders, Framebuffers};
+    EXPECT_NO_FATAL_FAILURE(pipeline.Update(registry));
+}
+
+TEST_F(RenderPipelineTest, AllTheLayersOfATargetAreDrawnIntoIt) {
+    // In the same pass and in another one, the scene first.
+    auto& target{Registry.get<RenderTarget>(TargetEntity)};
+    target.Passes.front().LayersMask.Layers.set(static_cast<std::size_t>(RenderLayer::DebugLines));
+    AddPass(target, ShaderID::FrustumDebug, RenderLayer::DebugFrustumIntersections);
+    AddAmbientLight();
+    AddQuad(Red, {-2.f, 0.f, -4.f});
+    Registry.emplace<DebugLine>(Registry.create(), glm::vec3{0.f, 3.f, -4.f}, glm::vec3{3.f, 3.f, -4.f}, glm::vec3{1.f, 0.f, 1.f});
+    SceneTesting::MakeBoxNode(Registry, {2.f, -1.f, -5.f}, 0.5f);
+    const auto image{Render()};
+    EXPECT_EQ(image.At(16, 32), (Pixel{255, 0, 0, 255}));
+    EXPECT_GT(image.Count([](const Pixel& pixel) { return pixel == Pixel{255, 0, 255, 255}; }), 15);
+    EXPECT_GT(image.Count([](const Pixel& pixel) { return pixel == Pixel{255, 0, 0, 255}; }), 16 * 16 + 10) << "the box too";
+}
+
+TEST_F(RenderPipelineTest, GpuTimingsAreRecorded) {
     for (int frame{0}; frame < 3; ++frame) {
         RenderFrame();
         glFinish();
@@ -880,7 +902,7 @@ TEST_F(RendererSystemTest, GpuTimingsAreRecorded) {
 
 namespace {
 
-class CullingDebugViewTest : public RendererSystemTest {
+class CullingDebugViewTest : public RenderPipelineTest {
 protected:
     // The render target is on the camera itself, as in DebugFramebufferPanel.
     void AddDebugCamera(const glm::vec3 position, const float fov = 90.f) {
@@ -940,10 +962,10 @@ TEST_F(CullingDebugViewTest, TheRenderTargetCanBeOnAnotherEntity) {
 
 namespace {
 
-class DebugLineTest : public RendererSystemTest {
+class DebugLineTest : public RenderPipelineTest {
 protected:
     void SetUp() override {
-        RendererSystemTest::SetUp();
+        RenderPipelineTest::SetUp();
         if (!HasOpenGL()) {
             return;
         }
@@ -984,12 +1006,12 @@ TEST_F(DebugLineTest, DisappearsWithItsComponent) {
 // Picking
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(RendererSystemTest, NothingIsPickedInAnEmptyScene) {
+TEST_F(RenderPipelineTest, NothingIsPickedInAnEmptyScene) {
     RenderFrame();
     EXPECT_FALSE(Pick(32, 32).has_value());
 }
 
-TEST_F(RendererSystemTest, EveryPickRequestIsAnsweredOnce) {
+TEST_F(RenderPipelineTest, EveryPickRequestIsAnsweredOnce) {
     const auto left{AddQuad(Red, {-2.f, 0.f, -4.f})};
     const auto right{AddQuad(Green, {2.f, 0.f, -4.f})};
     RenderFrame();
@@ -1007,7 +1029,7 @@ TEST_F(RendererSystemTest, EveryPickRequestIsAnsweredOnce) {
     EXPECT_TRUE(Registry.get<PickResult>(leftRequest).Hit.has_value());
 }
 
-TEST_F(RendererSystemTest, APickRequestUsesItsOwnView) {
+TEST_F(RenderPipelineTest, APickRequestUsesItsOwnView) {
     const auto quad{AddQuad(Red, {-2.f, 0.f, -4.f})};
     RenderFrame();
     const auto request{RequestPick(16, 32)};
@@ -1019,7 +1041,7 @@ TEST_F(RendererSystemTest, APickRequestUsesItsOwnView) {
     EXPECT_EQ(Registry.get<PickResult>(request).Hit->Entity, quad);
 }
 
-TEST_F(RendererSystemTest, PicksTheMeshUnderTheCursor) {
+TEST_F(RenderPipelineTest, PicksTheMeshUnderTheCursor) {
     const auto left{AddQuad(Red, {-2.f, 0.f, -4.f})};
     const auto right{AddQuad(Green, {2.f, 0.f, -4.f})};
     RenderFrame();
@@ -1029,7 +1051,7 @@ TEST_F(RendererSystemTest, PicksTheMeshUnderTheCursor) {
     EXPECT_TRUE(PickEntity(16, 60) == entt::null);
 }
 
-TEST_F(RendererSystemTest, PickingKnowsWhereTheMeshWasHit) {
+TEST_F(RenderPipelineTest, PickingKnowsWhereTheMeshWasHit) {
     Registry.get<RelativeTransform>(CameraEntity).Value.Position = {3.f, 1.f, 5.f};
     Registry.emplace_or_replace<TransformDirtyFlag>(CameraEntity);
     AddQuad(Red, {3.f, 1.f, -5.f}, 20.f);
@@ -1042,7 +1064,7 @@ TEST_F(RendererSystemTest, PickingKnowsWhereTheMeshWasHit) {
     EXPECT_NEAR(hit->Distance, glm::length(point - glm::vec3(3.f, 1.f, 5.f)), 1e-2f);
 }
 
-TEST_F(RendererSystemTest, PickingReturnsTheNodeThatOwnsTheMesh) {
+TEST_F(RenderPipelineTest, PickingReturnsTheNodeThatOwnsTheMesh) {
     const auto mesh{AddQuad(Red, {0.f, 0.f, -2.f})};
     const auto node{Registry.create()};
     Registry.emplace<MeshOwner>(mesh, node);
@@ -1052,7 +1074,7 @@ TEST_F(RendererSystemTest, PickingReturnsTheNodeThatOwnsTheMesh) {
     EXPECT_EQ(PickEntity(32, 32), mesh) << "the owner no longer exists";
 }
 
-TEST_F(RendererSystemTest, PickingFollowsTheShapeAndNotTheBounds) {
+TEST_F(RenderPipelineTest, PickingFollowsTheShapeAndNotTheBounds) {
     const auto triangle{Meshes->CreateMesh(RawMeshData{.Vertices = {{-1.f, -1.f, 0.f}, {1.f, -1.f, 0.f}, {-1.f, 1.f, 0.f}},
                                                        .Indices = {0, 1, 2},
                                                        .TextureCoords = std::vector<glm::vec2>(3),
@@ -1065,7 +1087,7 @@ TEST_F(RendererSystemTest, PickingFollowsTheShapeAndNotTheBounds) {
     EXPECT_EQ(PickEntity(44, 44), back) << "in the bounds of the triangle, but out of it";
 }
 
-TEST_F(RendererSystemTest, BackFacesAndHiddenMeshesAreNotPicked) {
+TEST_F(RenderPipelineTest, BackFacesAndHiddenMeshesAreNotPicked) {
     AddInstance(MakeQuadMesh(Red), Transform{{0.f, 0.f, -1.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})});
     AddQuad(White, {0.f, 0.f, -4.f});
     const auto visible{AddQuad(Green, {0.f, 0.f, -2.f})};
@@ -1075,7 +1097,7 @@ TEST_F(RendererSystemTest, BackFacesAndHiddenMeshesAreNotPicked) {
     EXPECT_EQ(PickEntity(32, 32), visible);
 }
 
-TEST_F(RendererSystemTest, TransparentPartsAreNotPicked) {
+TEST_F(RenderPipelineTest, TransparentPartsAreNotPicked) {
     const TempDirectory directory{};
     const auto texture{std::make_shared<Texture>()};
     texture->Create(directory.Write("image.bmp", TestAssets::MakeBmp(4, 1, {{255, 0, 0, 255}, {255, 0, 0, 255}, {255, 0, 0, 0}, {255, 0, 0, 0}}, true)));
@@ -1089,7 +1111,7 @@ TEST_F(RendererSystemTest, TransparentPartsAreNotPicked) {
     EXPECT_EQ(PickEntity(48, 32), behind);
 }
 
-TEST_F(RendererSystemTest, PickingSeesTheChangesSinceTheLastFrame) {
+TEST_F(RenderPipelineTest, PickingSeesTheChangesSinceTheLastFrame) {
     const auto first{AddQuad(Red, {0.f, 0.f, -2.f})};
     const auto second{AddQuad(Green, {0.f, 0.f, -3.f})};
     RenderFrame();
@@ -1100,7 +1122,7 @@ TEST_F(RendererSystemTest, PickingSeesTheChangesSinceTheLastFrame) {
     EXPECT_TRUE(PickEntity(32, 32) == entt::null);
 }
 
-TEST_F(RendererSystemTest, PickingDoesNotChangeTheImage) {
+TEST_F(RenderPipelineTest, PickingDoesNotChangeTheImage) {
     AddAmbientLight();
     AddQuad(Red, {-2.f, 0.f, -4.f});
     AddQuad(Green, {2.f, 1.f, -4.f});
@@ -1113,7 +1135,7 @@ TEST_F(RendererSystemTest, PickingDoesNotChangeTheImage) {
     }
 }
 
-TEST_F(RendererSystemTest, PickingUsesTheCameraAndNotOnlyItsPosition) {
+TEST_F(RenderPipelineTest, PickingUsesTheCameraAndNotOnlyItsPosition) {
     auto& camera{Registry.get<RelativeTransform>(CameraEntity).Value};
     camera.Position = {200.f, 30.f, -40.f};
     camera.Rotation = glm::angleAxis(glm::radians(-90.f), glm::vec3{0.f, 1.f, 0.f});// looks down +X
@@ -1126,7 +1148,7 @@ TEST_F(RendererSystemTest, PickingUsesTheCameraAndNotOnlyItsPosition) {
     EXPECT_TRUE(PickEntity(16, 16) == entt::null);
 }
 
-TEST_F(RendererSystemTest, PickingSeesTheSameMipmapsAsTheImage) {
+TEST_F(RenderPipelineTest, PickingSeesTheSameMipmapsAsTheImage) {
     AddAmbientLight();
     // Few opaque texels: whether a pixel is transparent depends on how many of them are averaged.
     std::mt19937 random{5};
@@ -1156,7 +1178,7 @@ TEST_F(RendererSystemTest, PickingSeesTheSameMipmapsAsTheImage) {
     EXPECT_LE(different, 10);
 }
 
-TEST_F(RendererSystemTest, PickingMatchesTheImageInEveryPixel) {
+TEST_F(RenderPipelineTest, PickingMatchesTheImageInEveryPixel) {
     AddAmbientLight();
     std::mt19937 random{7};
     std::uniform_real_distribution<float> offset{-1.f, 1.f};

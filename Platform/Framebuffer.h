@@ -62,7 +62,10 @@ public:
     Framebuffer(Framebuffer&&) = delete;
     Framebuffer& operator=(Framebuffer&&) = delete;
 
+    // Binds it for drawing, and clears it.
     void Bind() const;
+
+    void BindWithoutClearing() const;
 
     [[nodiscard]] uint32_t GetColorAttachmentID(size_t index = 0) const;
 

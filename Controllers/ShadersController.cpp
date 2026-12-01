@@ -6,7 +6,7 @@ void ShadersController::AddShader(const ShaderID shaderID, std::unique_ptr<Shade
     _shaderIdToShader.emplace(shaderID, std::move(shader));
 }
 
-Shader* ShadersController::GetShader(const ShaderID shaderID) {
+Shader* ShadersController::GetShader(const ShaderID shaderID) const {
     assert(_shaderIdToShader.contains(shaderID));
-    return _shaderIdToShader[shaderID].get();
+    return _shaderIdToShader.at(shaderID).get();
 }

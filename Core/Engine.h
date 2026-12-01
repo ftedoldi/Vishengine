@@ -6,7 +6,7 @@
 #include "Controllers/ShadersController.h"
 #include "Events/WindowEvents.h"
 #include "InputManager.h"
-#include "Systems/RendererSystem.h"
+#include "RenderPipeline.h"
 #include "Systems/TransformSystem.h"
 #include "ThreadPool.h"
 #include "Window.h"
@@ -96,7 +96,7 @@ private:
 
     std::unique_ptr<FramebuffersController> _framebuffersController{};
 
-    std::unique_ptr<RendererSystem> _rendererSystem{};
+    std::unique_ptr<RenderPipeline> _renderPipeline{};
 
     std::unique_ptr<InputManager> _inputManager{};
 
