@@ -6,7 +6,6 @@
 #include "Core/RegistryBindings.h"
 #include "DataStructures/Octree.h"
 #include "Resources/SpatialCandidates.h"
-#include "Systems/DestroyEventsSystem.h"
 #include "Systems/SpatialSystem.h"
 #include "Systems/TransformSystem.h"
 
@@ -34,7 +33,6 @@ protected:
     void Frame() {
         Transforms.Update(Registry);
         SpatialSystem::Update(Registry);
-        DestroyEventsSystem::Update(Registry);
     }
 
     void MoveTo(const entt::entity entity, const glm::vec3 position) {

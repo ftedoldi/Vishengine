@@ -159,8 +159,7 @@ void TransformSystem::Update(entt::registry& registry) {
         }
     });
     _propagate(registry);
-    auto& changedEntities{registry.ctx().emplace<TransformChanges>().Entities};
-    changedEntities.insert(changedEntities.end(), _updatedEntities.begin(), _updatedEntities.end());
+    registry.ctx().emplace<TransformChanges>().Entities = _updatedEntities;
 
     // Keep ViewTransform in sync with WorldTransform for the viewpoints whose transform changed. The one of the directional lights
     // is somewhere else, see DirectionalLightSystem.

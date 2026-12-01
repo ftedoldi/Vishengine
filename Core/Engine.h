@@ -47,7 +47,7 @@ public:
 
     void Render();
 
-    // Discards the events, destroys the dead entities and shows the frame.
+    // Destroys the dead entities and shows the frame.
     void EndFrame();
 
     // ----

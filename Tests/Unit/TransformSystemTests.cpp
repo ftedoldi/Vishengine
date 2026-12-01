@@ -11,7 +11,6 @@
 #include "Core/ThreadPool.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Resources/TransformChanges.h"
-#include "Systems/DestroyEventsSystem.h"
 #include "Systems/DirectionalLightSystem.h"
 #include "Systems/TransformSystem.h"
 
@@ -36,11 +35,7 @@ const glm::vec3 AxisY{0.f, 1.f, 0.f};
 
 class TransformSystemTest : public testing::Test {
 protected:
-    // One frame: the changes are discarded at the end of it.
-    void Update() {
-        DestroyEventsSystem::Update(Registry);
-        System.Update(Registry);
-    }
+    void Update() { System.Update(Registry); }
 
     // The changes of the last update.
     std::vector<entt::entity> Updated() { return Registry.ctx().emplace<TransformChanges>().Entities; }
@@ -483,7 +478,6 @@ struct LargeScene {
 
     // One frame.
     void Update(TransformSystem& system) {
-        DestroyEventsSystem::Update(Registry);
         system.Update(Registry);
         Updated = Registry.ctx().get<TransformChanges>().Entities;
     }

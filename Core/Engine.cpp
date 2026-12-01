@@ -20,7 +20,6 @@
 #include "Systems/CameraProjectionUpdaterSystem.h"
 #include "Systems/CameraSystem.h"
 #include "Systems/DestroyDeadSystem.h"
-#include "Systems/DestroyEventsSystem.h"
 #include "Systems/DirectionalLightSystem.h"
 #include "Systems/SpatialSystem.h"
 #include "TransformUtils.h"
@@ -161,8 +160,8 @@ void Engine::Render() {
 }
 
 void Engine::EndFrame() {
-    // The dead entities last: the events may refer to them.
-    { PROFILE_SCOPE("Cleanup"); DestroyEventsSystem::Update(_registry); DestroyDeadSystem::Update(_registry); }
+    // After every system: none of them has an entity disappear while it uses it.
+    { PROFILE_SCOPE("Cleanup"); DestroyDeadSystem::Update(_registry); }
     { PROFILE_SCOPE("SwapBuffers"); _window->Update(); }
 }
 
