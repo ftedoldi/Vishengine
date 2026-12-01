@@ -18,15 +18,20 @@ Decide here, **before** creating a component or a system:
 | What you have to represent | Use | Example |
 |---|---|---|
 | It has an identity, or there are many in the scene: somebody looks it up, changes it, links it to something | entities + components | nodes, meshes, lights, cameras |
-| There is at most one | resource in `ctx()` | `InputState`, `PendingSelection` |
-| It is produced and consumed, and nobody looks for it afterwards | list in a resource, emptied by its consumer | `DebugLines`, `TransformChanges` |
-| A question waiting for an answer, possibly from several askers | entity with the request, then the answer on the same entity | `PickRequest` → `PickResult` |
+| There is at most one, and several systems use it | resource in `ctx()` | `InputState`, `PendingSelection`, `MeshPicking` |
+| There is at most one, and a single system uses it | private member of the system | the captured buttons of `EditorCameraMoveSystem` |
+| Work to do: it is produced and consumed, and nobody looks for it afterwards | list in a resource, emptied by its consumer | `DebugLines` |
+| What happened in this frame | list in a resource, written from scratch by its producer | `TransformChanges`, `InputState::MouseButtonEvents` |
+| A question waiting for an answer, one at a time | resource with the request and the result | `MeshPicking` |
+| Several questions at the same time, today and not "maybe one day" | entity with the request, then the answer on the same entity | none at the moment |
 | A GPU object, a cache, an external library | plain class | `GpuScene`, `LineDrawer`, `MeshStore` |
-| A computation on a few values | free function | `CoordUtils::GetPitchYaw` |
+| A computation on a few values, or a derived value that is cheap | free function | `CoordUtils::GetPitchYaw`, `RenderPasses::GetCullingFrustum` |
 
 **Signs of abuse.** When you see one, go back to the table:
 - "Destroy the previous one, create the new one": there is only one, so it is a resource.
-- A component that a single system writes and a single system reads, always on a single entity.
+- A component that a single system writes and a single system reads, always on a single entity. Also when it is the same system: `AspectRatio` was only a step of computing `Projection`.
+- A derived component that others compute again by themselves: `ViewFrustum` had one reader, while the culling had its own.
+- An event that nobody listens to.
 - A system of one line, or one that only exists to empty the queue of another.
 - An entity created only to have a place for a value.
 - More new types than lines of new logic.
@@ -55,11 +60,11 @@ Only if all of these hold:
 - it has its own contract: it reads and writes other data than an existing system;
 - keeping it apart avoids a real coupling.
 
-Otherwise it is a function, or a line in the pipeline or in the system that already does that work. A queue is emptied by its consumer, if there is one; with several consumers, by a cleanup step.
+Otherwise it is a function, or a line in the pipeline or in the system that already does that work. Nobody needs a system that empties lists: work to do is emptied by its consumer, what happened in the frame is written from scratch by its producer (so several systems can read it, and it does not grow if one of them does not run).
 
 ## Components
 
-- Small aggregate `struct`s. One component = one concept and **one writer**: a component written by three systems is three components (see `Camera` / `AspectRatio` / `ViewFrustum` / `FlySpeed`).
+- Small aggregate `struct`s. One component = one concept and **one writer**: a component written by three systems is three components (see `Camera` / `Projection` / `FlySpeed`).
 - The settings of the user and the derived values are in different components.
 - Tags (empty structs) for rare or stable states.
 - References to other entities with `entt::entity` (empty: `entt::null`).
@@ -71,18 +76,18 @@ Otherwise it is a function, or a line in the pipeline or in the system that alre
 The standard form in the project is a free function in a namespace, one file for each system.
 
 ```cpp
-// Systems/CameraSystem.h
-// Computes what each camera can see.
-// reads: ViewTransform, Projection
-// writes: ViewFrustum
-namespace CameraSystem {
+// Systems/CameraProjectionSystem.h
+// Keeps the projection of the cameras in sync with their settings and with the size of the viewport they render into.
+// reads: Camera, RenderTarget, ViewportSizes (resource)
+// writes: Projection
+namespace CameraProjectionSystem {
 
 void Update(entt::registry& registry);
 
 }
 ```
 
-- A class is fine if it has a justified **private** state: GPU objects, scratch memory, a thread pool.
+- A class is fine if it has a justified **private** state: GPU objects, scratch memory, a thread pool, what only that system remembers between frames.
 - Injecting shared resources (GPU classes, `ThreadPool`) is fine; injecting a system is not.
 - `const` in views and in `find`/`get` for everything that is only read.
 - It must work with no entities and without its optional resources (`ctx().find`).
@@ -99,8 +104,8 @@ void Update(entt::registry& registry);
 Choose the simplest one that is enough:
 
 1. **State component or tag**, if the data belongs to entities of the scene (`WorldTransform`, `SelectedTag`).
-2. **Resource in `ctx()`**, if it is unique (`ViewportSizes`) or a queue (`TransformChanges`, `DebugLines`).
-3. **Request/answer entity**, if there can be several askers. The id of the entity links the question to its answer; destroying it cancels the question.
+2. **Resource in `ctx()`**, if it is unique (`ViewportSizes`) or a list (`TransformChanges`, `DebugLines`).
+3. **Request/answer entity**, only if there are several askers at the same time; with one, a resource (`MeshPicking`). The id of the entity links the question to its answer; destroying it cancels the question.
 4. **`entt::dispatcher`**, only at the boundaries (window, editor): always `enqueue`, delivered with `update()` at the sync point. Never in systems, never `trigger`.
 5. **Registry signals**, only for invariants and external mirrors (octree, GpuScene, counting the assets). Documented in `Core/RegistryBindings.h`. Listeners only do bookkeeping: the real work waits for its turn.
 
@@ -113,13 +118,13 @@ Choose the simplest one that is enough:
 The phases are in `Core/Engine` (`BeginFrame`, `Simulate`, `Render`, `EndFrame`) and in `Core/RenderPipeline`. The application (`EditorApplication`, `Game`) puts them in order and adds its own steps. Every order dependency is a comment there:
 
 ```cpp
-// After Transform and Projection: ViewTransform, Projection. writes: ViewFrustum
-{ PROFILE_SCOPE("Camera"); CameraSystem::Update(_registry); }
+// After Transform: WorldTransform of the camera and of the lights. writes: ViewTransform and Projection of the lights
+{ PROFILE_SCOPE("Directional Light"); DirectionalLightSystem::Update(_registry); }
 ```
 
 - `BeginFrame` is the sync point: it delivers the events, and takes a snapshot of input and time. Entities may be created here.
 - GLFW callbacks only enqueue.
-- Trivial steps do not have to be systems.
+- Trivial steps do not have to be systems: `RenderPipeline` calls `GpuScene::Update()`, which is a class, directly.
 
 ## Engine and editor
 
@@ -168,5 +173,5 @@ Before adding a state, check whether it already exists. Mistakes already made he
 - [ ] `reads:`/`writes:` are true; `const` where I only read.
 - [ ] The order, and its reason, is in the pipeline.
 - [ ] Stored entities are validated; destruction is deferred.
-- [ ] It is clear who empties each queue.
+- [ ] It is clear who empties, or writes from scratch, each list.
 - [ ] There is a test and, if it is about performance, a number before and after.

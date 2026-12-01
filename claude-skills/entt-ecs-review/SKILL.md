@@ -39,11 +39,14 @@ grep -rnE 'entt::observer|runtime_view' --include=*.cpp --include=*.h . --exclud
 - A component or an entity for something unique: it should be a resource.
 - Entities used as a queue: it should be a list in a resource.
 - A system of one line, or one that only exists to empty the queue of another.
-- A component with one writer and one reader, on a single entity.
+- A component with one writer and one reader, on a single entity; or used by one system only.
+- A resource used by one system only: it should be a private member.
+- A request/answer entity with a single asker: it should be a resource.
+- A derived value that its other users compute again by themselves; an event that nobody listens to.
 - Debug features, caches or GPU objects modeled as components.
 - Many new types for little logic: propose the simplest version, and count the types that go away.
 
-Ask the opposite too: a simplification that makes a system call another one is not acceptable.
+Ask the opposite too: a simplification that makes a system call another one is not acceptable. Do not report either a small system that works on any number of entities at a precise moment of the frame and introduces no types (`DestroyDeadSystem`, `FramebufferSystem`): as a function it would be the same code somewhere else.
 
 ### Architecture (blocking)
 - A system calls, includes or knows another system, also through callbacks.
@@ -59,7 +62,7 @@ Ask the opposite too: a simplification that makes a system call another one is n
 - During an iteration: destroying other entities, or adding/removing the iterated types on others.
 - A stored `entt::entity` used without `valid()`/`contains()`.
 - `get<T>` of a component that is not guaranteed; `emplace` of one that is already there.
-- Queues that are never emptied, or emptied before everybody has read them.
+- Lists that are never emptied (also when their consumer returns early), or emptied before everybody has read them.
 - `on_update` expected, but the change is made through a reference.
 - Orphan children; assets that are never released.
 - Storages created in parallel.
