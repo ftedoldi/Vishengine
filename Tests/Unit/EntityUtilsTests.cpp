@@ -2,7 +2,7 @@
 
 #include "Components/DeadTag.h"
 #include "Core/EntityUtils.h"
-#include "Core/EditorSelection.h"
+#include "Editor/EditorSelection.h"
 #include "Systems/DestroyDeadSystem.h"
 
 #include <entt/entt.hpp>

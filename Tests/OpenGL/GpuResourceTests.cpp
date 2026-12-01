@@ -609,6 +609,20 @@ TEST_F(GpuTimerTest, CanBeUsedForManyFramesWithoutWaiting) {
     EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
 }
 
+TEST_F(FramebufferTest, CanBePresentedToTheWindow) {
+    auto spec{ColorSpec(64, 64)};
+    spec.ClearColor = glm::vec4{0.f, 1.f, 0.f, 1.f};
+    const Framebuffer framebuffer{spec};
+    framebuffer.Bind();
+    framebuffer.PresentToWindow(320, 240);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glFinish();
+    Pixel pixel{};
+    glReadPixels(160, 120, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &pixel);
+    EXPECT_EQ(pixel.G, 255);
+    EXPECT_EQ(pixel.R, 0);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // LineDrawer
 // ---------------------------------------------------------------------------------------------------------------------

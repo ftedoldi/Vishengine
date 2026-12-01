@@ -108,6 +108,10 @@ void Framebuffer::Resize(const int32_t width, const int32_t height) {
     _createAttachments();
 }
 
+void Framebuffer::PresentToWindow(const int32_t windowWidth, const int32_t windowHeight) const {
+    glBlitNamedFramebuffer(_framebuffer, 0, 0, 0, _spec.Width, _spec.Height, 0, 0, windowWidth, windowHeight, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+}
+
 void Framebuffer::_createAttachments() {
     glCreateFramebuffers(1, &_framebuffer);
 

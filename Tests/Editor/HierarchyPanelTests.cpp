@@ -7,7 +7,7 @@
 #include "Components/Name.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
-#include "Core/EditorSelection.h"
+#include "Editor/EditorSelection.h"
 #include "Editor/HierarchyPanel.h"
 
 #include <gmock/gmock.h>

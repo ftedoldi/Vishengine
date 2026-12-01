@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Camera/CameraFactory.h"
+#include "Editor/EditorCameraFactory.h"
 #include "Components/BoundingBox.h"
 #include "Components/Camera/ActiveCameraTag.h"
 #include "Components/MeshNode.h"
@@ -47,7 +48,7 @@ inline entt::entity AddMeshEntity(entt::registry& registry, const entt::entity n
 // A 90 degrees FOV, square editor camera looking down -Z.
 inline entt::entity MakeActiveEditorCamera(entt::registry& registry, const glm::vec3 position = glm::vec3{0.f},
                                            const float farPlane = 100.f) {
-    const auto camera{CameraFactory::CreateEditorCamera(registry, position, 90.f, 1.f, 0.1f, farPlane, CameraType::Perspective)};
+    const auto camera{EditorCameraFactory::CreateEditorCamera(registry, position, 90.f, 1.f, 0.1f, farPlane, CameraType::Perspective)};
     registry.emplace<ActiveCameraTag>(camera);
     return camera;
 }

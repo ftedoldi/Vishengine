@@ -1,15 +1,16 @@
 #include "PickRequestSystem.h"
 
 #include "Components/Camera/Camera.h"
-#include "Components/Camera/EditorCameraTag.h"
+#include "Editor/Components/EditorCameraTag.h"
 #include "Components/MeshNode.h"
 #include "Components/PickingComponents.h"
+#include "Editor/Components/SelectionPicking.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Core/Raycaster.h"
 #include "DataStructures/Octree.h"
 #include "Events/WindowEvents.h"
-#include "Resources/ScenePanelInputState.h"
+#include "Editor/Resources/ScenePanelInputState.h"
 
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>

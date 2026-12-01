@@ -19,8 +19,8 @@
 #include <memory>
 
 // Draws the scene into the framebuffers of the RenderTargets. Its state is all about the GPU.
-// reads: RenderTarget, LitPassTag, ViewTransform, Projection, WorldTransform, Mesh, PointLight, DirectionalLight, ViewFrustum, EditorCameraTag,
-//        BoundingBox, MeshOwner, PickRequest, PickingRay, ViewportSizes, DebugDrawSettings (resources)
+// reads: RenderTarget, LitPassTag, ViewTransform, Projection, WorldTransform, Mesh, PointLight, DirectionalLight, ViewFrustum,
+//        BoundingBox, MeshOwner, PickRequest, DebugLine, ViewportSizes (resource)
 // writes: PickResult
 class RendererSystem {
 public:
@@ -58,10 +58,10 @@ private:
     // Culls the scene, on the GPU, for a pass of a render target, and binds the result for drawing.
     void _cullForDrawing(const RenderTarget& renderTarget, const entt::registry& registry);
 
-    // The bounding boxes of the scene, colored by whether they are in the frustum of the editor camera.
-    void _drawDebugFrustumIntersections(const glm::mat4& projectionMatrix, const Transform& viewTransform, entt::registry& registry) const;
+    // The bounding boxes of the scene, colored by whether they are in the frustum of the culling viewpoint.
+    void _drawDebugFrustumIntersections(const RenderTarget& renderTarget, const glm::mat4& projectionMatrix, const Transform& viewTransform, entt::registry& registry) const;
 
-    void _drawDebugPickingRay(const glm::mat4& projectionMatrix, const Transform& viewTransform, entt::registry& registry) const;
+    void _drawDebugLines(const glm::mat4& projectionMatrix, const Transform& viewTransform, entt::registry& registry) const;
 
     void _bindMaterial(const Shader* shader, const MaterialData& material) const;
 

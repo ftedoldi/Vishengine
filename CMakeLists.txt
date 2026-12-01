@@ -72,7 +72,6 @@ file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
         Camera/*.h
         Core/*.h
         Debug/*.h
-        Editor/*.h
         Utils/*.h
         Math/*.h
         Shaders/*.h
@@ -98,7 +97,6 @@ file(GLOB PROJECT_SOURCES CONFIGURE_DEPENDS
         Camera/*.cpp
         Core/*.cpp
         Debug/*.cpp
-        Editor/*.cpp
         Utils/*.cpp
         Math/*.cpp
         Shaders/*.cpp
@@ -131,8 +129,15 @@ file(GLOB PROJECT_CONFIGS
         .gitmodules
 )
 
-# Everything but the entry point lives in a library, so the tests can link it too.
-list(FILTER PROJECT_SOURCES EXCLUDE REGEX "/main[.]cpp$")
+file(GLOB EDITOR_FILES CONFIGURE_DEPENDS
+        Editor/*.h Editor/*.cpp
+        Editor/Components/*.h
+        Editor/Resources/*.h
+        Editor/Systems/*.h Editor/Systems/*.cpp
+)
+
+# Everything but the entry points lives in libraries, so the tests can link it too.
+list(FILTER PROJECT_SOURCES EXCLUDE REGEX "/(main|PlayerMain)[.]cpp$")
 
 # -----------------------------
 # Engine library
@@ -183,33 +188,44 @@ target_link_libraries(${PROJECT_NAME}Core PUBLIC
         assimp
         glfw
         EnTT::EnTT
-        imgui
-        imguizmo
         glad
         OpenGL::GL
         Threads::Threads
 )
 
 # -----------------------------
-# Executable
+# Editor library
 # -----------------------------
+# The engine does not depend on it: an application can do without.
+add_library(${PROJECT_NAME}Editor STATIC ${EDITOR_FILES})
+target_link_libraries(${PROJECT_NAME}Editor PUBLIC
+        ${PROJECT_NAME}Core
+        imgui
+        imguizmo
+)
+
+# -----------------------------
+# Executables
+# -----------------------------
+# The editor, and the player: the engine without the editor. They share the output directory, and the resources in it.
 add_executable(${PROJECT_NAME}
         main.cpp
         ${PROJECT_SHADERS}
         ${PROJECT_CONFIGS}
 )
-target_link_libraries(${PROJECT_NAME} PRIVATE ${PROJECT_NAME}Core)
+target_link_libraries(${PROJECT_NAME} PRIVATE ${PROJECT_NAME}Editor)
 
-if(MSVC)
-    target_link_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Debug>:/DEBUG:FASTLINK>)
-endif()
+add_executable(${PROJECT_NAME}Player PlayerMain.cpp)
+target_link_libraries(${PROJECT_NAME}Player PRIVATE ${PROJECT_NAME}Core)
 
-# -----------------------------
-# Output directory
-# -----------------------------
-set_target_properties(${PROJECT_NAME} PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${PROJECT_NAME}
-)
+foreach(application ${PROJECT_NAME} ${PROJECT_NAME}Player)
+    if(MSVC)
+        target_link_options(${application} PRIVATE $<$<CONFIG:Debug>:/DEBUG:FASTLINK>)
+    endif()
+    set_target_properties(${application} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${PROJECT_NAME}
+    )
+endforeach()
 
 # -----------------------------
 # Runtime resources
@@ -233,13 +249,16 @@ add_custom_target(${PROJECT_NAME}Resources
         VERBATIM
 )
 add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}Resources)
+add_dependencies(${PROJECT_NAME}Player ${PROJECT_NAME}Resources)
 
 # On Windows, shared dependencies (e.g. assimp) must sit next to the executable to be found at startup.
 if(WIN32)
-    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-            COMMAND "$<IF:$<BOOL:$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>>,${CMAKE_COMMAND};-E;copy_if_different;$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>;$<TARGET_FILE_DIR:${PROJECT_NAME}>,${CMAKE_COMMAND};-E;true>"
-            COMMAND_EXPAND_LISTS
-    )
+    foreach(application ${PROJECT_NAME} ${PROJECT_NAME}Player)
+        add_custom_command(TARGET ${application} POST_BUILD
+                COMMAND "$<IF:$<BOOL:$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>>,${CMAKE_COMMAND};-E;copy_if_different;$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>;$<TARGET_FILE_DIR:${application}>,${CMAKE_COMMAND};-E;true>"
+                COMMAND_EXPAND_LISTS
+        )
+    endforeach()
 endif()
 
 # -----------------------------

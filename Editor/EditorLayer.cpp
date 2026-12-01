@@ -2,9 +2,9 @@
 
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
-#include "Events/EditorEvents.h"
-#include "Resources/ScenePanelInputState.h"
-#include "Resources/DebugDrawSettings.h"
+#include "Events/ApplicationEvents.h"
+#include "Editor/Resources/ScenePanelInputState.h"
+#include "Editor/Resources/DebugDrawSettings.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -106,7 +106,7 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
 
     if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem("Exit", "Alt+F4")) {
-            dispatcher.enqueue<EditorEvents::ExitRequestedEvent>();
+            dispatcher.enqueue<ApplicationEvents::ExitRequestedEvent>();
         }
         ImGui::EndMenu();
     }

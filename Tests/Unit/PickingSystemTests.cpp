@@ -1,18 +1,21 @@
 #include "Support/GlmTesting.h"
 #include "Support/SceneTesting.h"
 
+#include "Components/DebugLine.h"
 #include "Components/PickingComponents.h"
+#include "Editor/Components/SelectionPicking.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
-#include "Core/EditorSelection.h"
+#include "Editor/EditorSelection.h"
 #include "DataStructures/Octree.h"
 #include "Events/WindowEvents.h"
-#include "Resources/DebugDrawSettings.h"
-#include "Resources/ScenePanelInputState.h"
+#include "Editor/Resources/DebugDrawSettings.h"
+#include "Editor/Resources/ScenePanelInputState.h"
 #include "Systems/CameraSystem.h"
 #include "Systems/DestroyEventsSystem.h"
-#include "Systems/PickRequestSystem.h"
-#include "Systems/PickSelectionSystem.h"
+#include "Editor/Systems/PickRequestSystem.h"
+#include "Editor/Systems/PickSelectionSystem.h"
+#include "Editor/Systems/PickingRaySystem.h"
 #include "Systems/SpatialSystem.h"
 #include "Systems/TransformSystem.h"
 
@@ -404,9 +407,31 @@ TEST_F(PickingSystemTest, WorksWithoutItsResources) {
     registry.emplace<WindowsEvents::MousePressedEvent>(registry.create(), GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS, 0.f, 0.f);
     EXPECT_NO_FATAL_FAILURE(PickRequestSystem::Update(registry));
     EXPECT_NO_FATAL_FAILURE(PickSelectionSystem::Update(registry));
+    EXPECT_NO_FATAL_FAILURE(PickingRaySystem::Update(registry));
     EXPECT_NO_FATAL_FAILURE(DestroyEventsSystem::Update(registry));
 }
 
-TEST_F(PickingSystemTest, ThePickingRayIsHiddenByDefault) {
-    EXPECT_FALSE(DebugDrawSettings{}.ShowPickingRay);
+TEST_F(PickingSystemTest, ThePickingRayIsShownOnlyWhenAsked) {
+    Start();
+    Click(300.f, 250.f);
+    PickingRaySystem::Update(Registry);
+    EXPECT_TRUE(Registry.view<DebugLine>().empty()) << "hidden by default";
+
+    Registry.ctx().get<DebugDrawSettings>().ShowPickingRay = true;
+    PickingRaySystem::Update(Registry);
+    PickingRaySystem::Update(Registry);
+    ASSERT_EQ(Registry.view<DebugLine>().size(), 1u);
+    const auto entity{Registry.view<DebugLine>().front()};
+    EXPECT_EQ(Registry.get<DebugLine>(entity).End, Registry.get<PickingRay>(entity).End);
+
+    Registry.ctx().get<DebugDrawSettings>().ShowPickingRay = false;
+    PickingRaySystem::Update(Registry);
+    EXPECT_TRUE(Registry.view<DebugLine>().empty());
+    EXPECT_EQ(Registry.view<PickingRay>().size(), 1u) << "it can be shown again";
+}
+
+TEST_F(PickingSystemTest, ThePickingRayLeavesTheOtherLinesAlone) {
+    Registry.emplace<DebugLine>(Registry.create());
+    PickingRaySystem::Update(Registry);
+    EXPECT_EQ(Registry.view<DebugLine>().size(), 1u);
 }

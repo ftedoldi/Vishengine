@@ -9,7 +9,7 @@
 #include "Editor/ContentBrowserPanel.h"
 #include "Editor/ProfilerPanel.h"
 #include "Editor/ToolbarPanel.h"
-#include "Events/EditorEvents.h"
+#include "Editor/EditorEvents.h"
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
 

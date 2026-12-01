@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Events/EditorEvents.h"
+#include "Events/ApplicationEvents.h"
 #include "Events/WindowEvents.h"
 #include "GLFW/glfw3.h"
 
@@ -51,7 +51,7 @@ private:
 
     void _setMouseMovedCallback() const;
 
-    void _onExitRequested(EditorEvents::ExitRequestedEvent) const;
+    void _onExitRequested(ApplicationEvents::ExitRequestedEvent) const;
 
     GLFWwindow* _window{};
 

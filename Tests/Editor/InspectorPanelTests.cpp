@@ -10,7 +10,7 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/LightFactory.h"
-#include "Core/EditorSelection.h"
+#include "Editor/EditorSelection.h"
 #include "Editor/InspectorPanel.h"
 #include "Systems/CameraProjectionUpdaterSystem.h"
 #include "Systems/TransformSystem.h"

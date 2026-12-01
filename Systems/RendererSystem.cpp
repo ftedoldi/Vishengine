@@ -1,8 +1,8 @@
 #include "RendererSystem.h"
 
 #include "Components/BoundingBox.h"
-#include "Components/Camera/EditorCameraTag.h"
 #include "Components/Camera/ViewFrustum.h"
+#include "Components/DebugLine.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
@@ -15,7 +15,6 @@
 #include "Coordinates/CoordinateUtils.h"
 #include "Platform/Framebuffer.h"
 #include "Platform/Profiler.h"
-#include "Resources/DebugDrawSettings.h"
 #include "Resources/ViewportSizes.h"
 #include "ScopedTimer.h"
 #include "Shaders/Shader.h"
@@ -106,10 +105,10 @@ void RendererSystem::Update(entt::registry& registry) {
 
             // Draw debug.
             if (pass.LayersMask.Layers.test(static_cast<size_t>(RenderLayer::DebugFrustumIntersections))) {
-                _drawDebugFrustumIntersections(viewPointProjectionMatrix, viewPointViewTransform, registry);
+                _drawDebugFrustumIntersections(renderTarget, viewPointProjectionMatrix, viewPointViewTransform, registry);
             }
-            if (pass.LayersMask.Layers.test(static_cast<size_t>(RenderLayer::DebugPickingRay))) {
-                _drawDebugPickingRay(viewPointProjectionMatrix, viewPointViewTransform, registry);
+            if (pass.LayersMask.Layers.test(static_cast<size_t>(RenderLayer::DebugLines))) {
+                _drawDebugLines(viewPointProjectionMatrix, viewPointViewTransform, registry);
             }
         }
     }};
@@ -201,26 +200,25 @@ void RendererSystem::_drawShadowMap(const glm::mat4& projectionMatrix,
     glBindVertexArray(0);
 }
 
-void RendererSystem::_drawDebugFrustumIntersections(const glm::mat4& projectionMatrix, const Transform& viewTransform, entt::registry& registry) const {
-    registry.view<const ViewFrustum, const EditorCameraTag>().each([&](const ViewFrustum& editorCameraFrustum) {
-        auto insideBatch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix, {1.f, 0.f, 0.f})};
-        auto outsideBatch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix, {0.f, 1.f, 0.f})};
-
-        registry.view<const BoundingBox, const WorldTransform>().each([&](const BoundingBox& boundingBox, const WorldTransform& worldTransform) {
-            const auto worldBox{CoordUtils::TransformBox(boundingBox.Box, worldTransform.Value)};
-            auto& target{FrustumUtils::IntersectsFrustum(worldBox, editorCameraFrustum.Value) ? insideBatch : outsideBatch};
-            target.AddBox(worldBox.Min, worldBox.Max);
-        });
+void RendererSystem::_drawDebugFrustumIntersections(const RenderTarget& renderTarget, const glm::mat4& projectionMatrix, const Transform& viewTransform, entt::registry& registry) const {
+    const auto cullingViewpoint{registry.valid(renderTarget.CullingViewpoint) ? renderTarget.CullingViewpoint : renderTarget.Viewpoint};
+    const auto* const viewFrustum{registry.try_get<const ViewFrustum>(cullingViewpoint)};
+    if (!viewFrustum) {
+        return;
+    }
+    auto insideBatch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix, {1.f, 0.f, 0.f})};
+    auto outsideBatch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix, {0.f, 1.f, 0.f})};
+    registry.view<const BoundingBox, const WorldTransform>().each([&](const BoundingBox& boundingBox, const WorldTransform& worldTransform) {
+        const auto worldBox{CoordUtils::TransformBox(boundingBox.Box, worldTransform.Value)};
+        auto& target{FrustumUtils::IntersectsFrustum(worldBox, viewFrustum->Value) ? insideBatch : outsideBatch};
+        target.AddBox(worldBox.Min, worldBox.Max);
     });
 }
 
-void RendererSystem::_drawDebugPickingRay(const glm::mat4& projectionMatrix, const Transform& viewTransform, entt::registry& registry) const {
-    const auto* const settings{registry.ctx().find<const DebugDrawSettings>()};
-    if (!settings || !settings->ShowPickingRay) {
-        return;
-    }
-    auto batch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix)};
-    registry.view<const PickingRay>().each([&batch](const PickingRay& ray) { batch.AddLine(ray.Start, ray.End); });
+void RendererSystem::_drawDebugLines(const glm::mat4& projectionMatrix, const Transform& viewTransform, entt::registry& registry) const {
+    registry.view<const DebugLine>().each([&](const DebugLine& line) {
+        _lineDrawer.BeginBatch(viewTransform, projectionMatrix, line.Color).AddLine(line.Start, line.End);
+    });
 }
 
 void RendererSystem::_bindMaterial(const Shader* const shader, const MaterialData& material) const {

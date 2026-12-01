@@ -1,7 +1,7 @@
 #pragma once
 
 // Sent by the window through the dispatcher, always with enqueue(): GLFW raises them in the middle of glfwPollEvents(), and they
-// are delivered at the beginning of the next frame (see Game).
+// are delivered at the beginning of the next frame (see Engine).
 namespace WindowsEvents {
 
 struct FrameBufferSizeChangedEvent {

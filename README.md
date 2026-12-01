@@ -32,7 +32,7 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 ├── Components/           # ECS components (Camera, Lights, Transforms, ...)
 ├── Core/                 # Engine core (application loop, lifecycle)
 ├── DataStructures/       # Generic containers and helpers
-├── Editor/               # ImGui + ImGuizmo editor layer
+├── Editor/               # The editor: UI, and its own components, resources and systems
 ├── Events/               # Event types
 ├── Libs/                 # Third-party dependencies (git submodules)
 ├── Material/             # Material definitions
@@ -45,7 +45,8 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 ├── Systems/              # ECS systems (rendering, input, ...)
 ├── Tests/                # Automated tests (GoogleTest)
 ├── CMakeLists.txt
-└── main.cpp
+├── main.cpp              # The editor
+└── PlayerMain.cpp        # The engine without the editor
 ```
 
 ## Architecture
@@ -53,8 +54,12 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 The systems are independent: none of them calls, includes or knows another one. They
 communicate through components, one-frame event entities and resources (the registry
 context), and each declares what it reads and writes in its header. Their order, and
-the reason for it, is only in the pipeline, `Game::_tick()`.
+the reason for it, is only in the pipeline: the phases of `Engine`, put in order by the
+application (`EditorApplication` or `Game`).
 
+- The engine (`VishengineCore`) does not know the editor (`VishengineEditor`), which has its own
+  components, resources and systems. `Vishengine` is the editor, `VishenginePlayer` shows a scene
+  without it.
 - The dispatcher is only for what is outside of the systems (window, editor). Events are
   always enqueued, and delivered at the sync point at the beginning of the frame.
 - Transforms are created and changed only with `Core/TransformUtils.h`, so that no change goes

@@ -14,13 +14,14 @@
 #include "Editor/ContentBrowserPanel.h"
 #include "Editor/DebugFramebufferPanel.h"
 #include "Editor/EditorLayer.h"
-#include "Core/EditorSelection.h"
+#include "Editor/EditorSelection.h"
 #include "Editor/EditorTheme.h"
 #include "Editor/ScenePanel.h"
-#include "Resources/ScenePanelInputState.h"
-#include "Events/EditorEvents.h"
+#include "Editor/Resources/ScenePanelInputState.h"
+#include "Editor/EditorEvents.h"
+#include "Events/ApplicationEvents.h"
 #include "Platform/Paths.h"
-#include "Resources/DebugDrawSettings.h"
+#include "Editor/Resources/DebugDrawSettings.h"
 #include "Resources/ViewportSizes.h"
 #include "Systems/DestroyDeadSystem.h"
 #include "Systems/TransformSystem.h"
@@ -50,11 +51,11 @@ protected:
         EditorTheme::LoadFonts();
         EditorTheme::Apply(1.f);
 
-        Dispatcher.sink<EditorEvents::ExitRequestedEvent>().connect<&EditorTest::OnExitRequested>(this);
+        Dispatcher.sink<ApplicationEvents::ExitRequestedEvent>().connect<&EditorTest::OnExitRequested>(this);
         Dispatcher.sink<EditorEvents::ImportModelRequestedEvent>().connect<&EditorTest::OnImportRequested>(this);
     }
 
-    void OnExitRequested(const EditorEvents::ExitRequestedEvent&) { ++ExitRequests; }
+    void OnExitRequested(const ApplicationEvents::ExitRequestedEvent&) { ++ExitRequests; }
     void OnImportRequested(const EditorEvents::ImportModelRequestedEvent& event) { ImportRequests.push_back(event.ModelPath); }
 
     glm::ivec2 ViewportSize(const FramebufferID framebuffer) { return Registry.ctx().emplace<ViewportSizes>().Sizes[framebuffer]; }

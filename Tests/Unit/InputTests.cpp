@@ -2,13 +2,13 @@
 #include "Support/HeadlessWindowTest.h"
 #include "Support/SceneTesting.h"
 
-#include "Components/Camera/FlySpeed.h"
+#include "Editor/Components/FlySpeed.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/InputManager.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
-#include "Resources/ScenePanelInputState.h"
-#include "Systems/EditorCameraMoveSystem.h"
+#include "Editor/Resources/ScenePanelInputState.h"
+#include "Editor/Systems/EditorCameraMoveSystem.h"
 #include "Systems/TransformSystem.h"
 
 #include <entt/entt.hpp>
@@ -334,7 +334,7 @@ TEST_F(EditorCameraMoveTest, ADragEndsWhenTheButtonIsReleased) {
 }
 
 TEST_F(EditorCameraMoveTest, OnlyTheActiveEditorCameraMoves) {
-    const auto inactive{CameraFactory::CreateEditorCamera(Registry, glm::vec3{0.f}, 45.f, 1.f, 0.1f, 100.f, CameraType::Perspective)};
+    const auto inactive{EditorCameraFactory::CreateEditorCamera(Registry, glm::vec3{0.f}, 45.f, 1.f, 0.1f, 100.f, CameraType::Perspective)};
     const auto game{CameraFactory::CreateGameCamera(Registry, glm::vec3{0.f}, 45.f, 1.f, 0.1f, 100.f, CameraType::Perspective)};
     Registry.emplace<ActiveCameraTag>(game);
     GlfwInput::Scroll(Window, 1.0);

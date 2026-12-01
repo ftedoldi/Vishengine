@@ -70,6 +70,9 @@ public:
 
     void Resize(int32_t width, int32_t height);
 
+    // Copies the first color attachment to the whole window, which has the given size in pixels.
+    void PresentToWindow(int32_t windowWidth, int32_t windowHeight) const;
+
 private:
     void _createAttachments();
 

@@ -2,9 +2,10 @@
 #include "Support/SceneTesting.h"
 
 #include "Camera/CameraFactory.h"
+#include "Editor/EditorCameraFactory.h"
 #include "Components/Camera/AspectRatio.h"
-#include "Components/Camera/EditorCameraTag.h"
-#include "Components/Camera/FlySpeed.h"
+#include "Editor/Components/EditorCameraTag.h"
+#include "Editor/Components/FlySpeed.h"
 #include "Components/Camera/GameCameraTag.h"
 #include "Components/Camera/ViewFrustum.h"
 #include "Components/Projections.h"
@@ -85,7 +86,7 @@ INSTANTIATE_TEST_SUITE_P(Camera, DegenerateCameras,
 
 TEST(CameraFactory, EditorCameraHasEverythingTheSystemsNeed) {
     entt::registry registry{};
-    const auto camera{CameraFactory::CreateEditorCamera(registry, {1.f, 2.f, 3.f}, 45.f, 1.5f, 0.1f, 300.f, CameraType::Perspective)};
+    const auto camera{EditorCameraFactory::CreateEditorCamera(registry, {1.f, 2.f, 3.f}, 45.f, 1.5f, 0.1f, 300.f, CameraType::Perspective)};
 
     EXPECT_TRUE((registry.all_of<Camera, EditorCameraTag, FlySpeed, AspectRatio, ViewFrustum, TransformDirtyFlag, Relationship, RelativeTransform, WorldTransform, ViewTransform, Projection>(camera)));
     EXPECT_FALSE(registry.all_of<GameCameraTag>(camera));
@@ -101,7 +102,7 @@ TEST(CameraFactory, GameCameraIsTaggedAsSuch) {
 
 TEST(CameraFactory, StoresTheParameters) {
     entt::registry registry{};
-    const auto entity{CameraFactory::CreateEditorCamera(registry, {1.f, 2.f, 3.f}, 45.f, 1.5f, 0.1f, 300.f, CameraType::Perspective)};
+    const auto entity{EditorCameraFactory::CreateEditorCamera(registry, {1.f, 2.f, 3.f}, 45.f, 1.5f, 0.1f, 300.f, CameraType::Perspective)};
     const auto& camera{registry.get<Camera>(entity)};
     EXPECT_EQ(camera.FOV, 45.f);
     EXPECT_EQ(registry.get<AspectRatio>(entity).Value, 1.5f);
@@ -112,14 +113,14 @@ TEST(CameraFactory, StoresTheParameters) {
 
 TEST(CameraFactory, LooksForward) {
     entt::registry registry{};
-    const auto entity{CameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, 45.f, 1.f, 0.1f, 300.f, CameraType::Perspective)};
+    const auto entity{EditorCameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, 45.f, 1.f, 0.1f, 300.f, CameraType::Perspective)};
     const auto& rotation{registry.get<RelativeTransform>(entity).Value.Rotation};
     EXPECT_VEC3_NEAR(rotation * glm::vec3(0.f, 0.f, -1.f), glm::vec3(0.f, 0.f, -1.f), 1e-5f);
 }
 
 TEST(CameraFactory, PerspectiveProjectionMatchesTheCamera) {
     entt::registry registry{};
-    const auto entity{CameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, 70.f, 1.5f, 0.5f, 200.f, CameraType::Perspective)};
+    const auto entity{EditorCameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, 70.f, 1.5f, 0.5f, 200.f, CameraType::Perspective)};
     EXPECT_MAT4_NEAR(registry.get<Projection>(entity).Matrix, registry.get<Camera>(entity).GetProjectionMatrix(1.5f), 1e-5f);
 }
 
@@ -139,7 +140,7 @@ class CameraSystemTest : public testing::Test {
 protected:
     // The camera has a 90 degrees FOV and a square aspect: at distance d the view is 2d x 2d.
     void SetUpCamera(const Transform& transform) {
-        Entity = CameraFactory::CreateEditorCamera(Registry, glm::vec3{0.f}, 90.f, 1.f, 1.f, 100.f, CameraType::Perspective);
+        Entity = EditorCameraFactory::CreateEditorCamera(Registry, glm::vec3{0.f}, 90.f, 1.f, 1.f, 100.f, CameraType::Perspective);
         Registry.get<RelativeTransform>(Entity).Value = transform;
         TransformSystem{}.Init(Registry);
         CameraSystem::Update(Registry);

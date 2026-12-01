@@ -2,7 +2,7 @@
 
 #include "Camera/CameraFactory.h"
 #include "Components/Camera/Camera.h"
-#include "Components/Camera/EditorCameraTag.h"
+#include "Editor/Components/EditorCameraTag.h"
 #include "Components/DeadTag.h"
 #include "Components/RenderingComponents.h"
 #include "EditorTheme.h"

@@ -9,7 +9,7 @@
 #include "Components/Relationship.h"
 #include "Core/LightFactory.h"
 #include "Core/TransformUtils.h"
-#include "Core/EditorSelection.h"
+#include "Editor/EditorSelection.h"
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
 

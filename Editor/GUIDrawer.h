@@ -12,9 +12,9 @@
 /**
  * @brief Owns the ImGui context and drives the EditorLayer each frame.
  *
- * Correct per-frame call order (from Game::Update):
+ * Correct per-frame call order (see EditorApplication):
  *   1. BeginFrame()          — clear screen, call ImGui::NewFrame()
- *   2. _rendererSystem->Update() — render scene into offscreen framebuffer
+ *   2. Engine::Render() — render scene into offscreen framebuffer
  *   3. DrawUI(registry)      — render all editor panels (reads framebuffer texture)
  *   4. Render()              — ImGui::Render() + RenderDrawData
  */

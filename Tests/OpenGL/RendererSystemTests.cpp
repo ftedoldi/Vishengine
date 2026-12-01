@@ -7,6 +7,7 @@
 #include "Support/TempDirectory.h"
 #include "Support/TestAssets.h"
 
+#include "Components/DebugLine.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
@@ -23,7 +24,6 @@
 #include "Core/ModelLoader.h"
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
-#include "Resources/DebugDrawSettings.h"
 #include "Resources/ViewportSizes.h"
 #include "Systems/CameraSystem.h"
 #include "Systems/DirectionalLightSystem.h"
@@ -887,6 +887,7 @@ protected:
         const auto debugCamera{CameraFactory::CreateGameCamera(Registry, position, fov, 1.f, 0.1f, 300.f, CameraType::Perspective)};
         auto& target{Registry.emplace<RenderTarget>(debugCamera)};
         target.Viewpoint = debugCamera;
+        target.CullingViewpoint = CameraEntity;
         target.FramebufferHandle = FramebufferID::FrustumDebugView;
         AddPass(target, ShaderID::FrustumDebug, RenderLayer::DebugFrustumIntersections);
     }
@@ -929,51 +930,54 @@ TEST_F(CullingDebugViewTest, BoxesUseTheProjectionOfTheDebugCamera) {
 TEST_F(CullingDebugViewTest, TheRenderTargetCanBeOnAnotherEntity) {
     SceneTesting::MakeBoxNode(Registry, {0.f, 0.f, -10.f}, 3.f);
     const auto debugCamera{CameraFactory::CreateGameCamera(Registry, {0.f, 0.f, 5.f}, 90.f, 1.f, 0.1f, 300.f, CameraType::Perspective)};
-    AddRenderTarget(debugCamera, FramebufferID::FrustumDebugView, ShaderID::FrustumDebug, RenderLayer::DebugFrustumIntersections);
+    const auto target{AddRenderTarget(debugCamera, FramebufferID::FrustumDebugView, ShaderID::FrustumDebug, RenderLayer::DebugFrustumIntersections)};
+    Registry.get<RenderTarget>(target).CullingViewpoint = CameraEntity;
     EXPECT_GT(Render(FramebufferID::FrustumDebugView).Count(IsInsideColor), 20);
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Picking ray
+// Debug lines
 // ---------------------------------------------------------------------------------------------------------------------
 
 namespace {
 
-class PickingRayTest : public RendererSystemTest {
+class DebugLineTest : public RendererSystemTest {
 protected:
     void SetUp() override {
         RendererSystemTest::SetUp();
         if (!HasOpenGL()) {
             return;
         }
-        AddPass(Registry.get<RenderTarget>(TargetEntity), ShaderID::FrustumDebug, RenderLayer::DebugPickingRay);
-        Registry.ctx().emplace<DebugDrawSettings>().ShowPickingRay = true;
-        Registry.emplace<PickingRay>(Registry.create(), glm::vec3{-5.f, 0.f, -10.f}, glm::vec3{5.f, 0.f, -10.f});
+        AddPass(Registry.get<RenderTarget>(TargetEntity), ShaderID::FrustumDebug, RenderLayer::DebugLines);
+        Registry.emplace<DebugLine>(Line, glm::vec3{-5.f, 0.f, -10.f}, glm::vec3{5.f, 0.f, -10.f});
     }
 
-    static bool IsRay(const Pixel& pixel) { return pixel == Pixel{0, 255, 0, 255}; }
+    static bool IsLine(const Pixel& pixel) { return pixel == Pixel{0, 255, 0, 255}; }
+
+    entt::entity Line{Registry.create()};
 };
 
 }
 
-TEST_F(PickingRayTest, IsDrawnInTheViewport) {
+TEST_F(DebugLineTest, IsDrawn) {
     // Half of the width of the view.
-    EXPECT_NEAR(Render().Count(IsRay), 32, 2);
+    EXPECT_NEAR(Render().Count(IsLine), 32, 2);
 }
 
-TEST_F(PickingRayTest, IsDrawnInTheViewportEvenIfSomethingElseIsDrawnAfterwards) {
-    const auto other{AddRenderTarget(CameraEntity, FramebufferID::FrustumDebugView, ShaderID::Standard, RenderLayer::SceneMeshes)};
+TEST_F(DebugLineTest, HasItsColor) {
+    Registry.get<DebugLine>(Line).Color = {1.f, 0.f, 1.f};
+    EXPECT_NEAR(Render().Count([](const Pixel& pixel) { return pixel == Pixel{255, 0, 255, 255}; }), 32, 2);
+}
+
+TEST_F(DebugLineTest, IsDrawnOnlyInTheViewsWithTheLayer) {
+    AddRenderTarget(CameraEntity, FramebufferID::FrustumDebugView, ShaderID::Standard, RenderLayer::SceneMeshes);
     RequestPick(32, 32);
-    EXPECT_NEAR(Render().Count(IsRay), 32, 2);
-    EXPECT_EQ(Render(FramebufferID::FrustumDebugView).Count(IsRay), 0);
-    EXPECT_TRUE(Registry.valid(other));
+    EXPECT_NEAR(Render().Count(IsLine), 32, 2);
+    EXPECT_EQ(Render(FramebufferID::FrustumDebugView).Count(IsLine), 0);
 }
 
-TEST_F(PickingRayTest, IsHiddenUnlessAsked) {
-    Registry.ctx().get<DebugDrawSettings>().ShowPickingRay = false;
-    EXPECT_EQ(Render().Count(IsRay), 0);
-    Registry.ctx().erase<DebugDrawSettings>();
-    EXPECT_EQ(Render().Count(IsRay), 0);
+TEST_F(DebugLineTest, DisappearsWithItsComponent) {
+    Registry.remove<DebugLine>(Line);
+    EXPECT_EQ(Render().Count(IsLine), 0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

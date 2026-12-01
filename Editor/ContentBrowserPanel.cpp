@@ -3,7 +3,7 @@
 #include "EditorDragDrop.h"
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
-#include "Events/EditorEvents.h"
+#include "Editor/EditorEvents.h"
 #include "Platform/Paths.h"
 
 #include "imgui.h"

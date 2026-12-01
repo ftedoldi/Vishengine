@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Components/SelectedTag.h"
+#include "Editor/Components/SelectedTag.h"
 
 #include <entt/entt.hpp>
 

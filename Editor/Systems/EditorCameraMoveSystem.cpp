@@ -1,15 +1,15 @@
 #include "EditorCameraMoveSystem.h"
 
 #include "Components/Camera/ActiveCameraTag.h"
-#include "Components/Camera/EditorCameraTag.h"
-#include "Components/Camera/FlySpeed.h"
+#include "Editor/Components/EditorCameraTag.h"
+#include "Editor/Components/FlySpeed.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/TransformUtils.h"
-#include "Resources/EditorCameraCapture.h"
+#include "Editor/Resources/EditorCameraCapture.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
-#include "Resources/ScenePanelInputState.h"
+#include "Editor/Resources/ScenePanelInputState.h"
 
 #include "glm/gtc/quaternion.hpp"
 

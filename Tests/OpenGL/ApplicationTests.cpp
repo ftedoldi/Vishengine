@@ -1,4 +1,4 @@
-// End-to-end: runs the real application (window, scene, systems, renderer and editor) for a moment.
+// End-to-end: runs the real applications (the editor, and the game without it) for a moment.
 
 #include "Support/LogTesting.h"
 #include "Support/OpenGLTest.h"
@@ -6,8 +6,11 @@
 #include "Support/TestAssets.h"
 
 #include "Core/Game.h"
+#include "Editor/EditorApplication.h"
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
+
+#include "imgui.h"
 
 #include <gmock/gmock.h>
 
@@ -22,7 +25,7 @@ using testing::IsEmpty;
 namespace {
 
 // The base fixture is only used to check that OpenGL is available: the game creates its own window.
-class GameTest : public OpenGLTest {
+class ApplicationTest : public OpenGLTest {
 protected:
     void SetUp() override {
         OpenGLTest::SetUp();
@@ -48,7 +51,8 @@ protected:
     }
 
     // Runs the main loop until duration has passed. Closing a window is one of the few GLFW operations allowed from any thread.
-    static void Run(Game& game, const std::chrono::milliseconds duration = std::chrono::milliseconds{700}) {
+    template<typename Application>
+    static void Run(Application& application, const std::chrono::milliseconds duration = std::chrono::milliseconds{700}) {
         auto* const window{glfwGetCurrentContext()};
         ASSERT_NE(window, nullptr);
         const std::jthread closer{[window, duration] {
@@ -56,7 +60,7 @@ protected:
             glfwSetWindowShouldClose(window, GLFW_TRUE);
             glfwPostEmptyEvent();
         }};
-        game.Update();
+        application.Update();
     }
 
     // Whether the color is visible in the viewport. The framebuffers are internal to the game, but its context is still
@@ -81,37 +85,37 @@ protected:
 
 }
 
-TEST_F(GameTest, RunsTheDefaultSceneWithoutProblems) {
+TEST_F(ApplicationTest, RunsTheDefaultSceneWithoutProblems) {
     {
-        Game game{};
-        Run(game);
+        EditorApplication editor{};
+        Run(editor);
         EXPECT_TRUE(IsDefaultSceneVisible());
     }
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
 }
 
-TEST_F(GameTest, EverySystemRunsEachFrame) {
+TEST_F(ApplicationTest, EverySystemRunsEachFrame) {
     {
-        Game game{};
-        Run(game);
+        EditorApplication editor{};
+        Run(editor);
     }
-    for (const auto* const scope : {"Pick Request", "EditorCam", "Transform", "Directional Light", "Projection", "Camera", "Spatial", "Cleanup", "GPU scene update", "GUI Begin", "Renderer", "Picking", "GUI Draw", "GUI Render",
+    for (const auto* const scope : {"Pick Request", "Picking Ray", "EditorCam", "Transform", "Directional Light", "Projection", "Camera", "Spatial", "Cleanup", "GPU scene update", "GUI Begin", "Renderer", "Picking", "GUI Draw", "GUI Render",
                                     "SwapBuffers", "Scene pass (CPU)", "Shadow pass (CPU)", "Renderer (GPU)"}) {
         const auto& entries{Profiler::GetEntries()};
         EXPECT_NE(std::ranges::find(entries, scope, &Profiler::Entry::Name), entries.end()) << scope;
     }
 }
 
-TEST_F(GameTest, LoadsTheModelGivenOnTheCommandLine) {
+TEST_F(ApplicationTest, LoadsTheModelGivenOnTheCommandLine) {
     const TempDirectory directory{};
     const TestAssets::GltfQuads model{.Nodes = R"({"name": "Quad", "mesh": 0, "translation": [0, 0, -5]},
                                                  {"name": "Other", "mesh": 0, "translation": [2, 1, -8]})",
                                       .RootNodes = "0, 1",
                                       .Materials = R"({"pbrMetallicRoughness": {"baseColorFactor": [0, 1, 0, 1]}})"};
     {
-        Game game{directory.Write("model.gltf", model.ToJson()).string()};
-        Run(game);
+        EditorApplication editor{directory.Write("model.gltf", model.ToJson()).string()};
+        Run(editor);
         EXPECT_TRUE(IsColorVisible([](const Pixel& pixel) { return pixel.G > 100 && pixel.R < 60 && pixel.B < 60; }));
         EXPECT_FALSE(IsDefaultSceneVisible());
     }
@@ -119,10 +123,10 @@ TEST_F(GameTest, LoadsTheModelGivenOnTheCommandLine) {
     EXPECT_FALSE(LogTesting::HasMessage(LogLevel::Warning, "Falling back"));
 }
 
-TEST_F(GameTest, FallsBackToTheDefaultScene) {
+TEST_F(ApplicationTest, FallsBackToTheDefaultScene) {
     {
-        Game game{"this_model_does_not_exist.obj"};
-        Run(game, std::chrono::milliseconds{300});
+        EditorApplication editor{"this_model_does_not_exist.obj"};
+        Run(editor, std::chrono::milliseconds{300});
         EXPECT_TRUE(IsDefaultSceneVisible());
     }
     EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "this_model_does_not_exist.obj"));
@@ -130,24 +134,63 @@ TEST_F(GameTest, FallsBackToTheDefaultScene) {
     EXPECT_EQ(LogTesting::Messages(LogLevel::Error).size(), 1u) << "the default scene must load";
 }
 
-TEST_F(GameTest, CanBeStartedAgain) {
+TEST_F(ApplicationTest, CanBeStartedAgain) {
     for (int i{0}; i < 2; ++i) {
-        Game game{};
-        Run(game, std::chrono::milliseconds{200});
+        EditorApplication editor{};
+        Run(editor, std::chrono::milliseconds{200});
     }
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
 }
 
-TEST_F(GameTest, ClosesImmediatelyWhenAsked) {
-    Game game{};
+TEST_F(ApplicationTest, ClosesImmediatelyWhenAsked) {
+    EditorApplication editor{};
     glfwSetWindowShouldClose(glfwGetCurrentContext(), GLFW_TRUE);
-    EXPECT_NO_FATAL_FAILURE(game.Update());
+    EXPECT_NO_FATAL_FAILURE(editor.Update());
 }
 
-TEST_F(GameTest, SavesTheEditorLayoutNextToTheExecutable) {
+TEST_F(ApplicationTest, SavesTheEditorLayoutNextToTheExecutable) {
+    {
+        EditorApplication editor{};
+        Run(editor);
+    }
+    EXPECT_TRUE(std::filesystem::is_regular_file(Paths::GetExecutableDirectory() / "editor_layout.ini"));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Without the editor
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(ApplicationTest, TheGameRunsWithoutTheEditor) {
     {
         Game game{};
         Run(game);
+        EXPECT_EQ(ImGui::GetCurrentContext(), nullptr);
+        EXPECT_TRUE(IsDefaultSceneVisible());
     }
-    EXPECT_TRUE(std::filesystem::is_regular_file(Paths::GetExecutableDirectory() / "editor_layout.ini"));
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
+    EXPECT_FALSE(std::filesystem::exists(Paths::GetExecutableDirectory() / "editor_layout.ini"));
+}
+
+TEST_F(ApplicationTest, TheViewOfTheGameFillsTheWindow) {
+    Game game{};
+    glfwSetWindowSize(glfwGetCurrentContext(), 900, 600);
+    Run(game, std::chrono::milliseconds{400});
+    int width{}, height{};
+    glfwGetFramebufferSize(glfwGetCurrentContext(), &width, &height);
+    bool isFound{false};
+    for (GLuint texture{1}; texture < 256; ++texture) {
+        isFound |= glIsTexture(texture) && TextureParameter(texture, GL_TEXTURE_INTERNAL_FORMAT) == GL_RGB8 && TextureParameter(texture, GL_TEXTURE_WIDTH) == width &&
+                   TextureParameter(texture, GL_TEXTURE_HEIGHT) == height;
+    }
+    EXPECT_TRUE(isFound);
+}
+
+TEST_F(ApplicationTest, TheGameLoadsTheModelGivenOnTheCommandLine) {
+    const TempDirectory directory{};
+    const TestAssets::GltfQuads model{.Nodes = R"({"name": "Quad", "mesh": 0, "translation": [0, 0, -5]})",
+                                      .Materials = R"({"pbrMetallicRoughness": {"baseColorFactor": [0, 1, 0, 1]}})"};
+    Game game{directory.Write("model.gltf", model.ToJson()).string()};
+    Run(game, std::chrono::milliseconds{400});
+    EXPECT_TRUE(IsColorVisible([](const Pixel& pixel) { return pixel.G > 100 && pixel.R < 60 && pixel.B < 60; }));
 }

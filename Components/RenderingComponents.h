@@ -11,7 +11,7 @@ enum class RenderLayer {
     //DebugBoxColliders,
     //DebugOctree,
     DebugFrustumIntersections,
-    DebugPickingRay,
+    DebugLines,
 };
 
 enum class FramebufferID : uint32_t {

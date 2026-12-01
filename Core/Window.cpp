@@ -49,11 +49,11 @@ void GLAPIENTRY MessageCallback(const GLenum source, const GLenum type, const GL
 }// namespace WindowSystemHelpers
 
 Window::Window(entt::dispatcher& eventDispatcher) : _eventDispatcher{eventDispatcher} {
-    _eventDispatcher.sink<EditorEvents::ExitRequestedEvent>().connect<&Window::_onExitRequested>(this);
+    _eventDispatcher.sink<ApplicationEvents::ExitRequestedEvent>().connect<&Window::_onExitRequested>(this);
 }
 
 Window::~Window() {
-    _eventDispatcher.sink<EditorEvents::ExitRequestedEvent>().disconnect(this);
+    _eventDispatcher.sink<ApplicationEvents::ExitRequestedEvent>().disconnect(this);
     if(_window) {
         glfwDestroyWindow(_window);
     }
@@ -215,6 +215,6 @@ void Window::_setMouseMovedCallback() const {
     glfwSetCursorPosCallback(_window, mouseCallback);
 }
 
-void Window::_onExitRequested(EditorEvents::ExitRequestedEvent) const {
+void Window::_onExitRequested(ApplicationEvents::ExitRequestedEvent) const {
     glfwSetWindowShouldClose(_window, GLFW_TRUE);
 }

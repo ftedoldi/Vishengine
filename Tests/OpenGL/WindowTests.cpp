@@ -3,7 +3,7 @@
 #include "Support/OpenGLTest.h"
 
 #include "Core/Window.h"
-#include "Events/EditorEvents.h"
+#include "Events/ApplicationEvents.h"
 #include "Events/WindowEvents.h"
 
 #include <entt/entt.hpp>
@@ -138,7 +138,7 @@ TEST_F(WindowTest, MinimizingAndRestoring) {
 }
 
 TEST_F(WindowTest, TheExitRequestClosesTheWindow) {
-    Dispatcher.enqueue<EditorEvents::ExitRequestedEvent>();
+    Dispatcher.enqueue<ApplicationEvents::ExitRequestedEvent>();
     Dispatcher.update();
     EXPECT_TRUE(EngineWindow->ShouldWindowClose());
 }
@@ -161,7 +161,7 @@ TEST_F(WindowTest, SwapsBuffers) {
 
 TEST_F(WindowTest, StopsListeningToTheDispatcherWhenDestroyed) {
     EngineWindow.reset();
-    Dispatcher.enqueue<EditorEvents::ExitRequestedEvent>();
+    Dispatcher.enqueue<ApplicationEvents::ExitRequestedEvent>();
     EXPECT_NO_FATAL_FAILURE(Dispatcher.update());
 }
 

@@ -1,7 +1,7 @@
 #include "InspectorPanel.h"
 
 #include "Components/Camera/Camera.h"
-#include "Components/Camera/FlySpeed.h"
+#include "Editor/Components/FlySpeed.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
@@ -12,7 +12,7 @@
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/LightFactory.h"
 #include "Core/TransformUtils.h"
-#include "Core/EditorSelection.h"
+#include "Editor/EditorSelection.h"
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
 

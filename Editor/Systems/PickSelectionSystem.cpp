@@ -1,7 +1,8 @@
 #include "PickSelectionSystem.h"
 
 #include "Components/PickingComponents.h"
-#include "Core/EditorSelection.h"
+#include "Editor/Components/SelectionPicking.h"
+#include "Editor/EditorSelection.h"
 
 void PickSelectionSystem::Update(entt::registry& registry) {
     registry.view<const SelectionPick, const PickResult>().each([&registry](const entt::entity request, const SelectionPick& pick, const PickResult& result) {
