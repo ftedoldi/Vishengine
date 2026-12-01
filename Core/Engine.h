@@ -55,7 +55,7 @@ public:
     [[nodiscard]] entt::registry& GetRegistry() { return _registry; }
 
     // For what is outside of the systems, e.g. the window and the editor.
-    [[nodiscard]] entt::dispatcher& GetDispatcher() { return _dispatcher; }
+    [[nodiscard]] entt::dispatcher& GetDispatcher() const { return _dispatcher; }
 
     [[nodiscard]] const Window& GetWindow() const { return *_window; }
 

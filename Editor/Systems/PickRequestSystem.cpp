@@ -1,16 +1,19 @@
 #include "PickRequestSystem.h"
 
 #include "Components/Camera/Camera.h"
-#include "Editor/Components/EditorCameraTag.h"
+#include "Components/DebugLine.h"
 #include "Components/MeshNode.h"
 #include "Components/PickingComponents.h"
-#include "Editor/Components/SelectionPicking.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Core/Raycaster.h"
 #include "DataStructures/Octree.h"
-#include "Events/WindowEvents.h"
+#include "Editor/Components/EditorCameraTag.h"
+#include "Editor/Resources/DebugDrawSettings.h"
+#include "Editor/Resources/PendingSelection.h"
+#include "Editor/Resources/PickingRayLine.h"
 #include "Editor/Resources/ScenePanelInputState.h"
+#include "Events/WindowEvents.h"
 
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
@@ -40,11 +43,31 @@ std::optional<glm::vec2> GetClickedPosition(const WindowsEvents::MousePressedEve
     return glm::vec2{2.f * pixelCenter.x / scenePanel.Size.x - 1.f, 1.f - 2.f * pixelCenter.y / scenePanel.Size.y};
 }
 
+void ShowPickingRay(const Ray& ray, PickingRayLine& line, entt::registry& registry) {
+    if (!registry.valid(line.Entity)) {
+        line.Entity = registry.create();
+    }
+    registry.emplace_or_replace<DebugLine>(line.Entity, ray.Origin, ray.Origin + ray.MaxDistance * ray.Direction);
+}
+
 }
 
 void PickRequestSystem::Update(entt::registry& registry) {
-    const auto* const scenePanel{registry.ctx().find<const ScenePanelInputState>()};
-    const auto* const octree{registry.ctx().find<const Octree>()};
+    // Created by the first update. Before looking for the others: adding a resource can move them.
+    auto& context{registry.ctx()};
+    context.emplace<PendingSelection>();
+    context.emplace<PickingRayLine>();
+    auto& pendingSelection{context.get<PendingSelection>()};
+    auto& pickingRayLine{context.get<PickingRayLine>()};
+
+    const auto* const debugDrawSettings{context.find<const DebugDrawSettings>()};
+    const bool isRayShown{debugDrawSettings && debugDrawSettings->ShowPickingRay};
+    if (!isRayShown && registry.valid(pickingRayLine.Entity)) {
+        registry.remove<DebugLine>(pickingRayLine.Entity);
+    }
+
+    const auto* const scenePanel{context.find<const ScenePanelInputState>()};
+    const auto* const octree{context.find<const Octree>()};
     if (!scenePanel || !octree) {
         return;
     }
@@ -73,16 +96,15 @@ void PickRequestSystem::Update(entt::registry& registry) {
     const glm::vec3 rayDirection{glm::normalize(cameraWorld.Rotation * glm::vec3{rayEyeSpace.x, rayEyeSpace.y, -1.f})};
     const Ray ray{cameraWorld.Position, rayDirection, cameraSettings.FarPlaneZDistance};
 
-    auto boxHit{octree->Raycast(ray, registry, [&registry](const entt::entity entity) { return !registry.all_of<MeshNode>(entity); })};
-
     // A new click replaces the one that has not been answered yet.
-    const auto previousPicks{registry.view<SelectionPick>()};
-    registry.destroy(previousPicks.begin(), previousPicks.end());
-    const auto request{registry.create()};
-    registry.emplace<PickRequest>(request, viewTransform.Value, projection.Matrix, *clickedPosition, scenePanel->Size);
-    registry.emplace<SelectionPick>(request, boxHit);
+    if (registry.valid(pendingSelection.Request)) {
+        registry.destroy(pendingSelection.Request);
+    }
+    pendingSelection.Request = registry.create();
+    pendingSelection.BoxHit = octree->Raycast(ray, registry, [&registry](const entt::entity entity) { return !registry.all_of<MeshNode>(entity); });
+    registry.emplace<PickRequest>(pendingSelection.Request, viewTransform.Value, projection.Matrix, *clickedPosition, scenePanel->Size);
 
-    const auto previousRays{registry.view<PickingRay>()};
-    registry.destroy(previousRays.begin(), previousRays.end());
-    registry.emplace<PickingRay>(registry.create(), ray.Origin, ray.Origin + ray.MaxDistance * ray.Direction);
+    if (isRayShown) {
+        ShowPickingRay(ray, pickingRayLine, registry);
+    }
 }

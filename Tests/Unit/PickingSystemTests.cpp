@@ -3,7 +3,6 @@
 
 #include "Components/DebugLine.h"
 #include "Components/PickingComponents.h"
-#include "Editor/Components/SelectionPicking.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Editor/EditorSelection.h"
@@ -15,7 +14,6 @@
 #include "Systems/DestroyEventsSystem.h"
 #include "Editor/Systems/PickRequestSystem.h"
 #include "Editor/Systems/PickSelectionSystem.h"
-#include "Editor/Systems/PickingRaySystem.h"
 #include "Systems/SpatialSystem.h"
 #include "Systems/TransformSystem.h"
 
@@ -385,17 +383,6 @@ TEST_F(PickingSystemTest, ClicksLastOneFrame) {
     EXPECT_TRUE(Registry.view<PickRequest>().empty());
 }
 
-TEST_F(PickingSystemTest, OnlyTheLastPickingRayIsKept) {
-    Start();
-    EXPECT_TRUE(Registry.view<PickingRay>().empty());
-    Click(200.f, 250.f);
-    Click(300.f, 250.f);
-    ASSERT_EQ(Registry.view<PickingRay>().size(), 1u);
-    const auto& ray{Registry.get<PickingRay>(Registry.view<PickingRay>().front())};
-    EXPECT_VEC3_NEAR(ray.Start, glm::vec3{0.f}, 1e-5f);
-    EXPECT_NEAR(glm::length(ray.End), 100.f, 1e-2f) << "up to the far plane";
-}
-
 TEST_F(PickingSystemTest, WorksWithoutACamera) {
     SpatialSystem::Init(Registry);
     EXPECT_NO_FATAL_FAILURE(ClickCenter());
@@ -407,31 +394,53 @@ TEST_F(PickingSystemTest, WorksWithoutItsResources) {
     registry.emplace<WindowsEvents::MousePressedEvent>(registry.create(), GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS, 0.f, 0.f);
     EXPECT_NO_FATAL_FAILURE(PickRequestSystem::Update(registry));
     EXPECT_NO_FATAL_FAILURE(PickSelectionSystem::Update(registry));
-    EXPECT_NO_FATAL_FAILURE(PickingRaySystem::Update(registry));
     EXPECT_NO_FATAL_FAILURE(DestroyEventsSystem::Update(registry));
+}
+
+TEST_F(PickingSystemTest, AnAnswerIsForgottenIfItsRequestIsDestroyed) {
+    const auto selected{MakeBoxNode(Registry, {5.f, 0.f, -10.f})};
+    MakeBoxNode(Registry, {0.f, 0.f, -10.f});
+    Start();
+    EditorSelection::Select(Registry, selected);
+    Click(300.f, 250.f);
+    Registry.destroy(Registry.view<PickRequest>().front());
+    // Its identifier is used again, by somebody else.
+    const auto other{Registry.create()};
+    Registry.emplace<PickResult>(other);
+    PickSelectionSystem::Update(Registry);
+    EXPECT_EQ(Selected(), selected);
+    EXPECT_TRUE(Registry.valid(other));
 }
 
 TEST_F(PickingSystemTest, ThePickingRayIsShownOnlyWhenAsked) {
     Start();
     Click(300.f, 250.f);
-    PickingRaySystem::Update(Registry);
     EXPECT_TRUE(Registry.view<DebugLine>().empty()) << "hidden by default";
 
     Registry.ctx().get<DebugDrawSettings>().ShowPickingRay = true;
-    PickingRaySystem::Update(Registry);
-    PickingRaySystem::Update(Registry);
-    ASSERT_EQ(Registry.view<DebugLine>().size(), 1u);
-    const auto entity{Registry.view<DebugLine>().front()};
-    EXPECT_EQ(Registry.get<DebugLine>(entity).End, Registry.get<PickingRay>(entity).End);
+    Click(200.f, 250.f);
+    Click(300.f, 250.f);
+    ASSERT_EQ(Registry.view<DebugLine>().size(), 1u) << "only the last one";
+    const auto& line{Registry.get<DebugLine>(Registry.view<DebugLine>().front())};
+    EXPECT_VEC3_NEAR(line.Start, glm::vec3{0.f}, 1e-5f);
+    EXPECT_NEAR(glm::length(line.End), 100.f, 1e-2f) << "up to the far plane";
 
     Registry.ctx().get<DebugDrawSettings>().ShowPickingRay = false;
-    PickingRaySystem::Update(Registry);
-    EXPECT_TRUE(Registry.view<DebugLine>().empty());
-    EXPECT_EQ(Registry.view<PickingRay>().size(), 1u) << "it can be shown again";
+    PickRequestSystem::Update(Registry);
+    EXPECT_TRUE(Registry.view<DebugLine>().empty()) << "without waiting for a click";
+}
+
+TEST_F(PickingSystemTest, ThePickingRayComesBackIfItsEntityIsDestroyed) {
+    Start();
+    Registry.ctx().get<DebugDrawSettings>().ShowPickingRay = true;
+    Click(300.f, 250.f);
+    Registry.destroy(Registry.view<DebugLine>().front());
+    Click(300.f, 250.f);
+    EXPECT_EQ(Registry.view<DebugLine>().size(), 1u);
 }
 
 TEST_F(PickingSystemTest, ThePickingRayLeavesTheOtherLinesAlone) {
     Registry.emplace<DebugLine>(Registry.create());
-    PickingRaySystem::Update(Registry);
+    PickRequestSystem::Update(Registry);
     EXPECT_EQ(Registry.view<DebugLine>().size(), 1u);
 }
