@@ -13,7 +13,6 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
-#include "Components/PickingComponents.h"
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
@@ -25,6 +24,7 @@
 #include "Platform/Profiler.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
+#include "Resources/MeshPicking.h"
 #include "Resources/ViewportSizes.h"
 #include "Systems/DirectionalLightSystem.h"
 #include "Core/RenderPipeline.h"
@@ -152,22 +152,20 @@ protected:
         return ReadTexture(Framebuffers.Get(framebuffer)->GetColorAttachmentID());
     }
 
+    MeshPicking& Picking() { return Registry.ctx().emplace<MeshPicking>(); }
+
     // Requests the mesh in the center of a pixel (0, 0 is the bottom left one, as in PixelImage).
-    entt::entity RequestPick(const int x, const int y) {
+    void RequestPick(const int x, const int y) {
         const glm::vec2 size{static_cast<float>(ViewSize)};
         const glm::vec2 pixelCenter{static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f};
-        const auto request{Registry.create()};
-        Registry.emplace<PickRequest>(request, Registry.get<ViewTransform>(CameraEntity).Value, Registry.get<Projection>(CameraEntity).Matrix,
-                                      pixelCenter / size * 2.f - 1.f, size);
-        return request;
+        Picking() = {.Request = PickRequest{Registry.get<ViewTransform>(CameraEntity).Value, Registry.get<Projection>(CameraEntity).Matrix, pixelCenter / size * 2.f - 1.f, size}};
     }
 
     std::optional<RaycastHit> Pick(const int x, const int y) {
-        const auto request{RequestPick(x, y)};
+        RequestPick(x, y);
         Renderer->Update(Registry);
-        const auto hit{Registry.get<PickResult>(request).Hit};
-        Registry.destroy(request);
-        return hit;
+        EXPECT_FALSE(Picking().Request.has_value()) << "it is answered once";
+        return Picking().Result.value().Hit;
     }
 
     entt::entity PickEntity(const int x, const int y) {
@@ -1074,34 +1072,32 @@ TEST_F(RenderPipelineTest, NothingIsPickedInAnEmptyScene) {
     EXPECT_FALSE(Pick(32, 32).has_value());
 }
 
-TEST_F(RenderPipelineTest, EveryPickRequestIsAnsweredOnce) {
-    const auto left{AddQuad(Red, {-2.f, 0.f, -4.f})};
-    const auto right{AddQuad(Green, {2.f, 0.f, -4.f})};
+TEST_F(RenderPipelineTest, APickRequestIsAnsweredOnce) {
+    const auto quad{AddQuad(Red, {0.f, 0.f, -4.f})};
     RenderFrame();
-    const auto leftRequest{RequestPick(16, 32)};
-    const auto rightRequest{RequestPick(48, 32)};
-    const auto emptyRequest{RequestPick(32, 60)};
-    RenderFrame();
-    ASSERT_EQ(Registry.view<PickResult>().size(), 3u);
-    EXPECT_EQ(Registry.get<PickResult>(leftRequest).Hit->Entity, left);
-    EXPECT_EQ(Registry.get<PickResult>(rightRequest).Hit->Entity, right);
-    EXPECT_FALSE(Registry.get<PickResult>(emptyRequest).Hit.has_value());
+    EXPECT_FALSE(Picking().Result.has_value()) << "nobody asked";
+    ASSERT_TRUE(Pick(32, 32).has_value());
     // The answer is about the frame of the request: it does not change afterwards.
-    Registry.destroy(left);
+    Registry.destroy(quad);
     RenderFrame();
-    EXPECT_TRUE(Registry.get<PickResult>(leftRequest).Hit.has_value());
+    ASSERT_TRUE(Picking().Result.has_value());
+    EXPECT_TRUE(Picking().Result->Hit.has_value());
+    // Once it has been taken there is no other.
+    Picking().Result.reset();
+    RenderFrame();
+    EXPECT_FALSE(Picking().Result.has_value());
 }
 
 TEST_F(RenderPipelineTest, APickRequestUsesItsOwnView) {
     const auto quad{AddQuad(Red, {-2.f, 0.f, -4.f})};
     RenderFrame();
-    const auto request{RequestPick(16, 32)};
+    RequestPick(16, 32);
     // The camera turns away before the answer.
     Registry.get<RelativeTransform>(CameraEntity).Value.Position = {500.f, 0.f, 0.f};
     Registry.emplace_or_replace<TransformDirtyFlag>(CameraEntity);
     RenderFrame();
-    ASSERT_TRUE(Registry.get<PickResult>(request).Hit.has_value());
-    EXPECT_EQ(Registry.get<PickResult>(request).Hit->Entity, quad);
+    ASSERT_TRUE(Picking().Result.value().Hit.has_value());
+    EXPECT_EQ(Picking().Result->Hit->Entity, quad);
 }
 
 TEST_F(RenderPipelineTest, PicksTheMeshUnderTheCursor) {
@@ -1189,9 +1185,8 @@ TEST_F(RenderPipelineTest, PickingDoesNotChangeTheImage) {
     AddQuad(Green, {2.f, 1.f, -4.f});
     const auto before{Render()};
     for (int i{0}; i < 8; ++i) {
-        const auto request{RequestPick(i * 8, 32)};
+        RequestPick(i * 8, 32);
         EXPECT_EQ(Render().Pixels, before.Pixels) << "in the frame of the request";
-        Registry.destroy(request);
         EXPECT_EQ(Render().Pixels, before.Pixels) << "in the next frame";
     }
 }

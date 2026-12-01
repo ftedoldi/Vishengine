@@ -7,8 +7,7 @@
 
 #include <optional>
 
-// Asks which mesh is drawn in a pixel of a view. Whoever needs to know creates an entity with it and destroys it once it has
-// been answered: MeshPickSystem adds a PickResult to it in its next update.
+// Asks which mesh is drawn in a pixel of a view.
 struct PickRequest {
     // The view, as it was drawn: the camera may have moved by the time of the answer.
     Transform ViewTransform{};
@@ -24,4 +23,11 @@ struct PickRequest {
 // The answer to a PickRequest: nothing, or the node that owns the mesh.
 struct PickResult {
     std::optional<RaycastHit> Hit{};
+};
+
+// Whoever needs to know which mesh is in a pixel sets the request, and MeshPickSystem replaces it with the result in its next update.
+// There is one at a time: a new request replaces the previous one, and whoever made the request takes the result.
+struct MeshPicking {
+    std::optional<PickRequest> Request{};
+    std::optional<PickResult> Result{};
 };

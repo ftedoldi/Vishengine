@@ -5,9 +5,9 @@
 
 #include <entt/entt.hpp>
 
-// Answers the pick requests. A class because of its mesh picker, on the GPU.
-// reads: PickRequest, MeshOwner, GpuScene (GPU)
-// writes: PickResult
+// Answers the pick request, if there is one. A class because of its mesh picker, on the GPU.
+// reads: MeshOwner, GpuScene (GPU)
+// writes: MeshPicking (resource)
 class MeshPickSystem {
 public:
     void Update(entt::registry& registry, RenderContext& context) const;

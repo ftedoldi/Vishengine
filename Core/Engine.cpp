@@ -14,6 +14,7 @@
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
+#include "Resources/MeshPicking.h"
 #include "Resources/TransformChanges.h"
 #include "Resources/ViewportSizes.h"
 #include "ScopedTimer.h"
@@ -44,6 +45,7 @@ void Engine::_initResources() {
     context.emplace<ViewportSizes>();
     context.emplace<TransformChanges>();
     context.emplace<DebugLines>();
+    context.emplace<MeshPicking>();
     RegistryBindings::ConnectOctree(_registry);
 }
 

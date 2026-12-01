@@ -1,24 +1,20 @@
 #include "PickSelectionSystem.h"
 
-#include "Components/PickingComponents.h"
 #include "Editor/EditorSelection.h"
 #include "Editor/Resources/PendingSelection.h"
+#include "Resources/MeshPicking.h"
 
 #include <utility>
 
 void PickSelectionSystem::Update(entt::registry& registry) {
+    auto* const meshPicking{registry.ctx().find<MeshPicking>()};
     auto* const pendingSelection{registry.ctx().find<PendingSelection>()};
-    if (!pendingSelection || !registry.valid(pendingSelection->Request)) {
-        return;
-    }
-    const auto* const result{registry.try_get<const PickResult>(pendingSelection->Request)};
-    if (!result) {
+    if (!meshPicking || !pendingSelection || !meshPicking->Result) {
         return;
     }
 
-    const auto meshHit{result->Hit};
-    const auto [request, boxHit]{std::exchange(*pendingSelection, {})};
-    registry.destroy(request);
+    const auto meshHit{std::exchange(meshPicking->Result, std::nullopt)->Hit};
+    const auto boxHit{std::exchange(pendingSelection->BoxHit, std::nullopt)};
 
     const bool isMeshCloser{meshHit && (!boxHit || meshHit->Distance <= boxHit->Distance)};
     const auto& hit{isMeshCloser ? meshHit : boxHit};

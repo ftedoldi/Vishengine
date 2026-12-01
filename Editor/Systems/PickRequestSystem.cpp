@@ -2,7 +2,6 @@
 
 #include "Components/Camera/Camera.h"
 #include "Components/MeshNode.h"
-#include "Components/PickingComponents.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Core/Raycaster.h"
@@ -14,6 +13,7 @@
 #include "Events/WindowEvents.h"
 #include "Resources/DebugLines.h"
 #include "Resources/InputState.h"
+#include "Resources/MeshPicking.h"
 
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
@@ -50,13 +50,12 @@ std::optional<glm::vec2> GetClickedPosition(const WindowsEvents::MousePressedEve
 }
 
 void PickRequestSystem::Update(entt::registry& registry) {
-    // Created by the first update. Before looking for the others: adding a resource can move them.
-    auto& pendingSelection{registry.ctx().emplace<PendingSelection>()};
-
     const auto* const scenePanel{registry.ctx().find<const ScenePanelInputState>()};
     const auto* const octree{registry.ctx().find<const Octree>()};
     const auto* const input{registry.ctx().find<const InputState>()};
-    if (!scenePanel || !octree || !input) {
+    auto* const meshPicking{registry.ctx().find<MeshPicking>()};
+    auto* const pendingSelection{registry.ctx().find<PendingSelection>()};
+    if (!scenePanel || !octree || !input || !meshPicking || !pendingSelection) {
         return;
     }
 
@@ -84,13 +83,9 @@ void PickRequestSystem::Update(entt::registry& registry) {
     const glm::vec3 rayDirection{glm::normalize(cameraWorld.Rotation * glm::vec3{rayEyeSpace.x, rayEyeSpace.y, -1.f})};
     const Ray ray{cameraWorld.Position, rayDirection, cameraSettings.FarPlaneZDistance};
 
-    // A new click replaces the one that has not been answered yet.
-    if (registry.valid(pendingSelection.Request)) {
-        registry.destroy(pendingSelection.Request);
-    }
-    pendingSelection.Request = registry.create();
-    pendingSelection.BoxHit = octree->Raycast(ray, registry, [&registry](const entt::entity entity) { return !registry.all_of<MeshNode>(entity); });
-    registry.emplace<PickRequest>(pendingSelection.Request, viewTransform.Value, projection.Matrix, *clickedPosition, scenePanel->Size);
+    // A new click replaces the previous one, and the answer to it that nobody has taken yet.
+    *meshPicking = {.Request = PickRequest{viewTransform.Value, projection.Matrix, *clickedPosition, scenePanel->Size}};
+    pendingSelection->BoxHit = octree->Raycast(ray, registry, [&registry](const entt::entity entity) { return !registry.all_of<MeshNode>(entity); });
 
     const auto* const debugDrawSettings{registry.ctx().find<const DebugDrawSettings>()};
     auto* const debugLines{registry.ctx().find<DebugLines>()};

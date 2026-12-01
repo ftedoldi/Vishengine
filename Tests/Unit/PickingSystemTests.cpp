@@ -1,14 +1,15 @@
 #include "Support/GlmTesting.h"
 #include "Support/SceneTesting.h"
 
-#include "Components/PickingComponents.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Editor/EditorSelection.h"
 #include "DataStructures/Octree.h"
 #include "Resources/DebugLines.h"
 #include "Resources/InputState.h"
+#include "Resources/MeshPicking.h"
 #include "Editor/Resources/DebugDrawSettings.h"
+#include "Editor/Resources/PendingSelection.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/Systems/PickRequestSystem.h"
 #include "Editor/Systems/PickSelectionSystem.h"
@@ -36,6 +37,8 @@ protected:
         scenePanel.Size = {400.f, 400.f};
         Registry.ctx().emplace<InputState>();
         Registry.ctx().emplace<DebugDrawSettings>();
+        Registry.ctx().emplace<MeshPicking>();
+        Registry.ctx().emplace<PendingSelection>();
         Registry.ctx().emplace<DebugLines>();
     }
 
@@ -56,10 +59,12 @@ protected:
         Registry.ctx().get<InputState>().MouseButtonEvents.clear();
     }
 
-    // Answers the pick requests, in place of the renderer.
+    MeshPicking& Picking() { return Registry.ctx().get<MeshPicking>(); }
+
+    // Answers the pick request, in place of the renderer.
     void Answer(const std::optional<RaycastHit>& meshHit = {}) {
-        for (const auto request : Registry.view<PickRequest>()) {
-            Registry.emplace_or_replace<PickResult>(request, meshHit);
+        if (Picking().Request) {
+            Picking() = {.Result = PickResult{meshHit}};
         }
     }
 
@@ -149,13 +154,13 @@ TEST_F(PickingSystemTest, AClickRequestsTheMeshInTheCenterOfThePixel) {
     Start();
     // The view is 400 pixels: half of a pixel is 0.0025.
     Click(100.f, 50.f);
-    ASSERT_EQ(Registry.view<PickRequest>().size(), 1u);
-    const auto topLeft{Registry.get<PickRequest>(Registry.view<PickRequest>().front())};
+    ASSERT_TRUE(Picking().Request.has_value());
+    const auto topLeft{*Picking().Request};
     EXPECT_EQ(topLeft.ViewportSize, glm::vec2(400.f, 400.f));
     EXPECT_NEAR(topLeft.Position.x, -0.9975f, 1e-5f);
     EXPECT_NEAR(topLeft.Position.y, 0.9975f, 1e-5f);
     Click(499.9f, 449.9f);
-    const auto bottomRight{Registry.get<PickRequest>(Registry.view<PickRequest>().front())};
+    const auto bottomRight{*Picking().Request};
     EXPECT_NEAR(bottomRight.Position.x, 0.9975f, 1e-5f);
     EXPECT_NEAR(bottomRight.Position.y, -0.9975f, 1e-5f);
 }
@@ -168,7 +173,7 @@ TEST_F(PickingSystemTest, TheRequestKeepsTheViewThatWasClicked) {
     // The camera moves before the answer.
     Registry.get<ViewTransform>(CameraEntity).Value.Position = {9.f, 9.f, 9.f};
     Registry.get<Projection>(CameraEntity).Matrix = glm::mat4{2.f};
-    const auto& request{Registry.get<PickRequest>(Registry.view<PickRequest>().front())};
+    const auto& request{*Picking().Request};
     EXPECT_EQ(request.ViewTransform.Position, view.Position);
     EXPECT_EQ(request.ProjectionMatrix, projection);
 }
@@ -188,13 +193,12 @@ TEST_F(PickingSystemTest, TheSelectionWaitsForTheAnswer) {
     EXPECT_EQ(Selected(), entity);
 }
 
-TEST_F(PickingSystemTest, AnsweredRequestsAreDestroyed) {
+TEST_F(PickingSystemTest, AnAnswerIsUsedOnce) {
     const auto entity{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
     Start();
     ClickCenter();
-    EXPECT_TRUE(Registry.view<PickRequest>().empty());
-    EXPECT_TRUE(Registry.view<PickResult>().empty());
-    // An answer is only used once.
+    EXPECT_FALSE(Picking().Request.has_value());
+    EXPECT_FALSE(Picking().Result.has_value());
     EditorSelection::Clear(Registry);
     PickSelectionSystem::Update(Registry);
     EXPECT_TRUE(Selected() == entt::null);
@@ -207,20 +211,10 @@ TEST_F(PickingSystemTest, TheLastClickWins) {
     Start();
     Click(200.f, 250.f);
     Click(400.f, 250.f);
-    EXPECT_EQ(Registry.view<PickRequest>().size(), 1u);
     Answer();
     PickSelectionSystem::Update(Registry);
     EXPECT_EQ(Selected(), right);
     EXPECT_TRUE(Registry.valid(left));
-}
-
-TEST_F(PickingSystemTest, TheRequestsOfOthersAreLeftAlone) {
-    Start();
-    const auto other{Registry.create()};
-    Registry.emplace<PickRequest>(other);
-    ClickCenter();
-    EXPECT_TRUE(Registry.valid(other));
-    EXPECT_EQ(Registry.view<PickRequest>().size(), 1u);
 }
 
 TEST_F(PickingSystemTest, EntitiesDestroyedBeforeTheAnswerAreNotSelected) {
@@ -264,7 +258,7 @@ TEST_F(PickingSystemTest, IgnoredClicksMakeNoRequests) {
     Start();
     Click(300.f, 250.f, GLFW_MOUSE_BUTTON_RIGHT);
     Click(50.f, 250.f);
-    EXPECT_TRUE(Registry.view<PickRequest>().empty());
+    EXPECT_FALSE(Picking().Request.has_value());
 }
 
 TEST_F(PickingSystemTest, FollowsTheCamera) {
@@ -367,7 +361,6 @@ TEST_F(PickingSystemTest, TheLastClickOfAFrameWins) {
     // Not a click on the viewport: it does not replace the last one.
     AddClick(400.f, 250.f, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE);
     PickRequestSystem::Update(Registry);
-    EXPECT_EQ(Registry.view<PickRequest>().size(), 1u);
     Answer();
     PickSelectionSystem::Update(Registry);
     EXPECT_EQ(Selected(), right);
@@ -376,7 +369,7 @@ TEST_F(PickingSystemTest, TheLastClickOfAFrameWins) {
 TEST_F(PickingSystemTest, WorksWithoutACamera) {
     SpatialSystem::Init(Registry);
     EXPECT_NO_FATAL_FAILURE(ClickCenter());
-    EXPECT_TRUE(Registry.view<PickRequest>().empty());
+    EXPECT_FALSE(Picking().Request.has_value());
 }
 
 TEST_F(PickingSystemTest, WorksWithoutItsResources) {
@@ -385,19 +378,19 @@ TEST_F(PickingSystemTest, WorksWithoutItsResources) {
     EXPECT_NO_FATAL_FAILURE(PickSelectionSystem::Update(registry));
 }
 
-TEST_F(PickingSystemTest, AnAnswerIsForgottenIfItsRequestIsDestroyed) {
-    const auto selected{MakeBoxNode(Registry, {5.f, 0.f, -10.f})};
-    MakeBoxNode(Registry, {0.f, 0.f, -10.f});
+TEST_F(PickingSystemTest, AnAnswerIsDiscardedByANewClick) {
+    const auto left{MakeBoxNode(Registry, {-5.f, 0.f, -10.f})};
+    const auto right{MakeBoxNode(Registry, {5.f, 0.f, -10.f})};
     Start();
-    EditorSelection::Select(Registry, selected);
+    EditorSelection::Select(Registry, left);
     Click(300.f, 250.f);
-    Registry.destroy(Registry.view<PickRequest>().front());
-    // Its identifier is used again, by somebody else.
-    const auto other{Registry.create()};
-    Registry.emplace<PickResult>(other);
+    Answer();
+    Click(400.f, 250.f);
     PickSelectionSystem::Update(Registry);
-    EXPECT_EQ(Selected(), selected);
-    EXPECT_TRUE(Registry.valid(other));
+    EXPECT_EQ(Selected(), left) << "the new click has not been answered yet";
+    Answer();
+    PickSelectionSystem::Update(Registry);
+    EXPECT_EQ(Selected(), right);
 }
 
 TEST_F(PickingSystemTest, ThePickingRayIsShownOnlyWhenAsked) {

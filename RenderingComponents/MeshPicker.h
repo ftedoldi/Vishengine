@@ -1,9 +1,9 @@
 #pragma once
 
-#include "Components/PickingComponents.h"
 #include "AssetStores/AssetLibrary.h"
 #include "Core/Raycaster.h"
 #include "RenderingComponents/GpuScene.h"
+#include "Resources/MeshPicking.h"
 #include "Shaders/Shader.h"
 
 #include <cstddef>

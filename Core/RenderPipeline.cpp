@@ -23,7 +23,7 @@ void RenderPipeline::Update(entt::registry& registry) {
     { PROFILE_SCOPE("Scene pass (CPU)");  _scenePassSystem.Update(registry, _context); }
     // After Scene: the lines are drawn over it. writes: DebugLines
     { PROFILE_SCOPE("Debug pass (CPU)");  _debugPassSystem.Update(registry, _context); }
-    // writes: PickResult
+    // writes: MeshPicking
     _meshPickSystem.Update(registry, _context);
     _gpuTimer.End();
 

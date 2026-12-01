@@ -51,9 +51,9 @@ void EditorApplication::_tick() {
     // After EditorCam: TransformDirtyFlag.
     _engine.Simulate();
     { PROFILE_SCOPE("GUI Begin"); _guiDrawer->BeginFrame(); }
-    // After Simulate, and after Pick Request: PickRequest. writes: PickResult
+    // After Simulate, and after Pick Request: MeshPicking, which it answers.
     _engine.Render();
-    // After Render: PickResult. writes: SelectedTag
+    // After Render: MeshPicking. writes: SelectedTag
     { PROFILE_SCOPE("Picking"); PickSelectionSystem::Update(registry); }
 
     // ---- User interface.
