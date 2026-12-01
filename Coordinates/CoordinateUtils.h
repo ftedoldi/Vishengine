@@ -15,4 +15,17 @@ namespace CoordUtils {
 
     glm::vec3 RotateVectorByQuaternion(glm::quat quaternion, glm::vec3 vector);
 
+    // An orientation without roll, in degrees. With both at 0 the forward (-Z) is the world one.
+    struct PitchYaw {
+        // Elevation: -90 looks straight down.
+        float Pitch{};
+        // Heading: 90 looks to the right (+X).
+        float Yaw{};
+    };
+
+    // Any roll is ignored.
+    PitchYaw GetPitchYaw(const glm::quat& rotation);
+
+    glm::quat MakeRotation(const PitchYaw& pitchYaw);
+
 }

@@ -283,9 +283,7 @@ TEST_F(PickingSystemTest, FollowsTheAspectRatioOfTheViewport) {
     const auto entity{MakeBoxNode(Registry, {15.f, 0.f, -10.f}, 0.4f)};
     Start();
     Registry.ctx().get<ScenePanelInputState>().Size = {800.f, 400.f};
-    auto& camera{Registry.get<Camera>(CameraEntity)};
-    camera.AspectRatio = 2.f;
-    Registry.get<Projection>(CameraEntity).Matrix = camera.GetProjectionMatrix();
+    Registry.get<Projection>(CameraEntity).Matrix = Registry.get<Camera>(CameraEntity).GetProjectionMatrix(2.f);
     // The view now spans [-20, 20] horizontally.
     ClickAndUpdate(100.f + 400.f + 300.f, 250.f);
     EXPECT_EQ(Selected(), entity);

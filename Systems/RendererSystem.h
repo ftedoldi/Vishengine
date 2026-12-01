@@ -19,7 +19,7 @@
 #include <memory>
 
 // Draws the scene into the framebuffers of the RenderTargets. Its state is all about the GPU.
-// reads: RenderTarget, LitPassTag, ViewTransform, Projection, WorldTransform, Mesh, PointLight, DirectionalLight, Camera, EditorCameraTag,
+// reads: RenderTarget, LitPassTag, ViewTransform, Projection, WorldTransform, Mesh, PointLight, DirectionalLight, ViewFrustum, EditorCameraTag,
 //        BoundingBox, MeshOwner, PickRequest, PickingRay, ViewportSizes, DebugDrawSettings (resources)
 // writes: PickResult
 class RendererSystem {

@@ -1,5 +1,6 @@
 #include "CameraProjectionUpdaterSystem.h"
 
+#include "Components/Camera/AspectRatio.h"
 #include "Components/Camera/Camera.h"
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
@@ -13,8 +14,8 @@ void UpdateAspectRatios(const ViewportSizes& viewportSizes, entt::registry& regi
         if (size == viewportSizes.Sizes.end() || size->second.x <= 0 || size->second.y <= 0 || !registry.valid(renderTarget.Viewpoint)) {
             return;
         }
-        if (auto* const camera{registry.try_get<Camera>(renderTarget.Viewpoint)}) {
-            camera->AspectRatio = static_cast<float>(size->second.x) / static_cast<float>(size->second.y);
+        if (auto* const aspectRatio{registry.try_get<AspectRatio>(renderTarget.Viewpoint)}) {
+            aspectRatio->Value = static_cast<float>(size->second.x) / static_cast<float>(size->second.y);
         }
     });
 }
@@ -26,7 +27,7 @@ void CameraProjectionUpdaterSystem::Update(entt::registry& registry) {
         UpdateAspectRatios(*viewportSizes, registry);
     }
 
-    registry.view<const Camera, Projection>().each([](const Camera& camera, Projection& projection) {
-        projection.Matrix = camera.GetProjectionMatrix();
+    registry.view<const Camera, const AspectRatio, Projection>().each([](const Camera& camera, const AspectRatio& aspectRatio, Projection& projection) {
+        projection.Matrix = camera.GetProjectionMatrix(aspectRatio.Value);
     });
 }

@@ -11,7 +11,6 @@
 #include "Components/Name.h"
 #include "Components/RenderingComponents.h"
 #include "Controllers/FramebuffersController.h"
-#include "Core/LightFactory.h"
 #include "Editor/ContentBrowserPanel.h"
 #include "Editor/DebugFramebufferPanel.h"
 #include "Editor/EditorLayer.h"
@@ -325,10 +324,10 @@ TEST_F(ScenePanelTest, AnUntouchedGizmoChangesNothing) {
 }
 
 TEST_F(ScenePanelTest, EntitiesWithoutATransformHaveNoGizmo) {
-    const auto light{Registry.create()};
-    LightFactory::AddDirectionalLight(Registry, light);
-    EditorSelection::Select(Registry, light);
+    const auto entity{Registry.create()};
+    EditorSelection::Select(Registry, entity);
     EXPECT_NO_FATAL_FAILURE(Gui.Frame(3));
+    EXPECT_FALSE(PanelState().IsGizmoActive);
 }
 
 TEST_F(ScenePanelTest, WorksWithoutAnEditorCamera) {

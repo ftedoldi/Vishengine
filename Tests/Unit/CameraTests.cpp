@@ -2,8 +2,11 @@
 #include "Support/SceneTesting.h"
 
 #include "Camera/CameraFactory.h"
+#include "Components/Camera/AspectRatio.h"
 #include "Components/Camera/EditorCameraTag.h"
+#include "Components/Camera/FlySpeed.h"
 #include "Components/Camera/GameCameraTag.h"
+#include "Components/Camera/ViewFrustum.h"
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
@@ -19,13 +22,8 @@
 
 namespace {
 
-Camera MakeCamera(const float fov, const float aspectRatio, const float nearPlane, const float farPlane) {
-    Camera camera{};
-    camera.FOV = fov;
-    camera.AspectRatio = aspectRatio;
-    camera.NearPlaneZDistance = nearPlane;
-    camera.FarPlaneZDistance = farPlane;
-    return camera;
+Camera MakeCamera(const float fov, const float nearPlane, const float farPlane) {
+    return Camera{.FOV = fov, .NearPlaneZDistance = nearPlane, .FarPlaneZDistance = farPlane};
 }
 
 bool IsFinite(const glm::mat4& matrix) {
@@ -43,19 +41,13 @@ bool IsFinite(const glm::mat4& matrix) {
 // Camera
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST(Camera, DefaultOrientation) {
-    const Camera camera{};
-    EXPECT_VEC3_NEAR(camera.Up, glm::vec3(0.f, 1.f, 0.f), 0.f);
-    EXPECT_VEC3_NEAR(camera.Front, glm::vec3(0.f, 0.f, -1.f), 0.f);
-}
-
 TEST(Camera, ProjectionMatrixUsesFovInDegrees) {
-    const auto camera{MakeCamera(60.f, 16.f / 9.f, 0.1f, 100.f)};
-    EXPECT_MAT4_NEAR(camera.GetProjectionMatrix(), glm::perspective(glm::radians(60.f), 16.f / 9.f, 0.1f, 100.f), 1e-5f);
+    const auto camera{MakeCamera(60.f, 0.1f, 100.f)};
+    EXPECT_MAT4_NEAR(camera.GetProjectionMatrix(16.f / 9.f), glm::perspective(glm::radians(60.f), 16.f / 9.f, 0.1f, 100.f), 1e-5f);
 }
 
 TEST(Camera, ProjectionMapsTheClipPlanesToTheDepthRange) {
-    const auto projection{MakeCamera(60.f, 1.f, 1.f, 50.f).GetProjectionMatrix()};
+    const auto projection{MakeCamera(60.f, 1.f, 50.f).GetProjectionMatrix(1.f)};
     const auto nearPoint{projection * glm::vec4{0.f, 0.f, -1.f, 1.f}};
     const auto farPoint{projection * glm::vec4{0.f, 0.f, -50.f, 1.f}};
     EXPECT_NEAR(nearPoint.z / nearPoint.w, -1.f, 1e-4f);
@@ -74,7 +66,7 @@ class DegenerateCameras : public testing::TestWithParam<DegenerateCamera> {};
 
 TEST_P(DegenerateCameras, StillProduceAFiniteProjection) {
     const auto& [name, fov, aspectRatio, nearPlane, farPlane]{GetParam()};
-    EXPECT_TRUE(IsFinite(MakeCamera(fov, aspectRatio, nearPlane, farPlane).GetProjectionMatrix()));
+    EXPECT_TRUE(IsFinite(MakeCamera(fov, nearPlane, farPlane).GetProjectionMatrix(aspectRatio)));
 }
 
 INSTANTIATE_TEST_SUITE_P(Camera, DegenerateCameras,
@@ -95,7 +87,7 @@ TEST(CameraFactory, EditorCameraHasEverythingTheSystemsNeed) {
     entt::registry registry{};
     const auto camera{CameraFactory::CreateEditorCamera(registry, {1.f, 2.f, 3.f}, 45.f, 1.5f, 0.1f, 300.f, CameraType::Perspective)};
 
-    EXPECT_TRUE((registry.all_of<Camera, EditorCameraTag, TransformDirtyFlag, Relationship, RelativeTransform, WorldTransform, ViewTransform, Projection>(camera)));
+    EXPECT_TRUE((registry.all_of<Camera, EditorCameraTag, FlySpeed, AspectRatio, ViewFrustum, TransformDirtyFlag, Relationship, RelativeTransform, WorldTransform, ViewTransform, Projection>(camera)));
     EXPECT_FALSE(registry.all_of<GameCameraTag>(camera));
     EXPECT_FALSE(registry.all_of<ActiveCameraTag>(camera));
 }
@@ -104,7 +96,7 @@ TEST(CameraFactory, GameCameraIsTaggedAsSuch) {
     entt::registry registry{};
     const auto camera{CameraFactory::CreateGameCamera(registry, glm::vec3{0.f}, 45.f, 1.f, 0.1f, 300.f, CameraType::Perspective)};
     EXPECT_TRUE((registry.all_of<Camera, GameCameraTag>(camera)));
-    EXPECT_FALSE(registry.all_of<EditorCameraTag>(camera));
+    EXPECT_FALSE((registry.any_of<EditorCameraTag, FlySpeed>(camera)));
 }
 
 TEST(CameraFactory, StoresTheParameters) {
@@ -112,7 +104,7 @@ TEST(CameraFactory, StoresTheParameters) {
     const auto entity{CameraFactory::CreateEditorCamera(registry, {1.f, 2.f, 3.f}, 45.f, 1.5f, 0.1f, 300.f, CameraType::Perspective)};
     const auto& camera{registry.get<Camera>(entity)};
     EXPECT_EQ(camera.FOV, 45.f);
-    EXPECT_EQ(camera.AspectRatio, 1.5f);
+    EXPECT_EQ(registry.get<AspectRatio>(entity).Value, 1.5f);
     EXPECT_EQ(camera.NearPlaneZDistance, 0.1f);
     EXPECT_EQ(camera.FarPlaneZDistance, 300.f);
     EXPECT_VEC3_NEAR(registry.get<RelativeTransform>(entity).Value.Position, glm::vec3(1.f, 2.f, 3.f), 0.f);
@@ -128,7 +120,7 @@ TEST(CameraFactory, LooksForward) {
 TEST(CameraFactory, PerspectiveProjectionMatchesTheCamera) {
     entt::registry registry{};
     const auto entity{CameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, 70.f, 1.5f, 0.5f, 200.f, CameraType::Perspective)};
-    EXPECT_MAT4_NEAR(registry.get<Projection>(entity).Matrix, registry.get<Camera>(entity).GetProjectionMatrix(), 1e-5f);
+    EXPECT_MAT4_NEAR(registry.get<Projection>(entity).Matrix, registry.get<Camera>(entity).GetProjectionMatrix(1.5f), 1e-5f);
 }
 
 TEST(CameraFactory, OrthographicProjection) {
@@ -154,7 +146,7 @@ protected:
     }
 
     bool IsVisible(const glm::vec3 position, const float halfWidth = 0.1f) {
-        return FrustumUtils::IntersectsFrustum(Box::FromCenterHalfWidth(position, glm::vec3{halfWidth}), Registry.get<Camera>(Entity).ViewFrustum);
+        return FrustumUtils::IntersectsFrustum(Box::FromCenterHalfWidth(position, glm::vec3{halfWidth}), Registry.get<ViewFrustum>(Entity).Value);
     }
 
     entt::registry Registry{};
@@ -187,7 +179,7 @@ TEST_F(CameraSystemTest, CullsBeyondEveryPlane) {
 
 TEST_F(CameraSystemTest, PlanesAreNormalized) {
     SetUpCamera(Transform{{1.f, 2.f, 3.f}, glm::angleAxis(0.7f, glm::normalize(glm::vec3{1.f, 1.f, 0.f}))});
-    for (const auto& plane : Registry.get<Camera>(Entity).ViewFrustum.Planes) {
+    for (const auto& plane : Registry.get<ViewFrustum>(Entity).Value.Planes) {
         EXPECT_NEAR(glm::length(plane.Normal), 1.f, 1e-5f);
     }
 }
@@ -235,7 +227,7 @@ protected:
 TEST_F(CameraProjectionUpdaterTest, UpdatesTheAspectRatioAndTheProjection) {
     const auto camera{MakeCameraRenderingInto(FramebufferID::Main)};
     Resize(FramebufferID::Main, 1600, 900);
-    EXPECT_FLOAT_EQ(Registry.get<Camera>(camera).AspectRatio, 16.f / 9.f);
+    EXPECT_FLOAT_EQ(Registry.get<AspectRatio>(camera).Value, 16.f / 9.f);
     EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, glm::perspective(glm::radians(60.f), 16.f / 9.f, 0.1f, 100.f), 1e-5f);
 }
 
@@ -243,8 +235,8 @@ TEST_F(CameraProjectionUpdaterTest, OnlyAffectsCamerasRenderingIntoThatFramebuff
     const auto main{MakeCameraRenderingInto(FramebufferID::Main)};
     const auto debug{MakeCameraRenderingInto(FramebufferID::FrustumDebugView)};
     Resize(FramebufferID::FrustumDebugView, 200, 100);
-    EXPECT_FLOAT_EQ(Registry.get<Camera>(main).AspectRatio, 1.f);
-    EXPECT_FLOAT_EQ(Registry.get<Camera>(debug).AspectRatio, 2.f);
+    EXPECT_FLOAT_EQ(Registry.get<AspectRatio>(main).Value, 1.f);
+    EXPECT_FLOAT_EQ(Registry.get<AspectRatio>(debug).Value, 2.f);
 }
 
 TEST_F(CameraProjectionUpdaterTest, IgnoresEmptySizes) {
@@ -252,7 +244,7 @@ TEST_F(CameraProjectionUpdaterTest, IgnoresEmptySizes) {
     Resize(FramebufferID::Main, 0, 100);
     Resize(FramebufferID::Main, 100, 0);
     Resize(FramebufferID::Main, -100, 100);
-    EXPECT_FLOAT_EQ(Registry.get<Camera>(camera).AspectRatio, 1.f);
+    EXPECT_FLOAT_EQ(Registry.get<AspectRatio>(camera).Value, 1.f);
 }
 
 TEST_F(CameraProjectionUpdaterTest, FollowsTheSettingsOfTheCamera) {

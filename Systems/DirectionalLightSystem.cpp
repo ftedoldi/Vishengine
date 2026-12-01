@@ -15,13 +15,11 @@ void DirectionalLightSystem::Update(entt::registry& registry) {
     for (const auto activeCamera : activeCameras) {
         const auto cameraPosition{activeCameras.get<const WorldTransform>(activeCamera).Value.Position};
 
-        registry.view<const DirectionalLight, WorldTransform, ViewTransform>().each([cameraPosition](const DirectionalLight& light, WorldTransform& worldTransform, ViewTransform& viewTransform) {
-            // TODO: this should be configurable
+        registry.view<const DirectionalLight, const WorldTransform, ViewTransform>().each([cameraPosition](const DirectionalLight& light, const WorldTransform& worldTransform, ViewTransform& viewTransform) {
             constexpr glm::vec3 localForward{0.f, 0.f, -1.f};
-            const auto direction{worldTransform.Value.Rotation * localForward};
+            const auto& rotation{worldTransform.Value.Rotation};
             // Step back against the light direction so the camera sits in the middle of the light's depth range.
-            worldTransform.Value.Position = cameraPosition - direction * light.ShadowDistance;
-            viewTransform.Value = worldTransform.Value.Invert();
+            viewTransform.Value = Transform{cameraPosition - rotation * localForward * light.ShadowDistance, rotation}.Invert();
         });
     }
 

@@ -32,4 +32,19 @@ namespace CoordUtils {
 
         return {result.x, result.y, result.z};
     }
+
+    PitchYaw GetPitchYaw(const glm::quat& rotation) {
+        const auto forward{glm::normalize(rotation * glm::vec3{0.f, 0.f, -1.f})};
+        // Nearly vertical: the heading can only be told from the side.
+        constexpr float verticalLimit{0.9999f};
+        const auto right{rotation * glm::vec3{1.f, 0.f, 0.f}};
+        const float yaw{std::abs(forward.y) < verticalLimit ? std::atan2(forward.x, -forward.z) : std::atan2(right.z, right.x)};
+        return PitchYaw{glm::degrees(std::asin(glm::clamp(forward.y, -1.f, 1.f))), glm::degrees(yaw)};
+    }
+
+    glm::quat MakeRotation(const PitchYaw& pitchYaw) {
+        // Composed from the angles: glm::quatLookAt() breaks down for nearly vertical directions.
+        return glm::normalize(glm::angleAxis(glm::radians(-pitchYaw.Yaw), glm::vec3{0.f, 1.f, 0.f}) *
+                              glm::angleAxis(glm::radians(pitchYaw.Pitch), glm::vec3{1.f, 0.f, 0.f}));
+    }
 }

@@ -9,8 +9,7 @@
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
-
-#include <glm/gtc/quaternion.hpp>
+#include "Coordinates/CoordinateUtils.h"
 
 namespace LightFactory {
 
@@ -30,12 +29,15 @@ void AddPointLight(entt::registry& registry, const entt::entity entity) {
 void AddDirectionalLight(entt::registry& registry, const entt::entity entity) {
     registry.emplace_or_replace<DirectionalLight>(entity);
 
-    // The light's local forward is -Z; rotating -60° around X tilts it mostly downwards, so shadows have a visible length.
-    // Its position is driven by DirectionalLightSystem, which keeps it ShadowDistance behind the active camera.
-    auto& worldTransform{registry.get_or_emplace<WorldTransform>(entity)};
-    worldTransform.Value.Rotation = glm::angleAxis(glm::radians(-60.f), glm::vec3{1.f, 0.f, 0.f});
+    if (!registry.all_of<RelativeTransform>(entity)) {
+        // Tilted mostly downwards, so shadows have a visible length.
+        registry.emplace<RelativeTransform>(entity).Value.Rotation = CoordUtils::MakeRotation({.Pitch = -60.f});
+    }
+    static_cast<void>(registry.get_or_emplace<WorldTransform>(entity));
+    static_cast<void>(registry.get_or_emplace<Relationship>(entity));
+    registry.emplace_or_replace<TransformDirtyFlag>(entity);
 
-    // Both are recomputed every frame by DirectionalLightSystem from the light's transform and shadow settings.
+    // Both are recomputed every frame by DirectionalLightSystem from the light's direction and shadow settings.
     static_cast<void>(registry.get_or_emplace<ViewTransform>(entity));
     static_cast<void>(registry.get_or_emplace<Projection>(entity));
 }

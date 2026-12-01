@@ -1,8 +1,8 @@
 #include "ScenePanel.h"
 
 #include "Components/Camera/ActiveCameraTag.h"
-#include "Components/Camera/Camera.h"
 #include "Components/Camera/EditorCameraTag.h"
+#include "Components/Camera/FlySpeed.h"
 #include "Components/DeadTag.h"
 #include "Components/Projections.h"
 #include "Components/Relationship.h"
@@ -108,7 +108,7 @@ void ScenePanel::_handleShortcuts(entt::registry& registry) {
 
 bool ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::registry& registry) const {
     const auto selected{EditorSelection::GetSelected(registry)};
-    // Only entities with a relative transform can be moved (e.g. directional lights follow the camera instead).
+    // Only entities with a relative transform can be moved.
     if (selected == entt::null || !registry.all_of<RelativeTransform, WorldTransform>(selected)) {
         return false;
     }
@@ -171,9 +171,9 @@ bool ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::regi
 void ScenePanel::_drawOverlay(const ImVec2 position, entt::registry& registry) const {
     float cameraSpeed{0.f};
     // Plain entity iteration: MSVC 14.5x fails to compile EnTT's each() structured bindings on views with tag types.
-    const auto cameraView{registry.view<Camera, EditorCameraTag, ActiveCameraTag>()};
+    const auto cameraView{registry.view<const FlySpeed, const EditorCameraTag, const ActiveCameraTag>()};
     for (const auto entity : cameraView) {
-        cameraSpeed = cameraView.get<Camera>(entity).Speed;
+        cameraSpeed = cameraView.get<const FlySpeed>(entity).Value;
     }
 
     const auto text{std::format("{:.0f} FPS   {} x {}   Camera speed {:.1f}", ImGui::GetIO().Framerate,

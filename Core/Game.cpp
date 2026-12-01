@@ -208,19 +208,19 @@ void Game::_tick() {
     _registry.ctx().get<InputState>() = _inputManager->Update();
 
     // ---- Phase 1: input.
-    // Before everything that writes Camera, ViewTransform and Projection: the user clicked on what the last frame drew.
+    // Before everything that writes ViewTransform and Projection: the user clicked on what the last frame drew.
     { PROFILE_SCOPE("Pick Request"); PickRequestSystem::Update(_registry); }
-    // writes: RelativeTransform, TransformDirtyFlag
+    // writes: FlySpeed, RelativeTransform, TransformDirtyFlag
     { PROFILE_SCOPE("EditorCam");    EditorCameraMoveSystem::Update(_registry); }
 
     // ---- Phase 2: simulation.
     // After EditorCam: TransformDirtyFlag. writes: WorldTransform, ViewTransform, TransformChanges
     { PROFILE_SCOPE("Transform");         _transformSystem->Update(_registry); }
-    // After Transform: WorldTransform of the camera. writes: WorldTransform, ViewTransform and Projection of the lights
+    // After Transform: WorldTransform of the camera and of the lights. writes: ViewTransform and Projection of the lights
     { PROFILE_SCOPE("Directional Light"); DirectionalLightSystem::Update(_registry); }
-    // writes: Camera (AspectRatio), Projection
+    // writes: AspectRatio and Projection of the cameras
     { PROFILE_SCOPE("Projection");        CameraProjectionUpdaterSystem::Update(_registry); }
-    // After Transform and Projection: ViewTransform, Projection. writes: Camera (ViewFrustum)
+    // After Transform and Projection: ViewTransform, Projection. writes: ViewFrustum
     { PROFILE_SCOPE("Camera");            CameraSystem::Update(_registry); }
     // After Transform: TransformChanges, WorldTransform, WorldBoundingBox. writes: OctreeLocation, Octree
     { PROFILE_SCOPE("Spatial");           SpatialSystem::Update(_registry); }

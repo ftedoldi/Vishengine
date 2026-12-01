@@ -1,6 +1,7 @@
 #include "InspectorPanel.h"
 
 #include "Components/Camera/Camera.h"
+#include "Components/Camera/FlySpeed.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
@@ -10,6 +11,7 @@
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/CoordinateUtils.h"
 #include "Core/LightFactory.h"
 #include "Core/EditorSelection.h"
 #include "EditorTheme.h"
@@ -24,8 +26,6 @@
 namespace {
 
 using EditorWidgets::Icon;
-
-constexpr glm::vec3 LocalForward{0.f, 0.f, -1.f};
 
 void MarkTransformDirty(entt::registry& registry, const entt::entity entity) {
     registry.emplace_or_replace<TransformDirtyFlag>(entity);
@@ -185,20 +185,16 @@ void InspectorPanel::_drawDirectionalLightComponent(const entt::entity entity, e
     if (EditorWidgets::BeginComponent("Directional Light", Icon::DirectionalLight, EditorTheme::Colors::Light, &removeRequested)) {
         auto& light{registry.get<DirectionalLight>(entity)};
         if (EditorWidgets::BeginPropertyTable("DirectionalLightProperties")) {
-            // The direction is the rotation of the light's local forward, edited as pitch (elevation) and yaw (heading).
-            if (auto* const worldTransform{registry.try_get<WorldTransform>(entity)}) {
-                auto& rotation{worldTransform->Value.Rotation};
-                const glm::vec3 direction{glm::normalize(rotation * LocalForward)};
-                float pitch{glm::degrees(std::asin(glm::clamp(direction.y, -1.f, 1.f)))};
-                float yaw{glm::degrees(std::atan2(direction.x, -direction.z))};
-
+            // The direction is the one of the local forward. As the rest of the transform, it is relative to the parent.
+            if (auto* const relativeTransform{registry.try_get<RelativeTransform>(entity)}) {
+                auto& rotation{relativeTransform->Value.Rotation};
+                auto [pitch, yaw]{CoordUtils::GetPitchYaw(rotation)};
                 bool directionChanged{EditorWidgets::FloatProperty("Pitch", pitch, 0.5f, -89.9f, 89.9f, "%.1f°")};
                 ImGui::SetItemTooltip("Elevation of the light direction: -90° points straight down");
                 directionChanged |= EditorWidgets::FloatProperty("Yaw", yaw, 0.5f, -180.f, 180.f, "%.1f°");
                 if (directionChanged) {
-                    // Composed from the angles: glm::quatLookAt() breaks down for nearly vertical directions.
-                    rotation = glm::normalize(glm::angleAxis(glm::radians(-yaw), glm::vec3{0.f, 1.f, 0.f}) *
-                                              glm::angleAxis(glm::radians(pitch), glm::vec3{1.f, 0.f, 0.f}));
+                    rotation = CoordUtils::MakeRotation({pitch, yaw});
+                    MarkTransformDirty(registry, entity);
                 }
             }
 
@@ -239,7 +235,9 @@ void InspectorPanel::_drawCameraComponent(const entt::entity entity, entt::regis
         EditorWidgets::FloatProperty("Field of view", camera.FOV, 0.2f, 5.f, 170.f, "%.1f°");
         EditorWidgets::FloatProperty("Near plane", camera.NearPlaneZDistance, 0.01f, 0.001f, camera.FarPlaneZDistance - 0.01f, "%.3f");
         EditorWidgets::FloatProperty("Far plane", camera.FarPlaneZDistance, 1.f, camera.NearPlaneZDistance + 0.01f, 100000.f, "%.1f");
-        EditorWidgets::FloatProperty("Move speed", camera.Speed, 0.1f, 0.01f, 1000.f, "%.2f");
+        if (auto* const flySpeed{registry.try_get<FlySpeed>(entity)}) {
+            EditorWidgets::FloatProperty("Move speed", flySpeed->Value, 0.1f, 0.01f, 1000.f, "%.2f");
+        }
         EditorWidgets::EndPropertyTable();
     }
     EditorWidgets::EndComponent();

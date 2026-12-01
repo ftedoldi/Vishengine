@@ -2,7 +2,8 @@
 #include "Support/HeadlessWindowTest.h"
 #include "Support/SceneTesting.h"
 
-#include "Components/Camera/Camera.h"
+#include "Components/Camera/FlySpeed.h"
+#include "Coordinates/CoordinateUtils.h"
 #include "Core/InputManager.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
@@ -108,7 +109,7 @@ protected:
     void SetUp() override {
         InputManagerTest::SetUp();
         CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
-        Registry.get<Camera>(CameraEntity).Speed = 10.f;
+        Speed() = 10.f;
         Registry.clear<TransformDirtyFlag>();
         HoverScene(true);
     }
@@ -125,7 +126,9 @@ protected:
 
     void HoldRightButton() { GlfwInput::PressMouse(Window, GLFW_MOUSE_BUTTON_RIGHT); }
 
-    Camera& CameraComponent() { return Registry.get<Camera>(CameraEntity); }
+    float& Speed() { return Registry.get<FlySpeed>(CameraEntity).Value; }
+    CoordUtils::PitchYaw Orientation() { return CoordUtils::GetPitchYaw(CameraTransform().Rotation); }
+    glm::vec3 Front() { return CameraTransform().Rotation * glm::vec3{0.f, 0.f, -1.f}; }
     Transform& CameraTransform() { return Registry.get<RelativeTransform>(CameraEntity).Value; }
     bool IsDirty() { return Registry.all_of<TransformDirtyFlag>(CameraEntity); }
 
@@ -185,27 +188,58 @@ TEST_F(EditorCameraMoveTest, MouseMovementTurnsTheCamera) {
     HoldRightButton();
     MoveMouse(600, 0);// 600 px * 0.15 degrees = 90 degrees to the right
     Frame();
-    EXPECT_FLOAT_EQ(CameraComponent().YawAngle, 90.f);
-    EXPECT_VEC3_NEAR(CameraComponent().Front, glm::vec3(1.f, 0.f, 0.f), 1e-4f);
-    EXPECT_VEC3_NEAR(CameraTransform().Rotation * glm::vec3(0.f, 0.f, -1.f), CameraComponent().Front, 1e-4f);
+    EXPECT_NEAR(Orientation().Yaw, 90.f, 1e-3f);
+    EXPECT_VEC3_NEAR(Front(), glm::vec3(1.f, 0.f, 0.f), 1e-4f);
 }
 
 TEST_F(EditorCameraMoveTest, MovingTheMouseUpLooksUp) {
     HoldRightButton();
     MoveMouse(0, -200);
     Frame();
-    EXPECT_FLOAT_EQ(CameraComponent().PitchAngle, 30.f);
-    EXPECT_NEAR(CameraComponent().Front.y, std::sin(glm::radians(30.f)), 1e-4f);
+    EXPECT_NEAR(Orientation().Pitch, 30.f, 1e-2f);
+    EXPECT_NEAR(Front().y, std::sin(glm::radians(30.f)), 1e-4f);
 }
 
 TEST_F(EditorCameraMoveTest, PitchIsLimited) {
     HoldRightButton();
     MoveMouse(0, -5000);
     Frame();
-    EXPECT_FLOAT_EQ(CameraComponent().PitchAngle, 89.f);
+    EXPECT_NEAR(Orientation().Pitch, 89.f, 1e-2f);
     MoveMouse(0, 5000);
     Frame();
-    EXPECT_FLOAT_EQ(CameraComponent().PitchAngle, -89.f);
+    EXPECT_NEAR(Orientation().Pitch, -89.f, 1e-2f);
+}
+
+TEST_F(EditorCameraMoveTest, TurnsFromARotationSetByOthers) {
+    // E.g. from the Inspector: it looks to the right and a bit down.
+    CameraTransform().Rotation = CoordUtils::MakeRotation({-20.f, 90.f});
+    HoldRightButton();
+    Frame();
+    EXPECT_FALSE(IsDirty()) << "nothing moved";
+    MoveMouse(100, 0);// 15 degrees
+    Frame();
+    EXPECT_NEAR(Orientation().Yaw, 105.f, 1e-2f);
+    EXPECT_NEAR(Orientation().Pitch, -20.f, 1e-2f);
+}
+
+TEST_F(EditorCameraMoveTest, LookingAroundForLongDoesNotDrift) {
+    HoldRightButton();
+    CameraTransform().Rotation = CoordUtils::MakeRotation({40.f, 30.f});
+    for (int i{0}; i < 1000; ++i) {
+        MoveMouse(i % 2 == 0 ? 7.0 : 0.0, i % 2 == 0 ? 3.0 : 0.0);
+        Frame();
+    }
+    EXPECT_NEAR(Orientation().Yaw, 30.f, 0.05f);
+    EXPECT_NEAR(Orientation().Pitch, 40.f, 0.05f);
+    EXPECT_NEAR(glm::length(CameraTransform().Rotation), 1.f, 1e-4f);
+}
+
+TEST_F(EditorCameraMoveTest, CanStrafeWhileLookingStraightDown) {
+    CameraTransform().Rotation = CoordUtils::MakeRotation({-90.f, 0.f});
+    HoldRightButton();
+    GlfwInput::Press(Window, GLFW_KEY_D);
+    Frame(1.f);
+    EXPECT_VEC3_NEAR(CameraTransform().Position, glm::vec3(10.f, 0.f, 0.f), 1e-2f);
 }
 
 TEST_F(EditorCameraMoveTest, FliesInTheDirectionItLooks) {
@@ -219,7 +253,7 @@ TEST_F(EditorCameraMoveTest, FliesInTheDirectionItLooks) {
 TEST_F(EditorCameraMoveTest, MouseMovementWithoutButtonsIsIgnored) {
     MoveMouse(300, 300);
     Frame();
-    EXPECT_FLOAT_EQ(CameraComponent().YawAngle, 0.f);
+    EXPECT_NEAR(Orientation().Yaw, 0.f, 1e-3f);
     EXPECT_FALSE(IsDirty());
 }
 
@@ -236,7 +270,7 @@ TEST_F(EditorCameraMoveTest, WheelZooms) {
     GlfwInput::Scroll(Window, 2.0);
     Frame();
     EXPECT_VEC3_NEAR(CameraTransform().Position, glm::vec3(0.f, 0.f, -10.f), 1e-4f);
-    EXPECT_FLOAT_EQ(CameraComponent().Speed, 10.f);
+    EXPECT_FLOAT_EQ(Speed(), 10.f);
     EXPECT_TRUE(IsDirty());
 }
 
@@ -244,7 +278,7 @@ TEST_F(EditorCameraMoveTest, WheelChangesTheSpeedWhileFlying) {
     HoldRightButton();
     GlfwInput::Scroll(Window, 1.0);
     Frame();
-    EXPECT_FLOAT_EQ(CameraComponent().Speed, 12.f);
+    EXPECT_FLOAT_EQ(Speed(), 12.f);
     EXPECT_VEC3_NEAR(CameraTransform().Position, glm::vec3{0.f}, 0.f);
 }
 
@@ -252,10 +286,10 @@ TEST_F(EditorCameraMoveTest, SpeedIsLimited) {
     HoldRightButton();
     GlfwInput::Scroll(Window, 1000.0);
     Frame();
-    EXPECT_FLOAT_EQ(CameraComponent().Speed, 500.f);
+    EXPECT_FLOAT_EQ(Speed(), 500.f);
     GlfwInput::Scroll(Window, -1000.0);
     Frame();
-    EXPECT_FLOAT_EQ(CameraComponent().Speed, 0.1f);
+    EXPECT_FLOAT_EQ(Speed(), 0.1f);
 }
 
 TEST_F(EditorCameraMoveTest, InputOutsideTheViewportIsIgnored) {
@@ -266,7 +300,7 @@ TEST_F(EditorCameraMoveTest, InputOutsideTheViewportIsIgnored) {
     MoveMouse(100, 0);
     Frame();
     EXPECT_VEC3_NEAR(CameraTransform().Position, glm::vec3{0.f}, 0.f);
-    EXPECT_FLOAT_EQ(CameraComponent().YawAngle, 0.f);
+    EXPECT_NEAR(Orientation().Yaw, 0.f, 1e-3f);
     EXPECT_FALSE(IsDirty());
 }
 

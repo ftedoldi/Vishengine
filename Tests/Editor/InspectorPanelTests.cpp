@@ -8,10 +8,12 @@
 #include "Components/Name.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
+#include "Coordinates/CoordinateUtils.h"
 #include "Core/LightFactory.h"
 #include "Core/EditorSelection.h"
 #include "Editor/InspectorPanel.h"
 #include "Systems/CameraProjectionUpdaterSystem.h"
+#include "Systems/TransformSystem.h"
 
 #include <gtest/gtest.h>
 
@@ -252,7 +254,11 @@ protected:
 
     DirectionalLight& Light() { return Registry.get<DirectionalLight>(Entity); }
 
-    glm::vec3 Direction() { return Registry.get<WorldTransform>(Entity).Value.Rotation * glm::vec3{0.f, 0.f, -1.f}; }
+    // As the renderer sees it, in the next frame.
+    glm::vec3 Direction() {
+        TransformSystem{}.Update(Registry);
+        return Registry.get<WorldTransform>(Entity).Value.Rotation * glm::vec3{0.f, 0.f, -1.f};
+    }
 };
 
 }
@@ -271,13 +277,13 @@ TEST_F(DirectionalLightInspectorTest, EditsTheYaw) {
 TEST_F(DirectionalLightInspectorTest, EditingTheDirectionKeepsTheRotationNormalized) {
     for (const auto* const pitch : {"0", "45", "-89", "89"}) {
         Gui.EnterText(LightProperty("Pitch").Str("##value"), pitch);
-        EXPECT_NEAR(glm::length(Registry.get<WorldTransform>(Entity).Value.Rotation), 1.f, 1e-3f) << "pitch " << pitch;
+        EXPECT_NEAR(glm::length(Registry.get<RelativeTransform>(Entity).Value.Rotation), 1.f, 1e-3f) << "pitch " << pitch;
     }
 }
 
 TEST_F(DirectionalLightInspectorTest, TheLightCanPointStraightDown) {
     Gui.EnterText(LightProperty("Pitch").Str("##value"), "-90");
-    EXPECT_NEAR(glm::length(Registry.get<WorldTransform>(Entity).Value.Rotation), 1.f, 1e-3f);
+    EXPECT_NEAR(glm::length(Registry.get<RelativeTransform>(Entity).Value.Rotation), 1.f, 1e-3f);
     EXPECT_NEAR(Direction().y, -1.f, 1e-3f);
 }
 
@@ -286,6 +292,20 @@ TEST_F(DirectionalLightInspectorTest, TheYawSurvivesAVerticalDirection) {
     Gui.EnterText(LightProperty("Pitch").Str("##value"), "-90");
     Gui.EnterText(LightProperty("Pitch").Str("##value"), "0");
     EXPECT_VEC3_NEAR(Direction(), glm::vec3(1.f, 0.f, 0.f), 2e-2f);
+}
+
+TEST_F(DirectionalLightInspectorTest, TheDirectionIsNotLostWhenTheTransformIsUpdated) {
+    Gui.EnterText(LightProperty("Pitch").Str("##value"), "-30");
+    Registry.emplace_or_replace<TransformDirtyFlag>(Entity);
+    EXPECT_VEC3_NEAR(Direction(), glm::vec3(0.f, -0.5f, -std::cos(glm::radians(30.f))), 1e-4f);
+}
+
+TEST_F(DirectionalLightInspectorTest, TheDirectionFollowsTheParent) {
+    const auto parent{SceneTesting::MakeNode(Registry, Transform{glm::vec3{0.f}, CoordUtils::MakeRotation({0.f, 90.f})})};
+    Registry.get<Relationship>(parent).Children.push_back(Entity);
+    Registry.get<Relationship>(Entity).Parent = parent;
+    Gui.EnterText(LightProperty("Pitch").Str("##value"), "0");
+    EXPECT_VEC3_NEAR(Direction(), glm::vec3(1.f, 0.f, 0.f), 1e-4f);
 }
 
 TEST_F(DirectionalLightInspectorTest, EditsTheShadowSettings) {
@@ -313,7 +333,7 @@ TEST_F(InspectorPanelTest, AddsADirectionalLight) {
     Registry.emplace<Name>(entity, "Entity");
     Inspect(entity);
     AddComponent("Directional Light");
-    EXPECT_TRUE((Registry.all_of<DirectionalLight, WorldTransform, ViewTransform, Projection>(entity)));
+    EXPECT_TRUE((Registry.all_of<DirectionalLight, RelativeTransform, WorldTransform, Relationship, ViewTransform, Projection>(entity)));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -326,7 +346,7 @@ TEST_F(InspectorPanelTest, EditsACameraAndItsProjection) {
     Gui.EnterText(Property("Camera", "CameraProperties", "Field of view").Str("##value"), "60");
     EXPECT_FLOAT_EQ(Registry.get<Camera>(camera).FOV, 60.f);
     CameraProjectionUpdaterSystem::Update(Registry);
-    EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, Registry.get<Camera>(camera).GetProjectionMatrix(), 1e-6f);
+    EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, Registry.get<Camera>(camera).GetProjectionMatrix(1.f), 1e-6f);
 }
 
 TEST_F(InspectorPanelTest, CameraPlanesCannotCross) {

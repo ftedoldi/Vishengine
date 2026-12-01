@@ -10,9 +10,9 @@
 class ThreadPool;
 
 // Computes the world transforms. With a thread pool, large updates are split among its threads.
-// reads: RelativeTransform, Relationship, MeshNode, BoundingBox
-// writes: WorldTransform (with patch(), for the mesh entities), WorldBoundingBox, ViewTransform, TransformChanges (resource),
-//         clears TransformDirtyFlag
+// reads: TransformDirtyFlag, RelativeTransform, Relationship, MeshNode, BoundingBox, DirectionalLight
+// writes: WorldTransform (with patch(), for the mesh entities), WorldBoundingBox, ViewTransform (not of the directional lights),
+//         TransformChanges (resource), clears TransformDirtyFlag
 class TransformSystem {
 public:
     explicit TransformSystem(ThreadPool* threadPool = nullptr);

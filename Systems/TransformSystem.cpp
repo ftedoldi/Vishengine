@@ -1,6 +1,7 @@
 #include "TransformSystem.h"
 
 #include "Components/BoundingBox.h"
+#include "Components/Lights/DirectionalLight.h"
 #include "Components/MeshNode.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/RelativeTransform.h"
@@ -136,7 +137,7 @@ void TransformSystem::Init(entt::registry& registry) {
     }
     _propagate(registry);
 
-    const auto viewEntitiesView{registry.view<const WorldTransform, ViewTransform>()};
+    const auto viewEntitiesView{registry.view<const WorldTransform, ViewTransform>(entt::exclude<DirectionalLight>)};
     viewEntitiesView.each([](const WorldTransform& worldTransform, ViewTransform& viewTransform) {
         viewTransform.Value = worldTransform.Value.Invert();
     });
@@ -161,8 +162,9 @@ void TransformSystem::Update(entt::registry& registry) {
     auto& changedEntities{registry.ctx().emplace<TransformChanges>().Entities};
     changedEntities.insert(changedEntities.end(), _updatedEntities.begin(), _updatedEntities.end());
 
-    // Keep ViewTransform in sync with WorldTransform for the viewpoints (cameras, point lights) whose transform changed.
-    const auto viewTransformView{registry.view<const WorldTransform, ViewTransform, const TransformDirtyFlag>()};
+    // Keep ViewTransform in sync with WorldTransform for the viewpoints whose transform changed. The one of the directional lights
+    // is somewhere else, see DirectionalLightSystem.
+    const auto viewTransformView{registry.view<const WorldTransform, ViewTransform, const TransformDirtyFlag>(entt::exclude<DirectionalLight>)};
     viewTransformView.each([](const WorldTransform& worldTransform, ViewTransform& viewTransform) {
         viewTransform.Value = worldTransform.Value.Invert();
     });

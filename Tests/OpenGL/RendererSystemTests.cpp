@@ -131,10 +131,15 @@ protected:
         return AddInstance(MakeQuadMesh(color), Transform{position, glm::quat{0.f, 0.f, 0.f, 1.f}, scale});
     }
 
+    void Point(const entt::entity light, const glm::vec3 direction) {
+        Registry.get<RelativeTransform>(light).Value.Rotation = glm::quatLookAt(glm::normalize(direction), glm::vec3{0.f, 1.f, 0.f});
+        Registry.emplace_or_replace<TransformDirtyFlag>(light);
+    }
+
     entt::entity AddDirectionalLight(const glm::vec3 direction, const glm::vec3 ambient, const glm::vec3 diffuse) {
         const auto entity{Registry.create()};
         LightFactory::AddDirectionalLight(Registry, entity);
-        Registry.get<WorldTransform>(entity).Value.Rotation = glm::quatLookAt(glm::normalize(direction), glm::vec3{0.f, 1.f, 0.f});
+        Point(entity, direction);
         auto& light{Registry.get<DirectionalLight>(entity)};
         light.Ambient = ambient;
         light.Diffuse = diffuse;
@@ -509,11 +514,10 @@ TEST_F(RendererSystemTest, DirectionalLightDependsOnTheAngle) {
     const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f})};
     EXPECT_NEAR(Render().Center().R, 255, 2) << "perpendicular";
 
-    auto& rotation{Registry.get<WorldTransform>(light).Value.Rotation};
-    rotation = glm::quatLookAt(glm::normalize(glm::vec3{1.f, 0.f, -1.f}), glm::vec3{0.f, 1.f, 0.f});
+    Point(light, {1.f, 0.f, -1.f});
     EXPECT_NEAR(Render().Center().R, 180, 3) << "at 45 degrees";
 
-    rotation = glm::quatLookAt(glm::vec3{0.f, 0.f, 1.f}, glm::vec3{0.f, 1.f, 0.f});
+    Point(light, {0.f, 0.f, 1.f});
     EXPECT_EQ(Render().Center().R, 0) << "from behind";
 }
 
@@ -670,7 +674,8 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
         return glm::normalize(glm::angleAxis(glm::radians(180.f * unit(random)), glm::vec3{0.f, 1.f, 0.f}) *
                               glm::angleAxis(glm::radians(80.f * unit(random)), glm::vec3{1.f, 0.f, 0.f}));
     }};
-    Registry.get<WorldTransform>(Light).Value.Rotation = randomRotation();
+    Registry.get<RelativeTransform>(Light).Value.Rotation = randomRotation();
+    Registry.emplace_or_replace<TransformDirtyFlag>(Light);
     auto& camera{Registry.get<RelativeTransform>(CameraEntity).Value};
     camera.Position = {30.f * unit(random), 10.f * unit(random), 30.f * unit(random)};
     camera.Rotation = randomRotation();

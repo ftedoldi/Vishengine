@@ -1,8 +1,8 @@
 #include "RendererSystem.h"
 
 #include "Components/BoundingBox.h"
-#include "Components/Camera/Camera.h"
 #include "Components/Camera/EditorCameraTag.h"
+#include "Components/Camera/ViewFrustum.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
@@ -202,13 +202,13 @@ void RendererSystem::_drawShadowMap(const glm::mat4& projectionMatrix,
 }
 
 void RendererSystem::_drawDebugFrustumIntersections(const glm::mat4& projectionMatrix, const Transform& viewTransform, entt::registry& registry) const {
-    registry.view<const Camera, const EditorCameraTag>().each([&](const Camera& editorCamera) {
+    registry.view<const ViewFrustum, const EditorCameraTag>().each([&](const ViewFrustum& editorCameraFrustum) {
         auto insideBatch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix, {1.f, 0.f, 0.f})};
         auto outsideBatch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix, {0.f, 1.f, 0.f})};
 
         registry.view<const BoundingBox, const WorldTransform>().each([&](const BoundingBox& boundingBox, const WorldTransform& worldTransform) {
             const auto worldBox{CoordUtils::TransformBox(boundingBox.Box, worldTransform.Value)};
-            auto& target{FrustumUtils::IntersectsFrustum(worldBox, editorCamera.ViewFrustum) ? insideBatch : outsideBatch};
+            auto& target{FrustumUtils::IntersectsFrustum(worldBox, editorCameraFrustum.Value) ? insideBatch : outsideBatch};
             target.AddBox(worldBox.Min, worldBox.Max);
         });
     });

@@ -2,9 +2,10 @@
 
 #include <entt/entt.hpp>
 
-// Moves the shadow viewpoint of the directional lights so that it follows the active camera, and updates its projection.
-// Every frame: it depends on the camera, which moves on its own, and on settings that can be edited at any time.
-// reads: Camera, ActiveCameraTag, DirectionalLight   writes: WorldTransform, ViewTransform, Projection (of the lights)
+// Computes the shadow viewpoint of the directional lights: it follows the active camera, so that the shadow map always covers the
+// area around it. Every frame: the camera moves on its own, and the settings can be edited at any time.
+// The WorldTransform of the light is not changed: its position does not matter.
+// reads: Camera, ActiveCameraTag, DirectionalLight, WorldTransform   writes: ViewTransform, Projection (of the lights)
 namespace DirectionalLightSystem {
 
 void Update(entt::registry& registry);
