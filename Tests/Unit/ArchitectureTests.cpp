@@ -1,57 +1,16 @@
 // The architectural rules that can be checked by reading the source code. The include of a forbidden header, or a call that hides a
 // dependency between systems, fails here rather than being noticed much later.
 
+#include "Support/SourceFiles.h"
+
 #include <gtest/gtest.h>
 
-#include <algorithm>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <regex>
-#include <sstream>
 #include <string>
-#include <vector>
 
-namespace {
-
-struct SourceFile {
-    std::filesystem::path Path{};
-    std::string Text{};
-
-    // Reported as a failure for each match.
-    void Forbid(const std::string& pattern, const std::string& reason) const {
-        const std::regex regex{pattern};
-        for (std::sregex_iterator it{Text.begin(), Text.end(), regex}; it != std::sregex_iterator{}; ++it) {
-            const auto line{1 + std::count(Text.begin(), Text.begin() + it->position(), '\n')};
-            ADD_FAILURE() << Path.string() << ":" << line << ": " << it->str() << "\n" << reason;
-        }
-    }
-};
-
-std::vector<SourceFile> ReadFolder(const std::string& folder) {
-    std::vector<SourceFile> files{};
-    for (const auto& entry : std::filesystem::recursive_directory_iterator{std::filesystem::path{PROJECT_SOURCE_DIR} / folder}) {
-        if (entry.path().extension() == ".h" || entry.path().extension() == ".cpp") {
-            std::ifstream stream{entry.path()};
-            std::stringstream text{};
-            text << stream.rdbuf();
-            files.push_back({entry.path(), text.str()});
-        }
-    }
-    return files;
-}
-
-std::vector<SourceFile> ReadFolders(const std::vector<std::string>& folders) {
-    std::vector<SourceFile> files{};
-    for (const auto& folder : folders) {
-        std::ranges::move(ReadFolder(folder), std::back_inserter(files));
-    }
-    return files;
-}
-
-std::vector<SourceFile> ReadSystems() { return ReadFolders({"Systems", "Editor/Systems"}); }
-
-}
+using SourceFiles::ReadFolder;
+using SourceFiles::ReadFolders;
+using SourceFiles::ReadSystems;
 
 TEST(Architecture, SystemsDoNotKnowEachOther) {
     const auto files{ReadSystems()};
@@ -94,14 +53,6 @@ TEST(Architecture, SystemsDoNotDispatchEvents) {
 TEST(Architecture, SystemsHaveNoHiddenState) {
     for (const auto& file : ReadSystems()) {
         file.Forbid(R"(\n\s*(static|thread_local)\s+(?!constexpr|const)[^\n;()]*[;{=])", "The state belongs to components or resources.");
-    }
-}
-
-TEST(Architecture, SystemsDeclareWhatTheyAccess) {
-    for (const auto& file : ReadSystems()) {
-        if (file.Path.extension() == ".h") {
-            EXPECT_TRUE(std::regex_search(file.Text, std::regex{R"(//.*\bwrites:)"})) << file.Path.string();
-        }
     }
 }
 

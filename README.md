@@ -69,7 +69,8 @@ application (`EditorApplication` or `Game`).
 - The registry signals only maintain invariants or fill reactive storages, see
   `Core/RegistryBindings.h`.
 
-`Tests/Unit/ArchitectureTests.cpp` checks the rules that can be checked on the sources.
+`Tests/Unit/ArchitectureTests.cpp` checks the rules that can be checked on the sources, and
+`Tests/Unit/SystemContractTests.cpp` that the systems access exactly what they declare.
 
 ## Requirements
 
