@@ -1,5 +1,6 @@
 // End-to-end: runs the real applications (the editor, and the game without it) for a moment.
 
+#include "Support/GlfwInput.h"
 #include "Support/LogTesting.h"
 #include "Support/OpenGLTest.h"
 #include "Support/TempDirectory.h"
@@ -9,6 +10,7 @@
 #include "Editor/EditorApplication.h"
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
+#include "Resources/InputState.h"
 
 #include "imgui.h"
 
@@ -154,6 +156,27 @@ TEST_F(ApplicationTest, SavesTheEditorLayoutNextToTheExecutable) {
         Run(editor);
     }
     EXPECT_TRUE(std::filesystem::is_regular_file(Paths::GetExecutableDirectory() / "editor_layout.ini"));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Engine
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(ApplicationTest, TheMouseButtonEventsLastOneFrame) {
+    Engine engine{};
+    auto* const window{engine.GetWindow().GetGLFWWindow()};
+    engine.BeginFrame();
+    const auto& events{engine.GetRegistry().ctx().get<InputState>().MouseButtonEvents};
+    EXPECT_THAT(events, IsEmpty());
+    GlfwInput::PressMouse(window, GLFW_MOUSE_BUTTON_LEFT);
+    GlfwInput::ReleaseMouse(window, GLFW_MOUSE_BUTTON_LEFT);
+    EXPECT_THAT(events, IsEmpty()) << "not in the middle of glfwPollEvents()";
+    engine.BeginFrame();
+    ASSERT_EQ(events.size(), 2u);
+    EXPECT_EQ(events[0].Action, GLFW_PRESS);
+    EXPECT_EQ(events[1].Action, GLFW_RELEASE);
+    engine.BeginFrame();
+    EXPECT_THAT(events, IsEmpty());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

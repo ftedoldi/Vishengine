@@ -13,11 +13,13 @@
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Events/WindowEvents.h"
 #include "Resources/DebugLines.h"
+#include "Resources/InputState.h"
 
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
 
 #include <optional>
+#include <ranges>
 
 namespace {
 
@@ -53,13 +55,14 @@ void PickRequestSystem::Update(entt::registry& registry) {
 
     const auto* const scenePanel{registry.ctx().find<const ScenePanelInputState>()};
     const auto* const octree{registry.ctx().find<const Octree>()};
-    if (!scenePanel || !octree) {
+    const auto* const input{registry.ctx().find<const InputState>()};
+    if (!scenePanel || !octree || !input) {
         return;
     }
 
-    // The last click of the frame wins: the view goes from the last event to the first.
+    // The last click of the frame wins.
     std::optional<glm::vec2> clickedPosition{};
-    for (const auto [entity, mousePressed] : registry.view<const WindowsEvents::MousePressedEvent>().each()) {
+    for (const auto& mousePressed : std::views::reverse(input->MouseButtonEvents)) {
         clickedPosition = GetClickedPosition(mousePressed, *scenePanel);
         if (clickedPosition) {
             break;

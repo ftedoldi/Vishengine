@@ -136,10 +136,11 @@ void Engine::Run(const std::function<void()>& frame) {
 }
 
 void Engine::BeginFrame() {
+    // Before the events: the ones of the mouse buttons are added to it.
+    _registry.ctx().get<InputState>() = _inputManager->Update();
     _dispatcher.update();
     Time::UpdateDeltaTime();
     _registry.ctx().get<FrameTime>().DeltaSeconds = Time::GetDeltaTime();
-    _registry.ctx().get<InputState>() = _inputManager->Update();
 }
 
 void Engine::Simulate() {
@@ -166,7 +167,7 @@ void Engine::EndFrame() {
 }
 
 void Engine::_onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent) {
-    _registry.emplace<WindowsEvents::MousePressedEvent>(_registry.create(), mousePressedEvent);
+    _registry.ctx().get<InputState>().MouseButtonEvents.push_back(mousePressedEvent);
 }
 
 void Engine::_addDefaultLights() {

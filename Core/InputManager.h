@@ -6,7 +6,8 @@
 
 #include <GLFW/glfw3.h>
 
-// Reads the input of a window. The systems only see the InputState it produces once per frame.
+// Reads the input of a window. The systems only see the InputState it produces once per frame. (The events of the mouse buttons come
+// from Window: see Engine.)
 class InputManager {
 public:
     explicit InputManager(GLFWwindow* window);

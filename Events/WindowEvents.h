@@ -26,7 +26,7 @@ struct MouseMovedEvent {
     double YMousePosition{};
 };
 
-// Also a component: for the systems it is an entity that lasts one frame (see DestroyEventsSystem).
+// The systems find it in InputState.
 struct MousePressedEvent {
     int Button{};
 

@@ -6,12 +6,11 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Editor/EditorSelection.h"
 #include "DataStructures/Octree.h"
-#include "Events/WindowEvents.h"
 #include "Resources/DebugLines.h"
+#include "Resources/InputState.h"
 #include "Editor/Resources/DebugDrawSettings.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Systems/CameraSystem.h"
-#include "Systems/DestroyEventsSystem.h"
 #include "Editor/Systems/PickRequestSystem.h"
 #include "Editor/Systems/PickSelectionSystem.h"
 #include "Systems/SpatialSystem.h"
@@ -36,6 +35,7 @@ protected:
         scenePanel.IsHovered = true;
         scenePanel.Position = {100.f, 50.f};
         scenePanel.Size = {400.f, 400.f};
+        Registry.ctx().emplace<InputState>();
         Registry.ctx().emplace<DebugDrawSettings>();
         Registry.ctx().emplace<DebugLines>();
     }
@@ -47,14 +47,14 @@ protected:
     }
 
     void AddClick(const float x, const float y, const int button = GLFW_MOUSE_BUTTON_LEFT, const int action = GLFW_PRESS) {
-        Registry.emplace<WindowsEvents::MousePressedEvent>(Registry.create(), button, action, x, y);
+        Registry.ctx().get<InputState>().MouseButtonEvents.push_back({button, action, x, y});
     }
 
     // The frame after a click, up to the renderer.
     void Click(const float x, const float y, const int button = GLFW_MOUSE_BUTTON_LEFT, const int action = GLFW_PRESS) {
         AddClick(x, y, button, action);
         PickRequestSystem::Update(Registry);
-        DestroyEventsSystem::Update(Registry);
+        Registry.ctx().get<InputState>().MouseButtonEvents.clear();
     }
 
     // Answers the pick requests, in place of the renderer.
@@ -374,16 +374,6 @@ TEST_F(PickingSystemTest, TheLastClickOfAFrameWins) {
     EXPECT_EQ(Selected(), right);
 }
 
-TEST_F(PickingSystemTest, ClicksLastOneFrame) {
-    Start();
-    Click(300.f, 250.f);
-    EXPECT_TRUE(Registry.view<WindowsEvents::MousePressedEvent>().empty());
-    Answer();
-    PickSelectionSystem::Update(Registry);
-    PickRequestSystem::Update(Registry);
-    EXPECT_TRUE(Registry.view<PickRequest>().empty());
-}
-
 TEST_F(PickingSystemTest, WorksWithoutACamera) {
     SpatialSystem::Init(Registry);
     EXPECT_NO_FATAL_FAILURE(ClickCenter());
@@ -392,10 +382,8 @@ TEST_F(PickingSystemTest, WorksWithoutACamera) {
 
 TEST_F(PickingSystemTest, WorksWithoutItsResources) {
     entt::registry registry{};
-    registry.emplace<WindowsEvents::MousePressedEvent>(registry.create(), GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS, 0.f, 0.f);
     EXPECT_NO_FATAL_FAILURE(PickRequestSystem::Update(registry));
     EXPECT_NO_FATAL_FAILURE(PickSelectionSystem::Update(registry));
-    EXPECT_NO_FATAL_FAILURE(DestroyEventsSystem::Update(registry));
 }
 
 TEST_F(PickingSystemTest, AnAnswerIsForgottenIfItsRequestIsDestroyed) {
