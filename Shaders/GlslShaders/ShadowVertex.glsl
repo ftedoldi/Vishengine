@@ -6,7 +6,7 @@ layout (location = 0) in vec3 aPos;
 struct InstanceData {
     vec4 WorldPositionAndScale;
     vec4 WorldRotation;
-    uint MeshID;
+    uint DrawableID;
     uint Padding0;
     uint Padding1;
     uint Padding2;

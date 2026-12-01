@@ -3,7 +3,7 @@
 #include "RenderingComponents/RenderContext.h"
 
 // Sends the changes of the scene to the GPU. (GpuScene notices them by itself, through the registry signals.)
-// reads: Mesh, WorldTransform
+// reads: Mesh, Material, WorldTransform
 // writes: GpuScene (GPU)
 namespace GpuSceneSystem {
 

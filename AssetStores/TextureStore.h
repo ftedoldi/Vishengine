@@ -25,6 +25,11 @@ public:
 
     [[nodiscard]] std::size_t GetCount() const { return _textures.GetCount(); }
 
+    // Called for the materials. A texture is released with its last reference; one that has never been referenced stays.
+    void AddReference(const Handle<Texture> handle) { _textures.AddReference(handle); }
+
+    void Release(Handle<Texture> handle);
+
 private:
     // Loads the texture, unless there is already one for the key.
     template<typename LoadTexture>

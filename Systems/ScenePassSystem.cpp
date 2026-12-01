@@ -20,7 +20,7 @@ namespace {
 constexpr int DiffuseTextureUnit{0};
 constexpr int SpecularTextureUnit{1};
 
-void BindMaterial(const Shader* const shader, const MaterialData& material, const TextureStore& textures) {
+void BindMaterial(const Shader* const shader, const MaterialAsset& material, const TextureStore& textures) {
     shader->SetUniformVec4("DiffuseColor", material.ColorDiffuse);
     shader->SetUniformVec3("SpecularColor", material.ColorSpecular);
     const auto* const textureDiffuse{textures.Get(material.TextureDiffuse)};
@@ -148,7 +148,7 @@ void ScenePassSystem::Update(entt::registry& registry, RenderContext& context) c
         }
 
         for (const auto& batch : context.Scene.GetBatches()) {
-            BindMaterial(shader, context.Assets.Materials.GetMaterialData(batch.MeshID), context.Assets.Textures);
+            BindMaterial(shader, *context.Assets.Materials.Get(batch.Material), context.Assets.Textures);
             GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount);
         }
         glBindVertexArray(0);

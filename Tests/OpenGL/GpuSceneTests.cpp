@@ -4,10 +4,10 @@
 #include "Support/LogTesting.h"
 #include "Support/OpenGLTest.h"
 #include "Support/SceneTesting.h"
+#include "Support/TestDrawable.h"
 
+#include "AssetStores/AssetLibrary.h"
 #include "Components/Mesh.h"
-#include "Controllers/MaterialController.h"
-#include "Controllers/MeshController.h"
 #include "Platform/Paths.h"
 #include "RenderingComponents/GpuScene.h"
 #include "Systems/TransformSystem.h"
@@ -35,31 +35,26 @@ protected:
             return;
         }
         Log::Clear();
-        Meshes = std::make_unique<MeshController>(Registry);
+        Assets = std::make_unique<AssetLibrary>(Registry);
         CullingShader = std::make_unique<Shader>(Paths::GetShadersDirectory().string() + "/CullInstances.glsl");
         ASSERT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
-        Scene = std::make_unique<GpuScene>(Registry, *Meshes, Materials);
+        Scene = std::make_unique<GpuScene>(Registry, Assets->Meshes, Assets->Materials);
+    }
+
+    Mesh MakeShape(const glm::vec3 min = glm::vec3{-1.f}, const glm::vec3 max = glm::vec3{1.f}) {
+        const auto corners{Box{min, max}.GetVertices()};
+        return Assets->Meshes.CreateMesh(RawMeshData{.Vertices = {corners.begin(), corners.end()},
+                                                     .Indices = {0, 1, 2, 5, 6, 7},
+                                                     .TextureCoords = std::vector<glm::vec2>(8),
+                                                     .Normals = std::vector<glm::vec3>(8, glm::vec3{0.f, 1.f, 0.f})});
     }
 
     // A box from min to max (only its corners matter here).
-    Mesh MakeMesh(const glm::vec3 min = glm::vec3{-1.f}, const glm::vec3 max = glm::vec3{1.f}, const glm::vec4 color = glm::vec4{1.f}) {
-        const auto corners{Box{min, max}.GetVertices()};
-        const auto mesh{Meshes->CreateMesh(RawMeshData{.Vertices = {corners.begin(), corners.end()},
-                                                       .Indices = {0, 1, 2, 5, 6, 7},
-                                                       .TextureCoords = std::vector<glm::vec2>(8),
-                                                       .Normals = std::vector<glm::vec3>(8, glm::vec3{0.f, 1.f, 0.f})})};
-        MaterialData material{};
-        material.ColorDiffuse = color;
-        Materials.AddMaterial(mesh.MeshID, std::move(material));
-        return mesh;
+    TestDrawable MakeMesh(const glm::vec3 min = glm::vec3{-1.f}, const glm::vec3 max = glm::vec3{1.f}, const glm::vec4 color = glm::vec4{1.f}) {
+        return {MakeShape(min, max), {Assets->Materials.FindOrAdd({.ColorDiffuse = color})}};
     }
 
-    entt::entity AddInstance(const Mesh mesh, const Transform& transform = Transform{}) {
-        const auto entity{Registry.create()};
-        Registry.emplace<WorldTransform>(entity).Value = transform;
-        Registry.emplace<Mesh>(entity, mesh);
-        return entity;
-    }
+    entt::entity AddInstance(const TestDrawable& drawable, const Transform& transform = Transform{}) { return drawable.AddInstance(Registry, transform); }
 
     void Move(const entt::entity entity, const Transform& transform) {
         Registry.patch<WorldTransform>(entity, [&transform](WorldTransform& worldTransform) { worldTransform.Value = transform; });
@@ -86,8 +81,7 @@ protected:
     std::vector<entt::entity> Everything() { return Visible(Frustum{}); }
 
     entt::registry Registry{};
-    MaterialController Materials{};
-    std::unique_ptr<MeshController> Meshes{};
+    std::unique_ptr<AssetLibrary> Assets{};
     std::unique_ptr<Shader> CullingShader{};
     std::unique_ptr<GpuScene> Scene{};
 };
@@ -107,10 +101,15 @@ TEST_F(GpuSceneTest, FollowsEntitiesAddedInAnyOrderOfComponents) {
     const auto mesh{MakeMesh()};
     const auto transformFirst{AddInstance(mesh)};
     const auto meshFirst{Registry.create()};
-    Registry.emplace<Mesh>(meshFirst, mesh);
+    Registry.emplace<Mesh>(meshFirst, mesh.Shape);
     Registry.emplace<WorldTransform>(meshFirst);
+    Registry.emplace<Material>(meshFirst, mesh.Look);
     const auto onlyMesh{Registry.create()};
-    Registry.emplace<Mesh>(onlyMesh, mesh);
+    Registry.emplace<Mesh>(onlyMesh, mesh.Shape);
+    Registry.emplace<Material>(onlyMesh, mesh.Look);
+    const auto withoutMaterial{Registry.create()};
+    Registry.emplace<Mesh>(withoutMaterial, mesh.Shape);
+    Registry.emplace<WorldTransform>(withoutMaterial);
     const auto onlyTransform{Registry.create()};
     Registry.emplace<WorldTransform>(onlyTransform);
     EXPECT_THAT(Everything(), UnorderedElementsAre(transformFirst, meshFirst));
@@ -118,7 +117,7 @@ TEST_F(GpuSceneTest, FollowsEntitiesAddedInAnyOrderOfComponents) {
 
 TEST_F(GpuSceneTest, IncludesTheEntitiesThatAlreadyExist) {
     const auto entity{AddInstance(MakeMesh())};
-    Scene = std::make_unique<GpuScene>(Registry, *Meshes, Materials);
+    Scene = std::make_unique<GpuScene>(Registry, Assets->Meshes, Assets->Materials);
     EXPECT_THAT(Everything(), UnorderedElementsAre(entity));
 }
 
@@ -162,7 +161,8 @@ TEST_F(GpuSceneTest, FollowsTheTransformSystem) {
     const auto node{SceneTesting::MakeNode(Registry)};
     const auto child{SceneTesting::MakeNode(Registry, Transform{{1.f, 0.f, 0.f}}, node)};
     const auto mesh{SceneTesting::AddMeshEntity(Registry, child)};
-    Registry.emplace<Mesh>(mesh, MakeMesh());
+    Registry.emplace<Mesh>(mesh, MakeMesh().Shape);
+    Registry.emplace<Material>(mesh, MakeMesh().Look);
     TransformSystem{}.Init(Registry);
     ASSERT_THAT(VisibleInBox(10.f), UnorderedElementsAre(mesh));
 
@@ -178,7 +178,7 @@ TEST_F(GpuSceneTest, FollowsChangesOfMesh) {
     const auto entity{AddInstance(small, Transform{{50.f, 0.f, 0.f}})};
     AddInstance(large, Transform{{500.f, 0.f, 0.f}});
     ASSERT_THAT(VisibleInBox(10.f), IsEmpty());
-    Registry.replace<Mesh>(entity, large);
+    Registry.replace<Mesh>(entity, large.Shape);
     EXPECT_THAT(VisibleInBox(10.f), UnorderedElementsAre(entity));
 }
 
@@ -208,10 +208,11 @@ TEST_F(GpuSceneTest, InstancesOfAMeshThatDoesNotExistAreNotDrawn) {
     const auto broken{Registry.create()};
     Registry.emplace<WorldTransform>(broken);
     Registry.emplace<Mesh>(broken, 5u);
+    Registry.emplace<Material>(broken, MakeMesh().Look);
     EXPECT_THAT(Everything(), UnorderedElementsAre(valid));
     // MeshController would look for it.
     Scene.reset();
-    Meshes.reset();
+    Assets.reset();
 }
 
 TEST_F(GpuSceneTest, StopsListeningToTheRegistryWhenDestroyed) {
@@ -224,7 +225,7 @@ TEST_F(GpuSceneTest, StopsListeningToTheRegistryWhenDestroyed) {
 TEST_F(GpuSceneTest, MatchesTheRegistryAfterRandomChanges) {
     std::mt19937 random{31};
     std::uniform_real_distribution<float> position{-20.f, 20.f};
-    std::vector<Mesh> meshes{};
+    std::vector<TestDrawable> meshes{};
     for (int i{0}; i < 10; ++i) {
         meshes.push_back(MakeMesh());
         // Kept alive by an instance far away from everything.
@@ -304,7 +305,7 @@ INSTANTIATE_TEST_SUITE_P(
 TEST_F(GpuSceneTest, CullingMatchesTheCpu) {
     std::mt19937 random{8};
     std::uniform_real_distribution<float> unit{-1.f, 1.f};
-    std::vector<Mesh> meshes{};
+    std::vector<TestDrawable> meshes{};
     std::vector<Box> bounds{};
     for (int i{0}; i < 20; ++i) {
         const glm::vec3 center{unit(random) * 3.f, unit(random) * 3.f, unit(random) * 3.f};
@@ -400,8 +401,8 @@ TEST_F(GpuSceneTest, MeshesWithTheSameMaterialShareABatch) {
     EXPECT_EQ(Scene->GetBatches()[0].CommandCount, 3u);
     EXPECT_EQ(Scene->GetBatches()[1].CommandCount, 1u);
     EXPECT_EQ(Scene->GetCommandCount(), 4u);
-    EXPECT_EQ(Materials.GetMaterialData(Scene->GetBatches()[0].MeshID).ColorDiffuse, red);
-    EXPECT_EQ(Materials.GetMaterialData(Scene->GetBatches()[1].MeshID).ColorDiffuse, green);
+    EXPECT_EQ(Assets->Materials.Get(Scene->GetBatches()[0].Material)->ColorDiffuse, red);
+    EXPECT_EQ(Assets->Materials.Get(Scene->GetBatches()[1].Material)->ColorDiffuse, green);
 }
 
 TEST_F(GpuSceneTest, InstancesOfAMeshShareACommand) {
@@ -413,27 +414,47 @@ TEST_F(GpuSceneTest, InstancesOfAMeshShareACommand) {
     EXPECT_EQ(Scene->GetCommandCount(), 1u);
 }
 
-TEST_F(GpuSceneTest, TexturesSeparateTheBatches) {
-    const auto textured{MakeMesh()};
-    MaterialData material{};
-    material.ColorDiffuse = glm::vec4{1.f};
-    material.TextureDiffuse = Handle<Texture>{0, 1};
-    Materials.UpdateMaterialData(textured.MeshID, std::move(material));
-    AddInstance(textured);
-    AddInstance(MakeMesh());
+TEST_F(GpuSceneTest, FollowsChangesOfMaterial) {
+    const auto drawable{MakeMesh()};
+    const auto entity{AddInstance(drawable)};
+    AddInstance(drawable);
     Scene->Update();
+    ASSERT_EQ(Scene->GetBatches().size(), 1u);
+    Registry.replace<Material>(entity, Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.5f}}));
+    EXPECT_EQ(Everything().size(), 2u);
     EXPECT_EQ(Scene->GetBatches().size(), 2u);
 }
 
-TEST_F(GpuSceneTest, FollowsChangesOfMaterial) {
-    const auto a{MakeMesh()};
-    AddInstance(a);
-    AddInstance(MakeMesh());
-    Scene->Update();
-    ASSERT_EQ(Scene->GetBatches().size(), 1u);
-    Materials.UpdateMaterialData(a.MeshID, MaterialData{.ColorDiffuse = glm::vec4{0.5f}});
-    Scene->Update();
+TEST_F(GpuSceneTest, AMeshHasACommandForEachOfItsMaterials) {
+    const auto white{MakeMesh()};
+    const TestDrawable red{white.Shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{1.f, 0.f, 0.f, 1.f}})}};
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 10; ++i) {
+        entities.push_back(AddInstance(i % 3 == 0 ? red : white));
+    }
+    EXPECT_THAT(Everything(), UnorderedElementsAreArray(entities));
+    EXPECT_EQ(Scene->GetCommandCount(), 2u);
     EXPECT_EQ(Scene->GetBatches().size(), 2u);
+}
+
+TEST_F(GpuSceneTest, FollowsRemovedMaterials) {
+    const auto drawable{MakeMesh()};
+    const auto a{AddInstance(drawable)};
+    const auto b{AddInstance(drawable)};
+    Registry.remove<Material>(a);
+    EXPECT_THAT(Everything(), UnorderedElementsAre(b));
+}
+
+TEST_F(GpuSceneTest, DrawablesThatComeAndGoLeaveNoTrace) {
+    const auto kept{AddInstance(MakeMesh())};
+    for (int i{0}; i < 50; ++i) {
+        const auto entity{AddInstance(MakeMesh(glm::vec3{-1.f}, glm::vec3{1.f}, glm::vec4{static_cast<float>(i + 1)}))};
+        ASSERT_THAT(Everything(), UnorderedElementsAre(kept, entity));
+        Registry.destroy(entity);
+    }
+    EXPECT_THAT(Everything(), UnorderedElementsAre(kept));
+    EXPECT_EQ(Scene->GetCommandCount(), 1u);
+    EXPECT_EQ(Assets->Materials.GetCount(), 1u);
 }
 
 TEST_F(GpuSceneTest, MeshesWithoutInstancesHaveNoCommand) {

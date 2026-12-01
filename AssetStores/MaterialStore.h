@@ -1,0 +1,48 @@
+#pragma once
+
+#include "Components/Material.h"
+#include "ComponentReferences.h"
+#include "MaterialAsset.h"
+#include "SlotMap.h"
+#include "TextureStore.h"
+
+#include <entt/entt.hpp>
+
+#include <cstddef>
+
+// Owns the materials. A material is released, along with the textures that nothing else uses, with the last Material component that
+// refers to it; one that has never been used stays.
+class MaterialStore {
+public:
+    MaterialStore(entt::registry& registry, TextureStore& textures);
+
+    Handle<MaterialAsset> Add(const MaterialAsset& material);
+
+    // The same as Add(), unless there is already an identical material.
+    Handle<MaterialAsset> FindOrAdd(const MaterialAsset& material);
+
+    // Changes a material, for all the entities that use it.
+    void Update(Handle<MaterialAsset> handle, const MaterialAsset& material);
+
+    // Null if it has been released. Valid until a material is added.
+    [[nodiscard]] const MaterialAsset* Get(const Handle<MaterialAsset> handle) const { return _materials.Get(handle); }
+
+    [[nodiscard]] std::size_t GetCount() const { return _materials.GetCount(); }
+
+    // Called for the Material components.
+    void AddReference(const Handle<MaterialAsset> handle) { _materials.AddReference(handle); }
+
+    void Release(Handle<MaterialAsset> handle);
+
+private:
+    void _addTextureReferences(const MaterialAsset& material);
+
+    void _releaseTextures(const MaterialAsset& material);
+
+    TextureStore& _textures;
+
+    SlotMap<MaterialAsset> _materials{};
+
+    // Last: it uses the store.
+    ComponentReferences<Material, MaterialStore> _references;
+};

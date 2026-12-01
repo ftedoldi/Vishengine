@@ -30,7 +30,7 @@ private:
     // Null if the material has no texture of that type.
     [[nodiscard]] Handle<Texture> _loadTexture(const aiScene* scene, const aiMaterial* material, aiTextureType type);
 
-    void _processMaterials(const aiScene* scene, const aiMesh* mesh, uint32_t meshID);
+    [[nodiscard]] Handle<MaterialAsset> _loadMaterial(const aiScene* scene, uint32_t assimpMaterialIndex);
 
     entt::registry& _registry;
 
@@ -40,5 +40,7 @@ private:
 
     std::filesystem::path _modelPath{};
 
+    // By index in the scene of Assimp.
     ankerl::unordered_dense::map<uint32_t, Mesh> _processedMeshes{};
+    ankerl::unordered_dense::map<uint32_t, Handle<MaterialAsset>> _loadedMaterials{};
 };

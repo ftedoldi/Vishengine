@@ -1,5 +1,6 @@
 #include "GpuScene.h"
 
+#include "Components/Material.h"
 #include "Components/Mesh.h"
 #include "Components/Transforms/WorldTransform.h"
 
@@ -8,7 +9,6 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
-#include <compare>
 #include <map>
 
 namespace {
@@ -16,28 +16,10 @@ namespace {
 // Bindings of the shader storage buffers, see the shaders.
 constexpr GLuint InstanceBinding{0};
 constexpr GLuint VisibleInstanceBinding{1};
-constexpr GLuint MeshInfoBinding{2};
+constexpr GLuint DrawableInfoBinding{2};
 constexpr GLuint CommandBinding{3};
 
 constexpr uint32_t CullingGroupSize{64};
-
-// What makes two meshes drawable by the same draw call.
-struct MaterialKey {
-    Handle<Texture> TextureDiffuse{};
-    Handle<Texture> TextureSpecular{};
-    std::array<float, 7> Colors{};
-
-    auto operator<=>(const MaterialKey&) const = default;
-};
-
-MaterialKey MakeMaterialKey(const MaterialData& material) {
-    MaterialKey key{};
-    key.TextureDiffuse = material.TextureDiffuse;
-    key.TextureSpecular = material.TextureSpecular;
-    key.Colors = {material.ColorDiffuse.r, material.ColorDiffuse.g, material.ColorDiffuse.b, material.ColorDiffuse.a,
-                  material.ColorSpecular.r, material.ColorSpecular.g, material.ColorSpecular.b};
-    return key;
-}
 
 template<typename T>
 void SetBufferData(const GLuint buffer, const std::vector<T>& data) {
@@ -54,34 +36,40 @@ void EnsureCapacity(const GLuint buffer, std::size_t& capacity, const std::size_
 
 }
 
-GpuScene::GpuScene(entt::registry& registry, const MeshController& meshController, const MaterialController& materialController)
-    : _registry{registry}, _meshController{meshController}, _materialController{materialController} {
+GpuScene::GpuScene(entt::registry& registry, const MeshController& meshes, const MaterialStore& materials)
+    : _registry{registry}, _meshes{meshes}, _materials{materials} {
     glCreateBuffers(1, &_instanceBuffer);
-    glCreateBuffers(1, &_meshInfoBuffer);
+    glCreateBuffers(1, &_drawableInfoBuffer);
     glCreateBuffers(1, &_commandTemplateBuffer);
 
     _registry.on_construct<Mesh>().connect<&GpuScene::_onComponentConstructed>(this);
+    _registry.on_construct<Material>().connect<&GpuScene::_onComponentConstructed>(this);
     _registry.on_construct<WorldTransform>().connect<&GpuScene::_onComponentConstructed>(this);
-    _registry.on_update<Mesh>().connect<&GpuScene::_onMeshUpdated>(this);
+    _registry.on_update<Mesh>().connect<&GpuScene::_onDrawableUpdated>(this);
+    _registry.on_update<Material>().connect<&GpuScene::_onDrawableUpdated>(this);
     _registry.on_update<WorldTransform>().connect<&GpuScene::_onTransformUpdated>(this);
     _registry.on_destroy<Mesh>().connect<&GpuScene::_onComponentDestroyed>(this);
+    _registry.on_destroy<Material>().connect<&GpuScene::_onComponentDestroyed>(this);
     _registry.on_destroy<WorldTransform>().connect<&GpuScene::_onComponentDestroyed>(this);
 
-    for (const auto entity : _registry.view<Mesh, WorldTransform>()) {
+    for (const auto entity : _registry.view<const Mesh, const Material, const WorldTransform>()) {
         _add(entity);
     }
 }
 
 GpuScene::~GpuScene() {
     _registry.on_construct<Mesh>().disconnect(this);
+    _registry.on_construct<Material>().disconnect(this);
     _registry.on_construct<WorldTransform>().disconnect(this);
     _registry.on_update<Mesh>().disconnect(this);
+    _registry.on_update<Material>().disconnect(this);
     _registry.on_update<WorldTransform>().disconnect(this);
     _registry.on_destroy<Mesh>().disconnect(this);
+    _registry.on_destroy<Material>().disconnect(this);
     _registry.on_destroy<WorldTransform>().disconnect(this);
 
     glDeleteBuffers(1, &_instanceBuffer);
-    glDeleteBuffers(1, &_meshInfoBuffer);
+    glDeleteBuffers(1, &_drawableInfoBuffer);
     glDeleteBuffers(1, &_commandTemplateBuffer);
     for (const auto& view : _views) {
         glDeleteBuffers(1, &view.CommandBuffer);
@@ -90,7 +78,7 @@ GpuScene::~GpuScene() {
 }
 
 void GpuScene::_onComponentConstructed(entt::registry& registry, const entt::entity entity) {
-    if (registry.all_of<Mesh, WorldTransform>(entity) && _findSlot(entity) == NoSlot) {
+    if (registry.all_of<Mesh, Material, WorldTransform>(entity) && _findSlot(entity) == NoSlot) {
         _add(entity);
     }
 }
@@ -107,7 +95,7 @@ void GpuScene::_onTransformUpdated(entt::registry&, const entt::entity entity) {
     }
 }
 
-void GpuScene::_onMeshUpdated(entt::registry&, const entt::entity entity) {
+void GpuScene::_onDrawableUpdated(entt::registry&, const entt::entity entity) {
     if (_findSlot(entity) != NoSlot) {
         _remove(entity);
         _add(entity);
@@ -120,7 +108,6 @@ uint32_t GpuScene::_findSlot(const entt::entity entity) const {
 }
 
 void GpuScene::_add(const entt::entity entity) {
-    const auto meshID{_registry.get<Mesh>(entity).MeshID};
     const auto slot{static_cast<uint32_t>(_instances.size())};
 
     const auto index{static_cast<std::size_t>(entt::to_entity(entity))};
@@ -131,25 +118,18 @@ void GpuScene::_add(const entt::entity entity) {
 
     // The transform is read by Update(): it may still change until then.
     InstanceData instance{};
-    instance.MeshID = meshID;
+    instance.DrawableID = _addToDrawable({_registry.get<const Mesh>(entity).MeshID, _registry.get<const Material>(entity).Value});
     _instances.push_back(instance);
     _instanceEntities.push_back(entity);
     _isSlotDirty.push_back(false);
     _markDirty(slot);
-
-    if (meshID >= _meshInstanceCounts.size()) {
-        _meshInstanceCounts.resize(static_cast<std::size_t>(meshID) + 1);
-    }
-    ++_meshInstanceCounts[meshID];
-    _areCommandsDirty = true;
 }
 
 void GpuScene::_remove(const entt::entity entity) {
     const auto slot{_findSlot(entity)};
     const auto lastSlot{static_cast<uint32_t>(_instances.size() - 1)};
     _slots[static_cast<std::size_t>(entt::to_entity(entity))] = NoSlot;
-    --_meshInstanceCounts[_instances[slot].MeshID];
-    _areCommandsDirty = true;
+    _removeFromDrawable(_instances[slot].DrawableID);
 
     // The last instance takes the free slot, so that they stay contiguous.
     if (slot != lastSlot) {
@@ -163,6 +143,31 @@ void GpuScene::_remove(const entt::entity entity) {
     _isSlotDirty.pop_back();
 }
 
+uint32_t GpuScene::_addToDrawable(const DrawableKey& key) {
+    _areCommandsDirty = true;
+    const auto [it, isNew]{_drawableIDs.try_emplace(key, static_cast<uint32_t>(_drawables.size()))};
+    if (isNew) {
+        if (_freeDrawableIDs.empty()) {
+            _drawables.emplace_back();
+        } else {
+            it->second = _freeDrawableIDs.back();
+            _freeDrawableIDs.pop_back();
+        }
+        _drawables[it->second].Key = key;
+    }
+    ++_drawables[it->second].InstanceCount;
+    return it->second;
+}
+
+void GpuScene::_removeFromDrawable(const uint32_t drawableID) {
+    _areCommandsDirty = true;
+    auto& drawable{_drawables[drawableID]};
+    if (--drawable.InstanceCount == 0) {
+        _drawableIDs.erase(drawable.Key);
+        _freeDrawableIDs.push_back(drawableID);
+    }
+}
+
 void GpuScene::_markDirty(const uint32_t slot) {
     if (!_isSlotDirty[slot]) {
         _isSlotDirty[slot] = true;
@@ -173,7 +178,7 @@ void GpuScene::_markDirty(const uint32_t slot) {
 void GpuScene::Update() {
     _acquiredViewCount = 0;
     _updateInstances();
-    if (_areCommandsDirty || _materialsRevision != _materialController.GetRevision()) {
+    if (_areCommandsDirty) {
         _updateCommands();
     }
 }
@@ -223,45 +228,43 @@ void GpuScene::_updateInstances() {
 
 void GpuScene::_updateCommands() {
     _areCommandsDirty = false;
-    _materialsRevision = _materialController.GetRevision();
 
-    // The meshes in use, grouped by material. The order is stable, so it does not depend on what was added or removed.
-    struct MeshGroup {
-        std::vector<uint32_t> MeshIDs{};
-    };
-    std::map<MaterialKey, std::size_t> groupIndices{};
-    std::vector<MeshGroup> groups{};
-    for (uint32_t meshID{0}; meshID < _meshInstanceCounts.size(); ++meshID) {
-        if (_meshInstanceCounts[meshID] == 0 || !_meshController.HasMesh(meshID)) {
+    // The drawables with instances, grouped by material.
+    std::map<Handle<MaterialAsset>, std::size_t> groupIndices{};
+    std::vector<std::vector<uint32_t>> groups{};
+    for (uint32_t drawableID{0}; drawableID < _drawables.size(); ++drawableID) {
+        const auto& [key, instanceCount]{_drawables[drawableID]};
+        if (instanceCount == 0 || !_meshes.HasMesh(key.MeshID) || !_materials.Get(key.Material)) {
             continue;
         }
-        const auto [it, isNew]{groupIndices.try_emplace(MakeMaterialKey(_materialController.GetMaterialData(meshID)), groups.size())};
+        const auto [it, isNew]{groupIndices.try_emplace(key.Material, groups.size())};
         if (isNew) {
             groups.emplace_back();
         }
-        groups[it->second].MeshIDs.push_back(meshID);
+        groups[it->second].push_back(drawableID);
     }
 
     _commands.clear();
     _batches.clear();
-    std::vector<MeshInfo> meshInfos(_meshInstanceCounts.size());
+    std::vector<DrawableInfo> drawableInfos(_drawables.size());
     uint32_t baseInstance{0};
     for (const auto& group : groups) {
-        _batches.push_back(Batch{group.MeshIDs.front(), static_cast<uint32_t>(_commands.size()), static_cast<uint32_t>(group.MeshIDs.size())});
-        for (const auto meshID : group.MeshIDs) {
-            const auto& gpuData{_meshController.GetMeshGpuData(meshID)};
-            auto& meshInfo{meshInfos[meshID]};
-            meshInfo.BoundsCenter = glm::vec4{gpuData.Bounds.GetCenter(), 0.f};
-            meshInfo.BoundsExtent = glm::vec4{gpuData.Bounds.GetExtent(), 0.f};
-            meshInfo.CommandIndex = static_cast<uint32_t>(_commands.size());
-            meshInfo.BaseInstance = baseInstance;
-            _commands.push_back(DrawCommand{gpuData.IndexCount, 0, gpuData.FirstIndex, static_cast<int32_t>(gpuData.BaseVertex), baseInstance});
-            baseInstance += _meshInstanceCounts[meshID];
+        _batches.push_back(Batch{_drawables[group.front()].Key.Material, static_cast<uint32_t>(_commands.size()), static_cast<uint32_t>(group.size())});
+        for (const auto drawableID : group) {
+            const auto& [key, instanceCount]{_drawables[drawableID]};
+            const auto& mesh{_meshes.GetMeshGpuData(key.MeshID)};
+            auto& drawableInfo{drawableInfos[drawableID]};
+            drawableInfo.BoundsCenter = glm::vec4{mesh.Bounds.GetCenter(), 0.f};
+            drawableInfo.BoundsExtent = glm::vec4{mesh.Bounds.GetExtent(), 0.f};
+            drawableInfo.CommandIndex = static_cast<uint32_t>(_commands.size());
+            drawableInfo.BaseInstance = baseInstance;
+            _commands.push_back(DrawCommand{mesh.IndexCount, 0, mesh.FirstIndex, static_cast<int32_t>(mesh.BaseVertex), baseInstance});
+            baseInstance += instanceCount;
         }
     }
 
     if (!_commands.empty()) {
-        SetBufferData(_meshInfoBuffer, meshInfos);
+        SetBufferData(_drawableInfoBuffer, drawableInfos);
         SetBufferData(_commandTemplateBuffer, _commands);
     }
 }
@@ -292,7 +295,7 @@ void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Shader
 
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBinding, _instanceBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VisibleInstanceBinding, visibleInstanceBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, MeshInfoBinding, _meshInfoBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, DrawableInfoBinding, _drawableInfoBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, CommandBinding, commandBuffer);
     glDispatchCompute((GetInstanceCount() + CullingGroupSize - 1) / CullingGroupSize, 1, 1);
 
@@ -301,7 +304,7 @@ void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Shader
 
 void GpuScene::BindForDrawing(const std::size_t view) const {
     assert(view < _views.size());
-    glBindVertexArray(_meshController.GetVertexArray());
+    glBindVertexArray(_meshes.GetVertexArray());
     glBindBuffer(GL_DRAW_INDIRECT_BUFFER, _views[view].CommandBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBinding, _instanceBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VisibleInstanceBinding, _views[view].VisibleInstanceBuffer);

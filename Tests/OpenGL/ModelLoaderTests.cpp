@@ -7,12 +7,14 @@
 #include "Components/BoundingBox.h"
 #include "Components/BoundingSphere.h"
 #include "Components/Mesh.h"
+#include "Components/Material.h"
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Core/EntityUtils.h"
 #include "Core/ModelLoader.h"
 #include "Platform/Paths.h"
 #include "Systems/TransformSystem.h"
@@ -63,7 +65,9 @@ protected:
 
     uint32_t MeshIdOf(const std::string_view name) { return Registry.get<Mesh>(MeshesOf(name).front()).MeshID; }
 
-    const MaterialData& MaterialOf(const std::string_view name) { return Assets->Materials.GetMaterialData(MeshIdOf(name)); }
+    const MaterialAsset& MaterialOf(const entt::entity mesh) { return *Assets->Materials.Get(Registry.get<Material>(mesh).Value); }
+
+    const MaterialAsset& MaterialOf(const std::string_view name) { return MaterialOf(MeshesOf(name).front()); }
 
     const Texture* TextureOf(const std::string_view name) { return Assets->Textures.Get(MaterialOf(name).TextureDiffuse); }
 
@@ -117,7 +121,7 @@ TEST_F(DefaultSceneTest, NodesHaveEverythingTheSystemsNeed) {
         for (const auto mesh : Registry.get<MeshNode>(entity).Meshes) {
             ASSERT_TRUE(Registry.all_of<MeshOwner>(mesh));
             EXPECT_EQ(Registry.get<MeshOwner>(mesh).Node, entity);
-            EXPECT_TRUE((Registry.all_of<Mesh, WorldTransform>(mesh)));
+            EXPECT_TRUE((Registry.all_of<Mesh, Material, WorldTransform>(mesh)));
             EXPECT_FALSE((Registry.any_of<Relationship, RelativeTransform>(mesh))) << "meshes are not part of the hierarchy";
         }
     }
@@ -246,7 +250,7 @@ TEST_F(ModelLoaderTest, AMeshWithSeveralMaterialsIsSplit) {
     ASSERT_EQ(MeshesOf("Quads").size(), 2u);
     std::vector<glm::vec3> colors{};
     for (const auto mesh : MeshesOf("Quads")) {
-        colors.emplace_back(Assets->Materials.GetMaterialData(Registry.get<Mesh>(mesh).MeshID).ColorDiffuse);
+        colors.emplace_back(MaterialOf(mesh).ColorDiffuse);
     }
     EXPECT_THAT(colors, UnorderedElementsAre(glm::vec3(1.f, 0.f, 0.f), glm::vec3(0.f, 1.f, 0.f)));
 }
@@ -342,6 +346,39 @@ TEST_F(ModelLoaderTest, EmbeddedTexturesAreSharedBetweenImportsOfTheSameModel) {
     const auto other{Directory.Write("other.gltf", makeModel(TestAssets::MakeBmp(1, 1, {Color{0, 255, 0, 255}}, true)))};
     ASSERT_TRUE((ModelLoader{Registry, *Assets}.ImportModel(other)));
     EXPECT_EQ(Assets->Textures.GetCount(), 2u);
+}
+
+TEST_F(ModelLoaderTest, IdenticalMaterialsAreShared) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "A", "mesh": 0}, {"name": "B", "mesh": 1})",
+                        .RootNodes = "0, 1",
+                        .Meshes = {{0}, {1}},
+                        .Materials = R"({"pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 1]}}, {"pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 1]}})"}));
+    EXPECT_EQ(Assets->Materials.GetCount(), 1u);
+    EXPECT_EQ(Registry.get<Material>(MeshesOf("A").front()).Value, Registry.get<Material>(MeshesOf("B").front()).Value);
+}
+
+TEST_F(ModelLoaderTest, DeletingAModelReleasesEverything) {
+    Directory.Write("image.bmp", ImageFile());
+    const GltfQuads model{.Nodes = R"({"name": "Quad", "mesh": 0})", .Materials = TexturedMaterial, .ImageUri = "image.bmp"};
+    ASSERT_TRUE(Import(model));
+    ASSERT_TRUE(Import(model));
+    const auto texture{TextureID(*TextureOf("Quad"))};
+    const std::vector<entt::entity> nodes{Registry.view<MeshNode>().begin(), Registry.view<MeshNode>().end()};
+    ASSERT_EQ(nodes.size(), 2u);
+
+    EntityUtils::DestroyHierarchy(Registry, nodes[0]);
+    EXPECT_EQ(Assets->Materials.GetCount(), 1u) << "still used by the other model";
+    EXPECT_EQ(Assets->Textures.GetCount(), 1u);
+    EXPECT_EQ(glIsTexture(texture), GL_TRUE);
+
+    EntityUtils::DestroyHierarchy(Registry, nodes[1]);
+    EXPECT_EQ(Assets->Materials.GetCount(), 0u);
+    EXPECT_EQ(Assets->Textures.GetCount(), 0u);
+    EXPECT_EQ(glIsTexture(texture), GL_FALSE);
+
+    // It can be loaded again.
+    ASSERT_TRUE(Import(model));
+    EXPECT_NE(TextureID(*TextureOf("Quad")), 0u);
 }
 
 TEST_F(ModelLoaderTest, AMissingTextureDoesNotPreventLoading) {

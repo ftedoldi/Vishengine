@@ -2,6 +2,7 @@
 
 #include "Components/BoundingBox.h"
 #include "Components/BoundingSphere.h"
+#include "Components/Material.h"
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
 #include "Components/Transforms/WorldTransform.h"
@@ -45,8 +46,9 @@ bool ModelLoader::ImportModel(const std::filesystem::path& modelPath) {
     }
 
     _modelPath = modelPath;
-    // Assimp mesh indices are only meaningful within a single scene.
+    // The indices of Assimp are only meaningful within a single scene.
     _processedMeshes.clear();
+    _loadedMaterials.clear();
 
     _processNode(scene->mRootNode, scene, entt::null, aiMatrix4x4{});
     _importer.FreeScene();
@@ -133,7 +135,8 @@ entt::entity ModelLoader::_processMesh(const aiMesh* const aiMesh, const uint32_
     _registry.emplace<WorldTransform>(meshEntity);
 
     if (const auto it{_processedMeshes.find(assimpMeshIndex)}; it != _processedMeshes.end()) {
-        _registry.emplace<Mesh>(meshEntity, it->second.MeshID);
+        _registry.emplace<Mesh>(meshEntity, it->second);
+        _registry.emplace<Material>(meshEntity, _loadMaterial(scene, aiMesh->mMaterialIndex));
         return meshEntity;
     }
 
@@ -179,7 +182,7 @@ entt::entity ModelLoader::_processMesh(const aiMesh* const aiMesh, const uint32_
     _processedMeshes.emplace(assimpMeshIndex, mesh);
     _registry.emplace<Mesh>(meshEntity, mesh);
 
-    _processMaterials(scene, aiMesh, mesh.MeshID);
+    _registry.emplace<Material>(meshEntity, _loadMaterial(scene, aiMesh->mMaterialIndex));
 
     return meshEntity;
 }
@@ -196,13 +199,17 @@ Handle<Texture> ModelLoader::_loadTexture(const aiScene* const scene, const aiMa
     return _assets.Textures.Load(_modelPath.parent_path() / Paths::FromUtf8(textureName.C_Str()));
 }
 
-void ModelLoader::_processMaterials(const aiScene* const scene, const aiMesh* const mesh, const uint32_t meshID) {
+Handle<MaterialAsset> ModelLoader::_loadMaterial(const aiScene* const scene, const uint32_t assimpMaterialIndex) {
+    if (const auto it{_loadedMaterials.find(assimpMaterialIndex)}; it != _loadedMaterials.end()) {
+        return it->second;
+    }
+
     Handle<Texture> textureDiffuse{};
     Handle<Texture> textureSpecular{};
     glm::vec4 diffuseColor{};
     glm::vec3 specularColor{};
 
-    const auto * const aiMaterial{scene->mMaterials[mesh->mMaterialIndex]};
+    const auto * const aiMaterial{scene->mMaterials[assimpMaterialIndex]};
     if(aiMaterial->GetTextureCount(aiTextureType_DIFFUSE) > 0) [[likely]]{
         textureDiffuse = _loadTexture(scene, aiMaterial, aiTextureType_DIFFUSE);
     } else [[unlikely]] {
@@ -229,11 +236,7 @@ void ModelLoader::_processMaterials(const aiScene* const scene, const aiMesh* co
 
     const auto textureNormal{_loadTexture(scene, aiMaterial, aiTextureType_NORMALS)};
 
-    _assets.Materials.AddMaterial(meshID, {
-            textureDiffuse,
-            textureSpecular,
-            textureNormal,
-            diffuseColor,
-            specularColor,
-    });
+    const auto material{_assets.Materials.FindOrAdd({textureDiffuse, textureSpecular, textureNormal, diffuseColor, specularColor})};
+    _loadedMaterials.emplace(assimpMaterialIndex, material);
+    return material;
 }

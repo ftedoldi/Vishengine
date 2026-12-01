@@ -41,3 +41,10 @@ Handle<Texture> TextureStore::Load(const std::filesystem::path& path) {
 Handle<Texture> TextureStore::LoadEmbedded(const std::filesystem::path& modelPath, const std::string& name, const aiTexture* const texture) {
     return _load(std::format("{}|{}", MakeFileKey(modelPath), name), [texture](Texture& newTexture) { newTexture.CreateEmbeddedTexture(texture); });
 }
+
+void TextureStore::Release(const Handle<Texture> handle) {
+    if (_textures.RemoveReference(handle)) {
+        _textures.Remove(handle);
+        std::erase_if(_handlesByKey, [handle](const auto& entry) { return entry.second == handle; });
+    }
+}

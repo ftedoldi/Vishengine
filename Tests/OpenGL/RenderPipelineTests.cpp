@@ -6,6 +6,7 @@
 #include "Support/SceneTesting.h"
 #include "Support/TempDirectory.h"
 #include "Support/TestAssets.h"
+#include "Support/TestDrawable.h"
 
 #include "AssetStores/AssetLibrary.h"
 #include "Components/DebugLine.h"
@@ -107,24 +108,19 @@ protected:
         target.Passes.push_back(pass);
     }
 
-    // A 2 x 2 quad on the XY plane facing +Z.
-    Mesh MakeQuadMesh(const glm::vec4 color) {
-        const auto mesh{Assets->Meshes.CreateMesh(RawMeshData{.Vertices = {{-1.f, -1.f, 0.f}, {1.f, -1.f, 0.f}, {1.f, 1.f, 0.f}, {-1.f, 1.f, 0.f}},
-                                                       .Indices = {0, 1, 2, 0, 2, 3},
-                                                       .TextureCoords = {{0.f, 0.f}, {1.f, 0.f}, {1.f, 1.f}, {0.f, 1.f}},
-                                                       .Normals = {4, glm::vec3{0.f, 0.f, 1.f}}})};
-        MaterialData material{};
-        material.ColorDiffuse = color;
-        Assets->Materials.AddMaterial(mesh.MeshID, std::move(material));
-        return mesh;
+    TestDrawable MakeDrawable(RawMeshData&& geometry, const glm::vec4 color) {
+        return {Assets->Meshes.CreateMesh(std::move(geometry)), {Assets->Materials.Add({.ColorDiffuse = color})}};
     }
 
-    entt::entity AddInstance(const Mesh mesh, const Transform& transform) {
-        const auto entity{Registry.create()};
-        Registry.emplace<Mesh>(entity, mesh);
-        Registry.emplace<WorldTransform>(entity).Value = transform;
-        return entity;
+    // A 2 x 2 quad on the XY plane facing +Z.
+    TestDrawable MakeQuadMesh(const glm::vec4 color) {
+        return MakeDrawable(RawMeshData{.Vertices = {{-1.f, -1.f, 0.f}, {1.f, -1.f, 0.f}, {1.f, 1.f, 0.f}, {-1.f, 1.f, 0.f}},
+                                        .Indices = {0, 1, 2, 0, 2, 3},
+                                        .TextureCoords = {{0.f, 0.f}, {1.f, 0.f}, {1.f, 1.f}, {0.f, 1.f}},
+                                        .Normals = {4, glm::vec3{0.f, 0.f, 1.f}}}, color);
     }
+
+    entt::entity AddInstance(const TestDrawable& drawable, const Transform& transform) { return drawable.AddInstance(Registry, transform); }
 
     entt::entity AddQuad(const glm::vec4 color, const glm::vec3 position, const float scale = 1.f) {
         return AddInstance(MakeQuadMesh(color), Transform{position, glm::quat{0.f, 0.f, 0.f, 1.f}, scale});
@@ -300,13 +296,11 @@ TEST_F(RenderPipelineTest, TheGeometryBuffersCanGrowBetweenFrames) {
     large.TextureCoords.resize(200000);
     large.Normals.resize(200000);
     large.Indices.resize(600000, 0);
-    const auto mesh{Assets->Meshes.CreateMesh(std::move(large))};
-    Assets->Materials.AddMaterial(mesh.MeshID, MaterialData{.ColorDiffuse = White});
-    AddInstance(mesh, Transform{});
+    AddInstance(MakeDrawable(std::move(large), White), Transform{});
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(4, 1, {{0, 255, 0, 255}, {0, 255, 0, 255}, {255, 0, 0, 255}, {255, 0, 0, 255}}, true)))};
     const auto textured{MakeQuadMesh(White)};
-    Assets->Materials.UpdateMaterialData(textured.MeshID, MaterialData{.TextureDiffuse = texture});
+    Assets->Materials.Update(textured.Look.Value, MaterialAsset{.TextureDiffuse = texture});
     AddInstance(textured, Transform{{2.f, 0.f, -4.f}});
     const auto image{Render()};
     EXPECT_NEAR(image.At(16, 32).R, 255, 2);
@@ -386,7 +380,7 @@ TEST_F(RenderPipelineTest, TheInstanceBufferCanGrowBetweenTwoPasses) {
 TEST_F(RenderPipelineTest, ManyMeshesWithInterleavedInstancesAreDrawnCorrectly) {
     AddAmbientLight();
     // An 8 x 8 grid: every cell has its own color, every mesh several instances created in a scattered order.
-    std::vector<Mesh> meshes{};
+    std::vector<TestDrawable> meshes{};
     for (int i{0}; i < 8; ++i) {
         meshes.push_back(MakeQuadMesh(glm::vec4{(i & 1) ? 1.f : 0.f, (i & 2) ? 1.f : 0.f, (i & 4) ? 1.f : 0.f, 1.f}));
     }
@@ -426,15 +420,42 @@ TEST_F(RenderPipelineTest, TransparentFragmentsAreDiscarded) {
     EXPECT_TRUE(IsBackground(Render().Center()));
 }
 
+TEST_F(RenderPipelineTest, AMeshCanHaveSeveralMaterials) {
+    AddAmbientLight();
+    const auto red{MakeQuadMesh(Red)};
+    const TestDrawable green{red.Shape, {Assets->Materials.Add({.ColorDiffuse = Green})}};
+    AddInstance(red, Transform{{-2.f, 0.f, -4.f}});
+    const auto right{AddInstance(green, Transform{{2.f, 0.f, -4.f}})};
+    auto image{Render()};
+    EXPECT_EQ(image.At(16, 32), (Pixel{255, 0, 0, 255}));
+    EXPECT_EQ(image.At(48, 32), (Pixel{0, 255, 0, 255}));
+    // Painted.
+    Registry.replace<Material>(right, red.Look);
+    image = Render();
+    EXPECT_EQ(image.At(48, 32), (Pixel{255, 0, 0, 255}));
+}
+
+TEST_F(RenderPipelineTest, ChangingAMaterialChangesAllItsInstances) {
+    AddAmbientLight();
+    const auto quad{MakeQuadMesh(Red)};
+    AddInstance(quad, Transform{{-2.f, 0.f, -4.f}});
+    AddInstance(quad, Transform{{2.f, 0.f, -4.f}});
+    Render();
+    Assets->Materials.Update(quad.Look.Value, {.ColorDiffuse = Green});
+    const auto image{Render()};
+    EXPECT_EQ(image.At(16, 32), (Pixel{0, 255, 0, 255}));
+    EXPECT_EQ(image.At(48, 32), (Pixel{0, 255, 0, 255}));
+}
+
 TEST_F(RenderPipelineTest, DiffuseTexturesReplaceTheColor) {
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(1, 1, {{0, 255, 0, 255}}, true)).string())};
     AddAmbientLight();
     const auto textured{MakeQuadMesh(Red)};
-    MaterialData material{};
+    MaterialAsset material{};
     material.ColorDiffuse = Red;
     material.TextureDiffuse = texture;
-    Assets->Materials.UpdateMaterialData(textured.MeshID, std::move(material));
+    Assets->Materials.Update(textured.Look.Value, material);
     AddInstance(textured, Transform{{-2.f, 0.f, -4.f}});
     AddQuad(Red, {2.f, 0.f, -4.f});
 
@@ -585,10 +606,10 @@ TEST_F(RenderPipelineTest, PointLightAttenuationCanBeConfigured) {
 
 TEST_F(RenderPipelineTest, SpecularHighlights) {
     const auto mesh{MakeQuadMesh(glm::vec4{0.f, 0.f, 0.f, 1.f})};
-    MaterialData material{};
+    MaterialAsset material{};
     material.ColorDiffuse = glm::vec4{0.f, 0.f, 0.f, 1.f};
     material.ColorSpecular = glm::vec3{1.f};
-    Assets->Materials.UpdateMaterialData(mesh.MeshID, std::move(material));
+    Assets->Materials.Update(mesh.Look.Value, material);
     AddInstance(mesh, Transform{{0.f, 0.f, -10.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 10.f});
     const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f})};
     Registry.get<DirectionalLight>(light).Specular = glm::vec3{1.f};
@@ -678,7 +699,7 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
 
     const auto meshView{Registry.view<Mesh>()};
     Registry.destroy(meshView.begin(), meshView.end());
-    std::vector<Mesh> quads{};
+    std::vector<TestDrawable> quads{};
     for (int i{0}; i < 12; ++i) {
         quads.push_back(MakeQuadMesh(glm::vec4{std::abs(unit(random)), std::abs(unit(random)), std::abs(unit(random)), 1.f}));
     }
@@ -1071,11 +1092,10 @@ TEST_F(RenderPipelineTest, PickingReturnsTheNodeThatOwnsTheMesh) {
 }
 
 TEST_F(RenderPipelineTest, PickingFollowsTheShapeAndNotTheBounds) {
-    const auto triangle{Assets->Meshes.CreateMesh(RawMeshData{.Vertices = {{-1.f, -1.f, 0.f}, {1.f, -1.f, 0.f}, {-1.f, 1.f, 0.f}},
+    const auto triangle{MakeDrawable(RawMeshData{.Vertices = {{-1.f, -1.f, 0.f}, {1.f, -1.f, 0.f}, {-1.f, 1.f, 0.f}},
                                                        .Indices = {0, 1, 2},
                                                        .TextureCoords = std::vector<glm::vec2>(3),
-                                                       .Normals = std::vector<glm::vec3>(3, glm::vec3{0.f, 0.f, 1.f})})};
-    Assets->Materials.AddMaterial(triangle.MeshID, MaterialData{.ColorDiffuse = White});
+                                                       .Normals = std::vector<glm::vec3>(3, glm::vec3{0.f, 0.f, 1.f})}, White)};
     const auto front{AddInstance(triangle, Transform{{0.f, 0.f, -2.f}})};
     const auto back{AddQuad(Red, {0.f, 0.f, -3.f}, 2.f)};
     RenderFrame();
@@ -1097,7 +1117,7 @@ TEST_F(RenderPipelineTest, TransparentPartsAreNotPicked) {
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(4, 1, {{255, 0, 0, 255}, {255, 0, 0, 255}, {255, 0, 0, 0}, {255, 0, 0, 0}}, true)))};
     const auto mesh{MakeQuadMesh(White)};
-    Assets->Materials.UpdateMaterialData(mesh.MeshID, MaterialData{.TextureDiffuse = texture});
+    Assets->Materials.Update(mesh.Look.Value, MaterialAsset{.TextureDiffuse = texture});
     const auto leaf{AddInstance(mesh, Transform{{0.f, 0.f, -1.f}})};
     const auto behind{AddQuad(Green, {0.f, 0.f, -2.f}, 2.f)};
     AddQuad({1.f, 1.f, 1.f, 0.f}, {0.f, 0.f, -0.5f});
@@ -1154,7 +1174,7 @@ TEST_F(RenderPipelineTest, PickingSeesTheSameMipmapsAsTheImage) {
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(128, 128, texels, true)))};
     const auto mesh{MakeQuadMesh(White)};
-    Assets->Materials.UpdateMaterialData(mesh.MeshID, MaterialData{.TextureDiffuse = texture});
+    Assets->Materials.Update(mesh.Look.Value, MaterialAsset{.TextureDiffuse = texture});
     // 32 x 32 pixels.
     AddInstance(mesh, Transform{{0.f, 0.f, -2.f}});
     const auto image{Render()};

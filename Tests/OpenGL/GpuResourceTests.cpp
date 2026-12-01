@@ -10,6 +10,7 @@
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Controllers/FramebuffersController.h"
+#include "AssetStores/MaterialStore.h"
 #include "AssetStores/TextureStore.h"
 #include "Controllers/MeshController.h"
 #include "Material/Texture.h"
@@ -667,6 +668,36 @@ TEST_F(TextureStoreTest, AMissingFileIsReportedOnce) {
     Textures.Load(Directory.Path() / "missing.bmp");
     EXPECT_EQ(LogTesting::Messages(LogLevel::Error).size(), 1u);
     EXPECT_NE(Textures.Get(texture), nullptr);
+}
+
+TEST_F(TextureStoreTest, TexturesAreReleasedWithTheirLastReference) {
+    const auto path{WriteImage("image.bmp")};
+    const auto texture{Textures.Load(path)};
+    const auto id{TextureID(*Textures.Get(texture))};
+    Textures.AddReference(texture);
+    Textures.AddReference(texture);
+    Textures.Release(texture);
+    EXPECT_EQ(glIsTexture(id), GL_TRUE);
+    Textures.Release(texture);
+    EXPECT_EQ(glIsTexture(id), GL_FALSE);
+    EXPECT_EQ(Textures.Get(texture), nullptr);
+    EXPECT_NE(Textures.Load(path), texture) << "a new one";
+}
+
+TEST_F(TextureStoreTest, MaterialsKeepTheirTextures) {
+    entt::registry registry{};
+    MaterialStore materials{registry, Textures};
+    const auto first{Textures.Load(WriteImage("first.bmp"))};
+    const auto second{Textures.Load(WriteImage("second.bmp"))};
+    const auto entity{registry.create()};
+    const auto material{materials.Add({.TextureDiffuse = first, .TextureSpecular = first})};
+    registry.emplace<Material>(entity, material);
+    materials.Update(material, {.TextureDiffuse = second, .TextureSpecular = first});
+    EXPECT_NE(Textures.Get(first), nullptr);
+    materials.Update(material, {.TextureDiffuse = second});
+    EXPECT_EQ(Textures.Get(first), nullptr);
+    registry.destroy(entity);
+    EXPECT_EQ(Textures.GetCount(), 0u);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

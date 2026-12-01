@@ -7,7 +7,7 @@ layout (location = 1) in vec2 aTexCoord;
 struct InstanceData {
     vec4 WorldPositionAndScale;
     vec4 WorldRotation;
-    uint MeshID;
+    uint DrawableID;
     uint Padding0;
     uint Padding1;
     uint Padding2;

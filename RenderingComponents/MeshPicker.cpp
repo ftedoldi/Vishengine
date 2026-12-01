@@ -57,7 +57,7 @@ std::optional<RaycastHit> MeshPicker::Pick(GpuScene& gpuScene,
     pickingShader.SetUniformInt("TextureDiffuse0", DiffuseTextureUnit);
     gpuScene.BindForDrawing(view);
     for (const auto& batch : gpuScene.GetBatches()) {
-        const auto& material{assets.Materials.GetMaterialData(batch.MeshID)};
+        const auto& material{*assets.Materials.Get(batch.Material)};
         pickingShader.SetUniformVec4("DiffuseColor", material.ColorDiffuse);
         const auto* const textureDiffuse{assets.Textures.Get(material.TextureDiffuse)};
         pickingShader.SetBool("HasTextureDiffuse", textureDiffuse != nullptr);

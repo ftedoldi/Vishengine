@@ -1,7 +1,7 @@
 #version 460 core
 
-// Finds the instances inside a frustum: each one is appended to the visible instances of its mesh, and counted in the
-// draw command of its mesh. See GpuScene.
+// Finds the instances inside a frustum: each one is appended to the visible instances of its drawable (a mesh with a
+// material), and counted in the draw command of its drawable. See GpuScene.
 
 #define NO_COMMAND 0xFFFFFFFFu
 
@@ -10,13 +10,13 @@ layout (local_size_x = 64) in;
 struct InstanceData {
     vec4 WorldPositionAndScale;
     vec4 WorldRotation;
-    uint MeshID;
+    uint DrawableID;
     uint Padding0;
     uint Padding1;
     uint Padding2;
 };
 
-struct MeshInfo {
+struct DrawableInfo {
     vec4 BoundsCenter;
     vec4 BoundsExtent;
     uint CommandIndex;
@@ -41,8 +41,8 @@ layout (std430, binding = 1) writeonly buffer VisibleInstanceBuffer {
     uint visibleInstances[];
 };
 
-layout (std430, binding = 2) readonly buffer MeshInfoBuffer {
-    MeshInfo meshInfos[];
+layout (std430, binding = 2) readonly buffer DrawableInfoBuffer {
+    DrawableInfo drawableInfos[];
 };
 
 layout (std430, binding = 3) buffer CommandBuffer {
@@ -63,16 +63,16 @@ void main() {
         return;
     }
     InstanceData instance = instances[instanceIndex];
-    MeshInfo meshInfo = meshInfos[instance.MeshID];
-    if (meshInfo.CommandIndex == NO_COMMAND) {
+    DrawableInfo drawableInfo = drawableInfos[instance.DrawableID];
+    if (drawableInfo.CommandIndex == NO_COMMAND) {
         return;
     }
 
     // World space box of the rotated local box.
     float scale = instance.WorldPositionAndScale.w;
     vec4 rotation = instance.WorldRotation;
-    vec3 center = RotateVectorByQuaternion(rotation, meshInfo.BoundsCenter.xyz * scale) + instance.WorldPositionAndScale.xyz;
-    vec3 localExtent = meshInfo.BoundsExtent.xyz * abs(scale);
+    vec3 center = RotateVectorByQuaternion(rotation, drawableInfo.BoundsCenter.xyz * scale) + instance.WorldPositionAndScale.xyz;
+    vec3 localExtent = drawableInfo.BoundsExtent.xyz * abs(scale);
     vec3 extent = abs(RotateVectorByQuaternion(rotation, vec3(1.0, 0.0, 0.0))) * localExtent.x +
                   abs(RotateVectorByQuaternion(rotation, vec3(0.0, 1.0, 0.0))) * localExtent.y +
                   abs(RotateVectorByQuaternion(rotation, vec3(0.0, 0.0, 1.0))) * localExtent.z;
@@ -84,6 +84,6 @@ void main() {
         }
     }
 
-    uint visibleIndex = atomicAdd(commands[meshInfo.CommandIndex].InstanceCount, 1u);
-    visibleInstances[meshInfo.BaseInstance + visibleIndex] = instanceIndex;
+    uint visibleIndex = atomicAdd(commands[drawableInfo.CommandIndex].InstanceCount, 1u);
+    visibleInstances[drawableInfo.BaseInstance + visibleIndex] = instanceIndex;
 }

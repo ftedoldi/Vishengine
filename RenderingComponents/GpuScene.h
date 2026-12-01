@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Controllers/MaterialController.h"
+#include "AssetStores/MaterialStore.h"
 #include "Controllers/MeshController.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
@@ -11,24 +11,24 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <vector>
 
-// The (Mesh, WorldTransform) entities of the registry, mirrored in GPU buffers, so that the GPU itself can decide what to
+// The (Mesh, Material, WorldTransform) entities of the registry, mirrored in GPU buffers, so that the GPU itself can decide what to
 // draw: for every view a compute shader tests the bounds of each instance and fills the instance counts of the indirect
 // draw commands. The CPU only sends what changes.
 //
-// Changes are noticed through the registry signals: a WorldTransform must be changed with registry.patch().
+// Changes are noticed through the registry signals: the components must be changed with registry.patch() or replace().
 class GpuScene {
 public:
-    // Meshes with the same material, drawn by a single multi-draw call.
+    // Commands with the same material, drawn by a single multi-draw call.
     struct Batch {
-        // Any of the meshes: they all have the same material.
-        uint32_t MeshID{};
+        Handle<MaterialAsset> Material{};
         uint32_t FirstCommand{};
         uint32_t CommandCount{};
     };
 
-    GpuScene(entt::registry& registry, const MeshController& meshController, const MaterialController& materialController);
+    GpuScene(entt::registry& registry, const MeshController& meshes, const MaterialStore& materials);
 
     ~GpuScene();
 
@@ -70,19 +70,20 @@ private:
     struct InstanceData {
         glm::vec4 WorldPositionAndScale{};
         glm::vec4 WorldRotation{};
-        uint32_t MeshID{};
+        uint32_t DrawableID{};
         uint32_t Padding[3]{};
     };
 
     static constexpr uint32_t NoCommand{static_cast<uint32_t>(-1)};
 
-    struct MeshInfo {
-        // Local space bounds.
+    // A mesh with a material: it is drawn by one command.
+    struct DrawableInfo {
+        // Local space bounds of the mesh.
         glm::vec4 BoundsCenter{};
         glm::vec4 BoundsExtent{};
-        // NoCommand when the mesh has nothing to draw.
+        // NoCommand when there is nothing to draw.
         uint32_t CommandIndex{NoCommand};
-        // Where the visible instances of the mesh are listed.
+        // Where the visible instances of the drawable are listed.
         uint32_t BaseInstance{};
         uint32_t Padding[2]{};
     };
@@ -99,12 +100,25 @@ private:
     struct View {
         uint32_t CommandBuffer{};
         std::size_t CommandCapacity{};
-        // Indices of the visible instances, grouped by mesh.
+        // Indices of the visible instances, grouped by drawable.
         uint32_t VisibleInstanceBuffer{};
         std::size_t VisibleInstanceCapacity{};
     };
 
     static constexpr uint32_t NoSlot{static_cast<uint32_t>(-1)};
+
+    struct DrawableKey {
+        uint32_t MeshID{};
+        Handle<MaterialAsset> Material{};
+
+        auto operator<=>(const DrawableKey&) const = default;
+    };
+
+    struct Drawable {
+        DrawableKey Key{};
+        // 0 when the ID is free.
+        uint32_t InstanceCount{0};
+    };
 
     void _onComponentConstructed(entt::registry& registry, entt::entity entity);
 
@@ -112,7 +126,8 @@ private:
 
     void _onTransformUpdated(entt::registry& registry, entt::entity entity);
 
-    void _onMeshUpdated(entt::registry& registry, entt::entity entity);
+    // Its mesh or its material changed.
+    void _onDrawableUpdated(entt::registry& registry, entt::entity entity);
 
     [[nodiscard]] uint32_t _findSlot(entt::entity entity) const;
 
@@ -122,16 +137,21 @@ private:
 
     void _markDirty(uint32_t slot);
 
+    // The ID of the drawable, new if needed, with one more instance.
+    [[nodiscard]] uint32_t _addToDrawable(const DrawableKey& key);
+
+    void _removeFromDrawable(uint32_t drawableID);
+
     void _updateInstances();
 
-    // Rebuilds the draw commands and the batches: needed when meshes, instance counts or materials change.
+    // Rebuilds the draw commands and the batches: needed when the drawables, or their instance counts, change.
     void _updateCommands();
 
     entt::registry& _registry;
 
-    const MeshController& _meshController;
+    const MeshController& _meshes;
 
-    const MaterialController& _materialController;
+    const MaterialStore& _materials;
 
     // Copy of the instances on the GPU, and the entity each one belongs to.
     std::vector<InstanceData> _instances{};
@@ -143,12 +163,12 @@ private:
     std::vector<uint32_t> _dirtySlots{};
     std::vector<bool> _isSlotDirty{};
 
-    // Number of instances by mesh ID.
-    std::vector<uint32_t> _meshInstanceCounts{};
+    // By ID. The IDs of the drawables without instances are used again.
+    std::vector<Drawable> _drawables{};
+    std::vector<uint32_t> _freeDrawableIDs{};
+    std::map<DrawableKey, uint32_t> _drawableIDs{};
 
     bool _areCommandsDirty{true};
-
-    uint64_t _materialsRevision{0};
 
     // The commands with no instances, as they are before culling.
     std::vector<DrawCommand> _commands{};
@@ -158,7 +178,7 @@ private:
     uint32_t _instanceBuffer{};
     std::size_t _instanceCapacity{0};
 
-    uint32_t _meshInfoBuffer{};
+    uint32_t _drawableInfoBuffer{};
 
     uint32_t _commandTemplateBuffer{};
 
