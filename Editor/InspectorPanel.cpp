@@ -9,10 +9,9 @@
 #include "Components/Name.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/RelativeTransform.h"
-#include "Components/Transforms/TransformDirtyFlag.h"
-#include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/LightFactory.h"
+#include "Core/TransformUtils.h"
 #include "Core/EditorSelection.h"
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
@@ -26,10 +25,6 @@
 namespace {
 
 using EditorWidgets::Icon;
-
-void MarkTransformDirty(entt::registry& registry, const entt::entity entity) {
-    registry.emplace_or_replace<TransformDirtyFlag>(entity);
-}
 
 bool IsSameRotation(const glm::quat& a, const glm::quat& b) {
     // q and -q are the same rotation.
@@ -94,11 +89,10 @@ void InspectorPanel::_drawTransformComponent(const entt::entity entity, entt::re
         return;
     }
 
-    auto& transform{registry.get<RelativeTransform>(entity).Value};
+    auto transform{registry.get<const RelativeTransform>(entity).Value};
+    bool changed{false};
     if (EditorWidgets::BeginPropertyTable("TransformProperties")) {
-        if (EditorWidgets::Vec3Property("Position", transform.Position, 0.f, 0.05f)) {
-            MarkTransformDirty(registry, entity);
-        }
+        changed |= EditorWidgets::Vec3Property("Position", transform.Position, 0.f, 0.05f);
 
         if (_eulerEntity != entity || !IsSameRotation(_eulerRotation, transform.Rotation)) {
             _eulerEntity = entity;
@@ -108,13 +102,11 @@ void InspectorPanel::_drawTransformComponent(const entt::entity entity, entt::re
         if (EditorWidgets::Vec3Property("Rotation", _eulerDegrees, 0.f, 0.5f, "%.1f°")) {
             transform.Rotation = glm::normalize(glm::quat{glm::radians(_eulerDegrees)});
             _eulerRotation = transform.Rotation;
-            MarkTransformDirty(registry, entity);
+            changed = true;
         }
 
         // Transforms only support uniform scale.
-        if (EditorWidgets::FloatProperty("Scale", transform.Scale, 0.01f, 0.001f, 1000.f)) {
-            MarkTransformDirty(registry, entity);
-        }
+        changed |= EditorWidgets::FloatProperty("Scale", transform.Scale, 0.01f, 0.001f, 1000.f);
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::TableNextColumn();
@@ -123,6 +115,9 @@ void InspectorPanel::_drawTransformComponent(const entt::entity entity, entt::re
         EditorWidgets::EndPropertyTable();
     }
     EditorWidgets::EndComponent();
+    if (changed) {
+        TransformUtils::SetRelativeTransform(registry, entity, transform);
+    }
 }
 
 void InspectorPanel::_drawMeshComponent(const entt::entity entity, entt::registry& registry) const {
@@ -186,15 +181,15 @@ void InspectorPanel::_drawDirectionalLightComponent(const entt::entity entity, e
         auto& light{registry.get<DirectionalLight>(entity)};
         if (EditorWidgets::BeginPropertyTable("DirectionalLightProperties")) {
             // The direction is the one of the local forward. As the rest of the transform, it is relative to the parent.
-            if (auto* const relativeTransform{registry.try_get<RelativeTransform>(entity)}) {
-                auto& rotation{relativeTransform->Value.Rotation};
-                auto [pitch, yaw]{CoordUtils::GetPitchYaw(rotation)};
+            if (const auto* const relativeTransform{registry.try_get<const RelativeTransform>(entity)}) {
+                auto [pitch, yaw]{CoordUtils::GetPitchYaw(relativeTransform->Value.Rotation)};
                 bool directionChanged{EditorWidgets::FloatProperty("Pitch", pitch, 0.5f, -89.9f, 89.9f, "%.1f°")};
                 ImGui::SetItemTooltip("Elevation of the light direction: -90° points straight down");
                 directionChanged |= EditorWidgets::FloatProperty("Yaw", yaw, 0.5f, -180.f, 180.f, "%.1f°");
                 if (directionChanged) {
-                    rotation = CoordUtils::MakeRotation({pitch, yaw});
-                    MarkTransformDirty(registry, entity);
+                    auto transform{relativeTransform->Value};
+                    transform.Rotation = CoordUtils::MakeRotation({pitch, yaw});
+                    TransformUtils::SetRelativeTransform(registry, entity, transform);
                 }
             }
 
@@ -255,10 +250,7 @@ void InspectorPanel::_drawAddComponentButton(const entt::entity entity, entt::re
         if (!registry.all_of<RelativeTransform>(entity)) {
             hasEntries = true;
             if (ImGui::MenuItem("Transform")) {
-                registry.emplace<RelativeTransform>(entity);
-                static_cast<void>(registry.get_or_emplace<WorldTransform>(entity));
-                static_cast<void>(registry.get_or_emplace<Relationship>(entity));
-                MarkTransformDirty(registry, entity);
+                TransformUtils::AddTransform(registry, entity);
             }
         }
         if (!registry.all_of<PointLight>(entity) && !registry.all_of<DirectionalLight>(entity)) {

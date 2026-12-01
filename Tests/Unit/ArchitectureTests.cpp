@@ -95,6 +95,21 @@ TEST(Architecture, ComponentsAndResourcesAreOnlyData) {
     }
 }
 
+TEST(Architecture, TransformsAreOnlyChangedByTransformUtils) {
+    for (const auto* const folder : {"Systems", "Editor", "Core", "Camera"}) {
+        for (auto file : ReadFolder(folder)) {
+            const auto name{file.Path.stem().string()};
+            if (name == "TransformUtils" || name == "TransformSystem") {
+                continue;
+            }
+            file.Forbid("#include \"Components/Transforms/TransformDirtyFlag.h\"", "Use TransformUtils, which sets the flag.");
+            // Anything but checking whether it is there, or reading it as const. Comments do not count.
+            file.Text = std::regex_replace(file.Text, std::regex{R"(//[^\n]*|(all_of|any_of)<[^>]*>)"}, "");
+            file.Forbid("[<,]\\s*RelativeTransform\\s*[,>]", "Read it as const, change it with TransformUtils.");
+        }
+    }
+}
+
 TEST(Architecture, TheEditorDoesNotKnowTheSystems) {
     for (const auto& file : ReadFolder("Editor")) {
         file.Forbid(R"(#include "Systems/[^"]*")", "The editor talks to the systems through components and resources.");

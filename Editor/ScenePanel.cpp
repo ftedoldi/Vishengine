@@ -5,14 +5,13 @@
 #include "Components/Camera/FlySpeed.h"
 #include "Components/DeadTag.h"
 #include "Components/Projections.h"
-#include "Components/Relationship.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/RelativeTransform.h"
-#include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "EditorDragDrop.h"
 #include "Core/EditorSelection.h"
+#include "Core/TransformUtils.h"
 #include "EditorTheme.h"
 #include "Events/EditorEvents.h"
 #include "Resources/ViewportSizes.h"
@@ -156,15 +155,7 @@ bool ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::regi
                                       glm::normalize(glm::quat_cast(rotationMatrix)),
                                       (axisLengths.x + axisLengths.y + axisLengths.z) / 3.f};
 
-    // Express the new world transform relative to the parent.
-    auto& relativeTransform{registry.get<RelativeTransform>(selected).Value};
-    const auto* const relationship{registry.try_get<Relationship>(selected)};
-    if (relationship && registry.valid(relationship->Parent) && registry.all_of<WorldTransform>(relationship->Parent)) {
-        relativeTransform = registry.get<WorldTransform>(relationship->Parent).Value.Invert().Cumulate(newWorldTransform);
-    } else {
-        relativeTransform = newWorldTransform;
-    }
-    registry.emplace_or_replace<TransformDirtyFlag>(selected);
+    TransformUtils::SetWorldTransform(registry, selected, newWorldTransform);
     return isActive;
 }
 

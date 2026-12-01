@@ -6,11 +6,8 @@
 #include "Components/Camera/GameCameraTag.h"
 #include "Components/Camera/ViewFrustum.h"
 #include "Components/Projections.h"
-#include "Components/Relationship.h"
-#include "Components/Transforms/RelativeTransform.h"
-#include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/ViewTransform.h"
-#include "Components/Transforms/WorldTransform.h"
+#include "Core/TransformUtils.h"
 
 entt::entity CameraFactory::CreateEditorCamera(entt::registry& registry,
                                                const glm::vec3 worldPosition,
@@ -46,17 +43,14 @@ entt::entity CameraFactory::_createCamera(entt::registry& registry,
                                           const CameraType cameraType) {
     const auto cameraEntity{registry.create()};
 
-    registry.emplace<TransformDirtyFlag>(cameraEntity);
+    TransformUtils::AddTransform(registry, cameraEntity, Transform{worldPosition});
     auto& camera{registry.emplace<Camera>(cameraEntity)};
     camera.Type = cameraType;
     camera.FOV = fov;
     camera.NearPlaneZDistance = nearPlaneZDistance;
     camera.FarPlaneZDistance = farPlaneZDistance;
 
-    registry.emplace<Relationship>(cameraEntity);
-    registry.emplace<RelativeTransform>(cameraEntity).Value.Position = worldPosition;
 
-    registry.emplace<WorldTransform>(cameraEntity);
     registry.emplace<ViewTransform>(cameraEntity);
 
     // Kept up to date by CameraProjectionUpdaterSystem and CameraSystem.

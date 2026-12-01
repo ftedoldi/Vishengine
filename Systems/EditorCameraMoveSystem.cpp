@@ -4,8 +4,8 @@
 #include "Components/Camera/EditorCameraTag.h"
 #include "Components/Camera/FlySpeed.h"
 #include "Components/Transforms/RelativeTransform.h"
-#include "Components/Transforms/TransformDirtyFlag.h"
 #include "Coordinates/CoordinateUtils.h"
+#include "Core/TransformUtils.h"
 #include "Resources/EditorCameraCapture.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
@@ -51,9 +51,9 @@ void EditorCameraMoveSystem::Update(entt::registry& registry) {
     const float speedDelta{rmb ? rawScrollDelta : 0.f};
     const float scrollDelta{!rmb && sceneHovered ? rawScrollDelta : 0.f};
 
-    const auto view{registry.view<FlySpeed, RelativeTransform, const EditorCameraTag, const ActiveCameraTag>()};
-    view.each([&](const entt::entity entity, FlySpeed& flySpeed, RelativeTransform& relativeTransform) {
-        auto& relTransform{relativeTransform.Value};
+    const auto view{registry.view<FlySpeed, const RelativeTransform, const EditorCameraTag, const ActiveCameraTag>()};
+    view.each([&](const entt::entity entity, FlySpeed& flySpeed, const RelativeTransform& relativeTransform) {
+        auto relTransform{relativeTransform.Value};
         auto& speed{flySpeed.Value};
         bool changed{false};
 
@@ -102,7 +102,7 @@ void EditorCameraMoveSystem::Update(entt::registry& registry) {
         }
 
         if (changed) {
-            registry.emplace_or_replace<TransformDirtyFlag>(entity);
+            TransformUtils::SetRelativeTransform(registry, entity, relTransform);
         }
     });
 }

@@ -4,12 +4,10 @@
 #include "Components/BoundingSphere.h"
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
-#include "Components/Relationship.h"
-#include "Components/Transforms/RelativeTransform.h"
-#include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "DataStructures/Box.h"
 #include "Core/Log.h"
+#include "Core/TransformUtils.h"
 #include "Material/Texture.h"
 #include "Platform/Paths.h"
 
@@ -74,10 +72,6 @@ void ModelLoader::_processNode(const aiNode* const node,
         // a single node contains multiple meshes.
         const auto nodeEntity{_createNodeEntity(parentEntity, worldTransform, node->mName.C_Str())};
 
-        if (parentEntity != entt::null) {
-            _registry.get<Relationship>(parentEntity).Children.push_back(nodeEntity);
-        }
-
         // Pass 1: compute bounding box (min/max) and sphere center (average vertex)
         // Streaming over Assimp data - no large intermediate buffer needed.
         glm::vec3 bboxMin{std::numeric_limits<float>::max()};
@@ -133,17 +127,7 @@ entt::entity ModelLoader::_createNodeEntity(const entt::entity parentEntity, con
     auto& name{_registry.emplace<Name>(nodeEntity).Value};
     name = nodeName;
 
-    auto& relationship{_registry.emplace<Relationship>(nodeEntity)};
-    relationship.Parent = parentEntity;
-
-    auto& relativeTransform{_registry.emplace<RelativeTransform>(nodeEntity).Value};
-    const auto transform{DecomposeMatrixIntoTransform(matrixTransform)};
-    relativeTransform.Position = transform.Position;
-    relativeTransform.Rotation = transform.Rotation;
-    relativeTransform.Scale = transform.Scale;
-
-    _registry.emplace<TransformDirtyFlag>(nodeEntity);
-    _registry.emplace<WorldTransform>(nodeEntity);
+    TransformUtils::AddTransform(_registry, nodeEntity, DecomposeMatrixIntoTransform(matrixTransform), parentEntity);
     _registry.emplace<MeshNode>(nodeEntity);
 
     return nodeEntity;

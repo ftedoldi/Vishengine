@@ -57,6 +57,8 @@ the reason for it, is only in the pipeline, `Game::_tick()`.
 
 - The dispatcher is only for what is outside of the systems (window, editor). Events are
   always enqueued, and delivered at the sync point at the beginning of the frame.
+- Transforms are created and changed only with `Core/TransformUtils.h`, so that no change goes
+  unnoticed.
 - To destroy an entity during the frame, give it a `DeadTag`: it is destroyed, with its
   subtree, at the end of the frame.
 - The registry signals only maintain invariants or fill reactive storages, see

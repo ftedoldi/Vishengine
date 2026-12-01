@@ -7,10 +7,8 @@
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
 #include "Components/Relationship.h"
-#include "Components/Transforms/RelativeTransform.h"
-#include "Components/Transforms/TransformDirtyFlag.h"
-#include "Components/Transforms/WorldTransform.h"
 #include "Core/LightFactory.h"
+#include "Core/TransformUtils.h"
 #include "Core/EditorSelection.h"
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
@@ -167,10 +165,7 @@ void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
     if (ImGui::MenuItem("Empty Entity")) {
         const auto entity{registry.create()};
         registry.emplace<Name>(entity, "Empty Entity");
-        registry.emplace<RelativeTransform>(entity);
-        registry.emplace<WorldTransform>(entity);
-        registry.emplace<TransformDirtyFlag>(entity);
-        registry.emplace<Relationship>(entity);
+        TransformUtils::AddTransform(registry, entity);
         EditorSelection::Select(registry, entity);
     }
     if (ImGui::MenuItem("Point Light")) {

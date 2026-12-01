@@ -6,7 +6,6 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/Name.h"
 #include "Components/RenderingComponents.h"
-#include "Components/Transforms/RelativeTransform.h"
 #include "LightFactory.h"
 #include "Log.h"
 #include "ModelLoader.h"
@@ -31,6 +30,7 @@
 #include "Systems/PickRequestSystem.h"
 #include "Systems/PickSelectionSystem.h"
 #include "Systems/SpatialSystem.h"
+#include "TransformUtils.h"
 
 #include <glm/gtc/quaternion.hpp>
 
@@ -260,7 +260,7 @@ void Game::_addLight() {
     _registry.emplace<Name>(pointLightEntity, "Point Light");
     LightFactory::AddPointLight(_registry, pointLightEntity);
     _registry.get<PointLight>(pointLightEntity).Ambient = glm::vec3{0.2f};
-    _registry.get<RelativeTransform>(pointLightEntity).Value.Position = {0.f, 6.f, 0.f};
+    TransformUtils::SetRelativeTransform(_registry, pointLightEntity, Transform{{0.f, 6.f, 0.f}});
 
     const auto dirLightEntity{_registry.create()};
     _registry.emplace<Name>(dirLightEntity, "Directional Light");
