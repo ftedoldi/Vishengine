@@ -26,6 +26,7 @@ enum class ShaderID : uint32_t {
     Shadow,
     // Compute shader.
     InstanceCulling,
+    Picking,
 };
 
 struct LayersMask {

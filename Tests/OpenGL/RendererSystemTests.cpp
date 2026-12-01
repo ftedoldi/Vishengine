@@ -10,6 +10,8 @@
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
+#include "Components/MeshNode.h"
+#include "Components/PickingComponents.h"
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
@@ -35,6 +37,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -74,6 +77,7 @@ protected:
         Shaders.AddShader(ShaderID::FrustumDebug, std::make_unique<Shader>(shaders + "debug_vertex.glsl", shaders + "debug_fragment.glsl"));
 
         Shaders.AddShader(ShaderID::InstanceCulling, std::make_unique<Shader>(shaders + "CullInstances.glsl"));
+        Shaders.AddShader(ShaderID::Picking, std::make_unique<Shader>(shaders + "PickingVertex.glsl", shaders + "PickingFragment.glsl"));
 
         Meshes = std::make_unique<MeshController>(Registry);
         Renderer = std::make_unique<RendererSystem>(Registry, Dispatcher, &Materials, Meshes.get(), &Shaders, &Framebuffers);
@@ -155,6 +159,29 @@ protected:
     PixelImage Render(const FramebufferID framebuffer = FramebufferID::Main) {
         RenderFrame();
         return ReadTexture(Framebuffers.GetFramebuffer(framebuffer)->GetColorAttachmentID());
+    }
+
+    // Requests the mesh in the center of a pixel (0, 0 is the bottom left one, as in PixelImage).
+    entt::entity RequestPick(const int x, const int y) {
+        const glm::vec2 size{static_cast<float>(ViewSize)};
+        const glm::vec2 pixelCenter{static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f};
+        const auto request{Registry.create()};
+        Registry.emplace<PickRequest>(request, Registry.get<ViewTransform>(CameraEntity).Value, Registry.get<Projection>(CameraEntity).Matrix,
+                                      pixelCenter / size * 2.f - 1.f, size);
+        return request;
+    }
+
+    std::optional<RaycastHit> Pick(const int x, const int y) {
+        const auto request{RequestPick(x, y)};
+        Renderer->Update(Registry);
+        const auto hit{Registry.get<PickResult>(request).Hit};
+        Registry.destroy(request);
+        return hit;
+    }
+
+    entt::entity PickEntity(const int x, const int y) {
+        const auto hit{Pick(x, y)};
+        return hit ? hit->Entity : entt::entity{entt::null};
     }
 
     static bool IsBackground(const Pixel& pixel) { return pixel == Pixel{0, 0, 255, 255}; }
@@ -897,4 +924,205 @@ TEST_F(CullingDebugViewTest, BoxesUseTheProjectionOfTheDebugCamera) {
     }};
     EXPECT_TRUE(isEdgeAt(45.f));
     EXPECT_FALSE(isEdgeAt(90.f));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Picking
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(RendererSystemTest, NothingIsPickedInAnEmptyScene) {
+    RenderFrame();
+    EXPECT_FALSE(Pick(32, 32).has_value());
+}
+
+TEST_F(RendererSystemTest, EveryPickRequestIsAnsweredOnce) {
+    const auto left{AddQuad(Red, {-2.f, 0.f, -4.f})};
+    const auto right{AddQuad(Green, {2.f, 0.f, -4.f})};
+    RenderFrame();
+    const auto leftRequest{RequestPick(16, 32)};
+    const auto rightRequest{RequestPick(48, 32)};
+    const auto emptyRequest{RequestPick(32, 60)};
+    RenderFrame();
+    ASSERT_EQ(Registry.view<PickResult>().size(), 3u);
+    EXPECT_EQ(Registry.get<PickResult>(leftRequest).Hit->Entity, left);
+    EXPECT_EQ(Registry.get<PickResult>(rightRequest).Hit->Entity, right);
+    EXPECT_FALSE(Registry.get<PickResult>(emptyRequest).Hit.has_value());
+    // The answer is about the frame of the request: it does not change afterwards.
+    Registry.destroy(left);
+    RenderFrame();
+    EXPECT_TRUE(Registry.get<PickResult>(leftRequest).Hit.has_value());
+}
+
+TEST_F(RendererSystemTest, APickRequestUsesItsOwnView) {
+    const auto quad{AddQuad(Red, {-2.f, 0.f, -4.f})};
+    RenderFrame();
+    const auto request{RequestPick(16, 32)};
+    // The camera turns away before the answer.
+    Registry.get<RelativeTransform>(CameraEntity).Value.Position = {500.f, 0.f, 0.f};
+    Registry.emplace_or_replace<TransformDirtyFlag>(CameraEntity);
+    RenderFrame();
+    ASSERT_TRUE(Registry.get<PickResult>(request).Hit.has_value());
+    EXPECT_EQ(Registry.get<PickResult>(request).Hit->Entity, quad);
+}
+
+TEST_F(RendererSystemTest, PicksTheMeshUnderTheCursor) {
+    const auto left{AddQuad(Red, {-2.f, 0.f, -4.f})};
+    const auto right{AddQuad(Green, {2.f, 0.f, -4.f})};
+    RenderFrame();
+    EXPECT_EQ(PickEntity(16, 32), left);
+    EXPECT_EQ(PickEntity(48, 32), right);
+    EXPECT_TRUE(PickEntity(32, 32) == entt::null);
+    EXPECT_TRUE(PickEntity(16, 60) == entt::null);
+}
+
+TEST_F(RendererSystemTest, PickingKnowsWhereTheMeshWasHit) {
+    Registry.get<RelativeTransform>(CameraEntity).Value.Position = {3.f, 1.f, 5.f};
+    Registry.emplace_or_replace<TransformDirtyFlag>(CameraEntity);
+    AddQuad(Red, {3.f, 1.f, -5.f}, 20.f);
+    RenderFrame();
+    const auto hit{Pick(48, 16)};
+    ASSERT_TRUE(hit.has_value());
+    // At distance 10 the view is 20 wide: a pixel is 20/64.
+    const glm::vec3 point{3.f + 16.5f * 20.f / 64.f, 1.f - 15.5f * 20.f / 64.f, -5.f};
+    EXPECT_VEC3_NEAR(hit->Point, point, 1e-2f);
+    EXPECT_NEAR(hit->Distance, glm::length(point - glm::vec3(3.f, 1.f, 5.f)), 1e-2f);
+}
+
+TEST_F(RendererSystemTest, PickingReturnsTheNodeThatOwnsTheMesh) {
+    const auto mesh{AddQuad(Red, {0.f, 0.f, -2.f})};
+    const auto node{Registry.create()};
+    Registry.emplace<MeshOwner>(mesh, node);
+    RenderFrame();
+    EXPECT_EQ(PickEntity(32, 32), node);
+    Registry.destroy(node);
+    EXPECT_EQ(PickEntity(32, 32), mesh) << "the owner no longer exists";
+}
+
+TEST_F(RendererSystemTest, PickingFollowsTheShapeAndNotTheBounds) {
+    const auto triangle{Meshes->CreateMesh(RawMeshData{.Vertices = {{-1.f, -1.f, 0.f}, {1.f, -1.f, 0.f}, {-1.f, 1.f, 0.f}},
+                                                       .Indices = {0, 1, 2},
+                                                       .TextureCoords = std::vector<glm::vec2>(3),
+                                                       .Normals = std::vector<glm::vec3>(3, glm::vec3{0.f, 0.f, 1.f})})};
+    Materials.AddMaterial(triangle.MeshID, MaterialData{.ColorDiffuse = White});
+    const auto front{AddInstance(triangle, Transform{{0.f, 0.f, -2.f}})};
+    const auto back{AddQuad(Red, {0.f, 0.f, -3.f}, 2.f)};
+    RenderFrame();
+    EXPECT_EQ(PickEntity(20, 20), front);
+    EXPECT_EQ(PickEntity(44, 44), back) << "in the bounds of the triangle, but out of it";
+}
+
+TEST_F(RendererSystemTest, BackFacesAndHiddenMeshesAreNotPicked) {
+    AddInstance(MakeQuadMesh(Red), Transform{{0.f, 0.f, -1.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})});
+    AddQuad(White, {0.f, 0.f, -4.f});
+    const auto visible{AddQuad(Green, {0.f, 0.f, -2.f})};
+    AddQuad(White, {0.f, 0.f, -3.f});
+    AddQuad(White, {0.f, 0.f, 2.f});
+    RenderFrame();
+    EXPECT_EQ(PickEntity(32, 32), visible);
+}
+
+TEST_F(RendererSystemTest, TransparentPartsAreNotPicked) {
+    const TempDirectory directory{};
+    const auto texture{std::make_shared<Texture>()};
+    texture->Create(directory.Write("image.bmp", TestAssets::MakeBmp(4, 1, {{255, 0, 0, 255}, {255, 0, 0, 255}, {255, 0, 0, 0}, {255, 0, 0, 0}}, true)));
+    const auto mesh{MakeQuadMesh(White)};
+    Materials.UpdateMaterialData(mesh.MeshID, MaterialData{.TexturesDiffuse = {texture}});
+    const auto leaf{AddInstance(mesh, Transform{{0.f, 0.f, -1.f}})};
+    const auto behind{AddQuad(Green, {0.f, 0.f, -2.f}, 2.f)};
+    AddQuad({1.f, 1.f, 1.f, 0.f}, {0.f, 0.f, -0.5f});
+    RenderFrame();
+    EXPECT_EQ(PickEntity(16, 32), leaf);
+    EXPECT_EQ(PickEntity(48, 32), behind);
+}
+
+TEST_F(RendererSystemTest, PickingSeesTheChangesSinceTheLastFrame) {
+    const auto first{AddQuad(Red, {0.f, 0.f, -2.f})};
+    const auto second{AddQuad(Green, {0.f, 0.f, -3.f})};
+    RenderFrame();
+    ASSERT_EQ(PickEntity(32, 32), first);
+    Registry.destroy(first);
+    EXPECT_EQ(PickEntity(32, 32), second);
+    Registry.patch<WorldTransform>(second, [](WorldTransform& transform) { transform.Value.Position = {50.f, 0.f, -3.f}; });
+    EXPECT_TRUE(PickEntity(32, 32) == entt::null);
+}
+
+TEST_F(RendererSystemTest, PickingDoesNotChangeTheImage) {
+    AddAmbientLight();
+    AddQuad(Red, {-2.f, 0.f, -4.f});
+    AddQuad(Green, {2.f, 1.f, -4.f});
+    const auto before{Render()};
+    for (int i{0}; i < 8; ++i) {
+        const auto request{RequestPick(i * 8, 32)};
+        EXPECT_EQ(Render().Pixels, before.Pixels) << "in the frame of the request";
+        Registry.destroy(request);
+        EXPECT_EQ(Render().Pixels, before.Pixels) << "in the next frame";
+    }
+}
+
+TEST_F(RendererSystemTest, PickingUsesTheCameraAndNotOnlyItsPosition) {
+    auto& camera{Registry.get<RelativeTransform>(CameraEntity).Value};
+    camera.Position = {200.f, 30.f, -40.f};
+    camera.Rotation = glm::angleAxis(glm::radians(-90.f), glm::vec3{0.f, 1.f, 0.f});// looks down +X
+    Registry.emplace_or_replace<TransformDirtyFlag>(CameraEntity);
+    const auto quad{AddInstance(MakeQuadMesh(Red), Transform{{204.f, 32.f, -42.f}, glm::angleAxis(glm::radians(-90.f), glm::vec3{0.f, 1.f, 0.f})})};
+    RenderFrame();
+    // Looking down +X, -Z is on the left.
+    EXPECT_EQ(PickEntity(16, 48), quad);
+    EXPECT_TRUE(PickEntity(48, 48) == entt::null);
+    EXPECT_TRUE(PickEntity(16, 16) == entt::null);
+}
+
+TEST_F(RendererSystemTest, PickingSeesTheSameMipmapsAsTheImage) {
+    AddAmbientLight();
+    // Few opaque texels: whether a pixel is transparent depends on how many of them are averaged.
+    std::mt19937 random{5};
+    std::vector<TestAssets::Color> texels{};
+    for (int i{0}; i < 128 * 128; ++i) {
+        texels.push_back({255, 0, 0, random() % 10 == 0 ? 255 : 0});
+    }
+    const TempDirectory directory{};
+    const auto texture{std::make_shared<Texture>()};
+    texture->Create(directory.Write("image.bmp", TestAssets::MakeBmp(128, 128, texels, true)));
+    const auto mesh{MakeQuadMesh(White)};
+    Materials.UpdateMaterialData(mesh.MeshID, MaterialData{.TexturesDiffuse = {texture}});
+    // 32 x 32 pixels.
+    AddInstance(mesh, Transform{{0.f, 0.f, -2.f}});
+    const auto image{Render()};
+    int opaque{0};
+    int different{0};
+    for (int y{0}; y < ViewSize; ++y) {
+        for (int x{0}; x < ViewSize; ++x) {
+            const bool isDrawn{!IsBackground(image.At(x, y))};
+            opaque += isDrawn ? 1 : 0;
+            different += Pick(x, y).has_value() != isDrawn ? 1 : 0;
+        }
+    }
+    EXPECT_GT(opaque, 200);
+    EXPECT_LT(opaque, 824);
+    EXPECT_LE(different, 10);
+}
+
+TEST_F(RendererSystemTest, PickingMatchesTheImageInEveryPixel) {
+    AddAmbientLight();
+    std::mt19937 random{7};
+    std::uniform_real_distribution<float> offset{-1.f, 1.f};
+    // The red channel identifies the quad.
+    std::vector<entt::entity> quads{};
+    for (int i{0}; i < 40; ++i) {
+        const float distance{4.f + static_cast<float>(i) * 0.5f};
+        const auto rotation{glm::angleAxis(offset(random), glm::normalize(glm::vec3{offset(random), offset(random), 0.1f}))};
+        const auto mesh{MakeQuadMesh({static_cast<float>(i + 1) * 6.f / 255.f, 1.f, 0.f, 1.f})};
+        quads.push_back(AddInstance(mesh, Transform{{offset(random) * distance, offset(random) * distance, -distance}, rotation, 1.f + distance * 0.1f}));
+    }
+    const auto image{Render()};
+    int different{0};
+    for (int y{0}; y < ViewSize; ++y) {
+        for (int x{0}; x < ViewSize; ++x) {
+            const auto& pixel{image.At(x, y)};
+            const auto expected{IsBackground(pixel) ? entt::entity{entt::null} : quads.at(static_cast<std::size_t>((pixel.R + 3) / 6 - 1))};
+            different += PickEntity(x, y) != expected ? 1 : 0;
+        }
+    }
+    // Only the pixels whose center is almost exactly on an edge can differ.
+    EXPECT_LE(different, 4);
 }

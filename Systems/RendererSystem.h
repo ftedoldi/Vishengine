@@ -9,6 +9,7 @@
 #include "Events/EditorEvents.h"
 #include "Platform/GpuTimer.h"
 #include "RenderingComponents/GpuScene.h"
+#include "RenderingComponents/MeshPicker.h"
 #include "Shaders/Shader.h"
 
 #include <entt/entt.hpp>
@@ -36,6 +37,9 @@ public:
     [[nodiscard]] const GpuScene& GetGpuScene() const { return _gpuScene; }
 
 private:
+    // Adds a PickResult to the PickRequests.
+    void _answerPickRequests(entt::registry& registry);
+
     void _drawSceneMeshes(const glm::mat4& projectionMatrix,
                           const Transform& viewTransform,
                           entt::entity viewEntity,
@@ -73,6 +77,8 @@ private:
     FramebuffersController* _framebuffersController{};
 
     GpuScene _gpuScene;
+
+    MeshPicker _meshPicker{};
 
     // Number of cullings done so far in this frame.
     std::size_t _cullingCount{0};

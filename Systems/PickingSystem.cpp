@@ -2,6 +2,8 @@
 
 #include "Components/Camera/Camera.h"
 #include "Components/Camera/EditorCameraTag.h"
+#include "Components/MeshNode.h"
+#include "Components/PickingComponents.h"
 #include "Core/Raycaster.h"
 #include "Editor/EditorSelection.h"
 #include "Editor/ScenePanelInputState.h"
@@ -23,6 +25,25 @@ PickingSystem::PickingSystem(Octree* octree, entt::dispatcher& dispatcher, entt:
 }
 
 void PickingSystem::Update() {
+    if (!_registry.valid(_pendingRequest)) {
+        return;
+    }
+    const auto* const result{_registry.try_get<PickResult>(_pendingRequest)};
+    if (!result) {
+        return;
+    }
+    const auto meshHit{result->Hit};
+    _registry.destroy(_pendingRequest);
+    _pendingRequest = entt::null;
+
+    const bool isMeshCloser{meshHit && (!_boxHit || meshHit->Distance <= _boxHit->Distance)};
+    const auto& hit{isMeshCloser ? meshHit : _boxHit};
+    // Clicking on empty space clears the selection, and so does an entity destroyed since the click.
+    if (hit) {
+        EditorSelection::Select(_registry, hit->Entity);
+    } else {
+        EditorSelection::Clear(_registry);
+    }
 }
 
 void PickingSystem::DrawPickingRay() const {
@@ -64,9 +85,10 @@ void PickingSystem::_onMouseButtonPressed(const WindowsEvents::MousePressedEvent
         return;
     }
 
-    // Map click position to NDC relative to the scene panel.
-    const float xNDC{2.f * (mouseX - _scenePanelMousePosition.x) / _scenePanelSize.x - 1.f};
-    const float yNDC{1.f - 2.f * (mouseY - _scenePanelMousePosition.y) / _scenePanelSize.y};
+    // Map the center of the clicked pixel to NDC relative to the scene panel.
+    const auto pixelCenter{glm::floor(glm::vec2{mouseX, mouseY} - _scenePanelMousePosition) + 0.5f};
+    const float xNDC{2.f * pixelCenter.x / _scenePanelSize.x - 1.f};
+    const float yNDC{1.f - 2.f * pixelCenter.y / _scenePanelSize.y};
 
     const glm::vec4 rayClipSpace{xNDC, yNDC, -1.f, 1.f};
 
@@ -84,12 +106,14 @@ void PickingSystem::_onMouseButtonPressed(const WindowsEvents::MousePressedEvent
 
         _lastRay = {rayOrigin, rayOrigin + camera.FarPlaneZDistance * rayDir};
 
-        // Clicking on empty space clears the selection.
-        if (const auto hit{_octree->Raycast(ray, _registry)}) {
-            EditorSelection::Select(_registry, hit->Entity);
-        } else {
-            EditorSelection::Clear(_registry);
+        _boxHit = _octree->Raycast(ray, _registry, [this](const entt::entity entity) { return !_registry.all_of<MeshNode>(entity); });
+
+        // A new click replaces the one that has not been answered yet.
+        if (_registry.valid(_pendingRequest)) {
+            _registry.destroy(_pendingRequest);
         }
+        _pendingRequest = _registry.create();
+        _registry.emplace<PickRequest>(_pendingRequest, viewTransform.Value, projection.Matrix, glm::vec2{rayClipSpace}, _scenePanelSize);
     });
 }
 void PickingSystem::_onScenePanelResized(const ScenePanelEvents::ScenePanelResizedEvent scenePanelResizedEvent) {

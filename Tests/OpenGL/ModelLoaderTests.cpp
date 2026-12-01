@@ -114,6 +114,8 @@ TEST_F(DefaultSceneTest, NodesHaveEverythingTheSystemsNeed) {
     for (const auto entity : Registry.view<Name>()) {
         EXPECT_TRUE((Registry.all_of<MeshNode, Relationship, RelativeTransform, WorldTransform, TransformDirtyFlag, BoundingBox, BoundingSphere>(entity)));
         for (const auto mesh : Registry.get<MeshNode>(entity).Meshes) {
+            ASSERT_TRUE(Registry.all_of<MeshOwner>(mesh));
+            EXPECT_EQ(Registry.get<MeshOwner>(mesh).Node, entity);
             EXPECT_TRUE((Registry.all_of<Mesh, WorldTransform>(mesh)));
             EXPECT_FALSE((Registry.any_of<Relationship, RelativeTransform>(mesh))) << "meshes are not part of the hierarchy";
         }

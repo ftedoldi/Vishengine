@@ -6,6 +6,8 @@
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
+#include "Components/MeshNode.h"
+#include "Components/PickingComponents.h"
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
@@ -120,10 +122,25 @@ void RendererSystem::Update(entt::registry& registry) {
     _cullingCount = 0;
     for (const auto viewEntity : shadowTargets) drawTarget(viewEntity);
     for (const auto viewEntity : otherTargets) drawTarget(viewEntity);
+    _answerPickRequests(registry);
     _gpuTimer.End();
 
     if (const auto gpuMilliseconds{_gpuTimer.GetLatestMilliseconds()}) {
         Profiler::Record("Renderer (GPU)", *gpuMilliseconds);
+    }
+}
+
+void RendererSystem::_answerPickRequests(entt::registry& registry) {
+    for (const auto requestEntity : registry.view<PickRequest>(entt::exclude<PickResult>)) {
+        PROFILE_SCOPE("Pick request");
+        auto hit{_meshPicker.Pick(_gpuScene, _cullingCount++, *_materialController, *_shadersController->GetShader(ShaderID::InstanceCulling),
+                                  *_shadersController->GetShader(ShaderID::Picking), registry.get<PickRequest>(requestEntity))};
+        if (hit) {
+            if (const auto* const owner{registry.try_get<MeshOwner>(hit->Entity)}; owner && registry.valid(owner->Node)) {
+                hit->Entity = owner->Node;
+            }
+        }
+        registry.emplace<PickResult>(requestEntity, hit);
     }
 }
 

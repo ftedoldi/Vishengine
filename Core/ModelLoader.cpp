@@ -101,6 +101,7 @@ void ModelLoader::_processNode(const aiNode* const node,
             const auto aiMeshIndex{node->mMeshes[i]};
             const auto* const aiMesh{scene->mMeshes[aiMeshIndex]};
             const auto mesh{_processMesh(aiMesh, aiMeshIndex, scene)};
+            _registry.emplace<MeshOwner>(mesh, nodeEntity);
             meshNodeChildren.push_back(mesh);
         }
 

@@ -87,6 +87,9 @@ void Game::_initRenderer() {
     auto instanceCullingShader{std::make_unique<Shader>(shadersBasePath + "CullInstances.glsl")};
     _shadersController->AddShader(ShaderID::InstanceCulling, std::move(instanceCullingShader));
 
+    auto pickingShader{std::make_unique<Shader>(shadersBasePath + "PickingVertex.glsl", shadersBasePath + "PickingFragment.glsl")};
+    _shadersController->AddShader(ShaderID::Picking, std::move(pickingShader));
+
     _meshController = std::make_unique<MeshController>(_registry);
     _materialController = std::make_unique<MaterialController>();
     _rendererSystem = std::make_unique<RendererSystem>(_registry, _dispatcher, _materialController.get(), _meshController.get(), _shadersController.get(), _framebuffersController.get());
@@ -193,7 +196,7 @@ void Game::_renderFrame() {
     { PROFILE_SCOPE("Spatial");    _spatialSystem->Update(_registry); }
     { PROFILE_SCOPE("GUI Begin");  _guiDrawer->BeginFrame(); }
     { PROFILE_SCOPE("Renderer");   _rendererSystem->Update(_registry); }
-    { PROFILE_SCOPE("Picking");    _pickingSystem->DrawPickingRay(); }
+    { PROFILE_SCOPE("Picking");    _pickingSystem->Update(); _pickingSystem->DrawPickingRay(); }
     { PROFILE_SCOPE("GUI Draw");   _guiDrawer->DrawUI(_registry,_dispatcher); }
     { PROFILE_SCOPE("GUI Render"); _guiDrawer->Render(); }
     { PROFILE_SCOPE("SwapBuffers"); _window->Update(); }

@@ -53,6 +53,9 @@ public:
 
     [[nodiscard]] uint32_t GetInstanceCount() const { return static_cast<uint32_t>(_instances.size()); }
 
+    // The entity of an instance, by its index on the GPU. Valid until the scene changes.
+    [[nodiscard]] entt::entity GetInstanceEntity(const uint32_t index) const { return _instanceEntities[index]; }
+
     // Number of instances sent to the GPU by the last Update().
     [[nodiscard]] uint32_t GetUploadedInstanceCount() const { return _uploadedInstanceCount; }
 

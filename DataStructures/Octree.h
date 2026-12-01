@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -72,7 +73,9 @@ public:
     // Takes an entity out of the tree. Its OctreeLocation must still exist, and is not removed.
     void Remove(entt::entity entity, entt::registry& registry);
 
-    [[nodiscard]] std::optional<RaycastHit> Raycast(const Ray& ray, entt::registry& registry) const;
+    // The closest entity whose bounds are hit by the ray, among the accepted ones (all of them by default).
+    [[nodiscard]] std::optional<RaycastHit> Raycast(const Ray& ray, entt::registry& registry,
+                                                    const std::function<bool(entt::entity)>& accept = {}) const;
 
     // The entities whose bounds are in the frustum.
     [[nodiscard]] std::vector<entt::entity> QueryFrustum(const Frustum& frustum) const;

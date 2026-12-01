@@ -185,7 +185,7 @@ void Octree::Remove(const entt::entity entity, entt::registry& registry) {
     _shrink();
 }
 
-std::optional<RaycastHit> Octree::Raycast(const Ray& ray, entt::registry& registry) const {
+std::optional<RaycastHit> Octree::Raycast(const Ray& ray, entt::registry& registry, const std::function<bool(entt::entity)>& accept) const {
     if (!_rootNode) {
         return std::nullopt;
     }
@@ -213,7 +213,8 @@ std::optional<RaycastHit> Octree::Raycast(const Ray& ray, entt::registry& regist
 
         for (const auto& entry : node->Entries) {
             float distance{};
-            if (Raycaster::IntersectBox(ray, entry.Bounds, distance) && distance <= closestDistance && registry.valid(entry.Entity)) {
+            if (Raycaster::IntersectBox(ray, entry.Bounds, distance) && distance <= closestDistance && registry.valid(entry.Entity) &&
+                (!accept || accept(entry.Entity))) {
                 closestDistance = distance;
                 closestHit = RaycastHit{entry.Entity, distance, ray.Origin + ray.Direction * distance};
             }
