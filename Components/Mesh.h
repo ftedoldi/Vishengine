@@ -1,8 +1,10 @@
 #pragma once
 
-#include <cstdint>
+#include "AssetStores/Handle.h"
 
+struct MeshAsset;
+
+// The shape of the entity: several entities can have the same. Changed with registry.replace() or patch(). See MeshStore.
 struct Mesh {
-    // If the mesh is an instanced mesh the mesh ID is the same as the ID of the actual mesh.
-    uint32_t MeshID{};
+    Handle<MeshAsset> Value{};
 };

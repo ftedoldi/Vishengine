@@ -43,10 +43,10 @@ protected:
 
     Mesh MakeShape(const glm::vec3 min = glm::vec3{-1.f}, const glm::vec3 max = glm::vec3{1.f}) {
         const auto corners{Box{min, max}.GetVertices()};
-        return Assets->Meshes.CreateMesh(RawMeshData{.Vertices = {corners.begin(), corners.end()},
+        return {Assets->Meshes.Add(RawMeshData{.Vertices = {corners.begin(), corners.end()},
                                                      .Indices = {0, 1, 2, 5, 6, 7},
                                                      .TextureCoords = std::vector<glm::vec2>(8),
-                                                     .Normals = std::vector<glm::vec3>(8, glm::vec3{0.f, 1.f, 0.f})});
+                                                     .Normals = std::vector<glm::vec3>(8, glm::vec3{0.f, 1.f, 0.f})})};
     }
 
     // A box from min to max (only its corners matter here).
@@ -204,15 +204,13 @@ TEST_F(GpuSceneTest, OnlyTheChangesAreSentToTheGpu) {
 
 TEST_F(GpuSceneTest, InstancesOfAMeshThatDoesNotExistAreNotDrawn) {
     const auto valid{AddInstance(MakeMesh())};
-    // A component with a mesh ID that was never created.
+    // A component with the handle of a mesh that was never created.
     const auto broken{Registry.create()};
     Registry.emplace<WorldTransform>(broken);
-    Registry.emplace<Mesh>(broken, 5u);
+    Registry.emplace<Mesh>(broken, Handle<MeshAsset>{50, 1});
     Registry.emplace<Material>(broken, MakeMesh().Look);
     EXPECT_THAT(Everything(), UnorderedElementsAre(valid));
-    // MeshController would look for it.
-    Scene.reset();
-    Assets.reset();
+    EXPECT_NO_FATAL_FAILURE(Registry.destroy(broken));
 }
 
 TEST_F(GpuSceneTest, StopsListeningToTheRegistryWhenDestroyed) {

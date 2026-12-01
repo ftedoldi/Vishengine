@@ -135,7 +135,7 @@ void InspectorPanel::_drawMeshComponent(const entt::entity entity, entt::registr
         std::string meshIds{};
         for (const auto meshEntity : meshNode.Meshes) {
             if (const auto* const mesh{registry.valid(meshEntity) ? registry.try_get<Mesh>(meshEntity) : nullptr}) {
-                meshIds += (meshIds.empty() ? "" : ", ") + std::to_string(mesh->MeshID);
+                meshIds += (meshIds.empty() ? "" : ", ") + std::to_string(mesh->Value.Index);
             }
         }
         EditorWidgets::ReadOnlyProperty("Mesh IDs", meshIds.empty() ? "-" : meshIds.c_str());

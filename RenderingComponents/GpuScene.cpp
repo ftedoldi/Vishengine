@@ -36,7 +36,7 @@ void EnsureCapacity(const GLuint buffer, std::size_t& capacity, const std::size_
 
 }
 
-GpuScene::GpuScene(entt::registry& registry, const MeshController& meshes, const MaterialStore& materials)
+GpuScene::GpuScene(entt::registry& registry, const MeshStore& meshes, const MaterialStore& materials)
     : _registry{registry}, _meshes{meshes}, _materials{materials} {
     glCreateBuffers(1, &_instanceBuffer);
     glCreateBuffers(1, &_drawableInfoBuffer);
@@ -118,7 +118,7 @@ void GpuScene::_add(const entt::entity entity) {
 
     // The transform is read by Update(): it may still change until then.
     InstanceData instance{};
-    instance.DrawableID = _addToDrawable({_registry.get<const Mesh>(entity).MeshID, _registry.get<const Material>(entity).Value});
+    instance.DrawableID = _addToDrawable({_registry.get<const Mesh>(entity).Value, _registry.get<const Material>(entity).Value});
     _instances.push_back(instance);
     _instanceEntities.push_back(entity);
     _isSlotDirty.push_back(false);
@@ -234,7 +234,7 @@ void GpuScene::_updateCommands() {
     std::vector<std::vector<uint32_t>> groups{};
     for (uint32_t drawableID{0}; drawableID < _drawables.size(); ++drawableID) {
         const auto& [key, instanceCount]{_drawables[drawableID]};
-        if (instanceCount == 0 || !_meshes.HasMesh(key.MeshID) || !_materials.Get(key.Material)) {
+        if (instanceCount == 0 || !_meshes.Get(key.Mesh) || !_materials.Get(key.Material)) {
             continue;
         }
         const auto [it, isNew]{groupIndices.try_emplace(key.Material, groups.size())};
@@ -252,7 +252,7 @@ void GpuScene::_updateCommands() {
         _batches.push_back(Batch{_drawables[group.front()].Key.Material, static_cast<uint32_t>(_commands.size()), static_cast<uint32_t>(group.size())});
         for (const auto drawableID : group) {
             const auto& [key, instanceCount]{_drawables[drawableID]};
-            const auto& mesh{_meshes.GetMeshGpuData(key.MeshID)};
+            const auto& mesh{*_meshes.Get(key.Mesh)};
             auto& drawableInfo{drawableInfos[drawableID]};
             drawableInfo.BoundsCenter = glm::vec4{mesh.Bounds.GetCenter(), 0.f};
             drawableInfo.BoundsExtent = glm::vec4{mesh.Bounds.GetExtent(), 0.f};

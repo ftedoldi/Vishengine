@@ -173,7 +173,7 @@ entt::entity ModelLoader::_processMesh(const aiMesh* const aiMesh, const uint32_
         }
     }
 
-    auto mesh{_assets.Meshes.CreateMesh({
+    const Mesh mesh{_assets.Meshes.Add({
             std::move(vertices),
             std::move(indices),
             std::move(textureCoords),

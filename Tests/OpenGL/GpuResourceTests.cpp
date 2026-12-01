@@ -11,8 +11,8 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Controllers/FramebuffersController.h"
 #include "AssetStores/MaterialStore.h"
+#include "AssetStores/MeshStore.h"
 #include "AssetStores/TextureStore.h"
-#include "Controllers/MeshController.h"
 #include "Material/Texture.h"
 #include "Platform/Framebuffer.h"
 #include "Platform/GpuTimer.h"
@@ -187,19 +187,19 @@ TEST_F(FramebufferTest, ControllerIgnoresUnknownFramebuffersOnResize) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// MeshController
+// MeshStore
 // ---------------------------------------------------------------------------------------------------------------------
 
 namespace {
 
-class MeshControllerTest : public OpenGLTest {
+class MeshStoreTest : public OpenGLTest {
 protected:
     void SetUp() override {
         OpenGLTest::SetUp();
         if (!HasOpenGL()) {
             return;
         }
-        Controller = std::make_unique<MeshController>(Registry);
+        Meshes = std::make_unique<MeshStore>(Registry);
     }
 
     static RawMeshData Triangle() {
@@ -209,55 +209,55 @@ protected:
                            .Normals = {{0.f, 0.f, 1.f}, {0.f, 0.f, 1.f}, {0.f, 0.f, 1.f}}};
     }
 
-    entt::entity MakeEntity(const Mesh mesh) {
+    entt::entity MakeEntity(const Handle<MeshAsset> mesh) {
         const auto entity{Registry.create()};
         Registry.emplace<Mesh>(entity, mesh);
         return entity;
     }
 
     entt::registry Registry{};
-    std::unique_ptr<MeshController> Controller{};
+    std::unique_ptr<MeshStore> Meshes{};
 };
 
 }
 
-TEST_F(MeshControllerTest, EveryMeshHasItsOwnIdAndGeometry) {
-    const auto a{Controller->CreateMesh(Triangle())};
-    const auto b{Controller->CreateMesh(Triangle())};
-    EXPECT_NE(a.MeshID, b.MeshID);
-    EXPECT_NE(Controller->GetMeshGpuData(a.MeshID).BaseVertex, Controller->GetMeshGpuData(b.MeshID).BaseVertex);
-    EXPECT_NE(Controller->GetMeshGpuData(a.MeshID).FirstIndex, Controller->GetMeshGpuData(b.MeshID).FirstIndex);
+TEST_F(MeshStoreTest, EveryMeshHasItsOwnIdAndGeometry) {
+    const auto a{Meshes->Add(Triangle())};
+    const auto b{Meshes->Add(Triangle())};
+    EXPECT_NE(a, b);
+    EXPECT_NE(Meshes->Get(a)->BaseVertex, Meshes->Get(b)->BaseVertex);
+    EXPECT_NE(Meshes->Get(a)->FirstIndex, Meshes->Get(b)->FirstIndex);
 }
 
-TEST_F(MeshControllerTest, UploadsTheGeometry) {
+TEST_F(MeshStoreTest, UploadsTheGeometry) {
     // Not the first one: it is in the middle of the shared buffers.
-    Controller->CreateMesh(Triangle());
+    Meshes->Add(Triangle());
     auto expected{Triangle()};
     expected.Vertices[1] = {7.f, 8.f, 9.f};
     expected.TextureCoords[2] = {0.25f, 0.75f};
     expected.Normals[0] = {1.f, 0.f, 0.f};
     expected.Indices = {2, 1, 0};
-    const auto mesh{Controller->CreateMesh(RawMeshData{expected})};
-    Controller->CreateMesh(Triangle());
+    const auto mesh{Meshes->Add(RawMeshData{expected})};
+    Meshes->Add(Triangle());
 
-    const auto geometry{Controller->ReadMesh(mesh.MeshID)};
+    const auto geometry{Meshes->Read(mesh)};
     EXPECT_EQ(geometry.Vertices, expected.Vertices);
     EXPECT_EQ(geometry.TextureCoords, expected.TextureCoords);
     EXPECT_EQ(geometry.Normals, expected.Normals);
     EXPECT_EQ(geometry.Indices, expected.Indices);
-    EXPECT_EQ(glIsVertexArray(Controller->GetVertexArray()), GL_TRUE);
+    EXPECT_EQ(glIsVertexArray(Meshes->GetVertexArray()), GL_TRUE);
 }
 
-TEST_F(MeshControllerTest, ComputesTheBounds) {
+TEST_F(MeshStoreTest, ComputesTheBounds) {
     auto geometry{Triangle()};
     geometry.Vertices = {{-1.f, 2.f, 3.f}, {4.f, -5.f, 6.f}, {7.f, 8.f, -9.f}};
-    const auto mesh{Controller->CreateMesh(std::move(geometry))};
-    const auto& bounds{Controller->GetMeshGpuData(mesh.MeshID).Bounds};
+    const auto mesh{Meshes->Add(std::move(geometry))};
+    const auto& bounds{Meshes->Get(mesh)->Bounds};
     EXPECT_VEC3_NEAR(bounds.Min, glm::vec3(-1.f, -5.f, -9.f), 0.f);
     EXPECT_VEC3_NEAR(bounds.Max, glm::vec3(7.f, 8.f, 6.f), 0.f);
 }
 
-TEST_F(MeshControllerTest, TheBuffersGrowWithoutLosingGeometry) {
+TEST_F(MeshStoreTest, TheBuffersGrowWithoutLosingGeometry) {
     const auto makeLarge{[](const int seed) {
         RawMeshData geometry{};
         for (int i{0}; i < 30000; ++i) {
@@ -270,14 +270,14 @@ TEST_F(MeshControllerTest, TheBuffersGrowWithoutLosingGeometry) {
         }
         return geometry;
     }};
-    std::vector<Mesh> meshes{};
+    std::vector<Handle<MeshAsset>> meshes{};
     for (int i{0}; i < 12; ++i) {
-        meshes.push_back(Controller->CreateMesh(makeLarge(i)));
+        meshes.push_back(Meshes->Add(makeLarge(i)));
     }
-    EXPECT_GE(Controller->GetVertexRanges().GetCapacity(), 360000u);
+    EXPECT_GE(Meshes->GetVertexRanges().GetCapacity(), 360000u);
     for (int i{0}; i < 12; ++i) {
         const auto expected{makeLarge(i)};
-        const auto geometry{Controller->ReadMesh(meshes[static_cast<std::size_t>(i)].MeshID)};
+        const auto geometry{Meshes->Read(meshes[static_cast<std::size_t>(i)])};
         EXPECT_TRUE(geometry.Vertices == expected.Vertices) << i;
         EXPECT_TRUE(geometry.TextureCoords == expected.TextureCoords) << i;
         EXPECT_TRUE(geometry.Normals == expected.Normals) << i;
@@ -285,74 +285,88 @@ TEST_F(MeshControllerTest, TheBuffersGrowWithoutLosingGeometry) {
     }
 }
 
-TEST_F(MeshControllerTest, TheMeshIsReleasedWithItsEntity) {
-    const auto mesh{Controller->CreateMesh(Triangle())};
+TEST_F(MeshStoreTest, TheMeshIsReleasedWithItsEntity) {
+    const auto mesh{Meshes->Add(Triangle())};
     const auto entity{MakeEntity(mesh)};
-    const auto freeVertices{Controller->GetVertexRanges().GetFreeSize()};
-    const auto freeIndices{Controller->GetIndexRanges().GetFreeSize()};
+    const auto freeVertices{Meshes->GetVertexRanges().GetFreeSize()};
+    const auto freeIndices{Meshes->GetIndexRanges().GetFreeSize()};
 
     Registry.destroy(entity);
 
-    EXPECT_FALSE(Controller->HasMesh(mesh.MeshID));
-    EXPECT_EQ(Controller->GetVertexRanges().GetFreeSize(), freeVertices + 3);
-    EXPECT_EQ(Controller->GetIndexRanges().GetFreeSize(), freeIndices + 3);
+    EXPECT_EQ(Meshes->Get(mesh), nullptr);
+    EXPECT_EQ(Meshes->GetVertexRanges().GetFreeSize(), freeVertices + 3);
+    EXPECT_EQ(Meshes->GetIndexRanges().GetFreeSize(), freeIndices + 3);
 }
 
-TEST_F(MeshControllerTest, TheSpaceOfReleasedMeshesIsReused) {
-    Registry.destroy(MakeEntity(Controller->CreateMesh(Triangle())));
-    const auto capacity{Controller->GetVertexRanges().GetCapacity()};
-    const auto freeVertices{Controller->GetVertexRanges().GetFreeSize()};
+TEST_F(MeshStoreTest, TheSpaceOfReleasedMeshesIsReused) {
+    Registry.destroy(MakeEntity(Meshes->Add(Triangle())));
+    const auto capacity{Meshes->GetVertexRanges().GetCapacity()};
+    const auto freeVertices{Meshes->GetVertexRanges().GetFreeSize()};
     for (int i{0}; i < 1000; ++i) {
         RawMeshData large{};
         large.Vertices.resize(1000);
         large.TextureCoords.resize(1000);
         large.Normals.resize(1000);
         large.Indices = {0, 1, 2};
-        Registry.destroy(MakeEntity(Controller->CreateMesh(std::move(large))));
+        Registry.destroy(MakeEntity(Meshes->Add(std::move(large))));
     }
-    EXPECT_EQ(Controller->GetVertexRanges().GetCapacity(), capacity);
-    EXPECT_EQ(Controller->GetVertexRanges().GetFreeSize(), freeVertices);
+    EXPECT_EQ(Meshes->GetVertexRanges().GetCapacity(), capacity);
+    EXPECT_EQ(Meshes->GetVertexRanges().GetFreeSize(), freeVertices);
 }
 
-TEST_F(MeshControllerTest, ASharedMeshIsReleasedWithItsLastEntity) {
-    const auto mesh{Controller->CreateMesh(Triangle())};
+TEST_F(MeshStoreTest, ASharedMeshIsReleasedWithItsLastEntity) {
+    const auto mesh{Meshes->Add(Triangle())};
     const auto first{MakeEntity(mesh)};
     const auto second{MakeEntity(mesh)};
 
     Registry.destroy(first);
-    EXPECT_TRUE(Controller->HasMesh(mesh.MeshID));
+    EXPECT_NE(Meshes->Get(mesh), nullptr);
     Registry.remove<Mesh>(second);
-    EXPECT_FALSE(Controller->HasMesh(mesh.MeshID));
+    EXPECT_EQ(Meshes->Get(mesh), nullptr);
 }
 
-TEST_F(MeshControllerTest, ReleasingAMeshDoesNotAffectTheOthers) {
-    const auto released{Controller->CreateMesh(Triangle())};
-    const auto kept{Controller->CreateMesh(Triangle())};
+TEST_F(MeshStoreTest, ReleasingAMeshDoesNotAffectTheOthers) {
+    const auto released{Meshes->Add(Triangle())};
+    const auto kept{Meshes->Add(Triangle())};
     const auto entity{MakeEntity(released)};
     MakeEntity(kept);
     Registry.destroy(entity);
-    EXPECT_EQ(Controller->ReadMesh(kept.MeshID).Vertices, Triangle().Vertices);
+    EXPECT_EQ(Meshes->Read(kept).Vertices, Triangle().Vertices);
 }
 
-TEST_F(MeshControllerTest, IdsAreNotReused) {
-    const auto first{Controller->CreateMesh(Triangle())};
+TEST_F(MeshStoreTest, AHandleToAReleasedMeshIsRecognized) {
+    const auto first{Meshes->Add(Triangle())};
     Registry.destroy(MakeEntity(first));
-    EXPECT_NE(Controller->CreateMesh(Triangle()).MeshID, first.MeshID);
+    const auto second{Meshes->Add(Triangle())};
+    EXPECT_EQ(second.Index, first.Index) << "the indices stay small";
+    EXPECT_EQ(Meshes->Get(first), nullptr);
+    EXPECT_NE(Meshes->Get(second), nullptr);
 }
 
-TEST_F(MeshControllerTest, StopsListeningToTheRegistryWhenDestroyed) {
-    const auto entity{MakeEntity(Controller->CreateMesh(Triangle()))};
-    Controller.reset();
+TEST_F(MeshStoreTest, ReplacedMeshesAreReleased) {
+    const auto first{Meshes->Add(Triangle())};
+    const auto second{Meshes->Add(Triangle())};
+    const auto entity{MakeEntity(first)};
+    const auto freeVertices{Meshes->GetVertexRanges().GetFreeSize()};
+    Registry.replace<Mesh>(entity, second);
+    EXPECT_EQ(Meshes->Get(first), nullptr);
+    EXPECT_NE(Meshes->Get(second), nullptr);
+    EXPECT_EQ(Meshes->GetVertexRanges().GetFreeSize(), freeVertices + 3);
+}
+
+TEST_F(MeshStoreTest, StopsListeningToTheRegistryWhenDestroyed) {
+    const auto entity{MakeEntity(Meshes->Add(Triangle()))};
+    Meshes.reset();
     EXPECT_NO_FATAL_FAILURE(Registry.destroy(entity));
 }
 
-TEST_F(MeshControllerTest, ReleasesTheBuffersWhenDestroyed) {
-    MakeEntity(Controller->CreateMesh(Triangle()));
-    const auto vertexArray{Controller->GetVertexArray()};
+TEST_F(MeshStoreTest, ReleasesTheBuffersWhenDestroyed) {
+    MakeEntity(Meshes->Add(Triangle()));
+    const auto vertexArray{Meshes->GetVertexArray()};
     GLint indexBuffer{};
     glGetVertexArrayiv(vertexArray, GL_ELEMENT_ARRAY_BUFFER_BINDING, &indexBuffer);
     ASSERT_EQ(glIsBuffer(static_cast<GLuint>(indexBuffer)), GL_TRUE);
-    Controller.reset();
+    Meshes.reset();
     EXPECT_EQ(glIsVertexArray(vertexArray), GL_FALSE);
     EXPECT_EQ(glIsBuffer(static_cast<GLuint>(indexBuffer)), GL_FALSE);
 }

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Controllers/MeshController.h"
 #include "MaterialStore.h"
+#include "MeshStore.h"
 #include "TextureStore.h"
 
 #include <entt/entt.hpp>
@@ -12,5 +12,5 @@ struct AssetLibrary {
 
     TextureStore Textures{};
     MaterialStore Materials;
-    MeshController Meshes;
+    MeshStore Meshes;
 };

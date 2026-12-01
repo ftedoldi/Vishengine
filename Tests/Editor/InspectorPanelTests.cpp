@@ -184,7 +184,7 @@ TEST_F(InspectorPanelTest, TheScaleIsAlwaysPositive) {
 TEST_F(InspectorPanelTest, ShowsMeshes) {
     const auto node{SceneTesting::MakeNode(Registry)};
     const auto mesh{SceneTesting::AddMeshEntity(Registry, node)};
-    Registry.emplace<Mesh>(mesh, 3u);
+    Registry.emplace<Mesh>(mesh, Handle<MeshAsset>{3, 1});
     SceneTesting::AddMeshEntity(Registry, node);// without Mesh component
     EXPECT_NO_FATAL_FAILURE(Inspect(node));
 }

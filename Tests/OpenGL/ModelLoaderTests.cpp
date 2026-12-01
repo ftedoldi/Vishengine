@@ -63,7 +63,7 @@ protected:
 
     const std::vector<entt::entity>& MeshesOf(const std::string_view name) { return Registry.get<MeshNode>(Find(name)).Meshes; }
 
-    uint32_t MeshIdOf(const std::string_view name) { return Registry.get<Mesh>(MeshesOf(name).front()).MeshID; }
+    Handle<MeshAsset> MeshOf(const std::string_view name) { return Registry.get<Mesh>(MeshesOf(name).front()).Value; }
 
     const MaterialAsset& MaterialOf(const entt::entity mesh) { return *Assets->Materials.Get(Registry.get<Material>(mesh).Value); }
 
@@ -136,7 +136,7 @@ TEST_F(DefaultSceneTest, TransformsBoundsAndGeometry) {
     const auto& sphere{Registry.get<BoundingSphere>(Find("Cube"))};
     EXPECT_VEC3_NEAR(sphere.Center, glm::vec3{0.f}, 1e-5f);
     EXPECT_NEAR(sphere.Radius, std::sqrt(3.f), 1e-4f);
-    EXPECT_EQ(Assets->Meshes.GetMeshGpuData(MeshIdOf("Cube")).IndexCount, 36u);
+    EXPECT_EQ(Assets->Meshes.Get(MeshOf("Cube"))->IndexCount, 36u);
 }
 
 TEST_F(DefaultSceneTest, MaterialColors) {
@@ -226,20 +226,20 @@ TEST_F(ModelLoaderTest, NodesSharingAMeshAreInstances) {
     ASSERT_TRUE(Import({.Nodes = R"({"name": "A", "mesh": 0}, {"name": "B", "mesh": 0}, {"name": "C", "mesh": 1})",
                         .RootNodes = "0, 1, 2",
                         .Meshes = {{0}, {0}}}));
-    EXPECT_EQ(MeshIdOf("A"), MeshIdOf("B"));
-    EXPECT_NE(MeshIdOf("A"), MeshIdOf("C"));
+    EXPECT_EQ(MeshOf("A"), MeshOf("B"));
+    EXPECT_NE(MeshOf("A"), MeshOf("C"));
     EXPECT_NE(MeshesOf("A").front(), MeshesOf("B").front());
 }
 
 TEST_F(ModelLoaderTest, DestroyingAnInstanceKeepsTheSharedMesh) {
     ASSERT_TRUE(Import({.Nodes = R"({"name": "A", "mesh": 0}, {"name": "B", "mesh": 0})", .RootNodes = "0, 1"}));
-    const auto meshID{MeshIdOf("A")};
+    const auto meshID{MeshOf("A")};
     const auto meshA{MeshesOf("A").front()};
     const auto meshB{MeshesOf("B").front()};
     Registry.destroy(meshA);
-    EXPECT_TRUE(Assets->Meshes.HasMesh(meshID));
+    EXPECT_NE(Assets->Meshes.Get(meshID), nullptr);
     Registry.destroy(meshB);
-    EXPECT_FALSE(Assets->Meshes.HasMesh(meshID));
+    EXPECT_EQ(Assets->Meshes.Get(meshID), nullptr);
 }
 
 TEST_F(ModelLoaderTest, AMeshWithSeveralMaterialsIsSplit) {
@@ -260,9 +260,9 @@ TEST_F(ModelLoaderTest, ImportingTwiceAddsASecondCopy) {
     ASSERT_TRUE(Import(model));
     ASSERT_TRUE(Import(model));
     EXPECT_EQ(Registry.view<Name>().size(), 2u);
-    std::set<uint32_t> meshIds{};
+    std::set<Handle<MeshAsset>> meshIds{};
     for (const auto mesh : Registry.view<Mesh>()) {
-        meshIds.insert(Registry.get<Mesh>(mesh).MeshID);
+        meshIds.insert(Registry.get<Mesh>(mesh).Value);
     }
     EXPECT_EQ(meshIds.size(), 2u) << "mesh indices of different files must not be mixed up";
 }
@@ -274,20 +274,20 @@ TEST_F(ModelLoaderTest, LoadsObjFiles) {
     ASSERT_EQ(view.size(), 1u);
     EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(view.front()).Box.Max, glm::vec3(4.f, 2.f, 0.f), 1e-5f);
     const auto mesh{Registry.get<MeshNode>(view.front()).Meshes.front()};
-    EXPECT_EQ(Assets->Meshes.GetMeshGpuData(Registry.get<Mesh>(mesh).MeshID).IndexCount, 3u);
+    EXPECT_EQ(Assets->Meshes.Get(Registry.get<Mesh>(mesh).Value)->IndexCount, 3u);
 }
 
 TEST_F(ModelLoaderTest, PolygonsAreTriangulated) {
     const auto path{Directory.Write("square.obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n")};
     ASSERT_TRUE(Loader->ImportModel(path.string()));
     const auto mesh{Registry.view<Mesh>().front()};
-    EXPECT_EQ(Assets->Meshes.GetMeshGpuData(Registry.get<Mesh>(mesh).MeshID).IndexCount, 6u);
+    EXPECT_EQ(Assets->Meshes.Get(Registry.get<Mesh>(mesh).Value)->IndexCount, 6u);
 }
 
 TEST_F(ModelLoaderTest, MissingNormalsAndTextureCoordinatesGetDefaults) {
     const auto path{Directory.Write("triangle.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")};
     ASSERT_TRUE(Loader->ImportModel(path.string()));
-    const auto geometry{Assets->Meshes.ReadMesh(Registry.get<Mesh>(Registry.view<Mesh>().front()).MeshID)};
+    const auto geometry{Assets->Meshes.Read(Registry.get<Mesh>(Registry.view<Mesh>().front()).Value)};
     EXPECT_THAT(geometry.TextureCoords, testing::Each(glm::vec2(0.f, 0.f)));
     EXPECT_THAT(geometry.Normals, testing::Each(glm::vec3(0.f, 1.f, 0.f)));
 }
@@ -372,6 +372,7 @@ TEST_F(ModelLoaderTest, DeletingAModelReleasesEverything) {
     EXPECT_EQ(glIsTexture(texture), GL_TRUE);
 
     EntityUtils::DestroyHierarchy(Registry, nodes[1]);
+    EXPECT_EQ(Assets->Meshes.GetCount(), 0u);
     EXPECT_EQ(Assets->Materials.GetCount(), 0u);
     EXPECT_EQ(Assets->Textures.GetCount(), 0u);
     EXPECT_EQ(glIsTexture(texture), GL_FALSE);

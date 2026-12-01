@@ -1,7 +1,7 @@
 #pragma once
 
 #include "AssetStores/MaterialStore.h"
-#include "Controllers/MeshController.h"
+#include "AssetStores/MeshStore.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
 #include "Shaders/Shader.h"
@@ -28,7 +28,7 @@ public:
         uint32_t CommandCount{};
     };
 
-    GpuScene(entt::registry& registry, const MeshController& meshes, const MaterialStore& materials);
+    GpuScene(entt::registry& registry, const MeshStore& meshes, const MaterialStore& materials);
 
     ~GpuScene();
 
@@ -108,7 +108,7 @@ private:
     static constexpr uint32_t NoSlot{static_cast<uint32_t>(-1)};
 
     struct DrawableKey {
-        uint32_t MeshID{};
+        Handle<MeshAsset> Mesh{};
         Handle<MaterialAsset> Material{};
 
         auto operator<=>(const DrawableKey&) const = default;
@@ -149,7 +149,7 @@ private:
 
     entt::registry& _registry;
 
-    const MeshController& _meshes;
+    const MeshStore& _meshes;
 
     const MaterialStore& _materials;
 

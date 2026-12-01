@@ -109,7 +109,7 @@ protected:
     }
 
     TestDrawable MakeDrawable(RawMeshData&& geometry, const glm::vec4 color) {
-        return {Assets->Meshes.CreateMesh(std::move(geometry)), {Assets->Materials.Add({.ColorDiffuse = color})}};
+        return {{Assets->Meshes.Add(std::move(geometry))}, {Assets->Materials.Add({.ColorDiffuse = color})}};
     }
 
     // A 2 x 2 quad on the XY plane facing +Z.

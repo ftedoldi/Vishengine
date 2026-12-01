@@ -1,4 +1,4 @@
-#include "MeshController.h"
+#include "MeshStore.h"
 
 #include "glad/gl.h"
 
@@ -42,15 +42,9 @@ void Download(const uint32_t buffer, const uint32_t firstElement, std::vector<T>
 
 }
 
-MeshController::MeshController(entt::registry& registry) : _registry{registry} {
-    registry.on_construct<Mesh>().connect<&MeshController::_onMeshConstructed>(this);
-    registry.on_destroy<Mesh>().connect<&MeshController::_onMeshDestroyed>(this);
-}
+MeshStore::MeshStore(entt::registry& registry) : _references{registry, *this} {}
 
-MeshController::~MeshController() {
-    _registry.on_construct<Mesh>().disconnect(this);
-    _registry.on_destroy<Mesh>().disconnect(this);
-
+MeshStore::~MeshStore() {
     if (_vertexArray != 0) {
         glDeleteVertexArrays(1, &_vertexArray);
         glDeleteBuffers(1, &_positionBuffer);
@@ -60,7 +54,7 @@ MeshController::~MeshController() {
     }
 }
 
-Mesh MeshController::CreateMesh(RawMeshData&& rawMeshData) {
+Handle<MeshAsset> MeshStore::Add(RawMeshData&& rawMeshData) {
     const auto& vertices{rawMeshData.Vertices};
     const auto& textureCoords{rawMeshData.TextureCoords};
     const auto& indices{rawMeshData.Indices};
@@ -70,76 +64,46 @@ Mesh MeshController::CreateMesh(RawMeshData&& rawMeshData) {
     assert(textureCoords.size() == vertices.size());
     assert(normals.size() == vertices.size());
 
-    MeshGpuData gpuData{};
-    gpuData.VertexCount = static_cast<uint32_t>(vertices.size());
-    gpuData.IndexCount = static_cast<uint32_t>(indices.size());
-    gpuData.Bounds = Box{vertices};
-    gpuData.BaseVertex = _allocateVertices(gpuData.VertexCount);
-    gpuData.FirstIndex = _allocateIndices(gpuData.IndexCount);
+    MeshAsset mesh{};
+    mesh.VertexCount = static_cast<uint32_t>(vertices.size());
+    mesh.IndexCount = static_cast<uint32_t>(indices.size());
+    mesh.Bounds = Box{vertices};
+    mesh.BaseVertex = _allocateVertices(mesh.VertexCount);
+    mesh.FirstIndex = _allocateIndices(mesh.IndexCount);
 
-    Upload(_positionBuffer, gpuData.BaseVertex, vertices);
-    Upload(_textureCoordBuffer, gpuData.BaseVertex, textureCoords);
-    Upload(_normalBuffer, gpuData.BaseVertex, normals);
-    Upload(_indexBuffer, gpuData.FirstIndex, indices);
+    Upload(_positionBuffer, mesh.BaseVertex, vertices);
+    Upload(_textureCoordBuffer, mesh.BaseVertex, textureCoords);
+    Upload(_normalBuffer, mesh.BaseVertex, normals);
+    Upload(_indexBuffer, mesh.FirstIndex, indices);
 
-    _meshIDToGpuData.emplace(_nextMeshId, gpuData);
-    _meshIDToReferenceCount.emplace(_nextMeshId, 0);
-    return Mesh{_nextMeshId++};
+    return _meshes.Add(mesh);
 }
 
-bool MeshController::HasMesh(const uint32_t meshID) const {
-    return _meshIDToGpuData.contains(meshID);
+void MeshStore::Release(const Handle<MeshAsset> handle) {
+    if (_meshes.RemoveReference(handle)) {
+        const auto& mesh{*_meshes.Get(handle)};
+        _vertexRanges.Free(mesh.BaseVertex, mesh.VertexCount);
+        _indexRanges.Free(mesh.FirstIndex, mesh.IndexCount);
+        _meshes.Remove(handle);
+    }
 }
 
-const MeshGpuData& MeshController::GetMeshGpuData(const uint32_t meshID) const {
-    assert(_meshIDToGpuData.contains(meshID));
-
-    return _meshIDToGpuData.at(meshID);
-}
-
-RawMeshData MeshController::ReadMesh(const uint32_t meshID) const {
-    const auto& gpuData{GetMeshGpuData(meshID)};
+RawMeshData MeshStore::Read(const Handle<MeshAsset> handle) const {
+    assert(_meshes.Get(handle));
+    const auto& mesh{*_meshes.Get(handle)};
     RawMeshData rawMeshData{};
-    rawMeshData.Vertices.resize(gpuData.VertexCount);
-    rawMeshData.TextureCoords.resize(gpuData.VertexCount);
-    rawMeshData.Normals.resize(gpuData.VertexCount);
-    rawMeshData.Indices.resize(gpuData.IndexCount);
-    Download(_positionBuffer, gpuData.BaseVertex, rawMeshData.Vertices);
-    Download(_textureCoordBuffer, gpuData.BaseVertex, rawMeshData.TextureCoords);
-    Download(_normalBuffer, gpuData.BaseVertex, rawMeshData.Normals);
-    Download(_indexBuffer, gpuData.FirstIndex, rawMeshData.Indices);
+    rawMeshData.Vertices.resize(mesh.VertexCount);
+    rawMeshData.TextureCoords.resize(mesh.VertexCount);
+    rawMeshData.Normals.resize(mesh.VertexCount);
+    rawMeshData.Indices.resize(mesh.IndexCount);
+    Download(_positionBuffer, mesh.BaseVertex, rawMeshData.Vertices);
+    Download(_textureCoordBuffer, mesh.BaseVertex, rawMeshData.TextureCoords);
+    Download(_normalBuffer, mesh.BaseVertex, rawMeshData.Normals);
+    Download(_indexBuffer, mesh.FirstIndex, rawMeshData.Indices);
     return rawMeshData;
 }
 
-void MeshController::_deleteMesh(const uint32_t meshID) {
-    assert(_meshIDToGpuData.contains(meshID));
-
-    const auto& gpuData{_meshIDToGpuData.at(meshID)};
-    _vertexRanges.Free(gpuData.BaseVertex, gpuData.VertexCount);
-    _indexRanges.Free(gpuData.FirstIndex, gpuData.IndexCount);
-
-    _meshIDToGpuData.erase(meshID);
-    _meshIDToReferenceCount.erase(meshID);
-}
-
-void MeshController::_onMeshConstructed(entt::registry& registry, const entt::entity meshEntity) {
-    ++_meshIDToReferenceCount[registry.get<Mesh>(meshEntity).MeshID];
-}
-
-void MeshController::_onMeshDestroyed(entt::registry& registry, const entt::entity meshEntity) {
-    const auto meshID{registry.get<Mesh>(meshEntity).MeshID};
-    const auto it{_meshIDToReferenceCount.find(meshID)};
-    if (it == _meshIDToReferenceCount.end()) {
-        return;
-    }
-
-    // The mesh may be instanced by other entities: only release the GPU data with its last user.
-    if (--it->second == 0) {
-        _deleteMesh(meshID);
-    }
-}
-
-uint32_t MeshController::_allocateVertices(const uint32_t count) {
+uint32_t MeshStore::_allocateVertices(const uint32_t count) {
     if (const auto offset{_vertexRanges.Allocate(count)}) {
         return *offset;
     }
@@ -158,7 +122,7 @@ uint32_t MeshController::_allocateVertices(const uint32_t count) {
     return *_vertexRanges.Allocate(count);
 }
 
-uint32_t MeshController::_allocateIndices(const uint32_t count) {
+uint32_t MeshStore::_allocateIndices(const uint32_t count) {
     if (const auto offset{_indexRanges.Allocate(count)}) {
         return *offset;
     }
@@ -173,7 +137,7 @@ uint32_t MeshController::_allocateIndices(const uint32_t count) {
     return *_indexRanges.Allocate(count);
 }
 
-void MeshController::_createVertexArray() {
+void MeshStore::_createVertexArray() {
     if (_vertexArray != 0) {
         return;
     }

@@ -6,7 +6,7 @@
 // system. They only maintain invariants: no logic belongs here.
 //
 // Some classes follow the registry and own their bindings, with the same rule:
-// - MeshController and MaterialStore: count the components that use an asset, to release it with the last one;
+// - MeshStore and MaterialStore: count the components that use an asset, to release it with the last one;
 // - GpuScene: mirrors the (Mesh, Material, WorldTransform) entities on the GPU.
 namespace RegistryBindings {
 
