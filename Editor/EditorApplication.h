@@ -3,6 +3,7 @@
 #include "Core/Engine.h"
 #include "Editor/EditorEvents.h"
 #include "Editor/GUIDrawer.h"
+#include "Editor/Systems/EditorCameraMoveSystem.h"
 
 #include <filesystem>
 #include <memory>
@@ -26,6 +27,8 @@ private:
 
     // Declared first so it is destroyed last: the user interface needs the window and its GL context.
     Engine _engine{};
+
+    EditorCameraMoveSystem _editorCameraMoveSystem{};
 
     std::unique_ptr<GUIDrawer> _guiDrawer{};
 };

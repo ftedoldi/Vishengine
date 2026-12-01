@@ -5,10 +5,8 @@
 #include "Core/RenderTargetFactory.h"
 #include "Editor/EditorCameraFactory.h"
 #include "Editor/Resources/DebugDrawSettings.h"
-#include "Editor/Resources/EditorCameraCapture.h"
 #include "Editor/Resources/PendingSelection.h"
 #include "Editor/Resources/ScenePanelInputState.h"
-#include "Editor/Systems/EditorCameraMoveSystem.h"
 #include "Editor/Systems/PickRequestSystem.h"
 #include "Editor/Systems/PickSelectionSystem.h"
 #include "Platform/Paths.h"
@@ -16,7 +14,6 @@
 
 EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     auto& registry{_engine.GetRegistry()};
-    registry.ctx().emplace<EditorCameraCapture>();
     registry.ctx().emplace<ScenePanelInputState>();
     registry.ctx().emplace<DebugDrawSettings>();
     registry.ctx().emplace<PendingSelection>();
@@ -48,7 +45,7 @@ void EditorApplication::_tick() {
     // Before everything that writes ViewTransform and Projection: the user clicked on what the last frame drew.
     { PROFILE_SCOPE("Pick Request"); PickRequestSystem::Update(registry); }
     // writes: FlySpeed, RelativeTransform, TransformDirtyFlag
-    { PROFILE_SCOPE("EditorCam");    EditorCameraMoveSystem::Update(registry); }
+    { PROFILE_SCOPE("EditorCam");    _editorCameraMoveSystem.Update(registry); }
 
     // ---- Simulation and rendering.
     // After EditorCam: TransformDirtyFlag.

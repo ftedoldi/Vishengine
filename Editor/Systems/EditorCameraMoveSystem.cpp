@@ -6,7 +6,6 @@
 #include "Components/Transforms/RelativeTransform.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/TransformUtils.h"
-#include "Editor/Resources/EditorCameraCapture.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
 #include "Editor/Resources/ScenePanelInputState.h"
@@ -16,8 +15,6 @@
 #include <cmath>
 
 void EditorCameraMoveSystem::Update(entt::registry& registry) {
-    // Created by the first update. Before looking for the others: adding a resource can move them.
-    auto& capture{registry.ctx().emplace<EditorCameraCapture>()};
     const auto* const input{registry.ctx().find<const InputState>()};
     const auto* const frameTime{registry.ctx().find<const FrameTime>()};
     if (!input || !frameTime) {
@@ -35,18 +32,18 @@ void EditorCameraMoveSystem::Update(entt::registry& registry) {
     // Capture a drag if the button went down while the scene panel was hovered;
     // keep it captured until the button is released, even if the cursor leaves.
     if (!rmbDown) {
-        capture.RightButton = false;
-    } else if (!capture.RightButton && sceneHovered) {
-        capture.RightButton = true;
+        _isRightButtonCaptured = false;
+    } else if (!_isRightButtonCaptured && sceneHovered) {
+        _isRightButtonCaptured = true;
     }
     if (!mmbDown) {
-        capture.MiddleButton = false;
-    } else if (!capture.MiddleButton && sceneHovered) {
-        capture.MiddleButton = true;
+        _isMiddleButtonCaptured = false;
+    } else if (!_isMiddleButtonCaptured && sceneHovered) {
+        _isMiddleButtonCaptured = true;
     }
 
-    const bool rmb{rmbDown && capture.RightButton};
-    const bool mmb{mmbDown && capture.MiddleButton};
+    const bool rmb{rmbDown && _isRightButtonCaptured};
+    const bool mmb{mmbDown && _isMiddleButtonCaptured};
     // While flying the wheel changes the speed (the cursor may have left the viewport); otherwise it zooms.
     const float speedDelta{rmb ? rawScrollDelta : 0.f};
     const float scrollDelta{!rmb && sceneHovered ? rawScrollDelta : 0.f};

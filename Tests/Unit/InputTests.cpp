@@ -121,7 +121,7 @@ protected:
         Registry.clear<TransformDirtyFlag>();
         Registry.ctx().insert_or_assign(FrameTime{deltaTime});
         Registry.ctx().insert_or_assign(Input->Update());
-        EditorCameraMoveSystem::Update(Registry);
+        System.Update(Registry);
     }
 
     void HoldRightButton() { GlfwInput::PressMouse(Window, GLFW_MOUSE_BUTTON_RIGHT); }
@@ -133,6 +133,7 @@ protected:
     bool IsDirty() { return Registry.all_of<TransformDirtyFlag>(CameraEntity); }
 
     entt::registry Registry{};
+    EditorCameraMoveSystem System{};
     entt::entity CameraEntity{};
 };
 
@@ -349,14 +350,14 @@ TEST_F(EditorCameraMoveTest, AcceptsACameraThatIsAlreadyDirty) {
     GlfwInput::Scroll(Window, 1.0);
     Registry.ctx().insert_or_assign(FrameTime{0.1f});
     Registry.ctx().insert_or_assign(Input->Update());
-    EditorCameraMoveSystem::Update(Registry);
+    System.Update(Registry);
     EXPECT_TRUE(IsDirty());
 }
 
 TEST_F(EditorCameraMoveTest, WorksWithoutItsResourcesAndCameras) {
     entt::registry registry{};
-    EXPECT_NO_FATAL_FAILURE(EditorCameraMoveSystem::Update(registry));
+    EXPECT_NO_FATAL_FAILURE(System.Update(registry));
     registry.ctx().emplace<InputState>();
     registry.ctx().emplace<FrameTime>();
-    EXPECT_NO_FATAL_FAILURE(EditorCameraMoveSystem::Update(registry));
+    EXPECT_NO_FATAL_FAILURE(System.Update(registry));
 }
