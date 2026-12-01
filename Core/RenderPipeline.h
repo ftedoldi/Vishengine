@@ -12,8 +12,7 @@
 class RenderPipeline {
 public:
     RenderPipeline(entt::registry& registry,
-                   const MaterialController& materialController,
-                   const MeshController& meshController,
+                   const AssetLibrary& assets,
                    const ShadersController& shadersController,
                    FramebuffersController& framebuffersController);
 

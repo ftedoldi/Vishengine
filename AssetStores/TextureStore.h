@@ -1,0 +1,36 @@
+#pragma once
+
+#include "Material/Texture.h"
+#include "SlotMap.h"
+
+#include <ankerl/unordered_dense.h>
+
+#include <cstddef>
+#include <filesystem>
+#include <string>
+
+struct aiTexture;
+
+// Owns the textures: each image is loaded once, whatever uses it and however many times it is imported.
+class TextureStore {
+public:
+    // The texture of an image file. The same file gives the same texture, unless it changed in the meantime.
+    Handle<Texture> Load(const std::filesystem::path& path);
+
+    // The texture of an image that is inside a model file.
+    Handle<Texture> LoadEmbedded(const std::filesystem::path& modelPath, const std::string& name, const aiTexture* texture);
+
+    // Null if it has been released.
+    [[nodiscard]] const Texture* Get(const Handle<Texture> handle) const { return _textures.Get(handle); }
+
+    [[nodiscard]] std::size_t GetCount() const { return _textures.GetCount(); }
+
+private:
+    // Loads the texture, unless there is already one for the key.
+    template<typename LoadTexture>
+    Handle<Texture> _load(const std::string& key, const LoadTexture& loadTexture);
+
+    SlotMap<Texture> _textures{};
+
+    ankerl::unordered_dense::map<std::string, Handle<Texture>> _handlesByKey{};
+};

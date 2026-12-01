@@ -29,7 +29,7 @@ MeshPicker::~MeshPicker() {
 
 std::optional<RaycastHit> MeshPicker::Pick(GpuScene& gpuScene,
                                            const std::size_t view,
-                                           const MaterialController& materialController,
+                                           const AssetLibrary& assets,
                                            const Shader& cullingShader,
                                            const Shader& pickingShader,
                                            const PickRequest& request) const {
@@ -57,11 +57,12 @@ std::optional<RaycastHit> MeshPicker::Pick(GpuScene& gpuScene,
     pickingShader.SetUniformInt("TextureDiffuse0", DiffuseTextureUnit);
     gpuScene.BindForDrawing(view);
     for (const auto& batch : gpuScene.GetBatches()) {
-        const auto& material{materialController.GetMaterialData(batch.MeshID)};
+        const auto& material{assets.Materials.GetMaterialData(batch.MeshID)};
         pickingShader.SetUniformVec4("DiffuseColor", material.ColorDiffuse);
-        pickingShader.SetBool("HasTextureDiffuse", !material.TexturesDiffuse.empty());
-        if (!material.TexturesDiffuse.empty()) {
-            material.TexturesDiffuse.front()->BindTexture(DiffuseTextureUnit);
+        const auto* const textureDiffuse{assets.Textures.Get(material.TextureDiffuse)};
+        pickingShader.SetBool("HasTextureDiffuse", textureDiffuse != nullptr);
+        if (textureDiffuse) {
+            textureDiffuse->BindTexture(DiffuseTextureUnit);
         }
         GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount);
     }

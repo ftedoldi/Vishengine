@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Components/PickingComponents.h"
-#include "Controllers/MaterialController.h"
+#include "AssetStores/AssetLibrary.h"
 #include "Core/Raycaster.h"
 #include "RenderingComponents/GpuScene.h"
 #include "Shaders/Shader.h"
@@ -25,7 +25,7 @@ public:
     // The hit refers to the mesh entity. It uses a view of gpuScene, which must be up to date. It waits for the GPU.
     [[nodiscard]] std::optional<RaycastHit> Pick(GpuScene& gpuScene,
                                                  std::size_t view,
-                                                 const MaterialController& materialController,
+                                                 const AssetLibrary& assets,
                                                  const Shader& cullingShader,
                                                  const Shader& pickingShader,
                                                  const PickRequest& request) const;

@@ -23,8 +23,8 @@ constexpr uint32_t CullingGroupSize{64};
 
 // What makes two meshes drawable by the same draw call.
 struct MaterialKey {
-    std::vector<const Texture*> TexturesDiffuse{};
-    std::vector<const Texture*> TexturesSpecular{};
+    Handle<Texture> TextureDiffuse{};
+    Handle<Texture> TextureSpecular{};
     std::array<float, 7> Colors{};
 
     auto operator<=>(const MaterialKey&) const = default;
@@ -32,12 +32,8 @@ struct MaterialKey {
 
 MaterialKey MakeMaterialKey(const MaterialData& material) {
     MaterialKey key{};
-    for (const auto& texture : material.TexturesDiffuse) {
-        key.TexturesDiffuse.push_back(texture.get());
-    }
-    for (const auto& texture : material.TexturesSpecular) {
-        key.TexturesSpecular.push_back(texture.get());
-    }
+    key.TextureDiffuse = material.TextureDiffuse;
+    key.TextureSpecular = material.TextureSpecular;
     key.Colors = {material.ColorDiffuse.r, material.ColorDiffuse.g, material.ColorDiffuse.b, material.ColorDiffuse.a,
                   material.ColorSpecular.r, material.ColorSpecular.g, material.ColorSpecular.b};
     return key;

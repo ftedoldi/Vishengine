@@ -417,7 +417,7 @@ TEST_F(GpuSceneTest, TexturesSeparateTheBatches) {
     const auto textured{MakeMesh()};
     MaterialData material{};
     material.ColorDiffuse = glm::vec4{1.f};
-    material.TexturesDiffuse = {std::make_shared<Texture>()};
+    material.TextureDiffuse = Handle<Texture>{0, 1};
     Materials.UpdateMaterialData(textured.MeshID, std::move(material));
     AddInstance(textured);
     AddInstance(MakeMesh());

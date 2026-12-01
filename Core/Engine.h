@@ -1,8 +1,7 @@
 #pragma once
 
+#include "AssetStores/AssetLibrary.h"
 #include "Controllers/FramebuffersController.h"
-#include "Controllers/MaterialController.h"
-#include "Controllers/MeshController.h"
 #include "Controllers/ShadersController.h"
 #include "Events/WindowEvents.h"
 #include "InputManager.h"
@@ -88,9 +87,7 @@ private:
 
     ThreadPool _threadPool{};
 
-    std::unique_ptr<MeshController> _meshController{};
-
-    std::unique_ptr<MaterialController> _materialController{};
+    std::unique_ptr<AssetLibrary> _assets{};
 
     std::unique_ptr<ShadersController> _shadersController{};
 

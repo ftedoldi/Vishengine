@@ -10,6 +10,7 @@
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Controllers/FramebuffersController.h"
+#include "AssetStores/TextureStore.h"
 #include "Controllers/MeshController.h"
 #include "Material/Texture.h"
 #include "Platform/Framebuffer.h"
@@ -22,6 +23,7 @@
 #include <gmock/gmock.h>
 
 #include <array>
+#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -621,6 +623,50 @@ TEST_F(FramebufferTest, CanBePresentedToTheWindow) {
     glReadPixels(160, 120, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &pixel);
     EXPECT_EQ(pixel.G, 255);
     EXPECT_EQ(pixel.R, 0);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// TextureStore
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class TextureStoreTest : public OpenGLTest {
+protected:
+    std::filesystem::path WriteImage(const std::string& name) { return Directory.Write(name, TestAssets::MakeBmp(1, 1, {{255, 0, 0, 255}}, true)); }
+
+    TempDirectory Directory{};
+    TextureStore Textures{};
+};
+
+}
+
+TEST_F(TextureStoreTest, AFileIsLoadedOnce) {
+    const auto path{WriteImage("image.bmp")};
+    const auto texture{Textures.Load(path)};
+    EXPECT_EQ(Textures.Load(path), texture);
+    EXPECT_EQ(Textures.Load(path.parent_path() / "." / path.filename()), texture) << "the same file";
+    EXPECT_NE(Textures.Load(WriteImage("other.bmp")), texture);
+    EXPECT_EQ(Textures.GetCount(), 2u);
+    EXPECT_NE(TextureID(*Textures.Get(texture)), 0u);
+}
+
+TEST_F(TextureStoreTest, AFileThatChangedIsLoadedAgain) {
+    const auto path{WriteImage("image.bmp")};
+    const auto before{Textures.Load(path)};
+    Directory.Write("image.bmp", TestAssets::MakeBmp(1, 1, {{0, 255, 0, 255}}, true));
+    std::filesystem::last_write_time(path, std::filesystem::last_write_time(path) + std::chrono::seconds{5});
+    const auto after{Textures.Load(path)};
+    EXPECT_NE(after, before);
+    EXPECT_EQ(ReadTexture(TextureID(*Textures.Get(after))).Center().G, 255);
+}
+
+TEST_F(TextureStoreTest, AMissingFileIsReportedOnce) {
+    Log::Clear();
+    const auto texture{Textures.Load(Directory.Path() / "missing.bmp")};
+    Textures.Load(Directory.Path() / "missing.bmp");
+    EXPECT_EQ(LogTesting::Messages(LogLevel::Error).size(), 1u);
+    EXPECT_NE(Textures.Get(texture), nullptr);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

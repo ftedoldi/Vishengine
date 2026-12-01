@@ -7,11 +7,10 @@
 #include "Systems/ShadowPassSystem.h"
 
 RenderPipeline::RenderPipeline(entt::registry& registry,
-                               const MaterialController& materialController,
-                               const MeshController& meshController,
+                               const AssetLibrary& assets,
                                const ShadersController& shadersController,
                                FramebuffersController& framebuffersController)
-    : _context{materialController, shadersController, framebuffersController, {registry, meshController, materialController}} {}
+    : _context{assets, shadersController, framebuffersController, {registry, assets.Meshes, assets.Materials}} {}
 
 void RenderPipeline::Update(entt::registry& registry) {
     // Before drawing anything: resizing a framebuffer loses its contents.

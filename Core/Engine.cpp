@@ -83,9 +83,8 @@ void Engine::_initRenderer() {
     auto pickingShader{std::make_unique<Shader>(shadersBasePath + "PickingVertex.glsl", shadersBasePath + "PickingFragment.glsl")};
     _shadersController->AddShader(ShaderID::Picking, std::move(pickingShader));
 
-    _meshController = std::make_unique<MeshController>(_registry);
-    _materialController = std::make_unique<MaterialController>();
-    _renderPipeline = std::make_unique<RenderPipeline>(_registry, *_materialController, *_meshController, *_shadersController, *_framebuffersController);
+    _assets = std::make_unique<AssetLibrary>(_registry);
+    _renderPipeline = std::make_unique<RenderPipeline>(_registry, *_assets, *_shadersController, *_framebuffersController);
 }
 
 void Engine::AddViewportFramebuffer(const FramebufferID framebufferID) {
@@ -121,7 +120,7 @@ void Engine::LoadScene(const std::filesystem::path& modelPath) {
 
 bool Engine::ImportModel(const std::filesystem::path& modelPath) {
     // New entities are picked up by the systems: TransformSystem (dirty flag) and SpatialSystem (new bounding boxes).
-    ModelLoader modelLoader{_registry, _meshController.get(), _materialController.get()};
+    ModelLoader modelLoader{_registry, *_assets};
     return modelLoader.ImportModel(modelPath);
 }
 

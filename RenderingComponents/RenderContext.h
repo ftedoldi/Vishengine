@@ -1,8 +1,7 @@
 #pragma once
 
+#include "AssetStores/AssetLibrary.h"
 #include "Controllers/FramebuffersController.h"
-#include "Controllers/MaterialController.h"
-#include "Controllers/MeshController.h"
 #include "Controllers/ShadersController.h"
 #include "RenderingComponents/GpuScene.h"
 
@@ -10,7 +9,7 @@
 
 // The GPU resources shared by the rendering systems. Nothing about the scene that is not in the registry.
 struct RenderContext {
-    const MaterialController& Materials;
+    const AssetLibrary& Assets;
     const ShadersController& Shaders;
     FramebuffersController& Framebuffers;
 

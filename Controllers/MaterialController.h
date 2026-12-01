@@ -1,6 +1,7 @@
 #pragma once
 
-#include "../Material/Texture.h"
+#include "AssetStores/Handle.h"
+#include "Material/Texture.h"
 
 #include "glm/vec3.hpp"
 #include "glm/vec4.hpp"
@@ -8,13 +9,12 @@
 #include <ankerl/unordered_dense.h>
 
 #include <cstdint>
-#include <memory>
-#include <vector>
 
 struct MaterialData {
-    std::vector<std::shared_ptr<Texture>> TexturesDiffuse{};
-    std::vector<std::shared_ptr<Texture>> TexturesSpecular{};
-    std::vector<std::shared_ptr<Texture>> TexturesNormal{};
+    // Null without a texture.
+    Handle<Texture> TextureDiffuse{};
+    Handle<Texture> TextureSpecular{};
+    Handle<Texture> TextureNormal{};
     glm::vec4 ColorDiffuse{};
     glm::vec3 ColorSpecular{};
 };

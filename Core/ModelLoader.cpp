@@ -8,7 +8,6 @@
 #include "DataStructures/Box.h"
 #include "Core/Log.h"
 #include "Core/TransformUtils.h"
-#include "Material/Texture.h"
 #include "Platform/Paths.h"
 
 #include "assimp/postprocess.h"
@@ -33,9 +32,7 @@ Transform DecomposeMatrixIntoTransform(const aiMatrix4x4& transformMatrix) {
 
 }
 
-ModelLoader::ModelLoader(entt::registry& registry,
-                         MeshController* meshController,
-                         MaterialController* materialController) : _registry{registry}, _meshController(meshController), _materialController(materialController) {}
+ModelLoader::ModelLoader(entt::registry& registry, AssetLibrary& assets) : _registry{registry}, _assets{assets} {}
 
 bool ModelLoader::ImportModel(const std::filesystem::path& modelPath) {
     // Assimp paths are UTF-8.
@@ -47,7 +44,7 @@ bool ModelLoader::ImportModel(const std::filesystem::path& modelPath) {
         return false;
     }
 
-    _modelDirectory = modelPath.parent_path();
+    _modelPath = modelPath;
     // Assimp mesh indices are only meaningful within a single scene.
     _processedMeshes.clear();
 
@@ -60,8 +57,6 @@ void ModelLoader::_processNode(const aiNode* const node,
                                const aiScene* const scene,
                                entt::entity parentEntity,
                                const aiMatrix4x4& accumulatedTransform) {
-    assert(_meshController);
-    assert(_materialController);
     // Accumulate this node's local transform on top of all ancestor transforms.
     aiMatrix4x4 worldTransform{accumulatedTransform * node->mTransformation};
 
@@ -175,7 +170,7 @@ entt::entity ModelLoader::_processMesh(const aiMesh* const aiMesh, const uint32_
         }
     }
 
-    auto mesh{_meshController->CreateMesh({
+    auto mesh{_assets.Meshes.CreateMesh({
             std::move(vertices),
             std::move(indices),
             std::move(textureCoords),
@@ -189,67 +184,27 @@ entt::entity ModelLoader::_processMesh(const aiMesh* const aiMesh, const uint32_
     return meshEntity;
 }
 
-std::vector<std::shared_ptr<Texture>> ModelLoader::_loadMaterialTextures(const aiMaterial* const mat, const aiTextureType type) {
-    std::vector<std::shared_ptr<Texture>> textures;
-
-    for(unsigned i{0}; i < mat->GetTextureCount(type); ++i) {
-        aiString str;
-        mat->GetTexture(type, i, &str);
-
-        const auto texturePath{_modelDirectory / Paths::FromUtf8(str.C_Str())};
-        auto cacheKey{Paths::ToUtf8(texturePath)};
-
-        if (const auto it{_texturesByPath.find(cacheKey)}; it != _texturesByPath.end()) {
-            textures.push_back(it->second);
-            continue;
-        }
-
-        auto texture{std::make_shared<Texture>()};
-        texture->Create(texturePath);
-        _texturesByPath.emplace(std::move(cacheKey), texture);
-        textures.push_back(std::move(texture));
-    }
-    return textures;
-}
-
-std::vector<std::shared_ptr<Texture>> ModelLoader::_loadTextures(const aiScene* const scene, const aiMaterial* const material, const aiTextureType type) {
-    std::vector<std::shared_ptr<Texture>> textures{};
-
-    aiString texture_file{};
-    if (material->Get(AI_MATKEY_TEXTURE(type, 0), texture_file) != AI_SUCCESS) {
+Handle<Texture> ModelLoader::_loadTexture(const aiScene* const scene, const aiMaterial* const material, const aiTextureType type) {
+    aiString textureName{};
+    if (material->Get(AI_MATKEY_TEXTURE(type, 0), textureName) != AI_SUCCESS) {
         // Looking for an embedded texture with an empty name would return the first unnamed one.
-        return textures;
+        return {};
     }
-
-    if(const auto* const aiTexture{scene->GetEmbeddedTexture(texture_file.C_Str())}){
-        // Embedded textures share the cache with file textures; prefix the key
-        // so an embedded "foo" can't collide with an on-disk path called "foo".
-        auto cacheKey{std::string{"embedded:"} + texture_file.C_Str()};
-        if (const auto it{_texturesByPath.find(cacheKey)}; it != _texturesByPath.end()) {
-            textures.push_back(it->second);
-        } else {
-            auto texture{std::make_shared<Texture>()};
-            texture->CreateEmbeddedTexture(aiTexture);
-            _texturesByPath.emplace(std::move(cacheKey), texture);
-            textures.push_back(std::move(texture));
-        }
+    if (const auto* const embeddedTexture{scene->GetEmbeddedTexture(textureName.C_Str())}) {
+        return _assets.Textures.LoadEmbedded(_modelPath, textureName.C_Str(), embeddedTexture);
     }
-    else {
-        textures = _loadMaterialTextures(material, type);
-    }
-
-    return textures;
+    return _assets.Textures.Load(_modelPath.parent_path() / Paths::FromUtf8(textureName.C_Str()));
 }
 
 void ModelLoader::_processMaterials(const aiScene* const scene, const aiMesh* const mesh, const uint32_t meshID) {
-    std::vector<std::shared_ptr<Texture>> texturesDiffuse{};
-    std::vector<std::shared_ptr<Texture>> texturesSpecular{};
+    Handle<Texture> textureDiffuse{};
+    Handle<Texture> textureSpecular{};
     glm::vec4 diffuseColor{};
     glm::vec3 specularColor{};
 
     const auto * const aiMaterial{scene->mMaterials[mesh->mMaterialIndex]};
     if(aiMaterial->GetTextureCount(aiTextureType_DIFFUSE) > 0) [[likely]]{
-        texturesDiffuse = _loadTextures(scene, aiMaterial, aiTextureType_DIFFUSE);
+        textureDiffuse = _loadTexture(scene, aiMaterial, aiTextureType_DIFFUSE);
     } else [[unlikely]] {
         aiColor4D diffuseColor4D{};
         if(aiMaterial->Get(AI_MATKEY_COLOR_DIFFUSE, diffuseColor4D) == AI_SUCCESS) {
@@ -263,7 +218,7 @@ void ModelLoader::_processMaterials(const aiScene* const scene, const aiMesh* co
     }
 
     if(aiMaterial->GetTextureCount(aiTextureType_SPECULAR) > 0) [[likely]] {
-        texturesSpecular = _loadTextures(scene, aiMaterial, aiTextureType_SPECULAR);
+        textureSpecular = _loadTexture(scene, aiMaterial, aiTextureType_SPECULAR);
     } else [[unlikely]] {
         aiColor3D specular{};
 
@@ -272,12 +227,12 @@ void ModelLoader::_processMaterials(const aiScene* const scene, const aiMesh* co
         }
     }
 
-    auto texturesNormal{_loadTextures(scene, aiMaterial, aiTextureType_NORMALS)};
+    const auto textureNormal{_loadTexture(scene, aiMaterial, aiTextureType_NORMALS)};
 
-    _materialController->AddMaterial(meshID, {
-            std::move(texturesDiffuse),
-            std::move(texturesSpecular),
-            std::move(texturesNormal),
+    _assets.Materials.AddMaterial(meshID, {
+            textureDiffuse,
+            textureSpecular,
+            textureNormal,
             diffuseColor,
             specularColor,
     });

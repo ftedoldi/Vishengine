@@ -69,6 +69,7 @@ target_compile_features(imguizmo PRIVATE cxx_std_20)
 # -----------------------------
 # CONFIGURE_DEPENDS: the build notices added and removed files on its own, without having to reload CMake.
 file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
+        AssetStores/*.h
         Camera/*.h
         Core/*.h
         Debug/*.h
@@ -94,6 +95,7 @@ file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
 )
 
 file(GLOB PROJECT_SOURCES CONFIGURE_DEPENDS
+        AssetStores/*.cpp
         Camera/*.cpp
         Core/*.cpp
         Debug/*.cpp

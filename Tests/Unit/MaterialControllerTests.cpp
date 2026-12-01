@@ -55,10 +55,8 @@ TEST(MaterialController, TheRevisionChangesWithTheMaterials) {
 TEST(MaterialController, KeepsTheTextures) {
     MaterialController controller{};
     auto material{MakeMaterial(glm::vec4{1.f})};
-    const auto texture{std::make_shared<Texture>()};
-    material.TexturesDiffuse.push_back(texture);
+    material.TextureDiffuse = Handle<Texture>{3, 1};
     controller.AddMaterial(1, std::move(material));
-    ASSERT_EQ(controller.GetMaterialData(1).TexturesDiffuse.size(), 1u);
-    EXPECT_EQ(controller.GetMaterialData(1).TexturesDiffuse.front(), texture);
-    EXPECT_TRUE(controller.GetMaterialData(1).TexturesSpecular.empty());
+    EXPECT_EQ(controller.GetMaterialData(1).TextureDiffuse, (Handle<Texture>{3, 1}));
+    EXPECT_FALSE(controller.GetMaterialData(1).TextureSpecular);
 }

@@ -1,7 +1,6 @@
 #pragma once
 
-#include "Controllers/MaterialController.h"
-#include "Controllers/MeshController.h"
+#include "AssetStores/AssetLibrary.h"
 #include "Components/Mesh.h"
 
 #include "assimp/Importer.hpp"
@@ -11,13 +10,12 @@
 #include <ankerl/unordered_dense.h>
 
 #include <filesystem>
-#include <memory>
 #include <string>
 #include <vector>
 
 class ModelLoader {
 public:
-    ModelLoader(entt::registry& registry, MeshController* meshController, MaterialController* materialController);
+    ModelLoader(entt::registry& registry, AssetLibrary& assets);
 
     // Returns false (and logs the reason) when the model cannot be loaded.
     [[nodiscard]] bool ImportModel(const std::filesystem::path& modelPath);
@@ -29,23 +27,18 @@ private:
 
     entt::entity _processMesh(const aiMesh* aiMesh, uint32_t assimpMeshIndex, const aiScene* scene);
 
-    std::vector<std::shared_ptr<Texture>> _loadMaterialTextures(const aiMaterial* mat, aiTextureType type);
-
-    std::vector<std::shared_ptr<Texture>> _loadTextures(const aiScene* scene, const aiMaterial* material, aiTextureType type);
+    // Null if the material has no texture of that type.
+    [[nodiscard]] Handle<Texture> _loadTexture(const aiScene* scene, const aiMaterial* material, aiTextureType type);
 
     void _processMaterials(const aiScene* scene, const aiMesh* mesh, uint32_t meshID);
 
     entt::registry& _registry;
 
-    MeshController* _meshController{};
-
-    MaterialController* _materialController{};
+    AssetLibrary& _assets;
 
     Assimp::Importer _importer{};
 
-    std::filesystem::path _modelDirectory{};
-
-    ankerl::unordered_dense::map<std::string, std::shared_ptr<Texture>> _texturesByPath{};
+    std::filesystem::path _modelPath{};
 
     ankerl::unordered_dense::map<uint32_t, Mesh> _processedMeshes{};
 };
