@@ -1,10 +1,16 @@
 #pragma once
 
+#include "AssetStores/Handle.h"
+
 #include "entt/entt.hpp"
 
 #include <bitset>
-#include <vector>
+#include <cstddef>
+#include <initializer_list>
 
+class Framebuffer;
+
+// What can be drawn: each layer is drawn by a system.
 enum class RenderLayer {
     SceneMeshes,
     ShadowCasters,
@@ -14,34 +20,25 @@ enum class RenderLayer {
     DebugLines,
 };
 
-enum class FramebufferID : uint32_t {
-    Main,
-    Shadow,
-    FrustumDebugView,
+struct RenderLayers {
+    std::bitset<32> Bits{};
+
+    [[nodiscard]] static RenderLayers Of(const std::initializer_list<RenderLayer> layers) {
+        RenderLayers result{};
+        for (const auto layer : layers) {
+            result.Add(layer);
+        }
+        return result;
+    }
+
+    void Add(const RenderLayer layer) { Bits.set(static_cast<std::size_t>(layer)); }
+
+    [[nodiscard]] bool Contains(const RenderLayer layer) const { return Bits.test(static_cast<std::size_t>(layer)); }
 };
 
-enum class ShaderID : uint32_t {
-    Standard,
-    //Skybox = 1,
-    FrustumDebug,
-    Shadow,
-    // Compute shader.
-    InstanceCulling,
-    Picking,
-};
-
-struct LayersMask {
-    std::bitset<32> Layers{};
-};
-
-struct RenderPass {
-    ShaderID ShaderHandle{};
-
-    LayersMask LayersMask{};
-};
-
+// An image of the scene to be drawn in every frame.
 struct RenderTarget {
-    FramebufferID FramebufferHandle{};
+    Handle<Framebuffer> Output{};
 
     // The viewpoint is the entity (camera, light, etc.) from which the scene is to be drawn.
     entt::entity Viewpoint{entt::null};
@@ -50,8 +47,8 @@ struct RenderTarget {
     // outside what it culls.
     entt::entity CullingViewpoint{entt::null};
 
-    std::vector<RenderPass> Passes{};
+    RenderLayers Layers{};
 };
 
-// This tag is used to define that a certain pass can have lights.
+// This tag is used to define that a certain target can have lights.
 struct LitPassTag {};

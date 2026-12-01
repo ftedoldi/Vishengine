@@ -9,7 +9,7 @@
 
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
-#include "Controllers/FramebuffersController.h"
+#include "RenderingComponents/FramebufferStore.h"
 #include "AssetStores/MaterialStore.h"
 #include "AssetStores/MeshStore.h"
 #include "AssetStores/TextureStore.h"
@@ -172,18 +172,19 @@ TEST_F(FramebufferTest, ReleasesItsAttachments) {
     EXPECT_EQ(glIsRenderbuffer(depth), GL_FALSE);
 }
 
-TEST_F(FramebufferTest, ControllerResizesOnlyTheRequestedFramebuffer) {
-    FramebuffersController controller{};
-    controller.AddFramebuffer(FramebufferID::Main, std::make_unique<Framebuffer>(ColorSpec(16, 16)));
-    controller.AddFramebuffer(FramebufferID::FrustumDebugView, std::make_unique<Framebuffer>(ColorSpec(16, 16)));
-    controller.Resize(FramebufferID::Main, 40, 20);
-    EXPECT_EQ(TextureParameter(controller.GetFramebuffer(FramebufferID::Main)->GetColorAttachmentID(), GL_TEXTURE_WIDTH), 40);
-    EXPECT_EQ(TextureParameter(controller.GetFramebuffer(FramebufferID::FrustumDebugView)->GetColorAttachmentID(), GL_TEXTURE_WIDTH), 16);
+TEST_F(FramebufferTest, TheStoreResizesOnlyTheRequestedFramebuffer) {
+    FramebufferStore store{};
+    const auto a{store.Add(std::make_unique<Framebuffer>(ColorSpec(16, 16)))};
+    const auto b{store.Add(std::make_unique<Framebuffer>(ColorSpec(16, 16)))};
+    store.Resize(a, 40, 20);
+    EXPECT_EQ(TextureParameter(store.Get(a)->GetColorAttachmentID(), GL_TEXTURE_WIDTH), 40);
+    EXPECT_EQ(TextureParameter(store.Get(b)->GetColorAttachmentID(), GL_TEXTURE_WIDTH), 16);
 }
 
-TEST_F(FramebufferTest, ControllerIgnoresUnknownFramebuffersOnResize) {
-    FramebuffersController controller{};
-    EXPECT_NO_FATAL_FAILURE(controller.Resize(FramebufferID::Shadow, 10, 10));
+TEST_F(FramebufferTest, TheStoreIgnoresUnknownFramebuffers) {
+    FramebufferStore store{};
+    EXPECT_NO_FATAL_FAILURE(store.Resize(Handle<Framebuffer>{}, 10, 10));
+    EXPECT_EQ(store.Get(Handle<Framebuffer>{4, 1}), nullptr);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -13,8 +13,8 @@ class RenderPipeline {
 public:
     RenderPipeline(entt::registry& registry,
                    const AssetLibrary& assets,
-                   const ShadersController& shadersController,
-                   FramebuffersController& framebuffersController);
+                   const RenderShaders& shaders,
+                   FramebufferStore& framebuffers);
 
     void Update(entt::registry& registry);
 

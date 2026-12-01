@@ -8,9 +8,9 @@
 
 RenderPipeline::RenderPipeline(entt::registry& registry,
                                const AssetLibrary& assets,
-                               const ShadersController& shadersController,
-                               FramebuffersController& framebuffersController)
-    : _context{assets, shadersController, framebuffersController, {registry, assets.Meshes, assets.Materials}} {}
+                               const RenderShaders& shaders,
+                               FramebufferStore& framebuffers)
+    : _context{assets, shaders, framebuffers, {registry, assets.Meshes, assets.Materials}} {}
 
 void RenderPipeline::Update(entt::registry& registry) {
     // Before drawing anything: resizing a framebuffer loses its contents.

@@ -11,10 +11,13 @@
 
 // Keeps values and gives handles to them. The slots of the removed values are used again, so the indices stay small.
 // Every value has a reference count, that starts from 0.
-template<typename T>
+// HandleTag: what the handles are said to refer to, when it is not exactly the type of the values.
+template<typename T, typename HandleTag = T>
 class SlotMap {
 public:
-    Handle<T> Add(T value) {
+    using HandleType = Handle<HandleTag>;
+
+    HandleType Add(T value) {
         uint32_t index{};
         if (_freeSlots.empty()) {
             index = static_cast<uint32_t>(_slots.size());
@@ -25,11 +28,11 @@ public:
         }
         _slots[index].Value.emplace(std::move(value));
         ++_count;
-        return Handle<T>{index, _slots[index].Generation};
+        return HandleType{index, _slots[index].Generation};
     }
 
     // Does nothing if the value has already been removed.
-    void Remove(const Handle<T> handle) {
+    void Remove(const HandleType handle) {
         if (!Get(handle)) {
             return;
         }
@@ -43,7 +46,7 @@ public:
     }
 
     // Null if the value has been removed. Valid until a value is added.
-    [[nodiscard]] const T* Get(const Handle<T> handle) const {
+    [[nodiscard]] const T* Get(const HandleType handle) const {
         if (handle.Index >= _slots.size()) {
             return nullptr;
         }
@@ -51,16 +54,16 @@ public:
         return slot.Generation == handle.Generation && slot.Value ? &*slot.Value : nullptr;
     }
 
-    [[nodiscard]] T* Get(const Handle<T> handle) { return const_cast<T*>(std::as_const(*this).Get(handle)); }
+    [[nodiscard]] T* Get(const HandleType handle) { return const_cast<T*>(std::as_const(*this).Get(handle)); }
 
-    void AddReference(const Handle<T> handle) {
+    void AddReference(const HandleType handle) {
         if (Get(handle)) {
             ++_slots[handle.Index].ReferenceCount;
         }
     }
 
     // Returns whether it was the last reference.
-    [[nodiscard]] bool RemoveReference(const Handle<T> handle) {
+    [[nodiscard]] bool RemoveReference(const HandleType handle) {
         if (!Get(handle)) {
             return false;
         }
@@ -77,7 +80,7 @@ public:
     void ForEach(const Visit& visit) const {
         for (uint32_t index{0}; index < _slots.size(); ++index) {
             if (_slots[index].Value) {
-                visit(Handle<T>{index, _slots[index].Generation}, *_slots[index].Value);
+                visit(HandleType{index, _slots[index].Generation}, *_slots[index].Value);
             }
         }
     }

@@ -9,8 +9,6 @@
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
 
-#include <cstddef>
-
 // What the systems that draw a layer have in common.
 // They read: RenderTarget, ViewTransform, Projection.
 namespace RenderPasses {
@@ -20,18 +18,14 @@ namespace RenderPasses {
     return registry.valid(entity) && registry.all_of<ViewTransform, Projection>(entity);
 }
 
-// Binds the framebuffer of every pass that draws layer, and calls draw(target entity, target, pass, view transform, projection matrix).
+// Binds the framebuffer of every target with the layer, and calls draw(target entity, target, view transform, projection matrix).
 template<typename Draw>
 void ForEach(entt::registry& registry, const RenderContext& context, const RenderLayer layer, const Draw& draw) {
     for (const auto [entity, target] : registry.view<const RenderTarget>().each()) {
-        if (!IsViewpoint(registry, target.Viewpoint)) {
-            continue;
-        }
-        for (const auto& pass : target.Passes) {
-            if (pass.LayersMask.Layers.test(static_cast<std::size_t>(layer))) {
-                context.Framebuffers.GetFramebuffer(target.FramebufferHandle)->BindWithoutClearing();
-                draw(entity, target, pass, registry.get<const ViewTransform>(target.Viewpoint).Value, registry.get<const Projection>(target.Viewpoint).Matrix);
-            }
+        const auto* const framebuffer{context.Framebuffers.Get(target.Output)};
+        if (framebuffer && target.Layers.Contains(layer) && IsViewpoint(registry, target.Viewpoint)) {
+            framebuffer->BindWithoutClearing();
+            draw(entity, target, registry.get<const ViewTransform>(target.Viewpoint).Value, registry.get<const Projection>(target.Viewpoint).Matrix);
         }
     }
 }

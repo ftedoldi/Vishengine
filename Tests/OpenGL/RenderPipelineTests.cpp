@@ -18,8 +18,8 @@
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
-#include "Controllers/FramebuffersController.h"
-#include "Controllers/ShadersController.h"
+#include "RenderingComponents/FramebufferStore.h"
+#include "RenderingComponents/RenderShaders.h"
 #include "Core/LightFactory.h"
 #include "Core/ModelLoader.h"
 #include "Platform/Paths.h"
@@ -60,31 +60,24 @@ protected:
         }
         Log::Clear();
 
-        for (const auto id : {FramebufferID::Main, FramebufferID::FrustumDebugView}) {
+        for (const auto id : {MainView, DebugView}) {
             FramebufferSpec spec{.Width = ViewSize, .Height = ViewSize};
             spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGB8});
             spec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth24Stencil8, .Storage = AttachmentStorage::Renderbuffer};
             spec.ClearColor = glm::vec4{0.f, 0.f, 1.f, 1.f};
-            Framebuffers.AddFramebuffer(id, std::make_unique<Framebuffer>(spec));
+            EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(spec)), id);
         }
         FramebufferSpec shadowSpec{.Width = 1024, .Height = 1024};
         shadowSpec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth32F};
         shadowSpec.ResizableWithViewport = false;
-        Framebuffers.AddFramebuffer(FramebufferID::Shadow, std::make_unique<Framebuffer>(shadowSpec));
+        EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(shadowSpec)), ShadowMap);
 
-        const auto shaders{Paths::GetShadersDirectory().string() + "/"};
-        Shaders.AddShader(ShaderID::Standard, std::make_unique<Shader>(shaders + "vertex.glsl", shaders + "fragment.glsl"));
-        Shaders.AddShader(ShaderID::Shadow, std::make_unique<Shader>(shaders + "ShadowVertex.glsl", shaders + "EmptyFrag.glsl"));
-        Shaders.AddShader(ShaderID::FrustumDebug, std::make_unique<Shader>(shaders + "debug_vertex.glsl", shaders + "debug_fragment.glsl"));
-
-        Shaders.AddShader(ShaderID::InstanceCulling, std::make_unique<Shader>(shaders + "CullInstances.glsl"));
-        Shaders.AddShader(ShaderID::Picking, std::make_unique<Shader>(shaders + "PickingVertex.glsl", shaders + "PickingFragment.glsl"));
-
+        Shaders = std::make_unique<RenderShaders>(Paths::GetShadersDirectory());
         Assets = std::make_unique<AssetLibrary>(Registry);
-        Renderer = std::make_unique<RenderPipeline>(Registry, *Assets, Shaders, Framebuffers);
+        Renderer = std::make_unique<RenderPipeline>(Registry, *Assets, *Shaders, Framebuffers);
 
         CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
-        TargetEntity = AddRenderTarget(CameraEntity, FramebufferID::Main, ShaderID::Standard, RenderLayer::SceneMeshes);
+        TargetEntity = AddRenderTarget(CameraEntity, MainView, RenderLayer::SceneMeshes);
         Registry.emplace<LitPassTag>(TargetEntity);
     }
 
@@ -93,19 +86,13 @@ protected:
         OpenGLTest::TearDown();
     }
 
-    entt::entity AddRenderTarget(const entt::entity viewpoint, const FramebufferID framebuffer, const ShaderID shader, const RenderLayer layer) {
+    entt::entity AddRenderTarget(const entt::entity viewpoint, const Handle<Framebuffer> framebuffer, const RenderLayer layer) {
         const auto entity{Registry.create()};
         auto& target{Registry.emplace<RenderTarget>(entity)};
         target.Viewpoint = viewpoint;
-        target.FramebufferHandle = framebuffer;
-        AddPass(target, shader, layer);
+        target.Output = framebuffer;
+        target.Layers.Add(layer);
         return entity;
-    }
-
-    static void AddPass(RenderTarget& target, const ShaderID shader, const RenderLayer layer) {
-        RenderPass pass{.ShaderHandle = shader};
-        pass.LayersMask.Layers.set(static_cast<std::size_t>(layer));
-        target.Passes.push_back(pass);
     }
 
     TestDrawable MakeDrawable(RawMeshData&& geometry, const glm::vec4 color) {
@@ -158,11 +145,11 @@ protected:
         Renderer->Update(Registry);
     }
 
-    void ResizeViewport(const FramebufferID framebuffer, const glm::ivec2 size) { Registry.ctx().emplace<ViewportSizes>().Sizes[framebuffer] = size; }
+    void ResizeViewport(const Handle<Framebuffer> framebuffer, const glm::ivec2 size) { Registry.ctx().emplace<ViewportSizes>().Sizes[framebuffer] = size; }
 
-    PixelImage Render(const FramebufferID framebuffer = FramebufferID::Main) {
+    PixelImage Render(const Handle<Framebuffer> framebuffer = MainView) {
         RenderFrame();
-        return ReadTexture(Framebuffers.GetFramebuffer(framebuffer)->GetColorAttachmentID());
+        return ReadTexture(Framebuffers.Get(framebuffer)->GetColorAttachmentID());
     }
 
     // Requests the mesh in the center of a pixel (0, 0 is the bottom left one, as in PixelImage).
@@ -190,9 +177,14 @@ protected:
 
     static bool IsBackground(const Pixel& pixel) { return pixel == Pixel{0, 0, 255, 255}; }
 
+    // In the order they are added.
+    static constexpr Handle<Framebuffer> MainView{0, 1};
+    static constexpr Handle<Framebuffer> DebugView{1, 1};
+    static constexpr Handle<Framebuffer> ShadowMap{2, 1};
+
     entt::registry Registry{};
-    FramebuffersController Framebuffers{};
-    ShadersController Shaders{};
+    FramebufferStore Framebuffers{};
+    std::unique_ptr<RenderShaders> Shaders{};
     std::unique_ptr<AssetLibrary> Assets{};
     std::unique_ptr<RenderPipeline> Renderer{};
     entt::entity CameraEntity{};
@@ -252,15 +244,15 @@ TEST_F(RenderPipelineTest, ACullingViewpointShowsWhatItCullsFromOutside) {
     AddQuad(Green, {100.f, 0.f, -2.f});
     // Looks at the green quad, but shows what the main camera sees.
     const auto otherCamera{CameraFactory::CreateGameCamera(Registry, {100.f, 0.f, 0.f}, 90.f, 1.f, 0.1f, 100.f, CameraType::Perspective)};
-    const auto otherTarget{AddRenderTarget(otherCamera, FramebufferID::FrustumDebugView, ShaderID::Standard, RenderLayer::SceneMeshes)};
+    const auto otherTarget{AddRenderTarget(otherCamera, DebugView, RenderLayer::SceneMeshes)};
     Registry.emplace<LitPassTag>(otherTarget);
     Registry.get<RenderTarget>(otherTarget).CullingViewpoint = CameraEntity;
-    EXPECT_TRUE(IsBackground(Render(FramebufferID::FrustumDebugView).Center()));
+    EXPECT_TRUE(IsBackground(Render(DebugView).Center()));
     // A culling viewpoint that no longer exists is ignored.
     const auto deleted{Registry.create()};
     Registry.destroy(deleted);
     Registry.get<RenderTarget>(otherTarget).CullingViewpoint = deleted;
-    EXPECT_EQ(Render(FramebufferID::FrustumDebugView).Center(), (Pixel{0, 255, 0, 255}));
+    EXPECT_EQ(Render(DebugView).Center(), (Pixel{0, 255, 0, 255}));
 }
 
 TEST_F(RenderPipelineTest, MeshesFollowTheirTransform) {
@@ -367,7 +359,7 @@ TEST_F(RenderPipelineTest, TheInstanceBufferGrows) {
 TEST_F(RenderPipelineTest, TheInstanceBufferCanGrowBetweenTwoPasses) {
     AddAmbientLight();
     const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{0.f})};
-    AddRenderTarget(light, FramebufferID::Shadow, ShaderID::Shadow, RenderLayer::ShadowCasters);
+    AddRenderTarget(light, ShadowMap, RenderLayer::ShadowCasters);
     const auto mesh{MakeQuadMesh(Red)};
     AddInstance(mesh, Transform{{0.f, 0.f, -2.f}});
     // Each pass fits in the initial buffer, both together do not.
@@ -633,7 +625,7 @@ protected:
             return;
         }
         Light = AddDirectionalLight({1.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
-        ShadowTarget = AddRenderTarget(Light, FramebufferID::Shadow, ShaderID::Shadow, RenderLayer::ShadowCasters);
+        ShadowTarget = AddRenderTarget(Light, ShadowMap, RenderLayer::ShadowCasters);
         AddQuad(White, {0.f, 0.f, -10.f}, 10.f);
     }
 
@@ -717,16 +709,12 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
     ASSERT_NE(source.find(test), std::string::npos);
     source.replace(source.find(test), test.size(), "+ Planes[i].w < -1e30");
     const TempDirectory directory{};
-    const auto shaders{Paths::GetShadersDirectory().string() + "/"};
-    ShadersController everythingShaders{};
-    everythingShaders.AddShader(ShaderID::Standard, std::make_unique<Shader>(shaders + "vertex.glsl", shaders + "fragment.glsl"));
-    everythingShaders.AddShader(ShaderID::Shadow, std::make_unique<Shader>(shaders + "ShadowVertex.glsl", shaders + "EmptyFrag.glsl"));
-    everythingShaders.AddShader(ShaderID::InstanceCulling, std::make_unique<Shader>(directory.Write("cull.glsl", source).string()));
+    const RenderShaders everythingShaders{Paths::GetShadersDirectory(), directory.Write("cull.glsl", source)};
     RenderPipeline everythingRenderer{Registry, *Assets, everythingShaders, Framebuffers};
 
     const auto readShadowMap{[this] {
         std::vector<float> depth(1024 * 1024);
-        glGetTextureImage(Framebuffers.GetFramebuffer(FramebufferID::Shadow)->GetDepthAttachmentID(), 0, GL_DEPTH_COMPONENT, GL_FLOAT,
+        glGetTextureImage(Framebuffers.Get(ShadowMap)->GetDepthAttachmentID(), 0, GL_DEPTH_COMPONENT, GL_FLOAT,
                           static_cast<GLsizei>(depth.size() * sizeof(float)), depth.data());
         return depth;
     }};
@@ -740,7 +728,7 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
 
     everythingRenderer.Update(Registry);
     EXPECT_EQ(everythingRenderer.GetGpuScene().ReadVisibleEntities(0).size(), 3000u);
-    const auto image{ReadTexture(Framebuffers.GetFramebuffer(FramebufferID::Main)->GetColorAttachmentID())};
+    const auto image{ReadTexture(Framebuffers.Get(MainView)->GetColorAttachmentID())};
     const auto shadowMap{readShadowMap()};
     ASSERT_GT(std::ranges::count_if(shadowMap, [](const float depth) { return depth < 1.f; }), 10000) << "the test needs something in the shadow map";
 
@@ -820,8 +808,8 @@ TEST_F(ShadowTest, TheShadowMapIsDrawnBeforeItIsUsed) {
     const auto camera{CameraEntity};
     Registry.destroy(ShadowTarget);
     Registry.destroy(TargetEntity);
-    AddRenderTarget(Light, FramebufferID::Shadow, ShaderID::Shadow, RenderLayer::ShadowCasters);
-    TargetEntity = AddRenderTarget(camera, FramebufferID::Main, ShaderID::Standard, RenderLayer::SceneMeshes);
+    AddRenderTarget(Light, ShadowMap, RenderLayer::ShadowCasters);
+    TargetEntity = AddRenderTarget(camera, MainView, RenderLayer::SceneMeshes);
     Registry.emplace<LitPassTag>(TargetEntity);
     AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
     EXPECT_LT(Render().Center().R, 10) << "correct since the very first frame";
@@ -836,10 +824,10 @@ TEST_F(RenderPipelineTest, EachRenderTargetUsesItsOwnCamera) {
     AddQuad(Red, {0.f, 0.f, -2.f});
     AddQuad(Green, {100.f, 0.f, -2.f});
     const auto otherCamera{CameraFactory::CreateGameCamera(Registry, {100.f, 0.f, 0.f}, 90.f, 1.f, 0.1f, 100.f, CameraType::Perspective)};
-    const auto otherTarget{AddRenderTarget(otherCamera, FramebufferID::FrustumDebugView, ShaderID::Standard, RenderLayer::SceneMeshes)};
+    const auto otherTarget{AddRenderTarget(otherCamera, DebugView, RenderLayer::SceneMeshes)};
     Registry.emplace<LitPassTag>(otherTarget);
-    EXPECT_EQ(Render(FramebufferID::Main).Center(), (Pixel{255, 0, 0, 255}));
-    EXPECT_EQ(Render(FramebufferID::FrustumDebugView).Center(), (Pixel{0, 255, 0, 255}));
+    EXPECT_EQ(Render(MainView).Center(), (Pixel{255, 0, 0, 255}));
+    EXPECT_EQ(Render(DebugView).Center(), (Pixel{0, 255, 0, 255}));
 }
 
 TEST_F(RenderPipelineTest, ADeletedViewpointIsSkipped) {
@@ -854,8 +842,8 @@ TEST_F(RenderPipelineTest, AViewpointWithoutProjectionIsSkipped) {
 
 TEST_F(RenderPipelineTest, ViewportResizesAreAppliedByTheNextFrame) {
     RenderFrame();
-    const auto* const framebuffer{Framebuffers.GetFramebuffer(FramebufferID::Main)};
-    ResizeViewport(FramebufferID::Main, {100, 40});
+    const auto* const framebuffer{Framebuffers.Get(MainView)};
+    ResizeViewport(MainView, {100, 40});
     EXPECT_EQ(TextureParameter(framebuffer->GetColorAttachmentID(), GL_TEXTURE_WIDTH), ViewSize) << "the current image is still being displayed";
     const auto image{Render()};
     EXPECT_EQ(image.Width, 100);
@@ -864,36 +852,44 @@ TEST_F(RenderPipelineTest, ViewportResizesAreAppliedByTheNextFrame) {
 }
 
 TEST_F(RenderPipelineTest, OnlyTheLastResizeCounts) {
-    ResizeViewport(FramebufferID::Main, {100, 40});
-    ResizeViewport(FramebufferID::Main, {30, 20});
+    ResizeViewport(MainView, {100, 40});
+    ResizeViewport(MainView, {30, 20});
     EXPECT_EQ(Render().Width, 30);
 }
 
 TEST_F(RenderPipelineTest, InvalidSizesAreIgnored) {
-    ResizeViewport(FramebufferID::Main, {0, 40});
+    ResizeViewport(MainView, {0, 40});
     EXPECT_EQ(Render().Width, ViewSize);
-    ResizeViewport(FramebufferID::Main, {-10, -10});
+    ResizeViewport(MainView, {-10, -10});
     EXPECT_EQ(Render().Width, ViewSize);
 }
 
 TEST_F(RenderPipelineTest, TheShadowMapIsNeverResized) {
-    ResizeViewport(FramebufferID::Shadow, {100, 40});
+    ResizeViewport(ShadowMap, {100, 40});
     RenderFrame();
-    EXPECT_EQ(TextureParameter(Framebuffers.GetFramebuffer(FramebufferID::Shadow)->GetDepthAttachmentID(), GL_TEXTURE_WIDTH), 1024);
+    EXPECT_EQ(TextureParameter(Framebuffers.Get(ShadowMap)->GetDepthAttachmentID(), GL_TEXTURE_WIDTH), 1024);
+}
+
+TEST_F(RenderPipelineTest, ATargetWithoutAFramebufferIsSkipped) {
+    AddRenderTarget(CameraEntity, Handle<Framebuffer>{}, RenderLayer::SceneMeshes);
+    AddRenderTarget(CameraEntity, Handle<Framebuffer>{9, 1}, RenderLayer::DebugLines);
+    AddAmbientLight();
+    AddQuad(Red, {0.f, 0.f, -2.f});
+    EXPECT_EQ(Render().Center(), (Pixel{255, 0, 0, 255}));
 }
 
 TEST_F(RenderPipelineTest, AnEmptySceneCanBeRendered) {
     entt::registry registry{};
     const AssetLibrary assets{registry};
-    RenderPipeline pipeline{registry, assets, Shaders, Framebuffers};
+    RenderPipeline pipeline{registry, assets, *Shaders, Framebuffers};
     EXPECT_NO_FATAL_FAILURE(pipeline.Update(registry));
 }
 
 TEST_F(RenderPipelineTest, AllTheLayersOfATargetAreDrawnIntoIt) {
-    // In the same pass and in another one, the scene first.
+    // The scene first.
     auto& target{Registry.get<RenderTarget>(TargetEntity)};
-    target.Passes.front().LayersMask.Layers.set(static_cast<std::size_t>(RenderLayer::DebugLines));
-    AddPass(target, ShaderID::FrustumDebug, RenderLayer::DebugFrustumIntersections);
+    target.Layers.Add(RenderLayer::DebugLines);
+    target.Layers.Add(RenderLayer::DebugFrustumIntersections);
     AddAmbientLight();
     AddQuad(Red, {-2.f, 0.f, -4.f});
     Registry.emplace<DebugLine>(Registry.create(), glm::vec3{0.f, 3.f, -4.f}, glm::vec3{3.f, 3.f, -4.f}, glm::vec3{1.f, 0.f, 1.f});
@@ -927,8 +923,8 @@ protected:
         auto& target{Registry.emplace<RenderTarget>(debugCamera)};
         target.Viewpoint = debugCamera;
         target.CullingViewpoint = CameraEntity;
-        target.FramebufferHandle = FramebufferID::FrustumDebugView;
-        AddPass(target, ShaderID::FrustumDebug, RenderLayer::DebugFrustumIntersections);
+        target.Output = DebugView;
+        target.Layers.Add(RenderLayer::DebugFrustumIntersections);
     }
 
     static bool IsInsideColor(const Pixel& pixel) { return pixel == Pixel{255, 0, 0, 255}; }
@@ -940,7 +936,7 @@ protected:
 TEST_F(CullingDebugViewTest, BoxesInsideTheEditorCameraFrustumAreRed) {
     SceneTesting::MakeBoxNode(Registry, {0.f, 0.f, -10.f}, 3.f);
     AddDebugCamera({0.f, 0.f, 5.f});
-    const auto image{Render(FramebufferID::FrustumDebugView)};
+    const auto image{Render(DebugView)};
     EXPECT_GT(image.Count(IsInsideColor), 20);
     EXPECT_EQ(image.Count(IsOutsideColor), 0);
 }
@@ -948,7 +944,7 @@ TEST_F(CullingDebugViewTest, BoxesInsideTheEditorCameraFrustumAreRed) {
 TEST_F(CullingDebugViewTest, BoxesOutsideTheEditorCameraFrustumAreGreen) {
     SceneTesting::MakeBoxNode(Registry, {0.f, 0.f, 10.f}, 3.f);
     AddDebugCamera({0.f, 0.f, 30.f});
-    const auto image{Render(FramebufferID::FrustumDebugView)};
+    const auto image{Render(DebugView)};
     EXPECT_GT(image.Count(IsOutsideColor), 20);
     EXPECT_EQ(image.Count(IsInsideColor), 0);
 }
@@ -956,7 +952,7 @@ TEST_F(CullingDebugViewTest, BoxesOutsideTheEditorCameraFrustumAreGreen) {
 TEST_F(CullingDebugViewTest, BoxesUseTheProjectionOfTheDebugCamera) {
     SceneTesting::MakeBoxNode(Registry, {0.f, 0.f, -10.f}, 1.5f);
     AddDebugCamera({0.f, 0.f, 0.f}, 45.f);// the editor camera has a 90 degrees FOV
-    const auto image{Render(FramebufferID::FrustumDebugView)};
+    const auto image{Render(DebugView)};
     // Where the right edge of the front face of the box (at distance 8.5) is drawn with each FOV.
     const auto isEdgeAt{[&image](const float fov) {
         const int x{static_cast<int>(32.f + 32.f * 1.5f / (8.5f * std::tan(glm::radians(fov * 0.5f))))};
@@ -969,9 +965,9 @@ TEST_F(CullingDebugViewTest, BoxesUseTheProjectionOfTheDebugCamera) {
 TEST_F(CullingDebugViewTest, TheRenderTargetCanBeOnAnotherEntity) {
     SceneTesting::MakeBoxNode(Registry, {0.f, 0.f, -10.f}, 3.f);
     const auto debugCamera{CameraFactory::CreateGameCamera(Registry, {0.f, 0.f, 5.f}, 90.f, 1.f, 0.1f, 300.f, CameraType::Perspective)};
-    const auto target{AddRenderTarget(debugCamera, FramebufferID::FrustumDebugView, ShaderID::FrustumDebug, RenderLayer::DebugFrustumIntersections)};
+    const auto target{AddRenderTarget(debugCamera, DebugView, RenderLayer::DebugFrustumIntersections)};
     Registry.get<RenderTarget>(target).CullingViewpoint = CameraEntity;
-    EXPECT_GT(Render(FramebufferID::FrustumDebugView).Count(IsInsideColor), 20);
+    EXPECT_GT(Render(DebugView).Count(IsInsideColor), 20);
 }
 
 // Debug lines
@@ -986,7 +982,7 @@ protected:
         if (!HasOpenGL()) {
             return;
         }
-        AddPass(Registry.get<RenderTarget>(TargetEntity), ShaderID::FrustumDebug, RenderLayer::DebugLines);
+        Registry.get<RenderTarget>(TargetEntity).Layers.Add(RenderLayer::DebugLines);
         Registry.emplace<DebugLine>(Line, glm::vec3{-5.f, 0.f, -10.f}, glm::vec3{5.f, 0.f, -10.f});
     }
 
@@ -1008,10 +1004,10 @@ TEST_F(DebugLineTest, HasItsColor) {
 }
 
 TEST_F(DebugLineTest, IsDrawnOnlyInTheViewsWithTheLayer) {
-    AddRenderTarget(CameraEntity, FramebufferID::FrustumDebugView, ShaderID::Standard, RenderLayer::SceneMeshes);
+    AddRenderTarget(CameraEntity, DebugView, RenderLayer::SceneMeshes);
     RequestPick(32, 32);
     EXPECT_NEAR(Render().Count(IsLine), 32, 2);
-    EXPECT_EQ(Render(FramebufferID::FrustumDebugView).Count(IsLine), 0);
+    EXPECT_EQ(Render(DebugView).Count(IsLine), 0);
 }
 
 TEST_F(DebugLineTest, DisappearsWithItsComponent) {

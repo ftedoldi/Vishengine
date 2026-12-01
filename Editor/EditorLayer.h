@@ -2,9 +2,10 @@
 
 #include "ConsolePanel.h"
 #include "ContentBrowserPanel.h"
-#include "Controllers/FramebuffersController.h"
+#include "RenderingComponents/FramebufferStore.h"
 #include "DebugFramebufferPanel.h"
 #include "EditorState.h"
+#include "EditorViewports.h"
 #include "HierarchyPanel.h"
 #include "InspectorPanel.h"
 #include "ProfilerPanel.h"
@@ -17,7 +18,7 @@
 // The editor UI: main menu, toolbar, dock space and every panel.
 class EditorLayer {
 public:
-    EditorLayer(const FramebuffersController* framebuffersController, const std::filesystem::path& assetsRoot);
+    EditorLayer(const FramebufferStore* framebuffers, const EditorViewports& viewports, const std::filesystem::path& assetsRoot);
 
     void OnRender(entt::dispatcher& dispatcher, entt::registry& registry);
 

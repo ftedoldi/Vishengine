@@ -1,17 +1,15 @@
 #pragma once
 
 #include "AssetStores/AssetLibrary.h"
-#include "Controllers/FramebuffersController.h"
-#include "Controllers/ShadersController.h"
-#include "RenderingComponents/GpuScene.h"
-
-#include <entt/entt.hpp>
+#include "FramebufferStore.h"
+#include "GpuScene.h"
+#include "RenderShaders.h"
 
 // The GPU resources shared by the rendering systems. Nothing about the scene that is not in the registry.
 struct RenderContext {
     const AssetLibrary& Assets;
-    const ShadersController& Shaders;
-    FramebuffersController& Framebuffers;
+    const RenderShaders& Shaders;
+    FramebufferStore& Framebuffers;
 
     GpuScene Scene;
 };

@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-// Draws the scene with its materials and lights. A class because of its sampler, on the GPU.
+// Draws the scene with its materials and lights. A class because of its sampler and texture, on the GPU.
 // reads: RenderTarget, LitPassTag, ViewTransform, Projection, WorldTransform, PointLight, DirectionalLight, GpuScene (GPU)
 // writes: Framebuffer (GPU)
 class ScenePassSystem {
@@ -22,4 +22,7 @@ public:
 
 private:
     uint32_t _shadowMapSampler{};
+
+    // Takes the place of the shadow map when there is none.
+    uint32_t _noShadowTexture{};
 };

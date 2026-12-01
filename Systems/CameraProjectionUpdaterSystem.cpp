@@ -10,7 +10,7 @@ namespace {
 
 void UpdateAspectRatios(const ViewportSizes& viewportSizes, entt::registry& registry) {
     registry.view<const RenderTarget>().each([&](const RenderTarget& renderTarget) {
-        const auto size{viewportSizes.Sizes.find(renderTarget.FramebufferHandle)};
+        const auto size{viewportSizes.Sizes.find(renderTarget.Output)};
         if (size == viewportSizes.Sizes.end() || size->second.x <= 0 || size->second.y <= 0 || !registry.valid(renderTarget.Viewpoint)) {
             return;
         }

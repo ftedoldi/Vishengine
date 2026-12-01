@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Controllers/FramebuffersController.h"
+#include "RenderingComponents/FramebufferStore.h"
 #include "IPanel.h"
 
 #include "imgui.h"
@@ -11,7 +11,7 @@
 // camera's frustum culling (red inside, green outside).
 class DebugFramebufferPanel final : public IPanel {
 public:
-    explicit DebugFramebufferPanel(const FramebuffersController* framebuffersController);
+    DebugFramebufferPanel(const FramebufferStore* framebuffers, Handle<Framebuffer> viewport);
 
     void OnRender(entt::dispatcher& dispatcher, entt::registry& registry) override;
 
@@ -21,7 +21,9 @@ public:
 private:
     void _createDebugCamera(entt::registry& registry);
 
-    const FramebuffersController* _framebuffersController{};
+    const FramebufferStore* _framebuffers{};
+
+    Handle<Framebuffer> _viewport{};
 
     entt::entity _debugViewEntity{entt::null};
 };

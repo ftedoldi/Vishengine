@@ -48,11 +48,7 @@ void Engine::_initResources() {
 }
 
 void Engine::_initRenderer() {
-    const std::string shadersBasePath{Paths::GetShadersDirectory().string() + "/"};
-
-    _framebuffersController = std::make_unique<FramebuffersController>();
-
-    AddViewportFramebuffer(FramebufferID::Main);
+    _mainFramebuffer = AddViewportFramebuffer();
 
     FramebufferSpec shadowSpec{};
     shadowSpec.Width = 1024;
@@ -65,29 +61,14 @@ void Engine::_initRenderer() {
         .WrapS = TextureWrap::ClampToEdge,
         .WrapT = TextureWrap::ClampToEdge};
     shadowSpec.ResizableWithViewport = false;
-    _framebuffersController->AddFramebuffer(FramebufferID::Shadow, std::make_unique<Framebuffer>(std::move(shadowSpec)));
+    _shadowMap = _framebuffers.Add(std::make_unique<Framebuffer>(std::move(shadowSpec)));
 
-    _shadersController = std::make_unique<ShadersController>();
-    auto litShader{std::make_unique<Shader>(shadersBasePath + "vertex.glsl", shadersBasePath + "fragment.glsl")};
-    _shadersController->AddShader(ShaderID::Standard, std::move(litShader));
-
-    auto shadowShader{std::make_unique<Shader>(shadersBasePath + "ShadowVertex.glsl", shadersBasePath + "EmptyFrag.glsl")};
-    _shadersController->AddShader(ShaderID::Shadow, std::move(shadowShader));
-
-    auto frustumDebugShader{std::make_unique<Shader>(shadersBasePath + "debug_vertex.glsl", shadersBasePath + "debug_fragment.glsl")};
-    _shadersController->AddShader(ShaderID::FrustumDebug, std::move(frustumDebugShader));
-
-    auto instanceCullingShader{std::make_unique<Shader>(shadersBasePath + "CullInstances.glsl")};
-    _shadersController->AddShader(ShaderID::InstanceCulling, std::move(instanceCullingShader));
-
-    auto pickingShader{std::make_unique<Shader>(shadersBasePath + "PickingVertex.glsl", shadersBasePath + "PickingFragment.glsl")};
-    _shadersController->AddShader(ShaderID::Picking, std::move(pickingShader));
-
+    _shaders = std::make_unique<RenderShaders>(Paths::GetShadersDirectory());
     _assets = std::make_unique<AssetLibrary>(_registry);
-    _renderPipeline = std::make_unique<RenderPipeline>(_registry, *_assets, *_shadersController, *_framebuffersController);
+    _renderPipeline = std::make_unique<RenderPipeline>(_registry, *_assets, *_shaders, _framebuffers);
 }
 
-void Engine::AddViewportFramebuffer(const FramebufferID framebufferID) {
+Handle<Framebuffer> Engine::AddViewportFramebuffer() {
     FramebufferSpec spec{};
     spec.Width = _window->GetWidth();
     spec.Height = _window->GetHeight();
@@ -97,7 +78,7 @@ void Engine::AddViewportFramebuffer(const FramebufferID framebufferID) {
     spec.DepthAttachment = AttachmentSpec{
         .Format = AttachmentFormat::Depth24Stencil8,
         .Storage = AttachmentStorage::Renderbuffer};
-    _framebuffersController->AddFramebuffer(framebufferID, std::make_unique<Framebuffer>(std::move(spec)));
+    return _framebuffers.Add(std::make_unique<Framebuffer>(std::move(spec)));
 }
 
 void Engine::LoadScene(const std::filesystem::path& modelPath) {
@@ -201,5 +182,5 @@ void Engine::_addDefaultLights() {
     dirLight.Diffuse = {0.5, 0.5, 0.5};
     dirLight.Specular = {1.f, 1.f, 1.f};
 
-    RenderTargetFactory::CreateShadowMap(_registry, dirLightEntity);
+    RenderTargetFactory::CreateShadowMap(_registry, dirLightEntity, _shadowMap);
 }

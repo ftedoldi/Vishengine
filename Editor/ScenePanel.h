@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Controllers/FramebuffersController.h"
+#include "RenderingComponents/FramebufferStore.h"
 #include "EditorState.h"
 #include "IPanel.h"
 
@@ -10,13 +10,13 @@
 #include <glm/vec2.hpp>
 
 /**
- * @brief The 3D viewport: shows the main framebuffer, the transform gizmo of the selection and a small stats overlay.
+ * @brief The 3D viewport: shows a framebuffer, the transform gizmo of the selection and a small stats overlay.
  *
- * The main framebuffer is kept at the panel's size in pixels, so the image is never stretched.
+ * The framebuffer is kept at the panel's size in pixels, so the image is never stretched.
  */
 class ScenePanel final : public IPanel {
 public:
-    ScenePanel(const FramebuffersController* framebuffersController, EditorState& editorState);
+    ScenePanel(const FramebufferStore* framebuffers, Handle<Framebuffer> viewport, EditorState& editorState);
 
     void OnRender(entt::dispatcher& dispatcher, entt::registry& registry) override;
 
@@ -30,7 +30,9 @@ private:
 
     void _drawOverlay(ImVec2 position, entt::registry& registry) const;
 
-    const FramebuffersController* _framebuffersController{};
+    const FramebufferStore* _framebuffers{};
+
+    Handle<Framebuffer> _viewport{};
 
     EditorState& _editorState;
 

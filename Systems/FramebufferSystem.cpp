@@ -7,16 +7,17 @@
 
 void FramebufferSystem::Update(entt::registry& registry, RenderContext& context) {
     if (const auto* const viewportSizes{registry.ctx().find<const ViewportSizes>()}) {
-        for (const auto& [framebufferID, size] : viewportSizes->Sizes) {
+        for (const auto& [framebuffer, size] : viewportSizes->Sizes) {
             // It does nothing when the size has not changed.
-            context.Framebuffers.Resize(framebufferID, size.x, size.y);
+            context.Framebuffers.Resize(framebuffer, size.x, size.y);
         }
     }
 
     registry.view<const RenderTarget>().each([&](const RenderTarget& target) {
         // The last image stays in the targets that cannot be drawn.
-        if (RenderPasses::IsViewpoint(registry, target.Viewpoint)) {
-            context.Framebuffers.GetFramebuffer(target.FramebufferHandle)->Bind();
+        const auto* const framebuffer{context.Framebuffers.Get(target.Output)};
+        if (framebuffer && RenderPasses::IsViewpoint(registry, target.Viewpoint)) {
+            framebuffer->Bind();
         }
     });
 }

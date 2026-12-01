@@ -10,7 +10,7 @@ Game::Game(const std::filesystem::path& modelPath) {
     auto& registry{_engine.GetRegistry()};
     const auto camera{CameraFactory::CreateGameCamera(registry, glm::vec3{0.f}, 45.f, 1.f, 0.1f, 300.f, CameraType::Perspective)};
     registry.emplace<ActiveCameraTag>(camera);
-    RenderTargetFactory::CreateMain(registry, camera);
+    RenderTargetFactory::CreateView(registry, camera, _engine.GetMainFramebuffer());
     _engine.LoadScene(modelPath);
 }
 
@@ -23,14 +23,14 @@ void Game::_tick() {
 
     // The view fills the window.
     const auto& window{_engine.GetWindow()};
-    _engine.GetRegistry().ctx().get<ViewportSizes>().Sizes[FramebufferID::Main] = {window.GetWidth(), window.GetHeight()};
+    _engine.GetRegistry().ctx().get<ViewportSizes>().Sizes[_engine.GetMainFramebuffer()] = {window.GetWidth(), window.GetHeight()};
 
     // After BeginFrame: the input.
     _engine.Simulate();
     // After Simulate: transforms, projections.
     _engine.Render();
     // After Render: the main framebuffer.
-    _engine.GetFramebuffers().GetFramebuffer(FramebufferID::Main)->PresentToWindow(window.GetWidth(), window.GetHeight());
+    _engine.GetFramebuffers().Get(_engine.GetMainFramebuffer())->PresentToWindow(window.GetWidth(), window.GetHeight());
 
     _engine.EndFrame();
 }

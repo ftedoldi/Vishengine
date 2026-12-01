@@ -26,8 +26,8 @@
 #include <cmath>
 #include <format>
 
-ScenePanel::ScenePanel(const FramebuffersController* const framebuffersController, EditorState& editorState)
-    : _framebuffersController{framebuffersController}, _editorState{editorState} {}
+ScenePanel::ScenePanel(const FramebufferStore* const framebuffers, const Handle<Framebuffer> viewport, EditorState& editorState)
+    : _framebuffers{framebuffers}, _viewport{viewport}, _editorState{editorState} {}
 
 void ScenePanel::OnRender(entt::dispatcher& dispatcher, entt::registry& registry) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.f, 0.f});
@@ -48,7 +48,7 @@ void ScenePanel::OnRender(entt::dispatcher& dispatcher, entt::registry& registry
 
     _updateViewportSize(contentSize, registry);
 
-    const auto* const framebuffer{_framebuffersController->GetFramebuffer(FramebufferID::Main)};
+    const auto* const framebuffer{_framebuffers->Get(_viewport)};
     // OpenGL textures start at the bottom-left corner: flip vertically.
     ImGui::Image(static_cast<ImTextureID>(framebuffer->GetColorAttachmentID()), contentSize, ImVec2{0.f, 1.f}, ImVec2{1.f, 0.f});
 
@@ -73,7 +73,7 @@ void ScenePanel::_updateViewportSize(const ImVec2 contentSize, entt::registry& r
     // The framebuffer matches the panel in physical pixels (on some platforms they differ from window coordinates).
     const ImVec2 framebufferScale{ImGui::GetIO().DisplayFramebufferScale};
     _framebufferSize = {static_cast<int>(std::round(contentSize.x * framebufferScale.x)), static_cast<int>(std::round(contentSize.y * framebufferScale.y))};
-    registry.ctx().emplace<ViewportSizes>().Sizes[FramebufferID::Main] = _framebufferSize;
+    registry.ctx().emplace<ViewportSizes>().Sizes[_viewport] = _framebufferSize;
 }
 
 void ScenePanel::_handleShortcuts(entt::registry& registry) {

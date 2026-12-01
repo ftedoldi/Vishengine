@@ -10,7 +10,7 @@
 #include "Components/DeadTag.h"
 #include "Components/Name.h"
 #include "Components/RenderingComponents.h"
-#include "Controllers/FramebuffersController.h"
+#include "RenderingComponents/FramebufferStore.h"
 #include "Editor/ContentBrowserPanel.h"
 #include "Editor/DebugFramebufferPanel.h"
 #include "Editor/EditorLayer.h"
@@ -43,10 +43,10 @@ protected:
         if (!HasOpenGL()) {
             return;
         }
-        for (const auto id : {FramebufferID::Main, FramebufferID::FrustumDebugView}) {
+        for (const auto id : {MainView, DebugView}) {
             FramebufferSpec spec{.Width = 64, .Height = 64};
             spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGB8});
-            Framebuffers.AddFramebuffer(id, std::make_unique<Framebuffer>(spec));
+            EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(spec)), id);
         }
         EditorTheme::LoadFonts();
         EditorTheme::Apply(1.f);
@@ -58,7 +58,7 @@ protected:
     void OnExitRequested(const ApplicationEvents::ExitRequestedEvent&) { ++ExitRequests; }
     void OnImportRequested(const EditorEvents::ImportModelRequestedEvent& event) { ImportRequests.push_back(event.ModelPath); }
 
-    glm::ivec2 ViewportSize(const FramebufferID framebuffer) { return Registry.ctx().emplace<ViewportSizes>().Sizes[framebuffer]; }
+    glm::ivec2 ViewportSize(const Handle<Framebuffer> framebuffer) { return Registry.ctx().emplace<ViewportSizes>().Sizes[framebuffer]; }
 
     const ScenePanelInputState& PanelState() { return Registry.ctx().emplace<ScenePanelInputState>(); }
 
@@ -78,10 +78,14 @@ protected:
         Gui.Frame(3);
     }
 
+    // In the order they are added.
+    static constexpr Handle<Framebuffer> MainView{0, 1};
+    static constexpr Handle<Framebuffer> DebugView{1, 1};
+
     ImGuiHarness Gui{};
     entt::registry Registry{};
     entt::dispatcher Dispatcher{};
-    FramebuffersController Framebuffers{};
+    FramebufferStore Framebuffers{};
 
     std::vector<std::filesystem::path> ImportRequests{};
     int ExitRequests{};
@@ -153,18 +157,18 @@ protected:
     ImVec2 WindowPosition{100.f, 50.f};
     ImVec2 WindowSize{500.f, 500.f};
     EditorState State{};
-    ScenePanel Panel{&Framebuffers, State};
+    ScenePanel Panel{&Framebuffers, MainView, State};
     entt::entity CameraEntity{};
 };
 
 }
 
 TEST_F(ScenePanelTest, AnnouncesItsPositionAndSize) {
-    EXPECT_EQ(ViewportSize(FramebufferID::Main).x, 500);
+    EXPECT_EQ(ViewportSize(MainView).x, 500);
     // The title bar is not part of the viewport.
-    EXPECT_GT(ViewportSize(FramebufferID::Main).y, 440);
-    EXPECT_LT(ViewportSize(FramebufferID::Main).y, 500);
-    EXPECT_EQ(PanelState().Size, glm::vec2(ViewportSize(FramebufferID::Main)));
+    EXPECT_GT(ViewportSize(MainView).y, 440);
+    EXPECT_LT(ViewportSize(MainView).y, 500);
+    EXPECT_EQ(PanelState().Size, glm::vec2(ViewportSize(MainView)));
     EXPECT_FLOAT_EQ(PanelState().Position.x, 100.f);
     EXPECT_FLOAT_EQ(PanelState().Position.y, 50.f + 500.f - PanelState().Size.y);
 }
@@ -172,7 +176,7 @@ TEST_F(ScenePanelTest, AnnouncesItsPositionAndSize) {
 TEST_F(ScenePanelTest, AnnouncesSizeChanges) {
     WindowSize.x = 300.f;
     Gui.Frame(2);
-    EXPECT_EQ(ViewportSize(FramebufferID::Main).x, 300);
+    EXPECT_EQ(ViewportSize(MainView).x, 300);
     EXPECT_FLOAT_EQ(PanelState().Size.x, 300.f);
     EXPECT_FLOAT_EQ(PanelState().Position.x, 100.f) << "it did not move";
 }
@@ -188,7 +192,7 @@ TEST_F(ScenePanelTest, AnnouncesPositionChanges) {
 TEST_F(ScenePanelTest, TheFramebufferHasTheSizeInPhysicalPixels) {
     ImGui::GetIO().DisplayFramebufferScale = ImVec2{2.f, 2.f};
     Gui.Frame(2);
-    EXPECT_EQ(ViewportSize(FramebufferID::Main).x, 1000);
+    EXPECT_EQ(ViewportSize(MainView).x, 1000);
     EXPECT_FLOAT_EQ(PanelState().Size.x, 500.f) << "the mouse position is still in window coordinates";
 }
 
@@ -366,7 +370,7 @@ protected:
 
     TempDirectory Assets{};
     EditorState State{};
-    ScenePanel Scene{&Framebuffers, State};
+    ScenePanel Scene{&Framebuffers, MainView, State};
     std::unique_ptr<ContentBrowserPanel> Browser{};
 };
 
@@ -463,7 +467,7 @@ protected:
 
     std::size_t DebugCameraCount() { return Registry.view<GameCameraTag>().size(); }
 
-    DebugFramebufferPanel Panel{&Framebuffers};
+    DebugFramebufferPanel Panel{&Framebuffers, DebugView};
 };
 
 }
@@ -481,12 +485,11 @@ TEST_F(DebugFramebufferPanelTest, CreatesOneDebugCameraWhenShown) {
     ASSERT_EQ(DebugCameraCount(), 1u);
     const auto camera{Registry.view<GameCameraTag>().front()};
     const auto& target{Registry.get<RenderTarget>(camera)};
-    EXPECT_EQ(target.FramebufferHandle, FramebufferID::FrustumDebugView);
+    EXPECT_EQ(target.Output, DebugView);
     EXPECT_EQ(target.Viewpoint, camera);
-    ASSERT_EQ(target.Passes.size(), 2u);
     EXPECT_TRUE(target.CullingViewpoint == entt::null) << "there is no editor camera";
-    EXPECT_TRUE(target.Passes[0].LayersMask.Layers.test(static_cast<std::size_t>(RenderLayer::SceneMeshes)));
-    EXPECT_TRUE(target.Passes[1].LayersMask.Layers.test(static_cast<std::size_t>(RenderLayer::DebugFrustumIntersections)));
+    EXPECT_TRUE(target.Layers.Contains(RenderLayer::SceneMeshes));
+    EXPECT_TRUE(target.Layers.Contains(RenderLayer::DebugFrustumIntersections));
 }
 
 TEST_F(DebugFramebufferPanelTest, ShowsWhatTheEditorCameraCulls) {
@@ -499,8 +502,8 @@ TEST_F(DebugFramebufferPanelTest, ShowsWhatTheEditorCameraCulls) {
 TEST_F(DebugFramebufferPanelTest, AnnouncesItsSize) {
     Panel.IsVisible = true;
     Start();
-    EXPECT_FLOAT_EQ(static_cast<float>(ViewportSize(FramebufferID::FrustumDebugView).x), ImGuiHarness::FindWindow("Culling Debug View")->Size.x);
-    EXPECT_GT(ViewportSize(FramebufferID::FrustumDebugView).y, 100);
+    EXPECT_FLOAT_EQ(static_cast<float>(ViewportSize(DebugView).x), ImGuiHarness::FindWindow("Culling Debug View")->Size.x);
+    EXPECT_GT(ViewportSize(DebugView).y, 100);
 }
 
 TEST_F(DebugFramebufferPanelTest, DestroysTheDebugCameraWhenHidden) {
@@ -538,7 +541,7 @@ protected:
             return;
         }
         SceneTesting::MakeActiveEditorCamera(Registry);
-        Editor = std::make_unique<EditorLayer>(&Framebuffers, Assets.Path());
+        Editor = std::make_unique<EditorLayer>(&Framebuffers, EditorViewports{MainView, DebugView}, Assets.Path());
         Gui.SetUI([this] {
             Editor->OnRender(Dispatcher, Registry);
             // The end of the frame.

@@ -13,9 +13,10 @@
 #include <algorithm>
 
 GUIDrawer::GUIDrawer(GLFWwindow* const window,
-                     const FramebuffersController* const framebuffersController,
+                     const FramebufferStore* const framebuffers,
+                     const EditorViewports& viewports,
                      const std::filesystem::path& assetsRoot)
-    : _editorLayer{framebuffersController, assetsRoot}
+    : _editorLayer{framebuffers, viewports, assetsRoot}
 {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();

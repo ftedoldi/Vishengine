@@ -34,7 +34,7 @@ TEST(Architecture, SystemsDoNotKnowTheUserInterfaceNorThePipeline) {
 }
 
 TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
-    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Controllers", "Coordinates", "Core", "DataStructures", "Events", "Material", "Math", "Platform", "RenderingComponents",
+    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Material", "Math", "Platform", "RenderingComponents",
                                   "Resources", "Shaders", "Systems"})};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {

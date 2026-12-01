@@ -207,15 +207,19 @@ namespace {
 
 class CameraProjectionUpdaterTest : public testing::Test {
 protected:
-    entt::entity MakeCameraRenderingInto(const FramebufferID framebuffer) {
+    static constexpr Handle<Framebuffer> MainView{0, 1};
+    static constexpr Handle<Framebuffer> DebugView{1, 1};
+    static constexpr Handle<Framebuffer> ShadowMap{2, 1};
+
+    entt::entity MakeCameraRenderingInto(const Handle<Framebuffer> framebuffer) {
         const auto camera{CameraFactory::CreateGameCamera(Registry, glm::vec3{0.f}, 60.f, 1.f, 0.1f, 100.f, CameraType::Perspective)};
         auto& renderTarget{Registry.emplace<RenderTarget>(Registry.create())};
-        renderTarget.FramebufferHandle = framebuffer;
+        renderTarget.Output = framebuffer;
         renderTarget.Viewpoint = camera;
         return camera;
     }
 
-    void Resize(const FramebufferID framebuffer, const int32_t width, const int32_t height) {
+    void Resize(const Handle<Framebuffer> framebuffer, const int32_t width, const int32_t height) {
         Registry.ctx().emplace<ViewportSizes>().Sizes[framebuffer] = {width, height};
         CameraProjectionUpdaterSystem::Update(Registry);
     }
@@ -226,60 +230,60 @@ protected:
 }
 
 TEST_F(CameraProjectionUpdaterTest, UpdatesTheAspectRatioAndTheProjection) {
-    const auto camera{MakeCameraRenderingInto(FramebufferID::Main)};
-    Resize(FramebufferID::Main, 1600, 900);
+    const auto camera{MakeCameraRenderingInto(MainView)};
+    Resize(MainView, 1600, 900);
     EXPECT_FLOAT_EQ(Registry.get<AspectRatio>(camera).Value, 16.f / 9.f);
     EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, glm::perspective(glm::radians(60.f), 16.f / 9.f, 0.1f, 100.f), 1e-5f);
 }
 
 TEST_F(CameraProjectionUpdaterTest, OnlyAffectsCamerasRenderingIntoThatFramebuffer) {
-    const auto main{MakeCameraRenderingInto(FramebufferID::Main)};
-    const auto debug{MakeCameraRenderingInto(FramebufferID::FrustumDebugView)};
-    Resize(FramebufferID::FrustumDebugView, 200, 100);
+    const auto main{MakeCameraRenderingInto(MainView)};
+    const auto debug{MakeCameraRenderingInto(DebugView)};
+    Resize(DebugView, 200, 100);
     EXPECT_FLOAT_EQ(Registry.get<AspectRatio>(main).Value, 1.f);
     EXPECT_FLOAT_EQ(Registry.get<AspectRatio>(debug).Value, 2.f);
 }
 
 TEST_F(CameraProjectionUpdaterTest, IgnoresEmptySizes) {
-    const auto camera{MakeCameraRenderingInto(FramebufferID::Main)};
-    Resize(FramebufferID::Main, 0, 100);
-    Resize(FramebufferID::Main, 100, 0);
-    Resize(FramebufferID::Main, -100, 100);
+    const auto camera{MakeCameraRenderingInto(MainView)};
+    Resize(MainView, 0, 100);
+    Resize(MainView, 100, 0);
+    Resize(MainView, -100, 100);
     EXPECT_FLOAT_EQ(Registry.get<AspectRatio>(camera).Value, 1.f);
 }
 
 TEST_F(CameraProjectionUpdaterTest, FollowsTheSettingsOfTheCamera) {
-    const auto camera{MakeCameraRenderingInto(FramebufferID::Main)};
+    const auto camera{MakeCameraRenderingInto(MainView)};
     Registry.get<Camera>(camera).FOV = 30.f;
     CameraProjectionUpdaterSystem::Update(Registry);
     EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, glm::perspective(glm::radians(30.f), 1.f, 0.1f, 100.f), 1e-5f);
 }
 
 TEST_F(CameraProjectionUpdaterTest, OrthographicCamerasStayOrthographic) {
-    const auto camera{MakeCameraRenderingInto(FramebufferID::Main)};
+    const auto camera{MakeCameraRenderingInto(MainView)};
     Registry.get<Camera>(camera).Type = CameraType::Orthographic;
-    Resize(FramebufferID::Main, 200, 100);
+    Resize(MainView, 200, 100);
     EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, glm::ortho(0.f, 1.f, 0.f, 1.f, 0.1f, 100.f), 1e-6f);
 }
 
 TEST_F(CameraProjectionUpdaterTest, WorksWithoutCameras) {
-    EXPECT_NO_FATAL_FAILURE(Resize(FramebufferID::Main, 100, 100));
+    EXPECT_NO_FATAL_FAILURE(Resize(MainView, 100, 100));
 }
 
 TEST_F(CameraProjectionUpdaterTest, IgnoresDeletedViewpoints) {
-    const auto camera{MakeCameraRenderingInto(FramebufferID::Main)};
+    const auto camera{MakeCameraRenderingInto(MainView)};
     Registry.destroy(camera);
-    EXPECT_NO_FATAL_FAILURE(Resize(FramebufferID::Main, 100, 100));
+    EXPECT_NO_FATAL_FAILURE(Resize(MainView, 100, 100));
 }
 
 TEST_F(CameraProjectionUpdaterTest, IgnoresViewpointsThatAreNotCameras) {
     const auto light{Registry.create()};
     Registry.emplace<Projection>(light).Matrix = glm::mat4{3.f};
     auto& renderTarget{Registry.emplace<RenderTarget>(Registry.create())};
-    renderTarget.FramebufferHandle = FramebufferID::Shadow;
+    renderTarget.Output = ShadowMap;
     renderTarget.Viewpoint = light;
 
-    Resize(FramebufferID::Shadow, 100, 50);
+    Resize(ShadowMap, 100, 50);
 
     EXPECT_MAT4_NEAR(Registry.get<Projection>(light).Matrix, glm::mat4{3.f}, 0.f);
 }

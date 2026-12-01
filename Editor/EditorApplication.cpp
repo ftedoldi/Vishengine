@@ -24,13 +24,13 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     const auto aspectRatio{static_cast<float>(window.GetWidth()) / static_cast<float>(window.GetHeight())};
     const auto camera{EditorCameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, 45.f, aspectRatio, 0.1f, 300.f, CameraType::Perspective)};
     registry.emplace<ActiveCameraTag>(camera);
-    RenderTargetFactory::CreateMain(registry, camera, {RenderLayer::DebugLines});
-    _engine.AddViewportFramebuffer(FramebufferID::FrustumDebugView);
+    RenderTargetFactory::CreateView(registry, camera, _engine.GetMainFramebuffer(), {RenderLayer::DebugLines});
+    const EditorViewports viewports{.Scene = _engine.GetMainFramebuffer(), .CullingDebug = _engine.AddViewportFramebuffer()};
 
     _engine.LoadScene(modelPath);
 
     _engine.GetDispatcher().sink<EditorEvents::ImportModelRequestedEvent>().connect<&EditorApplication::_onImportModelRequested>(this);
-    _guiDrawer = std::make_unique<GUIDrawer>(window.GetGLFWWindow(), &_engine.GetFramebuffers(), Paths::GetAssetsDirectory());
+    _guiDrawer = std::make_unique<GUIDrawer>(window.GetGLFWWindow(), &_engine.GetFramebuffers(), viewports, Paths::GetAssetsDirectory());
 }
 
 void EditorApplication::Update() {

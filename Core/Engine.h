@@ -1,11 +1,11 @@
 #pragma once
 
 #include "AssetStores/AssetLibrary.h"
-#include "Controllers/FramebuffersController.h"
-#include "Controllers/ShadersController.h"
 #include "Events/WindowEvents.h"
 #include "InputManager.h"
 #include "RenderPipeline.h"
+#include "RenderingComponents/FramebufferStore.h"
+#include "RenderingComponents/RenderShaders.h"
 #include "Systems/TransformSystem.h"
 #include "ThreadPool.h"
 #include "Window.h"
@@ -36,7 +36,7 @@ public:
     bool ImportModel(const std::filesystem::path& modelPath);
 
     // Adds a framebuffer with the size of the window, and a color texture.
-    void AddViewportFramebuffer(FramebufferID framebufferID);
+    Handle<Framebuffer> AddViewportFramebuffer();
 
     // ---- The phases of a frame. Each lists its systems in order, and why.
 
@@ -59,7 +59,10 @@ public:
 
     [[nodiscard]] const Window& GetWindow() const { return *_window; }
 
-    [[nodiscard]] const FramebuffersController& GetFramebuffers() const { return *_framebuffersController; }
+    [[nodiscard]] const FramebufferStore& GetFramebuffers() const { return _framebuffers; }
+
+    // Where the application draws its main view.
+    [[nodiscard]] Handle<Framebuffer> GetMainFramebuffer() const { return _mainFramebuffer; }
 
 private:
     void _initWindow();
@@ -89,9 +92,13 @@ private:
 
     std::unique_ptr<AssetLibrary> _assets{};
 
-    std::unique_ptr<ShadersController> _shadersController{};
+    std::unique_ptr<RenderShaders> _shaders{};
 
-    std::unique_ptr<FramebuffersController> _framebuffersController{};
+    FramebufferStore _framebuffers{};
+
+    Handle<Framebuffer> _mainFramebuffer{};
+
+    Handle<Framebuffer> _shadowMap{};
 
     std::unique_ptr<RenderPipeline> _renderPipeline{};
 

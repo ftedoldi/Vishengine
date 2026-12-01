@@ -8,6 +8,6 @@ void RenderPasses::CullAndBind(const entt::registry& registry, RenderContext& co
     const auto& projectionMatrix{registry.get<Projection>(viewpoint).Matrix};
 
     const auto view{context.Scene.AcquireView()};
-    context.Scene.Cull(view, FrustumUtils::FromMatrix(projectionMatrix * viewTransform.ToMatrix()), *context.Shaders.GetShader(ShaderID::InstanceCulling));
+    context.Scene.Cull(view, FrustumUtils::FromMatrix(projectionMatrix * viewTransform.ToMatrix()), context.Shaders.Culling);
     context.Scene.BindForDrawing(view);
 }

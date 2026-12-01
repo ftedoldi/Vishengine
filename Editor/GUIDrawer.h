@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Controllers/FramebuffersController.h"
+#include "RenderingComponents/FramebufferStore.h"
 #include "Editor/EditorLayer.h"
 
 #include "GLFW/glfw3.h"
@@ -21,7 +21,8 @@
 class GUIDrawer {
 public:
     GUIDrawer(GLFWwindow* window,
-              const FramebuffersController* framebuffersController,
+              const FramebufferStore* framebuffers,
+              const EditorViewports& viewports,
               const std::filesystem::path& assetsRoot);
 
     ~GUIDrawer();

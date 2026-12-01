@@ -3,7 +3,6 @@
 #include "Support/OpenGLTest.h"
 #include "Support/TempDirectory.h"
 
-#include "Controllers/ShadersController.h"
 #include "Platform/Paths.h"
 #include "Shaders/Shader.h"
 
@@ -196,18 +195,6 @@ TEST_F(ShaderTest, ReleasesTheProgram) {
     glUseProgram(0);
     shader.reset();
     EXPECT_EQ(glIsProgram(program), GL_FALSE);
-}
-
-TEST_F(ShaderTest, ControllerReturnsTheShaderOfEachId) {
-    ShadersController controller{};
-    auto standard{MakeShader(VertexSource, FragmentSource)};
-    auto shadow{MakeShader(VertexSource, FragmentSource)};
-    const auto* const standardPointer{standard.get()};
-    const auto* const shadowPointer{shadow.get()};
-    controller.AddShader(ShaderID::Standard, std::move(standard));
-    controller.AddShader(ShaderID::Shadow, std::move(shadow));
-    EXPECT_EQ(controller.GetShader(ShaderID::Standard), standardPointer);
-    EXPECT_EQ(controller.GetShader(ShaderID::Shadow), shadowPointer);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

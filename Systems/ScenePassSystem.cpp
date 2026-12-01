@@ -35,7 +35,8 @@ void BindMaterial(const Shader* const shader, const MaterialAsset& material, con
     }
 }
 
-void SetupLighting(const Shader* const shader, const Transform& viewTransform, const uint32_t shadowMapSampler, const RenderContext& context, entt::registry& registry) {
+void SetupLighting(const Shader* const shader, const Transform& viewTransform, const uint32_t shadowMapSampler, const uint32_t noShadowTexture,
+                   const RenderContext& context, entt::registry& registry) {
     constexpr int maxPointLights{16};
     int pointLightCount{0};
     const auto pointView{registry.view<const PointLight, const WorldTransform>()};
@@ -55,11 +56,13 @@ void SetupLighting(const Shader* const shader, const Transform& viewTransform, c
     });
     shader->SetUniformInt("NumPointLights", pointLightCount);
 
-    // The shadow-casting light is the viewpoint of the render target that fills the shadow map.
+    // The shadow-casting light is the viewpoint of the target that fills the shadow map.
     entt::entity shadowLightEntity{entt::null};
+    const Framebuffer* shadowFramebuffer{};
     for (const auto [entity, renderTarget] : registry.view<const RenderTarget>().each()) {
-        if (renderTarget.FramebufferHandle == FramebufferID::Shadow) {
+        if (renderTarget.Layers.Contains(RenderLayer::ShadowCasters)) {
             shadowLightEntity = renderTarget.Viewpoint;
+            shadowFramebuffer = context.Framebuffers.Get(renderTarget.Output);
             break;
         }
     }
@@ -95,17 +98,14 @@ void SetupLighting(const Shader* const shader, const Transform& viewTransform, c
     });
     shader->SetUniformInt("NumDirLights", dirLightCount);
 
-    const auto* const shadowFramebuffer{context.Framebuffers.GetFramebuffer(FramebufferID::Shadow)};
-    if (shadowFramebuffer == nullptr) {
+    if (!shadowFramebuffer) {
         shadowLightIndex = -1;
     }
 
     // The sampler2DShadow must always be bound to a depth texture with comparison enabled, even when unused.
     constexpr int shadowTextureUnit{8};
-    if (shadowFramebuffer != nullptr) {
-        glBindTextureUnit(shadowTextureUnit, shadowFramebuffer->GetDepthAttachmentID());
-        glBindSampler(shadowTextureUnit, shadowMapSampler);
-    }
+    glBindTextureUnit(shadowTextureUnit, shadowFramebuffer ? shadowFramebuffer->GetDepthAttachmentID() : noShadowTexture);
+    glBindSampler(shadowTextureUnit, shadowMapSampler);
     shader->SetUniformInt("ShadowMap", shadowTextureUnit);
     shader->SetUniformInt("ShadowLightIndex", shadowLightIndex);
     shader->SetUniformMat4("LightSpaceMatrix", shadowLightSpaceMatrix);
@@ -127,16 +127,20 @@ ScenePassSystem::ScenePassSystem() {
     glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
     constexpr float borderDepth[]{1.f, 1.f, 1.f, 1.f};
     glSamplerParameterfv(_shadowMapSampler, GL_TEXTURE_BORDER_COLOR, borderDepth);
+
+    glCreateTextures(GL_TEXTURE_2D, 1, &_noShadowTexture);
+    glTextureStorage2D(_noShadowTexture, 1, GL_DEPTH_COMPONENT32F, 1, 1);
 }
 
 ScenePassSystem::~ScenePassSystem() {
     glDeleteSamplers(1, &_shadowMapSampler);
+    glDeleteTextures(1, &_noShadowTexture);
 }
 
 void ScenePassSystem::Update(entt::registry& registry, RenderContext& context) const {
-    RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const entt::entity entity, const RenderTarget& target, const RenderPass& pass, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
+    RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const entt::entity entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
         RenderPasses::CullAndBind(registry, context, target);
-        const auto* const shader{context.Shaders.GetShader(pass.ShaderHandle)};
+        const auto* const shader{&context.Shaders.Scene};
         shader->UseProgram();
         shader->SetUniformMat4("Projection", projectionMatrix);
         shader->SetUniformMat4("View", viewTransform.ToMatrix());
@@ -144,7 +148,7 @@ void ScenePassSystem::Update(entt::registry& registry, RenderContext& context) c
         shader->SetUniformInt("TextureSpecular0", SpecularTextureUnit);
 
         if (registry.all_of<LitPassTag>(entity)) {
-            SetupLighting(shader, viewTransform, _shadowMapSampler, context, registry);
+            SetupLighting(shader, viewTransform, _shadowMapSampler, _noShadowTexture, context, registry);
         }
 
         for (const auto& batch : context.Scene.GetBatches()) {
