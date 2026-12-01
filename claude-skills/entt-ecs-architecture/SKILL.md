@@ -1,0 +1,172 @@
+---
+name: entt-ecs-architecture
+description: Use it when writing, designing or refactoring C++ code with EnTT in Vishengine. It says when to use ECS and when not to, and the rules for components, independent systems, pipeline, resources, assets and the lifecycle of entities.
+---
+
+# ECS architecture with EnTT
+
+The goal is simple, correct and fast code, in which systems do not depend on each other. ECS is a means: **the right solution is the simplest one that keeps the systems independent.** If a rule of this skill costs more than it gives, say so before applying it.
+
+Version in the project: EnTT 4.0 (`Libs/entt/src/entt/config/version.h`). Check the actual header before using less common APIs: never make up a signature. For performance see `entt-ecs-performance`, for reviews see `entt-ecs-review`.
+
+This skill is kept up to date with what is decided while working on the project: when a discussion changes a rule, change it here too.
+
+## First question: is ECS needed at all?
+
+Decide here, **before** creating a component or a system:
+
+| What you have to represent | Use | Example |
+|---|---|---|
+| It has an identity, or there are many in the scene: somebody looks it up, changes it, links it to something | entities + components | nodes, meshes, lights, cameras |
+| There is at most one | resource in `ctx()` | `InputState`, `PendingSelection` |
+| It is produced and consumed, and nobody looks for it afterwards | list in a resource, emptied by its consumer | `DebugLines`, `TransformChanges` |
+| A question waiting for an answer, possibly from several askers | entity with the request, then the answer on the same entity | `PickRequest` → `PickResult` |
+| A GPU object, a cache, an external library | plain class | `GpuScene`, `LineDrawer`, `MeshStore` |
+| A computation on a few values | free function | `CoordUtils::GetPitchYaw` |
+
+**Signs of abuse.** When you see one, go back to the table:
+- "Destroy the previous one, create the new one": there is only one, so it is a resource.
+- A component that a single system writes and a single system reads, always on a single entity.
+- A system of one line, or one that only exists to empty the queue of another.
+- An entity created only to have a place for a value.
+- More new types than lines of new logic.
+- Debug features and tools that need components, systems and pipeline steps.
+
+A real example. The debug ray was `PickingRay` + `PickingRaySystem` + `DebugLine` + `PickingRayLine`. Now it is:
+
+```cpp
+debugLines->Add(start, end, color, 5.f);   // the caller chooses the duration; whoever draws the lines removes the expired ones
+```
+
+## Non-negotiable principles
+
+1. **A system does not call, include or know another system**, not even disguised as a `std::function`, a pointer or a `trigger`.
+2. **The execution order is only in the pipeline.**
+3. **Components are only data.** No logic, virtual functions, inheritance, pointers to the registry or to other components.
+4. **One source of truth, and one writer** for every derived value.
+5. **Entities are referred to by id, and validated** with `registry.valid(e)` (or `storage.contains(e)`).
+6. **Destroying entities during the frame is deferred** (`DeadTag`).
+7. **The engine does not know the editor.**
+
+## When a new system is needed
+
+Only if all of these hold:
+- it works on many entities, or it is a step of the frame with its own order dependencies;
+- it has its own contract: it reads and writes other data than an existing system;
+- keeping it apart avoids a real coupling.
+
+Otherwise it is a function, or a line in the pipeline or in the system that already does that work. A queue is emptied by its consumer, if there is one; with several consumers, by a cleanup step.
+
+## Components
+
+- Small aggregate `struct`s. One component = one concept and **one writer**: a component written by three systems is three components (see `Camera` / `AspectRatio` / `ViewFrustum` / `FlySpeed`).
+- The settings of the user and the derived values are in different components.
+- Tags (empty structs) for rare or stable states.
+- References to other entities with `entt::entity` (empty: `entt::null`).
+- **Assets with handles**, never pointers or `shared_ptr`: `struct Mesh { Handle<MeshAsset> Value; };` (see "Assets").
+- At most pure methods that read their own fields.
+
+## Systems
+
+The standard form in the project is a free function in a namespace, one file for each system.
+
+```cpp
+// Systems/CameraSystem.h
+// Computes what each camera can see.
+// reads: ViewTransform, Projection
+// writes: ViewFrustum
+namespace CameraSystem {
+
+void Update(entt::registry& registry);
+
+}
+```
+
+- A class is fine if it has a justified **private** state: GPU objects, scratch memory, a thread pool.
+- Injecting shared resources (GPU classes, `ThreadPool`) is fine; injecting a system is not.
+- `const` in views and in `find`/`get` for everything that is only read.
+- It must work with no entities and without its optional resources (`ctx().find`).
+- Forbidden: mutable `static`s, global singletons, relying on the OpenGL state left by another system.
+
+**Checked contract.** `Tests/Unit/SystemContractTests.cpp` compares the comments with the code: an undeclared access fails, and so does a declaration that is no longer true.
+- Format: `// reads:` and `// writes:` lines, types separated by commas, notes in parentheses that are not nested, continued with `//         `.
+- A type that is read and written can be listed only among the `writes`.
+- Functions that receive the registry must be described in `KnownHelpers`.
+- Destroyed entities are not checked: say it in the description.
+
+## Communication
+
+Choose the simplest one that is enough:
+
+1. **State component or tag**, if the data belongs to entities of the scene (`WorldTransform`, `SelectedTag`).
+2. **Resource in `ctx()`**, if it is unique (`ViewportSizes`) or a queue (`TransformChanges`, `DebugLines`).
+3. **Request/answer entity**, if there can be several askers. The id of the entity links the question to its answer; destroying it cancels the question.
+4. **`entt::dispatcher`**, only at the boundaries (window, editor): always `enqueue`, delivered with `update()` at the sync point. Never in systems, never `trigger`.
+5. **Registry signals**, only for invariants and external mirrors (octree, GpuScene, counting the assets). Documented in `Core/RegistryBindings.h`. Listeners only do bookkeeping: the real work waits for its turn.
+
+**Reactive storage** (EnTT 4: `registry.storage<entt::reactive>(id)`) suits "what appeared since the last update". It does not suit:
+- events on many entities in every frame: measured 0.26 ms against 0.02 ms of a list, with 50,000 entities;
+- destruction: the entity may leave the storage before you read it.
+
+## Pipeline
+
+The phases are in `Core/Engine` (`BeginFrame`, `Simulate`, `Render`, `EndFrame`) and in `Core/RenderPipeline`. The application (`EditorApplication`, `Game`) puts them in order and adds its own steps. Every order dependency is a comment there:
+
+```cpp
+// After Transform and Projection: ViewTransform, Projection. writes: ViewFrustum
+{ PROFILE_SCOPE("Camera"); CameraSystem::Update(_registry); }
+```
+
+- `BeginFrame` is the sync point: it delivers the events, and takes a snapshot of input and time. Entities may be created here.
+- GLFW callbacks only enqueue.
+- Trivial steps do not have to be systems.
+
+## Engine and editor
+
+- `VishengineCore` does not include `Editor/` nor ImGui. `VishengineEditor` has its own components, resources and systems in `Editor/`.
+- Panels do not know systems: they write components and resources. They run after the systems, so what they change is used in the next frame.
+- If the renderer needs something of the editor, generalize the data (`DebugLines`, `CullingViewpoint`) instead of importing the editor type.
+
+## One place for delicate changes
+
+If a change requires remembering something else (a flag, a signal), make it go through a single function, and let a test forbid the rest:
+- transforms: only with `TransformUtils`, which sets `TransformDirtyFlag`;
+- `Mesh` and `Material`: only with `replace()`/`patch()`, otherwise the reference counts and GpuScene do not notice;
+- archetypes: only in the factories (`LightFactory`, `CameraFactory`, `RenderTargetFactory`).
+
+Before adding a state, check whether it already exists. Mistakes already made here: the direction of the light written in `WorldTransform` (derived), the orientation of the camera stored three times.
+
+## Assets
+
+- The stores are in `AssetStores/` (`SlotMap`): components hold a `Handle<T>` = index + generation. The generation recognizes the handles to removed things; the index stays small, and the GPU needs it.
+- An asset is released with the last component that refers to it (`ComponentReferences`).
+- Do not put them in `ctx()`: the registry outlives the OpenGL context.
+- Avoid enums shared by engine and editor: use handles, or named fields.
+
+## Resources in `ctx()`
+
+- Create them at initialization; in systems use `find<const T>()`, or `get` if they are guaranteed.
+- Careful: `emplace` can move the small resources. Call it **before** taking pointers to other ones.
+
+## Lifecycle
+
+- During a view: changing or destroying the current entity is fine; adding or removing the iterated types on other entities is not.
+- `DeadTag` + destruction of the subtree at the end of the frame. Meshes and children follow the node.
+- Before using a stored entity: `valid()`. In a hot loop, `storage.contains(e)` checks the version too.
+
+## Tests
+
+- GoogleTest, in `Tests/Unit` (no GPU) and `Tests/OpenGL`. Also test: no entities, missing resources, an entity destroyed before it is used, several events in the same frame.
+- `Tests/Unit/ArchitectureTests.cpp` checks the rules on the sources: add one when you introduce a new constraint, and break it on purpose to see that it is noticed.
+- Commit only if the build and the tests actually pass.
+
+## Checklist
+
+- [ ] I answered "is ECS needed at all?", and the number of new types is the minimum.
+- [ ] No system includes or calls another system; no global state.
+- [ ] Every derived value has one writer; nothing is duplicated.
+- [ ] `reads:`/`writes:` are true; `const` where I only read.
+- [ ] The order, and its reason, is in the pipeline.
+- [ ] Stored entities are validated; destruction is deferred.
+- [ ] It is clear who empties each queue.
+- [ ] There is a test and, if it is about performance, a number before and after.
