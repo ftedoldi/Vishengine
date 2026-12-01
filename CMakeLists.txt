@@ -25,6 +25,7 @@ add_subdirectory(Libs/assimp)
 add_subdirectory(Libs/entt)
 
 find_package(OpenGL REQUIRED)
+find_package(Threads REQUIRED)
 
 # -----------------------------
 # GLAD
@@ -185,6 +186,7 @@ target_link_libraries(${PROJECT_NAME}Core PUBLIC
         imguizmo
         glad
         OpenGL::GL
+        Threads::Threads
 )
 
 # -----------------------------

@@ -14,89 +14,31 @@
 #include "Components/WorldBoundingBox.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Coordinates/Transform.h"
+#include "Core/ThreadPool.h"
 #include "Events/GameEvents.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <vector>
+#include <algorithm>
+#include <cstddef>
 
 namespace {
 
-// The storages used to propagate the transforms: finding them in the registry for each entity would take longer than
-// computing its transform.
-class TransformPropagation {
-public:
-    explicit TransformPropagation(entt::registry& registry)
-        : _registry{registry},
-          _relativeTransforms{registry.storage<RelativeTransform>()},
-          _worldTransforms{registry.storage<WorldTransform>()},
-          _relationships{registry.storage<Relationship>()},
-          _meshNodes{registry.storage<MeshNode>()},
-          _boundingBoxes{registry.storage<BoundingBox>()},
-          _worldBoundingBoxes{registry.storage<WorldBoundingBox>()},
-          _dirtyFlags{registry.storage<TransformDirtyFlag>()} {}
+// Entities updated by a single task: enough to make up for the cost of starting it.
+constexpr std::size_t ChunkSize{256};
 
-    // World transform of the entity's parent, or the identity for root entities.
-    [[nodiscard]] Transform GetParentWorldTransform(const entt::entity entity) const {
-        const auto parent{_relationships.get(entity).Parent};
-        return parent != entt::null && _worldTransforms.contains(parent) ? _worldTransforms.get(parent).Value : Transform{};
+// True when an ancestor will also be propagated: that propagation already reaches the entity.
+template<typename View, typename Relationships>
+bool HasDirtyAncestor(const entt::entity entity, const View& dirtyView, const Relationships& relationships) {
+    auto parent{relationships.get(entity).Parent};
+    while (parent != entt::null && relationships.contains(parent)) {
+        if (dirtyView.contains(parent)) {
+            return true;
+        }
+        parent = relationships.get(parent).Parent;
     }
-
-    // True when an ancestor will also be propagated: that propagation already reaches this entity.
-    [[nodiscard]] bool HasDirtyAncestor(const entt::entity entity) const {
-        auto parent{_relationships.get(entity).Parent};
-        while (parent != entt::null && _relationships.contains(parent)) {
-            if (_dirtyFlags.contains(parent) && _relativeTransforms.contains(parent) && _worldTransforms.contains(parent)) {
-                return true;
-            }
-            parent = _relationships.get(parent).Parent;
-        }
-        return false;
-    }
-
-    // Computes the world transform of entity and of its whole subtree, given the parent's world transform.
-    // The updated entities are appended to updatedEntities.
-    void Propagate(const entt::entity entity, const Transform& parentWorldTransform, std::vector<entt::entity>& updatedEntities) {
-        const auto worldTransform{parentWorldTransform.Cumulate(_relativeTransforms.get(entity).Value)};
-        _worldTransforms.get(entity).Value = worldTransform;
-
-        // Mesh entities are not part of the hierarchy: they share the transform of the node that owns them.
-        if (_meshNodes.contains(entity)) {
-            for (const auto meshEntity : _meshNodes.get(entity).Meshes) {
-                // patch: GpuScene listens to the changes.
-                _worldTransforms.patch(meshEntity, [&worldTransform](WorldTransform& meshTransform) { meshTransform.Value = worldTransform; });
-            }
-        }
-
-        if (_boundingBoxes.contains(entity)) {
-            const auto worldBox{CoordUtils::TransformBox(_boundingBoxes.get(entity).Box, worldTransform)};
-            if (_worldBoundingBoxes.contains(entity)) {
-                _worldBoundingBoxes.get(entity).Box = worldBox;
-            } else {
-                _registry.emplace<WorldBoundingBox>(entity, worldBox);
-            }
-        }
-
-        updatedEntities.push_back(entity);
-
-        for (const auto child : _relationships.get(entity).Children) {
-            Propagate(child, worldTransform, updatedEntities);
-        }
-    }
-
-private:
-    template<typename Component>
-    using Storage = entt::registry::storage_for_type<Component>;
-
-    entt::registry& _registry;
-    Storage<RelativeTransform>& _relativeTransforms;
-    Storage<WorldTransform>& _worldTransforms;
-    Storage<Relationship>& _relationships;
-    Storage<MeshNode>& _meshNodes;
-    Storage<BoundingBox>& _boundingBoxes;
-    Storage<WorldBoundingBox>& _worldBoundingBoxes;
-    Storage<TransformDirtyFlag>& _dirtyFlags;
-};
+    return false;
+}
 
 // Moves every directional light's shadow viewpoint so that it follows the active camera, and updates its projection.
 // This runs every frame (not only when the light is dirty) because it depends on the camera, which moves independently.
@@ -130,15 +72,97 @@ void UpdateDirectionalLightTransforms(entt::registry& registry) {
 
 }
 
-void TransformSystem::Init(entt::registry& registry) const {
-    TransformPropagation propagation{registry};
-    std::vector<entt::entity> updatedEntities{};
-    const auto relationshipEntitiesView{registry.view<RelativeTransform, Relationship, WorldTransform>()};
-    for (const auto entity : relationshipEntitiesView) {
-        if (registry.get<Relationship>(entity).Parent == entt::null) {
-            propagation.Propagate(entity, Transform{}, updatedEntities);
+TransformSystem::TransformSystem(ThreadPool* const threadPool) : _threadPool{threadPool} {}
+
+template<typename Function>
+void TransformSystem::_forEachChunk(const std::size_t count, const Function& function) {
+    const auto chunkCount{(count + ChunkSize - 1) / ChunkSize};
+    if (_chunkOutputs.size() < chunkCount) {
+        _chunkOutputs.resize(chunkCount);
+    }
+    const auto runChunk{[this, &function](const std::size_t begin, const std::size_t end) { function(begin, end, _chunkOutputs[begin / ChunkSize]); }};
+    if (_threadPool) {
+        _threadPool->ParallelFor(count, ChunkSize, runChunk);
+    } else {
+        for (std::size_t begin{0}; begin < count; begin += ChunkSize) {
+            runChunk(begin, std::min(begin + ChunkSize, count));
         }
     }
+    for (std::size_t chunk{0}; chunk < chunkCount; ++chunk) {
+        auto& entities{_chunkOutputs[chunk].Entities};
+        _updatedEntities.insert(_updatedEntities.end(), entities.begin(), entities.end());
+        entities.clear();
+    }
+}
+
+void TransformSystem::_propagate(entt::registry& registry) {
+    // Found once: looking them up in the registry for each entity would take longer than computing its transform.
+    const auto& relativeTransforms{registry.storage<RelativeTransform>()};
+    auto& worldTransforms{registry.storage<WorldTransform>()};
+    const auto& relationships{registry.storage<Relationship>()};
+    const auto& meshNodes{registry.storage<MeshNode>()};
+    const auto& boundingBoxes{registry.storage<BoundingBox>()};
+    auto& worldBoundingBoxes{registry.storage<WorldBoundingBox>()};
+
+    // One level of the hierarchy at a time: the entities of a level do not depend on each other, so the threads only write
+    // components of different entities, and none is added or removed.
+    for (std::size_t levelBegin{0}; levelBegin < _updatedEntities.size();) {
+        const auto levelEnd{_updatedEntities.size()};
+        _forEachChunk(levelEnd - levelBegin, [&, levelBegin](const std::size_t begin, const std::size_t end, ChunkOutput& output) {
+            for (auto i{levelBegin + begin}; i < levelBegin + end; ++i) {
+                const auto entity{_updatedEntities[i]};
+                const auto& [parent, children]{relationships.get(entity)};
+
+                auto worldTransform{relativeTransforms.get(entity).Value};
+                if (parent != entt::null && worldTransforms.contains(parent)) {
+                    worldTransform = worldTransforms.get(parent).Value.Cumulate(worldTransform);
+                }
+                worldTransforms.get(entity).Value = worldTransform;
+
+                // Mesh entities are not part of the hierarchy: they share the transform of the node that owns them.
+                if (meshNodes.contains(entity)) {
+                    for (const auto meshEntity : meshNodes.get(entity).Meshes) {
+                        worldTransforms.get(meshEntity).Value = worldTransform;
+                        output.ChangedMeshes.push_back(meshEntity);
+                    }
+                }
+
+                if (boundingBoxes.contains(entity)) {
+                    if (worldBoundingBoxes.contains(entity)) {
+                        worldBoundingBoxes.get(entity).Box = CoordUtils::TransformBox(boundingBoxes.get(entity).Box, worldTransform);
+                    } else {
+                        output.WithoutWorldBoundingBox.push_back(entity);
+                    }
+                }
+
+                output.Entities.insert(output.Entities.end(), children.begin(), children.end());
+            }
+        });
+        levelBegin = levelEnd;
+    }
+
+    for (auto& output : _chunkOutputs) {
+        for (const auto entity : output.WithoutWorldBoundingBox) {
+            registry.emplace<WorldBoundingBox>(entity, CoordUtils::TransformBox(boundingBoxes.get(entity).Box, worldTransforms.get(entity).Value));
+        }
+        output.WithoutWorldBoundingBox.clear();
+        // Only to notify the changes: GpuScene listens to them.
+        for (const auto meshEntity : output.ChangedMeshes) {
+            worldTransforms.patch(meshEntity);
+        }
+        output.ChangedMeshes.clear();
+    }
+}
+
+void TransformSystem::Init(entt::registry& registry) {
+    _updatedEntities.clear();
+    const auto relationshipEntitiesView{registry.view<RelativeTransform, Relationship, WorldTransform>()};
+    for (const auto entity : relationshipEntitiesView) {
+        if (relationshipEntitiesView.get<Relationship>(entity).Parent == entt::null) {
+            _updatedEntities.push_back(entity);
+        }
+    }
+    _propagate(registry);
 
     const auto viewEntitiesView{registry.view<WorldTransform, ViewTransform>()};
     viewEntitiesView.each([](const WorldTransform& worldTransform, ViewTransform& viewTransform) {
@@ -147,17 +171,21 @@ void TransformSystem::Init(entt::registry& registry) const {
 }
 
 void TransformSystem::Update(entt::registry& registry, entt::dispatcher& eventDispatcher) {
-    // Propagate only from the top-most dirty entities: each subtree is visited exactly once,
-    // and every entity combines its parent's (already up to date) world transform instead of walking up to the root.
+    // Propagate only from the top-most dirty entities: each subtree is visited exactly once.
     // A view and not an owning group: the group would reorder the transforms every time a flag is set or cleared.
     const auto dirtyView{registry.view<TransformDirtyFlag, RelativeTransform, WorldTransform, Relationship>()};
-    TransformPropagation propagation{registry};
+    const auto& dirtyFlags{registry.storage<TransformDirtyFlag>()};
+    const auto& relationships{registry.storage<Relationship>()};
     _updatedEntities.clear();
-    for (const auto entity : dirtyView) {
-        if (!propagation.HasDirtyAncestor(entity)) {
-            propagation.Propagate(entity, propagation.GetParentWorldTransform(entity), _updatedEntities);
+    _forEachChunk(dirtyFlags.size(), [&](const std::size_t begin, const std::size_t end, ChunkOutput& output) {
+        for (auto i{begin}; i < end; ++i) {
+            const auto entity{dirtyFlags.data()[i]};
+            if (dirtyView.contains(entity) && !HasDirtyAncestor(entity, dirtyView, relationships)) {
+                output.Entities.push_back(entity);
+            }
         }
-    }
+    });
+    _propagate(registry);
     if (!_updatedEntities.empty()) {
         eventDispatcher.trigger(GameEvents::TransformsUpdated{_updatedEntities});
     }

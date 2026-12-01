@@ -7,12 +7,18 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/WorldBoundingBox.h"
 #include "Core/LightFactory.h"
+#include "Core/ThreadPool.h"
+#include "Coordinates/CoordinateUtils.h"
 #include "Events/GameEvents.h"
 #include "Systems/TransformSystem.h"
 
 #include <entt/entt.hpp>
 #include <gmock/gmock.h>
 
+#include <random>
+#include <set>
+#include <string>
+#include <thread>
 #include <vector>
 
 using SceneTesting::AddMeshEntity;
@@ -357,4 +363,164 @@ TEST(LightFactory, DefaultShadowRangeCoversBothSidesOfTheCamera) {
     EXPECT_GE(light.ShadowFarPlane, 2.f * light.ShadowDistance);
     EXPECT_GT(light.ShadowNearPlane, 0.f);
     EXPECT_LT(light.ShadowNearPlane, light.ShadowFarPlane);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Parallel updates
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// A scene with many nodes, the same for the same seed. maxDepth 1: only roots.
+struct LargeScene {
+    LargeScene(const unsigned seed, const int nodeCount, const int maxDepth) : Random{seed} {
+        std::vector<int> depths{};
+        for (int i{0}; i < nodeCount; ++i) {
+            auto parent{entt::entity{entt::null}};
+            int depth{1};
+            // A tenth of the nodes are roots; the others prefer the last nodes, to make deep hierarchies as well as wide ones.
+            if (i > 0 && maxDepth > 1 && Random() % 10 != 0) {
+                const auto candidate{Random() % 2 == 0 ? static_cast<std::size_t>(i - 1) : Random() % static_cast<std::size_t>(i)};
+                if (depths[candidate] < maxDepth) {
+                    parent = Nodes[candidate];
+                    depth = depths[candidate] + 1;
+                }
+            }
+            depths.push_back(depth);
+            Nodes.push_back(MakeNode(Registry, NextTransform(), parent));
+            if (Random() % 2 == 0) {
+                Registry.emplace<BoundingBox>(Nodes.back(), Box{glm::vec3{-1.f}, glm::vec3{1.f, 2.f, 3.f}});
+            }
+            for (auto meshCount{Random() % 3}; meshCount > 0; --meshCount) {
+                SceneTesting::AddMeshEntity(Registry, Nodes.back());
+            }
+        }
+        Dispatcher.sink<GameEvents::TransformsUpdated>().connect<&LargeScene::OnTransformsUpdated>(this);
+        Registry.on_update<WorldTransform>().connect<&LargeScene::OnMeshChanged>(this);
+    }
+
+    Transform NextTransform() {
+        std::uniform_real_distribution<float> value{-1.f, 1.f};
+        const auto angle{value(Random) * 3.f};
+        const glm::vec3 position{value(Random), value(Random), value(Random)};
+        return Transform{position, glm::angleAxis(angle, glm::normalize(glm::vec3{position.y, 1.f, position.x})), 1.f + 0.1f * value(Random)};
+    }
+
+    void MoveSome(const int oneIn) {
+        for (const auto node : Nodes) {
+            if (Random() % static_cast<unsigned>(oneIn) == 0) {
+                Registry.get<RelativeTransform>(node).Value = NextTransform();
+                Registry.emplace_or_replace<TransformDirtyFlag>(node);
+            }
+        }
+    }
+
+    void OnTransformsUpdated(const GameEvents::TransformsUpdated& event) {
+        Thread = std::this_thread::get_id();
+        Updated.insert(Updated.end(), event.Entities.begin(), event.Entities.end());
+    }
+
+    void OnMeshChanged(entt::registry&, const entt::entity entity) {
+        EXPECT_EQ(std::this_thread::get_id(), MainThread);
+        ChangedMeshes.push_back(entity);
+    }
+
+    std::mt19937 Random;
+    entt::registry Registry{};
+    entt::dispatcher Dispatcher{};
+    std::vector<entt::entity> Nodes{};
+    std::vector<entt::entity> Updated{};
+    std::vector<entt::entity> ChangedMeshes{};
+    std::thread::id MainThread{std::this_thread::get_id()};
+    std::thread::id Thread{};
+};
+
+struct LargeSceneShape {
+    const char* Name{};
+    int NodeCount{};
+    int MaxDepth{};
+};
+
+class ParallelTransforms : public testing::TestWithParam<LargeSceneShape> {};
+
+}
+
+TEST_P(ParallelTransforms, AreTheSameAsTheOnesComputedByOneThread) {
+    const auto [name, nodeCount, maxDepth]{GetParam()};
+    LargeScene serial{3, nodeCount, maxDepth};
+    LargeScene parallel{3, nodeCount, maxDepth};
+    ThreadPool pool{8};
+    TransformSystem serialSystem{};
+    TransformSystem parallelSystem{&pool};
+
+    for (int frame{0}; frame < 12; ++frame) {
+        if (frame == 0) {
+            serialSystem.Init(serial.Registry);
+            parallelSystem.Init(parallel.Registry);
+        } else {
+            serial.MoveSome(frame % 4 == 0 ? 1 : 4);
+            parallel.MoveSome(frame % 4 == 0 ? 1 : 4);
+            serialSystem.Update(serial.Registry, serial.Dispatcher);
+            parallelSystem.Update(parallel.Registry, parallel.Dispatcher);
+            ASSERT_EQ(parallel.Thread, parallel.MainThread);
+        }
+
+        // Not only the same results: also the same order, so that a run can be reproduced.
+        ASSERT_EQ(serial.Updated, parallel.Updated);
+        ASSERT_EQ(serial.ChangedMeshes, parallel.ChangedMeshes);
+        ASSERT_EQ((std::set<entt::entity>{parallel.Updated.begin(), parallel.Updated.end()}.size()), parallel.Updated.size()) << "updated twice";
+        ASSERT_TRUE(parallel.Registry.view<TransformDirtyFlag>().empty() || frame == 0);
+
+        for (const auto node : serial.Nodes) {
+            // Checked against the definition, not only against the other system.
+            Transform expected{serial.Registry.get<RelativeTransform>(node).Value};
+            for (auto parent{serial.Registry.get<Relationship>(node).Parent}; parent != entt::null; parent = serial.Registry.get<Relationship>(parent).Parent) {
+                expected = serial.Registry.get<RelativeTransform>(parent).Value.Cumulate(expected);
+            }
+            const auto& actual{parallel.Registry.get<WorldTransform>(node).Value};
+            ASSERT_LT(glm::length(actual.Position - expected.Position), 1e-2f) << "frame " << frame;
+            ASSERT_EQ(actual.Position, serial.Registry.get<WorldTransform>(node).Value.Position);
+            if (const auto* const meshNode{parallel.Registry.try_get<MeshNode>(node)}) {
+                for (const auto mesh : meshNode->Meshes) {
+                    ASSERT_EQ(parallel.Registry.get<WorldTransform>(mesh).Value.Position, actual.Position);
+                }
+            }
+            ASSERT_EQ(parallel.Registry.all_of<WorldBoundingBox>(node), parallel.Registry.all_of<BoundingBox>(node));
+            if (const auto* const worldBox{parallel.Registry.try_get<WorldBoundingBox>(node)}) {
+                const auto box{CoordUtils::TransformBox(parallel.Registry.get<BoundingBox>(node).Box, actual)};
+                ASSERT_EQ(worldBox->Box.Min, box.Min);
+                ASSERT_EQ(worldBox->Box.Max, box.Max);
+            }
+        }
+        serial.Updated.clear();
+        parallel.Updated.clear();
+        serial.ChangedMeshes.clear();
+        parallel.ChangedMeshes.clear();
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(Scenes, ParallelTransforms,
+                         testing::Values(LargeSceneShape{"Few", 50, 5}, LargeSceneShape{"OneChunk", 256, 1}, LargeSceneShape{"OneMoreThanAChunk", 257, 1},
+                                         LargeSceneShape{"Flat", 5000, 1}, LargeSceneShape{"Shallow", 5000, 3}, LargeSceneShape{"Deep", 5000, 60}),
+                         [](const auto& info) { return std::string{info.param.Name}; });
+
+TEST(ParallelTransformsOfOneTree, AllTheChildrenOfARootAreMoved) {
+    // The root is a single task: its children must be split anyway.
+    entt::registry registry{};
+    entt::dispatcher dispatcher{};
+    ThreadPool pool{8};
+    TransformSystem system{&pool};
+    const auto root{MakeNode(registry)};
+    std::vector<entt::entity> children{};
+    for (int i{0}; i < 5000; ++i) {
+        children.push_back(MakeNode(registry, Transform{{static_cast<float>(i), 0.f, 0.f}}, root));
+    }
+    system.Init(registry);
+    registry.clear<TransformDirtyFlag>();
+    registry.get<RelativeTransform>(root).Value.Position = {0.f, 7.f, 0.f};
+    registry.emplace_or_replace<TransformDirtyFlag>(root);
+    system.Update(registry, dispatcher);
+    for (int i{0}; i < 5000; ++i) {
+        ASSERT_EQ(registry.get<WorldTransform>(children[static_cast<std::size_t>(i)]).Value.Position, glm::vec3(static_cast<float>(i), 7.f, 0.f));
+    }
 }

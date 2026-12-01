@@ -121,7 +121,7 @@ void Game::_initSystems() {
     editorCameraRenderTarget.Passes.push_back(editorCameraRenderPass);
     _registry.emplace<LitPassTag>(editorCameraRenderTargetEntity);
 
-    _transformSystem = std::make_unique<TransformSystem>();
+    _transformSystem = std::make_unique<TransformSystem>(&_threadPool);
     _octree = std::make_unique<Octree>();
     _spatialSystem = std::make_unique<SpatialSystem>(_octree.get(), _registry, _dispatcher);
     _pickingSystem = std::make_unique<PickingSystem>(_octree.get(), _dispatcher, _registry);

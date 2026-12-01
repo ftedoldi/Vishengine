@@ -7,6 +7,7 @@
 #include "DataStructures/Octree.h"
 #include "GUIDrawer.h"
 #include "InputManager.h"
+#include "ThreadPool.h"
 #include "Systems/CameraProjectionUpdaterSystem.h"
 #include "Systems/CameraSystem.h"
 #include "Systems/EditorCameraMoveSystem.h"
@@ -63,6 +64,8 @@ private:
 
     // Prevents re-entrant frames (the window refresh callback can fire while events are being polled).
     bool _isRenderingFrame{false};
+
+    ThreadPool _threadPool{};
 
     std::unique_ptr<MeshController> _meshController{};
 
