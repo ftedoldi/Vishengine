@@ -39,6 +39,7 @@ const std::map<std::string, Access>& KnownHelpers() {
         {"EditorSelection::Clear", {{}, {"SelectedTag"}}},
         {"EntityUtils::DestroyHierarchy", {{"MeshNode"}, {"Relationship"}}},
         {"RenderPasses::ForEach", {{"RenderTarget", "ViewTransform", "Projection"}, {"Framebuffer"}}},
+        {"RenderPasses::GetCullingFrustum", {{"RenderTarget", "ViewTransform", "Projection"}, {}}},
         {"RenderPasses::CullAndBind", {{"RenderTarget", "ViewTransform", "Projection", "GpuScene"}, {}}},
         {"RenderPasses::IsViewpoint", {{"ViewTransform", "Projection"}, {}}},
         {"octree->Raycast", {{"Octree"}, {}}},

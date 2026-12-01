@@ -4,6 +4,7 @@
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Coordinates/Transform.h"
+#include "DataStructures/Frustum.h"
 #include "RenderingComponents/RenderContext.h"
 
 #include <entt/entt.hpp>
@@ -29,6 +30,9 @@ void ForEach(entt::registry& registry, const RenderContext& context, const Rende
         }
     }
 }
+
+// What is drawn in a target: the frustum of its culling viewpoint, or of its viewpoint, which must be one (see IsViewpoint).
+[[nodiscard]] Frustum GetCullingFrustum(const entt::registry& registry, const RenderTarget& target);
 
 // Culls the scene, on the GPU, for a target, and binds the result for drawing.
 void CullAndBind(const entt::registry& registry, RenderContext& context, const RenderTarget& target);

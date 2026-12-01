@@ -8,7 +8,7 @@
 // Draws the debug lines, and removes the ones that have lasted long enough; and the bounding boxes, colored by whether they are in the
 // frustum of the culling viewpoint.
 // A class because of its line drawer, on the GPU.
-// reads: RenderTarget, ViewTransform, Projection, ViewFrustum, BoundingBox, WorldTransform, FrameTime (resource)
+// reads: RenderTarget, ViewTransform, Projection, BoundingBox, WorldTransform, FrameTime (resource)
 // writes: Framebuffer (GPU), DebugLines (resource)
 class DebugPassSystem {
 public:

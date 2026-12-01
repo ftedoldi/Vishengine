@@ -10,7 +10,6 @@
 #include "Resources/InputState.h"
 #include "Editor/Resources/DebugDrawSettings.h"
 #include "Editor/Resources/ScenePanelInputState.h"
-#include "Systems/CameraSystem.h"
 #include "Editor/Systems/PickRequestSystem.h"
 #include "Editor/Systems/PickSelectionSystem.h"
 #include "Systems/SpatialSystem.h"

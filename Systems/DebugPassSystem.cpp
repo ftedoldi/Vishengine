@@ -1,7 +1,6 @@
 #include "DebugPassSystem.h"
 
 #include "Components/BoundingBox.h"
-#include "Components/Camera/ViewFrustum.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "DataStructures/Frustum.h"
@@ -15,16 +14,12 @@
 
 void DebugPassSystem::Update(entt::registry& registry, const RenderContext& context) const {
     RenderPasses::ForEach(registry, context, RenderLayer::DebugFrustumIntersections, [&](entt::entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
-        const auto cullingViewpoint{registry.valid(target.CullingViewpoint) ? target.CullingViewpoint : target.Viewpoint};
-        const auto* const viewFrustum{registry.try_get<const ViewFrustum>(cullingViewpoint)};
-        if (!viewFrustum) {
-            return;
-        }
+        const auto cullingFrustum{RenderPasses::GetCullingFrustum(registry, target)};
         auto insideBatch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix, {1.f, 0.f, 0.f})};
         auto outsideBatch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix, {0.f, 1.f, 0.f})};
         registry.view<const BoundingBox, const WorldTransform>().each([&](const BoundingBox& boundingBox, const WorldTransform& worldTransform) {
             const auto worldBox{CoordUtils::TransformBox(boundingBox.Box, worldTransform.Value)};
-            auto& batch{FrustumUtils::IntersectsFrustum(worldBox, viewFrustum->Value) ? insideBatch : outsideBatch};
+            auto& batch{FrustumUtils::IntersectsFrustum(worldBox, cullingFrustum) ? insideBatch : outsideBatch};
             batch.AddBox(worldBox.Min, worldBox.Max);
         });
     });

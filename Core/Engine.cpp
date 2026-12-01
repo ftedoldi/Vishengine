@@ -17,8 +17,7 @@
 #include "Resources/TransformChanges.h"
 #include "Resources/ViewportSizes.h"
 #include "ScopedTimer.h"
-#include "Systems/CameraProjectionUpdaterSystem.h"
-#include "Systems/CameraSystem.h"
+#include "Systems/CameraProjectionSystem.h"
 #include "Systems/DestroyDeadSystem.h"
 #include "Systems/DirectionalLightSystem.h"
 #include "Systems/SpatialSystem.h"
@@ -147,10 +146,8 @@ void Engine::Simulate() {
     { PROFILE_SCOPE("Transform");         _transformSystem->Update(_registry); }
     // After Transform: WorldTransform of the camera and of the lights. writes: ViewTransform and Projection of the lights
     { PROFILE_SCOPE("Directional Light"); DirectionalLightSystem::Update(_registry); }
-    // writes: AspectRatio and Projection of the cameras
-    { PROFILE_SCOPE("Projection");        CameraProjectionUpdaterSystem::Update(_registry); }
-    // After Transform and Projection: ViewTransform, Projection. writes: ViewFrustum
-    { PROFILE_SCOPE("Camera");            CameraSystem::Update(_registry); }
+    // writes: Projection of the cameras
+    { PROFILE_SCOPE("Projection");        CameraProjectionSystem::Update(_registry); }
     // After Transform: TransformChanges, WorldTransform, WorldBoundingBox. writes: OctreeLocation, Octree
     { PROFILE_SCOPE("Spatial");           SpatialSystem::Update(_registry); }
 }

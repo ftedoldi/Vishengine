@@ -1,8 +1,6 @@
 #include "CameraFactory.h"
 
-#include "Components/Camera/AspectRatio.h"
 #include "Components/Camera/GameCameraTag.h"
-#include "Components/Camera/ViewFrustum.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Core/TransformUtils.h"
@@ -37,10 +35,8 @@ entt::entity CameraFactory::CreateCamera(entt::registry& registry,
 
     registry.emplace<ViewTransform>(cameraEntity);
 
-    // Kept up to date by CameraProjectionUpdaterSystem and CameraSystem.
+    // Kept up to date by CameraProjectionSystem.
     registry.emplace<Projection>(cameraEntity, camera.GetProjectionMatrix(aspectRatio));
-    registry.emplace<AspectRatio>(cameraEntity, aspectRatio);
-    registry.emplace<ViewFrustum>(cameraEntity);
 
     return cameraEntity;
 }

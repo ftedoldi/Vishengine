@@ -7,8 +7,8 @@ enum class CameraType {
     Orthographic,
 };
 
-// The settings of a camera. Where it looks is in its transform (-Z is forward); what is computed from them is in AspectRatio,
-// Projection and ViewFrustum.
+// The settings of a camera. Where it looks is in its transform (-Z is forward); what is computed from them is in
+// Projection.
 struct Camera {
     CameraType Type{CameraType::Perspective};
 

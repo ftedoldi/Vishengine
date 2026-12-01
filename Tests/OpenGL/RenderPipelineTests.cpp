@@ -26,7 +26,6 @@
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/ViewportSizes.h"
-#include "Systems/CameraSystem.h"
 #include "Systems/DirectionalLightSystem.h"
 #include "Core/RenderPipeline.h"
 #include "Systems/TransformSystem.h"
@@ -143,7 +142,6 @@ protected:
     void RenderFrame() {
         TransformSystem{}.Update(Registry);
         DirectionalLightSystem::Update(Registry);
-        CameraSystem::Update(Registry);
         Renderer->Update(Registry);
     }
 
