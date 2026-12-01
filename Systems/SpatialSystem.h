@@ -4,8 +4,10 @@
 #include "Events/GameEvents.h"
 
 #include <entt/entt.hpp>
-#include <unordered_set>
 
+#include <vector>
+
+// Keeps the octree in sync with the scene.
 class SpatialSystem {
 public:
     SpatialSystem(Octree* octree, entt::registry& registry, entt::dispatcher& sceneDispatcher);
@@ -20,20 +22,21 @@ public:
     void Update(entt::registry& registry);
 
 private:
-    void _onTransformUpdated(GameEvents::TransformUpdated transformUpdatedEvent);
+    void _onTransformsUpdated(const GameEvents::TransformsUpdated& transformsUpdatedEvent);
 
-    // Removes a destroyed entity from the octree node that stores it.
-    void _onOctreeLocationDestroyed(entt::registry& registry, entt::entity entity);
+    // An entity may have become one that belongs in the octree.
+    void _onComponentConstructed(entt::registry& registry, entt::entity entity);
 
-    void _insertNewEntities(entt::registry& registry) const;
+    // Removes a destroyed entity from the octree.
+    void _onOctreeLocationDestroyed(entt::registry& registry, entt::entity entity) const;
 
-    void _updateOctree(entt::registry& registry) const;
-
-    void _performFrustumCulling(entt::registry& registry) const;
-
-    std::unordered_set<entt::entity> _entities{};
+    // Entities whose transform changed, and entities that may have to be inserted, since the last update.
+    std::vector<entt::entity> _movedEntities{};
+    std::vector<entt::entity> _newEntities{};
 
     Octree* _octree{};
 
     entt::registry& _registry;
+
+    entt::dispatcher& _dispatcher;
 };

@@ -1,0 +1,53 @@
+#include "RangeAllocator.h"
+
+#include <cassert>
+#include <iterator>
+
+std::optional<uint32_t> RangeAllocator::Allocate(const uint32_t size) {
+    assert(size > 0);
+    // First fit: keeps the ranges packed towards the beginning.
+    for (auto it{_freeRanges.begin()}; it != _freeRanges.end(); ++it) {
+        const auto [offset, freeSize]{*it};
+        if (freeSize < size) {
+            continue;
+        }
+        _freeRanges.erase(it);
+        if (freeSize > size) {
+            _freeRanges.emplace(offset + size, freeSize - size);
+        }
+        _freeSize -= size;
+        return offset;
+    }
+    return std::nullopt;
+}
+
+void RangeAllocator::Free(uint32_t offset, uint32_t size) {
+    assert(size > 0 && offset + size <= _capacity);
+    _freeSize += size;
+
+    auto next{_freeRanges.lower_bound(offset)};
+    assert(next == _freeRanges.end() || offset + size <= next->first);
+    if (next != _freeRanges.end() && offset + size == next->first) {
+        size += next->second;
+        next = _freeRanges.erase(next);
+    }
+    if (next != _freeRanges.begin()) {
+        const auto previous{std::prev(next)};
+        assert(previous->first + previous->second <= offset);
+        if (previous->first + previous->second == offset) {
+            previous->second += size;
+            return;
+        }
+    }
+    _freeRanges.emplace(offset, size);
+}
+
+void RangeAllocator::Grow(const uint32_t newCapacity) {
+    assert(newCapacity >= _capacity);
+    if (newCapacity == _capacity) {
+        return;
+    }
+    const auto oldCapacity{_capacity};
+    _capacity = newCapacity;
+    Free(oldCapacity, newCapacity - oldCapacity);
+}

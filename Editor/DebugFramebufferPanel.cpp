@@ -1,6 +1,8 @@
 #include "DebugFramebufferPanel.h"
 
 #include "Camera/CameraFactory.h"
+#include "Components/Camera/Camera.h"
+#include "Components/Camera/EditorCameraTag.h"
 #include "Components/RenderingComponents.h"
 #include "EditorTheme.h"
 #include "Events/EditorEvents.h"
@@ -31,6 +33,11 @@ void DebugFramebufferPanel::_createDebugCamera(entt::registry& registry) {
     auto& renderTarget{registry.emplace<RenderTarget>(_debugViewEntity)};
     renderTarget.FramebufferHandle = FramebufferID::FrustumDebugView;
     renderTarget.Viewpoint = _debugViewEntity;
+    // Show what the editor camera culls.
+    const auto editorCameras{registry.view<Camera, EditorCameraTag>()};
+    if (editorCameras.begin() != editorCameras.end()) {
+        renderTarget.CullingViewpoint = *editorCameras.begin();
+    }
 
     LayersMask sceneLayers{};
     sceneLayers.Layers.set(static_cast<size_t>(RenderLayer::SceneMeshes));

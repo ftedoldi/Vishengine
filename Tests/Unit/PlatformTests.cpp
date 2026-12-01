@@ -107,7 +107,7 @@ TEST(Paths, FallsBackToTheSourceTree) {
 }
 
 TEST(Paths, EveryShaderUsedByTheEngineExists) {
-    for (const auto* const name : {"vertex.glsl", "fragment.glsl", "ShadowVertex.glsl", "EmptyFrag.glsl", "debug_vertex.glsl", "debug_fragment.glsl"}) {
+    for (const auto* const name : {"vertex.glsl", "fragment.glsl", "ShadowVertex.glsl", "EmptyFrag.glsl", "debug_vertex.glsl", "debug_fragment.glsl", "CullInstances.glsl"}) {
         EXPECT_TRUE(std::filesystem::is_regular_file(Paths::GetShadersDirectory() / name)) << name;
     }
 }

@@ -4,18 +4,16 @@
 
 #include "entt/entt.hpp"
 
+#include <vector>
+
 class TransformSystem {
 public:
     void Init(entt::registry& registry) const;
 
-    void Update(entt::registry& registry, entt::dispatcher& eventDispatcher) const;
+    void Update(entt::registry& registry, entt::dispatcher& eventDispatcher);
 
 private:
-    // Computes the world transform of entity and of its whole subtree, given the parent's world transform.
-    // When eventDispatcher is set, a TransformUpdated event is triggered for every updated entity.
-    void _propagateTransform(entt::entity entity,
-                             const Transform& parentWorldTransform,
-                             entt::registry& registry,
-                             entt::dispatcher* eventDispatcher) const;
+    // Entities updated in the current frame. Kept from frame to frame to avoid allocations.
+    std::vector<entt::entity> _updatedEntities{};
 };
 

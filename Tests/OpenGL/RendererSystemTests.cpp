@@ -32,7 +32,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -70,8 +73,10 @@ protected:
         Shaders.AddShader(ShaderID::Shadow, std::make_unique<Shader>(shaders + "ShadowVertex.glsl", shaders + "EmptyFrag.glsl"));
         Shaders.AddShader(ShaderID::FrustumDebug, std::make_unique<Shader>(shaders + "debug_vertex.glsl", shaders + "debug_fragment.glsl"));
 
+        Shaders.AddShader(ShaderID::InstanceCulling, std::make_unique<Shader>(shaders + "CullInstances.glsl"));
+
         Meshes = std::make_unique<MeshController>(Registry);
-        Renderer = std::make_unique<RendererSystem>(Dispatcher, &Materials, Meshes.get(), &Shaders, &Framebuffers);
+        Renderer = std::make_unique<RendererSystem>(Registry, Dispatcher, &Materials, Meshes.get(), &Shaders, &Framebuffers);
 
         CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
         TargetEntity = AddRenderTarget(CameraEntity, FramebufferID::Main, ShaderID::Standard, RenderLayer::SceneMeshes);
@@ -110,18 +115,15 @@ protected:
         return mesh;
     }
 
-    entt::entity AddInstance(const Mesh mesh, const Transform& transform, const bool isRenderable = true) {
+    entt::entity AddInstance(const Mesh mesh, const Transform& transform) {
         const auto entity{Registry.create()};
         Registry.emplace<Mesh>(entity, mesh);
         Registry.emplace<WorldTransform>(entity).Value = transform;
-        if (isRenderable) {
-            Registry.emplace<RenderableTag>(entity);
-        }
         return entity;
     }
 
-    entt::entity AddQuad(const glm::vec4 color, const glm::vec3 position, const float scale = 1.f, const bool isRenderable = true) {
-        return AddInstance(MakeQuadMesh(color), Transform{position, glm::quat{0.f, 0.f, 0.f, 1.f}, scale}, isRenderable);
+    entt::entity AddQuad(const glm::vec4 color, const glm::vec3 position, const float scale = 1.f) {
+        return AddInstance(MakeQuadMesh(color), Transform{position, glm::quat{0.f, 0.f, 0.f, 1.f}, scale});
     }
 
     entt::entity AddDirectionalLight(const glm::vec3 direction, const glm::vec3 ambient, const glm::vec3 diffuse) {
@@ -205,10 +207,79 @@ TEST_F(RendererSystemTest, BackFacesAreNotDrawn) {
     EXPECT_TRUE(IsBackground(Render().Center()));
 }
 
-TEST_F(RendererSystemTest, OnlyRenderableMeshesAreDrawn) {
+TEST_F(RendererSystemTest, OnlyTheMeshesInTheViewAreSubmitted) {
     AddAmbientLight();
-    AddQuad(Red, {0.f, 0.f, -2.f}, 1.f, false);
-    EXPECT_TRUE(IsBackground(Render().Center()));
+    const auto visible{AddQuad(Red, {0.f, 0.f, -2.f})};
+    AddQuad(Red, {0.f, 0.f, 2.f});
+    AddQuad(Red, {50.f, 0.f, -2.f});
+    const auto atTheBorder{AddQuad(Red, {2.5f, 0.f, -2.f})};
+    RenderFrame();
+    EXPECT_THAT(Renderer->GetGpuScene().ReadVisibleEntities(0), testing::UnorderedElementsAre(visible, atTheBorder));
+}
+
+TEST_F(RendererSystemTest, ACullingViewpointShowsWhatItCullsFromOutside) {
+    AddAmbientLight();
+    AddQuad(Red, {0.f, 0.f, -2.f});
+    AddQuad(Green, {100.f, 0.f, -2.f});
+    // Looks at the green quad, but shows what the main camera sees.
+    const auto otherCamera{CameraFactory::CreateGameCamera(Registry, {100.f, 0.f, 0.f}, 90.f, 1.f, 0.1f, 100.f, CameraType::Perspective)};
+    const auto otherTarget{AddRenderTarget(otherCamera, FramebufferID::FrustumDebugView, ShaderID::Standard, RenderLayer::SceneMeshes)};
+    Registry.emplace<LitPassTag>(otherTarget);
+    Registry.get<RenderTarget>(otherTarget).CullingViewpoint = CameraEntity;
+    EXPECT_TRUE(IsBackground(Render(FramebufferID::FrustumDebugView).Center()));
+    // A culling viewpoint that no longer exists is ignored.
+    const auto deleted{Registry.create()};
+    Registry.destroy(deleted);
+    Registry.get<RenderTarget>(otherTarget).CullingViewpoint = deleted;
+    EXPECT_EQ(Render(FramebufferID::FrustumDebugView).Center(), (Pixel{0, 255, 0, 255}));
+}
+
+TEST_F(RendererSystemTest, MeshesFollowTheirTransform) {
+    AddAmbientLight();
+    const auto quad{AddQuad(Red, {-2.f, 0.f, -4.f})};
+    ASSERT_EQ(Render().At(16, 32), (Pixel{255, 0, 0, 255}));
+    Registry.patch<WorldTransform>(quad, [](WorldTransform& transform) { transform.Value.Position = {2.f, 0.f, -4.f}; });
+    const auto image{Render()};
+    EXPECT_TRUE(IsBackground(image.At(16, 32)));
+    EXPECT_EQ(image.At(48, 32), (Pixel{255, 0, 0, 255}));
+}
+
+TEST_F(RendererSystemTest, MeshesAddedAfterOthersWereDeletedAreDrawn) {
+    AddAmbientLight();
+    for (int i{0}; i < 5; ++i) {
+        const auto red{AddQuad(Red, {0.f, 0.f, -2.f})};
+        ASSERT_EQ(Render().Center(), (Pixel{255, 0, 0, 255}));
+        Registry.destroy(red);
+        const auto green{AddQuad(Green, {0.f, 0.f, -2.f})};
+        ASSERT_EQ(Render().Center(), (Pixel{0, 255, 0, 255}));
+        Registry.destroy(green);
+        ASSERT_TRUE(IsBackground(Render().Center()));
+    }
+}
+
+TEST_F(RendererSystemTest, TheGeometryBuffersCanGrowBetweenFrames) {
+    // The color depends on the normals, and on the texture coordinates for the textured quad.
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
+    AddQuad(Red, {-2.f, 0.f, -4.f});
+    Render();
+    RawMeshData large{};
+    large.Vertices.resize(200000, glm::vec3{0.f, 0.f, 500.f});
+    large.TextureCoords.resize(200000);
+    large.Normals.resize(200000);
+    large.Indices.resize(600000, 0);
+    const auto mesh{Meshes->CreateMesh(std::move(large))};
+    Materials.AddMaterial(mesh.MeshID, MaterialData{.ColorDiffuse = White});
+    AddInstance(mesh, Transform{});
+    const TempDirectory directory{};
+    const auto texture{std::make_shared<Texture>()};
+    texture->Create(directory.Write("image.bmp", TestAssets::MakeBmp(4, 1, {{0, 255, 0, 255}, {0, 255, 0, 255}, {255, 0, 0, 255}, {255, 0, 0, 255}}, true)));
+    const auto textured{MakeQuadMesh(White)};
+    Materials.UpdateMaterialData(textured.MeshID, MaterialData{.TexturesDiffuse = {texture}});
+    AddInstance(textured, Transform{{2.f, 0.f, -4.f}});
+    const auto image{Render()};
+    EXPECT_NEAR(image.At(16, 32).R, 255, 2);
+    EXPECT_NEAR(image.At(44, 32).G, 255, 2) << "left half of the texture";
+    EXPECT_NEAR(image.At(52, 32).R, 255, 2) << "right half of the texture";
 }
 
 TEST_F(RendererSystemTest, CloserMeshesHideFartherOnes) {
@@ -280,6 +351,31 @@ TEST_F(RendererSystemTest, TheInstanceBufferCanGrowBetweenTwoPasses) {
     EXPECT_EQ(Render().Center(), (Pixel{255, 0, 0, 255}));
 }
 
+TEST_F(RendererSystemTest, ManyMeshesWithInterleavedInstancesAreDrawnCorrectly) {
+    AddAmbientLight();
+    // An 8 x 8 grid: every cell has its own color, every mesh several instances created in a scattered order.
+    std::vector<Mesh> meshes{};
+    for (int i{0}; i < 8; ++i) {
+        meshes.push_back(MakeQuadMesh(glm::vec4{(i & 1) ? 1.f : 0.f, (i & 2) ? 1.f : 0.f, (i & 4) ? 1.f : 0.f, 1.f}));
+    }
+    const auto unused{MakeQuadMesh(White)};
+    static_cast<void>(unused);
+    for (int i{0}; i < 64; ++i) {
+        const int cell{(i * 37) % 64};
+        const int x{cell % 8};
+        const int y{cell / 8};
+        AddInstance(meshes[static_cast<std::size_t>((x + y) % 8)], Transform{{-7.f + 2.f * static_cast<float>(x), -7.f + 2.f * static_cast<float>(y), -8.f}});
+    }
+    const auto image{Render()};
+    for (int y{0}; y < 8; ++y) {
+        for (int x{0}; x < 8; ++x) {
+            const int color{(x + y) % 8};
+            const Pixel expected{static_cast<uint8_t>((color & 1) ? 255 : 0), static_cast<uint8_t>((color & 2) ? 255 : 0), static_cast<uint8_t>((color & 4) ? 255 : 0), 255};
+            EXPECT_EQ(image.At(x * 8 + 4, y * 8 + 4), expected) << x << ", " << y;
+        }
+    }
+}
+
 TEST_F(RendererSystemTest, DestroyedMeshesDisappear) {
     AddAmbientLight();
     const auto quad{AddQuad(Red, {0.f, 0.f, -2.f})};
@@ -334,9 +430,6 @@ protected:
         AddAmbientLight();
         ModelLoader loader{Registry, Meshes.get(), &Materials};
         EXPECT_TRUE(loader.ImportModel(directory.Write("model.gltf", model.ToJson()).string()));
-        for (const auto mesh : Registry.view<Mesh>()) {
-            Registry.emplace<RenderableTag>(mesh);
-        }
         return Render();
     }
 };
@@ -361,9 +454,6 @@ TEST_F(ModelTextureOrientation, TexturesOfObjModelsAreUpright) {
     AddAmbientLight();
     ModelLoader loader{Registry, Meshes.get(), &Materials};
     ASSERT_TRUE(loader.ImportModel(model));
-    for (const auto mesh : Registry.view<Mesh>()) {
-        Registry.emplace<RenderableTag>(mesh);
-    }
     const auto image{Render()};
     EXPECT_GT(image.At(32, 44).R, 200) << "top";
     EXPECT_GT(image.At(32, 20).G, 200) << "bottom";
@@ -510,8 +600,7 @@ TEST_F(ShadowTest, WithoutOccludersEverythingIsLit) {
 }
 
 TEST_F(ShadowTest, AnOccluderCastsItsShadow) {
-    // Not renderable: objects outside the view of the camera cast shadows into it too.
-    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f, false);
+    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
     const auto image{Render()};
     EXPECT_LT(image.Center().R, 10);
     EXPECT_NEAR(image.At(56, 32).R, Lit, 4);
@@ -520,31 +609,121 @@ TEST_F(ShadowTest, AnOccluderCastsItsShadow) {
 
 TEST_F(ShadowTest, EveryOccluderUsesItsOwnTransform) {
     // Neither the first nor the last mesh drawn into the shadow map.
-    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f, false);
-    AddQuad(White, {0.f, 0.f, 50.f}, 0.1f, false);
+    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
+    AddQuad(White, {0.f, 0.f, 50.f}, 0.1f);
     const auto image{Render()};
     EXPECT_LT(image.Center().R, 10);
     EXPECT_NEAR(image.At(32, 56).R, Lit, 4);
 }
 
+TEST_F(ShadowTest, ObjectsOutsideTheViewCastShadows) {
+    // Behind the camera, on the line from the center of the wall to the light.
+    const auto occluder{AddQuad(White, {-12.f, 0.f, 2.f}, 1.5f)};
+    EXPECT_LT(Render().Center().R, 10);
+    // Views are numbered in the order they are drawn: the shadow map first.
+    EXPECT_THAT(Renderer->GetGpuScene().ReadVisibleEntities(0), testing::Contains(occluder));
+    EXPECT_THAT(Renderer->GetGpuScene().ReadVisibleEntities(1), testing::Not(testing::Contains(occluder)));
+}
+
+// Culling is only an optimization: neither the image nor the shadow map may change.
+class CullingEquivalenceTest : public ShadowTest, public testing::WithParamInterface<int> {};
+
+TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
+    std::mt19937 random{static_cast<unsigned>(GetParam())};
+    std::uniform_real_distribution<float> position{-150.f, 150.f};
+    std::uniform_real_distribution<float> unit{-1.f, 1.f};
+    auto& settings{Registry.get<DirectionalLight>(Light)};
+    settings.Ambient = glm::vec3{0.3f};
+    settings.ShadowHalfExtent = 20.f + 20.f * std::abs(unit(random));
+    settings.ShadowFarPlane = 120.f + 80.f * std::abs(unit(random));
+    const auto randomRotation{[&] {
+        return glm::normalize(glm::angleAxis(glm::radians(180.f * unit(random)), glm::vec3{0.f, 1.f, 0.f}) *
+                              glm::angleAxis(glm::radians(80.f * unit(random)), glm::vec3{1.f, 0.f, 0.f}));
+    }};
+    Registry.get<WorldTransform>(Light).Value.Rotation = randomRotation();
+    auto& camera{Registry.get<RelativeTransform>(CameraEntity).Value};
+    camera.Position = {30.f * unit(random), 10.f * unit(random), 30.f * unit(random)};
+    camera.Rotation = randomRotation();
+
+    const auto meshView{Registry.view<Mesh>()};
+    Registry.destroy(meshView.begin(), meshView.end());
+    std::vector<Mesh> quads{};
+    for (int i{0}; i < 12; ++i) {
+        quads.push_back(MakeQuadMesh(glm::vec4{std::abs(unit(random)), std::abs(unit(random)), std::abs(unit(random)), 1.f}));
+    }
+    for (int i{0}; i < 3000; ++i) {
+        AddInstance(quads[random() % quads.size()],
+                    Transform{{position(random), position(random) * 0.5f, position(random)},
+                              glm::normalize(glm::angleAxis(3.14f * unit(random), glm::normalize(glm::vec3{unit(random), unit(random), 1.1f}))),
+                              1.f + 8.f * std::abs(unit(random))});
+    }
+
+    // A renderer whose culling shader accepts everything.
+    std::ifstream file{Paths::GetShadersDirectory() / "CullInstances.glsl"};
+    std::string source{std::istreambuf_iterator<char>{file}, {}};
+    const std::string test{"+ Planes[i].w < 0.0"};
+    ASSERT_NE(source.find(test), std::string::npos);
+    source.replace(source.find(test), test.size(), "+ Planes[i].w < -1e30");
+    const TempDirectory directory{};
+    const auto shaders{Paths::GetShadersDirectory().string() + "/"};
+    ShadersController everythingShaders{};
+    everythingShaders.AddShader(ShaderID::Standard, std::make_unique<Shader>(shaders + "vertex.glsl", shaders + "fragment.glsl"));
+    everythingShaders.AddShader(ShaderID::Shadow, std::make_unique<Shader>(shaders + "ShadowVertex.glsl", shaders + "EmptyFrag.glsl"));
+    everythingShaders.AddShader(ShaderID::InstanceCulling, std::make_unique<Shader>(directory.Write("cull.glsl", source).string()));
+    RendererSystem everythingRenderer{Registry, Dispatcher, &Materials, Meshes.get(), &everythingShaders, &Framebuffers};
+
+    const auto readShadowMap{[this] {
+        std::vector<float> depth(1024 * 1024);
+        glGetTextureImage(Framebuffers.GetFramebuffer(FramebufferID::Shadow)->GetDepthAttachmentID(), 0, GL_DEPTH_COMPONENT, GL_FLOAT,
+                          static_cast<GLsizei>(depth.size() * sizeof(float)), depth.data());
+        return depth;
+    }};
+
+    const auto culledImage{Render()};
+    const auto culledShadowMap{readShadowMap()};
+    const auto& scene{Renderer->GetGpuScene()};
+    EXPECT_LT(scene.ReadVisibleEntities(0).size(), 1500u) << "most of the scene is outside the volume of the light";
+    EXPECT_LT(scene.ReadVisibleEntities(1).size(), 1500u) << "most of the scene is outside the view";
+    EXPECT_GT(scene.ReadVisibleEntities(0).size(), 0u);
+
+    everythingRenderer.Update(Registry);
+    EXPECT_EQ(everythingRenderer.GetGpuScene().ReadVisibleEntities(0).size(), 3000u);
+    const auto image{ReadTexture(Framebuffers.GetFramebuffer(FramebufferID::Main)->GetColorAttachmentID())};
+    const auto shadowMap{readShadowMap()};
+    ASSERT_GT(std::ranges::count_if(shadowMap, [](const float depth) { return depth < 1.f; }), 10000) << "the test needs something in the shadow map";
+
+    std::size_t differentTexels{0};
+    for (std::size_t i{0}; i < shadowMap.size(); ++i) {
+        differentTexels += shadowMap[i] != culledShadowMap[i] ? 1 : 0;
+    }
+    EXPECT_EQ(differentTexels, 0u);
+    std::size_t differentPixels{0};
+    for (std::size_t i{0}; i < image.Pixels.size(); ++i) {
+        differentPixels += image.Pixels[i] != culledImage.Pixels[i] ? 1 : 0;
+    }
+    EXPECT_EQ(differentPixels, 0u);
+}
+
+INSTANTIATE_TEST_SUITE_P(RandomScenes, CullingEquivalenceTest, testing::Range(0, 20));
+
 TEST_F(ShadowTest, AmbientLightReachesTheShadows) {
     Registry.get<DirectionalLight>(Light).Ambient = glm::vec3{0.2f};
-    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f, false);
+    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
     EXPECT_NEAR(Render().Center().R, 51, 4);
 }
 
 TEST_F(ShadowTest, OtherLightsAreNotShadowed) {
     AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, {0.f, 0.5f, 0.f});
-    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f, false);
+    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
     const auto pixel{Render().Center()};
     EXPECT_LT(pixel.R, 10);
     EXPECT_NEAR(pixel.G, 127, 4);
 }
 
 TEST_F(ShadowTest, ShadowsMoveWithTheOccluder) {
-    const auto occluder{AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f, false)};
+    const auto occluder{AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f)};
     ASSERT_LT(Render().Center().R, 10);
-    Registry.get<WorldTransform>(occluder).Value.Position = {-5.f, 5.f, -5.f};
+    Registry.patch<WorldTransform>(occluder, [](WorldTransform& transform) { transform.Value.Position = {-5.f, 5.f, -5.f}; });
     const auto image{Render()};
     EXPECT_NEAR(image.Center().R, Lit, 4);
     EXPECT_LT(image.At(32, 48).R, 10);
@@ -554,7 +733,7 @@ TEST_F(ShadowTest, OutsideTheShadowMapEverythingIsLit) {
     // The map only covers a narrow beam through the camera, which hits the wall around (10, 0, -10), and is entirely
     // covered by an occluder behind the camera.
     Registry.get<DirectionalLight>(Light).ShadowHalfExtent = 1.f;
-    AddQuad(White, {-5.f, 0.f, 5.f}, 1.5f, false);
+    AddQuad(White, {-5.f, 0.f, 5.f}, 1.5f);
     const auto image{Render()};
     EXPECT_LT(image.At(62, 32).R, 30) << "inside the beam";
     // If the map was repeated, the shadow would continue along the row and the column.
@@ -566,7 +745,7 @@ TEST_F(ShadowTest, OutsideTheShadowMapEverythingIsLit) {
 }
 
 TEST_F(ShadowTest, DeletingTheLightIsSafe) {
-    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f, false);
+    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
     RenderFrame();
     Registry.destroy(Light);
     EXPECT_EQ(Render().Center(), (Pixel{0, 0, 0, 255}));
@@ -579,7 +758,7 @@ TEST_F(ShadowTest, RemovingTheLightComponentIsSafe) {
 }
 
 TEST_F(ShadowTest, WithoutShadowTargetEverythingIsLit) {
-    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f, false);
+    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
     Registry.destroy(ShadowTarget);
     EXPECT_NEAR(Render().Center().R, Lit, 4);
 }
@@ -592,7 +771,7 @@ TEST_F(ShadowTest, TheShadowMapIsDrawnBeforeItIsUsed) {
     AddRenderTarget(Light, FramebufferID::Shadow, ShaderID::Shadow, RenderLayer::ShadowCasters);
     TargetEntity = AddRenderTarget(camera, FramebufferID::Main, ShaderID::Standard, RenderLayer::SceneMeshes);
     Registry.emplace<LitPassTag>(TargetEntity);
-    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f, false);
+    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
     EXPECT_LT(Render().Center().R, 10) << "correct since the very first frame";
 }
 

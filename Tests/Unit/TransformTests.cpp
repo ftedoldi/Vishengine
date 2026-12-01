@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include <random>
+#include <vector>
 
 namespace {
 
@@ -159,4 +160,24 @@ TEST(CoordinateUtils, WorldSpaceBoxOfARotatedCubeGrows) {
     const auto box{CoordUtils::ComputeWorldSpaceBox(entity, registry)};
     const float sqrt2{std::sqrt(2.f)};
     EXPECT_VEC3_NEAR(box.Max, glm::vec3(sqrt2, 1.f, sqrt2), 1e-5f);
+}
+
+TEST(CoordinateUtils, TransformBoxIsTheBoxOfTheTransformedVertices) {
+    RandomTransforms random{};
+    for (int i{0}; i < 200; ++i) {
+        auto transform{random.Next()};
+        if (i % 3 == 0) {
+            transform.Scale = -transform.Scale;
+        }
+        const auto corner{random.NextPoint()};
+        const Box box{corner, corner + glm::abs(random.NextPoint())};
+        std::vector<glm::vec3> vertices{};
+        for (const auto& vertex : box.GetVertices()) {
+            vertices.push_back(transform.TransformPosition(vertex));
+        }
+        const Box expected{vertices};
+        const auto result{CoordUtils::TransformBox(box, transform)};
+        EXPECT_VEC3_NEAR(result.Min, expected.Min, 1e-3f);
+        EXPECT_VEC3_NEAR(result.Max, expected.Max, 1e-3f);
+    }
 }

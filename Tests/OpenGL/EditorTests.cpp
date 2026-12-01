@@ -11,6 +11,7 @@
 #include "Components/RenderingComponents.h"
 #include "Controllers/FramebuffersController.h"
 #include "Core/LightFactory.h"
+#include "Editor/ContentBrowserPanel.h"
 #include "Editor/DebugFramebufferPanel.h"
 #include "Editor/EditorLayer.h"
 #include "Editor/EditorSelection.h"
@@ -19,13 +20,16 @@
 #include "Editor/ScenePanelInputState.h"
 #include "Events/EditorEvents.h"
 #include "Events/ScenePanelEvents.h"
+#include "Platform/Paths.h"
 #include "Systems/PickingSystem.h"
 #include "Systems/TransformSystem.h"
 
 #include <entt/entt.hpp>
 #include <gmock/gmock.h>
 
+#include <filesystem>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace {
@@ -49,12 +53,30 @@ protected:
         Dispatcher.sink<ScenePanelEvents::ScenePanelResizedEvent>().connect<&EditorTest::OnPanelResized>(this);
         Dispatcher.sink<ScenePanelEvents::ScenePanelMouseMovedEvent>().connect<&EditorTest::OnPanelMoved>(this);
         Dispatcher.sink<EditorEvents::ExitRequestedEvent>().connect<&EditorTest::OnExitRequested>(this);
+        Dispatcher.sink<EditorEvents::ImportModelRequestedEvent>().connect<&EditorTest::OnImportRequested>(this);
     }
 
     void OnViewportResized(const EditorEvents::ViewportResizedEvent& event) { ViewportResizes.push_back(event); }
     void OnPanelResized(const ScenePanelEvents::ScenePanelResizedEvent& event) { PanelSizes.push_back(event.ScenePanelSize); }
     void OnPanelMoved(const ScenePanelEvents::ScenePanelMouseMovedEvent& event) { PanelPositions.push_back(event.ScenePanelMousePosition); }
     void OnExitRequested(const EditorEvents::ExitRequestedEvent&) { ++ExitRequests; }
+    void OnImportRequested(const EditorEvents::ImportModelRequestedEvent& event) { ImportRequests.push_back(event.ModelPath); }
+
+    // Presses the mouse button on the content browser tile of a file and moves to position, without releasing.
+    void DragTileTo(const std::filesystem::path& path, const ImVec2 position) {
+        auto* const contents{ImGuiHarness::FindWindowContaining("##Contents")};
+        ASSERT_TRUE(Gui.Hover(ImGuiPath{contents}.Str(Paths::ToUtf8(path).c_str()).Str("##Tile"), contents));
+        ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        Gui.Frame(2);
+        const auto start{ImGui::GetMousePos()};
+        Gui.MoveMouse(ImVec2{start.x + 15.f, start.y + 15.f});
+        Gui.MoveMouse(position);
+    }
+
+    void ReleaseMouse() {
+        ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        Gui.Frame(3);
+    }
 
     ImGuiHarness Gui{};
     entt::registry Registry{};
@@ -64,6 +86,7 @@ protected:
     std::vector<EditorEvents::ViewportResizedEvent> ViewportResizes{};
     std::vector<glm::vec2> PanelSizes{};
     std::vector<glm::vec2> PanelPositions{};
+    std::vector<std::filesystem::path> ImportRequests{};
     int ExitRequests{};
 };
 
@@ -308,6 +331,110 @@ TEST_F(ScenePanelTest, WorksWithoutAnEditorCamera) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Drag and drop of models from the content browser to the scene
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class ModelDragDropTest : public EditorTest {
+protected:
+    // The scene on the left, the content browser on the right and an empty area at the bottom.
+    void Start() {
+        SceneTesting::MakeActiveEditorCamera(Registry);
+        TransformSystem{}.Update(Registry, Dispatcher);
+        Browser = std::make_unique<ContentBrowserPanel>(Assets.Path());
+        Gui.SetUI([this] {
+            ImGui::SetNextWindowPos(ImVec2{0.f, 0.f});
+            ImGui::SetNextWindowSize(ImVec2{400.f, 400.f});
+            Scene.OnRender(Dispatcher, Registry);
+            ImGui::SetNextWindowPos(ImVec2{420.f, 0.f});
+            ImGui::SetNextWindowSize(ImVec2{800.f, 400.f});
+            Browser->OnRender(Dispatcher, Registry);
+        });
+        Gui.Frame(3);
+    }
+
+    static constexpr ImVec2 InScene{200.f, 210.f};
+    static constexpr ImVec2 Outside{600.f, 600.f};
+
+    TempDirectory Assets{};
+    EditorState State{};
+    ScenePanel Scene{&Framebuffers, State};
+    std::unique_ptr<ContentBrowserPanel> Browser{};
+};
+
+class ModelDragDropFormats : public ModelDragDropTest, public testing::WithParamInterface<const char8_t*> {};
+
+}
+
+TEST_F(ModelDragDropTest, DroppingAModelInTheSceneRequestsItsImport) {
+    const auto model{Assets.Write("cube.obj", "")};
+    Start();
+    DragTileTo(model, InScene);
+    EXPECT_NE(ImGui::GetDragDropPayload(), nullptr);
+    Dispatcher.update();
+    EXPECT_THAT(ImportRequests, testing::IsEmpty()) << "only when it is released";
+
+    ReleaseMouse();
+    EXPECT_THAT(ImportRequests, testing::IsEmpty()) << "entities must not be created while the panels are drawn";
+    Dispatcher.update<EditorEvents::ImportModelRequestedEvent>();
+    EXPECT_THAT(ImportRequests, testing::ElementsAre(model));
+
+    Gui.Frame(5);
+    Dispatcher.update();
+    EXPECT_EQ(ImportRequests.size(), 1u) << "only once";
+}
+
+TEST_P(ModelDragDropFormats, CanBeDropped) {
+    const auto model{Assets.Write(std::filesystem::path{GetParam()}, "")};
+    Start();
+    DragTileTo(model, InScene);
+    ReleaseMouse();
+    Dispatcher.update();
+    EXPECT_THAT(ImportRequests, testing::ElementsAre(model));
+}
+
+INSTANTIATE_TEST_SUITE_P(Files, ModelDragDropFormats,
+                         testing::Values(u8"a.fbx", u8"a.gltf", u8"a.GLB", u8"a.dae", u8"citt\u00E0 \u30E2\u30C7\u30EB.obj"),
+                         [](const auto& info) { return "File" + std::to_string(info.index); });
+
+TEST_F(ModelDragDropTest, DroppingElsewhereDoesNothing) {
+    const auto model{Assets.Write("cube.obj", "")};
+    Start();
+    DragTileTo(model, InScene);
+    Gui.MoveMouse(Outside);
+    ReleaseMouse();
+    Dispatcher.update();
+    EXPECT_THAT(ImportRequests, testing::IsEmpty());
+    EXPECT_EQ(ImGui::GetDragDropPayload(), nullptr);
+}
+
+TEST_F(ModelDragDropTest, OtherFilesAndFoldersCannotBeDragged) {
+    const auto image{Assets.Write("image.png", "")};
+    const auto folder{Assets.MakeDirectory("folder.obj")};
+    Start();
+    for (const auto& path : {image, folder}) {
+        DragTileTo(path, InScene);
+        EXPECT_EQ(ImGui::GetDragDropPayload(), nullptr);
+        ReleaseMouse();
+        Dispatcher.update();
+        EXPECT_THAT(ImportRequests, testing::IsEmpty());
+    }
+}
+
+TEST_F(ModelDragDropTest, TheSelectionAndItsGizmoAreNotAffected) {
+    const auto model{Assets.Write("cube.obj", "")};
+    const auto entity{SceneTesting::MakeNode(Registry, Transform{{0.f, 0.f, -10.f}})};
+    EditorSelection::Select(Registry, entity);
+    Start();
+    DragTileTo(model, InScene);
+    Gui.MoveMouse(ImVec2{InScene.x + 60.f, InScene.y});
+    ReleaseMouse();
+    EXPECT_EQ(EditorSelection::GetSelected(Registry), entity);
+    EXPECT_VEC3_NEAR(Registry.get<RelativeTransform>(entity).Value.Position, glm::vec3(0.f, 0.f, -10.f), 0.f);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Culling debug view
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -348,8 +475,16 @@ TEST_F(DebugFramebufferPanelTest, CreatesOneDebugCameraWhenShown) {
     EXPECT_EQ(target.FramebufferHandle, FramebufferID::FrustumDebugView);
     EXPECT_EQ(target.Viewpoint, camera);
     ASSERT_EQ(target.Passes.size(), 2u);
+    EXPECT_TRUE(target.CullingViewpoint == entt::null) << "there is no editor camera";
     EXPECT_TRUE(target.Passes[0].LayersMask.Layers.test(static_cast<std::size_t>(RenderLayer::SceneMeshes)));
     EXPECT_TRUE(target.Passes[1].LayersMask.Layers.test(static_cast<std::size_t>(RenderLayer::DebugFrustumIntersections)));
+}
+
+TEST_F(DebugFramebufferPanelTest, ShowsWhatTheEditorCameraCulls) {
+    const auto editorCamera{SceneTesting::MakeActiveEditorCamera(Registry)};
+    Panel.IsVisible = true;
+    Start();
+    EXPECT_EQ(Registry.get<RenderTarget>(Registry.view<GameCameraTag>().front()).CullingViewpoint, editorCamera);
 }
 
 TEST_F(DebugFramebufferPanelTest, AnnouncesItsSize) {
@@ -528,6 +663,15 @@ TEST_F(EditorLayerTest, ASelectionIsSharedByThePanels) {
     // The inspector shows the selected entity: rename it there.
     Gui.EnterText(ImGuiPath{ImGuiHarness::FindWindow("Inspector")}.Int(static_cast<int>(entt::to_integral(entity))).Str("##Name"), "Renamed");
     EXPECT_EQ(Registry.get<Name>(entity).Value, "Renamed");
+}
+
+TEST_F(EditorLayerTest, ModelsCanBeDraggedBetweenTheDockedPanels) {
+    const auto model{Assets.Write("cube.obj", "")};
+    Gui.Activate(ImGuiPath{ImGuiHarness::FindWindow("Content Browser")}.Str("##ContentBrowserLayout").Str("Refresh"));
+    DragTileTo(model, ImGuiHarness::FindWindow("Scene")->Rect().GetCenter());
+    ReleaseMouse();
+    Dispatcher.update<EditorEvents::ImportModelRequestedEvent>();
+    EXPECT_THAT(ImportRequests, testing::ElementsAre(model));
 }
 
 TEST_F(EditorLayerTest, SurvivesWindowResizes) {

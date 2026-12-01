@@ -92,3 +92,32 @@ TEST(Frustum, BothTestsAgreeOnWhatIsOutside) {
 TEST(Frustum, DefaultFrustumRejectsNothing) {
     EXPECT_TRUE(FrustumUtils::IntersectsFrustum(BoxAt({1000.f, 0.f, 0.f}), Frustum{}));
 }
+
+TEST(Frustum, FromAnOrthographicMatrix) {
+    // A box: 10 x 6 wide, from 1 to 20 units in front of (100, 0, 0).
+    const auto view{glm::translate(glm::mat4{1.f}, glm::vec3{-100.f, 0.f, 0.f})};
+    const auto frustum{FrustumUtils::FromMatrix(glm::ortho(-5.f, 5.f, -3.f, 3.f, 1.f, 20.f) * view)};
+    const Box volume{{95.f, -3.f, -20.f}, {105.f, 3.f, -1.f}};
+    std::mt19937 random{77};
+    std::uniform_real_distribution<float> x{85.f, 115.f};
+    std::uniform_real_distribution<float> y{-8.f, 8.f};
+    std::uniform_real_distribution<float> z{-30.f, 10.f};
+    int kept{0};
+    for (int i{0}; i < 2000; ++i) {
+        const auto box{BoxAt({x(random), y(random), z(random)})};
+        const bool isKept{FrustumUtils::IntersectsFrustum(box, frustum)};
+        EXPECT_EQ(isKept, box.Intersect(volume));
+        kept += isKept ? 1 : 0;
+    }
+    EXPECT_GT(kept, 100);
+    EXPECT_LT(kept, 1900);
+}
+
+TEST(Frustum, FromAPerspectiveMatrix) {
+    const auto frustum{FrustumUtils::FromMatrix(glm::perspective(glm::radians(90.f), 2.f, 1.f, 100.f))};
+    // At distance 10 the view spans [-20, 20] x [-10, 10].
+    EXPECT_TRUE(FrustumUtils::IntersectsFrustum(BoxAt({19.f, 0.f, -10.f}, 0.1f), frustum));
+    EXPECT_FALSE(FrustumUtils::IntersectsFrustum(BoxAt({21.f, 0.f, -10.f}, 0.1f), frustum));
+    EXPECT_TRUE(FrustumUtils::IntersectsFrustum(BoxAt({0.f, 9.f, -10.f}, 0.1f), frustum));
+    EXPECT_FALSE(FrustumUtils::IntersectsFrustum(BoxAt({0.f, 11.f, -10.f}, 0.1f), frustum));
+}

@@ -5,11 +5,18 @@
 #include <glad/gl.h>
 #include <glm/glm.hpp>
 #include "glm/detail/type_quat.hpp"
+#include <cstdint>
+#include <initializer_list>
+#include <span>
 #include <string>
+#include <utility>
 
 class Shader {
 public:
     Shader(const std::string& vertexShaderRelativePath, const std::string& fragmentShaderRelativePath);
+
+    // A compute shader.
+    explicit Shader(const std::string& computeShaderPath);
 
     ~Shader();
 
@@ -38,6 +45,10 @@ public:
 
 	void SetUniformInt(const std::string& uniformName, int value) const;
 
+    void SetUniformUint(const std::string& uniformName, uint32_t value) const;
+
+    void SetUniformVec4Array(const std::string& uniformName, std::span<const glm::vec4> vectors) const;
+
     void SetBool(const std::string& uniformName, bool value) const;
 
 private:
@@ -47,6 +58,7 @@ private:
 
     mutable ankerl::unordered_dense::map<std::string, GLint> _locationCache{};
 
-	void _compileShaders(const std::string& vertexShaderCode, const std::string& fragmentShaderCode);
+    // Compiles the stages (type and code) and links them.
+    void _link(std::initializer_list<std::pair<GLenum, std::string>> stages);
 };
 

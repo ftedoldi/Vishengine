@@ -42,6 +42,16 @@ TEST(MaterialController, UpdateAddsAMissingMaterial) {
     EXPECT_EQ(controller.GetMaterialData(7).ColorDiffuse, glm::vec4(0.f, 0.f, 1.f, 1.f));
 }
 
+TEST(MaterialController, TheRevisionChangesWithTheMaterials) {
+    MaterialController controller{};
+    const auto initial{controller.GetRevision()};
+    controller.AddMaterial(1, MakeMaterial(glm::vec4{1.f}));
+    const auto afterAdd{controller.GetRevision()};
+    controller.UpdateMaterialData(1, MakeMaterial(glm::vec4{0.f}));
+    EXPECT_NE(afterAdd, initial);
+    EXPECT_NE(controller.GetRevision(), afterAdd);
+}
+
 TEST(MaterialController, KeepsTheTextures) {
     MaterialController controller{};
     auto material{MakeMaterial(glm::vec4{1.f})};

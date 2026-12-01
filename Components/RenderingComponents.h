@@ -24,6 +24,8 @@ enum class ShaderID : uint32_t {
     //Skybox = 1,
     FrustumDebug,
     Shadow,
+    // Compute shader.
+    InstanceCulling,
 };
 
 struct LayersMask {
@@ -42,10 +44,12 @@ struct RenderTarget {
     // The viewpoint is the entity (camera, light, etc.) from which the scene is to be drawn.
     entt::entity Viewpoint{};
 
+    // Only the meshes in the frustum of this entity are drawn. When null it is the Viewpoint; a different one shows from
+    // outside what it culls.
+    entt::entity CullingViewpoint{entt::null};
+
     std::vector<RenderPass> Passes{};
 };
 
 // This tag is used to define that a certain pass can have lights.
 struct LitPassTag {};
-
-struct RenderableTag {};

@@ -9,6 +9,7 @@
 
 #include <gmock/gmock.h>
 
+#include <array>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -103,6 +104,37 @@ TEST_F(ShaderTest, LinkErrorsAreLogged) {
 TEST_F(ShaderTest, EmptySourcesAreReported) {
     const auto shader{MakeShader("", "")};
     EXPECT_FALSE(LogTesting::Messages(LogLevel::Error).empty());
+}
+
+TEST_F(ShaderTest, ComputeShadersCanBeDispatched) {
+    const Shader shader{Directory.Write("compute.glsl", R"(#version 460 core
+layout (local_size_x = 1) in;
+layout (std430, binding = 0) buffer Output { vec4 result; };
+uniform uint Factor;
+uniform vec4 Values[2];
+void main() { result = (Values[0] + Values[1]) * float(Factor); }
+)").string()};
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+
+    GLuint buffer{};
+    glCreateBuffers(1, &buffer);
+    glNamedBufferData(buffer, 16, nullptr, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer);
+    shader.UseProgram();
+    shader.SetUniformUint("Factor", 3);
+    shader.SetUniformVec4Array("Values", std::array{glm::vec4{1.f, 2.f, 3.f, 4.f}, glm::vec4{10.f, 20.f, 30.f, 40.f}});
+    glDispatchCompute(1, 1, 1);
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    glm::vec4 result{};
+    glGetNamedBufferSubData(buffer, 0, 16, &result);
+    EXPECT_EQ(result, glm::vec4(33.f, 66.f, 99.f, 132.f));
+    glDeleteBuffers(1, &buffer);
+}
+
+TEST_F(ShaderTest, ComputeShaderProblemsAreReported) {
+    EXPECT_THROW(Shader{(Directory.Path() / "missing.glsl").string()}, std::runtime_error);
+    const Shader shader{Directory.Write("compute.glsl", "#version 460 core\nthis is not glsl").string()};
+    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "Shader compilation failed"));
 }
 
 TEST_F(ShaderTest, SetsUniforms) {
@@ -201,6 +233,14 @@ TEST_P(EngineShaders, CompileAndDeclareTheUniformsUsedByTheEngine) {
     for (const auto* const uniform : GetParam().Uniforms) {
         EXPECT_NE(glGetUniformLocation(program, uniform), -1) << uniform;
     }
+}
+
+TEST_F(ShaderTest, TheCullingShaderCompiles) {
+    const Shader shader{Paths::GetShadersDirectory().string() + "/CullInstances.glsl"};
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+    const auto program{ProgramOf(shader)};
+    EXPECT_NE(glGetUniformLocation(program, "Planes"), -1);
+    EXPECT_NE(glGetUniformLocation(program, "InstanceCount"), -1);
 }
 
 INSTANTIATE_TEST_SUITE_P(

@@ -84,9 +84,12 @@ void Game::_initRenderer() {
     auto frustumDebugShader{std::make_unique<Shader>(shadersBasePath + "debug_vertex.glsl", shadersBasePath + "debug_fragment.glsl")};
     _shadersController->AddShader(ShaderID::FrustumDebug, std::move(frustumDebugShader));
 
+    auto instanceCullingShader{std::make_unique<Shader>(shadersBasePath + "CullInstances.glsl")};
+    _shadersController->AddShader(ShaderID::InstanceCulling, std::move(instanceCullingShader));
+
     _meshController = std::make_unique<MeshController>(_registry);
     _materialController = std::make_unique<MaterialController>();
-    _rendererSystem = std::make_unique<RendererSystem>(_dispatcher, _materialController.get(), _meshController.get(), _shadersController.get(), _framebuffersController.get());
+    _rendererSystem = std::make_unique<RendererSystem>(_registry, _dispatcher, _materialController.get(), _meshController.get(), _shadersController.get(), _framebuffersController.get());
 }
 
 void Game::_initSystems() {

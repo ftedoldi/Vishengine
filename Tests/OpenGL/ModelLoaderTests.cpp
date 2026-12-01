@@ -226,13 +226,13 @@ TEST_F(ModelLoaderTest, NodesSharingAMeshAreInstances) {
 
 TEST_F(ModelLoaderTest, DestroyingAnInstanceKeepsTheSharedMesh) {
     ASSERT_TRUE(Import({.Nodes = R"({"name": "A", "mesh": 0}, {"name": "B", "mesh": 0})", .RootNodes = "0, 1"}));
-    const auto vao{Meshes->GetMeshGpuData(MeshIdOf("A")).Vao};
+    const auto meshID{MeshIdOf("A")};
     const auto meshA{MeshesOf("A").front()};
     const auto meshB{MeshesOf("B").front()};
     Registry.destroy(meshA);
-    EXPECT_EQ(glIsVertexArray(vao), GL_TRUE);
+    EXPECT_TRUE(Meshes->HasMesh(meshID));
     Registry.destroy(meshB);
-    EXPECT_EQ(glIsVertexArray(vao), GL_FALSE);
+    EXPECT_FALSE(Meshes->HasMesh(meshID));
 }
 
 TEST_F(ModelLoaderTest, AMeshWithSeveralMaterialsIsSplit) {
@@ -280,13 +280,9 @@ TEST_F(ModelLoaderTest, PolygonsAreTriangulated) {
 TEST_F(ModelLoaderTest, MissingNormalsAndTextureCoordinatesGetDefaults) {
     const auto path{Directory.Write("triangle.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")};
     ASSERT_TRUE(Loader->ImportModel(path.string()));
-    const auto gpuData{Meshes->GetMeshGpuData(Registry.get<Mesh>(Registry.view<Mesh>().front()).MeshID)};
-    std::vector<glm::vec2> textureCoords(3, glm::vec2{9.f});
-    std::vector<glm::vec3> normals(3);
-    glGetNamedBufferSubData(gpuData.Vbo, 36, 24, textureCoords.data());
-    glGetNamedBufferSubData(gpuData.Vbo, 60, 36, normals.data());
-    EXPECT_THAT(textureCoords, testing::Each(glm::vec2(0.f, 0.f)));
-    EXPECT_THAT(normals, testing::Each(glm::vec3(0.f, 1.f, 0.f)));
+    const auto geometry{Meshes->ReadMesh(Registry.get<Mesh>(Registry.view<Mesh>().front()).MeshID)};
+    EXPECT_THAT(geometry.TextureCoords, testing::Each(glm::vec2(0.f, 0.f)));
+    EXPECT_THAT(geometry.Normals, testing::Each(glm::vec3(0.f, 1.f, 0.f)));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -10,7 +10,9 @@
 #include <gmock/gmock.h>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <random>
@@ -46,7 +48,22 @@ protected:
         return depth;
     }
 
-    static Box NodeBox(const OC::Node& node) { return Box::FromCenterHalfWidth(node.Center, node.HalfWidth); }
+    static Box CellOf(const OC::Node& node) { return Box::FromCenterHalfWidth(node.Center, glm::vec3{node.HalfWidth}); }
+
+    void CountNodes(const OC::Node& node, std::size_t& nodeCount) const {
+        ++nodeCount;
+        for (const auto* const child : node.Children) {
+            if (child) {
+                CountNodes(*child, nodeCount);
+            }
+        }
+    }
+
+    std::size_t NodeCount() const {
+        std::size_t nodeCount{0};
+        CountNodes(*Tree.GetRootNode(), nodeCount);
+        return nodeCount;
+    }
 
     // Checks everything that must always hold, whatever happened to the tree.
     void ExpectConsistent(const std::vector<entt::entity>& entities) {
@@ -55,30 +72,43 @@ protected:
         EXPECT_EQ(root->Parent, nullptr);
 
         std::map<entt::entity, std::vector<const OC::Node*>> nodesOfEntity{};
-        const std::function<void(const OC::Node&)> visit{[&](const OC::Node& node) {
-            for (const auto entity : node.Entities) {
-                nodesOfEntity[entity].push_back(&node);
+        const std::function<uint32_t(const OC::Node&)> visit{[&](const OC::Node& node) {
+            auto entryCount{static_cast<uint32_t>(node.Entries.size())};
+            for (uint32_t i{0}; i < node.Entries.size(); ++i) {
+                const auto& entry{node.Entries[i]};
+                nodesOfEntity[entry.Entity].push_back(&node);
+                EXPECT_EQ(Registry.get<OctreeLocation>(entry.Entity).Node, &node) << "OctreeLocation must point to the node storing the entity";
+                EXPECT_EQ(Registry.get<OctreeLocation>(entry.Entity).Index, i);
             }
-            for (const auto& child : node.Children) {
-                if (child) {
+            uint32_t childCount{0};
+            for (int octant{0}; octant < 8; ++octant) {
+                if (const auto* const child{node.Children[static_cast<std::size_t>(octant)]}) {
+                    ++childCount;
                     EXPECT_EQ(child->Parent, &node);
-                    EXPECT_VEC3_NEAR(child->HalfWidth, node.HalfWidth * 0.5f, 1e-3f);
-                    visit(*child);
+                    EXPECT_NEAR(child->HalfWidth, node.HalfWidth * 0.5f, 1e-3f);
+                    const auto offset{child->Center - node.Center};
+                    EXPECT_EQ(octant, (offset.x > 0.f ? 1 : 0) | (offset.y > 0.f ? 2 : 0) | (offset.z > 0.f ? 4 : 0));
+                    EXPECT_GT(child->SubtreeEntryCount, 0u) << "empty nodes must be deleted";
+                    entryCount += visit(*child);
                 }
             }
+            EXPECT_EQ(node.ChildCount, childCount);
+            EXPECT_EQ(node.SubtreeEntryCount, entryCount);
+            return entryCount;
         }};
         visit(*root);
+        EXPECT_EQ(Tree.GetNodeCount(), NodeCount()) << "nodes out of the tree must be reused";
 
         EXPECT_EQ(nodesOfEntity.size(), entities.size());
         for (const auto entity : entities) {
             ASSERT_EQ(nodesOfEntity[entity].size(), 1u) << "an entity must be stored in exactly one node";
-            EXPECT_EQ(nodesOfEntity[entity].front(), &NodeOf(entity)) << "OctreeLocation must point to the node storing the entity";
-
+            const auto& node{NodeOf(entity)};
             const auto entityBox{CoordUtils::ComputeWorldSpaceBox(entity, Registry)};
-            const auto nodeBox{NodeBox(NodeOf(entity))};
             constexpr glm::vec3 tolerance{1e-3f};
-            EXPECT_TRUE(Box(nodeBox.Min - tolerance, nodeBox.Max + tolerance).Contains(entityBox))
-                    << "the entity sticks out of the node that stores it";
+            const auto cell{CellOf(node)};
+            EXPECT_TRUE(Box(cell.Min - tolerance, cell.Max + tolerance).Contains(Box{entityBox.GetCenter(), entityBox.GetCenter()})) << "not in its cell";
+            const auto extent{entityBox.GetExtent()};
+            EXPECT_LE(std::max({extent.x, extent.y, extent.z}), node.HalfWidth + 1e-3f) << "too large for its cell";
         }
     }
 
@@ -106,18 +136,18 @@ TEST_F(OctreeTest, AnEmptySceneStartsFromADefaultVolume) {
     Tree.Init(Registry, 6);
     ASSERT_NE(Tree.GetRootNode(), nullptr);
     EXPECT_VEC3_NEAR(Tree.GetRootNode()->Center, glm::vec3{0.f}, 0.f);
-    EXPECT_VEC3_NEAR(Tree.GetRootNode()->HalfWidth, glm::vec3{10.f}, 0.f);
+    EXPECT_FLOAT_EQ(Tree.GetRootNode()->HalfWidth, 10.f);
     EXPECT_THAT(Tree.QueryFrustum(Frustum{}), IsEmpty());
     EXPECT_FALSE(Tree.Raycast(Ray{}, Registry).has_value());
 }
 
-TEST_F(OctreeTest, RootFitsTheScene) {
+TEST_F(OctreeTest, RootIsTheCubeThatFitsTheScene) {
     MakeBox({-10.f, 0.f, 0.f}, 1.f);
     MakeBox({20.f, 6.f, -4.f}, 1.f);
     Tree.Init(Registry, 6);
-    const auto rootBox{NodeBox(*Tree.GetRootNode())};
-    EXPECT_VEC3_NEAR(rootBox.Min, glm::vec3(-11.f, -1.f, -5.f), 1e-4f);
-    EXPECT_VEC3_NEAR(rootBox.Max, glm::vec3(21.f, 7.f, 1.f), 1e-4f);
+    // The scene is [-11, 21] x [-1, 7] x [-5, 1].
+    EXPECT_VEC3_NEAR(Tree.GetRootNode()->Center, glm::vec3(5.f, 3.f, -2.f), 1e-4f);
+    EXPECT_NEAR(Tree.GetRootNode()->HalfWidth, 16.f, 1e-4f);
 }
 
 TEST_F(OctreeTest, RootTakesTheWorldTransformIntoAccount) {
@@ -125,7 +155,17 @@ TEST_F(OctreeTest, RootTakesTheWorldTransformIntoAccount) {
     Registry.get<WorldTransform>(entity).Value.Scale = 3.f;
     Tree.Init(Registry, 6);
     EXPECT_VEC3_NEAR(Tree.GetRootNode()->Center, glm::vec3(5.f, 0.f, 0.f), 1e-4f);
-    EXPECT_VEC3_NEAR(Tree.GetRootNode()->HalfWidth, glm::vec3{3.f}, 1e-4f);
+    EXPECT_NEAR(Tree.GetRootNode()->HalfWidth, 3.f, 1e-4f);
+}
+
+TEST_F(OctreeTest, CanBeInitializedAgain) {
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 100; ++i) {
+        entities.push_back(MakeBox({static_cast<float>(i), 0.f, 0.f}));
+    }
+    Tree.Init(Registry, 6);
+    Tree.Init(Registry, 6);
+    ExpectConsistent(entities);
 }
 
 TEST_F(OctreeTest, InitInsertsEveryEntityWithABoundingBox) {
@@ -142,38 +182,136 @@ TEST_F(OctreeTest, InitInsertsEveryEntityWithABoundingBox) {
     EXPECT_FALSE(Registry.all_of<OctreeLocation>(withoutBox));
 }
 
-TEST_F(OctreeTest, AnEntityAcrossTheCenterIsStoredInTheRoot) {
-    const auto center{MakeBox({0.f, 0.f, 0.f})};
-    MakeBox({-10.f, -10.f, -10.f});
-    MakeBox({10.f, 10.f, 10.f});
-    Tree.Init(Registry, 6);
-    EXPECT_EQ(&NodeOf(center), Tree.GetRootNode());
+TEST_F(OctreeTest, AFewEntitiesDoNotNeedChildren) {
+    MakeBox({-50.f, -50.f, -50.f});
+    MakeBox({50.f, 50.f, 50.f});
+    Tree.Init(Registry, 10);
+    EXPECT_EQ(NodeCount(), 1u);
 }
 
-TEST_F(OctreeTest, EntitiesInDifferentOctantsAreStoredInDifferentNodes) {
+TEST_F(OctreeTest, ManyEntitiesAreSplitAmongTheOctants) {
     std::vector<entt::entity> entities{};
     for (int octant{0}; octant < 8; ++octant) {
-        entities.push_back(MakeBox({(octant & 1) ? 8.f : -8.f, (octant & 2) ? 8.f : -8.f, (octant & 4) ? 8.f : -8.f}));
+        for (int i{0}; i < 10; ++i) {
+            entities.push_back(MakeBox({(octant & 1) ? 8.f : -8.f, (octant & 2) ? 8.f : -8.f, (octant & 4) ? 8.f : -8.f}));
+        }
     }
     Tree.Init(Registry, 1);
-    for (int octant{0}; octant < 8; ++octant) {
-        EXPECT_EQ(&NodeOf(entities[octant]), Tree.GetRootNode()->Children[octant].get());
+    ExpectConsistent(entities);
+    EXPECT_EQ(NodeCount(), 9u);
+    for (std::size_t i{0}; i < entities.size(); ++i) {
+        EXPECT_EQ(&NodeOf(entities[i]), Tree.GetRootNode()->Children[i / 10]);
     }
+}
+
+TEST_F(OctreeTest, ASmallEntityAcrossTheCenterIsStoredDeep) {
+    // In a regular octree it would stay in the root, and be a candidate of every query.
+    const auto center{MakeBox({0.f, 0.f, 0.f}, 0.1f)};
+    std::mt19937 random{4};
+    std::uniform_real_distribution<float> position{-50.f, 50.f};
+    for (int i{0}; i < 2000; ++i) {
+        MakeBox({position(random), position(random), position(random)}, 0.1f);
+    }
+    Tree.Init(Registry, 10);
+    EXPECT_GE(Depth(NodeOf(center)), 2);
+}
+
+TEST_F(OctreeTest, LargeEntitiesStayInLargeNodes) {
+    const auto large{MakeBox({30.f, 30.f, 30.f}, 20.f)};
+    for (int i{0}; i < 100; ++i) {
+        MakeBox({30.f + static_cast<float>(i % 10) * 0.1f, 30.f, 30.f}, 0.1f);
+        MakeBox({-50.f, -50.f, -50.f}, 0.1f);
+    }
+    Tree.Init(Registry, 10);
+    EXPECT_GE(NodeOf(large).HalfWidth, 20.f);
 }
 
 TEST_F(OctreeTest, ZeroMaxDepthKeepsEverythingInTheRoot) {
-    const auto a{MakeBox({-10.f, -10.f, -10.f}, 0.1f)};
-    const auto b{MakeBox({10.f, 10.f, 10.f}, 0.1f)};
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 200; ++i) {
+        entities.push_back(MakeBox({static_cast<float>(i), 0.f, 0.f}, 0.1f));
+    }
     Tree.Init(Registry, 0);
-    EXPECT_THAT(Tree.GetRootNode()->Entities, UnorderedElementsAre(a, b));
-    EXPECT_EQ(Tree.GetRootNode()->Children[0], nullptr);
+    EXPECT_EQ(NodeCount(), 1u);
+    ExpectConsistent(entities);
 }
 
 TEST_F(OctreeTest, InsertionStopsAtTheMaximumDepth) {
-    const auto tiny{MakeBox({-99.f, -99.f, -99.f}, 0.0001f)};
-    MakeBox({100.f, 100.f, 100.f}, 0.0001f);
+    // Too many entities in the same place.
+    std::vector<entt::entity> entities{MakeBox({100.f, 100.f, 100.f}, 0.f)};
+    for (int i{0}; i < 100; ++i) {
+        entities.push_back(MakeBox({-100.f, -100.f, -100.f}, 0.f));
+    }
     Tree.Init(Registry, 3);
-    EXPECT_EQ(Depth(NodeOf(tiny)), 3);
+    EXPECT_EQ(Depth(NodeOf(entities.back())), 3);
+    ExpectConsistent(entities);
+}
+
+TEST_F(OctreeTest, RemovedEntitiesAreNotFoundAnyMore) {
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 200; ++i) {
+        entities.push_back(MakeBox({static_cast<float>(i) * 2.f, 0.f, 0.f}));
+    }
+    Tree.Init(Registry, 8);
+    std::mt19937 random{2};
+    std::ranges::shuffle(entities, random);
+    while (!entities.empty()) {
+        const auto entity{entities.back()};
+        Tree.Remove(entity, Registry);
+        Registry.remove<OctreeLocation>(entity);
+        entities.pop_back();
+        ASSERT_NO_FATAL_FAILURE(ExpectConsistent(entities));
+        ASSERT_FALSE(HasFailure()) << entities.size() << " entities left";
+    }
+    EXPECT_EQ(NodeCount(), 1u) << "no empty node is left behind";
+}
+
+TEST_F(OctreeTest, EntitiesCanBeInsertedLater) {
+    std::vector<entt::entity> entities{MakeBox({0.f, 0.f, 0.f})};
+    Tree.Init(Registry, 8);
+    for (int i{0}; i < 300; ++i) {
+        entities.push_back(MakeBox({static_cast<float>(i % 17) * 5.f, static_cast<float>(i % 5), static_cast<float>(i % 23) * 5.f}));
+        Tree.Insert(entities.back(), Registry);
+    }
+    ExpectConsistent(entities);
+    EXPECT_THAT(Tree.QueryFrustum(Frustum{}), UnorderedElementsAreArray(entities));
+}
+
+TEST_F(OctreeTest, NodesAreMergedWhenTheEntitiesLeave) {
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 500; ++i) {
+        entities.push_back(MakeBox({static_cast<float>(i % 8), static_cast<float>(i / 8 % 8), static_cast<float>(i / 64)}, 0.1f));
+    }
+    Tree.Init(Registry, 10);
+    EXPECT_GT(NodeCount(), 20u);
+    for (std::size_t i{4}; i < entities.size(); ++i) {
+        Tree.Remove(entities[i], Registry);
+        Registry.remove<OctreeLocation>(entities[i]);
+    }
+    EXPECT_EQ(NodeCount(), 1u);
+    entities.resize(4);
+    ExpectConsistent(entities);
+}
+
+TEST_F(OctreeTest, AFewFarEntitiesKeepAConsistentRoot) {
+    const auto a{MakeBox({1.f, 1.f, 1.f})};
+    const auto b{MakeBox({-1.f, -1.f, -1.f})};
+    const auto c{MakeBox({0.f, 0.f, 0.f})};
+    Tree.Init(Registry, 8);
+    // The root is a leaf: it must not shrink to an octant while the entities are in different ones.
+    for (const auto position : {glm::vec3{300.f, 0.f, 0.f}, glm::vec3{-300.f, 200.f, 0.f}, glm::vec3{5.f, -90.f, 700.f}, glm::vec3{1.f}}) {
+        Move(a, position);
+        ExpectConsistent({a, b, c});
+        Move(b, position * -0.7f);
+        ExpectConsistent({a, b, c});
+        // Removing an entity merges the children of the root, which becomes a leaf.
+        const auto temporary{MakeBox(position * 0.5f)};
+        Tree.Insert(temporary, Registry);
+        Tree.Remove(temporary, Registry);
+        Registry.destroy(temporary);
+        EXPECT_EQ(NodeCount(), 1u);
+        ExpectConsistent({a, b, c});
+    }
 }
 
 TEST_F(OctreeTest, RaycastReturnsTheClosestEntity) {
@@ -306,16 +444,68 @@ TEST_F(OctreeTest, QueryFrustumNeverMissesAVisibleEntity) {
 }
 
 TEST_F(OctreeTest, UpdateMovesAnEntityToItsNewOctant) {
-    const auto entity{MakeBox({-8.f, -8.f, -8.f})};
-    const auto other{MakeBox({8.f, 8.f, 8.f})};
-    const auto center{MakeBox({0.f, 0.f, 0.f})};
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 40; ++i) {
+        entities.push_back(MakeBox(i % 2 == 0 ? glm::vec3{-8.f} : glm::vec3{8.f, -8.f, -8.f}));
+    }
+    MakeBox({8.f, 8.f, 8.f});
     Tree.Init(Registry, 1);
-    ASSERT_EQ(&NodeOf(entity), Tree.GetRootNode()->Children[0].get());
+    ASSERT_EQ(&NodeOf(entities[0]), Tree.GetRootNode()->Children[0]);
 
-    Move(entity, {8.f, -8.f, -8.f});
+    Move(entities[0], {8.f, -8.f, -8.f});
 
-    EXPECT_EQ(&NodeOf(entity), Tree.GetRootNode()->Children[1].get());
-    ExpectConsistent({entity, other, center});
+    EXPECT_EQ(&NodeOf(entities[0]), Tree.GetRootNode()->Children[1]);
+}
+
+TEST_F(OctreeTest, AMovementWithinTheCellDoesNotChangeNode) {
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 100; ++i) {
+        entities.push_back(MakeBox({static_cast<float>(i % 2) * 64.f, static_cast<float>(i % 4 / 2) * 64.f, 0.f}, 0.5f));
+    }
+    Tree.Init(Registry, 1);
+    const auto* const node{&NodeOf(entities[0])};
+    ASSERT_NE(node, Tree.GetRootNode());
+    Move(entities[0], {1.f, 2.f, 0.f});
+    EXPECT_EQ(&NodeOf(entities[0]), node);
+    // But it is found in its new place.
+    const auto hit{Tree.Raycast(Ray{{1.f, 10.f, 0.f}, {0.f, -1.f, 0.f}}, Registry)};
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_EQ(hit->Entity, entities[0]);
+    EXPECT_NEAR(hit->Point.y, 2.5f, 1e-4f);
+}
+
+TEST_F(OctreeTest, AnEntityThatGrowsMovesToALargerNode) {
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 100; ++i) {
+        entities.push_back(MakeBox({static_cast<float>(i % 10) * 10.f, 0.f, static_cast<float>(i / 10) * 10.f}, 0.5f));
+    }
+    Tree.Init(Registry, 8);
+    const float before{NodeOf(entities[50]).HalfWidth};
+    Registry.get<WorldTransform>(entities[50]).Value.Scale = 50.f;
+    Tree.Update(entities[50], Registry);
+    EXPECT_GE(NodeOf(entities[50]).HalfWidth, 25.f);
+    ExpectConsistent(entities);
+    Registry.get<WorldTransform>(entities[50]).Value.Scale = 1.f;
+    Tree.Update(entities[50], Registry);
+    EXPECT_LE(NodeOf(entities[50]).HalfWidth, before * 2.f);
+    ExpectConsistent(entities);
+}
+
+TEST_F(OctreeTest, ManyEntitiesCanBeUpdatedTogether) {
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 500; ++i) {
+        entities.push_back(MakeBox({static_cast<float>(i % 25), static_cast<float>(i / 25), 0.f}));
+    }
+    const auto notInTheTree{Registry.create()};
+    Tree.Init(Registry, 8);
+    for (const auto entity : entities) {
+        Registry.get<WorldTransform>(entity).Value.Position *= 7.f;
+    }
+    auto updated{entities};
+    updated.push_back(notInTheTree);
+    updated.push_back(entities.front());// twice
+    Tree.Update(updated, Registry);
+    ExpectConsistent(entities);
 }
 
 // The tree must be able to grow towards every octant.
@@ -331,7 +521,7 @@ TEST_P(OctreeExpansion, GrowsTowardsAnEntityLeavingTheRoot) {
     Move(moving, {(octant & 1) ? 70.f : -70.f, (octant & 2) ? 70.f : -70.f, (octant & 4) ? 70.f : -70.f});
 
     ExpectConsistent({moving, still, center});
-    EXPECT_TRUE(NodeBox(*Tree.GetRootNode()).Contains(CoordUtils::ComputeWorldSpaceBox(moving, Registry)));
+    EXPECT_TRUE(CellOf(*Tree.GetRootNode()).Contains(Box{Registry.get<WorldTransform>(moving).Value.Position, Registry.get<WorldTransform>(moving).Value.Position}));
 }
 
 INSTANTIATE_TEST_SUITE_P(AllOctants, OctreeExpansion, testing::Range(0, 8));
@@ -345,13 +535,13 @@ TEST_F(OctreeTest, ShrinksWhenEveryEntityIsBackInOneOctant) {
 
     Move(moving, {500.f, 500.f, 500.f});
     const auto expandedHalfWidth{Tree.GetRootNode()->HalfWidth};
-    EXPECT_GT(expandedHalfWidth.x, initialHalfWidth.x);
+    EXPECT_GT(expandedHalfWidth, initialHalfWidth);
 
     // The root shrinks by one level per update.
     for (int i{0}; i < 20; ++i) {
         Move(moving, {3.f, 3.f, 3.f});
     }
-    EXPECT_VEC3_NEAR(Tree.GetRootNode()->HalfWidth, initialHalfWidth, 1e-3f);
+    EXPECT_NEAR(Tree.GetRootNode()->HalfWidth, initialHalfWidth, 1e-3f);
     ExpectConsistent({moving, still, center});
 }
 
@@ -373,41 +563,36 @@ TEST_F(OctreeTest, StaysConsistentThroughManyRandomMoves) {
 }
 
 TEST_F(OctreeTest, RepeatedUpdatesRespectTheMaximumDepth) {
-    const auto tiny{MakeBox({-99.f, -99.f, -99.f}, 0.0001f)};
-    MakeBox({100.f, 100.f, 100.f}, 1.f);
-    MakeBox({0.f, 0.f, 0.f}, 1.f);
-    Tree.Init(Registry, 3);
-    ASSERT_EQ(Depth(NodeOf(tiny)), 3);
-
-    for (int i{0}; i < 20; ++i) {
-        Tree.Update(tiny, Registry);
-        ASSERT_LE(Depth(NodeOf(tiny)), 3);
+    std::vector<entt::entity> entities{MakeBox({100.f, 100.f, 100.f}, 1.f)};
+    for (int i{0}; i < 60; ++i) {
+        entities.push_back(MakeBox(glm::vec3{-99.f + 0.001f * static_cast<float>(i)}, 0.f));
     }
+    Tree.Init(Registry, 5);
+    for (int step{0}; step < 20; ++step) {
+        for (const auto entity : entities) {
+            Tree.Update(entity, Registry);
+            ASSERT_LE(Depth(NodeOf(entity)), 5);
+        }
+    }
+    ExpectConsistent(entities);
 }
 
-TEST_F(OctreeTest, UpdatesOfAZeroSizedEntityRespectTheMaximumDepth) {
-    const auto point{MakeBox({-99.f, -99.f, -99.f}, 0.f)};
-    MakeBox({100.f, 100.f, 100.f}, 1.f);
-    Tree.Init(Registry, 6);
-    for (int i{0}; i < 20; ++i) {
-        Tree.Update(point, Registry);
-        ASSERT_LE(Depth(NodeOf(point)), 6);
+TEST_F(OctreeTest, CellsDoNotGetSmallerWhenTheTreeExpands) {
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 100; ++i) {
+        entities.push_back(MakeBox({static_cast<float>(i) * 0.01f, 0.f, 0.f}, 0.0001f));
     }
-}
-
-TEST_F(OctreeTest, UpdatesDoNotDeepenAnExpandedTree) {
-    const auto entity{MakeBox({0.f, 0.f, 0.f}, 1.f)};
-    const auto tiny{MakeBox({0.5f, 0.5f, 0.5f}, 0.0001f)};
-    Tree.Init(Registry, 3);
-    Move(entity, {200.f, 0.f, 0.f});
-    // Every expansion adds a level above the existing nodes.
-    const int depthAfterExpansion{Depth(NodeOf(tiny))};
-    ASSERT_GT(depthAfterExpansion, 3);
-    for (int i{0}; i < 20; ++i) {
-        Move(tiny, glm::vec3{0.5f + 0.01f * static_cast<float>(i)});
-        ASSERT_LE(Depth(NodeOf(tiny)), depthAfterExpansion);
+    entities.push_back(MakeBox({64.f, 64.f, 64.f}, 1.f));
+    Tree.Init(Registry, 4);
+    const float smallest{Tree.GetRootNode()->HalfWidth / 16.f};
+    Move(entities.back(), {5000.f, 0.f, 0.f});
+    for (int step{0}; step < 10; ++step) {
+        for (std::size_t i{0}; i < 100; ++i) {
+            Move(entities[i], {static_cast<float>(i) * 0.02f, static_cast<float>(step), 0.f});
+            ASSERT_GE(NodeOf(entities[i]).HalfWidth, smallest * 0.999f);
+        }
     }
-    ExpectConsistent({entity, tiny});
+    ExpectConsistent(entities);
 }
 
 TEST_F(OctreeTest, RootOfAFlatSceneHasVolumeOnEveryAxis) {
@@ -415,20 +600,135 @@ TEST_F(OctreeTest, RootOfAFlatSceneHasVolumeOnEveryAxis) {
     Registry.emplace<BoundingBox>(quad, Box{{-10.f, 0.f, -10.f}, {10.f, 0.f, 10.f}});
     Registry.emplace<WorldTransform>(quad);
     Tree.Init(Registry, 6);
-    EXPECT_GT(Tree.GetRootNode()->HalfWidth.y, 0.f);
+    EXPECT_GT(Tree.GetRootNode()->HalfWidth, 0.f);
 
     // It used to expand forever.
     Move(quad, {0.f, 500.f, 0.f});
     ExpectConsistent({quad});
 }
 
-TEST_F(OctreeTest, EntitiesWithAnInvalidBoxDoNotExpandTheTreeForever) {
-    const auto entity{MakeBox({0.f, 0.f, 0.f})};
-    const auto other{MakeBox({5.f, 5.f, 5.f})};
-    Tree.Init(Registry, 6);
-    for (const float value : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
-        Move(entity, {value, 0.f, 0.f});
-        Move(entity, {1.f, 1.f, 1.f});
-        ExpectConsistent({entity, other});
+TEST_F(OctreeTest, AnInvalidEntityStaysInTheRootWhenItIsSplit) {
+    std::vector<entt::entity> entities{MakeBox({0.f, 0.f, 0.f}), MakeBox({50.f, 50.f, 50.f})};
+    Tree.Init(Registry, 8);
+    Move(entities[0], {1e30f, 0.f, 0.f});
+    for (int i{0}; i < 100; ++i) {
+        entities.push_back(MakeBox({static_cast<float>(i % 10) * 5.f, 0.f, static_cast<float>(i / 10) * 5.f}));
+        Tree.Insert(entities.back(), Registry);
     }
+    EXPECT_GT(NodeCount(), 1u);
+    EXPECT_EQ(&NodeOf(entities[0]), Tree.GetRootNode());
 }
+
+class OctreeInvalidBoxes : public OctreeTest, public testing::WithParamInterface<float> {};
+
+TEST_P(OctreeInvalidBoxes, DoNotExpandTheTreeForever) {
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 40; ++i) {
+        entities.push_back(MakeBox({static_cast<float>(i), 0.f, 0.f}));
+    }
+    Tree.Init(Registry, 6);
+    const float halfWidth{Tree.GetRootNode()->HalfWidth};
+
+    Move(entities[0], {GetParam(), 0.f, 0.f});
+    EXPECT_FLOAT_EQ(Tree.GetRootNode()->HalfWidth, halfWidth);
+    EXPECT_EQ(&NodeOf(entities[0]), Tree.GetRootNode());
+    Move(entities[0], {0.f, GetParam(), 0.f});
+
+    // The others keep working, also when the tree expands.
+    Move(entities[1], {500.f, 0.f, 0.f});
+    EXPECT_EQ(&NodeOf(entities[0]), Tree.GetRootNode());
+    const auto hit{Tree.Raycast(Ray{{500.f, 10.f, 0.f}, {0.f, -1.f, 0.f}}, Registry)};
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_EQ(hit->Entity, entities[1]);
+
+    // It can come back.
+    Move(entities[0], {1.f, 1.f, 1.f});
+    ExpectConsistent(entities);
+}
+
+INSTANTIATE_TEST_SUITE_P(Values, OctreeInvalidBoxes,
+                         testing::Values(std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                                         -std::numeric_limits<float>::infinity(), 1e30f));
+
+TEST_F(OctreeTest, AnInvalidEntityCanBeInTheSceneFromTheStart) {
+    const auto invalid{MakeBox({std::numeric_limits<float>::quiet_NaN(), 0.f, 0.f})};
+    const auto valid{MakeBox({3.f, 0.f, 0.f})};
+    Tree.Init(Registry, 6);
+    EXPECT_VEC3_NEAR(Tree.GetRootNode()->Center, glm::vec3(3.f, 0.f, 0.f), 1e-5f);
+    Move(invalid, {0.f, 0.f, 0.f});
+    ExpectConsistent({invalid, valid});
+}
+
+// The tree after a long life must give the same answers as a test of every entity.
+class OctreeQueries : public OctreeTest, public testing::WithParamInterface<int> {};
+
+TEST_P(OctreeQueries, MatchATestOfEveryEntityAfterManyChanges) {
+    std::mt19937 random{static_cast<unsigned>(GetParam())};
+    std::uniform_real_distribution<float> position{-100.f, 100.f};
+    std::uniform_real_distribution<float> logSize{-3.f, 3.f};
+    std::vector<entt::entity> entities{};
+    const auto makeRandom{[&] { return MakeBox({position(random), position(random) * 0.2f, position(random)}, std::exp(logSize(random))); }};
+    for (int i{0}; i < 400; ++i) {
+        entities.push_back(makeRandom());
+    }
+    Tree.Init(Registry, 9);
+
+    for (int step{0}; step < 6000; ++step) {
+        const auto index{random() % entities.size()};
+        switch (random() % 8) {
+            case 0:
+                entities.push_back(makeRandom());
+                Tree.Insert(entities.back(), Registry);
+                break;
+            case 1:
+                Tree.Remove(entities[index], Registry);
+                Registry.destroy(entities[index]);
+                entities[index] = entities.back();
+                entities.pop_back();
+                break;
+            case 2:
+                // Far away: the tree expands, and shrinks when it comes back.
+                Move(entities[index], glm::vec3{position(random), position(random), position(random)} * 20.f);
+                break;
+            case 3:
+                Registry.get<WorldTransform>(entities[index]).Value.Scale = std::exp(logSize(random) * 0.5f);
+                Tree.Update(entities[index], Registry);
+                break;
+            default:
+                Move(entities[index], Registry.get<WorldTransform>(entities[index]).Value.Position + glm::vec3{position(random), position(random), position(random)} * 0.05f);
+                break;
+        }
+    }
+    ASSERT_NO_FATAL_FAILURE(ExpectConsistent(entities));
+
+    int raysThatHit{0};
+    for (int i{0}; i < 300; ++i) {
+        const Box box{Box::FromCenterHalfWidth({position(random), position(random) * 0.2f, position(random)}, glm::vec3{std::exp(logSize(random))})};
+        const auto frustum{MakeBoxFrustum(box)};
+        std::vector<entt::entity> expected{};
+        std::ranges::copy_if(entities, std::back_inserter(expected), [&](const entt::entity entity) {
+            return FrustumUtils::IntersectsFrustum(CoordUtils::ComputeWorldSpaceBox(entity, Registry), frustum);
+        });
+        ASSERT_THAT(Tree.QueryFrustum(frustum), UnorderedElementsAreArray(expected)) << "exactly the entities in the box, not only candidates";
+
+        const Ray ray{{position(random), position(random), position(random)}, glm::normalize(glm::vec3{position(random), position(random), position(random)}), 400.f};
+        float closest{ray.MaxDistance};
+        bool isHit{false};
+        for (const auto entity : entities) {
+            float distance{};
+            if (Raycaster::IntersectBox(ray, CoordUtils::ComputeWorldSpaceBox(entity, Registry), distance) && distance <= closest) {
+                closest = distance;
+                isHit = true;
+            }
+        }
+        const auto hit{Tree.Raycast(ray, Registry)};
+        ASSERT_EQ(hit.has_value(), isHit);
+        if (hit) {
+            ASSERT_FLOAT_EQ(hit->Distance, closest);
+            ++raysThatHit;
+        }
+    }
+    EXPECT_GT(raysThatHit, 30);
+}
+
+INSTANTIATE_TEST_SUITE_P(Seeds, OctreeQueries, testing::Range(0, 6));

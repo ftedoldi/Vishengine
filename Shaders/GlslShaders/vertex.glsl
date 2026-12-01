@@ -8,10 +8,19 @@ layout (location = 2) in vec3 aNormal;
 struct InstanceData {
     vec4 WorldPositionAndScale;
     vec4 WorldRotation;
+    uint MeshID;
+    uint Padding0;
+    uint Padding1;
+    uint Padding2;
 };
 
 layout(std430, binding = 0) readonly buffer InstanceBuffer {
     InstanceData instances[];
+};
+
+// Filled by CullInstances.glsl.
+layout(std430, binding = 1) readonly buffer VisibleInstanceBuffer {
+    uint visibleInstances[];
 };
 
 out vec2 TexCoord;
@@ -28,7 +37,7 @@ vec3 RotateVectorByQuaternion(vec4 quaternion, vec3 vector);
 void main() {
     TexCoord = aTexCoord;
 
-    InstanceData instanceData = instances[gl_InstanceID + gl_BaseInstanceARB];
+    InstanceData instanceData = instances[visibleInstances[gl_InstanceID + gl_BaseInstanceARB]];
 
     const vec3 rotatedNormalWorld = RotateVectorByQuaternion(instanceData.WorldRotation, aNormal);
     NormalViewDirection = (View * vec4(rotatedNormalWorld, 0.0)).xyz;

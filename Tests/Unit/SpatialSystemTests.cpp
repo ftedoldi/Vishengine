@@ -2,10 +2,7 @@
 #include "Support/SceneTesting.h"
 
 #include "Components/OctreeLocation.h"
-#include "Components/RenderingComponents.h"
-#include "Components/WorldBoundingBox.h"
 #include "Core/EntityUtils.h"
-#include "Systems/CameraSystem.h"
 #include "Systems/SpatialSystem.h"
 #include "Systems/TransformSystem.h"
 
@@ -13,6 +10,7 @@
 #include <gmock/gmock.h>
 
 #include <algorithm>
+#include <vector>
 
 using SceneTesting::AddMeshEntity;
 using SceneTesting::MakeBoxNode;
@@ -20,18 +18,16 @@ using testing::UnorderedElementsAre;
 
 namespace {
 
-// Runs the systems in the same order as the game loop. The camera looks down -Z from the origin.
+// Runs the systems in the same order as the game loop.
 class SpatialSystemTest : public testing::Test {
 protected:
     void Start() {
-        CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
         Transforms.Init(Registry);
         Spatial.Init();
     }
 
     void Frame() {
         Transforms.Update(Registry, Dispatcher);
-        Cameras.Update(Registry);
         Spatial.Update(Registry);
     }
 
@@ -40,96 +36,56 @@ protected:
         Registry.emplace_or_replace<TransformDirtyFlag>(entity);
     }
 
-    bool IsRenderable(const entt::entity entity) { return Registry.all_of<RenderableTag>(entity); }
-
     // The default frustum contains everything.
     bool IsInOctree(const entt::entity entity) {
         const auto entities{Tree.QueryFrustum(Frustum{})};
         return std::ranges::find(entities, entity) != entities.end();
     }
 
+    // Whether a ray falling on position finds the entity.
+    bool IsFoundAt(const entt::entity entity, const glm::vec3 position) {
+        const auto hit{Tree.Raycast(Ray{position + glm::vec3{0.f, 5.f, 0.f}, {0.f, -1.f, 0.f}, 10.f}, Registry)};
+        return hit && hit->Entity == entity;
+    }
+
     entt::registry Registry{};
     entt::dispatcher Dispatcher{};
     Octree Tree{};
     TransformSystem Transforms{};
-    CameraSystem Cameras{};
     SpatialSystem Spatial{&Tree, Registry, Dispatcher};
-    entt::entity CameraEntity{};
 };
 
 }
 
-TEST_F(SpatialSystemTest, OnlyVisibleEntitiesAreRenderable) {
-    const auto visible{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
-    const auto behind{MakeBoxNode(Registry, {0.f, 0.f, 10.f})};
-    const auto beside{MakeBoxNode(Registry, {50.f, 0.f, -10.f})};
-    const auto tooFar{MakeBoxNode(Registry, {0.f, 0.f, -200.f})};
-    Start();
-    Frame();
-    EXPECT_TRUE(IsRenderable(visible));
-    EXPECT_FALSE(IsRenderable(behind));
-    EXPECT_FALSE(IsRenderable(beside));
-    EXPECT_FALSE(IsRenderable(tooFar));
-}
-
-TEST_F(SpatialSystemTest, MeshesFollowTheVisibilityOfTheirNode) {
-    const auto visible{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
-    const auto meshA{AddMeshEntity(Registry, visible)};
-    const auto meshB{AddMeshEntity(Registry, visible)};
-    const auto hidden{MakeBoxNode(Registry, {0.f, 0.f, 10.f})};
-    const auto hiddenMesh{AddMeshEntity(Registry, hidden)};
-    Start();
-    Frame();
-    EXPECT_TRUE(IsRenderable(meshA));
-    EXPECT_TRUE(IsRenderable(meshB));
-    EXPECT_FALSE(IsRenderable(hiddenMesh));
-}
-
-TEST_F(SpatialSystemTest, VisibilityIsRefreshedWhenAnEntityMoves) {
+TEST_F(SpatialSystemTest, InitInsertsTheEntitiesWithABoundingBox) {
     const auto entity{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
-    MakeBoxNode(Registry, {30.f, 0.f, 30.f});
+    const auto withoutBox{SceneTesting::MakeNode(Registry, Transform{{0.f, 0.f, -10.f}})};
     Start();
-    Frame();
-    ASSERT_TRUE(IsRenderable(entity));
-
-    MoveTo(entity, {0.f, 0.f, 10.f});
-    Frame();
-    EXPECT_FALSE(IsRenderable(entity));
-
-    MoveTo(entity, {0.f, 0.f, -50.f});
-    Frame();
-    EXPECT_TRUE(IsRenderable(entity));
+    EXPECT_TRUE(IsInOctree(entity));
+    EXPECT_TRUE(IsFoundAt(entity, {0.f, 0.f, -10.f}));
+    EXPECT_FALSE(Registry.all_of<OctreeLocation>(withoutBox));
 }
 
 TEST_F(SpatialSystemTest, EntitiesChangeOctantWhenTheyMove) {
     // In opposite octants, away from the planes that divide them: neither is stored in the root.
-    const auto hidden{MakeBoxNode(Registry, {20.f, 20.f, 40.f})};
-    MakeBoxNode(Registry, {-20.f, -20.f, -40.f});
+    const auto entity{MakeBoxNode(Registry, {20.f, 20.f, 40.f})};
+    // Enough entities for the tree to be split.
+    for (int i{0}; i < 40; ++i) {
+        MakeBoxNode(Registry, {-20.f, -20.f, -40.f + static_cast<float>(i)});
+    }
     Start();
     Frame();
-    ASSERT_FALSE(IsRenderable(hidden));
-    const auto* const nodeBefore{Registry.get<OctreeLocation>(hidden).Node};
+    const auto* const nodeBefore{Registry.get<OctreeLocation>(entity).Node};
     ASSERT_NE(nodeBefore, Tree.GetRootNode());
+    // Not the address: nodes are reused.
+    const auto centerBefore{nodeBefore->Center};
 
-    MoveTo(hidden, {-2.f, -2.f, -30.f});
+    MoveTo(entity, {-2.f, -2.f, -30.f});
     Frame();
 
-    EXPECT_NE(Registry.get<OctreeLocation>(hidden).Node, nodeBefore);
-    EXPECT_TRUE(IsRenderable(hidden)) << "the octant it comes from is outside the view";
-}
-
-TEST_F(SpatialSystemTest, VisibilityIsRefreshedWhenTheCameraTurns) {
-    const auto ahead{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
-    const auto behind{MakeBoxNode(Registry, {0.f, 0.f, 10.f})};
-    Start();
-    Frame();
-
-    Registry.get<RelativeTransform>(CameraEntity).Value.Rotation = glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f});
-    Registry.emplace_or_replace<TransformDirtyFlag>(CameraEntity);
-    Frame();
-
-    EXPECT_FALSE(IsRenderable(ahead));
-    EXPECT_TRUE(IsRenderable(behind));
+    EXPECT_NE(Registry.get<OctreeLocation>(entity).Node->Center, centerBefore);
+    EXPECT_TRUE(IsFoundAt(entity, {-2.f, -2.f, -30.f}));
+    EXPECT_FALSE(IsFoundAt(entity, {20.f, 20.f, 40.f}));
 }
 
 TEST_F(SpatialSystemTest, ChildrenMoveInTheOctreeWithTheirParent) {
@@ -137,12 +93,12 @@ TEST_F(SpatialSystemTest, ChildrenMoveInTheOctreeWithTheirParent) {
     const auto child{MakeBoxNode(Registry, {2.f, 0.f, 0.f}, 0.5f, parent)};
     Start();
     Frame();
-    ASSERT_TRUE(IsRenderable(child));
+    ASSERT_TRUE(IsFoundAt(child, {2.f, 0.f, -10.f}));
 
     MoveTo(parent, {0.f, 0.f, 300.f});
     Frame();
-    EXPECT_FALSE(IsRenderable(child));
-    EXPECT_TRUE(IsInOctree(child));
+    EXPECT_TRUE(IsFoundAt(child, {2.f, 0.f, 300.f}));
+    EXPECT_FALSE(IsFoundAt(child, {2.f, 0.f, -10.f}));
 }
 
 TEST_F(SpatialSystemTest, EntitiesCreatedAfterInitAreInserted) {
@@ -150,21 +106,21 @@ TEST_F(SpatialSystemTest, EntitiesCreatedAfterInitAreInserted) {
     Start();
     Frame();
 
-    const auto inside{MakeBoxNode(Registry, {0.f, 0.f, -10.f}, 0.1f)};
+    const auto inside{MakeBoxNode(Registry, {0.3f, 0.f, -10.f}, 0.1f)};
     const auto outsideTheRoot{MakeBoxNode(Registry, {0.f, 0.f, -80.f})};
     Frame();
 
     EXPECT_TRUE(Registry.all_of<OctreeLocation>(inside));
-    EXPECT_TRUE(IsRenderable(inside));
-    EXPECT_TRUE(IsRenderable(outsideTheRoot)) << "the octree must grow to include imported models";
+    EXPECT_TRUE(IsInOctree(inside));
+    EXPECT_TRUE(IsFoundAt(outsideTheRoot, {0.f, 0.f, -80.f})) << "the octree must grow to include imported models";
 }
 
-TEST_F(SpatialSystemTest, EntitiesAddedToAnInitiallyEmptySceneAreVisible) {
+TEST_F(SpatialSystemTest, EntitiesAddedToAnInitiallyEmptySceneAreFound) {
     Start();
     Frame();
     const auto entity{MakeBoxNode(Registry, {0.f, 0.f, -60.f})};
     Frame();
-    EXPECT_TRUE(IsRenderable(entity));
+    EXPECT_TRUE(IsFoundAt(entity, {0.f, 0.f, -60.f}));
 }
 
 TEST_F(SpatialSystemTest, DestroyedEntitiesLeaveTheOctree) {
@@ -208,29 +164,41 @@ TEST_F(SpatialSystemTest, DeletingAHierarchyRemovesAllOfItFromTheOctree) {
     EXPECT_THAT(Tree.QueryFrustum(Frustum{}), UnorderedElementsAre(survivor));
 }
 
-TEST_F(SpatialSystemTest, EntitiesWithoutAWorldBoundingBoxAreNotRenderable) {
-    const auto entity{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
+TEST_F(SpatialSystemTest, AnEntityThatGetsABoundingBoxLaterIsInserted) {
     Start();
-    Frame();
-    Registry.remove<WorldBoundingBox>(entity);
-    Frame();
-    EXPECT_FALSE(IsRenderable(entity));
-}
-
-TEST_F(SpatialSystemTest, EntitiesWithoutABoundingBoxAreLeftOut) {
     const auto entity{SceneTesting::MakeNode(Registry, Transform{{0.f, 0.f, -10.f}})};
-    Start();
     Frame();
     EXPECT_FALSE(Registry.all_of<OctreeLocation>(entity));
-    EXPECT_FALSE(IsRenderable(entity));
+    Registry.emplace<BoundingBox>(entity, Box{glm::vec3{-1.f}, glm::vec3{1.f}});
+    Frame();
+    EXPECT_TRUE(IsFoundAt(entity, {0.f, 0.f, -10.f}));
 }
 
-TEST_F(SpatialSystemTest, CullingUsesOnlyTheActiveCamera) {
-    const auto entity{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
+TEST_F(SpatialSystemTest, AnEntityCreatedAndDestroyedInTheSameFrameIsIgnored) {
     Start();
-    Registry.remove<ActiveCameraTag>(CameraEntity);
+    const auto entity{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
+    Registry.destroy(entity);
+    const auto recycled{MakeBoxNode(Registry, {5.f, 0.f, -10.f})};
     Frame();
-    EXPECT_FALSE(IsRenderable(entity));
+    EXPECT_THAT(Tree.QueryFrustum(Frustum{}), UnorderedElementsAre(recycled));
+}
+
+TEST_F(SpatialSystemTest, ManyMovingEntitiesStayFindable) {
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 1000; ++i) {
+        entities.push_back(MakeBoxNode(Registry, {static_cast<float>(i % 40) * 3.f, 0.f, static_cast<float>(i / 40) * 3.f}));
+    }
+    Start();
+    for (int frame{1}; frame <= 20; ++frame) {
+        for (int i{0}; i < 1000; ++i) {
+            MoveTo(entities[static_cast<std::size_t>(i)], {static_cast<float>(i % 40) * 3.f + static_cast<float>(frame) * 2.5f, 0.f, static_cast<float>(i / 40) * 3.f});
+        }
+        Frame();
+    }
+    for (int i{0}; i < 1000; i += 37) {
+        EXPECT_TRUE(IsFoundAt(entities[static_cast<std::size_t>(i)], {static_cast<float>(i % 40) * 3.f + 50.f, 0.f, static_cast<float>(i / 40) * 3.f}));
+    }
+    EXPECT_EQ(Tree.QueryFrustum(Frustum{}).size(), 1000u);
 }
 
 TEST_F(SpatialSystemTest, StopsListeningToTheRegistryWhenDestroyed) {

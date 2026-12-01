@@ -1,0 +1,449 @@
+// The GPU copy of the scene and the culling done by the compute shader.
+
+#include "Support/GlmTesting.h"
+#include "Support/LogTesting.h"
+#include "Support/OpenGLTest.h"
+#include "Support/SceneTesting.h"
+
+#include "Components/Mesh.h"
+#include "Controllers/MaterialController.h"
+#include "Controllers/MeshController.h"
+#include "Platform/Paths.h"
+#include "RenderingComponents/GpuScene.h"
+#include "Systems/TransformSystem.h"
+
+#include <entt/entt.hpp>
+#include <gmock/gmock.h>
+
+#include <algorithm>
+#include <memory>
+#include <random>
+#include <set>
+#include <vector>
+
+using testing::IsEmpty;
+using testing::UnorderedElementsAre;
+using testing::UnorderedElementsAreArray;
+
+namespace {
+
+class GpuSceneTest : public OpenGLTest {
+protected:
+    void SetUp() override {
+        OpenGLTest::SetUp();
+        if (!HasOpenGL()) {
+            return;
+        }
+        Log::Clear();
+        Meshes = std::make_unique<MeshController>(Registry);
+        CullingShader = std::make_unique<Shader>(Paths::GetShadersDirectory().string() + "/CullInstances.glsl");
+        ASSERT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+        Scene = std::make_unique<GpuScene>(Registry, *Meshes, Materials);
+    }
+
+    // A box from min to max (only its corners matter here).
+    Mesh MakeMesh(const glm::vec3 min = glm::vec3{-1.f}, const glm::vec3 max = glm::vec3{1.f}, const glm::vec4 color = glm::vec4{1.f}) {
+        const auto corners{Box{min, max}.GetVertices()};
+        const auto mesh{Meshes->CreateMesh(RawMeshData{.Vertices = {corners.begin(), corners.end()},
+                                                       .Indices = {0, 1, 2, 5, 6, 7},
+                                                       .TextureCoords = std::vector<glm::vec2>(8),
+                                                       .Normals = std::vector<glm::vec3>(8, glm::vec3{0.f, 1.f, 0.f})})};
+        MaterialData material{};
+        material.ColorDiffuse = color;
+        Materials.AddMaterial(mesh.MeshID, std::move(material));
+        return mesh;
+    }
+
+    entt::entity AddInstance(const Mesh mesh, const Transform& transform = Transform{}) {
+        const auto entity{Registry.create()};
+        Registry.emplace<WorldTransform>(entity).Value = transform;
+        Registry.emplace<Mesh>(entity, mesh);
+        return entity;
+    }
+
+    void Move(const entt::entity entity, const Transform& transform) {
+        Registry.patch<WorldTransform>(entity, [&transform](WorldTransform& worldTransform) { worldTransform.Value = transform; });
+    }
+
+    // The frustum of a box.
+    static Frustum MakeFrustum(const Box& box) {
+        Frustum frustum{};
+        frustum.Planes = {Plane{{1.f, 0.f, 0.f}, -box.Min.x}, Plane{{-1.f, 0.f, 0.f}, box.Max.x},
+                          Plane{{0.f, 1.f, 0.f}, -box.Min.y}, Plane{{0.f, -1.f, 0.f}, box.Max.y},
+                          Plane{{0.f, 0.f, 1.f}, -box.Min.z}, Plane{{0.f, 0.f, -1.f}, box.Max.z}};
+        return frustum;
+    }
+
+    std::vector<entt::entity> Visible(const Frustum& frustum, const std::size_t view = 0) {
+        Scene->Update();
+        Scene->Cull(view, frustum, *CullingShader);
+        return Scene->ReadVisibleEntities(view);
+    }
+
+    std::vector<entt::entity> VisibleInBox(const float halfWidth) { return Visible(MakeFrustum(Box{glm::vec3{-halfWidth}, glm::vec3{halfWidth}})); }
+
+    // The default frustum contains everything.
+    std::vector<entt::entity> Everything() { return Visible(Frustum{}); }
+
+    entt::registry Registry{};
+    MaterialController Materials{};
+    std::unique_ptr<MeshController> Meshes{};
+    std::unique_ptr<Shader> CullingShader{};
+    std::unique_ptr<GpuScene> Scene{};
+};
+
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Instances
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(GpuSceneTest, AnEmptySceneCanBeCulled) {
+    EXPECT_THAT(Everything(), IsEmpty());
+    EXPECT_THAT(Scene->GetBatches(), IsEmpty());
+}
+
+TEST_F(GpuSceneTest, FollowsEntitiesAddedInAnyOrderOfComponents) {
+    const auto mesh{MakeMesh()};
+    const auto transformFirst{AddInstance(mesh)};
+    const auto meshFirst{Registry.create()};
+    Registry.emplace<Mesh>(meshFirst, mesh);
+    Registry.emplace<WorldTransform>(meshFirst);
+    const auto onlyMesh{Registry.create()};
+    Registry.emplace<Mesh>(onlyMesh, mesh);
+    const auto onlyTransform{Registry.create()};
+    Registry.emplace<WorldTransform>(onlyTransform);
+    EXPECT_THAT(Everything(), UnorderedElementsAre(transformFirst, meshFirst));
+}
+
+TEST_F(GpuSceneTest, IncludesTheEntitiesThatAlreadyExist) {
+    const auto entity{AddInstance(MakeMesh())};
+    Scene = std::make_unique<GpuScene>(Registry, *Meshes, Materials);
+    EXPECT_THAT(Everything(), UnorderedElementsAre(entity));
+}
+
+TEST_F(GpuSceneTest, FollowsDestroyedEntitiesAndRemovedComponents) {
+    const auto mesh{MakeMesh()};
+    const auto a{AddInstance(mesh)};
+    const auto b{AddInstance(mesh)};
+    const auto c{AddInstance(mesh)};
+    const auto d{AddInstance(mesh)};
+    ASSERT_THAT(Everything(), UnorderedElementsAre(a, b, c, d));
+    Registry.destroy(b);
+    EXPECT_THAT(Everything(), UnorderedElementsAre(a, c, d));
+    Registry.remove<Mesh>(a);
+    EXPECT_THAT(Everything(), UnorderedElementsAre(c, d));
+    Registry.remove<WorldTransform>(d);
+    EXPECT_THAT(Everything(), UnorderedElementsAre(c));
+    Registry.destroy(c);
+    EXPECT_THAT(Everything(), IsEmpty());
+    EXPECT_EQ(Scene->GetInstanceCount(), 0u);
+}
+
+TEST_F(GpuSceneTest, EntitiesAddedAndDestroyedBeforeAnUpdateLeaveNoTrace) {
+    const auto mesh{MakeMesh()};
+    const auto kept{AddInstance(mesh)};
+    const auto removed{AddInstance(mesh)};
+    Registry.destroy(removed);
+    const auto added{AddInstance(mesh)};
+    EXPECT_THAT(Everything(), UnorderedElementsAre(kept, added));
+}
+
+TEST_F(GpuSceneTest, FollowsMovedEntities) {
+    const auto entity{AddInstance(MakeMesh())};
+    ASSERT_THAT(VisibleInBox(10.f), UnorderedElementsAre(entity));
+    Move(entity, Transform{{50.f, 0.f, 0.f}});
+    EXPECT_THAT(VisibleInBox(10.f), IsEmpty());
+    Move(entity, Transform{{10.5f, 0.f, 0.f}});
+    EXPECT_THAT(VisibleInBox(10.f), UnorderedElementsAre(entity));
+}
+
+TEST_F(GpuSceneTest, FollowsTheTransformSystem) {
+    entt::dispatcher dispatcher{};
+    const auto node{SceneTesting::MakeNode(Registry)};
+    const auto child{SceneTesting::MakeNode(Registry, Transform{{1.f, 0.f, 0.f}}, node)};
+    const auto mesh{SceneTesting::AddMeshEntity(Registry, child)};
+    Registry.emplace<Mesh>(mesh, MakeMesh());
+    TransformSystem{}.Init(Registry);
+    ASSERT_THAT(VisibleInBox(10.f), UnorderedElementsAre(mesh));
+
+    Registry.get<RelativeTransform>(node).Value.Position = {100.f, 0.f, 0.f};
+    Registry.emplace_or_replace<TransformDirtyFlag>(node);
+    TransformSystem{}.Update(Registry, dispatcher);
+    EXPECT_THAT(VisibleInBox(10.f), IsEmpty());
+}
+
+TEST_F(GpuSceneTest, FollowsChangesOfMesh) {
+    const auto small{MakeMesh(glm::vec3{-1.f}, glm::vec3{1.f})};
+    const auto large{MakeMesh(glm::vec3{-60.f}, glm::vec3{60.f})};
+    const auto entity{AddInstance(small, Transform{{50.f, 0.f, 0.f}})};
+    AddInstance(large, Transform{{500.f, 0.f, 0.f}});
+    ASSERT_THAT(VisibleInBox(10.f), IsEmpty());
+    Registry.replace<Mesh>(entity, large);
+    EXPECT_THAT(VisibleInBox(10.f), UnorderedElementsAre(entity));
+}
+
+TEST_F(GpuSceneTest, OnlyTheChangesAreSentToTheGpu) {
+    const auto mesh{MakeMesh()};
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 1000; ++i) {
+        entities.push_back(AddInstance(mesh));
+    }
+    Scene->Update();
+    EXPECT_EQ(Scene->GetUploadedInstanceCount(), 1000u);
+    Scene->Update();
+    EXPECT_EQ(Scene->GetUploadedInstanceCount(), 0u) << "nothing changed";
+    Move(entities[500], Transform{{1.f, 0.f, 0.f}});
+    Move(entities[500], Transform{{2.f, 0.f, 0.f}});
+    Scene->Update();
+    EXPECT_EQ(Scene->GetUploadedInstanceCount(), 1u);
+    Move(entities[0], Transform{});
+    Move(entities[999], Transform{});
+    Scene->Update();
+    EXPECT_EQ(Scene->GetUploadedInstanceCount(), 2u) << "not the whole range in between";
+}
+
+TEST_F(GpuSceneTest, InstancesOfAMeshThatDoesNotExistAreNotDrawn) {
+    const auto valid{AddInstance(MakeMesh())};
+    // A component with a mesh ID that was never created.
+    const auto broken{Registry.create()};
+    Registry.emplace<WorldTransform>(broken);
+    Registry.emplace<Mesh>(broken, 5u);
+    EXPECT_THAT(Everything(), UnorderedElementsAre(valid));
+    // MeshController would look for it.
+    Scene.reset();
+    Meshes.reset();
+}
+
+TEST_F(GpuSceneTest, StopsListeningToTheRegistryWhenDestroyed) {
+    const auto entity{AddInstance(MakeMesh())};
+    Scene.reset();
+    EXPECT_NO_FATAL_FAILURE(Move(entity, Transform{}));
+    EXPECT_NO_FATAL_FAILURE(Registry.destroy(entity));
+}
+
+TEST_F(GpuSceneTest, MatchesTheRegistryAfterRandomChanges) {
+    std::mt19937 random{31};
+    std::uniform_real_distribution<float> position{-20.f, 20.f};
+    std::vector<Mesh> meshes{};
+    for (int i{0}; i < 10; ++i) {
+        meshes.push_back(MakeMesh());
+        // Kept alive by an instance far away from everything.
+        AddInstance(meshes.back(), Transform{{10000.f, 0.f, 0.f}});
+    }
+    std::vector<entt::entity> entities{};
+    for (int step{0}; step < 60; ++step) {
+        for (int i{0}; i < 30; ++i) {
+            const Transform transform{{position(random), position(random), position(random)}};
+            switch (random() % 4) {
+                case 0:
+                case 1:
+                    entities.push_back(AddInstance(meshes[random() % meshes.size()], transform));
+                    break;
+                case 2:
+                    if (!entities.empty()) {
+                        Move(entities[random() % entities.size()], transform);
+                    }
+                    break;
+                default:
+                    if (!entities.empty()) {
+                        const auto index{random() % entities.size()};
+                        Registry.destroy(entities[index]);
+                        entities[index] = entities.back();
+                        entities.pop_back();
+                    }
+                    break;
+            }
+        }
+        std::vector<entt::entity> expected{};
+        std::ranges::copy_if(entities, std::back_inserter(expected), [this](const entt::entity entity) {
+            const auto distance{glm::abs(Registry.get<WorldTransform>(entity).Value.Position)};
+            return std::max({distance.x, distance.y, distance.z}) <= 11.f;
+        });
+        ASSERT_THAT(VisibleInBox(10.f), UnorderedElementsAreArray(expected)) << "step " << step;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Culling
+// ---------------------------------------------------------------------------------------------------------------------
+
+struct CulledTransform {
+    const char* Name{};
+    Transform Value{};
+    bool IsVisible{};
+};
+
+class GpuCullingCases : public GpuSceneTest, public testing::WithParamInterface<CulledTransform> {};
+
+TEST_P(GpuCullingCases, Culling) {
+    // Not centered on its origin: it spans [4, 6] x [-1, 1] x [-1, 1].
+    const auto entity{AddInstance(MakeMesh({4.f, -1.f, -1.f}, {6.f, 1.f, 1.f}), GetParam().Value)};
+    const auto visible{VisibleInBox(10.f)};
+    if (GetParam().IsVisible) {
+        EXPECT_THAT(visible, UnorderedElementsAre(entity));
+    } else {
+        EXPECT_THAT(visible, IsEmpty());
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+        Transforms, GpuCullingCases,
+        testing::Values(CulledTransform{"Identity", Transform{}, true},
+                        CulledTransform{"TouchingFromOutside", Transform{{5.9f, 0.f, 0.f}}, true},
+                        CulledTransform{"JustOutside", Transform{{6.1f, 0.f, 0.f}}, false},
+                        CulledTransform{"OutsideOnTheOtherSide", Transform{{-16.1f, 0.f, 0.f}}, false},
+                        CulledTransform{"RotatedOutside", Transform{{0.f, 0.f, 7.f}, glm::angleAxis(glm::radians(-90.f), glm::vec3{0.f, 1.f, 0.f})}, false},
+                        CulledTransform{"RotatedInside", Transform{{0.f, 0.f, 7.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f})}, true},
+                        CulledTransform{"ScaledOutside", Transform{glm::vec3{0.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 3.f}, false},
+                        CulledTransform{"ScaledInside", Transform{{7.f, 0.f, 0.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 0.5f}, true},
+                        CulledTransform{"NegativeScaleInside", Transform{{14.f, 0.f, 0.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, -1.f}, true},
+                        CulledTransform{"NegativeScaleAcrossTheBorder", Transform{{15.5f, 0.f, 0.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, -1.f}, true},
+                        CulledTransform{"NegativeScaleOutside", Transform{{-6.5f, 0.f, 0.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, -1.f}, false}),
+        [](const auto& info) { return std::string{info.param.Name}; });
+
+TEST_F(GpuSceneTest, CullingMatchesTheCpu) {
+    std::mt19937 random{8};
+    std::uniform_real_distribution<float> unit{-1.f, 1.f};
+    std::vector<Mesh> meshes{};
+    std::vector<Box> bounds{};
+    for (int i{0}; i < 20; ++i) {
+        const glm::vec3 center{unit(random) * 3.f, unit(random) * 3.f, unit(random) * 3.f};
+        const glm::vec3 extent{0.1f + std::abs(unit(random)) * 4.f, 0.1f + std::abs(unit(random)) * 4.f, 0.1f + std::abs(unit(random)) * 4.f};
+        bounds.push_back(Box{center - extent, center + extent});
+        meshes.push_back(MakeMesh(bounds.back().Min, bounds.back().Max));
+    }
+    struct Instance {
+        entt::entity Entity{};
+        Box WorldBox{};
+    };
+    std::vector<Instance> instances{};
+    for (int i{0}; i < 3000; ++i) {
+        const auto meshIndex{random() % meshes.size()};
+        const Transform transform{{unit(random) * 150.f, unit(random) * 150.f, unit(random) * 150.f},
+                                  glm::normalize(glm::angleAxis(3.14f * unit(random), glm::normalize(glm::vec3{unit(random), unit(random), 1.1f}))),
+                                  0.2f + 3.f * std::abs(unit(random))};
+        std::vector<glm::vec3> corners{};
+        for (const auto& corner : bounds[meshIndex].GetVertices()) {
+            corners.push_back(transform.TransformPosition(corner));
+        }
+        instances.push_back({AddInstance(meshes[meshIndex], transform), Box{corners}});
+    }
+
+    for (int i{0}; i < 30; ++i) {
+        const glm::vec3 eye{unit(random) * 50.f, unit(random) * 50.f, unit(random) * 50.f};
+        const auto view{glm::lookAt(eye, eye + glm::normalize(glm::vec3{unit(random), unit(random) * 0.8f, unit(random) + 1.2f}), glm::vec3{0.f, 1.f, 0.f})};
+        const auto projection{i % 2 == 0 ? glm::perspective(glm::radians(60.f), 1.6f, 0.1f, 120.f) : glm::ortho(-30.f, 30.f, -20.f, 20.f, 1.f, 100.f)};
+        const auto frustum{FrustumUtils::FromMatrix(projection * view)};
+
+        const auto visible{Visible(frustum)};
+        const std::set<entt::entity> visibleSet{visible.begin(), visible.end()};
+        EXPECT_EQ(visibleSet.size(), visible.size()) << "an instance must not be drawn twice";
+        for (const auto& [entity, box] : instances) {
+            // Allow for the rounding of the two implementations.
+            constexpr glm::vec3 tolerance{1e-2f};
+            const bool isVisible{visibleSet.contains(entity)};
+            if (FrustumUtils::IntersectsFrustum(Box{box.Min + tolerance, box.Max - tolerance}, frustum)) {
+                EXPECT_TRUE(isVisible) << "visible instances must never be culled";
+            } else if (!FrustumUtils::IntersectsFrustum(Box{box.Min - tolerance, box.Max + tolerance}, frustum)) {
+                EXPECT_FALSE(isVisible);
+            }
+        }
+        EXPECT_LT(visible.size(), 1500u) << "most of the scene is outside the view";
+    }
+}
+
+TEST_F(GpuSceneTest, EveryViewHasItsOwnResult) {
+    const auto mesh{MakeMesh()};
+    const auto left{AddInstance(mesh, Transform{{-50.f, 0.f, 0.f}})};
+    const auto right{AddInstance(mesh, Transform{{50.f, 0.f, 0.f}})};
+    Scene->Update();
+    Scene->Cull(0, MakeFrustum(Box{{-60.f, -5.f, -5.f}, {-40.f, 5.f, 5.f}}), *CullingShader);
+    Scene->Cull(1, MakeFrustum(Box{{40.f, -5.f, -5.f}, {60.f, 5.f, 5.f}}), *CullingShader);
+    EXPECT_THAT(Scene->ReadVisibleEntities(0), UnorderedElementsAre(left));
+    EXPECT_THAT(Scene->ReadVisibleEntities(1), UnorderedElementsAre(right));
+    EXPECT_THAT(Scene->ReadVisibleEntities(7), IsEmpty()) << "never culled";
+}
+
+TEST_F(GpuSceneTest, CullingTwiceDoesNotAccumulate) {
+    const auto entity{AddInstance(MakeMesh())};
+    for (int i{0}; i < 3; ++i) {
+        EXPECT_THAT(Everything(), UnorderedElementsAre(entity));
+    }
+}
+
+// Around the size of a compute work group.
+class GpuCullingCounts : public GpuSceneTest, public testing::WithParamInterface<int> {};
+
+TEST_P(GpuCullingCounts, EveryInstanceIsConsidered) {
+    const auto mesh{MakeMesh()};
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < GetParam(); ++i) {
+        entities.push_back(AddInstance(mesh));
+    }
+    EXPECT_THAT(Everything(), UnorderedElementsAreArray(entities));
+}
+
+INSTANTIATE_TEST_SUITE_P(Counts, GpuCullingCounts, testing::Values(1, 63, 64, 65, 128, 1000));
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Batches
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(GpuSceneTest, MeshesWithTheSameMaterialShareABatch) {
+    const glm::vec4 red{1.f, 0.f, 0.f, 1.f};
+    const glm::vec4 green{0.f, 1.f, 0.f, 1.f};
+    for (const auto& color : {red, green, red, red}) {
+        AddInstance(MakeMesh(glm::vec3{-1.f}, glm::vec3{1.f}, color));
+    }
+    Scene->Update();
+    ASSERT_EQ(Scene->GetBatches().size(), 2u);
+    EXPECT_EQ(Scene->GetBatches()[0].CommandCount, 3u);
+    EXPECT_EQ(Scene->GetBatches()[1].CommandCount, 1u);
+    EXPECT_EQ(Scene->GetCommandCount(), 4u);
+    EXPECT_EQ(Materials.GetMaterialData(Scene->GetBatches()[0].MeshID).ColorDiffuse, red);
+    EXPECT_EQ(Materials.GetMaterialData(Scene->GetBatches()[1].MeshID).ColorDiffuse, green);
+}
+
+TEST_F(GpuSceneTest, InstancesOfAMeshShareACommand) {
+    const auto mesh{MakeMesh()};
+    for (int i{0}; i < 100; ++i) {
+        AddInstance(mesh);
+    }
+    Scene->Update();
+    EXPECT_EQ(Scene->GetCommandCount(), 1u);
+}
+
+TEST_F(GpuSceneTest, TexturesSeparateTheBatches) {
+    const auto textured{MakeMesh()};
+    MaterialData material{};
+    material.ColorDiffuse = glm::vec4{1.f};
+    material.TexturesDiffuse = {std::make_shared<Texture>()};
+    Materials.UpdateMaterialData(textured.MeshID, std::move(material));
+    AddInstance(textured);
+    AddInstance(MakeMesh());
+    Scene->Update();
+    EXPECT_EQ(Scene->GetBatches().size(), 2u);
+}
+
+TEST_F(GpuSceneTest, FollowsChangesOfMaterial) {
+    const auto a{MakeMesh()};
+    AddInstance(a);
+    AddInstance(MakeMesh());
+    Scene->Update();
+    ASSERT_EQ(Scene->GetBatches().size(), 1u);
+    Materials.UpdateMaterialData(a.MeshID, MaterialData{.ColorDiffuse = glm::vec4{0.5f}});
+    Scene->Update();
+    EXPECT_EQ(Scene->GetBatches().size(), 2u);
+}
+
+TEST_F(GpuSceneTest, MeshesWithoutInstancesHaveNoCommand) {
+    const auto a{AddInstance(MakeMesh())};
+    AddInstance(MakeMesh());
+    MakeMesh();
+    Scene->Update();
+    EXPECT_EQ(Scene->GetCommandCount(), 2u);
+    Registry.destroy(a);
+    Scene->Update();
+    EXPECT_EQ(Scene->GetCommandCount(), 1u);
+}

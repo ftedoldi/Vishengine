@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 
@@ -16,24 +17,30 @@ std::string StripUtf8Bom(std::string source) {
     return source;
 }
 
+std::string ReadFile(const std::string& path) {
+    std::ifstream file{};
+    file.exceptions(std::ifstream::failbit | std::ifstream::badbit);
+    try {
+        file.open(path);
+        std::stringstream stream{};
+        stream << file.rdbuf();
+        return StripUtf8Bom(stream.str());
+    } catch (const std::ifstream::failure& e) {
+        throw std::runtime_error{"Failed to read shader file: " + path + " (" + e.what() + ")"};
+    }
+}
+
 }
 
 Shader::Shader(const std::string& vertexShaderRelativePath, const std::string& fragmentShaderRelativePath) {
-    std::ifstream vShaderFile;
-    std::ifstream fShaderFile;
-    vShaderFile.exceptions(std::ifstream::failbit | std::ifstream::badbit);
-    fShaderFile.exceptions(std::ifstream::failbit | std::ifstream::badbit);
-    try {
-        vShaderFile.open(vertexShaderRelativePath);
-        fShaderFile.open(fragmentShaderRelativePath);
-        std::stringstream vShaderStream, fShaderStream;
-        vShaderStream << vShaderFile.rdbuf();
-        fShaderStream << fShaderFile.rdbuf();
-        _compileShaders(StripUtf8Bom(vShaderStream.str()), StripUtf8Bom(fShaderStream.str()));
-    }
-    catch (const std::ifstream::failure& e) {
-        throw std::runtime_error{"Failed to read shader files: " + vertexShaderRelativePath + " (" + e.what() + ")"};
-    }
+    // Both files are read before creating anything on the GPU: the constructor throws if one is missing.
+    const auto vertexShaderCode{ReadFile(vertexShaderRelativePath)};
+    const auto fragmentShaderCode{ReadFile(fragmentShaderRelativePath)};
+    _link({{GL_VERTEX_SHADER, vertexShaderCode}, {GL_FRAGMENT_SHADER, fragmentShaderCode}});
+}
+
+Shader::Shader(const std::string& computeShaderPath) {
+    _link({{GL_COMPUTE_SHADER, ReadFile(computeShaderPath)}});
 }
 
 Shader::~Shader() {
@@ -84,6 +91,14 @@ void Shader::SetUniformInt(const std::string& uniformName, const int value) cons
     glUniform1i(_uniformLocation(uniformName), value);
 }
 
+void Shader::SetUniformUint(const std::string& uniformName, const uint32_t value) const {
+    glUniform1ui(_uniformLocation(uniformName), value);
+}
+
+void Shader::SetUniformVec4Array(const std::string& uniformName, const std::span<const glm::vec4> vectors) const {
+    glUniform4fv(_uniformLocation(uniformName), static_cast<GLsizei>(vectors.size()), &vectors.front().x);
+}
+
 void Shader::SetBool(const std::string& uniformName, const bool value) const {
     glUniform1i(_uniformLocation(uniformName), value);
 }
@@ -92,26 +107,24 @@ void Shader::UseProgram() const {
     glUseProgram(_programID);
 }
 
-void Shader::_compileShaders(const std::string& vertexShaderCode, const std::string& fragmentShaderCode) {
-    const auto* vShaderCode = vertexShaderCode.c_str();
-    const auto* fShaderCode = fragmentShaderCode.c_str();
-
-    GLuint vertexShader = glCreateShader(GL_VERTEX_SHADER);
-    glShaderSource(vertexShader, 1, &vShaderCode, nullptr);
-    glCompileShader(vertexShader);
-    ShaderUtils::CheckShaderCompileErrors(vertexShader);
-
-    GLuint fragmentShader = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(fragmentShader, 1, &fShaderCode, nullptr);
-    glCompileShader(fragmentShader);
-    ShaderUtils::CheckShaderCompileErrors(fragmentShader);
-
+void Shader::_link(const std::initializer_list<std::pair<GLenum, std::string>> stages) {
     _programID = glCreateProgram();
-    glAttachShader(_programID, vertexShader);
-    glAttachShader(_programID, fragmentShader);
+
+    std::vector<GLuint> shaders{};
+    for (const auto& [type, code] : stages) {
+        const auto shader{glCreateShader(type)};
+        const auto* const source{code.c_str()};
+        glShaderSource(shader, 1, &source, nullptr);
+        glCompileShader(shader);
+        ShaderUtils::CheckShaderCompileErrors(shader);
+        glAttachShader(_programID, shader);
+        shaders.push_back(shader);
+    }
+
     glLinkProgram(_programID);
     ShaderUtils::CheckProgramLinkingErrors(_programID);
 
-    glDeleteShader(vertexShader);
-    glDeleteShader(fragmentShader);
+    for (const auto shader : shaders) {
+        glDeleteShader(shader);
+    }
 }

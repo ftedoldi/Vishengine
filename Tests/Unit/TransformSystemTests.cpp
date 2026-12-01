@@ -28,10 +28,13 @@ const glm::vec3 AxisY{0.f, 1.f, 0.f};
 class TransformSystemTest : public testing::Test {
 protected:
     void SetUp() override {
-        Dispatcher.sink<GameEvents::TransformUpdated>().connect<&TransformSystemTest::OnTransformUpdated>(this);
+        Dispatcher.sink<GameEvents::TransformsUpdated>().connect<&TransformSystemTest::OnTransformsUpdated>(this);
     }
 
-    void OnTransformUpdated(const GameEvents::TransformUpdated& event) { Updated.push_back(event.Entity); }
+    void OnTransformsUpdated(const GameEvents::TransformsUpdated& event) {
+        ++EventCount;
+        Updated.insert(Updated.end(), event.Entities.begin(), event.Entities.end());
+    }
 
     void Update() {
         Updated.clear();
@@ -49,6 +52,7 @@ protected:
     entt::dispatcher Dispatcher{};
     TransformSystem System{};
     std::vector<entt::entity> Updated{};
+    int EventCount{};
 };
 
 }
@@ -112,6 +116,34 @@ TEST_F(TransformSystemTest, UpdateAppliesDirtyTransforms) {
     EXPECT_VEC3_NEAR(World(node).Position, glm::vec3(7.f, 0.f, 0.f), 1e-5f);
 }
 
+TEST_F(TransformSystemTest, ASingleEventIsTriggeredForAllTheChanges) {
+    for (int i{0}; i < 100; ++i) {
+        MakeNode(Registry);
+    }
+    Update();
+    EXPECT_EQ(EventCount, 1);
+    EXPECT_EQ(Updated.size(), 100u);
+    Update();
+    EXPECT_EQ(EventCount, 1) << "nothing changed";
+}
+
+TEST_F(TransformSystemTest, TransformsAreNotReordered) {
+    // Systems that iterate thousands of transforms rely on their memory order.
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 50; ++i) {
+        entities.push_back(MakeNode(Registry));
+    }
+    Update();
+    for (const int i : {40, 3, 17}) {
+        MoveTo(entities[static_cast<std::size_t>(i)], {1.f, 0.f, 0.f});
+    }
+    Update();
+    const auto& storage{Registry.storage<RelativeTransform>()};
+    for (std::size_t i{0}; i < entities.size(); ++i) {
+        EXPECT_EQ(storage.index(entities[i]), i);
+    }
+}
+
 TEST_F(TransformSystemTest, UpdateLeavesCleanEntitiesAlone) {
     const auto node{MakeNode(Registry)};
     Update();
@@ -142,6 +174,24 @@ TEST_F(TransformSystemTest, MovingAParentMovesItsSubtree) {
     EXPECT_VEC3_NEAR(World(grandchild).Position, glm::vec3(2.f, 10.f, 0.f), 1e-5f);
     EXPECT_VEC3_NEAR(World(mesh).Position, glm::vec3(2.f, 10.f, 0.f), 1e-5f);
     EXPECT_THAT(Updated, UnorderedElementsAre(root, child, grandchild));
+}
+
+TEST_F(TransformSystemTest, ChangesOfMeshEntitiesAreNotified) {
+    const auto root{MakeNode(Registry)};
+    const auto mesh{AddMeshEntity(Registry, root)};
+    const auto other{MakeNode(Registry)};
+    AddMeshEntity(Registry, other);
+    Update();
+    struct Listener {
+        std::vector<entt::entity> Entities{};
+        void OnUpdate(entt::registry&, const entt::entity entity) { Entities.push_back(entity); }
+    } listener{};
+    Registry.on_update<WorldTransform>().connect<&Listener::OnUpdate>(listener);
+    MoveTo(root, {1.f, 0.f, 0.f});
+    Update();
+    Update();
+    Registry.on_update<WorldTransform>().disconnect(&listener);
+    EXPECT_THAT(listener.Entities, UnorderedElementsAre(mesh)) << "once, and only the ones that moved";
 }
 
 TEST_F(TransformSystemTest, MovingAChildDoesNotTouchItsParentOrSiblings) {

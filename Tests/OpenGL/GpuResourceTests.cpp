@@ -218,58 +218,108 @@ protected:
 
 }
 
-TEST_F(MeshControllerTest, EveryMeshHasItsOwnIdAndBuffers) {
+TEST_F(MeshControllerTest, EveryMeshHasItsOwnIdAndGeometry) {
     const auto a{Controller->CreateMesh(Triangle())};
     const auto b{Controller->CreateMesh(Triangle())};
     EXPECT_NE(a.MeshID, b.MeshID);
-    EXPECT_NE(Controller->GetMeshGpuData(a.MeshID).Vao, Controller->GetMeshGpuData(b.MeshID).Vao);
+    EXPECT_NE(Controller->GetMeshGpuData(a.MeshID).BaseVertex, Controller->GetMeshGpuData(b.MeshID).BaseVertex);
+    EXPECT_NE(Controller->GetMeshGpuData(a.MeshID).FirstIndex, Controller->GetMeshGpuData(b.MeshID).FirstIndex);
 }
 
 TEST_F(MeshControllerTest, UploadsTheGeometry) {
-    const auto mesh{Controller->CreateMesh(Triangle())};
-    const auto gpuData{Controller->GetMeshGpuData(mesh.MeshID)};
-    EXPECT_EQ(gpuData.IndexCount, 3u);
-    EXPECT_EQ(glIsVertexArray(gpuData.Vao), GL_TRUE);
+    // Not the first one: it is in the middle of the shared buffers.
+    Controller->CreateMesh(Triangle());
+    auto expected{Triangle()};
+    expected.Vertices[1] = {7.f, 8.f, 9.f};
+    expected.TextureCoords[2] = {0.25f, 0.75f};
+    expected.Normals[0] = {1.f, 0.f, 0.f};
+    expected.Indices = {2, 1, 0};
+    const auto mesh{Controller->CreateMesh(RawMeshData{expected})};
+    Controller->CreateMesh(Triangle());
 
-    // Positions, then texture coordinates, then normals.
-    const auto expected{Triangle()};
-    std::vector<glm::vec3> positions(3);
-    std::vector<glm::vec2> textureCoords(3);
-    std::vector<glm::vec3> normals(3);
-    glGetNamedBufferSubData(gpuData.Vbo, 0, 36, positions.data());
-    glGetNamedBufferSubData(gpuData.Vbo, 36, 24, textureCoords.data());
-    glGetNamedBufferSubData(gpuData.Vbo, 60, 36, normals.data());
-    EXPECT_EQ(positions, expected.Vertices);
-    EXPECT_EQ(textureCoords, expected.TextureCoords);
-    EXPECT_EQ(normals, expected.Normals);
+    const auto geometry{Controller->ReadMesh(mesh.MeshID)};
+    EXPECT_EQ(geometry.Vertices, expected.Vertices);
+    EXPECT_EQ(geometry.TextureCoords, expected.TextureCoords);
+    EXPECT_EQ(geometry.Normals, expected.Normals);
+    EXPECT_EQ(geometry.Indices, expected.Indices);
+    EXPECT_EQ(glIsVertexArray(Controller->GetVertexArray()), GL_TRUE);
+}
 
-    std::vector<uint32_t> indices(3);
-    glGetNamedBufferSubData(gpuData.Ebo, 0, 12, indices.data());
-    EXPECT_EQ(indices, expected.Indices);
+TEST_F(MeshControllerTest, ComputesTheBounds) {
+    auto geometry{Triangle()};
+    geometry.Vertices = {{-1.f, 2.f, 3.f}, {4.f, -5.f, 6.f}, {7.f, 8.f, -9.f}};
+    const auto mesh{Controller->CreateMesh(std::move(geometry))};
+    const auto& bounds{Controller->GetMeshGpuData(mesh.MeshID).Bounds};
+    EXPECT_VEC3_NEAR(bounds.Min, glm::vec3(-1.f, -5.f, -9.f), 0.f);
+    EXPECT_VEC3_NEAR(bounds.Max, glm::vec3(7.f, 8.f, 6.f), 0.f);
+}
+
+TEST_F(MeshControllerTest, TheBuffersGrowWithoutLosingGeometry) {
+    const auto makeLarge{[](const int seed) {
+        RawMeshData geometry{};
+        for (int i{0}; i < 30000; ++i) {
+            geometry.Vertices.emplace_back(static_cast<float>(i), static_cast<float>(seed), 0.f);
+            geometry.TextureCoords.emplace_back(static_cast<float>(seed), static_cast<float>(i));
+            geometry.Normals.emplace_back(0.f, static_cast<float>(i), static_cast<float>(seed));
+        }
+        for (uint32_t i{0}; i < 120000; ++i) {
+            geometry.Indices.push_back((i * 7 + static_cast<uint32_t>(seed)) % 30000);
+        }
+        return geometry;
+    }};
+    std::vector<Mesh> meshes{};
+    for (int i{0}; i < 12; ++i) {
+        meshes.push_back(Controller->CreateMesh(makeLarge(i)));
+    }
+    EXPECT_GE(Controller->GetVertexRanges().GetCapacity(), 360000u);
+    for (int i{0}; i < 12; ++i) {
+        const auto expected{makeLarge(i)};
+        const auto geometry{Controller->ReadMesh(meshes[static_cast<std::size_t>(i)].MeshID)};
+        EXPECT_TRUE(geometry.Vertices == expected.Vertices) << i;
+        EXPECT_TRUE(geometry.TextureCoords == expected.TextureCoords) << i;
+        EXPECT_TRUE(geometry.Normals == expected.Normals) << i;
+        EXPECT_TRUE(geometry.Indices == expected.Indices) << i;
+    }
 }
 
 TEST_F(MeshControllerTest, TheMeshIsReleasedWithItsEntity) {
     const auto mesh{Controller->CreateMesh(Triangle())};
     const auto entity{MakeEntity(mesh)};
-    const auto gpuData{Controller->GetMeshGpuData(mesh.MeshID)};
+    const auto freeVertices{Controller->GetVertexRanges().GetFreeSize()};
+    const auto freeIndices{Controller->GetIndexRanges().GetFreeSize()};
 
     Registry.destroy(entity);
 
-    EXPECT_EQ(glIsVertexArray(gpuData.Vao), GL_FALSE);
-    EXPECT_EQ(glIsBuffer(gpuData.Vbo), GL_FALSE);
-    EXPECT_EQ(glIsBuffer(gpuData.Ebo), GL_FALSE);
+    EXPECT_FALSE(Controller->HasMesh(mesh.MeshID));
+    EXPECT_EQ(Controller->GetVertexRanges().GetFreeSize(), freeVertices + 3);
+    EXPECT_EQ(Controller->GetIndexRanges().GetFreeSize(), freeIndices + 3);
+}
+
+TEST_F(MeshControllerTest, TheSpaceOfReleasedMeshesIsReused) {
+    Registry.destroy(MakeEntity(Controller->CreateMesh(Triangle())));
+    const auto capacity{Controller->GetVertexRanges().GetCapacity()};
+    const auto freeVertices{Controller->GetVertexRanges().GetFreeSize()};
+    for (int i{0}; i < 1000; ++i) {
+        RawMeshData large{};
+        large.Vertices.resize(1000);
+        large.TextureCoords.resize(1000);
+        large.Normals.resize(1000);
+        large.Indices = {0, 1, 2};
+        Registry.destroy(MakeEntity(Controller->CreateMesh(std::move(large))));
+    }
+    EXPECT_EQ(Controller->GetVertexRanges().GetCapacity(), capacity);
+    EXPECT_EQ(Controller->GetVertexRanges().GetFreeSize(), freeVertices);
 }
 
 TEST_F(MeshControllerTest, ASharedMeshIsReleasedWithItsLastEntity) {
     const auto mesh{Controller->CreateMesh(Triangle())};
     const auto first{MakeEntity(mesh)};
     const auto second{MakeEntity(mesh)};
-    const auto gpuData{Controller->GetMeshGpuData(mesh.MeshID)};
 
     Registry.destroy(first);
-    EXPECT_EQ(glIsVertexArray(gpuData.Vao), GL_TRUE);
+    EXPECT_TRUE(Controller->HasMesh(mesh.MeshID));
     Registry.remove<Mesh>(second);
-    EXPECT_EQ(glIsVertexArray(gpuData.Vao), GL_FALSE);
+    EXPECT_FALSE(Controller->HasMesh(mesh.MeshID));
 }
 
 TEST_F(MeshControllerTest, ReleasingAMeshDoesNotAffectTheOthers) {
@@ -278,7 +328,7 @@ TEST_F(MeshControllerTest, ReleasingAMeshDoesNotAffectTheOthers) {
     const auto entity{MakeEntity(released)};
     MakeEntity(kept);
     Registry.destroy(entity);
-    EXPECT_EQ(glIsVertexArray(Controller->GetMeshGpuData(kept.MeshID).Vao), GL_TRUE);
+    EXPECT_EQ(Controller->ReadMesh(kept.MeshID).Vertices, Triangle().Vertices);
 }
 
 TEST_F(MeshControllerTest, IdsAreNotReused) {
@@ -293,13 +343,15 @@ TEST_F(MeshControllerTest, StopsListeningToTheRegistryWhenDestroyed) {
     EXPECT_NO_FATAL_FAILURE(Registry.destroy(entity));
 }
 
-TEST_F(MeshControllerTest, ReleasesTheRemainingMeshesWhenDestroyed) {
-    const auto mesh{Controller->CreateMesh(Triangle())};
-    MakeEntity(mesh);
-    const auto gpuData{Controller->GetMeshGpuData(mesh.MeshID)};
+TEST_F(MeshControllerTest, ReleasesTheBuffersWhenDestroyed) {
+    MakeEntity(Controller->CreateMesh(Triangle()));
+    const auto vertexArray{Controller->GetVertexArray()};
+    GLint indexBuffer{};
+    glGetVertexArrayiv(vertexArray, GL_ELEMENT_ARRAY_BUFFER_BINDING, &indexBuffer);
+    ASSERT_EQ(glIsBuffer(static_cast<GLuint>(indexBuffer)), GL_TRUE);
     Controller.reset();
-    EXPECT_EQ(glIsVertexArray(gpuData.Vao), GL_FALSE);
-    EXPECT_EQ(glIsBuffer(gpuData.Vbo), GL_FALSE);
+    EXPECT_EQ(glIsVertexArray(vertexArray), GL_FALSE);
+    EXPECT_EQ(glIsBuffer(static_cast<GLuint>(indexBuffer)), GL_FALSE);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
