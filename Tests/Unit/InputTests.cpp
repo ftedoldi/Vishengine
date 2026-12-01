@@ -224,8 +224,8 @@ TEST_F(EditorCameraMoveTest, MiddleButtonPans) {
     GlfwInput::PressMouse(Window, GLFW_MOUSE_BUTTON_MIDDLE);
     MoveMouse(100, 40);
     Frame();
-    // Pan speed = camera speed * 0.005; the scene follows the cursor.
-    EXPECT_VEC3_NEAR(CameraTransform().Position, glm::vec3(-5.f, 2.f, 0.f), 1e-4f);
+    // Pan speed = camera speed * 0.005; the camera moves in the direction of the mouse (whose Y axis points down).
+    EXPECT_VEC3_NEAR(CameraTransform().Position, glm::vec3(5.f, -2.f, 0.f), 1e-4f);
     EXPECT_TRUE(IsDirty());
 }
 

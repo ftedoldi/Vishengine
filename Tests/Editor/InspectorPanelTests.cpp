@@ -90,6 +90,21 @@ TEST_F(InspectorPanelTest, RenamesTheEntity) {
     EXPECT_EQ(Registry.get<Name>(entity).Value, "New name");
 }
 
+TEST_F(InspectorPanelTest, RenamingIsNotified) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Name>(entity, "Old name");
+    struct Listener {
+        int Count{};
+        void OnUpdate(entt::registry&, entt::entity) { ++Count; }
+    } listener{};
+    Registry.on_update<Name>().connect<&Listener::OnUpdate>(listener);
+    Inspect(entity);
+    EXPECT_EQ(listener.Count, 0);
+    Gui.EnterText(Path().Str("##Name"), "New name");
+    EXPECT_GT(listener.Count, 0) << "the hierarchy must update its search results";
+    Registry.on_update<Name>().disconnect(&listener);
+}
+
 TEST_F(InspectorPanelTest, NamesAnEntityWithoutName) {
     Inspect(SceneTesting::MakeNode(Registry));
     Gui.EnterText(Path().Str("##Name"), "Name");

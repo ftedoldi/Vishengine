@@ -12,6 +12,8 @@ set(GLFW_BUILD_TESTS OFF CACHE BOOL "Build the GLFW test programs")
 set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "Build the Assimp command line tools")
 set(ASSIMP_BUILD_SAMPLES OFF CACHE BOOL "Build the Assimp samples")
 set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "Build the Assimp tests")
+# New compilers find new warnings in the pinned version (e.g. GCC 15 in Release), which must not break the build.
+set(ASSIMP_WARNINGS_AS_ERRORS OFF CACHE BOOL "Treat the Assimp warnings as errors")
 
 option(VISHENGINE_BUILD_TESTS "Build the Vishengine automated tests (requires the Libs/googletest submodule)" ${PROJECT_IS_TOP_LEVEL})
 
@@ -64,7 +66,8 @@ target_compile_features(imguizmo PRIVATE cxx_std_20)
 # -----------------------------
 # Project files
 # -----------------------------
-file(GLOB PROJECT_HEADERS
+# CONFIGURE_DEPENDS: the build notices added and removed files on its own, without having to reload CMake.
+file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
         Camera/*.h
         Core/*.h
         Debug/*.h
@@ -89,7 +92,7 @@ file(GLOB PROJECT_HEADERS
         ./*.h
 )
 
-file(GLOB PROJECT_SOURCES
+file(GLOB PROJECT_SOURCES CONFIGURE_DEPENDS
         Camera/*.cpp
         Core/*.cpp
         Debug/*.cpp
@@ -114,7 +117,7 @@ file(GLOB PROJECT_SOURCES
         ./*.cpp
 )
 
-file(GLOB PROJECT_SHADERS
+file(GLOB PROJECT_SHADERS CONFIGURE_DEPENDS
         Shaders/GlslShaders/*.glsl
 )
 

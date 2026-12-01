@@ -1,5 +1,6 @@
 #include "ContentBrowserPanel.h"
 
+#include "EditorDragDrop.h"
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
 #include "Events/EditorEvents.h"
@@ -272,10 +273,13 @@ void ContentBrowserPanel::_drawContents(entt::dispatcher& dispatcher) {
         if (hovered) {
             ImGui::SetItemTooltip("%s%s", entry.Name.c_str(),
                                   entry.IsDirectory ? "\nDouble-click to open" :
-                                  IsModelFile(entry.Path) ? "\nDouble-click to add to the scene" : "");
+                                  IsModelFile(entry.Path) ? "\nDouble-click or drag into the Scene to add it" : "");
         }
 
         const bool isModel{!entry.IsDirectory && IsModelFile(entry.Path)};
+        if (isModel) {
+            EditorDragDrop::ModelSource(entry.Path);
+        }
         if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
             if (entry.IsDirectory) {
                 navigateTarget = entry.Path;

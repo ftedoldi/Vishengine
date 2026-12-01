@@ -15,11 +15,21 @@ target_compile_features(gmock PUBLIC cxx_std_20)
 
 include(GoogleTest)
 
+if(MINGW)
+    # GoogleTest needs _Exit(), which some MinGW distributions declare but cannot link.
+    include(CheckCXXSourceCompiles)
+    check_cxx_source_compiles("#include <cstdlib>
+int main() { std::_Exit(0); }" VISHENGINE_HAS_EXIT)
+endif()
+
 function(vishengine_add_tests target)
     add_executable(${target} ${ARGN})
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(${target} PRIVATE VishengineCore GTest::gmock)
     set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/Tests)
+    if(MINGW AND NOT VISHENGINE_HAS_EXIT)
+        target_compile_definitions(${target} PRIVATE VISHENGINE_MISSING_EXIT)
+    endif()
     if(MSVC)
         # std::getenv is fine here.
         target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)

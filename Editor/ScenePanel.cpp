@@ -11,6 +11,7 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Core/EntityUtils.h"
+#include "EditorDragDrop.h"
 #include "EditorSelection.h"
 #include "EditorTheme.h"
 #include "Events/EditorEvents.h"
@@ -54,6 +55,11 @@ void ScenePanel::OnRender(entt::dispatcher& dispatcher, entt::registry& registry
 
     auto& inputState{registry.ctx().emplace<ScenePanelInputState>()};
     inputState.IsHovered = ImGui::IsItemHovered();
+
+    // Enqueued, not triggered: the import creates entities, which must not happen while the panels are drawn.
+    if (const auto modelPath{EditorDragDrop::AcceptModel()}) {
+        dispatcher.enqueue<EditorEvents::ImportModelRequestedEvent>({*modelPath});
+    }
 
     _handleShortcuts(dispatcher, registry);
     _drawGizmo(contentPosition, contentSize, registry);

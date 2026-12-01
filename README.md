@@ -9,6 +9,8 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 
 - **OpenGL 4.x renderer** via the [GLAD](https://github.com/Dav1dde/glad) loader
 - **Entity–Component–System** architecture powered by [EnTT](https://github.com/skypjack/entt)
+- **GPU-driven rendering**: instances are culled by a compute shader and drawn with
+  multi-draw indirect, one call per material
 - **Integrated editor** built with [Dear ImGui](https://github.com/ocornut/imgui)
   and [ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) for in-viewport
   object manipulation
@@ -109,8 +111,8 @@ is loaded. Any format supported by Assimp can be opened by passing its path:
 ```
 
 If the model cannot be loaded the engine logs the reason and falls back to the
-default scene. More models can be added at runtime by double-clicking them in the
-Content Browser.
+default scene. More models can be added at runtime by dragging them from the
+Content Browser into the Scene panel, or by double-clicking them.
 
 ## Using the editor
 
@@ -130,6 +132,7 @@ re-docked and restored with *View > Reset Layout*; the layout is saved in
 | Snap while dragging the gizmo  | Hold Ctrl                                    |
 | Delete the selection           | Del                                          |
 | Clear the selection            | Esc                                          |
+| Add a model to the scene       | Drag it from the Content Browser to the Scene |
 
 The same list is available in *Help > Controls*. *Debug > Profiler* shows CPU and
 GPU timings, *Debug > Culling Debug View* shows the frustum culling results.

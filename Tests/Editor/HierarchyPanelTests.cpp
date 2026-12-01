@@ -12,6 +12,7 @@
 
 #include <gmock/gmock.h>
 
+#include <string>
 #include <vector>
 
 namespace {
@@ -276,4 +277,190 @@ TEST_F(HierarchyPanelTest, SurvivesEntitiesDestroyedElsewhere) {
     Gui.Frame();
     Registry.destroy(parent);
     EXPECT_NO_FATAL_FAILURE(Gui.Frame(3));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Large scenes
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class LargeHierarchyTest : public HierarchyPanelTest {
+protected:
+    std::vector<entt::entity> MakeMany(const int count, const entt::entity parent = entt::null) {
+        std::vector<entt::entity> entities{};
+        for (int i{0}; i < count; ++i) {
+            entities.push_back(MakeNamed(("Node " + std::to_string(i)).c_str(), parent));
+        }
+        return entities;
+    }
+
+    static int VertexCount() { return ImGui::GetDrawData()->TotalVtxCount; }
+
+    void Select(const entt::entity entity) {
+        EditorSelection::Select(Registry, entity);
+        Gui.Frame(4);
+    }
+};
+
+}
+
+TEST_F(LargeHierarchyTest, OnlyTheRowsInViewAreDrawn) {
+    MakeMany(100);
+    Start();
+    const int vertexCount{VertexCount()};
+    MakeMany(20000);
+    Gui.Frame(3);
+    EXPECT_LT(VertexCount(), vertexCount * 11 / 10) << "the cost must not depend on the size of the scene";
+}
+
+TEST_F(LargeHierarchyTest, OnlyTheChildrenInViewAreDrawn) {
+    const auto parent{MakeNamed("Parent")};
+    MakeMany(100, parent);
+    Start();
+    Gui.Activate(RootRow(parent));
+    const int vertexCount{VertexCount()};
+    MakeMany(20000, parent);
+    Gui.Frame(3);
+    EXPECT_LT(VertexCount(), vertexCount * 11 / 10);
+}
+
+TEST_F(LargeHierarchyTest, OnlyTheSearchResultsInViewAreDrawn) {
+    MakeMany(100);
+    Start();
+    Search("node");
+    const int vertexCount{VertexCount()};
+    MakeMany(20000);
+    Gui.Frame(3);
+    EXPECT_LT(VertexCount(), vertexCount * 11 / 10);
+}
+
+TEST_F(LargeHierarchyTest, SelectingElsewhereScrollsToTheRow) {
+    const auto entities{MakeMany(5000)};
+    Start();
+    for (const std::size_t index : {4999, 0, 2500}) {
+        Select(entities[index]);
+        EXPECT_TRUE(IsShown(RootRow(entities[index]))) << index;
+    }
+}
+
+TEST_F(LargeHierarchyTest, SelectingElsewhereScrollsToADeepRow) {
+    MakeMany(1000);
+    const auto parent{MakeNamed("Parent")};
+    const auto children{MakeMany(3000, parent)};
+    const auto grandchildren{MakeMany(3000, children[1500])};
+    MakeMany(1000);
+    Start();
+    Select(grandchildren[2000]);
+    // The ancestors are far above the view, but still define the row.
+    EXPECT_TRUE(IsShown(RootRow(parent).Ptr(RowPtr(children[1500])).Ptr(RowPtr(grandchildren[2000]))));
+    Select(children[2999]);
+    EXPECT_TRUE(IsShown(RootRow(parent).Ptr(RowPtr(children[2999]))));
+}
+
+TEST_F(LargeHierarchyTest, RowsBelowTheViewCanBeClicked) {
+    const auto entities{MakeMany(5000)};
+    Start();
+    Select(entities[3000]);
+    ASSERT_TRUE(IsShown(RootRow(entities[3003])));
+    Gui.Click();
+    EXPECT_EQ(Selected(), entities[3003]);
+}
+
+TEST_F(LargeHierarchyTest, TheScrollRangeFollowsTheNumberOfRows) {
+    MakeMany(1000);
+    Start();
+    const float range{Tree()->ScrollMax.y};
+    EXPECT_GT(range, 1000.f * 15.f);
+    MakeMany(1000);
+    Gui.Frame(3);
+    EXPECT_NEAR(Tree()->ScrollMax.y, range * 2.f, range * 0.1f);
+}
+
+TEST_F(LargeHierarchyTest, CollapsingWhileScrolledInsideABranchIsSafe) {
+    const auto parent{MakeNamed("Parent")};
+    const auto children{MakeMany(3000, parent)};
+    const auto last{MakeNamed("Last")};
+    Start();
+    Select(children[2000]);
+    Gui.Activate(RootRow(parent));
+    EXPECT_TRUE(IsShown(RootRow(parent)));
+    EXPECT_TRUE(IsShown(RootRow(last)));
+    EXPECT_FALSE(IsShown(RootRow(parent).Ptr(RowPtr(children[2000]))));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The list of rows is cached: it must follow the scene
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(HierarchyPanelTest, EntitiesAddedAndDestroyedLaterAreFollowed) {
+    const auto first{MakeNamed("First")};
+    Start();
+    const auto second{MakeNamed("Second")};
+    Gui.Frame(2);
+    EXPECT_TRUE(IsShown(RootRow(second)));
+    Registry.destroy(first);
+    Gui.Frame(2);
+    EXPECT_FALSE(IsShown(RootRow(first)));
+    EXPECT_TRUE(IsShown(RootRow(second)));
+}
+
+TEST_F(HierarchyPanelTest, ChildrenAddedToAnExpandedRowAreShown) {
+    const auto parent{MakeNamed("Parent")};
+    MakeNamed("First child", parent);
+    Start();
+    Gui.Activate(RootRow(parent));
+    const auto child{MakeNamed("Second child", parent)};
+    Gui.Frame(2);
+    EXPECT_TRUE(IsShown(RootRow(parent).Ptr(RowPtr(child))));
+}
+
+TEST_F(HierarchyPanelTest, ReparentedEntitiesAreFollowed) {
+    const auto parent{MakeNamed("Parent")};
+    const auto entity{MakeNamed("Entity")};
+    Start();
+    ASSERT_TRUE(IsShown(RootRow(entity)));
+    Registry.patch<Relationship>(entity, [parent](Relationship& relationship) { relationship.Parent = parent; });
+    Registry.patch<Relationship>(parent, [entity](Relationship& relationship) { relationship.Children.push_back(entity); });
+    Gui.Frame(2);
+    EXPECT_FALSE(IsShown(RootRow(entity)));
+}
+
+TEST_F(HierarchyPanelTest, SearchResultsFollowTheScene) {
+    const auto renamed{MakeNamed("Something")};
+    Start();
+    Search("door");
+    const auto added{MakeNamed("Door")};
+    Registry.patch<Name>(renamed, [](Name& name) { name.Value = "Back door"; });
+    Gui.Frame(2);
+    EXPECT_TRUE(IsShown(ResultRow(added, "Door")));
+    EXPECT_TRUE(IsShown(ResultRow(renamed, "Back door")));
+    Registry.destroy(added);
+    Gui.Frame(2);
+    EXPECT_FALSE(IsShown(ResultRow(added, "Door")));
+}
+
+TEST_F(HierarchyPanelTest, AnEntityHiddenByACameraComponentIsFollowed) {
+    const auto entity{MakeNamed("Entity")};
+    Start();
+    Registry.emplace<Camera>(entity);
+    Gui.Frame(2);
+    EXPECT_FALSE(IsShown(RootRow(entity)));
+    Registry.remove<Camera>(entity);
+    Gui.Frame(2);
+    EXPECT_TRUE(IsShown(RootRow(entity)));
+}
+
+TEST(HierarchyPanel, StopsListeningToTheRegistryWhenDestroyed) {
+    ImGuiHarness gui{};
+    EditorTheme::LoadFonts();
+    entt::registry registry{};
+    entt::dispatcher dispatcher{};
+    {
+        HierarchyPanel panel{};
+        gui.SetUI([&] { panel.OnRender(dispatcher, registry); });
+        gui.Frame(2);
+        gui.SetUI({});
+    }
+    EXPECT_NO_FATAL_FAILURE(registry.emplace<Name>(registry.create(), "Entity"));
 }

@@ -91,12 +91,12 @@ void EditorCameraMoveSystem::Update(const float deltaTime, entt::registry& regis
             changed = true;
         }
 
-        // MMB held: pan (strafe + vertical)
+        // MMB held: pan (strafe + vertical). The camera moves in the direction of the mouse.
         if (mmb) {
             const float panSpeed{camera.Speed * 0.005f};
             const glm::vec3 right{glm::normalize(glm::cross(camera.Front, camera.Up))};
-            relTransform.Position -= right     * mouseDelta.x * panSpeed;
-            relTransform.Position += camera.Up * mouseDelta.y * panSpeed;
+            relTransform.Position += right     * mouseDelta.x * panSpeed;
+            relTransform.Position -= camera.Up * mouseDelta.y * panSpeed;
             changed = true;
         }
 

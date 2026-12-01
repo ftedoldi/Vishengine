@@ -20,6 +20,8 @@
 
 #include <algorithm>
 #include <format>
+#include <iterator>
+#include <ranges>
 #include <string>
 
 namespace {
@@ -60,16 +62,9 @@ std::pair<Icon, ImVec4> GetIcon(const entt::registry& registry, const entt::enti
     return {Icon::Entity, EditorTheme::Colors::TextMuted};
 }
 
-std::vector<entt::entity> GetDisplayableChildren(const entt::registry& registry, const entt::entity entity) {
-    std::vector<entt::entity> children{};
-    if (const auto* const relationship{registry.try_get<Relationship>(entity)}) {
-        for (const auto child : relationship->Children) {
-            if (IsDisplayable(registry, child)) {
-                children.push_back(child);
-            }
-        }
-    }
-    return children;
+bool HasDisplayableChildren(const entt::registry& registry, const entt::entity entity) {
+    const auto* const relationship{registry.try_get<Relationship>(entity)};
+    return relationship && std::ranges::any_of(relationship->Children, [&registry](const entt::entity child) { return IsDisplayable(registry, child); });
 }
 
 // Every displayable entity, in a stable order (the order of EnTT pools changes when entities are destroyed).
@@ -116,6 +111,8 @@ void HierarchyPanel::OnRender(entt::dispatcher& dispatcher, entt::registry& regi
     }
 
     const auto selected{EditorSelection::GetSelected(registry)};
+    _observe(registry);
+    _updateEntities(registry);
     if (selected != _lastSelected) {
         _revealSelection(selected, registry);
         _lastSelected = selected;
@@ -137,22 +134,13 @@ void HierarchyPanel::OnRender(entt::dispatcher& dispatcher, entt::registry& regi
 
     ImGui::BeginChild("##HierarchyTree", ImVec2{0.f, 0.f});
 
-    const auto entities{CollectDisplayableEntities(registry)};
-    if (entities.empty()) {
+    if (_entities.empty()) {
         EditorWidgets::EmptyState("The scene is empty.\nRight-click or press + to create an entity.");
     } else if (_search[0] != '\0') {
-        _drawSearchResults(entities, registry);
+        _drawSearchResults(registry);
     } else {
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{ImGui::GetStyle().FramePadding.x, 3.f});
-        for (const auto entity : entities) {
-            if (IsRoot(registry, entity)) {
-                _drawEntityNode(entity, registry);
-            }
-        }
-        ImGui::PopStyleVar();
+        _drawTree(registry);
     }
-    // Ancestors are expanded only once, so the user can still collapse them afterwards.
-    _entitiesToReveal.clear();
 
     // Click on empty space clears the selection; right-click opens the creation menu.
     if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -214,21 +202,85 @@ void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
     }
 }
 
-void HierarchyPanel::_drawEntityNode(const entt::entity entity, entt::registry& registry) {
-    const auto children{GetDisplayableChildren(registry, entity)};
+void HierarchyPanel::_drawTree(entt::registry& registry) {
+    _updateRows(registry);
+
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{ImGui::GetStyle().FramePadding.x, 3.f});
+    const float rowHeight{ImGui::GetFrameHeightWithSpacing()};
+    const float top{ImGui::GetCursorPosY()};
+    const auto rowY{[top, rowHeight](const std::size_t row) { return top + static_cast<float>(row) * rowHeight; }};
+
+    if (_scrollToSelection) {
+        const auto row{std::ranges::find(_rows, _lastSelected, &Row::Entity)};
+        if (row != _rows.end()) {
+            const auto index{static_cast<std::size_t>(row - _rows.begin())};
+            ImGui::SetScrollY(rowY(index) - (ImGui::GetWindowHeight() - rowHeight) * 0.5f);
+        }
+        _scrollToSelection = false;
+    }
+
+    // The rows in view, plus some more so that the keyboard navigation can move to them.
+    constexpr std::size_t extraRows{2};
+    const float scroll{std::max(ImGui::GetScrollY() - top, 0.f)};
+    auto firstRow{static_cast<std::size_t>(scroll / rowHeight)};
+    const auto lastRow{std::min(firstRow + static_cast<std::size_t>(ImGui::GetWindowHeight() / rowHeight) + 1 + extraRows, _rows.size())};
+    firstRow -= std::min(firstRow, extraRows);
+
+    // The ancestors of the first row come first: they define the indentation and the IDs of the rows below them.
+    std::vector<std::size_t> openRows{};
+    if (firstRow < _rows.size()) {
+        std::vector<std::size_t> ancestors{};
+        for (auto row{_rows[firstRow].Parent}; row != Row::NoParent; row = _rows[row].Parent) {
+            ancestors.push_back(row);
+        }
+        for (const auto row : std::views::reverse(ancestors)) {
+            ImGui::SetCursorPosY(rowY(row));
+            if (!_drawEntityNode(row, registry)) {
+                // Collapsed in this very frame: continue after it.
+                firstRow = _rows[row].SubtreeEnd;
+                break;
+            }
+            openRows.push_back(row);
+        }
+    }
+
+    for (auto row{firstRow}; row < lastRow;) {
+        while (!openRows.empty() && row >= _rows[openRows.back()].SubtreeEnd) {
+            ImGui::TreePop();
+            openRows.pop_back();
+        }
+        ImGui::SetCursorPosY(rowY(row));
+        const bool isOpen{_drawEntityNode(row, registry)};
+        if (isOpen) {
+            openRows.push_back(row);
+        }
+        row = isOpen ? row + 1 : _rows[row].SubtreeEnd;
+    }
+    for (std::size_t i{0}; i < openRows.size(); ++i) {
+        ImGui::TreePop();
+    }
+
+    // The total height, for the scroll bar.
+    ImGui::SetCursorPosY(rowY(_rows.size()) - ImGui::GetStyle().ItemSpacing.y);
+    ImGui::Dummy(ImVec2{0.f, 0.f});
+    ImGui::PopStyleVar();
+}
+
+bool HierarchyPanel::_drawEntityNode(const std::size_t rowIndex, entt::registry& registry) {
+    const auto& row{_rows[rowIndex]};
+    const auto entity{row.Entity};
     const bool isSelected{EditorSelection::IsSelected(registry, entity)};
+    const bool wasExpanded{_expandedEntities.contains(entity)};
 
     ImGuiTreeNodeFlags flags{ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick |
                              ImGuiTreeNodeFlags_SpanFullWidth | ImGuiTreeNodeFlags_FramePadding};
-    if (children.empty()) {
+    if (!row.HasChildren) {
         flags |= ImGuiTreeNodeFlags_Leaf;
     }
     if (isSelected) {
         flags |= ImGuiTreeNodeFlags_Selected;
     }
-    if (_entitiesToReveal.contains(entity)) {
-        ImGui::SetNextItemOpen(true);
-    }
+    ImGui::SetNextItemOpen(wasExpanded);
 
     const float iconLeft{ImGui::GetCursorScreenPos().x + ImGui::GetTreeNodeToLabelSpacing()};
     const auto label{IconPadding + GetDisplayName(registry, entity)};
@@ -239,44 +291,43 @@ void HierarchyPanel::_drawEntityNode(const entt::entity entity, entt::registry& 
     if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen()) {
         EditorSelection::Select(registry, entity);
     }
-    if (isSelected && _scrollToSelection) {
-        ImGui::SetScrollHereY(0.5f);
-        _scrollToSelection = false;
-    }
-
     _drawEntityContextMenu(entity);
 
-    if (isOpen) {
-        for (const auto child : children) {
-            _drawEntityNode(child, registry);
+    // Leaves are always open for ImGui.
+    if (row.HasChildren && isOpen != wasExpanded) {
+        if (isOpen) {
+            _expandedEntities.insert(entity);
+        } else {
+            _expandedEntities.erase(entity);
         }
-        ImGui::TreePop();
+        _areRowsDirty = true;
     }
+    return isOpen;
 }
 
-void HierarchyPanel::_drawSearchResults(const std::vector<entt::entity>& entities, entt::registry& registry) {
-    bool hasResults{false};
-    for (const auto entity : entities) {
-        const auto name{GetDisplayName(registry, entity)};
-        if (!EditorWidgets::ContainsIgnoreCase(name, _search)) {
-            continue;
-        }
-        hasResults = true;
-
-        ImGui::PushID(static_cast<int>(entt::to_integral(entity)));
-        const float iconLeft{ImGui::GetCursorScreenPos().x};
-        const auto label{IconPadding + name};
-        if (ImGui::Selectable(label.c_str(), EditorSelection::IsSelected(registry, entity))) {
-            EditorSelection::Select(registry, entity);
-        }
-        const auto [icon, iconColor]{GetIcon(registry, entity)};
-        DrawRowIcon(iconLeft, ImGui::GetItemRectMin().y, ImGui::GetItemRectSize().y, icon, iconColor);
-        _drawEntityContextMenu(entity);
-        ImGui::PopID();
+void HierarchyPanel::_drawSearchResults(entt::registry& registry) {
+    _updateSearchResults(registry);
+    if (_searchResults.empty()) {
+        EditorWidgets::EmptyState("No entity matches the search.");
+        return;
     }
 
-    if (!hasResults) {
-        EditorWidgets::EmptyState("No entity matches the search.");
+    ImGuiListClipper clipper{};
+    clipper.Begin(static_cast<int>(_searchResults.size()));
+    while (clipper.Step()) {
+        for (int i{clipper.DisplayStart}; i < clipper.DisplayEnd; ++i) {
+            const auto entity{_searchResults[static_cast<std::size_t>(i)]};
+            ImGui::PushID(static_cast<int>(entt::to_integral(entity)));
+            const float iconLeft{ImGui::GetCursorScreenPos().x};
+            const auto label{IconPadding + GetDisplayName(registry, entity)};
+            if (ImGui::Selectable(label.c_str(), EditorSelection::IsSelected(registry, entity))) {
+                EditorSelection::Select(registry, entity);
+            }
+            const auto [icon, iconColor]{GetIcon(registry, entity)};
+            DrawRowIcon(iconLeft, ImGui::GetItemRectMin().y, ImGui::GetItemRectSize().y, icon, iconColor);
+            _drawEntityContextMenu(entity);
+            ImGui::PopID();
+        }
     }
 }
 
@@ -290,15 +341,103 @@ void HierarchyPanel::_drawEntityContextMenu(const entt::entity entity) {
 }
 
 void HierarchyPanel::_revealSelection(const entt::entity selected, const entt::registry& registry) {
-    _entitiesToReveal.clear();
     _scrollToSelection = selected != entt::null;
     if (selected == entt::null || !registry.valid(selected)) {
         return;
     }
 
+    // Expanded only once, so the user can still collapse them afterwards.
     const auto* relationship{registry.try_get<Relationship>(selected)};
     while (relationship && relationship->Parent != entt::null && registry.valid(relationship->Parent)) {
-        _entitiesToReveal.insert(relationship->Parent);
+        if (_expandedEntities.insert(relationship->Parent).second) {
+            _areRowsDirty = true;
+        }
         relationship = registry.try_get<Relationship>(relationship->Parent);
     }
+}
+
+namespace {
+
+template<typename... Components>
+void ConnectAll(entt::registry& registry, HierarchyPanel* const panel, auto connect) {
+    (connect(registry.template on_construct<Components>(), panel), ...);
+    (connect(registry.template on_update<Components>(), panel), ...);
+    (connect(registry.template on_destroy<Components>(), panel), ...);
+}
+
+}
+
+HierarchyPanel::~HierarchyPanel() {
+    _stopObserving();
+}
+
+void HierarchyPanel::_observe(entt::registry& registry) {
+    if (_observedRegistry == &registry) {
+        return;
+    }
+    _stopObserving();
+    _observedRegistry = &registry;
+    _isSceneDirty = true;
+    ConnectAll<Name, MeshNode, PointLight, DirectionalLight, Camera, Relationship>(registry, this, [](auto sink, HierarchyPanel* const panel) {
+        sink.template connect<&HierarchyPanel::_onSceneChanged>(panel);
+    });
+}
+
+void HierarchyPanel::_stopObserving() {
+    if (_observedRegistry) {
+        ConnectAll<Name, MeshNode, PointLight, DirectionalLight, Camera, Relationship>(*_observedRegistry, this, [](auto sink, HierarchyPanel* const panel) {
+            sink.disconnect(panel);
+        });
+        _observedRegistry = nullptr;
+    }
+}
+
+void HierarchyPanel::_updateEntities(const entt::registry& registry) {
+    if (!_isSceneDirty) {
+        return;
+    }
+    _isSceneDirty = false;
+    _areRowsDirty = true;
+    _searchedText.clear();
+
+    _entities = CollectDisplayableEntities(registry);
+    _roots.clear();
+    std::ranges::copy_if(_entities, std::back_inserter(_roots), [&registry](const entt::entity entity) { return IsRoot(registry, entity); });
+    std::erase_if(_expandedEntities, [&registry](const entt::entity entity) { return !registry.valid(entity); });
+}
+
+void HierarchyPanel::_updateRows(const entt::registry& registry) {
+    if (!_areRowsDirty) {
+        return;
+    }
+    _areRowsDirty = false;
+    _rows.clear();
+    for (const auto root : _roots) {
+        _appendRows(root, Row::NoParent, registry);
+    }
+}
+
+void HierarchyPanel::_appendRows(const entt::entity entity, const std::size_t parentRow, const entt::registry& registry) {
+    const auto rowIndex{_rows.size()};
+    const bool hasChildren{HasDisplayableChildren(registry, entity)};
+    _rows.push_back(Row{entity, parentRow, 0, hasChildren});
+    if (hasChildren && _expandedEntities.contains(entity)) {
+        for (const auto child : registry.get<Relationship>(entity).Children) {
+            if (IsDisplayable(registry, child)) {
+                _appendRows(child, rowIndex, registry);
+            }
+        }
+    }
+    _rows[rowIndex].SubtreeEnd = _rows.size();
+}
+
+void HierarchyPanel::_updateSearchResults(const entt::registry& registry) {
+    if (_searchedText == _search) {
+        return;
+    }
+    _searchedText = _search;
+    _searchResults.clear();
+    std::ranges::copy_if(_entities, std::back_inserter(_searchResults), [this, &registry](const entt::entity entity) {
+        return EditorWidgets::ContainsIgnoreCase(GetDisplayName(registry, entity), _search);
+    });
 }

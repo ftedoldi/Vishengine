@@ -209,7 +209,7 @@ void EditorLayer::_drawControlsWindow() {
             ControlRow("World / local space", "T");
             ControlRow("Snap while dragging", "Hold Ctrl");
             ControlRow("Delete selection", "Del");
-            ControlRow("Add a model to the scene", "Double-click it in the Content Browser");
+            ControlRow("Add a model to the scene", "Drag it from the Content Browser, or double-click it");
             ImGui::EndTable();
         }
     }

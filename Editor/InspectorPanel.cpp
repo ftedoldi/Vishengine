@@ -80,7 +80,7 @@ void InspectorPanel::_drawHeader(const entt::entity entity, entt::registry& regi
     const float idWidth{ImGui::CalcTextSize("#00000").x + ImGui::GetStyle().ItemSpacing.x};
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - idWidth);
     if (ImGui::InputTextWithHint("##Name", "Entity name", buffer, sizeof(buffer), ImGuiInputTextFlags_AutoSelectAll)) {
-        name.Value = buffer;
+        registry.patch<Name>(entity, [&buffer](Name& editedName) { editedName.Value = buffer; });
     }
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
