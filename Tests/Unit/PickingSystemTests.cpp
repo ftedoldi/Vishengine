@@ -1,13 +1,13 @@
 #include "Support/GlmTesting.h"
 #include "Support/SceneTesting.h"
 
-#include "Components/DebugLine.h"
 #include "Components/PickingComponents.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Editor/EditorSelection.h"
 #include "DataStructures/Octree.h"
 #include "Events/WindowEvents.h"
+#include "Resources/DebugLines.h"
 #include "Editor/Resources/DebugDrawSettings.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Systems/CameraSystem.h"
@@ -37,6 +37,7 @@ protected:
         scenePanel.Position = {100.f, 50.f};
         scenePanel.Size = {400.f, 400.f};
         Registry.ctx().emplace<DebugDrawSettings>();
+        Registry.ctx().emplace<DebugLines>();
     }
 
     void Start() {
@@ -414,33 +415,20 @@ TEST_F(PickingSystemTest, AnAnswerIsForgottenIfItsRequestIsDestroyed) {
 
 TEST_F(PickingSystemTest, ThePickingRayIsShownOnlyWhenAsked) {
     Start();
+    const auto& lines{Registry.ctx().get<DebugLines>().Lines};
     Click(300.f, 250.f);
-    EXPECT_TRUE(Registry.view<DebugLine>().empty()) << "hidden by default";
+    EXPECT_TRUE(lines.empty()) << "hidden by default";
 
     Registry.ctx().get<DebugDrawSettings>().ShowPickingRay = true;
-    Click(200.f, 250.f);
     Click(300.f, 250.f);
-    ASSERT_EQ(Registry.view<DebugLine>().size(), 1u) << "only the last one";
-    const auto& line{Registry.get<DebugLine>(Registry.view<DebugLine>().front())};
-    EXPECT_VEC3_NEAR(line.Start, glm::vec3{0.f}, 1e-5f);
-    EXPECT_NEAR(glm::length(line.End), 100.f, 1e-2f) << "up to the far plane";
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_VEC3_NEAR(lines[0].Start, glm::vec3{0.f}, 1e-5f);
+    EXPECT_NEAR(glm::length(lines[0].End), 100.f, 1e-2f) << "up to the far plane";
+    EXPECT_GT(lines[0].RemainingSeconds, 1.f) << "long enough to be seen";
+    PickRequestSystem::Update(Registry);
+    EXPECT_EQ(lines.size(), 1u) << "one for each click";
 
     Registry.ctx().get<DebugDrawSettings>().ShowPickingRay = false;
-    PickRequestSystem::Update(Registry);
-    EXPECT_TRUE(Registry.view<DebugLine>().empty()) << "without waiting for a click";
-}
-
-TEST_F(PickingSystemTest, ThePickingRayComesBackIfItsEntityIsDestroyed) {
-    Start();
-    Registry.ctx().get<DebugDrawSettings>().ShowPickingRay = true;
     Click(300.f, 250.f);
-    Registry.destroy(Registry.view<DebugLine>().front());
-    Click(300.f, 250.f);
-    EXPECT_EQ(Registry.view<DebugLine>().size(), 1u);
-}
-
-TEST_F(PickingSystemTest, ThePickingRayLeavesTheOtherLinesAlone) {
-    Registry.emplace<DebugLine>(Registry.create());
-    PickRequestSystem::Update(Registry);
-    EXPECT_EQ(Registry.view<DebugLine>().size(), 1u);
+    EXPECT_EQ(lines.size(), 1u);
 }

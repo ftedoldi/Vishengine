@@ -7,7 +7,6 @@
 #include "Editor/Resources/DebugDrawSettings.h"
 #include "Editor/Resources/EditorCameraCapture.h"
 #include "Editor/Resources/PendingSelection.h"
-#include "Editor/Resources/PickingRayLine.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/Systems/EditorCameraMoveSystem.h"
 #include "Editor/Systems/PickRequestSystem.h"
@@ -21,7 +20,6 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     registry.ctx().emplace<ScenePanelInputState>();
     registry.ctx().emplace<DebugDrawSettings>();
     registry.ctx().emplace<PendingSelection>();
-    registry.ctx().emplace<PickingRayLine>();
 
     const auto& window{_engine.GetWindow()};
     const auto aspectRatio{static_cast<float>(window.GetWidth()) / static_cast<float>(window.GetHeight())};

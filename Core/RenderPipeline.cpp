@@ -22,7 +22,7 @@ void RenderPipeline::Update(entt::registry& registry) {
     { PROFILE_SCOPE("Shadow pass (CPU)"); ShadowPassSystem::Update(registry, _context); }
     // After Shadow: the shadow map.
     { PROFILE_SCOPE("Scene pass (CPU)");  _scenePassSystem.Update(registry, _context); }
-    // After Scene: the lines are drawn over it.
+    // After Scene: the lines are drawn over it. writes: DebugLines
     { PROFILE_SCOPE("Debug pass (CPU)");  _debugPassSystem.Update(registry, _context); }
     // writes: PickResult
     _meshPickSystem.Update(registry, _context);

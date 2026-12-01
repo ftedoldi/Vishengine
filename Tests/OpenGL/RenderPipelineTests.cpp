@@ -9,7 +9,6 @@
 #include "Support/TestDrawable.h"
 
 #include "AssetStores/AssetLibrary.h"
-#include "Components/DebugLine.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
@@ -24,6 +23,8 @@
 #include "Core/ModelLoader.h"
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
+#include "Resources/DebugLines.h"
+#include "Resources/FrameTime.h"
 #include "Resources/ViewportSizes.h"
 #include "Systems/CameraSystem.h"
 #include "Systems/DirectionalLightSystem.h"
@@ -37,6 +38,7 @@
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <random>
@@ -892,7 +894,7 @@ TEST_F(RenderPipelineTest, AllTheLayersOfATargetAreDrawnIntoIt) {
     target.Layers.Add(RenderLayer::DebugFrustumIntersections);
     AddAmbientLight();
     AddQuad(Red, {-2.f, 0.f, -4.f});
-    Registry.emplace<DebugLine>(Registry.create(), glm::vec3{0.f, 3.f, -4.f}, glm::vec3{3.f, 3.f, -4.f}, glm::vec3{1.f, 0.f, 1.f});
+    Registry.ctx().emplace<DebugLines>().Add({0.f, 3.f, -4.f}, {3.f, 3.f, -4.f}, {1.f, 0.f, 1.f});
     SceneTesting::MakeBoxNode(Registry, {2.f, -1.f, -5.f}, 0.5f);
     const auto image{Render()};
     EXPECT_EQ(image.At(16, 32), (Pixel{255, 0, 0, 255}));
@@ -983,36 +985,86 @@ protected:
             return;
         }
         Registry.get<RenderTarget>(TargetEntity).Layers.Add(RenderLayer::DebugLines);
-        Registry.emplace<DebugLine>(Line, glm::vec3{-5.f, 0.f, -10.f}, glm::vec3{5.f, 0.f, -10.f});
+        Registry.ctx().emplace<FrameTime>().DeltaSeconds = 0.5f;
     }
 
-    static bool IsLine(const Pixel& pixel) { return pixel == Pixel{0, 255, 0, 255}; }
+    void AddLine(const float durationSeconds = 0.f, const glm::vec3 color = {0.f, 1.f, 0.f}, const float y = 0.f) {
+        Lines().Add({-5.f, y, -10.f}, {5.f, y, -10.f}, color, durationSeconds);
+    }
 
-    entt::entity Line{Registry.create()};
+    DebugLines& Lines() { return Registry.ctx().emplace<DebugLines>(); }
+
+    static bool IsLine(const Pixel& pixel) { return pixel == Pixel{0, 255, 0, 255}; }
 };
 
 }
 
 TEST_F(DebugLineTest, IsDrawn) {
+    AddLine();
     // Half of the width of the view.
     EXPECT_NEAR(Render().Count(IsLine), 32, 2);
 }
 
-TEST_F(DebugLineTest, HasItsColor) {
-    Registry.get<DebugLine>(Line).Color = {1.f, 0.f, 1.f};
-    EXPECT_NEAR(Render().Count([](const Pixel& pixel) { return pixel == Pixel{255, 0, 255, 255}; }), 32, 2);
+TEST_F(DebugLineTest, EveryLineHasItsColor) {
+    for (int i{0}; i < 4; ++i) {
+        AddLine(0.f, i % 2 == 0 ? glm::vec3{0.f, 1.f, 0.f} : glm::vec3{1.f, 0.f, 1.f}, static_cast<float>(i) * 2.f);
+    }
+    const auto image{Render()};
+    EXPECT_NEAR(image.Count(IsLine), 64, 4);
+    EXPECT_NEAR(image.Count([](const Pixel& pixel) { return pixel == Pixel{255, 0, 255, 255}; }), 64, 4);
+}
+
+TEST_F(DebugLineTest, WithoutADurationLastsOneFrame) {
+    AddLine();
+    EXPECT_GT(Render().Count(IsLine), 0);
+    EXPECT_EQ(Render().Count(IsLine), 0);
+    EXPECT_TRUE(Lines().Lines.empty());
+}
+
+TEST_F(DebugLineTest, LastsAsLongAsAsked) {
+    // Frames of half a second.
+    AddLine(1.5f);
+    for (int frame{0}; frame < 3; ++frame) {
+        EXPECT_GT(Render().Count(IsLine), 0) << frame;
+    }
+    EXPECT_EQ(Render().Count(IsLine), 0);
+}
+
+TEST_F(DebugLineTest, EveryLineHasItsDuration) {
+    AddLine(0.f, {0.f, 1.f, 0.f}, -4.f);
+    AddLine(1.f, {0.f, 1.f, 0.f}, 4.f);
+    EXPECT_NEAR(Render().Count(IsLine), 64, 4);
+    EXPECT_NEAR(Render().Count(IsLine), 32, 2);
+    EXPECT_EQ(Render().Count(IsLine), 0);
+}
+
+TEST_F(DebugLineTest, CanLastForever) {
+    AddLine(std::numeric_limits<float>::infinity());
+    for (int frame{0}; frame < 10; ++frame) {
+        EXPECT_GT(Render().Count(IsLine), 0);
+    }
 }
 
 TEST_F(DebugLineTest, IsDrawnOnlyInTheViewsWithTheLayer) {
+    AddLine(1.f);
     AddRenderTarget(CameraEntity, DebugView, RenderLayer::SceneMeshes);
     RequestPick(32, 32);
     EXPECT_NEAR(Render().Count(IsLine), 32, 2);
     EXPECT_EQ(Render(DebugView).Count(IsLine), 0);
 }
 
-TEST_F(DebugLineTest, DisappearsWithItsComponent) {
-    Registry.remove<DebugLine>(Line);
-    EXPECT_EQ(Render().Count(IsLine), 0);
+TEST_F(DebugLineTest, IsDrawnInAllTheViewsBeforeItEnds) {
+    AddLine();
+    AddRenderTarget(CameraEntity, DebugView, RenderLayer::DebugLines);
+    EXPECT_GT(Render().Count(IsLine), 0);
+    EXPECT_GT(ReadTexture(Framebuffers.Get(DebugView)->GetColorAttachmentID()).Count(IsLine), 0);
+}
+
+TEST_F(DebugLineTest, EndsEvenIfNoViewShowsIt) {
+    Registry.get<RenderTarget>(TargetEntity).Layers = RenderLayers::Of({RenderLayer::SceneMeshes});
+    AddLine();
+    Render();
+    EXPECT_TRUE(Lines().Lines.empty());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

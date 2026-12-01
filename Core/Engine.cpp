@@ -11,6 +11,7 @@
 #include "Platform/Time.h"
 #include "RegistryBindings.h"
 #include "RenderTargetFactory.h"
+#include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
 #include "Resources/TransformChanges.h"
@@ -44,6 +45,7 @@ void Engine::_initResources() {
     context.emplace<InputState>();
     context.emplace<ViewportSizes>();
     context.emplace<TransformChanges>();
+    context.emplace<DebugLines>();
     RegistryBindings::ConnectOctree(_registry);
 }
 
