@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Material/Texture.h"
+#include "AssetStores/Texture.h"
 
 #include <glad/gl.h>
 

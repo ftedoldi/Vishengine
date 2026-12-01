@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Material/Texture.h"
 #include "SlotMap.h"
+#include "Texture.h"
 
 #include <ankerl/unordered_dense.h>
 

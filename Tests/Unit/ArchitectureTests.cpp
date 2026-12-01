@@ -34,7 +34,7 @@ TEST(Architecture, SystemsDoNotKnowTheUserInterfaceNorThePipeline) {
 }
 
 TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
-    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Material", "Math", "Platform", "RenderingComponents",
+    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Platform", "RenderingComponents",
                                   "Resources", "Shaders", "Systems"})};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
@@ -63,7 +63,16 @@ TEST(Architecture, ComponentsAndResourcesAreOnlyData) {
         for (const auto& file : files) {
             file.Forbid(R"(#include "(Systems/|Editor/Systems/|Editor/\w+\.h)[^"]*")", "Data does not know who uses it.");
             file.Forbid(R"(\bvirtual\b|entt::registry\s*[*&]|std::function)", "Data has no behavior and does not refer to the registry.");
+            file.Forbid(R"(shared_ptr|unique_ptr|#include "AssetStores/(?!Handle))", "Data refers to the assets with handles.");
         }
+    }
+}
+
+TEST(Architecture, TheAssetsDoNotKnowWhoUsesThem) {
+    const auto files{ReadFolder("AssetStores")};
+    ASSERT_FALSE(files.empty());
+    for (const auto& file : files) {
+        file.Forbid(R"(#include "(Systems|RenderingComponents|Editor)/[^"]*")", "The stores only keep the assets.");
     }
 }
 

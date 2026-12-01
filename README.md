@@ -28,18 +28,18 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 ```
 .
 ├── Assets/               # Models, textures and other runtime assets
-├── Camera/               # Camera abstractions
+├── AssetStores/          # Owners of the meshes, materials and textures in use
+├── Camera/               # Camera factory
 ├── Components/           # ECS components (Camera, Lights, Transforms, ...)
+├── Coordinates/          # Transforms and conversions
 ├── Core/                 # Engine core (application loop, lifecycle)
 ├── DataStructures/       # Generic containers and helpers
 ├── Editor/               # The editor: UI, and its own components, resources and systems
 ├── Events/               # Event types
 ├── Libs/                 # Third-party dependencies (git submodules)
-├── Material/             # Material definitions
 ├── Math/                 # Math utilities on top of GLM
-├── Mesh/                 # Mesh data and loading
 ├── Platform/             # Platform / windowing abstraction
-├── RenderingComponents/  # Renderer-side component data
+├── RenderingComponents/  # What the rendering systems share, on the GPU
 ├── Resources/            # Singletons of the scene (registry context)
 ├── Shaders/GlslShaders/  # GLSL vertex/fragment/geometry/compute shaders
 ├── Systems/              # ECS systems (rendering, input, ...)
@@ -64,6 +64,8 @@ application (`EditorApplication` or `Game`).
   always enqueued, and delivered at the sync point at the beginning of the frame.
 - Transforms are created and changed only with `Core/TransformUtils.h`, so that no change goes
   unnoticed.
+- Meshes, materials and textures are kept by the stores in `AssetStores/`. Components refer to
+  them with handles, and an asset is released with the last component that refers to it.
 - To destroy an entity during the frame, give it a `DeadTag`: it is destroyed, with its
   subtree, at the end of the frame.
 - The registry signals only maintain invariants or fill reactive storages, see

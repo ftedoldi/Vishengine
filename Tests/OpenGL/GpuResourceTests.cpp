@@ -13,7 +13,7 @@
 #include "AssetStores/MaterialStore.h"
 #include "AssetStores/MeshStore.h"
 #include "AssetStores/TextureStore.h"
-#include "Material/Texture.h"
+#include "AssetStores/Texture.h"
 #include "Platform/Framebuffer.h"
 #include "Platform/GpuTimer.h"
 #include "RenderingComponents/LineDrawer.h"

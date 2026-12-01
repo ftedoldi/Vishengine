@@ -72,20 +72,14 @@ file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
         AssetStores/*.h
         Camera/*.h
         Core/*.h
-        Debug/*.h
-        Utils/*.h
         Math/*.h
         Shaders/*.h
-        Material/*.h
         Platform/*.h
-        Controllers/*.h
         Components/*.h
         Components/Camera/*.h
-        Components/Debug/*.h
         Components/Lights/*.h
         Components/Transforms/*.h
         Systems/*.h
-        InputManager/*.h
         Events/*.h
         DataStructures/*.h
         RenderingComponents/*.h
@@ -98,20 +92,14 @@ file(GLOB PROJECT_SOURCES CONFIGURE_DEPENDS
         AssetStores/*.cpp
         Camera/*.cpp
         Core/*.cpp
-        Debug/*.cpp
-        Utils/*.cpp
         Math/*.cpp
         Shaders/*.cpp
-        Material/*.cpp
         Platform/*.cpp
-        Controllers/*.cpp
         Components/*.cpp
         Components/Camera/*.cpp
-        Components/Debug/*.cpp
         Components/Lights/*.cpp
         Components/Transforms/*.cpp
         Systems/*.cpp
-        InputManager/*.cpp
         Events/*.cpp
         DataStructures/*.cpp
         RenderingComponents/*.cpp
