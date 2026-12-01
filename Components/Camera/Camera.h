@@ -3,19 +3,21 @@
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
 
-class Camera {
-public:
-    explicit Camera(glm::vec3 up = glm::vec3{0., 1., 0.},
-                    glm::vec3 front = glm::vec3{0., 0., -1.});
+enum class CameraType {
+    Perspective,
+    Orthographic,
+};
 
-    glm::vec3 Up{};
-    glm::vec3 Front{};
+struct Camera {
+    glm::vec3 Up{0.f, 1.f, 0.f};
+    glm::vec3 Front{0.f, 0.f, -1.f};
 
     float Speed{10.f};
 
     float YawAngle{};
     float PitchAngle{};
 
+    CameraType Type{CameraType::Perspective};
     float FOV{};
     float AspectRatio{};
     float NearPlaneZDistance{};
@@ -23,6 +25,6 @@ public:
 
     Frustum ViewFrustum{};
 
-    // Perspective projection from FOV (degrees), AspectRatio and the clip planes.
+    // The projection described by the fields above (FOV in degrees).
     [[nodiscard]] glm::mat4 GetProjectionMatrix() const;
 };

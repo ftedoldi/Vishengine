@@ -3,6 +3,7 @@
 #include "Components/Camera/ActiveCameraTag.h"
 #include "Components/Camera/Camera.h"
 #include "Components/Camera/EditorCameraTag.h"
+#include "Components/DeadTag.h"
 #include "Components/Projections.h"
 #include "Components/Relationship.h"
 #include "Components/RenderingComponents.h"
@@ -10,13 +11,12 @@
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
-#include "Core/EntityUtils.h"
 #include "EditorDragDrop.h"
-#include "EditorSelection.h"
+#include "Core/EditorSelection.h"
 #include "EditorTheme.h"
 #include "Events/EditorEvents.h"
-#include "Events/ScenePanelEvents.h"
-#include "ScenePanelInputState.h"
+#include "Resources/ViewportSizes.h"
+#include "Resources/ScenePanelInputState.h"
 
 #include "ImGuizmo.h"
 #include "glm/gtc/matrix_transform.hpp"
@@ -47,7 +47,7 @@ void ScenePanel::OnRender(entt::dispatcher& dispatcher, entt::registry& registry
         return;
     }
 
-    _notifyViewportChanges(contentPosition, contentSize, dispatcher);
+    _updateViewportSize(contentSize, registry);
 
     const auto* const framebuffer{_framebuffersController->GetFramebuffer(FramebufferID::Main)};
     // OpenGL textures start at the bottom-left corner: flip vertically.
@@ -55,41 +55,29 @@ void ScenePanel::OnRender(entt::dispatcher& dispatcher, entt::registry& registry
 
     auto& inputState{registry.ctx().emplace<ScenePanelInputState>()};
     inputState.IsHovered = ImGui::IsItemHovered();
+    inputState.Position = {contentPosition.x, contentPosition.y};
+    inputState.Size = {contentSize.x, contentSize.y};
 
-    // Enqueued, not triggered: the import creates entities, which must not happen while the panels are drawn.
+    // The import creates entities, which must not happen while the panels are drawn.
     if (const auto modelPath{EditorDragDrop::AcceptModel()}) {
         dispatcher.enqueue<EditorEvents::ImportModelRequestedEvent>({*modelPath});
     }
 
-    _handleShortcuts(dispatcher, registry);
-    _drawGizmo(contentPosition, contentSize, registry);
+    _handleShortcuts(registry);
+    inputState.IsGizmoActive = _drawGizmo(contentPosition, contentSize, registry);
     _drawOverlay(contentPosition, registry);
 
     ImGui::End();
 }
 
-void ScenePanel::_notifyViewportChanges(const ImVec2 contentPosition, const ImVec2 contentSize, entt::dispatcher& dispatcher) {
-    if (contentPosition.x != _lastPosition.x || contentPosition.y != _lastPosition.y) {
-        dispatcher.trigger<ScenePanelEvents::ScenePanelMouseMovedEvent>({glm::vec2{contentPosition.x, contentPosition.y}});
-        _lastPosition = contentPosition;
-    }
-
-    if (contentSize.x != _lastSize.x || contentSize.y != _lastSize.y) {
-        dispatcher.trigger<ScenePanelEvents::ScenePanelResizedEvent>({glm::vec2{contentSize.x, contentSize.y}});
-        _lastSize = contentSize;
-    }
-
+void ScenePanel::_updateViewportSize(const ImVec2 contentSize, entt::registry& registry) {
     // The framebuffer matches the panel in physical pixels (on some platforms they differ from window coordinates).
     const ImVec2 framebufferScale{ImGui::GetIO().DisplayFramebufferScale};
-    const ImVec2 framebufferSize{std::round(contentSize.x * framebufferScale.x), std::round(contentSize.y * framebufferScale.y)};
-    if (framebufferSize.x != _lastFramebufferSize.x || framebufferSize.y != _lastFramebufferSize.y) {
-        dispatcher.trigger<EditorEvents::ViewportResizedEvent>(
-            {FramebufferID::Main, static_cast<int32_t>(framebufferSize.x), static_cast<int32_t>(framebufferSize.y)});
-        _lastFramebufferSize = framebufferSize;
-    }
+    _framebufferSize = {static_cast<int>(std::round(contentSize.x * framebufferScale.x)), static_cast<int>(std::round(contentSize.y * framebufferScale.y))};
+    registry.ctx().emplace<ViewportSizes>().Sizes[FramebufferID::Main] = _framebufferSize;
 }
 
-void ScenePanel::_handleShortcuts(entt::dispatcher& dispatcher, entt::registry& registry) {
+void ScenePanel::_handleShortcuts(entt::registry& registry) {
     const bool isActive{ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) || ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)};
     // While the right mouse button is held the camera flies with W/A/S/D/Q/E: no shortcut then.
     if (!isActive || ImGui::GetIO().WantTextInput || ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
@@ -113,25 +101,25 @@ void ScenePanel::_handleShortcuts(entt::dispatcher& dispatcher, entt::registry& 
     }
     if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
         if (const auto selected{EditorSelection::GetSelected(registry)}; selected != entt::null) {
-            EntityUtils::DestroyHierarchy(registry, dispatcher, selected);
+            registry.emplace_or_replace<DeadTag>(selected);
         }
     }
 }
 
-void ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::registry& registry) const {
+bool ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::registry& registry) const {
     const auto selected{EditorSelection::GetSelected(registry)};
     // Only entities with a relative transform can be moved (e.g. directional lights follow the camera instead).
     if (selected == entt::null || !registry.all_of<RelativeTransform, WorldTransform>(selected)) {
-        return;
+        return false;
     }
 
-    const auto cameraView{registry.view<EditorCameraTag, Projection, ViewTransform>()};
+    const auto cameraView{registry.view<const EditorCameraTag, const Projection, const ViewTransform>()};
     if (cameraView.begin() == cameraView.end()) {
-        return;
+        return false;
     }
     const auto cameraEntity{*cameraView.begin()};
-    const auto& projectionMatrix{cameraView.get<Projection>(cameraEntity).Matrix};
-    const auto viewMatrix{cameraView.get<ViewTransform>(cameraEntity).Value.ToMatrix()};
+    const auto& projectionMatrix{cameraView.get<const Projection>(cameraEntity).Matrix};
+    const auto viewMatrix{cameraView.get<const ViewTransform>(cameraEntity).Value.ToMatrix()};
     glm::mat4 worldMatrix{registry.get<WorldTransform>(selected).Value.ToMatrix()};
 
     ImGuizmo::SetOrthographic(false);
@@ -150,16 +138,18 @@ void ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::regi
 
     // Uniform scale has no local/world distinction.
     const auto mode{_editorState.GizmoOperation == ImGuizmo::SCALEU ? ImGuizmo::LOCAL : _editorState.GizmoMode};
-    if (!ImGuizmo::Manipulate(glm::value_ptr(viewMatrix), glm::value_ptr(projectionMatrix), _editorState.GizmoOperation,
-                              mode, glm::value_ptr(worldMatrix), nullptr, snap ? snapValues : nullptr)) {
-        return;
+    const bool isManipulated{ImGuizmo::Manipulate(glm::value_ptr(viewMatrix), glm::value_ptr(projectionMatrix), _editorState.GizmoOperation,
+                                                  mode, glm::value_ptr(worldMatrix), nullptr, snap ? snapValues : nullptr)};
+    const bool isActive{ImGuizmo::IsOver() || ImGuizmo::IsUsing()};
+    if (!isManipulated) {
+        return isActive;
     }
 
     // Decompose the new world matrix (transforms are translation, rotation and a uniform scale).
     const glm::vec3 axes[3]{glm::vec3{worldMatrix[0]}, glm::vec3{worldMatrix[1]}, glm::vec3{worldMatrix[2]}};
     const glm::vec3 axisLengths{glm::length(axes[0]), glm::length(axes[1]), glm::length(axes[2])};
     if (axisLengths.x <= 1e-6f || axisLengths.y <= 1e-6f || axisLengths.z <= 1e-6f) {
-        return;
+        return isActive;
     }
     const glm::mat3 rotationMatrix{axes[0] / axisLengths.x, axes[1] / axisLengths.y, axes[2] / axisLengths.z};
     const Transform newWorldTransform{glm::vec3{worldMatrix[3]},
@@ -169,12 +159,13 @@ void ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::regi
     // Express the new world transform relative to the parent.
     auto& relativeTransform{registry.get<RelativeTransform>(selected).Value};
     const auto* const relationship{registry.try_get<Relationship>(selected)};
-    if (relationship && relationship->Parent != entt::null && registry.all_of<WorldTransform>(relationship->Parent)) {
+    if (relationship && registry.valid(relationship->Parent) && registry.all_of<WorldTransform>(relationship->Parent)) {
         relativeTransform = registry.get<WorldTransform>(relationship->Parent).Value.Invert().Cumulate(newWorldTransform);
     } else {
         relativeTransform = newWorldTransform;
     }
     registry.emplace_or_replace<TransformDirtyFlag>(selected);
+    return isActive;
 }
 
 void ScenePanel::_drawOverlay(const ImVec2 position, entt::registry& registry) const {
@@ -185,8 +176,8 @@ void ScenePanel::_drawOverlay(const ImVec2 position, entt::registry& registry) c
         cameraSpeed = cameraView.get<Camera>(entity).Speed;
     }
 
-    const auto text{std::format("{:.0f} FPS   {:.0f} x {:.0f}   Camera speed {:.1f}", ImGui::GetIO().Framerate,
-                                _lastFramebufferSize.x, _lastFramebufferSize.y, cameraSpeed)};
+    const auto text{std::format("{:.0f} FPS   {} x {}   Camera speed {:.1f}", ImGui::GetIO().Framerate,
+                                _framebufferSize.x, _framebufferSize.y, cameraSpeed)};
 
     const ImVec2 padding{8.f, 4.f};
     const ImVec2 margin{8.f, 8.f};

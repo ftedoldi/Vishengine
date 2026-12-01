@@ -7,6 +7,7 @@
 #include "Support/TempDirectory.h"
 
 #include "Components/Camera/GameCameraTag.h"
+#include "Components/DeadTag.h"
 #include "Components/Name.h"
 #include "Components/RenderingComponents.h"
 #include "Controllers/FramebuffersController.h"
@@ -14,14 +15,15 @@
 #include "Editor/ContentBrowserPanel.h"
 #include "Editor/DebugFramebufferPanel.h"
 #include "Editor/EditorLayer.h"
-#include "Editor/EditorSelection.h"
+#include "Core/EditorSelection.h"
 #include "Editor/EditorTheme.h"
 #include "Editor/ScenePanel.h"
-#include "Editor/ScenePanelInputState.h"
+#include "Resources/ScenePanelInputState.h"
 #include "Events/EditorEvents.h"
-#include "Events/ScenePanelEvents.h"
 #include "Platform/Paths.h"
-#include "Systems/PickingSystem.h"
+#include "Resources/DebugDrawSettings.h"
+#include "Resources/ViewportSizes.h"
+#include "Systems/DestroyDeadSystem.h"
 #include "Systems/TransformSystem.h"
 
 #include <entt/entt.hpp>
@@ -49,18 +51,16 @@ protected:
         EditorTheme::LoadFonts();
         EditorTheme::Apply(1.f);
 
-        Dispatcher.sink<EditorEvents::ViewportResizedEvent>().connect<&EditorTest::OnViewportResized>(this);
-        Dispatcher.sink<ScenePanelEvents::ScenePanelResizedEvent>().connect<&EditorTest::OnPanelResized>(this);
-        Dispatcher.sink<ScenePanelEvents::ScenePanelMouseMovedEvent>().connect<&EditorTest::OnPanelMoved>(this);
         Dispatcher.sink<EditorEvents::ExitRequestedEvent>().connect<&EditorTest::OnExitRequested>(this);
         Dispatcher.sink<EditorEvents::ImportModelRequestedEvent>().connect<&EditorTest::OnImportRequested>(this);
     }
 
-    void OnViewportResized(const EditorEvents::ViewportResizedEvent& event) { ViewportResizes.push_back(event); }
-    void OnPanelResized(const ScenePanelEvents::ScenePanelResizedEvent& event) { PanelSizes.push_back(event.ScenePanelSize); }
-    void OnPanelMoved(const ScenePanelEvents::ScenePanelMouseMovedEvent& event) { PanelPositions.push_back(event.ScenePanelMousePosition); }
     void OnExitRequested(const EditorEvents::ExitRequestedEvent&) { ++ExitRequests; }
     void OnImportRequested(const EditorEvents::ImportModelRequestedEvent& event) { ImportRequests.push_back(event.ModelPath); }
+
+    glm::ivec2 ViewportSize(const FramebufferID framebuffer) { return Registry.ctx().emplace<ViewportSizes>().Sizes[framebuffer]; }
+
+    const ScenePanelInputState& PanelState() { return Registry.ctx().emplace<ScenePanelInputState>(); }
 
     // Presses the mouse button on the content browser tile of a file and moves to position, without releasing.
     void DragTileTo(const std::filesystem::path& path, const ImVec2 position) {
@@ -83,9 +83,6 @@ protected:
     entt::dispatcher Dispatcher{};
     FramebuffersController Framebuffers{};
 
-    std::vector<EditorEvents::ViewportResizedEvent> ViewportResizes{};
-    std::vector<glm::vec2> PanelSizes{};
-    std::vector<glm::vec2> PanelPositions{};
     std::vector<std::filesystem::path> ImportRequests{};
     int ExitRequests{};
 };
@@ -115,7 +112,7 @@ protected:
         Gui.Frame(3);
     }
 
-    void UpdateTransforms() { TransformSystem{}.Update(Registry, Dispatcher); }
+    void UpdateTransforms() { TransformSystem{}.Update(Registry); }
 
     entt::entity MakeSelected(const glm::vec3 position, const entt::entity parent = entt::null) {
         const auto entity{SceneTesting::MakeNode(Registry, Transform{position}, parent)};
@@ -163,41 +160,50 @@ protected:
 }
 
 TEST_F(ScenePanelTest, AnnouncesItsPositionAndSize) {
-    ASSERT_EQ(ViewportResizes.size(), 1u) << "once, not every frame";
-    EXPECT_EQ(ViewportResizes[0].Framebuffer, FramebufferID::Main);
-    EXPECT_EQ(ViewportResizes[0].Width, 500);
+    EXPECT_EQ(ViewportSize(FramebufferID::Main).x, 500);
     // The title bar is not part of the viewport.
-    EXPECT_GT(ViewportResizes[0].Height, 440);
-    EXPECT_LT(ViewportResizes[0].Height, 500);
-    ASSERT_EQ(PanelSizes.size(), 1u);
-    EXPECT_FLOAT_EQ(PanelSizes[0].y, static_cast<float>(ViewportResizes[0].Height));
-    ASSERT_EQ(PanelPositions.size(), 1u);
-    EXPECT_FLOAT_EQ(PanelPositions[0].x, 100.f);
-    EXPECT_FLOAT_EQ(PanelPositions[0].y, 50.f + 500.f - PanelSizes[0].y);
+    EXPECT_GT(ViewportSize(FramebufferID::Main).y, 440);
+    EXPECT_LT(ViewportSize(FramebufferID::Main).y, 500);
+    EXPECT_EQ(PanelState().Size, glm::vec2(ViewportSize(FramebufferID::Main)));
+    EXPECT_FLOAT_EQ(PanelState().Position.x, 100.f);
+    EXPECT_FLOAT_EQ(PanelState().Position.y, 50.f + 500.f - PanelState().Size.y);
 }
 
 TEST_F(ScenePanelTest, AnnouncesSizeChanges) {
     WindowSize.x = 300.f;
     Gui.Frame(2);
-    ASSERT_EQ(ViewportResizes.size(), 2u);
-    EXPECT_EQ(ViewportResizes[1].Width, 300);
-    EXPECT_EQ(PanelPositions.size(), 1u) << "it did not move";
+    EXPECT_EQ(ViewportSize(FramebufferID::Main).x, 300);
+    EXPECT_FLOAT_EQ(PanelState().Size.x, 300.f);
+    EXPECT_FLOAT_EQ(PanelState().Position.x, 100.f) << "it did not move";
 }
 
 TEST_F(ScenePanelTest, AnnouncesPositionChanges) {
+    const auto size{PanelState().Size};
     WindowPosition = ImVec2{10.f, 20.f};
     Gui.Frame(2);
-    ASSERT_EQ(PanelPositions.size(), 2u);
-    EXPECT_FLOAT_EQ(PanelPositions[1].x, 10.f);
-    EXPECT_EQ(ViewportResizes.size(), 1u) << "the size did not change";
+    EXPECT_FLOAT_EQ(PanelState().Position.x, 10.f);
+    EXPECT_EQ(PanelState().Size, size) << "the size did not change";
 }
 
 TEST_F(ScenePanelTest, TheFramebufferHasTheSizeInPhysicalPixels) {
     ImGui::GetIO().DisplayFramebufferScale = ImVec2{2.f, 2.f};
     Gui.Frame(2);
-    ASSERT_EQ(ViewportResizes.size(), 2u);
-    EXPECT_EQ(ViewportResizes[1].Width, 1000);
-    EXPECT_EQ(PanelSizes.size(), 1u) << "the mouse position is still in window coordinates";
+    EXPECT_EQ(ViewportSize(FramebufferID::Main).x, 1000);
+    EXPECT_FLOAT_EQ(PanelState().Size.x, 500.f) << "the mouse position is still in window coordinates";
+}
+
+TEST_F(ScenePanelTest, KnowsWhenTheGizmoIsUnderTheCursor) {
+    MakeSelected({0.f, 0.f, -10.f});
+    Gui.Frame(3);
+    const auto center{ViewportCenter()};
+    Gui.MoveMouse(ImVec2{center.x + GizmoArrow, center.y});
+    EXPECT_TRUE(PanelState().IsGizmoActive);
+    HoverViewport();
+    EXPECT_FALSE(PanelState().IsGizmoActive);
+    Gui.MoveMouse(ImVec2{center.x + GizmoArrow, center.y});
+    EditorSelection::Clear(Registry);
+    Gui.Frame();
+    EXPECT_FALSE(PanelState().IsGizmoActive) << "there is no gizmo without a selection";
 }
 
 TEST_F(ScenePanelTest, KnowsWhenItIsHovered) {
@@ -228,20 +234,21 @@ TEST_F(ScenePanelTest, EscapeClearsTheSelection) {
     EXPECT_TRUE(EditorSelection::GetSelected(Registry) == entt::null);
 }
 
-TEST_F(ScenePanelTest, DeleteDestroysTheSelectionWithItsChildren) {
+TEST_F(ScenePanelTest, DeleteMarksTheSelectionAsDead) {
     const auto parent{MakeSelected({0.f, 0.f, -10.f})};
     const auto child{SceneTesting::MakeNode(Registry, Transform{}, parent)};
     HoverViewport();
     Gui.PressKey(ImGuiKey_Delete);
-    EXPECT_FALSE(Registry.valid(parent));
-    EXPECT_FALSE(Registry.valid(child));
-    EXPECT_TRUE(Registry.valid(CameraEntity));
+    EXPECT_TRUE(Registry.all_of<DeadTag>(parent));
+    EXPECT_TRUE(Registry.valid(child)) << "nothing is destroyed while the panels are drawn";
+    EXPECT_FALSE(Registry.all_of<DeadTag>(CameraEntity));
 }
 
 TEST_F(ScenePanelTest, DeleteWithoutSelectionDoesNothing) {
     const auto entity{SceneTesting::MakeNode(Registry)};
     HoverViewport();
     Gui.PressKey(ImGuiKey_Delete);
+    EXPECT_TRUE(Registry.view<DeadTag>().empty());
     EXPECT_TRUE(Registry.valid(entity));
 }
 
@@ -253,7 +260,7 @@ TEST_F(ScenePanelTest, ShortcutsAreDisabledWhileFlying) {
     Gui.PressKey(ImGuiKey_E);
     Gui.PressKey(ImGuiKey_Delete);
     EXPECT_EQ(State.GizmoOperation, ImGuizmo::TRANSLATE);
-    EXPECT_TRUE(Registry.valid(entity));
+    EXPECT_FALSE(Registry.all_of<DeadTag>(entity));
 }
 
 TEST_F(ScenePanelTest, ShortcutsNeedTheViewport) {
@@ -341,7 +348,7 @@ protected:
     // The scene on the left, the content browser on the right and an empty area at the bottom.
     void Start() {
         SceneTesting::MakeActiveEditorCamera(Registry);
-        TransformSystem{}.Update(Registry, Dispatcher);
+        TransformSystem{}.Update(Registry);
         Browser = std::make_unique<ContentBrowserPanel>(Assets.Path());
         Gui.SetUI([this] {
             ImGui::SetNextWindowPos(ImVec2{0.f, 0.f});
@@ -448,6 +455,8 @@ protected:
                 Panel.OnRender(Dispatcher, Registry);
             }
             Panel.Update(Registry);
+            // The end of the frame.
+            DestroyDeadSystem::Update(Registry);
         });
         Gui.Frame(3);
     }
@@ -490,10 +499,8 @@ TEST_F(DebugFramebufferPanelTest, ShowsWhatTheEditorCameraCulls) {
 TEST_F(DebugFramebufferPanelTest, AnnouncesItsSize) {
     Panel.IsVisible = true;
     Start();
-    ASSERT_EQ(ViewportResizes.size(), 1u);
-    EXPECT_EQ(ViewportResizes[0].Framebuffer, FramebufferID::FrustumDebugView);
-    EXPECT_FLOAT_EQ(static_cast<float>(ViewportResizes[0].Width), ImGuiHarness::FindWindow("Culling Debug View")->Size.x);
-    EXPECT_GT(ViewportResizes[0].Height, 100);
+    EXPECT_FLOAT_EQ(static_cast<float>(ViewportSize(FramebufferID::FrustumDebugView).x), ImGuiHarness::FindWindow("Culling Debug View")->Size.x);
+    EXPECT_GT(ViewportSize(FramebufferID::FrustumDebugView).y, 100);
 }
 
 TEST_F(DebugFramebufferPanelTest, DestroysTheDebugCameraWhenHidden) {
@@ -507,7 +514,6 @@ TEST_F(DebugFramebufferPanelTest, DestroysTheDebugCameraWhenHidden) {
     Panel.IsVisible = true;
     Gui.Frame(2);
     EXPECT_EQ(DebugCameraCount(), 1u);
-    EXPECT_EQ(ViewportResizes.size(), 2u) << "the new camera needs the size of the viewport too";
 }
 
 TEST_F(DebugFramebufferPanelTest, RecreatesADeletedDebugCamera) {
@@ -533,7 +539,11 @@ protected:
         }
         SceneTesting::MakeActiveEditorCamera(Registry);
         Editor = std::make_unique<EditorLayer>(&Framebuffers, Assets.Path());
-        Gui.SetUI([this] { Editor->OnRender(Dispatcher, Registry); });
+        Gui.SetUI([this] {
+            Editor->OnRender(Dispatcher, Registry);
+            // The end of the frame.
+            DestroyDeadSystem::Update(Registry);
+        });
         Gui.Frame(5);
     }
 
@@ -600,6 +610,7 @@ TEST_F(EditorLayerTest, ResetLayoutShowsEveryPanelAgain) {
 
 TEST_F(EditorLayerTest, ExitIsRequestedFromTheFileMenu) {
     Gui.ChooseMainMenuItem("File", "Exit");
+    Dispatcher.update();
     EXPECT_EQ(ExitRequests, 1);
 }
 

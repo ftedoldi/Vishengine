@@ -1,15 +1,15 @@
 #pragma once
 
-#include "Components/Camera/Camera.h"
+#include "Coordinates/Transform.h"
 #include "Shaders/Shader.h"
 
-#include <entt/entt.hpp>
 #include <glm/glm.hpp>
 
 #include <cstdint>
 #include <memory>
 #include <vector>
 
+// Draws lines into the framebuffer that is bound.
 class LineDrawer {
 public:
     // RAII batch handle. Accumulates geometry in world space and flushes on destruction.
@@ -37,7 +37,6 @@ public:
         friend class LineDrawer;
         Batch(const LineDrawer* owner, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, const glm::vec3& color);
 
-        // Null for a no-op batch.
         const LineDrawer* _owner{};
 
         Transform _cameraViewTransform{};
@@ -51,38 +50,18 @@ public:
         bool _flushed{false};
     };
 
-    static void Initialize(entt::registry& registry);
-    static LineDrawer& Get();
-
-    // Releases the GL resources; must be called while the GL context is still alive.
-    static void Shutdown();
+    LineDrawer();
 
     ~LineDrawer();
 
     LineDrawer(const LineDrawer&) = delete;
     LineDrawer& operator=(const LineDrawer&) = delete;
 
-    // Start a batched draw, as seen from the given camera. Returns a no-op batch if the entity is not a camera.
-    [[nodiscard]] Batch BeginBatch(entt::entity cameraEntity, glm::vec3 color = {0.f, 1.f, 0.f}) const;
-
-    // Convenience immediate-mode wrappers (each creates a one-shot batch), as seen from the editor camera.
-    void DrawLine(glm::vec3 startWorld, glm::vec3 endWorld, glm::vec3 color = {0.f, 1.f, 0.f}) const;
-
-    void DrawSphere(glm::vec3 centerWorld, float radius, uint32_t segments = 16, glm::vec3 color = {0.f, 1.f, 0.f}) const;
-
-    void DrawBox(glm::vec3 minWorld, glm::vec3 maxWorld, glm::vec3 color = {1.f, 1.f, 0.f}) const;
+    // Start a batched draw, as seen with the given view and projection.
+    [[nodiscard]] Batch BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, glm::vec3 color = {0.f, 1.f, 0.f}) const;
 
 private:
-    explicit LineDrawer(entt::registry& registry);
-
-    // Null if there is no editor camera.
-    entt::entity _getEditorCameraEntity() const;
-
     void _submit(const glm::mat4& projectionMatrix, const glm::vec3& color, const std::vector<glm::vec3>& viewSpaceVertices) const;
-
-    static std::unique_ptr<LineDrawer> _lineDrawer;
-
-    entt::registry& _registry;
 
     std::unique_ptr<Shader> _shader{};
 

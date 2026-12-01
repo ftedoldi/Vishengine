@@ -1,11 +1,7 @@
 #include "TransformSystem.h"
 
 #include "Components/BoundingBox.h"
-#include "Components/Camera/ActiveCameraTag.h"
-#include "Components/Camera/Camera.h"
-#include "Components/Lights/DirectionalLight.h"
 #include "Components/MeshNode.h"
-#include "Components/Projections.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
@@ -15,9 +11,7 @@
 #include "Coordinates/CoordinateUtils.h"
 #include "Coordinates/Transform.h"
 #include "Core/ThreadPool.h"
-#include "Events/GameEvents.h"
-
-#include <glm/gtc/matrix_transform.hpp>
+#include "Resources/TransformChanges.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -38,36 +32,6 @@ bool HasDirtyAncestor(const entt::entity entity, const View& dirtyView, const Re
         parent = relationships.get(parent).Parent;
     }
     return false;
-}
-
-// Moves every directional light's shadow viewpoint so that it follows the active camera, and updates its projection.
-// This runs every frame (not only when the light is dirty) because it depends on the camera, which moves independently.
-void UpdateDirectionalLightTransforms(entt::registry& registry) {
-    // TODO: maybe change with mainCameraTag or something like that
-    const auto activeCameraView{registry.view<Camera, WorldTransform, ActiveCameraTag>()};
-    activeCameraView.each([&registry](entt::entity, const Camera&, const WorldTransform& cameraTransform) {
-        // TODO: this should be configurable
-        constexpr glm::vec3 kLocalForward{0.f, 0.f, -1.f};
-
-        const auto directionalLights{registry.view<DirectionalLight, WorldTransform, ViewTransform>()};
-
-        directionalLights.each([&cameraTransform, kLocalForward](const DirectionalLight& directionalLight,
-                                                                 WorldTransform& directionalLightTransform,
-                                                                 ViewTransform& directionalLightViewTransform) {
-            const auto direction{directionalLightTransform.Value.Rotation * kLocalForward};
-            // Step back against the light direction so the camera sits in the middle of the light's depth range.
-            directionalLightTransform.Value.Position = cameraTransform.Value.Position - direction * directionalLight.ShadowDistance;
-            directionalLightViewTransform.Value = directionalLightTransform.Value.Invert();
-        });
-    });
-
-    // The shadow projection only depends on the light's settings, which can be edited at any time from the inspector.
-    const auto directionalLightProjections{registry.view<DirectionalLight, Projection>()};
-    directionalLightProjections.each([](const DirectionalLight& directionalLight, Projection& projection) {
-        const auto halfExtent{directionalLight.ShadowHalfExtent};
-        projection.Matrix = glm::ortho(-halfExtent, halfExtent, -halfExtent, halfExtent,
-                                       directionalLight.ShadowNearPlane, directionalLight.ShadowFarPlane);
-    });
 }
 
 }
@@ -122,8 +86,11 @@ void TransformSystem::_propagate(entt::registry& registry) {
                 // Mesh entities are not part of the hierarchy: they share the transform of the node that owns them.
                 if (meshNodes.contains(entity)) {
                     for (const auto meshEntity : meshNodes.get(entity).Meshes) {
-                        worldTransforms.get(meshEntity).Value = worldTransform;
-                        output.ChangedMeshes.push_back(meshEntity);
+                        // It may have been destroyed.
+                        if (worldTransforms.contains(meshEntity)) {
+                            worldTransforms.get(meshEntity).Value = worldTransform;
+                            output.ChangedMeshes.push_back(meshEntity);
+                        }
                     }
                 }
 
@@ -135,7 +102,12 @@ void TransformSystem::_propagate(entt::registry& registry) {
                     }
                 }
 
-                output.Entities.insert(output.Entities.end(), children.begin(), children.end());
+                for (const auto child : children) {
+                    // It may have been destroyed, or have no transform.
+                    if (relationships.contains(child) && relativeTransforms.contains(child) && worldTransforms.contains(child)) {
+                        output.Entities.push_back(child);
+                    }
+                }
             }
         });
         levelBegin = levelEnd;
@@ -156,24 +128,24 @@ void TransformSystem::_propagate(entt::registry& registry) {
 
 void TransformSystem::Init(entt::registry& registry) {
     _updatedEntities.clear();
-    const auto relationshipEntitiesView{registry.view<RelativeTransform, Relationship, WorldTransform>()};
+    const auto relationshipEntitiesView{registry.view<const RelativeTransform, const Relationship, const WorldTransform>()};
     for (const auto entity : relationshipEntitiesView) {
-        if (relationshipEntitiesView.get<Relationship>(entity).Parent == entt::null) {
+        if (relationshipEntitiesView.get<const Relationship>(entity).Parent == entt::null) {
             _updatedEntities.push_back(entity);
         }
     }
     _propagate(registry);
 
-    const auto viewEntitiesView{registry.view<WorldTransform, ViewTransform>()};
+    const auto viewEntitiesView{registry.view<const WorldTransform, ViewTransform>()};
     viewEntitiesView.each([](const WorldTransform& worldTransform, ViewTransform& viewTransform) {
         viewTransform.Value = worldTransform.Value.Invert();
     });
 }
 
-void TransformSystem::Update(entt::registry& registry, entt::dispatcher& eventDispatcher) {
+void TransformSystem::Update(entt::registry& registry) {
     // Propagate only from the top-most dirty entities: each subtree is visited exactly once.
     // A view and not an owning group: the group would reorder the transforms every time a flag is set or cleared.
-    const auto dirtyView{registry.view<TransformDirtyFlag, RelativeTransform, WorldTransform, Relationship>()};
+    const auto dirtyView{registry.view<const TransformDirtyFlag, const RelativeTransform, const WorldTransform, const Relationship>()};
     const auto& dirtyFlags{registry.storage<TransformDirtyFlag>()};
     const auto& relationships{registry.storage<Relationship>()};
     _updatedEntities.clear();
@@ -186,18 +158,14 @@ void TransformSystem::Update(entt::registry& registry, entt::dispatcher& eventDi
         }
     });
     _propagate(registry);
-    if (!_updatedEntities.empty()) {
-        eventDispatcher.trigger(GameEvents::TransformsUpdated{_updatedEntities});
-    }
+    auto& changedEntities{registry.ctx().emplace<TransformChanges>().Entities};
+    changedEntities.insert(changedEntities.end(), _updatedEntities.begin(), _updatedEntities.end());
 
     // Keep ViewTransform in sync with WorldTransform for the viewpoints (cameras, point lights) whose transform changed.
-    const auto viewTransformView{registry.view<WorldTransform, ViewTransform, TransformDirtyFlag>()};
+    const auto viewTransformView{registry.view<const WorldTransform, ViewTransform, const TransformDirtyFlag>()};
     viewTransformView.each([](const WorldTransform& worldTransform, ViewTransform& viewTransform) {
         viewTransform.Value = worldTransform.Value.Invert();
     });
-
-    // Directional lights follow the camera, so their world and view transforms are refreshed every frame.
-    UpdateDirectionalLightTransforms(registry);
 
     registry.clear<TransformDirtyFlag>();
 }

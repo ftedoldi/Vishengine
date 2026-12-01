@@ -7,6 +7,7 @@
 #include "imgui.h"
 
 #include <entt/entt.hpp>
+#include <glm/vec2.hpp>
 
 /**
  * @brief The 3D viewport: shows the main framebuffer, the transform gizmo of the selection and a small stats overlay.
@@ -20,11 +21,12 @@ public:
     void OnRender(entt::dispatcher& dispatcher, entt::registry& registry) override;
 
 private:
-    void _notifyViewportChanges(ImVec2 contentPosition, ImVec2 contentSize, entt::dispatcher& dispatcher);
+    void _updateViewportSize(ImVec2 contentSize, entt::registry& registry);
 
-    void _handleShortcuts(entt::dispatcher& dispatcher, entt::registry& registry);
+    void _handleShortcuts(entt::registry& registry);
 
-    void _drawGizmo(ImVec2 position, ImVec2 size, entt::registry& registry) const;
+    // Whether the gizmo is under the cursor or being dragged.
+    [[nodiscard]] bool _drawGizmo(ImVec2 position, ImVec2 size, entt::registry& registry) const;
 
     void _drawOverlay(ImVec2 position, entt::registry& registry) const;
 
@@ -32,9 +34,5 @@ private:
 
     EditorState& _editorState;
 
-    ImVec2 _lastSize{};
-
-    ImVec2 _lastPosition{};
-
-    ImVec2 _lastFramebufferSize{};
+    glm::ivec2 _framebufferSize{};
 };

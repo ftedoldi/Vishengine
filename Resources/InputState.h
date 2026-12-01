@@ -1,0 +1,22 @@
+#pragma once
+
+#include <GLFW/glfw3.h>
+#include <glm/vec2.hpp>
+
+#include <bitset>
+#include <cstddef>
+
+// Snapshot of the keyboard and of the mouse, taken by InputManager at the beginning of every frame.
+struct InputState {
+    // Indexed by GLFW_KEY_* and GLFW_MOUSE_BUTTON_*.
+    std::bitset<GLFW_KEY_LAST + 1> Keys{};
+    std::bitset<GLFW_MOUSE_BUTTON_LAST + 1> MouseButtons{};
+
+    // Since the previous frame.
+    glm::vec2 MouseDelta{};
+    float ScrollDelta{};
+
+    [[nodiscard]] bool IsKeyPressed(const int key) const { return Keys[static_cast<std::size_t>(key)]; }
+
+    [[nodiscard]] bool IsMouseButtonPressed(const int button) const { return MouseButtons[static_cast<std::size_t>(button)]; }
+};

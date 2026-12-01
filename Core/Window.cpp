@@ -176,7 +176,7 @@ void Window::_setFramebufferSizeCallback() const {
         if (auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {
             selfWindow->SetWidth(width);
             selfWindow->SetHeight(height);
-            selfWindow->_eventDispatcher.trigger<WindowsEvents::FrameBufferSizeChangedEvent>({static_cast<float>(width), static_cast<float>(height)});
+            selfWindow->_eventDispatcher.enqueue(WindowsEvents::FrameBufferSizeChangedEvent{static_cast<float>(width), static_cast<float>(height)});
         }
     };
 
@@ -188,7 +188,7 @@ void Window::_setMouseButtonCallback() const {
         if (const auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {
             double xPosition{}, yPosition{};
             glfwGetCursorPos(window, &xPosition, &yPosition);
-            selfWindow->_eventDispatcher.trigger<WindowsEvents::MousePressedEvent>({button, action, static_cast<float>(xPosition), static_cast<float>(yPosition)});
+            selfWindow->_eventDispatcher.enqueue(WindowsEvents::MousePressedEvent{button, action, static_cast<float>(xPosition), static_cast<float>(yPosition)});
         }
     }};
 
@@ -198,7 +198,7 @@ void Window::_setMouseButtonCallback() const {
 void Window::_setKeyPressedCallback() const {
     auto keyCallback = [](GLFWwindow* window, int key, int scancode, int action, int mods) {
         if (auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {
-            selfWindow->_eventDispatcher.trigger<WindowsEvents::KeyPressedEvent>({key, scancode, action, mods});
+            selfWindow->_eventDispatcher.enqueue(WindowsEvents::KeyPressedEvent{key, scancode, action, mods});
         }
     };
 
@@ -208,7 +208,7 @@ void Window::_setKeyPressedCallback() const {
 void Window::_setMouseMovedCallback() const {
     auto mouseCallback = [](GLFWwindow* window, double xPos, double yPos) {
         if (const auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {
-            selfWindow->_eventDispatcher.trigger<WindowsEvents::MouseMovedEvent>({xPos, yPos});
+            selfWindow->_eventDispatcher.enqueue(WindowsEvents::MouseMovedEvent{xPos, yPos});
         }
     };
 

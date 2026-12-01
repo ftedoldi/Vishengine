@@ -46,6 +46,7 @@ entt::entity CameraFactory::_createCamera(entt::registry& registry,
 
     registry.emplace<TransformDirtyFlag>(cameraEntity);
     auto& camera{registry.emplace<Camera>(cameraEntity)};
+    camera.Type = cameraType;
     camera.FOV = fov;
     camera.AspectRatio = aspectRatio;
     camera.NearPlaneZDistance = nearPlaneZDistance;
@@ -59,13 +60,8 @@ entt::entity CameraFactory::_createCamera(entt::registry& registry,
     registry.emplace<WorldTransform>(cameraEntity);
     registry.emplace<ViewTransform>(cameraEntity);
 
-    auto& projection{registry.emplace<Projection>(cameraEntity)};
-    if(cameraType == CameraType::Perspective) {
-        projection.Matrix = glm::perspective(glm::radians(fov), aspectRatio, nearPlaneZDistance, farPlaneZDistance);
-    } else if (cameraType == CameraType::Orthographic) {
-        // TODO: make this thing configurable
-        projection.Matrix = glm::ortho(0.f, 1.f, 0.f, 1.f, nearPlaneZDistance, farPlaneZDistance);
-    }
+    // Kept up to date by CameraProjectionUpdaterSystem.
+    registry.emplace<Projection>(cameraEntity, camera.GetProjectionMatrix());
 
     return cameraEntity;
 }

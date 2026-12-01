@@ -1,38 +1,24 @@
 #include "Support/SceneTesting.h"
 
+#include "Components/DeadTag.h"
 #include "Core/EntityUtils.h"
-#include "Editor/EditorSelection.h"
-#include "Events/GameEvents.h"
+#include "Core/EditorSelection.h"
+#include "Systems/DestroyDeadSystem.h"
 
 #include <entt/entt.hpp>
 #include <gmock/gmock.h>
 
-#include <vector>
-
 using SceneTesting::AddMeshEntity;
 using SceneTesting::MakeNode;
 using testing::ElementsAre;
-using testing::IsEmpty;
-using testing::UnorderedElementsAre;
 
 namespace {
 
 class EntityUtilsTest : public testing::Test {
 protected:
-    void SetUp() override {
-        Dispatcher.sink<GameEvents::EntityBeginDeletion>().connect<&EntityUtilsTest::OnDeletion>(this);
-    }
-
-    void OnDeletion(const GameEvents::EntityBeginDeletion& event) {
-        EXPECT_TRUE(Registry.valid(event.Entity)) << "the event must be triggered before the entity is destroyed";
-        Deleted.push_back(event.Entity);
-    }
-
-    void Destroy(const entt::entity entity) { EntityUtils::DestroyHierarchy(Registry, Dispatcher, entity); }
+    void Destroy(const entt::entity entity) { EntityUtils::DestroyHierarchy(Registry, entity); }
 
     entt::registry Registry{};
-    entt::dispatcher Dispatcher{};
-    std::vector<entt::entity> Deleted{};
 };
 
 }
@@ -45,7 +31,6 @@ TEST_F(EntityUtilsTest, DestroysALoneEntity) {
     const auto entity{MakeNode(Registry)};
     Destroy(entity);
     EXPECT_FALSE(Registry.valid(entity));
-    EXPECT_THAT(Deleted, ElementsAre(entity));
 }
 
 TEST_F(EntityUtilsTest, DestroysAnEntityWithoutRelationship) {
@@ -68,7 +53,6 @@ TEST_F(EntityUtilsTest, DestroysTheWholeSubtreeAndItsMeshes) {
         EXPECT_FALSE(Registry.valid(entity));
     }
     EXPECT_TRUE(Registry.valid(unrelated));
-    EXPECT_THAT(Deleted, UnorderedElementsAre(root, child, grandchild, rootMesh, grandchildMesh));
 }
 
 TEST_F(EntityUtilsTest, DetachesFromTheParent) {
@@ -87,7 +71,7 @@ TEST_F(EntityUtilsTest, IgnoresInvalidEntities) {
     Registry.destroy(entity);
     Destroy(entity);
     Destroy(entt::null);
-    EXPECT_THAT(Deleted, IsEmpty());
+    EXPECT_FALSE(Registry.valid(entity));
 }
 
 TEST_F(EntityUtilsTest, HandlesAParentThatNoLongerExists) {
@@ -96,6 +80,54 @@ TEST_F(EntityUtilsTest, HandlesAParentThatNoLongerExists) {
     Registry.destroy(parent);
     Destroy(child);
     EXPECT_FALSE(Registry.valid(child));
+}
+
+TEST_F(EntityUtilsTest, IgnoresChildrenAndMeshesThatNoLongerExist) {
+    const auto parent{MakeNode(Registry)};
+    const auto child{MakeNode(Registry, Transform{}, parent)};
+    const auto mesh{AddMeshEntity(Registry, parent)};
+    Registry.destroy(child);
+    Registry.destroy(mesh);
+    Destroy(parent);
+    EXPECT_FALSE(Registry.valid(parent));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// DestroyDeadSystem
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(EntityUtilsTest, DeadEntitiesAreDestroyedWithTheirSubtree) {
+    const auto parent{MakeNode(Registry)};
+    const auto child{MakeNode(Registry, Transform{}, parent)};
+    const auto mesh{AddMeshEntity(Registry, child)};
+    const auto other{MakeNode(Registry)};
+    Registry.emplace<DeadTag>(parent);
+    DestroyDeadSystem::Update(Registry);
+    for (const auto entity : {parent, child, mesh}) {
+        EXPECT_FALSE(Registry.valid(entity));
+    }
+    EXPECT_TRUE(Registry.valid(other));
+}
+
+TEST_F(EntityUtilsTest, ADeadEntityInTheSubtreeOfAnotherOneIsDestroyedOnce) {
+    const auto parent{MakeNode(Registry)};
+    const auto child{MakeNode(Registry, Transform{}, parent)};
+    // In both orders.
+    const auto otherParent{MakeNode(Registry)};
+    const auto otherChild{MakeNode(Registry, Transform{}, otherParent)};
+    for (const auto entity : {parent, child, otherChild, otherParent}) {
+        Registry.emplace<DeadTag>(entity);
+    }
+    DestroyDeadSystem::Update(Registry);
+    for (const auto entity : {parent, child, otherChild, otherParent}) {
+        EXPECT_FALSE(Registry.valid(entity));
+    }
+}
+
+TEST_F(EntityUtilsTest, NothingIsDestroyedWithoutDeadEntities) {
+    const auto entity{MakeNode(Registry)};
+    DestroyDeadSystem::Update(Registry);
+    EXPECT_TRUE(Registry.valid(entity));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

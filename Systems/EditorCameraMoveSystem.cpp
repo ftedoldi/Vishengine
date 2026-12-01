@@ -5,49 +5,54 @@
 #include "Components/Camera/EditorCameraTag.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
-#include "Editor/ScenePanelInputState.h"
+#include "Resources/EditorCameraCapture.h"
+#include "Resources/FrameTime.h"
+#include "Resources/InputState.h"
+#include "Resources/ScenePanelInputState.h"
 
 #include "glm/gtc/quaternion.hpp"
 
 #include <cmath>
 
-EditorCameraMoveSystem::EditorCameraMoveSystem(const std::shared_ptr<InputManager>& inputManager)
-    : _inputManager{inputManager} {
-}
+void EditorCameraMoveSystem::Update(entt::registry& registry) {
+    // Created by the first update. Before looking for the others: adding a resource can move them.
+    auto& capture{registry.ctx().emplace<EditorCameraCapture>()};
+    const auto* const input{registry.ctx().find<const InputState>()};
+    const auto* const frameTime{registry.ctx().find<const FrameTime>()};
+    if (!input || !frameTime) {
+        return;
+    }
+    const float deltaTime{frameTime->DeltaSeconds};
+    const glm::vec2 mouseDelta{input->MouseDelta};
+    const float rawScrollDelta{input->ScrollDelta};
+    const bool rmbDown{input->IsMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT)};
+    const bool mmbDown{input->IsMouseButtonPressed(GLFW_MOUSE_BUTTON_MIDDLE)};
 
-void EditorCameraMoveSystem::Update(const float deltaTime, entt::registry& registry) {
-    const glm::vec2 mouseDelta{_inputManager->GetMouseDelta()};
-    const float rawScrollDelta{_inputManager->GetScrollDelta()};
-    const bool rmbDown{_inputManager->IsMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT)};
-    const bool mmbDown{_inputManager->IsMouseButtonPressed(GLFW_MOUSE_BUTTON_MIDDLE)};
-
-    const auto* const inputState{registry.ctx().find<ScenePanelInputState>()};
-    const bool sceneHovered{inputState != nullptr && inputState->IsHovered};
+    const auto* const scenePanel{registry.ctx().find<const ScenePanelInputState>()};
+    const bool sceneHovered{scenePanel != nullptr && scenePanel->IsHovered};
 
     // Capture a drag if the button went down while the scene panel was hovered;
     // keep it captured until the button is released, even if the cursor leaves.
     if (!rmbDown) {
-        _rmbCapturedByScene = false;
-    } else if (!_rmbCapturedByScene && sceneHovered) {
-        _rmbCapturedByScene = true;
+        capture.RightButton = false;
+    } else if (!capture.RightButton && sceneHovered) {
+        capture.RightButton = true;
     }
     if (!mmbDown) {
-        _mmbCapturedByScene = false;
-    } else if (!_mmbCapturedByScene && sceneHovered) {
-        _mmbCapturedByScene = true;
+        capture.MiddleButton = false;
+    } else if (!capture.MiddleButton && sceneHovered) {
+        capture.MiddleButton = true;
     }
 
-    const bool rmb{rmbDown && _rmbCapturedByScene};
-    const bool mmb{mmbDown && _mmbCapturedByScene};
+    const bool rmb{rmbDown && capture.RightButton};
+    const bool mmb{mmbDown && capture.MiddleButton};
     // While flying the wheel changes the speed (the cursor may have left the viewport); otherwise it zooms.
     const float speedDelta{rmb ? rawScrollDelta : 0.f};
     const float scrollDelta{!rmb && sceneHovered ? rawScrollDelta : 0.f};
 
-    auto view{registry.view<Camera, EditorCameraTag, ActiveCameraTag, RelativeTransform>()};
-
-    for (const auto entity : view) {
-        auto& camera{view.get<Camera>(entity)};
-        auto& relTransform{view.get<RelativeTransform>(entity).Value};
+    const auto view{registry.view<Camera, RelativeTransform, const EditorCameraTag, const ActiveCameraTag>()};
+    view.each([&](const entt::entity entity, Camera& camera, RelativeTransform& relativeTransform) {
+        auto& relTransform{relativeTransform.Value};
         bool changed{false};
 
         if (speedDelta != 0.f) {
@@ -69,22 +74,22 @@ void EditorCameraMoveSystem::Update(const float deltaTime, entt::registry& regis
             camera.Front = glm::normalize(relTransform.Rotation * glm::vec3{0.f, 0.f, -1.f});
 
             const glm::vec3 right{glm::normalize(glm::cross(camera.Front, camera.Up))};
-            if (_inputManager->IsKeyPressed(GLFW_KEY_W)) {
+            if (input->IsKeyPressed(GLFW_KEY_W)) {
                 relTransform.Position += camera.Front * camera.Speed * deltaTime;
             }
-            if (_inputManager->IsKeyPressed(GLFW_KEY_S)) {
+            if (input->IsKeyPressed(GLFW_KEY_S)) {
                 relTransform.Position -= camera.Front * camera.Speed * deltaTime;
             }
-            if (_inputManager->IsKeyPressed(GLFW_KEY_A)) {
+            if (input->IsKeyPressed(GLFW_KEY_A)) {
                 relTransform.Position -= right * camera.Speed * deltaTime;
             }
-            if (_inputManager->IsKeyPressed(GLFW_KEY_D)) {
+            if (input->IsKeyPressed(GLFW_KEY_D)) {
                 relTransform.Position += right * camera.Speed * deltaTime;
             }
-            if (_inputManager->IsKeyPressed(GLFW_KEY_E)) {
+            if (input->IsKeyPressed(GLFW_KEY_E)) {
                 relTransform.Position += camera.Up * camera.Speed * deltaTime;
             }
-            if (_inputManager->IsKeyPressed(GLFW_KEY_Q)) {
+            if (input->IsKeyPressed(GLFW_KEY_Q)) {
                 relTransform.Position -= camera.Up * camera.Speed * deltaTime;
             }
 
@@ -109,5 +114,5 @@ void EditorCameraMoveSystem::Update(const float deltaTime, entt::registry& regis
         if (changed) {
             registry.emplace_or_replace<TransformDirtyFlag>(entity);
         }
-    }
+    });
 }

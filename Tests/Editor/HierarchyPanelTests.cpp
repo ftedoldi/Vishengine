@@ -1,14 +1,14 @@
 #include "Support/PanelTest.h"
 #include "Support/SceneTesting.h"
 
+#include "Components/DeadTag.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Name.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
-#include "Editor/EditorSelection.h"
+#include "Core/EditorSelection.h"
 #include "Editor/HierarchyPanel.h"
-#include "Events/GameEvents.h"
 
 #include <gmock/gmock.h>
 
@@ -19,10 +19,6 @@ namespace {
 
 class HierarchyPanelTest : public PanelTest {
 protected:
-    void SetUp() override { Dispatcher.sink<GameEvents::EntityBeginDeletion>().connect<&HierarchyPanelTest::OnDeletion>(this); }
-
-    void OnDeletion(const GameEvents::EntityBeginDeletion& event) { Deleted.push_back(event.Entity); }
-
     entt::entity MakeNamed(const char* const name, const entt::entity parent = entt::null) {
         const auto entity{SceneTesting::MakeNode(Registry, Transform{}, parent)};
         Registry.emplace<Name>(entity, name);
@@ -59,7 +55,6 @@ protected:
     entt::entity Selected() { return EditorSelection::GetSelected(Registry); }
 
     HierarchyPanel Panel{};
-    std::vector<entt::entity> Deleted{};
 };
 
 }
@@ -221,7 +216,7 @@ TEST_F(HierarchyPanelTest, TheCreationMenuOpensWithARightClickOnEmptySpace) {
     EXPECT_TRUE(Registry.valid(Selected()));
 }
 
-TEST_F(HierarchyPanelTest, DeleteKeyDeletesTheSelectionWithItsChildren) {
+TEST_F(HierarchyPanelTest, DeleteKeyMarksTheSelectionAsDead) {
     const auto parent{MakeNamed("Parent")};
     const auto child{MakeNamed("Child", parent)};
     const auto other{MakeNamed("Other")};
@@ -231,10 +226,9 @@ TEST_F(HierarchyPanelTest, DeleteKeyDeletesTheSelectionWithItsChildren) {
 
     Gui.PressKey(ImGuiKey_Delete);
 
-    EXPECT_FALSE(Registry.valid(parent));
-    EXPECT_FALSE(Registry.valid(child));
-    EXPECT_TRUE(Registry.valid(other));
-    EXPECT_THAT(Deleted, testing::UnorderedElementsAre(parent, child));
+    EXPECT_TRUE(Registry.all_of<DeadTag>(parent));
+    EXPECT_TRUE(Registry.valid(child)) << "nothing is destroyed while the panels are drawn";
+    EXPECT_FALSE(Registry.all_of<DeadTag>(other));
 }
 
 TEST_F(HierarchyPanelTest, DeleteKeyWithoutSelectionDoesNothing) {
@@ -243,7 +237,7 @@ TEST_F(HierarchyPanelTest, DeleteKeyWithoutSelectionDoesNothing) {
     Gui.MoveMouse(ImVec2{400.f, 370.f});
     Gui.Click();
     Gui.PressKey(ImGuiKey_Delete);
-    EXPECT_TRUE(Registry.valid(entity));
+    EXPECT_FALSE(Registry.all_of<DeadTag>(entity));
 }
 
 TEST_F(HierarchyPanelTest, DeleteKeyIsIgnoredWhileTypingInTheSearchField) {
@@ -254,7 +248,7 @@ TEST_F(HierarchyPanelTest, DeleteKeyIsIgnoredWhileTypingInTheSearchField) {
     ImGui::GetCurrentContext()->NavNextActivateFlags = ImGuiActivateFlags_PreferInput;
     Gui.Frame(3);
     Gui.PressKey(ImGuiKey_Delete);
-    EXPECT_TRUE(Registry.valid(entity));
+    EXPECT_FALSE(Registry.all_of<DeadTag>(entity));
 }
 
 TEST_F(HierarchyPanelTest, TheContextMenuDeletesTheEntityUnderTheCursor) {
@@ -265,8 +259,8 @@ TEST_F(HierarchyPanelTest, TheContextMenuDeletesTheEntityUnderTheCursor) {
     ASSERT_TRUE(IsShown(RootRow(target)));
     Gui.Click(ImGuiMouseButton_Right);
     Gui.ChooseMenuItem("Delete");
-    EXPECT_FALSE(Registry.valid(target));
-    EXPECT_TRUE(Registry.valid(selected));
+    EXPECT_TRUE(Registry.all_of<DeadTag>(target));
+    EXPECT_FALSE(Registry.all_of<DeadTag>(selected));
 }
 
 TEST_F(HierarchyPanelTest, SurvivesEntitiesDestroyedElsewhere) {

@@ -1,22 +1,23 @@
 #pragma once
 
+#include "Resources/InputState.h"
+
 #include "glm/glm.hpp"
 
 #include <GLFW/glfw3.h>
 
+// Reads the input of a window. The systems only see the InputState it produces once per frame.
 class InputManager {
 public:
     explicit InputManager(GLFWwindow* window);
 
-    void Update();
+    ~InputManager();
 
-    [[nodiscard]] bool IsKeyPressed(int key) const;
+    InputManager(const InputManager&) = delete;
+    InputManager& operator=(const InputManager&) = delete;
 
-    [[nodiscard]] bool IsMouseButtonPressed(int button) const;
-
-    [[nodiscard]] glm::vec2 GetMouseDelta() const;
-
-    [[nodiscard]] float GetScrollDelta();
+    // The current state of the window; the movements are the ones since the previous call.
+    [[nodiscard]] InputState Update();
 
     static void ScrollCallback(GLFWwindow* window, double xOffset, double yOffset);
 
@@ -24,8 +25,6 @@ private:
     GLFWwindow* _mainWindow{};
 
     glm::dvec2 _lastMousePos{};
-
-    glm::vec2 _mouseDelta{};
 
     float _scrollDelta{};
 };

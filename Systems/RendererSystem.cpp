@@ -15,7 +15,8 @@
 #include "Coordinates/CoordinateUtils.h"
 #include "Platform/Framebuffer.h"
 #include "Platform/Profiler.h"
-#include "RenderingComponents/LineDrawer.h"
+#include "Resources/DebugDrawSettings.h"
+#include "Resources/ViewportSizes.h"
 #include "ScopedTimer.h"
 #include "Shaders/Shader.h"
 
@@ -31,7 +32,6 @@ constexpr int SpecularTextureUnit{1};
 }
 
 RendererSystem::RendererSystem(entt::registry& registry,
-                               entt::dispatcher& dispatcher,
                                MaterialController* const materialController,
                                MeshController* const meshController,
                                ShadersController* const shadersController,
@@ -41,8 +41,6 @@ RendererSystem::RendererSystem(entt::registry& registry,
       _shadersController{shadersController},
       _framebuffersController{framebuffersController},
       _gpuScene{registry, *meshController, *materialController} {
-    dispatcher.sink<EditorEvents::ViewportResizedEvent>().connect<&RendererSystem::_onViewportResized>(this);
-
     // Sampler used to read the shadow map in the lit pass. Keeping these states on a sampler object (instead of the
     // depth texture itself) lets the same texture still be displayed as a plain depth image, e.g. in a debug view.
     glCreateSamplers(1, &_shadowMapSampler);
@@ -63,9 +61,9 @@ RendererSystem::~RendererSystem() {
 }
 
 void RendererSystem::Update(entt::registry& registry) {
-    _applyPendingResizes();
+    _resizeFramebuffers(registry);
 
-    const auto viewEntities{registry.view<RenderTarget>()};
+    const auto viewEntities{registry.view<const RenderTarget>()};
 
     // Partition into shadow-producing targets and the rest so shadow maps are
     // populated before any pass that samples them.
@@ -73,8 +71,7 @@ void RendererSystem::Update(entt::registry& registry) {
     std::vector<entt::entity> otherTargets;
     shadowTargets.reserve(viewEntities.size());
     otherTargets.reserve(viewEntities.size());
-    for (const auto viewEntity : viewEntities) {
-        const auto& renderTarget{registry.get<RenderTarget>(viewEntity)};
+    for (const auto [viewEntity, renderTarget] : viewEntities.each()) {
         const bool hasShadowPass{std::any_of(renderTarget.Passes.begin(), renderTarget.Passes.end(), [](const RenderPass& p) {
             return p.LayersMask.Layers.test(static_cast<size_t>(RenderLayer::ShadowCasters));
         })};
@@ -109,7 +106,10 @@ void RendererSystem::Update(entt::registry& registry) {
 
             // Draw debug.
             if (pass.LayersMask.Layers.test(static_cast<size_t>(RenderLayer::DebugFrustumIntersections))) {
-                _drawDebugFrustumIntersections(viewEntity, pass.ShaderHandle, registry);
+                _drawDebugFrustumIntersections(viewPointProjectionMatrix, viewPointViewTransform, registry);
+            }
+            if (pass.LayersMask.Layers.test(static_cast<size_t>(RenderLayer::DebugPickingRay))) {
+                _drawDebugPickingRay(viewPointProjectionMatrix, viewPointViewTransform, registry);
             }
         }
     }};
@@ -131,10 +131,10 @@ void RendererSystem::Update(entt::registry& registry) {
 }
 
 void RendererSystem::_answerPickRequests(entt::registry& registry) {
-    for (const auto requestEntity : registry.view<PickRequest>(entt::exclude<PickResult>)) {
+    for (const auto [requestEntity, request] : registry.view<const PickRequest>(entt::exclude<PickResult>).each()) {
         PROFILE_SCOPE("Pick request");
         auto hit{_meshPicker.Pick(_gpuScene, _cullingCount++, *_materialController, *_shadersController->GetShader(ShaderID::InstanceCulling),
-                                  *_shadersController->GetShader(ShaderID::Picking), registry.get<PickRequest>(requestEntity))};
+                                  *_shadersController->GetShader(ShaderID::Picking), request)};
         if (hit) {
             if (const auto* const owner{registry.try_get<MeshOwner>(hit->Entity)}; owner && registry.valid(owner->Node)) {
                 hit->Entity = owner->Node;
@@ -201,26 +201,26 @@ void RendererSystem::_drawShadowMap(const glm::mat4& projectionMatrix,
     glBindVertexArray(0);
 }
 
-void RendererSystem::_drawDebugFrustumIntersections(const entt::entity viewEntity, const ShaderID shaderId, entt::registry& registry) {
-    const auto& debugFrustumCameraProjectionMatrix{registry.get<Projection>(viewEntity).Matrix};
+void RendererSystem::_drawDebugFrustumIntersections(const glm::mat4& projectionMatrix, const Transform& viewTransform, entt::registry& registry) const {
+    registry.view<const Camera, const EditorCameraTag>().each([&](const Camera& editorCamera) {
+        auto insideBatch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix, {1.f, 0.f, 0.f})};
+        auto outsideBatch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix, {0.f, 1.f, 0.f})};
 
-    const auto* const shader{_shadersController->GetShader(shaderId)};
-    shader->UseProgram();
-    shader->SetUniformMat4("Projection", debugFrustumCameraProjectionMatrix);
-
-    const auto editorCamView{registry.view<Camera, EditorCameraTag>()};
-
-    editorCamView.each([viewEntity, &registry](entt::entity, const Camera& editorCamera) {
-        auto insideBatch{LineDrawer::Get().BeginBatch(viewEntity, {1.f, 0.f, 0.f})};
-        auto outsideBatch{LineDrawer::Get().BeginBatch(viewEntity, {0.f, 1.f, 0.f})};
-
-        for (auto entity : registry.view<BoundingBox, WorldTransform>()) {
-            const auto worldBox = CoordUtils::ComputeWorldSpaceBox(entity, registry);
-            auto& target{FrustumUtils::IntersectsFrustum(worldBox, editorCamera.ViewFrustum)
-                           ? insideBatch : outsideBatch};
+        registry.view<const BoundingBox, const WorldTransform>().each([&](const BoundingBox& boundingBox, const WorldTransform& worldTransform) {
+            const auto worldBox{CoordUtils::TransformBox(boundingBox.Box, worldTransform.Value)};
+            auto& target{FrustumUtils::IntersectsFrustum(worldBox, editorCamera.ViewFrustum) ? insideBatch : outsideBatch};
             target.AddBox(worldBox.Min, worldBox.Max);
-        }
+        });
     });
+}
+
+void RendererSystem::_drawDebugPickingRay(const glm::mat4& projectionMatrix, const Transform& viewTransform, entt::registry& registry) const {
+    const auto* const settings{registry.ctx().find<const DebugDrawSettings>()};
+    if (!settings || !settings->ShowPickingRay) {
+        return;
+    }
+    auto batch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix)};
+    registry.view<const PickingRay>().each([&batch](const PickingRay& ray) { batch.AddLine(ray.Start, ray.End); });
 }
 
 void RendererSystem::_bindMaterial(const Shader* const shader, const MaterialData& material) const {
@@ -241,7 +241,7 @@ void RendererSystem::_setupLighting(const Shader* const shader,
                                     entt::registry& registry) {
     constexpr int maxPointLights{16};
     int pointLightCount{0};
-    const auto pointView{registry.view<PointLight, WorldTransform>()};
+    const auto pointView{registry.view<const PointLight, const WorldTransform>()};
     pointView.each([shader, &pointLightCount, &cameraViewTransform](const PointLight& pointLight, const WorldTransform& lightWorldTransform) {
         if (pointLightCount >= maxPointLights) {
             return;
@@ -260,7 +260,7 @@ void RendererSystem::_setupLighting(const Shader* const shader,
 
     // The shadow-casting light is the viewpoint of the render target that fills the shadow map.
     entt::entity shadowLightEntity{entt::null};
-    for (const auto [entity, renderTarget] : registry.view<RenderTarget>().each()) {
+    for (const auto [entity, renderTarget] : registry.view<const RenderTarget>().each()) {
         if (renderTarget.FramebufferHandle == FramebufferID::Shadow) {
             shadowLightEntity = renderTarget.Viewpoint;
             break;
@@ -271,7 +271,7 @@ void RendererSystem::_setupLighting(const Shader* const shader,
     int dirLightCount{0};
     glm::mat4 shadowLightSpaceMatrix{1.f};
     int shadowLightIndex{-1};
-    const auto dirView{registry.view<DirectionalLight, WorldTransform, ViewTransform, Projection>()};
+    const auto dirView{registry.view<const DirectionalLight, const WorldTransform, const ViewTransform, const Projection>()};
     dirView.each([shader, &dirLightCount, &cameraViewTransform, &shadowLightSpaceMatrix, &shadowLightIndex, shadowLightEntity]
                  (const entt::entity entity,
                   const DirectionalLight& dirLight,
@@ -314,17 +314,11 @@ void RendererSystem::_setupLighting(const Shader* const shader,
     shader->SetUniformMat4("LightSpaceMatrix", shadowLightSpaceMatrix);
 }
 
-void RendererSystem::_onViewportResized(const EditorEvents::ViewportResizedEvent viewportResizedEvent) {
-    // The event is raised while the UI is drawn, i.e. after this frame was rendered: resizing now would display an
-    // empty texture for one frame. The resize is applied at the beginning of the next frame instead.
-    _pendingResizes[viewportResizedEvent.Framebuffer] = glm::ivec2{viewportResizedEvent.Width, viewportResizedEvent.Height};
-}
-
-void RendererSystem::_applyPendingResizes() {
-    for (const auto& [framebufferID, size] : _pendingResizes) {
-        if (size.x > 0 && size.y > 0) {
+void RendererSystem::_resizeFramebuffers(const entt::registry& registry) const {
+    if (const auto* const viewportSizes{registry.ctx().find<ViewportSizes>()}) {
+        for (const auto& [framebufferID, size] : viewportSizes->Sizes) {
+            // It does nothing when the size has not changed.
             _framebuffersController->Resize(framebufferID, size.x, size.y);
         }
     }
-    _pendingResizes.clear();
 }

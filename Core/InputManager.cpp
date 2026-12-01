@@ -2,6 +2,9 @@
 
 #include <ankerl/unordered_dense.h>
 
+#include <utility>
+
+// GLFW callbacks only know the window (and its user pointer belongs to Window).
 static ankerl::unordered_dense::map<GLFWwindow*, InputManager*> s_inputManagers;
 
 InputManager::InputManager(GLFWwindow* const window) : _mainWindow{window} {
@@ -13,30 +16,29 @@ InputManager::InputManager(GLFWwindow* const window) : _mainWindow{window} {
     glfwSetScrollCallback(_mainWindow, &InputManager::ScrollCallback);
 }
 
-void InputManager::Update() {
-    // TODO: refactor this trash
+InputManager::~InputManager() {
+    // The callback stays: the window may no longer exist. It may also have been taken over by another input manager.
+    if (const auto it{s_inputManagers.find(_mainWindow)}; it != s_inputManagers.end() && it->second == this) {
+        s_inputManagers.erase(it);
+    }
+}
+
+InputState InputManager::Update() {
+    InputState state{};
+    for (int key{GLFW_KEY_SPACE}; key <= GLFW_KEY_LAST; ++key) {
+        state.Keys[static_cast<std::size_t>(key)] = glfwGetKey(_mainWindow, key) == GLFW_PRESS;
+    }
+    for (int button{0}; button <= GLFW_MOUSE_BUTTON_LAST; ++button) {
+        state.MouseButtons[static_cast<std::size_t>(button)] = glfwGetMouseButton(_mainWindow, button) == GLFW_PRESS;
+    }
+
     double x{}, y{};
     glfwGetCursorPos(_mainWindow, &x, &y);
-    _mouseDelta    = {static_cast<float>(x - _lastMousePos.x), static_cast<float>(y - _lastMousePos.y)};
-    _lastMousePos  = {x, y};
-}
+    state.MouseDelta = {static_cast<float>(x - _lastMousePos.x), static_cast<float>(y - _lastMousePos.y)};
+    _lastMousePos = {x, y};
 
-bool InputManager::IsKeyPressed(const int key) const {
-    return glfwGetKey(_mainWindow, key) == GLFW_PRESS;
-}
-
-bool InputManager::IsMouseButtonPressed(const int button) const {
-    return glfwGetMouseButton(_mainWindow, button) == GLFW_PRESS;
-}
-
-glm::vec2 InputManager::GetMouseDelta() const {
-    return _mouseDelta;
-}
-
-float InputManager::GetScrollDelta() {
-    const float delta{_scrollDelta};
-    _scrollDelta = 0.f;
-    return delta;
+    state.ScrollDelta = std::exchange(_scrollDelta, 0.f);
+    return state;
 }
 
 void InputManager::ScrollCallback(GLFWwindow* window, double, const double yOffset) {

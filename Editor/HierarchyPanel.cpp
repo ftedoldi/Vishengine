@@ -1,7 +1,7 @@
 #include "HierarchyPanel.h"
 
-#include "Components/BoundingBox.h"
 #include "Components/Camera/Camera.h"
+#include "Components/DeadTag.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/MeshNode.h"
@@ -10,9 +10,8 @@
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
-#include "Core/EntityUtils.h"
 #include "Core/LightFactory.h"
-#include "EditorSelection.h"
+#include "Core/EditorSelection.h"
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
 
@@ -104,7 +103,7 @@ void DrawRowIcon(const float iconLeft, const float rowTop, const float rowHeight
 
 }
 
-void HierarchyPanel::OnRender(entt::dispatcher& dispatcher, entt::registry& registry) {
+void HierarchyPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
     if (!ImGui::Begin("Hierarchy", &IsVisible)) {
         ImGui::End();
         return;
@@ -154,15 +153,12 @@ void HierarchyPanel::OnRender(entt::dispatcher& dispatcher, entt::registry& regi
 
     if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&
         ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
-        _entityPendingDeletion = EditorSelection::GetSelected(registry);
+        if (const auto selectedEntity{EditorSelection::GetSelected(registry)}; selectedEntity != entt::null) {
+            registry.emplace_or_replace<DeadTag>(selectedEntity);
+        }
     }
 
     ImGui::End();
-
-    if (_entityPendingDeletion != entt::null) {
-        EntityUtils::DestroyHierarchy(registry, dispatcher, _entityPendingDeletion);
-        _entityPendingDeletion = entt::null;
-    }
 }
 
 void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
@@ -180,15 +176,7 @@ void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
     if (ImGui::MenuItem("Point Light")) {
         const auto entity{registry.create()};
         registry.emplace<Name>(entity, "Point Light");
-        auto& light{registry.emplace<PointLight>(entity)};
-        light.Diffuse = glm::vec3{1.f};
-        light.Specular = glm::vec3{1.f};
-        light.Ambient = glm::vec3{0.05f};
-        registry.emplace<BoundingBox>(entity, Box{glm::vec3{-0.15f}, glm::vec3{0.15f}});
-        registry.emplace<RelativeTransform>(entity);
-        registry.emplace<WorldTransform>(entity);
-        registry.emplace<Relationship>(entity);
-        registry.emplace<TransformDirtyFlag>(entity);
+        LightFactory::AddPointLight(registry, entity);
         EditorSelection::Select(registry, entity);
     }
     if (ImGui::MenuItem("Directional Light")) {
@@ -291,7 +279,7 @@ bool HierarchyPanel::_drawEntityNode(const std::size_t rowIndex, entt::registry&
     if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen()) {
         EditorSelection::Select(registry, entity);
     }
-    _drawEntityContextMenu(entity);
+    _drawEntityContextMenu(entity, registry);
 
     // Leaves are always open for ImGui.
     if (row.HasChildren && isOpen != wasExpanded) {
@@ -325,16 +313,16 @@ void HierarchyPanel::_drawSearchResults(entt::registry& registry) {
             }
             const auto [icon, iconColor]{GetIcon(registry, entity)};
             DrawRowIcon(iconLeft, ImGui::GetItemRectMin().y, ImGui::GetItemRectSize().y, icon, iconColor);
-            _drawEntityContextMenu(entity);
+            _drawEntityContextMenu(entity, registry);
             ImGui::PopID();
         }
     }
 }
 
-void HierarchyPanel::_drawEntityContextMenu(const entt::entity entity) {
+void HierarchyPanel::_drawEntityContextMenu(const entt::entity entity, entt::registry& registry) {
     if (ImGui::BeginPopupContextItem("##EntityContext")) {
         if (ImGui::MenuItem("Delete", "Del")) {
-            _entityPendingDeletion = entity;
+            registry.emplace_or_replace<DeadTag>(entity);
         }
         ImGui::EndPopup();
     }

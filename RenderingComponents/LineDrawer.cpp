@@ -2,13 +2,7 @@
 
 #include "Platform/Paths.h"
 
-#include "Components/Camera/EditorCameraTag.h"
-#include "Components/Projections.h"
-#include "Components/Transforms/ViewTransform.h"
-
 #include <glm/gtc/constants.hpp>
-
-std::unique_ptr<LineDrawer> LineDrawer::_lineDrawer{};
 
 namespace {
 
@@ -102,26 +96,13 @@ void LineDrawer::Batch::Flush() {
 
     _flushed = true;
 
-    if (_owner && !_vertices.empty()) {
+    if (!_vertices.empty()) {
         _owner->_submit(_projectionMatrix, _color, _vertices);
     }
     _vertices.clear();
 }
 
-void LineDrawer::Initialize(entt::registry& registry) {
-    _lineDrawer = std::unique_ptr<LineDrawer>(new LineDrawer(registry));
-}
-
-void LineDrawer::Shutdown() {
-    _lineDrawer.reset();
-}
-
-LineDrawer& LineDrawer::Get() {
-    assert(_lineDrawer);
-    return *_lineDrawer;
-}
-
-LineDrawer::LineDrawer(entt::registry& registry) : _registry{registry} {
+LineDrawer::LineDrawer() {
     const std::string shadersBasePath{Paths::GetShadersDirectory().string() + "/"};
     _shader = std::make_unique<Shader>(shadersBasePath + "debug_vertex.glsl",
                                        shadersBasePath + "debug_fragment.glsl");
@@ -139,14 +120,6 @@ LineDrawer::LineDrawer(entt::registry& registry) : _registry{registry} {
 LineDrawer::~LineDrawer() {
     glDeleteBuffers(1, &_vbo);
     glDeleteVertexArrays(1, &_vao);
-}
-
-entt::entity LineDrawer::_getEditorCameraEntity() const {
-    // TODO: trash code to refactor
-    // Plain entity iteration: MSVC 14.5x fails to compile EnTT's each() structured bindings on views with tag types.
-    const auto view{_registry.view<Camera, EditorCameraTag, Projection>()};
-    const auto it{view.begin()};
-    return it != view.end() ? *it : entt::entity{entt::null};
 }
 
 void LineDrawer::_submit(const glm::mat4& projectionMatrix,
@@ -168,31 +141,6 @@ void LineDrawer::_submit(const glm::mat4& projectionMatrix,
     glBindVertexArray(0);
 }
 
-LineDrawer::Batch LineDrawer::BeginBatch(const entt::entity cameraEntity, const glm::vec3 color) const {
-    if (!_registry.valid(cameraEntity) || !_registry.all_of<ViewTransform, Projection>(cameraEntity)) {
-        return Batch{nullptr, Transform{}, glm::mat4{1.f}, color};
-    }
-    return Batch{this, _registry.get<ViewTransform>(cameraEntity).Value, _registry.get<Projection>(cameraEntity).Matrix, color};
-}
-
-void LineDrawer::DrawLine(const glm::vec3 startWorld,
-                          const glm::vec3 endWorld,
-                          const glm::vec3 color) const {
-    auto batch{BeginBatch(_getEditorCameraEntity(), color)};
-    batch.AddLine(startWorld, endWorld);
-}
-
-void LineDrawer::DrawSphere(const glm::vec3 centerWorld,
-                            const float radius,
-                            const uint32_t segments,
-                            const glm::vec3 color) const {
-    auto batch{BeginBatch(_getEditorCameraEntity(), color)};
-    batch.AddSphere(centerWorld, radius, segments);
-}
-
-void LineDrawer::DrawBox(const glm::vec3 minWorld,
-                         const glm::vec3 maxWorld,
-                         const glm::vec3 color) const {
-    auto batch{BeginBatch(_getEditorCameraEntity(), color)};
-    batch.AddBox(minWorld, maxWorld);
+LineDrawer::Batch LineDrawer::BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, const glm::vec3 color) const {
+    return Batch{this, viewTransform, projectionMatrix, color};
 }

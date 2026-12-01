@@ -626,10 +626,12 @@ protected:
         auto spec{ColorSpec(64, 64)};
         spec.ClearColor = glm::vec4{0.f, 0.f, 0.f, 1.f};
         Target = std::make_unique<Framebuffer>(spec);
-        CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
-        TransformSystem{}.Init(Registry);
-        LineDrawer::Initialize(Registry);
+        Lines = std::make_unique<LineDrawer>();
         Target->Bind();
+    }
+
+    LineDrawer::Batch BeginBatch(const glm::vec3 color = {0.f, 1.f, 0.f}) const {
+        return Lines->BeginBatch(Camera.Invert(), glm::perspective(glm::radians(90.f), 1.f, 0.1f, 100.f), color);
     }
 
     PixelImage Image() const { return ReadTexture(Target->GetColorAttachmentID()); }
@@ -638,15 +640,15 @@ protected:
 
     int LitPixels() const { return Image().Count(IsLit); }
 
-    entt::registry Registry{};
-    entt::entity CameraEntity{};
+    Transform Camera{};
+    std::unique_ptr<LineDrawer> Lines{};
     std::unique_ptr<Framebuffer> Target{};
 };
 
 }
 
 TEST_F(LineDrawerTest, DrawsALineWithItsColor) {
-    LineDrawer::Get().DrawLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f}, {1.f, 0.f, 0.f});
+    BeginBatch({1.f, 0.f, 0.f}).AddLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f});
     const auto image{Image()};
     const int red{image.Count([](const Pixel& pixel) { return pixel == Pixel{255, 0, 0, 255}; })};
     // Half of the width of the view.
@@ -655,32 +657,31 @@ TEST_F(LineDrawerTest, DrawsALineWithItsColor) {
 }
 
 TEST_F(LineDrawerTest, LinesBehindTheCameraAreNotVisible) {
-    LineDrawer::Get().DrawLine({-5.f, 0.f, 10.f}, {5.f, 0.f, 10.f});
+    BeginBatch().AddLine({-5.f, 0.f, 10.f}, {5.f, 0.f, 10.f});
     EXPECT_EQ(LitPixels(), 0);
 }
 
 TEST_F(LineDrawerTest, DrawsTheEdgesOfABox) {
-    LineDrawer::Get().DrawBox({-5.f, -5.f, -10.f}, {5.f, 5.f, -9.f}, {0.f, 1.f, 0.f});
+    BeginBatch({0.f, 1.f, 0.f}).AddBox({-5.f, -5.f, -10.f}, {5.f, 5.f, -9.f});
     const auto image{Image()};
     EXPECT_GT(image.Count(IsLit), 100);
     EXPECT_FALSE(IsLit(image.Center())) << "only the edges are drawn";
 }
 
 TEST_F(LineDrawerTest, DrawsASphere) {
-    LineDrawer::Get().DrawSphere({0.f, 0.f, -10.f}, 5.f, 32);
+    BeginBatch().AddSphere({0.f, 0.f, -10.f}, 5.f, 32);
     EXPECT_GT(LitPixels(), 60);
 }
 
 TEST_F(LineDrawerTest, FollowsTheCamera) {
-    Registry.get<RelativeTransform>(CameraEntity).Value.Position = {100.f, 0.f, 0.f};
-    TransformSystem{}.Init(Registry);
-    LineDrawer::Get().DrawLine({95.f, 0.f, -10.f}, {105.f, 0.f, -10.f});
+    Camera.Position = {100.f, 0.f, 0.f};
+    BeginBatch().AddLine({95.f, 0.f, -10.f}, {105.f, 0.f, -10.f});
     EXPECT_GT(LitPixels(), 20);
 }
 
 TEST_F(LineDrawerTest, ABatchIsDrawnWhenItIsDestroyed) {
     {
-        auto batch{LineDrawer::Get().BeginBatch(CameraEntity)};
+        auto batch{BeginBatch()};
         batch.AddLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f});
         batch.AddBox({-5.f, -5.f, -10.f}, {5.f, 5.f, -9.f});
         batch.AddSphere({0.f, 0.f, -10.f}, 2.f);
@@ -690,7 +691,7 @@ TEST_F(LineDrawerTest, ABatchIsDrawnWhenItIsDestroyed) {
 }
 
 TEST_F(LineDrawerTest, ABatchIsDrawnOnlyOnce) {
-    auto batch{LineDrawer::Get().BeginBatch(CameraEntity)};
+    auto batch{BeginBatch()};
     batch.AddLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f});
     batch.Flush();
     EXPECT_GT(LitPixels(), 0);
@@ -700,31 +701,6 @@ TEST_F(LineDrawerTest, ABatchIsDrawnOnlyOnce) {
 }
 
 TEST_F(LineDrawerTest, AnEmptyBatchDrawsNothing) {
-    { const auto batch{LineDrawer::Get().BeginBatch(CameraEntity)}; }
-    EXPECT_EQ(LitPixels(), 0);
-}
-
-TEST_F(LineDrawerTest, CanBeShutDownAndInitializedAgain) {
-    LineDrawer::Shutdown();
-    LineDrawer::Shutdown();
-    LineDrawer::Initialize(Registry);
-    LineDrawer::Get().DrawLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f});
-    EXPECT_GT(LitPixels(), 0);
-}
-
-TEST_F(LineDrawerTest, DrawingWithoutAnEditorCameraDoesNothing) {
-    Registry.destroy(CameraEntity);
-    LineDrawer::Get().DrawLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f});
-    LineDrawer::Get().DrawBox({-5.f, -5.f, -10.f}, {5.f, 5.f, -9.f});
-    LineDrawer::Get().DrawSphere({0.f, 0.f, -10.f}, 2.f);
-    EXPECT_EQ(LitPixels(), 0);
-}
-
-TEST_F(LineDrawerTest, ABatchForSomethingThatIsNotACameraDrawsNothing) {
-    const auto entity{Registry.create()};
-    for (const auto viewpoint : {entity, entt::entity{entt::null}}) {
-        auto batch{LineDrawer::Get().BeginBatch(viewpoint)};
-        batch.AddLine({-5.f, 0.f, -10.f}, {5.f, 0.f, -10.f});
-    }
+    { const auto batch{BeginBatch()}; }
     EXPECT_EQ(LitPixels(), 0);
 }

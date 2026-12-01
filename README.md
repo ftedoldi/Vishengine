@@ -33,13 +33,14 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 ├── Core/                 # Engine core (application loop, lifecycle)
 ├── DataStructures/       # Generic containers and helpers
 ├── Editor/               # ImGui + ImGuizmo editor layer
-├── Events/               # Event system
+├── Events/               # Event types
 ├── Libs/                 # Third-party dependencies (git submodules)
 ├── Material/             # Material definitions
 ├── Math/                 # Math utilities on top of GLM
 ├── Mesh/                 # Mesh data and loading
 ├── Platform/             # Platform / windowing abstraction
 ├── RenderingComponents/  # Renderer-side component data
+├── Resources/            # Singletons of the scene (registry context)
 ├── Shaders/GlslShaders/  # GLSL vertex/fragment/geometry/compute shaders
 ├── Systems/              # ECS systems (rendering, input, ...)
 ├── Tests/                # Automated tests (GoogleTest)
@@ -47,9 +48,25 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 └── main.cpp
 ```
 
+## Architecture
+
+The systems are independent: none of them calls, includes or knows another one. They
+communicate through components, one-frame event entities and resources (the registry
+context), and each declares what it reads and writes in its header. Their order, and
+the reason for it, is only in the pipeline, `Game::_tick()`.
+
+- The dispatcher is only for what is outside of the systems (window, editor). Events are
+  always enqueued, and delivered at the sync point at the beginning of the frame.
+- To destroy an entity during the frame, give it a `DeadTag`: it is destroyed, with its
+  subtree, at the end of the frame.
+- The registry signals only maintain invariants or fill reactive storages, see
+  `Core/RegistryBindings.h`.
+
+`Tests/Unit/ArchitectureTests.cpp` checks the rules that can be checked on the sources.
+
 ## Requirements
 
-- A C++20 compiler (GCC 11+, Clang 13+, MSVC 19.30+)
+- A C++20 compiler (GCC 11+, Clang 16+, MSVC 19.30+)
 - [CMake](https://cmake.org/) **3.28** or newer
 - An OpenGL 4.x capable GPU and up-to-date drivers
 - Git (with submodule support)

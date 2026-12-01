@@ -39,7 +39,7 @@ private:
 
     void _drawSearchResults(entt::registry& registry);
 
-    void _drawEntityContextMenu(entt::entity entity);
+    void _drawEntityContextMenu(entt::entity entity, entt::registry& registry);
 
     // Connected to the components that decide what is shown. The relationships and names of existing entities must be
     // changed with registry.patch() to be noticed.
@@ -60,10 +60,6 @@ private:
 
     // Called when the selection changed: the ancestors of the new selection are expanded once.
     void _revealSelection(entt::entity selected, const entt::registry& registry);
-
-    // Deletion requested from a context menu or shortcut. It is applied after the panel is drawn, because destroying
-    // entities while iterating the views used to draw the tree is not safe.
-    entt::entity _entityPendingDeletion{entt::null};
 
     entt::entity _lastSelected{entt::null};
 

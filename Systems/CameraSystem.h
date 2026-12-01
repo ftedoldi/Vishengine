@@ -1,8 +1,11 @@
 #pragma once
 
-#include "entt/entt.hpp"
+#include <entt/entt.hpp>
 
-class CameraSystem {
-public:
-    void Update(entt::registry& registry);
-};
+// Keeps the view frustum of the cameras up to date.
+// reads: ViewTransform, Projection   writes: Camera (ViewFrustum)
+namespace CameraSystem {
+
+void Update(entt::registry& registry);
+
+}

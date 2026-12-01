@@ -1,7 +1,12 @@
 #include "LightFactory.h"
 
+#include "Components/BoundingBox.h"
 #include "Components/Lights/DirectionalLight.h"
+#include "Components/Lights/PointLight.h"
 #include "Components/Projections.h"
+#include "Components/Relationship.h"
+#include "Components/Transforms/RelativeTransform.h"
+#include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 
@@ -9,15 +14,28 @@
 
 namespace LightFactory {
 
+void AddPointLight(entt::registry& registry, const entt::entity entity) {
+    auto& light{registry.emplace_or_replace<PointLight>(entity)};
+    light.Diffuse = glm::vec3{1.f};
+    light.Specular = glm::vec3{1.f};
+    light.Ambient = glm::vec3{0.05f};
+
+    static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, Box{glm::vec3{-0.15f}, glm::vec3{0.15f}}));
+    static_cast<void>(registry.get_or_emplace<RelativeTransform>(entity));
+    static_cast<void>(registry.get_or_emplace<WorldTransform>(entity));
+    static_cast<void>(registry.get_or_emplace<Relationship>(entity));
+    registry.emplace_or_replace<TransformDirtyFlag>(entity);
+}
+
 void AddDirectionalLight(entt::registry& registry, const entt::entity entity) {
     registry.emplace_or_replace<DirectionalLight>(entity);
 
     // The light's local forward is -Z; rotating -60° around X tilts it mostly downwards, so shadows have a visible length.
-    // Its position is driven by TransformSystem, which keeps it ShadowDistance behind the active camera.
+    // Its position is driven by DirectionalLightSystem, which keeps it ShadowDistance behind the active camera.
     auto& worldTransform{registry.get_or_emplace<WorldTransform>(entity)};
     worldTransform.Value.Rotation = glm::angleAxis(glm::radians(-60.f), glm::vec3{1.f, 0.f, 0.f});
 
-    // Both are recomputed every frame by TransformSystem from the light's transform and shadow settings.
+    // Both are recomputed every frame by DirectionalLightSystem from the light's transform and shadow settings.
     static_cast<void>(registry.get_or_emplace<ViewTransform>(entity));
     static_cast<void>(registry.get_or_emplace<Projection>(entity));
 }

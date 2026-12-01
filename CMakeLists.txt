@@ -89,6 +89,7 @@ file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
         Events/*.h
         DataStructures/*.h
         RenderingComponents/*.h
+        Resources/*.h
         Coordinates/*.h
         ./*.h
 )

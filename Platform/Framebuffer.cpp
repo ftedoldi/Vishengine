@@ -98,7 +98,8 @@ uint32_t Framebuffer::GetDepthAttachmentID() const {
 
 void Framebuffer::Resize(const int32_t width, const int32_t height) {
     if (!_spec.ResizableWithViewport) return;
-    if (width == 0 || height == 0) return;
+    if (width <= 0 || height <= 0) return;
+    if (width == _spec.Width && height == _spec.Height) return;
 
     _spec.Width = width;
     _spec.Height = height;

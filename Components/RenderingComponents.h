@@ -11,6 +11,7 @@ enum class RenderLayer {
     //DebugBoxColliders,
     //DebugOctree,
     DebugFrustumIntersections,
+    DebugPickingRay,
 };
 
 enum class FramebufferID : uint32_t {
@@ -43,7 +44,7 @@ struct RenderTarget {
     FramebufferID FramebufferHandle{};
 
     // The viewpoint is the entity (camera, light, etc.) from which the scene is to be drawn.
-    entt::entity Viewpoint{};
+    entt::entity Viewpoint{entt::null};
 
     // Only the meshes in the frustum of this entity are drawn. When null it is the Viewpoint; a different one shows from
     // outside what it culls.

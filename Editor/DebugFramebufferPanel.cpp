@@ -3,9 +3,10 @@
 #include "Camera/CameraFactory.h"
 #include "Components/Camera/Camera.h"
 #include "Components/Camera/EditorCameraTag.h"
+#include "Components/DeadTag.h"
 #include "Components/RenderingComponents.h"
 #include "EditorTheme.h"
-#include "Events/EditorEvents.h"
+#include "Resources/ViewportSizes.h"
 
 #include <cmath>
 
@@ -17,10 +18,9 @@ DebugFramebufferPanel::DebugFramebufferPanel(const FramebuffersController* const
 void DebugFramebufferPanel::Update(entt::registry& registry) {
     if (!IsVisible && _debugViewEntity != entt::null) {
         if (registry.valid(_debugViewEntity)) {
-            registry.destroy(_debugViewEntity);
+            registry.emplace_or_replace<DeadTag>(_debugViewEntity);
         }
         _debugViewEntity = entt::null;
-        _lastFramebufferSize = ImVec2{};
     }
 }
 
@@ -34,7 +34,7 @@ void DebugFramebufferPanel::_createDebugCamera(entt::registry& registry) {
     renderTarget.FramebufferHandle = FramebufferID::FrustumDebugView;
     renderTarget.Viewpoint = _debugViewEntity;
     // Show what the editor camera culls.
-    const auto editorCameras{registry.view<Camera, EditorCameraTag>()};
+    const auto editorCameras{registry.view<const Camera, const EditorCameraTag>()};
     if (editorCameras.begin() != editorCameras.end()) {
         renderTarget.CullingViewpoint = *editorCameras.begin();
     }
@@ -48,7 +48,7 @@ void DebugFramebufferPanel::_createDebugCamera(entt::registry& registry) {
     renderTarget.Passes.push_back(RenderPass{.ShaderHandle = ShaderID::FrustumDebug, .LayersMask = debugLayers});
 }
 
-void DebugFramebufferPanel::OnRender(entt::dispatcher& dispatcher, entt::registry& registry) {
+void DebugFramebufferPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
     if (_debugViewEntity == entt::null || !registry.valid(_debugViewEntity)) {
         _createDebugCamera(registry);
     }
@@ -67,12 +67,8 @@ void DebugFramebufferPanel::OnRender(entt::dispatcher& dispatcher, entt::registr
     const ImVec2 size{ImGui::GetContentRegionAvail()};
     if (size.x >= 1.f && size.y >= 1.f) {
         const ImVec2 scale{ImGui::GetIO().DisplayFramebufferScale};
-        const ImVec2 framebufferSize{std::round(size.x * scale.x), std::round(size.y * scale.y)};
-        if (framebufferSize.x != _lastFramebufferSize.x || framebufferSize.y != _lastFramebufferSize.y) {
-            dispatcher.trigger<EditorEvents::ViewportResizedEvent>(
-                {FramebufferID::FrustumDebugView, static_cast<int32_t>(framebufferSize.x), static_cast<int32_t>(framebufferSize.y)});
-            _lastFramebufferSize = framebufferSize;
-        }
+        registry.ctx().emplace<ViewportSizes>().Sizes[FramebufferID::FrustumDebugView] = {static_cast<int>(std::round(size.x * scale.x)),
+                                                                                         static_cast<int>(std::round(size.y * scale.y))};
 
         const auto* const framebuffer{_framebuffersController->GetFramebuffer(FramebufferID::FrustumDebugView)};
         ImGui::Image(static_cast<ImTextureID>(framebuffer->GetColorAttachmentID()), size, ImVec2{0.f, 1.f}, ImVec2{1.f, 0.f});

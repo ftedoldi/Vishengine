@@ -53,9 +53,8 @@ std::filesystem::path GetExecutableDirectory() {
 
 const std::filesystem::path& GetResourceRoot() {
     static const std::filesystem::path resourceRoot{[] {
-        const auto executableDirectory{GetExecutableDirectory()};
-        std::error_code error{};
-        if (std::filesystem::is_directory(executableDirectory / "Shaders", error)) {
+        auto executableDirectory{GetExecutableDirectory()};
+        if (std::error_code error{}; std::filesystem::is_directory(executableDirectory / "Shaders", error)) {
             return executableDirectory;
         }
         return std::filesystem::path{PROJECT_SOURCE_DIR};
@@ -72,9 +71,8 @@ std::filesystem::path GetAssetsDirectory() {
 }
 
 std::filesystem::path GetFontsDirectory() {
-    const auto copiedFontsDirectory{GetResourceRoot() / "Fonts"};
-    std::error_code error{};
-    if (std::filesystem::is_directory(copiedFontsDirectory, error)) {
+    auto copiedFontsDirectory{GetResourceRoot() / "Fonts"};
+    if (std::error_code error{}; std::filesystem::is_directory(copiedFontsDirectory, error)) {
         return copiedFontsDirectory;
     }
     return std::filesystem::path{PROJECT_SOURCE_DIR} / "Libs" / "imgui" / "misc" / "fonts";

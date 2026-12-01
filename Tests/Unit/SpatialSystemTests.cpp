@@ -3,6 +3,10 @@
 
 #include "Components/OctreeLocation.h"
 #include "Core/EntityUtils.h"
+#include "Core/RegistryBindings.h"
+#include "DataStructures/Octree.h"
+#include "Resources/SpatialCandidates.h"
+#include "Systems/DestroyEventsSystem.h"
 #include "Systems/SpatialSystem.h"
 #include "Systems/TransformSystem.h"
 
@@ -23,18 +27,22 @@ class SpatialSystemTest : public testing::Test {
 protected:
     void Start() {
         Transforms.Init(Registry);
-        Spatial.Init();
+        RegistryBindings::ConnectOctree(Registry);
+        SpatialSystem::Init(Registry);
     }
 
     void Frame() {
-        Transforms.Update(Registry, Dispatcher);
-        Spatial.Update(Registry);
+        Transforms.Update(Registry);
+        SpatialSystem::Update(Registry);
+        DestroyEventsSystem::Update(Registry);
     }
 
     void MoveTo(const entt::entity entity, const glm::vec3 position) {
         Registry.get<RelativeTransform>(entity).Value.Position = position;
         Registry.emplace_or_replace<TransformDirtyFlag>(entity);
     }
+
+    auto& Candidates() { return Registry.storage<entt::reactive>(SpatialCandidates); }
 
     // The default frustum contains everything.
     bool IsInOctree(const entt::entity entity) {
@@ -49,10 +57,8 @@ protected:
     }
 
     entt::registry Registry{};
-    entt::dispatcher Dispatcher{};
-    Octree Tree{};
+    Octree& Tree{Registry.ctx().emplace<Octree>()};
     TransformSystem Transforms{};
-    SpatialSystem Spatial{&Tree, Registry, Dispatcher};
 };
 
 }
@@ -143,9 +149,9 @@ TEST_F(SpatialSystemTest, AnEntityMovedAndDestroyedInTheSameFrameIsIgnored) {
     Frame();
 
     MoveTo(entity, {0.f, 5.f, -10.f});
-    Transforms.Update(Registry, Dispatcher);
+    Transforms.Update(Registry);
     Registry.destroy(entity);
-    Spatial.Update(Registry);
+    SpatialSystem::Update(Registry);
 
     EXPECT_FALSE(IsInOctree(entity));
 }
@@ -158,7 +164,7 @@ TEST_F(SpatialSystemTest, DeletingAHierarchyRemovesAllOfItFromTheOctree) {
     Start();
     Frame();
 
-    EntityUtils::DestroyHierarchy(Registry, Dispatcher, parent);
+    EntityUtils::DestroyHierarchy(Registry, parent);
     Frame();
 
     EXPECT_THAT(Tree.QueryFrustum(Frustum{}), UnorderedElementsAre(survivor));
@@ -201,15 +207,67 @@ TEST_F(SpatialSystemTest, ManyMovingEntitiesStayFindable) {
     EXPECT_EQ(Tree.QueryFrustum(Frustum{}).size(), 1000u);
 }
 
-TEST_F(SpatialSystemTest, StopsListeningToTheRegistryWhenDestroyed) {
-    entt::registry registry{};
-    const auto entity{MakeBoxNode(registry, glm::vec3{0.f})};
-    Octree tree{};
-    {
-        entt::dispatcher dispatcher{};
-        const SpatialSystem system{&tree, registry, dispatcher};
-        TransformSystem{}.Init(registry);
-        system.Init();
+TEST_F(SpatialSystemTest, AnEntityThatMovesTwiceInAFrameIsInsertedOnce) {
+    Start();
+    const auto entity{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
+    Transforms.Update(Registry);
+    MoveTo(entity, {5.f, 0.f, -10.f});
+    Transforms.Update(Registry);
+    SpatialSystem::Update(Registry);
+    EXPECT_THAT(Tree.QueryFrustum(Frustum{}), UnorderedElementsAre(entity));
+    EXPECT_TRUE(IsFoundAt(entity, {5.f, 0.f, -10.f}));
+}
+
+TEST_F(SpatialSystemTest, TheOrderOfTheComponentsDoesNotMatter) {
+    Start();
+    const auto entity{Registry.create()};
+    Registry.emplace<BoundingBox>(entity, Box{glm::vec3{-1.f}, glm::vec3{1.f}});
+    Frame();
+    EXPECT_FALSE(Registry.all_of<OctreeLocation>(entity));
+    Registry.emplace<WorldTransform>(entity).Value.Position = {0.f, 0.f, -10.f};
+    Frame();
+    EXPECT_TRUE(IsFoundAt(entity, {0.f, 0.f, -10.f}));
+}
+
+TEST_F(SpatialSystemTest, TheCandidatesLastOneUpdate) {
+    Start();
+    MakeBoxNode(Registry, {0.f, 0.f, -10.f});
+    SceneTesting::MakeNode(Registry);
+    EXPECT_EQ(Candidates().size(), 2u);
+    Frame();
+    EXPECT_TRUE(Candidates().empty());
+}
+
+TEST_F(SpatialSystemTest, DestroyedEntitiesAreNoLongerCandidates) {
+    Start();
+    // The identifiers are reused over and over.
+    for (int i{0}; i < 5; ++i) {
+        const auto entity{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
+        Registry.destroy(entity);
+        EXPECT_TRUE(Candidates().empty());
     }
-    EXPECT_NO_FATAL_FAILURE(registry.destroy(entity));
+    const auto survivor{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
+    Frame();
+    EXPECT_THAT(Tree.QueryFrustum(Frustum{}), UnorderedElementsAre(survivor));
+}
+
+TEST_F(SpatialSystemTest, TheBindingsCanBeConnectedTwice) {
+    Start();
+    RegistryBindings::ConnectOctree(Registry);
+    const auto entity{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
+    EXPECT_EQ(Candidates().size(), 1u);
+    Frame();
+    Registry.destroy(entity);
+    EXPECT_TRUE(Tree.QueryFrustum(Frustum{}).empty());
+}
+
+TEST_F(SpatialSystemTest, DoesNothingBeforeInit) {
+    const auto entity{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
+    EXPECT_NO_FATAL_FAILURE(Frame());
+    EXPECT_FALSE(Registry.all_of<OctreeLocation>(entity));
+}
+
+TEST_F(SpatialSystemTest, WorksWithoutItsResources) {
+    entt::registry registry{};
+    EXPECT_NO_FATAL_FAILURE(SpatialSystem::Update(registry));
 }

@@ -4,7 +4,9 @@
 
 #include "Components/Camera/Camera.h"
 #include "Core/InputManager.h"
-#include "Editor/ScenePanelInputState.h"
+#include "Resources/FrameTime.h"
+#include "Resources/InputState.h"
+#include "Resources/ScenePanelInputState.h"
 #include "Systems/EditorCameraMoveSystem.h"
 #include "Systems/TransformSystem.h"
 
@@ -36,59 +38,63 @@ protected:
 }
 
 TEST_F(InputManagerTest, ReportsPressedKeys) {
-    EXPECT_FALSE(Input->IsKeyPressed(GLFW_KEY_W));
+    EXPECT_FALSE(Input->Update().IsKeyPressed(GLFW_KEY_W));
     GlfwInput::Press(Window, GLFW_KEY_W);
-    EXPECT_TRUE(Input->IsKeyPressed(GLFW_KEY_W));
-    EXPECT_FALSE(Input->IsKeyPressed(GLFW_KEY_S));
+    const auto state{Input->Update()};
+    EXPECT_TRUE(state.IsKeyPressed(GLFW_KEY_W));
+    EXPECT_FALSE(state.IsKeyPressed(GLFW_KEY_S));
     GlfwInput::Release(Window, GLFW_KEY_W);
-    EXPECT_FALSE(Input->IsKeyPressed(GLFW_KEY_W));
+    EXPECT_FALSE(Input->Update().IsKeyPressed(GLFW_KEY_W));
+    EXPECT_TRUE(state.IsKeyPressed(GLFW_KEY_W)) << "a snapshot does not change during the frame";
 }
 
 TEST_F(InputManagerTest, ReportsPressedMouseButtons) {
     GlfwInput::PressMouse(Window, GLFW_MOUSE_BUTTON_RIGHT);
-    EXPECT_TRUE(Input->IsMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT));
-    EXPECT_FALSE(Input->IsMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT));
+    const auto state{Input->Update()};
+    EXPECT_TRUE(state.IsMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT));
+    EXPECT_FALSE(state.IsMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT));
     GlfwInput::ReleaseMouse(Window, GLFW_MOUSE_BUTTON_RIGHT);
-    EXPECT_FALSE(Input->IsMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT));
+    EXPECT_FALSE(Input->Update().IsMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT));
 }
 
 TEST_F(InputManagerTest, MouseDeltaIsTheMovementBetweenTwoUpdates) {
     MoveMouse(100, 50);
-    Input->Update();
-    EXPECT_EQ(Input->GetMouseDelta(), glm::vec2(100.f, 50.f));
+    EXPECT_EQ(Input->Update().MouseDelta, glm::vec2(100.f, 50.f));
     MoveMouse(90, 70);
-    Input->Update();
-    EXPECT_EQ(Input->GetMouseDelta(), glm::vec2(-10.f, 20.f));
-    Input->Update();
-    EXPECT_EQ(Input->GetMouseDelta(), glm::vec2(0.f, 0.f));
+    EXPECT_EQ(Input->Update().MouseDelta, glm::vec2(-10.f, 20.f));
+    EXPECT_EQ(Input->Update().MouseDelta, glm::vec2(0.f, 0.f));
 }
 
 TEST_F(InputManagerTest, TheInitialCursorPositionIsNotAMovement) {
     MoveMouse(300, 200);
     InputManager input{Window};
-    input.Update();
-    EXPECT_EQ(input.GetMouseDelta(), glm::vec2(0.f, 0.f));
+    EXPECT_EQ(input.Update().MouseDelta, glm::vec2(0.f, 0.f));
 }
 
-TEST_F(InputManagerTest, ScrollIsAccumulatedUntilItIsRead) {
+TEST_F(InputManagerTest, ScrollIsAccumulatedBetweenTwoUpdates) {
     GlfwInput::Scroll(Window, 1.0);
     GlfwInput::Scroll(Window, 2.5);
     GlfwInput::Scroll(Window, -0.5);
-    EXPECT_FLOAT_EQ(Input->GetScrollDelta(), 3.f);
-    EXPECT_FLOAT_EQ(Input->GetScrollDelta(), 0.f);
+    EXPECT_FLOAT_EQ(Input->Update().ScrollDelta, 3.f);
+    EXPECT_FLOAT_EQ(Input->Update().ScrollDelta, 0.f);
 }
 
 TEST_F(InputManagerTest, ScrollOfAnUnknownWindowIsIgnored) {
     InputManager::ScrollCallback(nullptr, 0.0, 5.0);
-    EXPECT_FLOAT_EQ(Input->GetScrollDelta(), 0.f);
+    EXPECT_FLOAT_EQ(Input->Update().ScrollDelta, 0.f);
+}
+
+TEST_F(InputManagerTest, ScrollAfterItWasDestroyedIsIgnored) {
+    Input.reset();
+    EXPECT_NO_FATAL_FAILURE(GlfwInput::Scroll(Window, 1.0));
 }
 
 TEST_F(InputManagerTest, EveryWindowHasItsOwnScroll) {
     auto* const otherWindow{glfwCreateWindow(100, 100, "Other", nullptr, nullptr)};
     InputManager other{otherWindow};
     GlfwInput::Scroll(otherWindow, 2.0);
-    EXPECT_FLOAT_EQ(Input->GetScrollDelta(), 0.f);
-    EXPECT_FLOAT_EQ(other.GetScrollDelta(), 2.f);
+    EXPECT_FLOAT_EQ(Input->Update().ScrollDelta, 0.f);
+    EXPECT_FLOAT_EQ(other.Update().ScrollDelta, 2.f);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -101,8 +107,6 @@ class EditorCameraMoveTest : public InputManagerTest {
 protected:
     void SetUp() override {
         InputManagerTest::SetUp();
-        SharedInput = std::move(Input);
-        System = std::make_unique<EditorCameraMoveSystem>(SharedInput);
         CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
         Registry.get<Camera>(CameraEntity).Speed = 10.f;
         Registry.clear<TransformDirtyFlag>();
@@ -114,8 +118,9 @@ protected:
     // One frame of the game loop, as far as the camera is concerned: the transform system clears the dirty flags.
     void Frame(const float deltaTime = 0.1f) {
         Registry.clear<TransformDirtyFlag>();
-        SharedInput->Update();
-        System->Update(deltaTime, Registry);
+        Registry.ctx().insert_or_assign(FrameTime{deltaTime});
+        Registry.ctx().insert_or_assign(Input->Update());
+        EditorCameraMoveSystem::Update(Registry);
     }
 
     void HoldRightButton() { GlfwInput::PressMouse(Window, GLFW_MOUSE_BUTTON_RIGHT); }
@@ -125,8 +130,6 @@ protected:
     bool IsDirty() { return Registry.all_of<TransformDirtyFlag>(CameraEntity); }
 
     entt::registry Registry{};
-    std::shared_ptr<InputManager> SharedInput{};
-    std::unique_ptr<EditorCameraMoveSystem> System{};
     entt::entity CameraEntity{};
 };
 
@@ -310,6 +313,16 @@ TEST_F(EditorCameraMoveTest, OnlyTheActiveEditorCameraMoves) {
 TEST_F(EditorCameraMoveTest, AcceptsACameraThatIsAlreadyDirty) {
     Registry.emplace<TransformDirtyFlag>(CameraEntity);
     GlfwInput::Scroll(Window, 1.0);
-    System->Update(0.1f, Registry);
+    Registry.ctx().insert_or_assign(FrameTime{0.1f});
+    Registry.ctx().insert_or_assign(Input->Update());
+    EditorCameraMoveSystem::Update(Registry);
     EXPECT_TRUE(IsDirty());
+}
+
+TEST_F(EditorCameraMoveTest, WorksWithoutItsResourcesAndCameras) {
+    entt::registry registry{};
+    EXPECT_NO_FATAL_FAILURE(EditorCameraMoveSystem::Update(registry));
+    registry.ctx().emplace<InputState>();
+    registry.ctx().emplace<FrameTime>();
+    EXPECT_NO_FATAL_FAILURE(EditorCameraMoveSystem::Update(registry));
 }

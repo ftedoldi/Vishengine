@@ -9,8 +9,9 @@
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Core/LightFactory.h"
-#include "Editor/EditorSelection.h"
+#include "Core/EditorSelection.h"
 #include "Editor/InspectorPanel.h"
+#include "Systems/CameraProjectionUpdaterSystem.h"
 
 #include <gtest/gtest.h>
 
@@ -324,6 +325,7 @@ TEST_F(InspectorPanelTest, EditsACameraAndItsProjection) {
     Inspect(camera);
     Gui.EnterText(Property("Camera", "CameraProperties", "Field of view").Str("##value"), "60");
     EXPECT_FLOAT_EQ(Registry.get<Camera>(camera).FOV, 60.f);
+    CameraProjectionUpdaterSystem::Update(Registry);
     EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, Registry.get<Camera>(camera).GetProjectionMatrix(), 1e-6f);
 }
 

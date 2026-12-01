@@ -3,13 +3,16 @@
 
 #include "Components/Camera/ActiveCameraTag.h"
 #include "Components/Lights/DirectionalLight.h"
+#include "Components/Lights/PointLight.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/WorldBoundingBox.h"
 #include "Core/LightFactory.h"
 #include "Core/ThreadPool.h"
 #include "Coordinates/CoordinateUtils.h"
-#include "Events/GameEvents.h"
+#include "Resources/TransformChanges.h"
+#include "Systems/DestroyEventsSystem.h"
+#include "Systems/DirectionalLightSystem.h"
 #include "Systems/TransformSystem.h"
 
 #include <entt/entt.hpp>
@@ -33,19 +36,14 @@ const glm::vec3 AxisY{0.f, 1.f, 0.f};
 
 class TransformSystemTest : public testing::Test {
 protected:
-    void SetUp() override {
-        Dispatcher.sink<GameEvents::TransformsUpdated>().connect<&TransformSystemTest::OnTransformsUpdated>(this);
-    }
-
-    void OnTransformsUpdated(const GameEvents::TransformsUpdated& event) {
-        ++EventCount;
-        Updated.insert(Updated.end(), event.Entities.begin(), event.Entities.end());
-    }
-
+    // One frame: the changes are discarded at the end of it.
     void Update() {
-        Updated.clear();
-        System.Update(Registry, Dispatcher);
+        DestroyEventsSystem::Update(Registry);
+        System.Update(Registry);
     }
+
+    // The changes of the last update.
+    std::vector<entt::entity> Updated() { return Registry.ctx().emplace<TransformChanges>().Entities; }
 
     void MoveTo(const entt::entity entity, const glm::vec3 position) {
         Registry.get<RelativeTransform>(entity).Value.Position = position;
@@ -55,10 +53,7 @@ protected:
     const Transform& World(const entt::entity entity) { return Registry.get<WorldTransform>(entity).Value; }
 
     entt::registry Registry{};
-    entt::dispatcher Dispatcher{};
     TransformSystem System{};
-    std::vector<entt::entity> Updated{};
-    int EventCount{};
 };
 
 }
@@ -104,10 +99,10 @@ TEST_F(TransformSystemTest, InitComputesViewTransforms) {
     EXPECT_VEC3_NEAR(Registry.get<ViewTransform>(camera).Value.TransformPosition({1.f, 2.f, 3.f}), glm::vec3{0.f}, 1e-5f);
 }
 
-TEST_F(TransformSystemTest, InitTriggersNoEvents) {
+TEST_F(TransformSystemTest, InitReportsNoChanges) {
     MakeNode(Registry);
     System.Init(Registry);
-    EXPECT_THAT(Updated, IsEmpty());
+    EXPECT_THAT(Updated(), IsEmpty());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -122,15 +117,35 @@ TEST_F(TransformSystemTest, UpdateAppliesDirtyTransforms) {
     EXPECT_VEC3_NEAR(World(node).Position, glm::vec3(7.f, 0.f, 0.f), 1e-5f);
 }
 
-TEST_F(TransformSystemTest, ASingleEventIsTriggeredForAllTheChanges) {
+TEST_F(TransformSystemTest, TheChangesLastOneFrame) {
     for (int i{0}; i < 100; ++i) {
         MakeNode(Registry);
     }
     Update();
-    EXPECT_EQ(EventCount, 1);
-    EXPECT_EQ(Updated.size(), 100u);
+    EXPECT_EQ(Updated().size(), 100u);
     Update();
-    EXPECT_EQ(EventCount, 1) << "nothing changed";
+    EXPECT_THAT(Updated(), IsEmpty()) << "nothing changed";
+}
+
+TEST_F(TransformSystemTest, ChildrenAndMeshesThatNoLongerExistAreSkipped) {
+    const auto root{MakeNode(Registry)};
+    const auto destroyedChild{MakeNode(Registry, Transform{}, root)};
+    const auto child{MakeNode(Registry, Transform{}, root)};
+    const auto destroyedMesh{AddMeshEntity(Registry, root)};
+    const auto mesh{AddMeshEntity(Registry, root)};
+    Update();
+    Registry.destroy(destroyedChild);
+    Registry.destroy(destroyedMesh);
+    MoveTo(root, {1.f, 0.f, 0.f});
+    Update();
+    EXPECT_THAT(Updated(), UnorderedElementsAre(root, child));
+    EXPECT_VEC3_NEAR(World(mesh).Position, glm::vec3(1.f, 0.f, 0.f), 1e-5f);
+}
+
+TEST_F(TransformSystemTest, AnEmptySceneCanBeUpdated) {
+    EXPECT_NO_FATAL_FAILURE(System.Init(Registry));
+    EXPECT_NO_FATAL_FAILURE(Update());
+    EXPECT_THAT(Updated(), IsEmpty());
 }
 
 TEST_F(TransformSystemTest, TransformsAreNotReordered) {
@@ -156,7 +171,7 @@ TEST_F(TransformSystemTest, UpdateLeavesCleanEntitiesAlone) {
     Registry.get<RelativeTransform>(node).Value.Position = {7.f, 0.f, 0.f};// not marked as dirty
     Update();
     EXPECT_VEC3_NEAR(World(node).Position, glm::vec3{0.f}, 0.f);
-    EXPECT_THAT(Updated, IsEmpty());
+    EXPECT_THAT(Updated(), IsEmpty());
 }
 
 TEST_F(TransformSystemTest, UpdateClearsTheDirtyFlags) {
@@ -179,7 +194,7 @@ TEST_F(TransformSystemTest, MovingAParentMovesItsSubtree) {
     EXPECT_VEC3_NEAR(World(child).Position, glm::vec3(1.f, 10.f, 0.f), 1e-5f);
     EXPECT_VEC3_NEAR(World(grandchild).Position, glm::vec3(2.f, 10.f, 0.f), 1e-5f);
     EXPECT_VEC3_NEAR(World(mesh).Position, glm::vec3(2.f, 10.f, 0.f), 1e-5f);
-    EXPECT_THAT(Updated, UnorderedElementsAre(root, child, grandchild));
+    EXPECT_THAT(Updated(), UnorderedElementsAre(root, child, grandchild));
 }
 
 TEST_F(TransformSystemTest, ChangesOfMeshEntitiesAreNotified) {
@@ -211,7 +226,7 @@ TEST_F(TransformSystemTest, MovingAChildDoesNotTouchItsParentOrSiblings) {
 
     EXPECT_VEC3_NEAR(World(child).Position, glm::vec3(5.f, 1.f, 0.f), 1e-5f) << "combined with the (clean) parent's world transform";
     EXPECT_VEC3_NEAR(World(sibling).Position, glm::vec3(5.f, 0.f, 0.f), 1e-5f);
-    EXPECT_THAT(Updated, UnorderedElementsAre(child));
+    EXPECT_THAT(Updated(), UnorderedElementsAre(child));
 }
 
 TEST_F(TransformSystemTest, DirtyAncestorAndDescendantAreUpdatedOnce) {
@@ -226,7 +241,7 @@ TEST_F(TransformSystemTest, DirtyAncestorAndDescendantAreUpdatedOnce) {
     Update();
 
     EXPECT_VEC3_NEAR(World(grandchild).Position, glm::vec3(1.f, 0.f, 3.f), 1e-5f);
-    EXPECT_THAT(Updated, UnorderedElementsAre(root, child, grandchild)) << "every entity exactly once";
+    EXPECT_THAT(Updated(), UnorderedElementsAre(root, child, grandchild)) << "every entity exactly once";
 }
 
 TEST_F(TransformSystemTest, ChildrenCreatedBeforeTheirParentAreHandled) {
@@ -236,7 +251,7 @@ TEST_F(TransformSystemTest, ChildrenCreatedBeforeTheirParentAreHandled) {
     Registry.get<Relationship>(parent).Children.push_back(child);
     Update();
     EXPECT_VEC3_NEAR(World(child).Position, glm::vec3(1.f, 2.f, 0.f), 1e-5f);
-    EXPECT_THAT(Updated, UnorderedElementsAre(child, parent));
+    EXPECT_THAT(Updated(), UnorderedElementsAre(child, parent));
 }
 
 TEST_F(TransformSystemTest, UpdateRefreshesWorldBoundingBoxes) {
@@ -266,14 +281,31 @@ TEST_F(TransformSystemTest, ADeepHierarchyIsPropagated) {
     MoveTo(root, {0.f, 0.f, 0.f});
     Update();
     EXPECT_VEC3_NEAR(World(entity).Position, glm::vec3(199.f, 0.f, 0.f), 1e-3f);
-    EXPECT_EQ(Updated.size(), 200u);
+    EXPECT_EQ(Updated().size(), 200u);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Directional lights
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(TransformSystemTest, DirectionalLightStaysBehindTheActiveCamera) {
+namespace {
+
+// The transform system and the directional light system, as in a frame.
+class DirectionalLightSystemTest : public TransformSystemTest {
+protected:
+    void Update() {
+        TransformSystemTest::Update();
+        DirectionalLightSystem::Update(Registry);
+    }
+};
+
+}
+
+TEST_F(DirectionalLightSystemTest, WorksWithoutLightsAndCameras) {
+    EXPECT_NO_FATAL_FAILURE(DirectionalLightSystem::Update(Registry));
+}
+
+TEST_F(DirectionalLightSystemTest, DirectionalLightStaysBehindTheActiveCamera) {
     SceneTesting::MakeActiveEditorCamera(Registry, {10.f, 20.f, 30.f});
     const auto light{Registry.create()};
     LightFactory::AddDirectionalLight(Registry, light);
@@ -288,7 +320,7 @@ TEST_F(TransformSystemTest, DirectionalLightStaysBehindTheActiveCamera) {
     EXPECT_VEC3_NEAR(Registry.get<ViewTransform>(light).Value.TransformPosition({10.f, 20.f, 30.f}), glm::vec3(0.f, 0.f, -50.f), 1e-3f);
 }
 
-TEST_F(TransformSystemTest, DirectionalLightFollowsTheCameraEvenIfNotDirty) {
+TEST_F(DirectionalLightSystemTest, DirectionalLightFollowsTheCameraEvenIfNotDirty) {
     const auto camera{SceneTesting::MakeActiveEditorCamera(Registry)};
     const auto light{Registry.create()};
     LightFactory::AddDirectionalLight(Registry, light);
@@ -301,7 +333,7 @@ TEST_F(TransformSystemTest, DirectionalLightFollowsTheCameraEvenIfNotDirty) {
     EXPECT_VEC3_NEAR(World(light).Position - before, glm::vec3(100.f, 0.f, 0.f), 1e-3f);
 }
 
-TEST_F(TransformSystemTest, DirectionalLightKeepsItsRotation) {
+TEST_F(DirectionalLightSystemTest, DirectionalLightKeepsItsRotation) {
     SceneTesting::MakeActiveEditorCamera(Registry);
     const auto light{Registry.create()};
     LightFactory::AddDirectionalLight(Registry, light);
@@ -311,7 +343,7 @@ TEST_F(TransformSystemTest, DirectionalLightKeepsItsRotation) {
     EXPECT_ROTATION_NEAR(World(light).Rotation, rotation, 1e-6f);
 }
 
-TEST_F(TransformSystemTest, DirectionalLightProjectionFollowsItsSettings) {
+TEST_F(DirectionalLightSystemTest, DirectionalLightProjectionFollowsItsSettings) {
     const auto light{Registry.create()};
     LightFactory::AddDirectionalLight(Registry, light);
     auto& settings{Registry.get<DirectionalLight>(light)};
@@ -322,7 +354,7 @@ TEST_F(TransformSystemTest, DirectionalLightProjectionFollowsItsSettings) {
     EXPECT_MAT4_NEAR(Registry.get<Projection>(light).Matrix, glm::ortho(-25.f, 25.f, -25.f, 25.f, 2.f, 80.f), 1e-6f);
 }
 
-TEST_F(TransformSystemTest, DirectionalLightDoesNotMoveWithoutAnActiveCamera) {
+TEST_F(DirectionalLightSystemTest, DirectionalLightDoesNotMoveWithoutAnActiveCamera) {
     CameraFactory::CreateEditorCamera(Registry, {10.f, 0.f, 0.f}, 90.f, 1.f, 0.1f, 100.f, CameraType::Perspective);
     const auto light{Registry.create()};
     LightFactory::AddDirectionalLight(Registry, light);
@@ -339,6 +371,21 @@ TEST(LightFactory, AddsEverythingTheRendererNeeds) {
     const auto light{registry.create()};
     LightFactory::AddDirectionalLight(registry, light);
     EXPECT_TRUE((registry.all_of<DirectionalLight, WorldTransform, ViewTransform, Projection>(light)));
+}
+
+TEST(LightFactory, APointLightIsACompleteEntity) {
+    entt::registry registry{};
+    const auto light{registry.create()};
+    LightFactory::AddPointLight(registry, light);
+    EXPECT_TRUE((registry.all_of<PointLight, BoundingBox, RelativeTransform, WorldTransform, TransformDirtyFlag, Relationship>(light)));
+    EXPECT_GT(registry.get<PointLight>(light).Diffuse.r, 0.f);
+}
+
+TEST(LightFactory, APointLightKeepsTheTransformOfItsEntity) {
+    entt::registry registry{};
+    const auto entity{MakeNode(registry, Transform{{1.f, 2.f, 3.f}})};
+    LightFactory::AddPointLight(registry, entity);
+    EXPECT_VEC3_NEAR(registry.get<RelativeTransform>(entity).Value.Position, glm::vec3(1.f, 2.f, 3.f), 0.f);
 }
 
 TEST(LightFactory, DefaultDirectionPointsDownAndForward) {
@@ -395,7 +442,6 @@ struct LargeScene {
                 SceneTesting::AddMeshEntity(Registry, Nodes.back());
             }
         }
-        Dispatcher.sink<GameEvents::TransformsUpdated>().connect<&LargeScene::OnTransformsUpdated>(this);
         Registry.on_update<WorldTransform>().connect<&LargeScene::OnMeshChanged>(this);
     }
 
@@ -415,9 +461,11 @@ struct LargeScene {
         }
     }
 
-    void OnTransformsUpdated(const GameEvents::TransformsUpdated& event) {
-        Thread = std::this_thread::get_id();
-        Updated.insert(Updated.end(), event.Entities.begin(), event.Entities.end());
+    // One frame.
+    void Update(TransformSystem& system) {
+        DestroyEventsSystem::Update(Registry);
+        system.Update(Registry);
+        Updated = Registry.ctx().get<TransformChanges>().Entities;
     }
 
     void OnMeshChanged(entt::registry&, const entt::entity entity) {
@@ -427,12 +475,10 @@ struct LargeScene {
 
     std::mt19937 Random;
     entt::registry Registry{};
-    entt::dispatcher Dispatcher{};
     std::vector<entt::entity> Nodes{};
     std::vector<entt::entity> Updated{};
     std::vector<entt::entity> ChangedMeshes{};
     std::thread::id MainThread{std::this_thread::get_id()};
-    std::thread::id Thread{};
 };
 
 struct LargeSceneShape {
@@ -460,9 +506,8 @@ TEST_P(ParallelTransforms, AreTheSameAsTheOnesComputedByOneThread) {
         } else {
             serial.MoveSome(frame % 4 == 0 ? 1 : 4);
             parallel.MoveSome(frame % 4 == 0 ? 1 : 4);
-            serialSystem.Update(serial.Registry, serial.Dispatcher);
-            parallelSystem.Update(parallel.Registry, parallel.Dispatcher);
-            ASSERT_EQ(parallel.Thread, parallel.MainThread);
+            serial.Update(serialSystem);
+            parallel.Update(parallelSystem);
         }
 
         // Not only the same results: also the same order, so that a run can be reproduced.
@@ -492,8 +537,6 @@ TEST_P(ParallelTransforms, AreTheSameAsTheOnesComputedByOneThread) {
                 ASSERT_EQ(worldBox->Box.Max, box.Max);
             }
         }
-        serial.Updated.clear();
-        parallel.Updated.clear();
         serial.ChangedMeshes.clear();
         parallel.ChangedMeshes.clear();
     }
@@ -507,7 +550,6 @@ INSTANTIATE_TEST_SUITE_P(Scenes, ParallelTransforms,
 TEST(ParallelTransformsOfOneTree, AllTheChildrenOfARootAreMoved) {
     // The root is a single task: its children must be split anyway.
     entt::registry registry{};
-    entt::dispatcher dispatcher{};
     ThreadPool pool{8};
     TransformSystem system{&pool};
     const auto root{MakeNode(registry)};
@@ -519,7 +561,7 @@ TEST(ParallelTransformsOfOneTree, AllTheChildrenOfARootAreMoved) {
     registry.clear<TransformDirtyFlag>();
     registry.get<RelativeTransform>(root).Value.Position = {0.f, 7.f, 0.f};
     registry.emplace_or_replace<TransformDirtyFlag>(root);
-    system.Update(registry, dispatcher);
+    system.Update(registry);
     for (int i{0}; i < 5000; ++i) {
         ASSERT_EQ(registry.get<WorldTransform>(children[static_cast<std::size_t>(i)]).Value.Position, glm::vec3(static_cast<float>(i), 7.f, 0.f));
     }

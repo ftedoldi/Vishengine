@@ -10,13 +10,16 @@
 class ThreadPool;
 
 // Computes the world transforms. With a thread pool, large updates are split among its threads.
+// reads: RelativeTransform, Relationship, MeshNode, BoundingBox
+// writes: WorldTransform (with patch(), for the mesh entities), WorldBoundingBox, ViewTransform, TransformChanges (resource),
+//         clears TransformDirtyFlag
 class TransformSystem {
 public:
     explicit TransformSystem(ThreadPool* threadPool = nullptr);
 
     void Init(entt::registry& registry);
 
-    void Update(entt::registry& registry, entt::dispatcher& eventDispatcher);
+    void Update(entt::registry& registry);
 
 private:
     // What a chunk of a parallel loop produces: the registry signals and the new components are left to the calling thread.
@@ -38,7 +41,7 @@ private:
     // Null: everything runs in the calling thread.
     ThreadPool* _threadPool{};
 
-    // Entities updated in the current frame. Kept from frame to frame to avoid allocations, as the outputs.
+    // Scratch memory: entities updated in the current frame. Kept from frame to frame to avoid allocations, as the outputs.
     std::vector<entt::entity> _updatedEntities{};
 
     std::vector<ChunkOutput> _chunkOutputs{};

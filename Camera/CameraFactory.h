@@ -4,11 +4,6 @@
 
 #include <entt/entt.hpp>
 
-enum class CameraType {
-    Perspective,
-    Orthographic,
-};
-
 class CameraFactory {
 public:
     static entt::entity CreateEditorCamera(entt::registry& registry,

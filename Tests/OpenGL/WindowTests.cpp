@@ -81,6 +81,8 @@ TEST_F(WindowTest, OpenGLErrorsAreLogged) {
 TEST_F(WindowTest, KeyEventsAreDispatched) {
     const Recorder<WindowsEvents::KeyPressedEvent> recorder{Dispatcher};
     _glfwInputKey(Handle(), GLFW_KEY_A, 30, GLFW_PRESS, GLFW_MOD_SHIFT);
+    EXPECT_TRUE(recorder.Events.empty()) << "not in the middle of glfwPollEvents()";
+    Dispatcher.update();
     ASSERT_EQ(recorder.Events.size(), 1u);
     EXPECT_EQ(recorder.Events[0].Key, GLFW_KEY_A);
     EXPECT_EQ(recorder.Events[0].Scancode, 30);
@@ -92,6 +94,7 @@ TEST_F(WindowTest, MouseButtonEventsAreDispatched) {
     const Recorder<WindowsEvents::MousePressedEvent> recorder{Dispatcher};
     GlfwInput::PressMouse(Handle(), GLFW_MOUSE_BUTTON_LEFT);
     GlfwInput::ReleaseMouse(Handle(), GLFW_MOUSE_BUTTON_LEFT);
+    Dispatcher.update();
     ASSERT_EQ(recorder.Events.size(), 2u);
     EXPECT_EQ(recorder.Events[0].Button, GLFW_MOUSE_BUTTON_LEFT);
     EXPECT_EQ(recorder.Events[0].Action, GLFW_PRESS);
@@ -101,6 +104,7 @@ TEST_F(WindowTest, MouseButtonEventsAreDispatched) {
 TEST_F(WindowTest, MouseMovementsAreDispatched) {
     const Recorder<WindowsEvents::MouseMovedEvent> recorder{Dispatcher};
     _glfwInputCursorPos(Handle(), 123.0, 45.0);
+    Dispatcher.update();
     ASSERT_FALSE(recorder.Events.empty());
     EXPECT_EQ(recorder.Events.back().XMousePosition, 123.0);
     EXPECT_EQ(recorder.Events.back().YMousePosition, 45.0);
@@ -109,6 +113,7 @@ TEST_F(WindowTest, MouseMovementsAreDispatched) {
 TEST_F(WindowTest, FramebufferResizesAreDispatched) {
     const Recorder<WindowsEvents::FrameBufferSizeChangedEvent> recorder{Dispatcher};
     _glfwInputFramebufferSize(Handle(), 1024, 768);
+    Dispatcher.update();
     EXPECT_EQ(EngineWindow->GetWidth(), 1024);
     EXPECT_EQ(EngineWindow->GetHeight(), 768);
     ASSERT_FALSE(recorder.Events.empty());
@@ -133,7 +138,8 @@ TEST_F(WindowTest, MinimizingAndRestoring) {
 }
 
 TEST_F(WindowTest, TheExitRequestClosesTheWindow) {
-    Dispatcher.trigger<EditorEvents::ExitRequestedEvent>();
+    Dispatcher.enqueue<EditorEvents::ExitRequestedEvent>();
+    Dispatcher.update();
     EXPECT_TRUE(EngineWindow->ShouldWindowClose());
 }
 
@@ -155,7 +161,8 @@ TEST_F(WindowTest, SwapsBuffers) {
 
 TEST_F(WindowTest, StopsListeningToTheDispatcherWhenDestroyed) {
     EngineWindow.reset();
-    EXPECT_NO_FATAL_FAILURE(Dispatcher.trigger<EditorEvents::ExitRequestedEvent>());
+    Dispatcher.enqueue<EditorEvents::ExitRequestedEvent>();
+    EXPECT_NO_FATAL_FAILURE(Dispatcher.update());
 }
 
 TEST_F(WindowTest, TheDefaultSizeFitsTheEditor) {

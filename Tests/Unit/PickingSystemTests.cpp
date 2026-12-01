@@ -1,14 +1,18 @@
 #include "Support/GlmTesting.h"
-#include "Support/ImGuiHarness.h"
 #include "Support/SceneTesting.h"
 
 #include "Components/PickingComponents.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
-#include "Editor/EditorSelection.h"
-#include "Editor/ScenePanelInputState.h"
+#include "Core/EditorSelection.h"
+#include "DataStructures/Octree.h"
+#include "Events/WindowEvents.h"
+#include "Resources/DebugDrawSettings.h"
+#include "Resources/ScenePanelInputState.h"
 #include "Systems/CameraSystem.h"
-#include "Systems/PickingSystem.h"
+#include "Systems/DestroyEventsSystem.h"
+#include "Systems/PickRequestSystem.h"
+#include "Systems/PickSelectionSystem.h"
 #include "Systems/SpatialSystem.h"
 #include "Systems/TransformSystem.h"
 
@@ -27,19 +31,28 @@ namespace {
 class PickingSystemTest : public testing::Test {
 protected:
     void SetUp() override {
-        Registry.ctx().emplace<ScenePanelInputState>().IsHovered = true;
-        Dispatcher.trigger<ScenePanelEvents::ScenePanelMouseMovedEvent>({glm::vec2{100.f, 50.f}});
-        Dispatcher.trigger<ScenePanelEvents::ScenePanelResizedEvent>({glm::vec2{400.f, 400.f}});
+        auto& scenePanel{Registry.ctx().emplace<ScenePanelInputState>()};
+        scenePanel.IsHovered = true;
+        scenePanel.Position = {100.f, 50.f};
+        scenePanel.Size = {400.f, 400.f};
+        Registry.ctx().emplace<DebugDrawSettings>();
     }
 
     void Start() {
         CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
         Transforms.Init(Registry);
-        Spatial.Init();
+        SpatialSystem::Init(Registry);
     }
 
+    void AddClick(const float x, const float y, const int button = GLFW_MOUSE_BUTTON_LEFT, const int action = GLFW_PRESS) {
+        Registry.emplace<WindowsEvents::MousePressedEvent>(Registry.create(), button, action, x, y);
+    }
+
+    // The frame after a click, up to the renderer.
     void Click(const float x, const float y, const int button = GLFW_MOUSE_BUTTON_LEFT, const int action = GLFW_PRESS) {
-        Dispatcher.trigger<WindowsEvents::MousePressedEvent>({button, action, x, y});
+        AddClick(x, y, button, action);
+        PickRequestSystem::Update(Registry);
+        DestroyEventsSystem::Update(Registry);
     }
 
     // Answers the pick requests, in place of the renderer.
@@ -49,26 +62,19 @@ protected:
         }
     }
 
-    // A click, and the frame after it.
+    // A whole frame.
     void ClickAndUpdate(const float x, const float y, const std::optional<RaycastHit>& meshHit = {}) {
         Click(x, y);
         Answer(meshHit);
-        Picking.Update();
+        PickSelectionSystem::Update(Registry);
     }
 
     void ClickCenter(const std::optional<RaycastHit>& meshHit = {}) { ClickAndUpdate(300.f, 250.f, meshHit); }
 
     entt::entity Selected() const { return EditorSelection::GetSelected(Registry); }
 
-    // ImGuizmo is asked whether the gizmo is being used.
-    ImGuiHarness ImGuiContext{};
-
     entt::registry Registry{};
-    entt::dispatcher Dispatcher{};
-    Octree Tree{};
     TransformSystem Transforms{};
-    SpatialSystem Spatial{&Tree, Registry, Dispatcher};
-    PickingSystem Picking{&Tree, Dispatcher, Registry};
     entt::entity CameraEntity{};
 };
 
@@ -173,11 +179,11 @@ TEST_F(PickingSystemTest, TheSelectionWaitsForTheAnswer) {
     EditorSelection::Select(Registry, selected);
     Click(300.f, 250.f);
     for (int frame{0}; frame < 3; ++frame) {
-        Picking.Update();
+        PickSelectionSystem::Update(Registry);
         EXPECT_EQ(Selected(), selected);
     }
     Answer();
-    Picking.Update();
+    PickSelectionSystem::Update(Registry);
     EXPECT_EQ(Selected(), entity);
 }
 
@@ -189,7 +195,7 @@ TEST_F(PickingSystemTest, AnsweredRequestsAreDestroyed) {
     EXPECT_TRUE(Registry.view<PickResult>().empty());
     // An answer is only used once.
     EditorSelection::Clear(Registry);
-    Picking.Update();
+    PickSelectionSystem::Update(Registry);
     EXPECT_TRUE(Selected() == entt::null);
     EXPECT_TRUE(Registry.valid(entity));
 }
@@ -202,7 +208,7 @@ TEST_F(PickingSystemTest, TheLastClickWins) {
     Click(400.f, 250.f);
     EXPECT_EQ(Registry.view<PickRequest>().size(), 1u);
     Answer();
-    Picking.Update();
+    PickSelectionSystem::Update(Registry);
     EXPECT_EQ(Selected(), right);
     EXPECT_TRUE(Registry.valid(left));
 }
@@ -223,12 +229,12 @@ TEST_F(PickingSystemTest, EntitiesDestroyedBeforeTheAnswerAreNotSelected) {
     Click(300.f, 250.f);
     Registry.destroy(box);
     Answer();
-    Picking.Update();
+    PickSelectionSystem::Update(Registry);
     EXPECT_TRUE(Selected() == entt::null);
     Click(300.f, 250.f);
     Answer(RaycastHit{node, 5.f});
     Registry.destroy(node);
-    Picking.Update();
+    PickSelectionSystem::Update(Registry);
     EXPECT_TRUE(Selected() == entt::null);
 }
 
@@ -268,7 +274,7 @@ TEST_F(PickingSystemTest, FollowsTheCamera) {
     camera.Position = {20.f, 0.f, 5.f};
     camera.Rotation = glm::angleAxis(glm::radians(-90.f), glm::vec3{0.f, 1.f, 0.f});// looks down +X
     Registry.emplace_or_replace<TransformDirtyFlag>(CameraEntity);
-    Transforms.Update(Registry, Dispatcher);
+    Transforms.Update(Registry);
     ClickCenter();
     EXPECT_EQ(Selected(), entity);
 }
@@ -276,7 +282,7 @@ TEST_F(PickingSystemTest, FollowsTheCamera) {
 TEST_F(PickingSystemTest, FollowsTheAspectRatioOfTheViewport) {
     const auto entity{MakeBoxNode(Registry, {15.f, 0.f, -10.f}, 0.4f)};
     Start();
-    Dispatcher.trigger<ScenePanelEvents::ScenePanelResizedEvent>({glm::vec2{800.f, 400.f}});
+    Registry.ctx().get<ScenePanelInputState>().Size = {800.f, 400.f};
     auto& camera{Registry.get<Camera>(CameraEntity)};
     camera.AspectRatio = 2.f;
     Registry.get<Projection>(CameraEntity).Matrix = camera.GetProjectionMatrix();
@@ -292,7 +298,7 @@ TEST_F(PickingSystemTest, OnlyLeftButtonPressesPick) {
     Click(300.f, 250.f, GLFW_MOUSE_BUTTON_MIDDLE);
     Click(300.f, 250.f, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE);
     Answer();
-    Picking.Update();
+    PickSelectionSystem::Update(Registry);
     EXPECT_TRUE(Selected() == entt::null);
 }
 
@@ -326,7 +332,7 @@ TEST_F(PickingSystemTest, ClicksAreIgnoredBeforeTheViewportExists) {
 TEST_F(PickingSystemTest, ClicksAreIgnoredWhenTheViewportIsEmpty) {
     MakeBoxNode(Registry, {0.f, 0.f, -10.f});
     Start();
-    Dispatcher.trigger<ScenePanelEvents::ScenePanelResizedEvent>({glm::vec2{0.f, 0.f}});
+    Registry.ctx().get<ScenePanelInputState>().Size = {0.f, 0.f};
     ClickAndUpdate(100.f, 50.f);
     EXPECT_TRUE(Selected() == entt::null);
 }
@@ -335,22 +341,74 @@ TEST_F(PickingSystemTest, GameCamerasDoNotPick) {
     MakeBoxNode(Registry, {0.f, 0.f, -10.f});
     CameraFactory::CreateGameCamera(Registry, glm::vec3{0.f}, 90.f, 1.f, 0.1f, 100.f, CameraType::Perspective);
     Transforms.Init(Registry);
-    Spatial.Init();
+    SpatialSystem::Init(Registry);
     ClickCenter();
     EXPECT_TRUE(Selected() == entt::null);
 }
 
-TEST_F(PickingSystemTest, WorksWithoutAnOctree) {
+TEST_F(PickingSystemTest, TheGizmoTakesTheClicks) {
+    const auto entity{MakeBoxNode(Registry, {0.f, 0.f, -10.f})};
+    const auto selected{Registry.create()};
+    Start();
+    EditorSelection::Select(Registry, selected);
+    Registry.ctx().get<ScenePanelInputState>().IsGizmoActive = true;
+    ClickCenter();
+    EXPECT_EQ(Selected(), selected);
+    Registry.ctx().get<ScenePanelInputState>().IsGizmoActive = false;
+    ClickCenter();
+    EXPECT_EQ(Selected(), entity);
+}
+
+TEST_F(PickingSystemTest, TheLastClickOfAFrameWins) {
+    MakeBoxNode(Registry, {-5.f, 0.f, -10.f});
+    const auto right{MakeBoxNode(Registry, {5.f, 0.f, -10.f})};
+    Start();
+    AddClick(200.f, 250.f);
+    AddClick(400.f, 250.f);
+    // Not a click on the viewport: it does not replace the last one.
+    AddClick(400.f, 250.f, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE);
+    PickRequestSystem::Update(Registry);
+    EXPECT_EQ(Registry.view<PickRequest>().size(), 1u);
+    Answer();
+    PickSelectionSystem::Update(Registry);
+    EXPECT_EQ(Selected(), right);
+}
+
+TEST_F(PickingSystemTest, ClicksLastOneFrame) {
+    Start();
+    Click(300.f, 250.f);
+    EXPECT_TRUE(Registry.view<WindowsEvents::MousePressedEvent>().empty());
+    Answer();
+    PickSelectionSystem::Update(Registry);
+    PickRequestSystem::Update(Registry);
+    EXPECT_TRUE(Registry.view<PickRequest>().empty());
+}
+
+TEST_F(PickingSystemTest, OnlyTheLastPickingRayIsKept) {
+    Start();
+    EXPECT_TRUE(Registry.view<PickingRay>().empty());
+    Click(200.f, 250.f);
+    Click(300.f, 250.f);
+    ASSERT_EQ(Registry.view<PickingRay>().size(), 1u);
+    const auto& ray{Registry.get<PickingRay>(Registry.view<PickingRay>().front())};
+    EXPECT_VEC3_NEAR(ray.Start, glm::vec3{0.f}, 1e-5f);
+    EXPECT_NEAR(glm::length(ray.End), 100.f, 1e-2f) << "up to the far plane";
+}
+
+TEST_F(PickingSystemTest, WorksWithoutACamera) {
+    SpatialSystem::Init(Registry);
+    EXPECT_NO_FATAL_FAILURE(ClickCenter());
+    EXPECT_TRUE(Registry.view<PickRequest>().empty());
+}
+
+TEST_F(PickingSystemTest, WorksWithoutItsResources) {
     entt::registry registry{};
-    entt::dispatcher dispatcher{};
-    const PickingSystem picking{nullptr, dispatcher, registry};
-    EXPECT_NO_FATAL_FAILURE(dispatcher.trigger<WindowsEvents::MousePressedEvent>({GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS, 0.f, 0.f}));
+    registry.emplace<WindowsEvents::MousePressedEvent>(registry.create(), GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS, 0.f, 0.f);
+    EXPECT_NO_FATAL_FAILURE(PickRequestSystem::Update(registry));
+    EXPECT_NO_FATAL_FAILURE(PickSelectionSystem::Update(registry));
+    EXPECT_NO_FATAL_FAILURE(DestroyEventsSystem::Update(registry));
 }
 
 TEST_F(PickingSystemTest, ThePickingRayIsHiddenByDefault) {
     EXPECT_FALSE(DebugDrawSettings{}.ShowPickingRay);
-    // Neither call may try to draw: there is no OpenGL context here.
-    EXPECT_NO_FATAL_FAILURE(Picking.DrawPickingRay());
-    Registry.ctx().emplace<DebugDrawSettings>();
-    EXPECT_NO_FATAL_FAILURE(Picking.DrawPickingRay());
 }

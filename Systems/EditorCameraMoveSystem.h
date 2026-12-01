@@ -1,19 +1,12 @@
 #pragma once
 
-#include "Core/InputManager.h"
-
 #include <entt/entt.hpp>
 
-class EditorCameraMoveSystem {
-public:
-    explicit EditorCameraMoveSystem(const std::shared_ptr<InputManager>& inputManager);
+// Moves the active editor camera with the mouse and the keyboard, while the viewport is used.
+// reads: ActiveCameraTag, EditorCameraTag, InputState, FrameTime, ScenePanelInputState (resources)
+// writes: Camera, RelativeTransform, TransformDirtyFlag, EditorCameraCapture (resource)
+namespace EditorCameraMoveSystem {
 
-    void Update(float deltaTime, entt::registry& registry);
+void Update(entt::registry& registry);
 
-private:
-    std::shared_ptr<InputManager> _inputManager{};
-
-    bool _rmbCapturedByScene{false};
-
-    bool _mmbCapturedByScene{false};
-};
+}

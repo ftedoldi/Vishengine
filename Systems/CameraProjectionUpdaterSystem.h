@@ -1,16 +1,11 @@
 #pragma once
 
-#include "Events/EditorEvents.h"
-
 #include <entt/entt.hpp>
 
-// Keeps each camera's aspect ratio and projection in sync with the size of the viewport it renders into.
-class CameraProjectionUpdaterSystem {
-public:
-    CameraProjectionUpdaterSystem(entt::registry& registry, entt::dispatcher& sceneDispatcher);
+// Keeps the projection of the cameras in sync with their settings and with the size of the viewport they render into.
+// reads: RenderTarget, ViewportSizes (resource)   writes: Camera (AspectRatio), Projection
+namespace CameraProjectionUpdaterSystem {
 
-private:
-    void _onViewportResized(EditorEvents::ViewportResizedEvent viewportResizedEvent) const;
+void Update(entt::registry& registry);
 
-    entt::registry& _registry;
-};
+}

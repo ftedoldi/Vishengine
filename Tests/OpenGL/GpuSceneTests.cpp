@@ -159,7 +159,6 @@ TEST_F(GpuSceneTest, FollowsMovedEntities) {
 }
 
 TEST_F(GpuSceneTest, FollowsTheTransformSystem) {
-    entt::dispatcher dispatcher{};
     const auto node{SceneTesting::MakeNode(Registry)};
     const auto child{SceneTesting::MakeNode(Registry, Transform{{1.f, 0.f, 0.f}}, node)};
     const auto mesh{SceneTesting::AddMeshEntity(Registry, child)};
@@ -169,7 +168,7 @@ TEST_F(GpuSceneTest, FollowsTheTransformSystem) {
 
     Registry.get<RelativeTransform>(node).Value.Position = {100.f, 0.f, 0.f};
     Registry.emplace_or_replace<TransformDirtyFlag>(node);
-    TransformSystem{}.Update(Registry, dispatcher);
+    TransformSystem{}.Update(Registry);
     EXPECT_THAT(VisibleInBox(10.f), IsEmpty());
 }
 

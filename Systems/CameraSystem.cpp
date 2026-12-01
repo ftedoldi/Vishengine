@@ -6,9 +6,7 @@
 
 void CameraSystem::Update(entt::registry& registry) {
     // TODO: this should be computed only if the camera has changed the world transform.
-    const auto group{registry.group<Camera, ViewTransform, Projection>()};
-
-    group.each([](Camera& camera, const ViewTransform& viewTransform, const Projection& projection) {
+    registry.view<Camera, const ViewTransform, const Projection>().each([](Camera& camera, const ViewTransform& viewTransform, const Projection& projection) {
         camera.ViewFrustum = FrustumUtils::FromMatrix(projection.Matrix * viewTransform.Value.ToMatrix());
     });
 }

@@ -2,9 +2,9 @@
 
 #include "Components/MeshNode.h"
 #include "Components/Relationship.h"
-#include "Events/GameEvents.h"
 
 #include <algorithm>
+#include <iterator>
 #include <vector>
 
 namespace EntityUtils {
@@ -12,10 +12,14 @@ namespace EntityUtils {
 namespace {
 
 void CollectSubtree(const entt::registry& registry, const entt::entity entity, std::vector<entt::entity>& subtree) {
+    // It may have been destroyed on its own.
+    if (!registry.valid(entity)) {
+        return;
+    }
     subtree.push_back(entity);
 
     if (const auto* const meshNode{registry.try_get<MeshNode>(entity)}) {
-        subtree.insert(subtree.end(), meshNode->Meshes.begin(), meshNode->Meshes.end());
+        std::ranges::copy_if(meshNode->Meshes, std::back_inserter(subtree), [&registry](const entt::entity mesh) { return registry.valid(mesh); });
     }
 
     if (const auto* const relationship{registry.try_get<Relationship>(entity)}) {
@@ -27,7 +31,7 @@ void CollectSubtree(const entt::registry& registry, const entt::entity entity, s
 
 }
 
-void DestroyHierarchy(entt::registry& registry, entt::dispatcher& dispatcher, const entt::entity entity) {
+void DestroyHierarchy(entt::registry& registry, const entt::entity entity) {
     if (!registry.valid(entity)) {
         return;
     }
@@ -42,10 +46,6 @@ void DestroyHierarchy(entt::registry& registry, entt::dispatcher& dispatcher, co
 
     std::vector<entt::entity> subtree{};
     CollectSubtree(registry, entity, subtree);
-
-    for (const auto subtreeEntity : subtree) {
-        dispatcher.trigger<GameEvents::EntityBeginDeletion>({subtreeEntity});
-    }
 
     registry.destroy(subtree.begin(), subtree.end());
 }

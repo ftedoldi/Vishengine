@@ -96,7 +96,7 @@ TEST_F(GameTest, EverySystemRunsEachFrame) {
         Game game{};
         Run(game);
     }
-    for (const auto* const scope : {"Transform", "Camera", "EditorCam", "Spatial", "GPU scene update", "GUI Begin", "Renderer", "Picking", "GUI Draw", "GUI Render",
+    for (const auto* const scope : {"Pick Request", "EditorCam", "Transform", "Directional Light", "Projection", "Camera", "Spatial", "Cleanup", "GPU scene update", "GUI Begin", "Renderer", "Picking", "GUI Draw", "GUI Render",
                                     "SwapBuffers", "Scene pass (CPU)", "Shadow pass (CPU)", "Renderer (GPU)"}) {
         const auto& entries{Profiler::GetEntries()};
         EXPECT_NE(std::ranges::find(entries, scope, &Profiler::Entry::Name), entries.end()) << scope;

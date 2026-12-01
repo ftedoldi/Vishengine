@@ -3,28 +3,30 @@
 #include "Components/Camera/Camera.h"
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
+#include "Resources/ViewportSizes.h"
 
-CameraProjectionUpdaterSystem::CameraProjectionUpdaterSystem(entt::registry& registry, entt::dispatcher& sceneDispatcher)
-    : _registry{registry} {
-    sceneDispatcher.sink<EditorEvents::ViewportResizedEvent>().connect<&CameraProjectionUpdaterSystem::_onViewportResized>(this);
+namespace {
+
+void UpdateAspectRatios(const ViewportSizes& viewportSizes, entt::registry& registry) {
+    registry.view<const RenderTarget>().each([&](const RenderTarget& renderTarget) {
+        const auto size{viewportSizes.Sizes.find(renderTarget.FramebufferHandle)};
+        if (size == viewportSizes.Sizes.end() || size->second.x <= 0 || size->second.y <= 0 || !registry.valid(renderTarget.Viewpoint)) {
+            return;
+        }
+        if (auto* const camera{registry.try_get<Camera>(renderTarget.Viewpoint)}) {
+            camera->AspectRatio = static_cast<float>(size->second.x) / static_cast<float>(size->second.y);
+        }
+    });
 }
 
-void CameraProjectionUpdaterSystem::_onViewportResized(const EditorEvents::ViewportResizedEvent viewportResizedEvent) const {
-    if (viewportResizedEvent.Width <= 0 || viewportResizedEvent.Height <= 0) {
-        return;
-    }
-    const float aspectRatio{static_cast<float>(viewportResizedEvent.Width) / static_cast<float>(viewportResizedEvent.Height)};
+}
 
-    // Update the cameras rendering into the resized framebuffer.
-    for (const auto [entity, renderTarget] : _registry.view<RenderTarget>().each()) {
-        if (renderTarget.FramebufferHandle != viewportResizedEvent.Framebuffer || !_registry.valid(renderTarget.Viewpoint)) {
-            continue;
-        }
-        if (auto* const camera{_registry.try_get<Camera>(renderTarget.Viewpoint)}) {
-            camera->AspectRatio = aspectRatio;
-            if (auto* const projection{_registry.try_get<Projection>(renderTarget.Viewpoint)}) {
-                projection->Matrix = camera->GetProjectionMatrix();
-            }
-        }
+void CameraProjectionUpdaterSystem::Update(entt::registry& registry) {
+    if (const auto* const viewportSizes{registry.ctx().find<const ViewportSizes>()}) {
+        UpdateAspectRatios(*viewportSizes, registry);
     }
+
+    registry.view<const Camera, Projection>().each([](const Camera& camera, Projection& projection) {
+        projection.Matrix = camera.GetProjectionMatrix();
+    });
 }

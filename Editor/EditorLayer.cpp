@@ -3,8 +3,8 @@
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
 #include "Events/EditorEvents.h"
-#include "ScenePanelInputState.h"
-#include "Systems/PickingSystem.h"
+#include "Resources/ScenePanelInputState.h"
+#include "Resources/DebugDrawSettings.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -65,8 +65,10 @@ EditorLayer::EditorLayer(const FramebuffersController* const framebuffersControl
       _debugFramebufferPanel{framebuffersController} {}
 
 void EditorLayer::OnRender(entt::dispatcher& dispatcher, entt::registry& registry) {
-    // The scene panel sets it again if it is visible and hovered.
-    registry.ctx().emplace<ScenePanelInputState>().IsHovered = false;
+    // The scene panel sets them again if it is visible.
+    auto& scenePanelState{registry.ctx().emplace<ScenePanelInputState>()};
+    scenePanelState.IsHovered = false;
+    scenePanelState.IsGizmoActive = false;
 
     _drawMenuBar(dispatcher, registry);
     _drawDockSpace();
@@ -104,7 +106,7 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
 
     if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem("Exit", "Alt+F4")) {
-            dispatcher.trigger<EditorEvents::ExitRequestedEvent>();
+            dispatcher.enqueue<EditorEvents::ExitRequestedEvent>();
         }
         ImGui::EndMenu();
     }

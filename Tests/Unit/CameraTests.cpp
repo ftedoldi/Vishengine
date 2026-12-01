@@ -7,7 +7,7 @@
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
-#include "Events/EditorEvents.h"
+#include "Resources/ViewportSizes.h"
 #include "Systems/CameraProjectionUpdaterSystem.h"
 #include "Systems/CameraSystem.h"
 #include "Systems/TransformSystem.h"
@@ -150,7 +150,7 @@ protected:
         Entity = CameraFactory::CreateEditorCamera(Registry, glm::vec3{0.f}, 90.f, 1.f, 1.f, 100.f, CameraType::Perspective);
         Registry.get<RelativeTransform>(Entity).Value = transform;
         TransformSystem{}.Init(Registry);
-        CameraSystem{}.Update(Registry);
+        CameraSystem::Update(Registry);
     }
 
     bool IsVisible(const glm::vec3 position, const float halfWidth = 0.1f) {
@@ -223,12 +223,11 @@ protected:
     }
 
     void Resize(const FramebufferID framebuffer, const int32_t width, const int32_t height) {
-        Dispatcher.trigger<EditorEvents::ViewportResizedEvent>({framebuffer, width, height});
+        Registry.ctx().emplace<ViewportSizes>().Sizes[framebuffer] = {width, height};
+        CameraProjectionUpdaterSystem::Update(Registry);
     }
 
     entt::registry Registry{};
-    entt::dispatcher Dispatcher{};
-    CameraProjectionUpdaterSystem System{Registry, Dispatcher};
 };
 
 }
@@ -254,6 +253,24 @@ TEST_F(CameraProjectionUpdaterTest, IgnoresEmptySizes) {
     Resize(FramebufferID::Main, 100, 0);
     Resize(FramebufferID::Main, -100, 100);
     EXPECT_FLOAT_EQ(Registry.get<Camera>(camera).AspectRatio, 1.f);
+}
+
+TEST_F(CameraProjectionUpdaterTest, FollowsTheSettingsOfTheCamera) {
+    const auto camera{MakeCameraRenderingInto(FramebufferID::Main)};
+    Registry.get<Camera>(camera).FOV = 30.f;
+    CameraProjectionUpdaterSystem::Update(Registry);
+    EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, glm::perspective(glm::radians(30.f), 1.f, 0.1f, 100.f), 1e-5f);
+}
+
+TEST_F(CameraProjectionUpdaterTest, OrthographicCamerasStayOrthographic) {
+    const auto camera{MakeCameraRenderingInto(FramebufferID::Main)};
+    Registry.get<Camera>(camera).Type = CameraType::Orthographic;
+    Resize(FramebufferID::Main, 200, 100);
+    EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, glm::ortho(0.f, 1.f, 0.f, 1.f, 0.1f, 100.f), 1e-6f);
+}
+
+TEST_F(CameraProjectionUpdaterTest, WorksWithoutCameras) {
+    EXPECT_NO_FATAL_FAILURE(Resize(FramebufferID::Main, 100, 100));
 }
 
 TEST_F(CameraProjectionUpdaterTest, IgnoresDeletedViewpoints) {

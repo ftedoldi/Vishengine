@@ -21,11 +21,12 @@
 #include "Controllers/ShadersController.h"
 #include "Core/LightFactory.h"
 #include "Core/ModelLoader.h"
-#include "Events/EditorEvents.h"
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
-#include "RenderingComponents/LineDrawer.h"
+#include "Resources/DebugDrawSettings.h"
+#include "Resources/ViewportSizes.h"
 #include "Systems/CameraSystem.h"
+#include "Systems/DirectionalLightSystem.h"
 #include "Systems/RendererSystem.h"
 #include "Systems/TransformSystem.h"
 
@@ -80,7 +81,7 @@ protected:
         Shaders.AddShader(ShaderID::Picking, std::make_unique<Shader>(shaders + "PickingVertex.glsl", shaders + "PickingFragment.glsl"));
 
         Meshes = std::make_unique<MeshController>(Registry);
-        Renderer = std::make_unique<RendererSystem>(Registry, Dispatcher, &Materials, Meshes.get(), &Shaders, &Framebuffers);
+        Renderer = std::make_unique<RendererSystem>(Registry, &Materials, Meshes.get(), &Shaders, &Framebuffers);
 
         CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
         TargetEntity = AddRenderTarget(CameraEntity, FramebufferID::Main, ShaderID::Standard, RenderLayer::SceneMeshes);
@@ -151,10 +152,13 @@ protected:
     }
 
     void RenderFrame() {
-        TransformSystem{}.Update(Registry, Dispatcher);
-        CameraSystem{}.Update(Registry);
+        TransformSystem{}.Update(Registry);
+        DirectionalLightSystem::Update(Registry);
+        CameraSystem::Update(Registry);
         Renderer->Update(Registry);
     }
+
+    void ResizeViewport(const FramebufferID framebuffer, const glm::ivec2 size) { Registry.ctx().emplace<ViewportSizes>().Sizes[framebuffer] = size; }
 
     PixelImage Render(const FramebufferID framebuffer = FramebufferID::Main) {
         RenderFrame();
@@ -187,7 +191,6 @@ protected:
     static bool IsBackground(const Pixel& pixel) { return pixel == Pixel{0, 0, 255, 255}; }
 
     entt::registry Registry{};
-    entt::dispatcher Dispatcher{};
     MaterialController Materials{};
     FramebuffersController Framebuffers{};
     ShadersController Shaders{};
@@ -697,7 +700,7 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
     everythingShaders.AddShader(ShaderID::Standard, std::make_unique<Shader>(shaders + "vertex.glsl", shaders + "fragment.glsl"));
     everythingShaders.AddShader(ShaderID::Shadow, std::make_unique<Shader>(shaders + "ShadowVertex.glsl", shaders + "EmptyFrag.glsl"));
     everythingShaders.AddShader(ShaderID::InstanceCulling, std::make_unique<Shader>(directory.Write("cull.glsl", source).string()));
-    RendererSystem everythingRenderer{Registry, Dispatcher, &Materials, Meshes.get(), &everythingShaders, &Framebuffers};
+    RendererSystem everythingRenderer{Registry, &Materials, Meshes.get(), &everythingShaders, &Framebuffers};
 
     const auto readShadowMap{[this] {
         std::vector<float> depth(1024 * 1024);
@@ -830,7 +833,7 @@ TEST_F(RendererSystemTest, AViewpointWithoutProjectionIsSkipped) {
 TEST_F(RendererSystemTest, ViewportResizesAreAppliedByTheNextFrame) {
     RenderFrame();
     const auto* const framebuffer{Framebuffers.GetFramebuffer(FramebufferID::Main)};
-    Dispatcher.trigger<EditorEvents::ViewportResizedEvent>({FramebufferID::Main, 100, 40});
+    ResizeViewport(FramebufferID::Main, {100, 40});
     EXPECT_EQ(TextureParameter(framebuffer->GetColorAttachmentID(), GL_TEXTURE_WIDTH), ViewSize) << "the current image is still being displayed";
     const auto image{Render()};
     EXPECT_EQ(image.Width, 100);
@@ -839,20 +842,20 @@ TEST_F(RendererSystemTest, ViewportResizesAreAppliedByTheNextFrame) {
 }
 
 TEST_F(RendererSystemTest, OnlyTheLastResizeCounts) {
-    Dispatcher.trigger<EditorEvents::ViewportResizedEvent>({FramebufferID::Main, 100, 40});
-    Dispatcher.trigger<EditorEvents::ViewportResizedEvent>({FramebufferID::Main, 30, 20});
+    ResizeViewport(FramebufferID::Main, {100, 40});
+    ResizeViewport(FramebufferID::Main, {30, 20});
     EXPECT_EQ(Render().Width, 30);
 }
 
 TEST_F(RendererSystemTest, InvalidSizesAreIgnored) {
-    Dispatcher.trigger<EditorEvents::ViewportResizedEvent>({FramebufferID::Main, 0, 40});
+    ResizeViewport(FramebufferID::Main, {0, 40});
     EXPECT_EQ(Render().Width, ViewSize);
-    Dispatcher.trigger<EditorEvents::ViewportResizedEvent>({FramebufferID::Main, -10, -10});
+    ResizeViewport(FramebufferID::Main, {-10, -10});
     EXPECT_EQ(Render().Width, ViewSize);
 }
 
 TEST_F(RendererSystemTest, TheShadowMapIsNeverResized) {
-    Dispatcher.trigger<EditorEvents::ViewportResizedEvent>({FramebufferID::Shadow, 100, 40});
+    ResizeViewport(FramebufferID::Shadow, {100, 40});
     RenderFrame();
     EXPECT_EQ(TextureParameter(Framebuffers.GetFramebuffer(FramebufferID::Shadow)->GetDepthAttachmentID(), GL_TEXTURE_WIDTH), 1024);
 }
@@ -874,14 +877,6 @@ namespace {
 
 class CullingDebugViewTest : public RendererSystemTest {
 protected:
-    void SetUp() override {
-        RendererSystemTest::SetUp();
-        if (!HasOpenGL()) {
-            return;
-        }
-        LineDrawer::Initialize(Registry);
-    }
-
     // The render target is on the camera itself, as in DebugFramebufferPanel.
     void AddDebugCamera(const glm::vec3 position, const float fov = 90.f) {
         const auto debugCamera{CameraFactory::CreateGameCamera(Registry, position, fov, 1.f, 0.1f, 300.f, CameraType::Perspective)};
@@ -924,6 +919,56 @@ TEST_F(CullingDebugViewTest, BoxesUseTheProjectionOfTheDebugCamera) {
     }};
     EXPECT_TRUE(isEdgeAt(45.f));
     EXPECT_FALSE(isEdgeAt(90.f));
+}
+
+TEST_F(CullingDebugViewTest, TheRenderTargetCanBeOnAnotherEntity) {
+    SceneTesting::MakeBoxNode(Registry, {0.f, 0.f, -10.f}, 3.f);
+    const auto debugCamera{CameraFactory::CreateGameCamera(Registry, {0.f, 0.f, 5.f}, 90.f, 1.f, 0.1f, 300.f, CameraType::Perspective)};
+    AddRenderTarget(debugCamera, FramebufferID::FrustumDebugView, ShaderID::FrustumDebug, RenderLayer::DebugFrustumIntersections);
+    EXPECT_GT(Render(FramebufferID::FrustumDebugView).Count(IsInsideColor), 20);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Picking ray
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class PickingRayTest : public RendererSystemTest {
+protected:
+    void SetUp() override {
+        RendererSystemTest::SetUp();
+        if (!HasOpenGL()) {
+            return;
+        }
+        AddPass(Registry.get<RenderTarget>(TargetEntity), ShaderID::FrustumDebug, RenderLayer::DebugPickingRay);
+        Registry.ctx().emplace<DebugDrawSettings>().ShowPickingRay = true;
+        Registry.emplace<PickingRay>(Registry.create(), glm::vec3{-5.f, 0.f, -10.f}, glm::vec3{5.f, 0.f, -10.f});
+    }
+
+    static bool IsRay(const Pixel& pixel) { return pixel == Pixel{0, 255, 0, 255}; }
+};
+
+}
+
+TEST_F(PickingRayTest, IsDrawnInTheViewport) {
+    // Half of the width of the view.
+    EXPECT_NEAR(Render().Count(IsRay), 32, 2);
+}
+
+TEST_F(PickingRayTest, IsDrawnInTheViewportEvenIfSomethingElseIsDrawnAfterwards) {
+    const auto other{AddRenderTarget(CameraEntity, FramebufferID::FrustumDebugView, ShaderID::Standard, RenderLayer::SceneMeshes)};
+    RequestPick(32, 32);
+    EXPECT_NEAR(Render().Count(IsRay), 32, 2);
+    EXPECT_EQ(Render(FramebufferID::FrustumDebugView).Count(IsRay), 0);
+    EXPECT_TRUE(Registry.valid(other));
+}
+
+TEST_F(PickingRayTest, IsHiddenUnlessAsked) {
+    Registry.ctx().get<DebugDrawSettings>().ShowPickingRay = false;
+    EXPECT_EQ(Render().Count(IsRay), 0);
+    Registry.ctx().erase<DebugDrawSettings>();
+    EXPECT_EQ(Render().Count(IsRay), 0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

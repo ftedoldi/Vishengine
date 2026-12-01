@@ -24,6 +24,4 @@ private:
     const FramebuffersController* _framebuffersController{};
 
     entt::entity _debugViewEntity{entt::null};
-
-    ImVec2 _lastFramebufferSize{};
 };

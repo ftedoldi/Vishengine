@@ -1,7 +1,5 @@
 #include "OpenGLTest.h"
 
-#include "RenderingComponents/LineDrawer.h"
-
 #include <cstdlib>
 #include <string_view>
 
@@ -53,7 +51,6 @@ OpenGLTest::OpenGLTest() {
 
 OpenGLTest::~OpenGLTest() {
     if (Window) {
-        LineDrawer::Shutdown();
         for (const auto& error : _errors) {
             ADD_FAILURE() << "OpenGL error: " << error;
         }

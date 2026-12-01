@@ -1,19 +1,17 @@
 #include "InspectorPanel.h"
 
-#include "Components/BoundingBox.h"
 #include "Components/Camera/Camera.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
-#include "Components/Projections.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Core/LightFactory.h"
-#include "EditorSelection.h"
+#include "Core/EditorSelection.h"
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
 
@@ -141,7 +139,7 @@ void InspectorPanel::_drawMeshComponent(const entt::entity entity, entt::registr
 
         std::string meshIds{};
         for (const auto meshEntity : meshNode.Meshes) {
-            if (const auto* const mesh{registry.try_get<Mesh>(meshEntity)}) {
+            if (const auto* const mesh{registry.valid(meshEntity) ? registry.try_get<Mesh>(meshEntity) : nullptr}) {
                 meshIds += (meshIds.empty() ? "" : ", ") + std::to_string(mesh->MeshID);
             }
         }
@@ -237,19 +235,12 @@ void InspectorPanel::_drawCameraComponent(const entt::entity entity, entt::regis
 
     auto& camera{registry.get<Camera>(entity)};
     if (EditorWidgets::BeginPropertyTable("CameraProperties")) {
-        bool projectionChanged{EditorWidgets::FloatProperty("Field of view", camera.FOV, 0.2f, 5.f, 170.f, "%.1f°")};
-        projectionChanged |= EditorWidgets::FloatProperty("Near plane", camera.NearPlaneZDistance, 0.01f, 0.001f,
-                                                          camera.FarPlaneZDistance - 0.01f, "%.3f");
-        projectionChanged |= EditorWidgets::FloatProperty("Far plane", camera.FarPlaneZDistance, 1.f,
-                                                          camera.NearPlaneZDistance + 0.01f, 100000.f, "%.1f");
+        // The projection follows, see CameraProjectionUpdaterSystem.
+        EditorWidgets::FloatProperty("Field of view", camera.FOV, 0.2f, 5.f, 170.f, "%.1f°");
+        EditorWidgets::FloatProperty("Near plane", camera.NearPlaneZDistance, 0.01f, 0.001f, camera.FarPlaneZDistance - 0.01f, "%.3f");
+        EditorWidgets::FloatProperty("Far plane", camera.FarPlaneZDistance, 1.f, camera.NearPlaneZDistance + 0.01f, 100000.f, "%.1f");
         EditorWidgets::FloatProperty("Move speed", camera.Speed, 0.1f, 0.01f, 1000.f, "%.2f");
         EditorWidgets::EndPropertyTable();
-
-        if (projectionChanged) {
-            if (auto* const projection{registry.try_get<Projection>(entity)}) {
-                projection->Matrix = camera.GetProjectionMatrix();
-            }
-        }
     }
     EditorWidgets::EndComponent();
 }
@@ -275,17 +266,7 @@ void InspectorPanel::_drawAddComponentButton(const entt::entity entity, entt::re
         if (!registry.all_of<PointLight>(entity) && !registry.all_of<DirectionalLight>(entity)) {
             hasEntries = true;
             if (ImGui::MenuItem("Point Light")) {
-                auto& light{registry.emplace<PointLight>(entity)};
-                light.Diffuse = glm::vec3{1.f};
-                light.Specular = glm::vec3{1.f};
-                light.Ambient = glm::vec3{0.05f};
-                static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, Box{glm::vec3{-0.15f}, glm::vec3{0.15f}}));
-                if (!registry.all_of<RelativeTransform>(entity)) {
-                    registry.emplace<RelativeTransform>(entity);
-                }
-                static_cast<void>(registry.get_or_emplace<WorldTransform>(entity));
-                static_cast<void>(registry.get_or_emplace<Relationship>(entity));
-                MarkTransformDirty(registry, entity);
+                LightFactory::AddPointLight(registry, entity);
             }
             if (ImGui::MenuItem("Directional Light")) {
                 LightFactory::AddDirectionalLight(registry, entity);
