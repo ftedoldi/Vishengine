@@ -78,22 +78,11 @@ TEST_F(WindowTest, OpenGLErrorsAreLogged) {
     EXPECT_FALSE(LogTesting::HasMessage(LogLevel::Info, "test notification")) << "notifications are too verbose";
 }
 
-TEST_F(WindowTest, KeyEventsAreDispatched) {
-    const Recorder<WindowsEvents::KeyPressedEvent> recorder{Dispatcher};
-    _glfwInputKey(Handle(), GLFW_KEY_A, 30, GLFW_PRESS, GLFW_MOD_SHIFT);
-    EXPECT_TRUE(recorder.Events.empty()) << "not in the middle of glfwPollEvents()";
-    Dispatcher.update();
-    ASSERT_EQ(recorder.Events.size(), 1u);
-    EXPECT_EQ(recorder.Events[0].Key, GLFW_KEY_A);
-    EXPECT_EQ(recorder.Events[0].Scancode, 30);
-    EXPECT_EQ(recorder.Events[0].Action, GLFW_PRESS);
-    EXPECT_EQ(recorder.Events[0].Mods, GLFW_MOD_SHIFT);
-}
-
 TEST_F(WindowTest, MouseButtonEventsAreDispatched) {
     const Recorder<WindowsEvents::MousePressedEvent> recorder{Dispatcher};
     GlfwInput::PressMouse(Handle(), GLFW_MOUSE_BUTTON_LEFT);
     GlfwInput::ReleaseMouse(Handle(), GLFW_MOUSE_BUTTON_LEFT);
+    EXPECT_TRUE(recorder.Events.empty()) << "not in the middle of glfwPollEvents()";
     Dispatcher.update();
     ASSERT_EQ(recorder.Events.size(), 2u);
     EXPECT_EQ(recorder.Events[0].Button, GLFW_MOUSE_BUTTON_LEFT);
@@ -101,24 +90,10 @@ TEST_F(WindowTest, MouseButtonEventsAreDispatched) {
     EXPECT_EQ(recorder.Events[1].Action, GLFW_RELEASE);
 }
 
-TEST_F(WindowTest, MouseMovementsAreDispatched) {
-    const Recorder<WindowsEvents::MouseMovedEvent> recorder{Dispatcher};
-    _glfwInputCursorPos(Handle(), 123.0, 45.0);
-    Dispatcher.update();
-    ASSERT_FALSE(recorder.Events.empty());
-    EXPECT_EQ(recorder.Events.back().XMousePosition, 123.0);
-    EXPECT_EQ(recorder.Events.back().YMousePosition, 45.0);
-}
-
-TEST_F(WindowTest, FramebufferResizesAreDispatched) {
-    const Recorder<WindowsEvents::FrameBufferSizeChangedEvent> recorder{Dispatcher};
+TEST_F(WindowTest, FollowsTheSizeOfTheFramebuffer) {
     _glfwInputFramebufferSize(Handle(), 1024, 768);
-    Dispatcher.update();
     EXPECT_EQ(EngineWindow->GetWidth(), 1024);
     EXPECT_EQ(EngineWindow->GetHeight(), 768);
-    ASSERT_FALSE(recorder.Events.empty());
-    EXPECT_FLOAT_EQ(recorder.Events.back().Width, 1024.f);
-    EXPECT_FLOAT_EQ(recorder.Events.back().Height, 768.f);
 }
 
 TEST_F(WindowTest, AnEmptyFramebufferCountsAsMinimized) {

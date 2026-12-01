@@ -122,8 +122,6 @@ void Window::Initialize(int width, int height, const std::string& windowName) {
 
     _setFramebufferSizeCallback();
     _setMouseButtonCallback();
-    _setKeyPressedCallback();
-    _setMouseMovedCallback();
 
     glfwSetWindowRefreshCallback(_window, [](GLFWwindow* window) {
         if (const auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}; selfWindow && selfWindow->_refreshCallback) {
@@ -176,7 +174,6 @@ void Window::_setFramebufferSizeCallback() const {
         if (auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {
             selfWindow->SetWidth(width);
             selfWindow->SetHeight(height);
-            selfWindow->_eventDispatcher.enqueue(WindowsEvents::FrameBufferSizeChangedEvent{static_cast<float>(width), static_cast<float>(height)});
         }
     };
 
@@ -193,26 +190,6 @@ void Window::_setMouseButtonCallback() const {
     }};
 
     glfwSetMouseButtonCallback(_window, mouseButtonCallback);
-}
-
-void Window::_setKeyPressedCallback() const {
-    auto keyCallback = [](GLFWwindow* window, int key, int scancode, int action, int mods) {
-        if (auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {
-            selfWindow->_eventDispatcher.enqueue(WindowsEvents::KeyPressedEvent{key, scancode, action, mods});
-        }
-    };
-
-    glfwSetKeyCallback(_window, keyCallback);
-}
-
-void Window::_setMouseMovedCallback() const {
-    auto mouseCallback = [](GLFWwindow* window, double xPos, double yPos) {
-        if (const auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {
-            selfWindow->_eventDispatcher.enqueue(WindowsEvents::MouseMovedEvent{xPos, yPos});
-        }
-    };
-
-    glfwSetCursorPosCallback(_window, mouseCallback);
 }
 
 void Window::_onExitRequested(ApplicationEvents::ExitRequestedEvent) const {

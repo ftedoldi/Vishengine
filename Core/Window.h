@@ -47,10 +47,6 @@ private:
 
     void _setMouseButtonCallback() const;
 
-    void _setKeyPressedCallback() const;
-
-    void _setMouseMovedCallback() const;
-
     void _onExitRequested(ApplicationEvents::ExitRequestedEvent) const;
 
     GLFWwindow* _window{};
