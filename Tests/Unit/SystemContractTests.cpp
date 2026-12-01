@@ -87,10 +87,7 @@ Access FindAccesses(std::string code, Names& unknownCalls) {
     }
 
     // The resources of the render context.
-    if (std::regex_search(code, std::regex{R"(context\.Scene\.Update\()"})) {
-        access.Reads.insert({"Mesh", "Material", "WorldTransform"});
-        access.Writes.insert("GpuScene");
-    } else if (code.find("context.Scene") != std::string::npos) {
+    if (code.find("context.Scene") != std::string::npos) {
         access.Reads.insert("GpuScene");
     }
     if (code.find("context.Framebuffers") != std::string::npos) {

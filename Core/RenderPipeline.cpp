@@ -3,7 +3,6 @@
 #include "Platform/Profiler.h"
 #include "ScopedTimer.h"
 #include "Systems/FramebufferSystem.h"
-#include "Systems/GpuSceneSystem.h"
 #include "Systems/ShadowPassSystem.h"
 
 RenderPipeline::RenderPipeline(entt::registry& registry,
@@ -17,8 +16,8 @@ void RenderPipeline::Update(entt::registry& registry) {
     FramebufferSystem::Update(registry, _context);
 
     _gpuTimer.Begin();
-    // Before every pass: the instances they draw.
-    { PROFILE_SCOPE("GPU scene update");  GpuSceneSystem::Update(_context); }
+    // Before every pass: the instances they draw. It reads Mesh, Material and WorldTransform of the entities that changed.
+    { PROFILE_SCOPE("GPU scene update");  _context.Scene.Update(); }
     { PROFILE_SCOPE("Shadow pass (CPU)"); ShadowPassSystem::Update(registry, _context); }
     // After Shadow: the shadow map.
     { PROFILE_SCOPE("Scene pass (CPU)");  _scenePassSystem.Update(registry, _context); }
