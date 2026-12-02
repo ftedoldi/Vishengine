@@ -1,6 +1,6 @@
 #pragma once
 
-#include "glm/detail/type_quat.hpp"
+#include "glm/gtc/quaternion.hpp"
 #include "glm/glm.hpp"
 
 class Transform {

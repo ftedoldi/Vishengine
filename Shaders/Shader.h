@@ -3,8 +3,9 @@
 #include <ankerl/unordered_dense.h>
 
 #include <glad/gl.h>
+#include <glm/ext/quaternion_float.hpp>
 #include <glm/glm.hpp>
-#include "glm/detail/type_quat.hpp"
+
 #include <cstdint>
 #include <initializer_list>
 #include <span>
