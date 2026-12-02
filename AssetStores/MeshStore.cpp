@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cassert>
 #include <ranges>
+#include <span>
 
 namespace {
 
@@ -15,8 +16,8 @@ constexpr uint32_t NormalBinding{2};
 constexpr uint32_t InitialVertexCapacity{1u << 16};
 constexpr uint32_t InitialIndexCapacity{1u << 18};
 
-// Replaces buffer with a larger one with the same contents.
-void GrowBuffer(uint32_t& buffer, const std::size_t oldSizeBytes, const std::size_t newSizeBytes) {
+// Returns a larger buffer with the same contents, and deletes buffer.
+[[nodiscard]] uint32_t GrowBuffer(const uint32_t buffer, const std::size_t oldSizeBytes, const std::size_t newSizeBytes) {
     uint32_t newBuffer{};
     glCreateBuffers(1, &newBuffer);
     glNamedBufferStorage(newBuffer, static_cast<GLsizeiptr>(newSizeBytes), nullptr, GL_DYNAMIC_STORAGE_BIT);
@@ -24,7 +25,7 @@ void GrowBuffer(uint32_t& buffer, const std::size_t oldSizeBytes, const std::siz
         glCopyNamedBufferSubData(buffer, newBuffer, 0, 0, static_cast<GLsizeiptr>(oldSizeBytes));
         glDeleteBuffers(1, &buffer);
     }
-    buffer = newBuffer;
+    return newBuffer;
 }
 
 uint32_t GetGrownCapacity(const uint32_t capacity, const uint32_t initialCapacity, const uint32_t neededSize) {
@@ -40,9 +41,10 @@ void Upload(const uint32_t buffer, const uint32_t firstElement, const Elements& 
                          std::ranges::data(elements));
 }
 
+// Fills elements, which already has the size to read.
 template<typename T>
-void Download(const uint32_t buffer, const uint32_t firstElement, std::vector<T>& elements) {
-    glGetNamedBufferSubData(buffer, static_cast<GLintptr>(firstElement * sizeof(T)), static_cast<GLsizeiptr>(elements.size() * sizeof(T)), elements.data());
+void Download(const uint32_t buffer, const uint32_t firstElement, const std::span<T> elements) {
+    glGetNamedBufferSubData(buffer, static_cast<GLintptr>(firstElement * sizeof(T)), static_cast<GLsizeiptr>(elements.size_bytes()), elements.data());
 }
 
 }
@@ -101,10 +103,10 @@ RawMeshData MeshStore::Read(const Handle<MeshAsset> handle) const {
     rawMeshData.TextureCoords.resize(mesh.VertexCount);
     rawMeshData.Normals.resize(mesh.VertexCount);
     rawMeshData.Indices.resize(mesh.IndexCount);
-    Download(_positionBuffer, mesh.BaseVertex, rawMeshData.Vertices);
-    Download(_textureCoordBuffer, mesh.BaseVertex, rawMeshData.TextureCoords);
-    Download(_normalBuffer, mesh.BaseVertex, rawMeshData.Normals);
-    Download(_indexBuffer, mesh.FirstIndex, rawMeshData.Indices);
+    Download(_positionBuffer, mesh.BaseVertex, std::span{rawMeshData.Vertices});
+    Download(_textureCoordBuffer, mesh.BaseVertex, std::span{rawMeshData.TextureCoords});
+    Download(_normalBuffer, mesh.BaseVertex, std::span{rawMeshData.Normals});
+    Download(_indexBuffer, mesh.FirstIndex, std::span{rawMeshData.Indices});
     return rawMeshData;
 }
 
@@ -115,9 +117,9 @@ uint32_t MeshStore::_allocateVertices(const uint32_t count) {
 
     const std::size_t oldCapacity{_vertexRanges.GetCapacity()};
     const std::size_t newCapacity{GetGrownCapacity(_vertexRanges.GetCapacity(), InitialVertexCapacity, count)};
-    GrowBuffer(_positionBuffer, oldCapacity * sizeof(glm::vec3), newCapacity * sizeof(glm::vec3));
-    GrowBuffer(_textureCoordBuffer, oldCapacity * sizeof(glm::vec2), newCapacity * sizeof(glm::vec2));
-    GrowBuffer(_normalBuffer, oldCapacity * sizeof(glm::vec3), newCapacity * sizeof(glm::vec3));
+    _positionBuffer = GrowBuffer(_positionBuffer, oldCapacity * sizeof(glm::vec3), newCapacity * sizeof(glm::vec3));
+    _textureCoordBuffer = GrowBuffer(_textureCoordBuffer, oldCapacity * sizeof(glm::vec2), newCapacity * sizeof(glm::vec2));
+    _normalBuffer = GrowBuffer(_normalBuffer, oldCapacity * sizeof(glm::vec3), newCapacity * sizeof(glm::vec3));
     _vertexRanges.Grow(static_cast<uint32_t>(newCapacity));
 
     _createVertexArray();
@@ -134,7 +136,7 @@ uint32_t MeshStore::_allocateIndices(const uint32_t count) {
 
     const std::size_t oldCapacity{_indexRanges.GetCapacity()};
     const std::size_t newCapacity{GetGrownCapacity(_indexRanges.GetCapacity(), InitialIndexCapacity, count)};
-    GrowBuffer(_indexBuffer, oldCapacity * sizeof(uint32_t), newCapacity * sizeof(uint32_t));
+    _indexBuffer = GrowBuffer(_indexBuffer, oldCapacity * sizeof(uint32_t), newCapacity * sizeof(uint32_t));
     _indexRanges.Grow(static_cast<uint32_t>(newCapacity));
 
     _createVertexArray();

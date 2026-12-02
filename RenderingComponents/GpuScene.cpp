@@ -30,12 +30,15 @@ void SetBufferData(const GLuint buffer, const Elements& elements) {
     glNamedBufferData(buffer, static_cast<GLsizeiptr>(std::ranges::size(elements) * elementSize), std::ranges::data(elements), GL_DYNAMIC_DRAW);
 }
 
-// Capacities grow geometrically, so that adding objects one by one does not reallocate every time.
-void EnsureCapacity(const GLuint buffer, std::size_t& capacity, const std::size_t count, const std::size_t elementSize) {
-    if (count > capacity) {
-        capacity = std::max(count, capacity * 2);
-        glNamedBufferData(buffer, static_cast<GLsizeiptr>(capacity * elementSize), nullptr, GL_DYNAMIC_DRAW);
+// Makes room for count elements, and returns the capacity that buffer has afterwards. Capacities grow geometrically,
+// so that adding objects one by one does not reallocate every time.
+[[nodiscard]] std::size_t EnsureCapacity(const GLuint buffer, const std::size_t capacity, const std::size_t count, const std::size_t elementSize) {
+    if (count <= capacity) {
+        return capacity;
     }
+    const auto grownCapacity{std::max(count, capacity * 2)};
+    glNamedBufferData(buffer, static_cast<GLsizeiptr>(grownCapacity * elementSize), nullptr, GL_DYNAMIC_DRAW);
+    return grownCapacity;
 }
 
 }
@@ -207,7 +210,7 @@ void GpuScene::_updateInstances() {
     }};
 
     if (_instances.size() > _instanceCapacity) {
-        EnsureCapacity(_instanceBuffer, _instanceCapacity, _instances.size(), sizeof(InstanceData));
+        _instanceCapacity = EnsureCapacity(_instanceBuffer, _instanceCapacity, _instances.size(), sizeof(InstanceData));
         upload(0, _instances.size());
     } else if (_dirtySlots.size() > _instances.size() / 4) {
         // So many changes that a single large upload is faster.
@@ -284,8 +287,8 @@ void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Shader
     }
 
     auto& [commandBuffer, commandCapacity, visibleInstanceBuffer, visibleInstanceCapacity]{_views[view]};
-    EnsureCapacity(commandBuffer, commandCapacity, _commands.size(), sizeof(DrawCommand));
-    EnsureCapacity(visibleInstanceBuffer, visibleInstanceCapacity, _instances.size(), sizeof(uint32_t));
+    commandCapacity = EnsureCapacity(commandBuffer, commandCapacity, _commands.size(), sizeof(DrawCommand));
+    visibleInstanceCapacity = EnsureCapacity(visibleInstanceBuffer, visibleInstanceCapacity, _instances.size(), sizeof(uint32_t));
 
     // The previous frame may still be using the buffers of the view.
     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
