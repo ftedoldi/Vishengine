@@ -24,7 +24,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
-#include <map>
+#include <flat_map>
 #include <string>
 #include <vector>
 
@@ -90,7 +90,7 @@ public:
             const auto shade{static_cast<float>(i) / 8.f};
             materials.push_back(assets.Materials.Add({.ColorDiffuse = {1.f - shade, 0.3f, shade, 1.f}}));
         }
-        for (std::size_t i{0}; i < objectCount; ++i) {
+        for (auto i{0uz}; i < objectCount; ++i) {
             const auto position{center + glm::vec3{static_cast<float>(i % side) - static_cast<float>(side) / 2.f,
                                                    static_cast<float>(i / side) - static_cast<float>(side) / 2.f, 0.f} * spacing};
             const auto entity{registry.create()};
@@ -117,7 +117,7 @@ public:
     // Every stride-th object moves at every frame (0: none of them).
     void Measure(const char* const name, const Motion motion, const std::size_t stride) {
         _moving.clear();
-        for (std::size_t i{0}; stride > 0 && i < _objects.size(); i += stride) {
+        for (auto i{0uz}; stride > 0 && i < _objects.size(); i += stride) {
             _moving.push_back(_objects[i]);
         }
         for (int frame{0}; frame < WarmUpFrames; ++frame) {
@@ -127,7 +127,7 @@ public:
 
         std::vector<double> frames{};
         std::vector<double> moves{};
-        std::map<std::string, std::vector<double>> steps{};
+        std::flat_map<std::string, std::vector<double>> steps{};
         for (int frame{0}; frame < MeasuredFrames; ++frame) {
             const auto start{Clock::now()};
             _move(motion);
@@ -156,7 +156,7 @@ private:
         ++_time;
         // Computed once: a sine for each object would take longer than writing its pose.
         std::array<float, 64> offsets{};
-        for (std::size_t phase{0}; phase < offsets.size(); ++phase) {
+        for (auto phase{0uz}; phase < offsets.size(); ++phase) {
             offsets[phase] = 0.3f * std::sin(0.1f * static_cast<float>(_time) + static_cast<float>(phase));
         }
         const auto fall{-0.2f * static_cast<float>(_time % 50)};

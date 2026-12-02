@@ -11,6 +11,10 @@ namespace {
 // A free place for a constraint: between a particle and itself, it has no direction to push along, and does nothing.
 constexpr DistanceConstraint FreeConstraint{};
 
+// Two particles closer than this are in the same place: there is no direction to push them apart along. Far below any rest length,
+// above the lengths whose direction is only rounding.
+constexpr float SamePlaceDistance{1e-9f};
+
 // Grows a capacity so that count more fit at its end, at least doubling it: a few large growths rather than many small ones.
 uint32_t GrowFor(RangeAllocator& ranges, const uint32_t count) {
     const auto capacity{std::max(ranges.GetCapacity() * 2, ranges.GetCapacity() + count)};
@@ -20,7 +24,7 @@ uint32_t GrowFor(RangeAllocator& ranges, const uint32_t count) {
 
 }
 
-ParticleSolver::ParticleSolver(const ParticleSolverSettings& settings) : _settings{settings} {}
+ParticleSolver::ParticleSolver(const ParticleSolverSettings settings) : _settings{settings} {}
 
 uint32_t ParticleSolver::_allocateParticles(const uint32_t count) {
     if (const auto first{_particleRanges.Allocate(count)}) {
@@ -94,7 +98,7 @@ uint32_t ParticleSolver::AddFixedParticle(const glm::vec3 position) {
     return AddParticles({&position, 1}, {&inverseMass, 1}).First;
 }
 
-uint32_t ParticleSolver::AddDistanceConstraint(const DistanceConstraint& constraint) {
+uint32_t ParticleSolver::AddDistanceConstraint(const DistanceConstraint constraint) {
     return AddDistanceConstraints({&constraint, 1}).First;
 }
 
@@ -146,7 +150,7 @@ float ParticleSolver::GetDistance(const uint32_t first, const uint32_t second) c
 }
 
 void ParticleSolver::_integrate(const float substepSeconds) {
-    for (std::size_t i{0}; i < _positions.size(); ++i) {
+    for (auto i{0uz}; i < _positions.size(); ++i) {
         _corrections[i] = glm::vec3{0.f};
         if (_inverseMasses[i] > 0.f) {
             _velocities[i] += _settings.Gravity * substepSeconds;
@@ -165,8 +169,8 @@ void ParticleSolver::_solveDistanceConstraints(const float substepSeconds) {
         const auto weightSum{weightFirst + weightSecond};
         const auto difference{_positions[first] - _positions[second]};
         const auto length{glm::length(difference)};
-        // Two fixed particles, two in the same place, or a free place: no direction to push them along.
-        if (weightSum == 0.f || length < 1e-9f) {
+        // Two fixed particles (their inverse masses are assigned zeros, so the sum is exact), two in the same place, or a free place.
+        if (weightSum == 0.f || length < SamePlaceDistance) {
             continue;
         }
         // C: how far the constraint is from being satisfied. Its gradient for the first particle is the direction from the second one to
@@ -186,7 +190,7 @@ void ParticleSolver::_solveDistanceConstraints(const float substepSeconds) {
 
 void ParticleSolver::_updateVelocities(const float substepSeconds) {
     const auto inverseSubstep{1.f / substepSeconds};
-    for (std::size_t i{0}; i < _positions.size(); ++i) {
+    for (auto i{0uz}; i < _positions.size(); ++i) {
         _velocities[i] += _corrections[i] * inverseSubstep;
     }
 }

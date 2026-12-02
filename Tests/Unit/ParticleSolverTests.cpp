@@ -286,7 +286,7 @@ TEST(ParticleSolver, GrowingKeepsTheMotion) {
     const auto position{solver.GetPositions()[first]};
     const auto velocity{solver.GetVelocities()[first]};
     for (int i{0}; i < 100; ++i) {
-        solver.AddParticle(glm::vec3{static_cast<float>(i)}, 1.f);
+        static_cast<void>(solver.AddParticle(glm::vec3{static_cast<float>(i)}, 1.f));
     }
     EXPECT_GE(solver.GetParticleCount(), 101u);
     EXPECT_EQ(solver.GetPositions()[first], position);

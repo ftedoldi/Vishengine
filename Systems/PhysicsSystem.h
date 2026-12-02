@@ -21,8 +21,10 @@ public:
 
     ~PhysicsSystem();
 
-    PhysicsSystem(const PhysicsSystem&) = delete;
-    PhysicsSystem& operator=(const PhysicsSystem&) = delete;
+    PhysicsSystem(const PhysicsSystem&) = delete("connected to the signals of the registry by its address");
+    PhysicsSystem& operator=(const PhysicsSystem&) = delete("connected to the signals of the registry by its address");
+    PhysicsSystem(PhysicsSystem&&) = delete("connected to the signals of the registry by its address");
+    PhysicsSystem& operator=(PhysicsSystem&&) = delete("connected to the signals of the registry by its address");
 
     void Update(entt::registry& registry);
 

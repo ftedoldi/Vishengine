@@ -3,6 +3,7 @@
 #include <glm/ext/scalar_constants.hpp>
 #include <glm/geometric.hpp>
 
+#include <array>
 #include <cassert>
 #include <cmath>
 
@@ -13,7 +14,7 @@ namespace {
 void AddFace(RawMeshData& mesh, const glm::vec3 normal, const glm::vec3 right, const glm::vec3 up, const glm::vec3 halfExtents) {
     const auto first{static_cast<uint32_t>(mesh.Vertices.size())};
     // Bottom left, bottom right, top right, top left.
-    constexpr glm::vec2 corners[]{{-1.f, -1.f}, {1.f, -1.f}, {1.f, 1.f}, {-1.f, 1.f}};
+    constexpr std::array corners{glm::vec2{-1.f, -1.f}, glm::vec2{1.f, -1.f}, glm::vec2{1.f, 1.f}, glm::vec2{-1.f, 1.f}};
     for (const auto corner : corners) {
         mesh.Vertices.push_back((normal + right * corner.x + up * corner.y) * halfExtents);
         mesh.Normals.push_back(normal);

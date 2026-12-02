@@ -2,12 +2,17 @@
 
 #include "Handle.h"
 
+#include <concepts>
 #include <utility>
 
 // Keeps an asset alive as long as it exists, even when no component refers to it: e.g. the mesh that a game gives to the objects it
 // makes from time to time, which would otherwise be released with the last of them, leaving the game a handle to nothing.
 // Store is the store of the asset (see the aliases next to them, e.g. HeldMesh), and must outlive it. It can be moved, not copied.
 template<typename Store, typename Asset>
+    requires requires(Store& store, const Handle<Asset> handle) {
+        store.AddReference(handle);
+        store.Release(handle);
+    }
 class AssetHolder {
 public:
     AssetHolder() = default;
@@ -16,8 +21,8 @@ public:
 
     ~AssetHolder() { _release(); }
 
-    AssetHolder(const AssetHolder&) = delete;
-    AssetHolder& operator=(const AssetHolder&) = delete;
+    AssetHolder(const AssetHolder&) = delete("a holder is one reference: move it");
+    AssetHolder& operator=(const AssetHolder&) = delete("a holder is one reference: move it");
 
     AssetHolder(AssetHolder&& other) noexcept : _store{std::exchange(other._store, nullptr)}, _handle{std::exchange(other._handle, {})} {}
 

@@ -5,6 +5,7 @@
 
 #include <glm/vec3.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -47,28 +48,28 @@ struct DistanceConstraint {
 // slow particle moves less than the smallest step of a float in a substep, and stops (see ParticleSolverTests).
 class ParticleSolver {
 public:
-    explicit ParticleSolver(const ParticleSolverSettings& settings = {});
+    explicit ParticleSolver(ParticleSolverSettings settings = {});
 
     // Adds contiguous particles. inverseMasses: 1 / mass in kilograms, or 0 for a fixed particle, which does not move unless it is moved
     // with SetPosition().
-    ParticleRange AddParticles(std::span<const glm::vec3> positions, std::span<const float> inverseMasses);
+    [[nodiscard]] ParticleRange AddParticles(std::span<const glm::vec3> positions, std::span<const float> inverseMasses);
 
     // The particles become fixed and still, and their place is given to the next ones. Remove their constraints first.
     void RemoveParticles(ParticleRange particles);
 
     // The particles must exist.
-    ConstraintRange AddDistanceConstraints(std::span<const DistanceConstraint> constraints);
+    [[nodiscard]] ConstraintRange AddDistanceConstraints(std::span<const DistanceConstraint> constraints);
 
     void RemoveDistanceConstraints(ConstraintRange constraints);
 
     // A single particle. mass: in kilograms, more than 0. Returns its index.
-    uint32_t AddParticle(glm::vec3 position, float mass);
+    [[nodiscard]] uint32_t AddParticle(glm::vec3 position, float mass);
 
     // A particle that does not move, as if its mass was infinite: e.g. the point a rope hangs from.
-    uint32_t AddFixedParticle(glm::vec3 position);
+    [[nodiscard]] uint32_t AddFixedParticle(glm::vec3 position);
 
     // A single constraint. Returns its index.
-    uint32_t AddDistanceConstraint(const DistanceConstraint& constraint);
+    uint32_t AddDistanceConstraint(DistanceConstraint constraint);
 
     // Keeps two particles at the distance they are now.
     uint32_t AddDistanceConstraint(uint32_t first, uint32_t second, float compliance = 0.f);
@@ -104,7 +105,7 @@ public:
 
     [[nodiscard]] const ParticleSolverSettings& GetSettings() const { return _settings; }
 
-    void SetSettings(const ParticleSolverSettings& settings) { _settings = settings; }
+    void SetSettings(const ParticleSolverSettings settings) { _settings = settings; }
 
 private:
     // The arrays grow when there is no place left.

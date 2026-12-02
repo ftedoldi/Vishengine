@@ -6,6 +6,9 @@
 
 #include <entt/entt.hpp>
 
+#include <concepts>
+#include <ranges>
+
 // The only place where the transforms of the entities are created and changed: a change goes unnoticed without its
 // TransformDirtyFlag, and nothing else has to remember it. The world transforms follow in the next update of TransformSystem.
 namespace TransformUtils {
@@ -20,7 +23,9 @@ void SetRelativeTransform(entt::registry& registry, entt::entity entity, const T
 // The same for many entities, e.g. all the bodies moved by a step of the physics: each gets relativeTransformOf(entity). Much faster
 // than one by one, because the components are found once. The entities must have a transform; they can come from a view, as long as
 // it is not a view of TransformDirtyFlag.
-template<typename Entities, typename RelativeTransformOf>
+template<std::ranges::input_range Entities, typename RelativeTransformOf>
+    requires std::convertible_to<std::ranges::range_value_t<Entities>, entt::entity> &&
+             std::is_invocable_r_v<Transform, const RelativeTransformOf&, entt::entity>
 void SetRelativeTransforms(entt::registry& registry, const Entities& entities, const RelativeTransformOf& relativeTransformOf) {
     auto& relativeTransforms{registry.storage<RelativeTransform>()};
     auto& dirtyFlags{registry.storage<TransformDirtyFlag>()};
