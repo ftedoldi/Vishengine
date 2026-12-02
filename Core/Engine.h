@@ -71,6 +71,8 @@ private:
 
     void _onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent);
 
+    void _onMouseScrolled(const WindowsEvents::MouseScrolledEvent& mouseScrolledEvent);
+
     // Declared first so they are destroyed last: everything below refers to the registry and the dispatcher,
     // and releases GL resources that need the window's GL context.
     entt::registry _registry{};

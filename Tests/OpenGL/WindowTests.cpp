@@ -89,6 +89,17 @@ TEST_F(WindowTest, MouseButtonEventsAreDispatched) {
     EXPECT_EQ(recorder.Events[1].Action, GLFW_RELEASE);
 }
 
+TEST_F(WindowTest, WheelEventsAreDispatched) {
+    const Recorder<WindowsEvents::MouseScrolledEvent> recorder{Dispatcher};
+    GlfwInput::Scroll(Handle(), 2.5);
+    GlfwInput::Scroll(Handle(), -1.0);
+    EXPECT_TRUE(recorder.Events.empty()) << "not in the middle of glfwPollEvents()";
+    Dispatcher.update();
+    ASSERT_EQ(recorder.Events.size(), 2u);
+    EXPECT_FLOAT_EQ(recorder.Events[0].YOffset, 2.5f);
+    EXPECT_FLOAT_EQ(recorder.Events[1].YOffset, -1.f);
+}
+
 TEST_F(WindowTest, FollowsTheSizeOfTheFramebuffer) {
     _glfwInputFramebufferSize(Handle(), 1024, 768);
     EXPECT_EQ(EngineWindow->GetWidth(), 1024);

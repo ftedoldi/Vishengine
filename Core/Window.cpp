@@ -116,6 +116,7 @@ Window::Window(entt::dispatcher& eventDispatcher, int width, int height, const s
 
     _setFramebufferSizeCallback();
     _setMouseButtonCallback();
+    _setScrollCallback();
 
     glfwSetWindowRefreshCallback(_window, [](GLFWwindow* window) {
         if (const auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}; selfWindow && selfWindow->_refreshCallback) {
@@ -187,6 +188,14 @@ void Window::_setMouseButtonCallback() const {
     }};
 
     glfwSetMouseButtonCallback(_window, mouseButtonCallback);
+}
+
+void Window::_setScrollCallback() const {
+    glfwSetScrollCallback(_window, [](GLFWwindow* const window, double, const double yOffset) {
+        if (const auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {
+            selfWindow->_eventDispatcher.enqueue(WindowsEvents::MouseScrolledEvent{static_cast<float>(yOffset)});
+        }
+    });
 }
 
 void Window::_onExitRequested(ApplicationEvents::ExitRequestedEvent) const {

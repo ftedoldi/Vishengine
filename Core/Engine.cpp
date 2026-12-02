@@ -36,6 +36,7 @@ Engine::Engine()
       _inputManager{_window.GetGLFWWindow()},
       _transformSystem{&_threadPool} {
     _dispatcher.sink<WindowsEvents::MousePressedEvent>().connect<&Engine::_onMousePressed>(this);
+    _dispatcher.sink<WindowsEvents::MouseScrolledEvent>().connect<&Engine::_onMouseScrolled>(this);
     _initResources();
 }
 
@@ -116,7 +117,7 @@ void Engine::Run(const std::function<void()>& frame) {
 }
 
 void Engine::BeginFrame() {
-    // Before the events: the ones of the mouse buttons are added to it.
+    // Before the events: the ones of the mouse buttons and of the wheel are added to it.
     _registry.ctx().get<InputState>() = _inputManager.Update();
     _dispatcher.update();
     Time::UpdateDeltaTime();
@@ -146,6 +147,10 @@ void Engine::EndFrame() {
 
 void Engine::_onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent) {
     _registry.ctx().get<InputState>().MouseButtonEvents.push_back(mousePressedEvent);
+}
+
+void Engine::_onMouseScrolled(const WindowsEvents::MouseScrolledEvent& mouseScrolledEvent) {
+    _registry.ctx().get<InputState>().ScrollDelta += mouseScrolledEvent.YOffset;
 }
 
 void Engine::_addDefaultLights() {

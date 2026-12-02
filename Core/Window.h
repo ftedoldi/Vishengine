@@ -46,6 +46,8 @@ private:
 
     void _setMouseButtonCallback() const;
 
+    void _setScrollCallback() const;
+
     void _onExitRequested(ApplicationEvents::ExitRequestedEvent) const;
 
     GLFWwindow* _window{};

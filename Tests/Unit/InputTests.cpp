@@ -17,6 +17,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <utility>
 
 // ---------------------------------------------------------------------------------------------------------------------
 // InputManager
@@ -72,32 +73,6 @@ TEST_F(InputManagerTest, TheInitialCursorPositionIsNotAMovement) {
     EXPECT_EQ(input.Update().MouseDelta, glm::vec2(0.f, 0.f));
 }
 
-TEST_F(InputManagerTest, ScrollIsAccumulatedBetweenTwoUpdates) {
-    GlfwInput::Scroll(Window, 1.0);
-    GlfwInput::Scroll(Window, 2.5);
-    GlfwInput::Scroll(Window, -0.5);
-    EXPECT_FLOAT_EQ(Input->Update().ScrollDelta, 3.f);
-    EXPECT_FLOAT_EQ(Input->Update().ScrollDelta, 0.f);
-}
-
-TEST_F(InputManagerTest, ScrollOfAnUnknownWindowIsIgnored) {
-    InputManager::ScrollCallback(nullptr, 0.0, 5.0);
-    EXPECT_FLOAT_EQ(Input->Update().ScrollDelta, 0.f);
-}
-
-TEST_F(InputManagerTest, ScrollAfterItWasDestroyedIsIgnored) {
-    Input.reset();
-    EXPECT_NO_FATAL_FAILURE(GlfwInput::Scroll(Window, 1.0));
-}
-
-TEST_F(InputManagerTest, EveryWindowHasItsOwnScroll) {
-    auto* const otherWindow{glfwCreateWindow(100, 100, "Other", nullptr, nullptr)};
-    InputManager other{otherWindow};
-    GlfwInput::Scroll(otherWindow, 2.0);
-    EXPECT_FLOAT_EQ(Input->Update().ScrollDelta, 0.f);
-    EXPECT_FLOAT_EQ(other.Update().ScrollDelta, 2.f);
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // EditorCameraMoveSystem
 // ---------------------------------------------------------------------------------------------------------------------
@@ -120,9 +95,15 @@ protected:
     void Frame(const float deltaTime = 0.1f) {
         Registry.clear<TransformDirtyFlag>();
         Registry.ctx().insert_or_assign(FrameTime{deltaTime});
-        Registry.ctx().insert_or_assign(Input->Update());
+        auto input{Input->Update()};
+        // As Engine does with the events of the wheel.
+        input.ScrollDelta = std::exchange(PendingScroll, 0.f);
+        Registry.ctx().insert_or_assign(std::move(input));
         System.Update(Registry);
     }
+
+    // Turns the wheel before the next frame.
+    void Scroll(const float yOffset) { PendingScroll += yOffset; }
 
     void HoldRightButton() { GlfwInput::PressMouse(Window, GLFW_MOUSE_BUTTON_RIGHT); }
 
@@ -132,6 +113,7 @@ protected:
     Transform& CameraTransform() { return Registry.get<RelativeTransform>(CameraEntity).Value; }
     bool IsDirty() { return Registry.all_of<TransformDirtyFlag>(CameraEntity); }
 
+    float PendingScroll{};
     entt::registry Registry{};
     EditorCameraMoveSystem System{};
     entt::entity CameraEntity{};
@@ -268,7 +250,7 @@ TEST_F(EditorCameraMoveTest, MiddleButtonPans) {
 }
 
 TEST_F(EditorCameraMoveTest, WheelZooms) {
-    GlfwInput::Scroll(Window, 2.0);
+    Scroll(2.f);
     Frame();
     EXPECT_VEC3_NEAR(CameraTransform().Position, glm::vec3(0.f, 0.f, -10.f), 1e-4f);
     EXPECT_FLOAT_EQ(Speed(), 10.f);
@@ -277,7 +259,7 @@ TEST_F(EditorCameraMoveTest, WheelZooms) {
 
 TEST_F(EditorCameraMoveTest, WheelChangesTheSpeedWhileFlying) {
     HoldRightButton();
-    GlfwInput::Scroll(Window, 1.0);
+    Scroll(1.f);
     Frame();
     EXPECT_FLOAT_EQ(Speed(), 12.f);
     EXPECT_VEC3_NEAR(CameraTransform().Position, glm::vec3{0.f}, 0.f);
@@ -285,10 +267,10 @@ TEST_F(EditorCameraMoveTest, WheelChangesTheSpeedWhileFlying) {
 
 TEST_F(EditorCameraMoveTest, SpeedIsLimited) {
     HoldRightButton();
-    GlfwInput::Scroll(Window, 1000.0);
+    Scroll(1000.f);
     Frame();
     EXPECT_FLOAT_EQ(Speed(), 500.f);
-    GlfwInput::Scroll(Window, -1000.0);
+    Scroll(-1000.f);
     Frame();
     EXPECT_FLOAT_EQ(Speed(), 0.1f);
 }
@@ -297,7 +279,7 @@ TEST_F(EditorCameraMoveTest, InputOutsideTheViewportIsIgnored) {
     HoverScene(false);
     HoldRightButton();
     GlfwInput::Press(Window, GLFW_KEY_W);
-    GlfwInput::Scroll(Window, 1.0);
+    Scroll(1.f);
     MoveMouse(100, 0);
     Frame();
     EXPECT_VEC3_NEAR(CameraTransform().Position, glm::vec3{0.f}, 0.f);
@@ -338,7 +320,7 @@ TEST_F(EditorCameraMoveTest, OnlyTheActiveEditorCameraMoves) {
     const auto inactive{EditorCameraFactory::CreateEditorCamera(Registry, glm::vec3{0.f}, 45.f, 1.f, 0.1f, 100.f, CameraType::Perspective)};
     const auto game{CameraFactory::CreateGameCamera(Registry, glm::vec3{0.f}, 45.f, 1.f, 0.1f, 100.f, CameraType::Perspective)};
     Registry.emplace<ActiveCameraTag>(game);
-    GlfwInput::Scroll(Window, 1.0);
+    Scroll(1.f);
     Frame();
     EXPECT_VEC3_NEAR(Registry.get<RelativeTransform>(inactive).Value.Position, glm::vec3{0.f}, 0.f);
     EXPECT_VEC3_NEAR(Registry.get<RelativeTransform>(game).Value.Position, glm::vec3{0.f}, 0.f);
@@ -347,7 +329,7 @@ TEST_F(EditorCameraMoveTest, OnlyTheActiveEditorCameraMoves) {
 
 TEST_F(EditorCameraMoveTest, AcceptsACameraThatIsAlreadyDirty) {
     Registry.emplace<TransformDirtyFlag>(CameraEntity);
-    GlfwInput::Scroll(Window, 1.0);
+    Scroll(1.f);
     Registry.ctx().insert_or_assign(FrameTime{0.1f});
     Registry.ctx().insert_or_assign(Input->Update());
     System.Update(Registry);

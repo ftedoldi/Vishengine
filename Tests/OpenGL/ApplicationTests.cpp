@@ -179,6 +179,20 @@ TEST_F(ApplicationTest, TheMouseButtonEventsLastOneFrame) {
     EXPECT_THAT(events, IsEmpty());
 }
 
+TEST_F(ApplicationTest, TheWheelIsSummedForOneFrame) {
+    Engine engine{};
+    auto* const window{engine.GetWindow().GetGLFWWindow()};
+    engine.BeginFrame();
+    const auto& input{engine.GetRegistry().ctx().get<InputState>()};
+    GlfwInput::Scroll(window, 1.0);
+    GlfwInput::Scroll(window, 2.5);
+    EXPECT_FLOAT_EQ(input.ScrollDelta, 0.f) << "not in the middle of glfwPollEvents()";
+    engine.BeginFrame();
+    EXPECT_FLOAT_EQ(input.ScrollDelta, 3.5f);
+    engine.BeginFrame();
+    EXPECT_FLOAT_EQ(input.ScrollDelta, 0.f);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Without the editor
 // ---------------------------------------------------------------------------------------------------------------------

@@ -15,4 +15,10 @@ struct MousePressedEvent {
     float YMousePosition{};
 };
 
+// The systems find the sum of them in InputState.
+struct MouseScrolledEvent {
+    // Positive when the wheel is turned away from the user.
+    float YOffset{};
+};
+
 }
