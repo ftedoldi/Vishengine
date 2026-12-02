@@ -13,6 +13,7 @@
 
 #include <glad/gl.h>
 
+#include <array>
 #include <cassert>
 #include <string>
 
@@ -126,8 +127,8 @@ ScenePassSystem::ScenePassSystem() {
     // Outside the shadow map everything is lit: the border depth is the far plane, and PCF taps no longer wrap around.
     glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
     glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
-    constexpr float borderDepth[]{1.f, 1.f, 1.f, 1.f};
-    glSamplerParameterfv(_shadowMapSampler, GL_TEXTURE_BORDER_COLOR, borderDepth);
+    constexpr std::array borderDepth{1.f, 1.f, 1.f, 1.f};
+    glSamplerParameterfv(_shadowMapSampler, GL_TEXTURE_BORDER_COLOR, borderDepth.data());
 
     glCreateTextures(GL_TEXTURE_2D, 1, &_noShadowTexture);
     glTextureStorage2D(_noShadowTexture, 1, GL_DEPTH_COMPONENT32F, 1, 1);

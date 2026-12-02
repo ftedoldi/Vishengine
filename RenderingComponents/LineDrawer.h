@@ -68,7 +68,7 @@ private:
 
     Shader _shader;
 
-    unsigned int _vao{0};
+    uint32_t _vao{0};
 
-    unsigned int _vbo{0};
+    uint32_t _vbo{0};
 };

@@ -124,3 +124,10 @@ TEST(CodeStyle, SourcesHaveNoTabsNorByteOrderMark) {
         EXPECT_FALSE(file.Text.starts_with("\xEF\xBB\xBF")) << file.Path.string() << ": saved with a byte order mark";
     }
 }
+
+TEST(CodeStyle, TypesSayTheirSizeAndConstIsNotCastAway) {
+    for (const auto& file : ReadEngineAndEditor()) {
+        file.Forbid(R"(\bunsigned int\b)", "Use uint32_t: the size is part of the type.");
+        file.Forbid(R"(\bconst_cast\b)", "Write one function with an explicit object parameter (this Self& self) instead of two overloads.");
+    }
+}

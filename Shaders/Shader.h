@@ -54,7 +54,7 @@ public:
 private:
     [[nodiscard]] GLint _uniformLocation(const std::string& name) const;
 
-    unsigned int _programID{0};
+    uint32_t _programID{0};
 
     mutable ankerl::unordered_dense::map<std::string, GLint> _locationCache{};
 

@@ -5,6 +5,7 @@
 #include "imgui_internal.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstring>
@@ -29,9 +30,9 @@ void DrawArrowHead(ImDrawList* const drawList, const ImVec2 tip, const ImVec2 di
 }
 
 void DrawPage(ImDrawList* const drawList, const ImVec2 c, const float h, const ImU32 color, const float thickness) {
-    const ImVec2 points[]{P(c, h, -0.62f, -0.85f), P(c, h, 0.25f, -0.85f), P(c, h, 0.62f, -0.48f),
-                          P(c, h, 0.62f, 0.85f), P(c, h, -0.62f, 0.85f)};
-    drawList->AddPolyline(points, 5, color, thickness, ImDrawFlags_Closed);
+    const std::array points{P(c, h, -0.62f, -0.85f), P(c, h, 0.25f, -0.85f), P(c, h, 0.62f, -0.48f),
+                            P(c, h, 0.62f, 0.85f), P(c, h, -0.62f, 0.85f)};
+    drawList->AddPolyline(points.data(), static_cast<int>(points.size()), color, thickness, ImDrawFlags_Closed);
     drawList->AddLine(P(c, h, 0.25f, -0.85f), P(c, h, 0.25f, -0.48f), color, thickness);
     drawList->AddLine(P(c, h, 0.25f, -0.48f), P(c, h, 0.62f, -0.48f), color, thickness);
 }
@@ -45,8 +46,8 @@ void DrawCube(ImDrawList* const drawList, const ImVec2 c, const float h, const I
     const ImVec2 bottomLeft{P(c, h, -0.75f, 0.42f)};
     const ImVec2 topLeft{P(c, h, -0.75f, -0.42f)};
     const ImVec2 middle{P(c, h, 0.f, 0.f)};
-    const ImVec2 hexagon[]{top, topRight, bottomRight, bottom, bottomLeft, topLeft};
-    drawList->AddPolyline(hexagon, 6, color, thickness, ImDrawFlags_Closed);
+    const std::array hexagon{top, topRight, bottomRight, bottom, bottomLeft, topLeft};
+    drawList->AddPolyline(hexagon.data(), static_cast<int>(hexagon.size()), color, thickness, ImDrawFlags_Closed);
     drawList->AddLine(topLeft, middle, color, thickness);
     drawList->AddLine(topRight, middle, color, thickness);
     drawList->AddLine(middle, bottom, color, thickness);
@@ -65,8 +66,8 @@ void DrawIcon(ImDrawList* const drawList, const Icon icon, const ImVec2 center, 
 
     switch (icon) {
         case Icon::Entity: {
-            const ImVec2 diamond[]{P(c, h, 0.f, -0.75f), P(c, h, 0.75f, 0.f), P(c, h, 0.f, 0.75f), P(c, h, -0.75f, 0.f)};
-            drawList->AddPolyline(diamond, 4, color, t, ImDrawFlags_Closed);
+            const std::array diamond{P(c, h, 0.f, -0.75f), P(c, h, 0.75f, 0.f), P(c, h, 0.f, 0.75f), P(c, h, -0.75f, 0.f)};
+            drawList->AddPolyline(diamond.data(), static_cast<int>(diamond.size()), color, t, ImDrawFlags_Closed);
             break;
         }
         case Icon::Mesh:
@@ -197,8 +198,8 @@ void DrawIcon(ImDrawList* const drawList, const Icon icon, const ImVec2 center, 
             }
             break;
         case Icon::ChevronRight: {
-            const ImVec2 points[]{P(c, h, -0.2f, -0.5f), P(c, h, 0.3f, 0.f), P(c, h, -0.2f, 0.5f)};
-            drawList->AddPolyline(points, 3, color, t);
+            const std::array points{P(c, h, -0.2f, -0.5f), P(c, h, 0.3f, 0.f), P(c, h, -0.2f, 0.5f)};
+            drawList->AddPolyline(points.data(), static_cast<int>(points.size()), color, t);
             break;
         }
     }
@@ -339,16 +340,16 @@ bool TextProperty(const char* const label, std::string& text) {
     ImGui::PushID(label);
     BeginPropertyRow(label);
 
-    char buffer[256]{};
-    const auto length{std::min(text.size(), sizeof(buffer) - 1)};
-    std::memcpy(buffer, text.data(), length);
+    std::array<char, 256> buffer{};
+    const auto length{std::min(text.size(), buffer.size() - 1)};
+    std::memcpy(buffer.data(), text.data(), length);
 
     // Applied on Enter or when the field loses focus, so the text is not rewritten on every keystroke.
     bool changed{false};
-    if (ImGui::InputText("##value", buffer, sizeof(buffer), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll) ||
+    if (ImGui::InputText("##value", buffer.data(), buffer.size(), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll) ||
         ImGui::IsItemDeactivatedAfterEdit()) {
-        if (text != buffer) {
-            text = buffer;
+        if (text != buffer.data()) {
+            text = buffer.data();
             changed = true;
         }
     }
@@ -415,7 +416,7 @@ void EndComponent() {
     ImGui::TreePop();
 }
 
-bool SearchField(const char* const id, char* const buffer, const std::size_t bufferSize, const char* const hint, const float width) {
+bool SearchField(const char* const id, const std::span<char> buffer, const char* const hint, const float width) {
     ImGui::PushID(id);
     const float iconAreaWidth{ImGui::GetFrameHeight()};
     const ImVec2 position{ImGui::GetCursorScreenPos()};
@@ -425,7 +426,7 @@ bool SearchField(const char* const id, char* const buffer, const std::size_t buf
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{iconAreaWidth, ImGui::GetStyle().FramePadding.y});
     const float totalWidth{width > 0.f ? width : ImGui::GetContentRegionAvail().x};
     ImGui::SetNextItemWidth(std::max(1.f, totalWidth - clearButtonWidth - (hasText ? ImGui::GetStyle().ItemInnerSpacing.x : 0.f)));
-    bool changed{ImGui::InputTextWithHint("##search", hint, buffer, bufferSize)};
+    bool changed{ImGui::InputTextWithHint("##search", hint, buffer.data(), buffer.size())};
     ImGui::PopStyleVar();
 
     const float height{ImGui::GetFrameHeight()};

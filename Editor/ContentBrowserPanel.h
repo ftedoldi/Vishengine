@@ -2,6 +2,7 @@
 
 #include "IPanel.h"
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <string>
@@ -52,7 +53,7 @@ private:
 
     std::chrono::steady_clock::time_point _lastRefresh{};
 
-    char _search[128]{};
+    std::array<char, 128> _search{};
 
     float _thumbnailSize{72.f};
 };

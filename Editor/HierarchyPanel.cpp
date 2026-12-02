@@ -117,7 +117,7 @@ void HierarchyPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
 
     // Header: search field and "create" button.
     const float buttonWidth{ImGui::GetFrameHeight()};
-    EditorWidgets::SearchField("HierarchySearch", _search, sizeof(_search), "Search entities...",
+    EditorWidgets::SearchField("HierarchySearch", _search, "Search entities...",
                                ImGui::GetContentRegionAvail().x - buttonWidth - ImGui::GetStyle().ItemSpacing.x);
     ImGui::SameLine();
     if (EditorWidgets::IconButton("##Create", Icon::Plus, "Create entity")) {
@@ -415,12 +415,12 @@ void HierarchyPanel::_appendRows(const entt::entity entity, const std::size_t pa
 }
 
 void HierarchyPanel::_updateSearchResults(const entt::registry& registry) {
-    if (_searchedText == _search) {
+    if (_searchedText == _search.data()) {
         return;
     }
-    _searchedText = _search;
+    _searchedText = _search.data();
     _searchResults.clear();
     std::ranges::copy_if(_entities, std::back_inserter(_searchResults), [this, &registry](const entt::entity entity) {
-        return EditorWidgets::ContainsIgnoreCase(GetDisplayName(registry, entity), _search);
+        return EditorWidgets::ContainsIgnoreCase(GetDisplayName(registry, entity), _search.data());
     });
 }

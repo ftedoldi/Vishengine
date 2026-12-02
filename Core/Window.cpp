@@ -66,7 +66,10 @@ Window::Window(entt::dispatcher& eventDispatcher, int width, int height, const s
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 
     // Default size: 80% of the primary monitor's work area (the editor needs room for its panels).
-    int workAreaX{0}, workAreaY{0}, workAreaWidth{1600}, workAreaHeight{900};
+    int workAreaX{0};
+    int workAreaY{0};
+    int workAreaWidth{1600};
+    int workAreaHeight{900};
     if (GLFWmonitor* const monitor{glfwGetPrimaryMonitor()}) {
         glfwGetMonitorWorkarea(monitor, &workAreaX, &workAreaY, &workAreaWidth, &workAreaHeight);
     }
@@ -168,20 +171,21 @@ void Window::SetRefreshCallback(std::move_only_function<void()> refreshCallback)
 }
 
 void Window::_setFramebufferSizeCallback() const {
-    auto framebufferSizeCallback = [](GLFWwindow* window, const int width, const int height) {
+    const auto framebufferSizeCallback{[](GLFWwindow* window, const int width, const int height) {
         if (auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {
             selfWindow->SetWidth(width);
             selfWindow->SetHeight(height);
         }
-    };
+    }};
 
     glfwSetFramebufferSizeCallback(_window, framebufferSizeCallback);
 }
 
 void Window::_setMouseButtonCallback() const {
-    auto mouseButtonCallback{[](GLFWwindow* window, int button, int action, int) {
+    const auto mouseButtonCallback{[](GLFWwindow* window, const int button, const int action, int) {
         if (const auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {
-            double xPosition{}, yPosition{};
+            double xPosition{};
+            double yPosition{};
             glfwGetCursorPos(window, &xPosition, &yPosition);
             selfWindow->_eventDispatcher.enqueue(WindowsEvents::MousePressedEvent{button, action, static_cast<float>(xPosition), static_cast<float>(yPosition)});
         }

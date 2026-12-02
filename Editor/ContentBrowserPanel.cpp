@@ -207,7 +207,7 @@ void ContentBrowserPanel::_drawNavigationBar() {
     const float available{ImGui::GetContentRegionAvail().x};
     ImGui::SameLine(0.f, std::max(spacing, available - rightWidth));
 
-    EditorWidgets::SearchField("ContentSearch", _search, sizeof(_search), "Search...", searchWidth);
+    EditorWidgets::SearchField("ContentSearch", _search, "Search...", searchWidth);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(sliderWidth);
     ImGui::SliderFloat("##ThumbnailSize", &_thumbnailSize, 48.f, 128.f, "Size %.0f");
@@ -221,7 +221,7 @@ void ContentBrowserPanel::_drawNavigationBar() {
 void ContentBrowserPanel::_drawContents(entt::dispatcher& dispatcher) {
     std::vector<const Entry*> visibleEntries{};
     for (const auto& entry : _entries) {
-        if (EditorWidgets::ContainsIgnoreCase(entry.Name, _search)) {
+        if (EditorWidgets::ContainsIgnoreCase(entry.Name, _search.data())) {
             visibleEntries.push_back(&entry);
         }
     }

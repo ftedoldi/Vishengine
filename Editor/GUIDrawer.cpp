@@ -32,7 +32,8 @@ GUIDrawer::GUIDrawer(GLFWwindow* const window,
     io.IniFilename = _layoutFilePath.c_str();
 
     // Scale the UI on high-DPI monitors.
-    float xScale{1.f}, yScale{1.f};
+    float xScale{1.f};
+    float yScale{1.f};
     glfwGetWindowContentScale(window, &xScale, &yScale);
     EditorTheme::LoadFonts();
     EditorTheme::Apply(std::max(xScale, yScale));

@@ -4,6 +4,8 @@
 
 #include <glm/gtc/constants.hpp>
 
+#include <array>
+#include <cstddef>
 #include <utility>
 
 namespace {
@@ -15,7 +17,7 @@ void AppendCircle(const glm::vec3& center,
                   const int segments,
                   std::vector<glm::vec3>& out) {
     const float step{glm::two_pi<float>() / static_cast<float>(segments)};
-    for (int i = 0; i < segments; ++i) {
+    for (int i{0}; i < segments; ++i) {
         const float a0{step * static_cast<float>(i)};
         const float a1{step * static_cast<float>(i + 1)};
 
@@ -27,22 +29,23 @@ void AppendCircle(const glm::vec3& center,
 void AppendBoxEdges(const glm::vec3& min,
                     const glm::vec3& max,
                     std::vector<glm::vec3>& out) {
-    const glm::vec3 corners[8] = {
+    const std::array<glm::vec3, 8> corners{{
         {min.x, min.y, min.z}, {max.x, min.y, min.z},
         {max.x, max.y, min.z}, {min.x, max.y, min.z},
         {min.x, min.y, max.z}, {max.x, min.y, max.z},
         {max.x, max.y, max.z}, {min.x, max.y, max.z},
-    };
+    }};
 
-    constexpr int edges[12][2] = {
+    // The two corners of each edge.
+    constexpr std::array<std::array<std::size_t, 2>, 12> edges{{
         {0, 1}, {1, 2}, {2, 3}, {3, 0},   // bottom
         {4, 5}, {5, 6}, {6, 7}, {7, 4},   // top
         {0, 4}, {1, 5}, {2, 6}, {3, 7},   // verticals
-    };
+    }};
 
-    for (const auto& edge : edges) {
-        out.push_back(corners[edge[0]]);
-        out.push_back(corners[edge[1]]);
+    for (const auto& [first, second] : edges) {
+        out.push_back(corners[first]);
+        out.push_back(corners[second]);
     }
 }
 
@@ -94,7 +97,7 @@ void LineDrawer::Batch::AddBox(const glm::vec3& minWorld, const glm::vec3& maxWo
     AppendBoxEdges(minWorld, maxWorld, _vertices);
 
     // Transform the 24 vertices we just appended into view space.
-    for (size_t i = startIndex; i < _vertices.size(); ++i) {
+    for (auto i{startIndex}; i < _vertices.size(); ++i) {
         _vertices[i] = _cameraViewTransform.TransformPosition(_vertices[i]);
     }
 }

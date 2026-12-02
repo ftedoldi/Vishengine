@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include <span>
 #include <string>
 
 // Reusable editor controls, so every panel looks and behaves the same way.
@@ -73,7 +74,7 @@ void EndComponent();
 
 // A text field with a search icon and a clear button; returns true when the text changed.
 // width is the total width (field + clear button); 0 fills the available width.
-bool SearchField(const char* id, char* buffer, std::size_t bufferSize, const char* hint = "Search...", float width = 0.f);
+bool SearchField(const char* id, std::span<char> buffer, const char* hint = "Search...", float width = 0.f);
 
 // Muted text centered in the remaining content region, for empty panels.
 void EmptyState(const char* text);

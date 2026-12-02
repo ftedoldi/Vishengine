@@ -4,6 +4,7 @@
 
 #include <entt/entt.hpp>
 
+#include <array>
 #include <cstddef>
 #include <string>
 #include <unordered_set>
@@ -97,5 +98,5 @@ private:
 
     bool _scrollToSelection{false};
 
-    char _search[128]{};
+    std::array<char, 128> _search{};
 };

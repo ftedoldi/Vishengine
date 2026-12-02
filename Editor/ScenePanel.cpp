@@ -23,6 +23,7 @@
 #include "glm/gtc/type_ptr.hpp"
 #include "imgui.h"
 
+#include <array>
 #include <cmath>
 #include <format>
 
@@ -133,19 +134,19 @@ bool ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::regi
     } else if (_editorState.GizmoOperation == ImGuizmo::SCALEU) {
         snapValue = _editorState.ScaleSnap;
     }
-    const float snapValues[3]{snapValue, snapValue, snapValue};
+    const std::array snapValues{snapValue, snapValue, snapValue};
 
     // Uniform scale has no local/world distinction.
     const auto mode{_editorState.GizmoOperation == ImGuizmo::SCALEU ? ImGuizmo::LOCAL : _editorState.GizmoMode};
     const bool isManipulated{ImGuizmo::Manipulate(glm::value_ptr(viewMatrix), glm::value_ptr(projectionMatrix), _editorState.GizmoOperation,
-                                                  mode, glm::value_ptr(worldMatrix), nullptr, snap ? snapValues : nullptr)};
+                                                  mode, glm::value_ptr(worldMatrix), nullptr, snap ? snapValues.data() : nullptr)};
     const bool isActive{ImGuizmo::IsOver() || ImGuizmo::IsUsing()};
     if (!isManipulated) {
         return isActive;
     }
 
     // Decompose the new world matrix (transforms are translation, rotation and a uniform scale).
-    const glm::vec3 axes[3]{glm::vec3{worldMatrix[0]}, glm::vec3{worldMatrix[1]}, glm::vec3{worldMatrix[2]}};
+    const std::array axes{glm::vec3{worldMatrix[0]}, glm::vec3{worldMatrix[1]}, glm::vec3{worldMatrix[2]}};
     const glm::vec3 axisLengths{glm::length(axes[0]), glm::length(axes[1]), glm::length(axes[2])};
     if (axisLengths.x <= 1e-6f || axisLengths.y <= 1e-6f || axisLengths.z <= 1e-6f) {
         return isActive;

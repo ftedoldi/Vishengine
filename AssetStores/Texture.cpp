@@ -124,7 +124,7 @@ std::expected<Texture, std::string> Texture::_fromTexels(const int width, const 
     glTextureParameteri(texture._id, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
     // The full mipmap chain, down to 1 x 1.
-    const auto levels{static_cast<GLsizei>(std::bit_width(static_cast<unsigned>(std::max(width, height))))};
+    const auto levels{static_cast<GLsizei>(std::bit_width(static_cast<uint32_t>(std::max(width, height))))};
     glTextureStorage2D(texture._id, levels, sizedInternalFormat, width, height);
 
     // The rows are tightly packed, while OpenGL expects them to be aligned to 4 bytes by default.

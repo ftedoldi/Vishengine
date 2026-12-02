@@ -18,6 +18,7 @@
 
 #include "imgui.h"
 
+#include <array>
 #include <cmath>
 #include <format>
 #include <string>
@@ -66,14 +67,14 @@ void InspectorPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
 void InspectorPanel::_drawHeader(const entt::entity entity, entt::registry& registry) {
     auto& name{registry.get_or_emplace<Name>(entity)};
 
-    char buffer[256]{};
-    const auto length{std::min(name.Value.size(), sizeof(buffer) - 1)};
-    name.Value.copy(buffer, length);
+    std::array<char, 256> buffer{};
+    const auto length{std::min(name.Value.size(), buffer.size() - 1)};
+    name.Value.copy(buffer.data(), length);
 
     const float idWidth{ImGui::CalcTextSize("#00000").x + ImGui::GetStyle().ItemSpacing.x};
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - idWidth);
-    if (ImGui::InputTextWithHint("##Name", "Entity name", buffer, sizeof(buffer), ImGuiInputTextFlags_AutoSelectAll)) {
-        registry.patch<Name>(entity, [&buffer](Name& editedName) { editedName.Value = buffer; });
+    if (ImGui::InputTextWithHint("##Name", "Entity name", buffer.data(), buffer.size(), ImGuiInputTextFlags_AutoSelectAll)) {
+        registry.patch<Name>(entity, [&buffer](Name& editedName) { editedName.Value = buffer.data(); });
     }
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();

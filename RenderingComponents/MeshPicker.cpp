@@ -5,6 +5,7 @@
 #include <glad/gl.h>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <array>
 #include <cassert>
 
 namespace {
@@ -45,9 +46,9 @@ std::optional<RaycastHit> MeshPicker::Pick(GpuScene& gpuScene,
     gpuScene.Cull(view, FrustumUtils::FromMatrix(pixelProjectionMatrix * viewMatrix), cullingShader);
 
     // 0 means nothing.
-    constexpr GLuint noIdentifier[4]{};
+    constexpr std::array<GLuint, 4> noIdentifier{};
     constexpr float farDepth{1.f};
-    glClearNamedFramebufferuiv(_framebuffer, GL_COLOR, 0, noIdentifier);
+    glClearNamedFramebufferuiv(_framebuffer, GL_COLOR, 0, noIdentifier.data());
     glClearNamedFramebufferfv(_framebuffer, GL_DEPTH, 0, &farDepth);
     glBindFramebuffer(GL_FRAMEBUFFER, _framebuffer);
     glViewport(0, 0, 1, 1);

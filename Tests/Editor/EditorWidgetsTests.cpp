@@ -255,7 +255,7 @@ TEST_F(EditorWidgetsTest, ComponentSectionsCanBeRemoved) {
 TEST_F(EditorWidgetsTest, SearchFieldEditsTheBuffer) {
     char buffer[32]{};
     bool wasChanged{false};
-    Show([&] { wasChanged |= EditorWidgets::SearchField("Search", buffer, sizeof(buffer)); });
+    Show([&] { wasChanged |= EditorWidgets::SearchField("Search", buffer); });
     EXPECT_FALSE(wasChanged);
     Gui.EnterText(Path().Str("Search").Str("##search"), "cube");
     EXPECT_STREQ(buffer, "cube");
@@ -264,14 +264,14 @@ TEST_F(EditorWidgetsTest, SearchFieldEditsTheBuffer) {
 
 TEST_F(EditorWidgetsTest, SearchFieldCanBeCleared) {
     char buffer[32]{"cube"};
-    Show([&] { EditorWidgets::SearchField("Search", buffer, sizeof(buffer)); });
+    Show([&] { EditorWidgets::SearchField("Search", buffer); });
     Gui.Activate(Path().Str("Search").Str("x"));
     EXPECT_STREQ(buffer, "");
 }
 
 TEST_F(EditorWidgetsTest, SearchFieldRespectsTheBufferSize) {
     char buffer[8]{};
-    Show([&] { EditorWidgets::SearchField("Search", buffer, sizeof(buffer)); });
+    Show([&] { EditorWidgets::SearchField("Search", buffer); });
     Gui.EnterText(Path().Str("Search").Str("##search"), "a very long search");
     EXPECT_EQ(std::string{buffer}.size(), 7u);
 }

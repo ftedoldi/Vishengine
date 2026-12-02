@@ -2,6 +2,7 @@
 
 #include "IPanel.h"
 
+#include <array>
 #include <cstdint>
 
 /**
@@ -20,7 +21,7 @@ private:
     bool _showWarnings{true};
     bool _showErrors{true};
 
-    char _filter[128]{};
+    std::array<char, 128> _filter{};
 
     uint64_t _lastSeenRevision{};
 };

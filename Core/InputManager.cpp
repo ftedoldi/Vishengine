@@ -3,7 +3,8 @@
 #include <cstddef>
 
 InputManager::InputManager(GLFWwindow* const window) : _mainWindow{window} {
-    double x{}, y{};
+    double x{};
+    double y{};
     glfwGetCursorPos(_mainWindow, &x, &y);
     _lastMousePos = {x, y};
 }
@@ -17,7 +18,8 @@ InputState InputManager::Update() {
         state.MouseButtons[static_cast<std::size_t>(button)] = glfwGetMouseButton(_mainWindow, button) == GLFW_PRESS;
     }
 
-    double x{}, y{};
+    double x{};
+    double y{};
     glfwGetCursorPos(_mainWindow, &x, &y);
     state.MouseDelta = {static_cast<float>(x - _lastMousePos.x), static_cast<float>(y - _lastMousePos.y)};
     _lastMousePos = {x, y};

@@ -81,7 +81,9 @@ void ConsolePanel::OnRender(entt::dispatcher&, entt::registry&) {
 
     // Collect the entries to show while holding the log lock, then release it before drawing.
     std::vector<LogEntry> visibleEntries{};
-    uint32_t infoCount{}, warningCount{}, errorCount{};
+    uint32_t infoCount{};
+    uint32_t warningCount{};
+    uint32_t errorCount{};
     bool hasNewEntries{false};
     {
         const auto log{Log::GetEntries()};
@@ -99,7 +101,7 @@ void ConsolePanel::OnRender(entt::dispatcher&, entt::registry&) {
             const bool isLevelShown{(entry.Level == LogLevel::Info && _showInfo) ||
                                     (entry.Level == LogLevel::Warning && _showWarnings) ||
                                     (entry.Level == LogLevel::Error && _showErrors)};
-            if (isLevelShown && EditorWidgets::ContainsIgnoreCase(entry.Message, _filter)) {
+            if (isLevelShown && EditorWidgets::ContainsIgnoreCase(entry.Message, _filter.data())) {
                 visibleEntries.push_back(entry);
             }
         }
@@ -196,5 +198,5 @@ void ConsolePanel::_drawToolbar(const uint32_t infoCount, const uint32_t warning
     SeverityToggle("errors", EditorWidgets::Icon::Error, EditorTheme::Colors::Error, errorCount, _showErrors, "Show errors");
 
     ImGui::SameLine(0.f, ImGui::GetStyle().ItemSpacing.x * 2.f);
-    EditorWidgets::SearchField("ConsoleSearch", _filter, sizeof(_filter), "Filter messages...");
+    EditorWidgets::SearchField("ConsoleSearch", _filter, "Filter messages...");
 }
