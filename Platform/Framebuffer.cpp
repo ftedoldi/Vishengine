@@ -15,8 +15,7 @@ GLenum _glInternalFormat(const AttachmentFormat format) {
         case AttachmentFormat::Depth24Stencil8: return GL_DEPTH24_STENCIL8;
         case AttachmentFormat::Depth32F:        return GL_DEPTH_COMPONENT32F;
     }
-    assert(false);
-    return 0;
+    std::unreachable();
 }
 
 GLenum _glFilter(const TextureFilter filter) {
@@ -29,8 +28,7 @@ GLenum _glWrap(const TextureWrap wrap) {
         case TextureWrap::ClampToEdge:   return GL_CLAMP_TO_EDGE;
         case TextureWrap::ClampToBorder: return GL_CLAMP_TO_BORDER;
     }
-    assert(false);
-    return 0;
+    std::unreachable();
 }
 
 bool _isDepthFormat(const AttachmentFormat format) {

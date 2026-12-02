@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <utility>
 
 namespace {
 
@@ -24,7 +25,7 @@ const char* LevelPrefix(const LogLevel level) {
         case LogLevel::Warning: return "[warning]";
         case LogLevel::Error:   return "[error]";
     }
-    return "";
+    std::unreachable();
 }
 
 }
