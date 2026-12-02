@@ -125,20 +125,6 @@ TEST(Transform, InverseMatchesTheInverseMatrix) {
     }
 }
 
-TEST(CoordinateUtils, RotatesAVectorByAQuaternion) {
-    EXPECT_VEC3_NEAR(CoordUtils::RotateVectorByQuaternion(Rotation(90.f, AxisZ), AxisX), AxisY, 1e-6f);
-    EXPECT_VEC3_NEAR(CoordUtils::RotateVectorByQuaternion(Rotation(-90.f, AxisX), AxisY), -AxisZ, 1e-6f);
-}
-
-TEST(CoordinateUtils, RotationMatchesGlm) {
-    RandomTransforms random{};
-    for (int i{0}; i < 100; ++i) {
-        const auto rotation{random.Next().Rotation};
-        const auto vector{random.NextPoint()};
-        EXPECT_VEC3_NEAR(CoordUtils::RotateVectorByQuaternion(rotation, vector), rotation * vector, 1e-4f);
-    }
-}
-
 TEST(CoordinateUtils, WorldSpaceBoxFollowsTheWorldTransform) {
     entt::registry registry{};
     const auto entity{registry.create()};

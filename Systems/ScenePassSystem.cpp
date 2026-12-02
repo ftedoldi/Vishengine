@@ -86,7 +86,7 @@ void SetupLighting(const Shader* const shader, const Transform& viewTransform, c
         const std::string p{"dirLights[" + std::to_string(dirLightCount) + "]."};
         // Multiply the rotation of the directional light to the forward direction to get the world direction.
         const auto worldDirection{worldTransform.Value.Rotation * glm::vec3{0.f, 0.f, -1.f}};
-        const auto viewDir{CoordUtils::RotateVectorByQuaternion(viewTransform.Rotation, worldDirection)};
+        const auto viewDir{viewTransform.Rotation * worldDirection};
         shader->SetUniformVec3(p + "Direction", viewDir);
         shader->SetUniformVec3(p + "Diffuse", dirLight.Diffuse);
         shader->SetUniformVec3(p + "Ambient", dirLight.Ambient);

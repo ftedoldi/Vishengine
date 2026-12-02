@@ -24,15 +24,6 @@ namespace CoordUtils {
         return TransformBox(registry.get<BoundingBox>(entity).Box, registry.get<WorldTransform>(entity).Value);
     }
 
-    glm::vec3 RotateVectorByQuaternion(const glm::quat quaternion, const glm::vec3 vector) {
-        const glm::quat quatPoint{vector.x, vector.y, vector.z, 0.f};
-
-        const glm::quat partialQuatMultiply{quaternion * quatPoint};
-        const glm::quat result{partialQuatMultiply * glm::inverse(quaternion)};
-
-        return {result.x, result.y, result.z};
-    }
-
     PitchYaw GetPitchYaw(const glm::quat& rotation) {
         const auto forward{glm::normalize(rotation * glm::vec3{0.f, 0.f, -1.f})};
         // Nearly vertical: the heading can only be told from the side.

@@ -13,8 +13,6 @@ namespace CoordUtils {
 
     Box ComputeWorldSpaceBox(entt::entity entity, const entt::registry& registry);
 
-    glm::vec3 RotateVectorByQuaternion(glm::quat quaternion, glm::vec3 vector);
-
     // An orientation without roll, in degrees. With both at 0 the forward (-Z) is the world one.
     struct PitchYaw {
         // Elevation: -90 looks straight down.
