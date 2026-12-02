@@ -5,29 +5,96 @@
 #include <algorithm>
 #include <cassert>
 
+namespace {
+
+// A free place for a constraint: between a particle and itself, it has no direction to push along, and does nothing.
+constexpr DistanceConstraint FreeConstraint{};
+
+// Grows a capacity so that count more fit at its end, at least doubling it: a few large growths rather than many small ones.
+uint32_t GrowFor(RangeAllocator& ranges, const uint32_t count) {
+    const auto capacity{std::max(ranges.GetCapacity() * 2, ranges.GetCapacity() + count)};
+    ranges.Grow(capacity);
+    return capacity;
+}
+
+}
+
 ParticleSolver::ParticleSolver(const ParticleSolverSettings& settings) : _settings{settings} {}
+
+uint32_t ParticleSolver::_allocateParticles(const uint32_t count) {
+    if (const auto first{_particleRanges.Allocate(count)}) {
+        return *first;
+    }
+    const auto capacity{GrowFor(_particleRanges, count)};
+    // The new places: still, fixed particles.
+    _positions.resize(capacity, glm::vec3{0.f});
+    _velocities.resize(capacity, glm::vec3{0.f});
+    _corrections.resize(capacity, glm::vec3{0.f});
+    _inverseMasses.resize(capacity, 0.f);
+    return *_particleRanges.Allocate(count);
+}
+
+uint32_t ParticleSolver::_allocateConstraints(const uint32_t count) {
+    if (const auto first{_constraintRanges.Allocate(count)}) {
+        return *first;
+    }
+    _distanceConstraints.resize(GrowFor(_constraintRanges, count), FreeConstraint);
+    return *_constraintRanges.Allocate(count);
+}
+
+ParticleRange ParticleSolver::AddParticles(const std::span<const glm::vec3> positions, const std::span<const float> inverseMasses) {
+    assert(positions.size() == inverseMasses.size() && !positions.empty());
+    const auto count{static_cast<uint32_t>(positions.size())};
+    const ParticleRange range{.First = _allocateParticles(count), .Count = count};
+    for (uint32_t i{0}; i < count; ++i) {
+        assert(inverseMasses[i] >= 0.f);
+        _positions[range.First + i] = positions[i];
+        _velocities[range.First + i] = glm::vec3{0.f};
+        _corrections[range.First + i] = glm::vec3{0.f};
+        _inverseMasses[range.First + i] = inverseMasses[i];
+    }
+    return range;
+}
+
+void ParticleSolver::RemoveParticles(const ParticleRange particles) {
+    for (auto i{particles.First}; i < particles.First + particles.Count; ++i) {
+        _velocities[i] = glm::vec3{0.f};
+        _inverseMasses[i] = 0.f;
+    }
+    _particleRanges.Free(particles.First, particles.Count);
+}
+
+ConstraintRange ParticleSolver::AddDistanceConstraints(const std::span<const DistanceConstraint> constraints) {
+    assert(!constraints.empty());
+    const auto count{static_cast<uint32_t>(constraints.size())};
+    const ConstraintRange range{.First = _allocateConstraints(count), .Count = count};
+    for (uint32_t i{0}; i < count; ++i) {
+        const auto& constraint{constraints[i]};
+        assert(constraint.First < _positions.size() && constraint.Second < _positions.size());
+        assert(constraint.RestLength >= 0.f && constraint.Compliance >= 0.f);
+        _distanceConstraints[range.First + i] = constraint;
+    }
+    return range;
+}
+
+void ParticleSolver::RemoveDistanceConstraints(const ConstraintRange constraints) {
+    std::fill_n(_distanceConstraints.begin() + constraints.First, constraints.Count, FreeConstraint);
+    _constraintRanges.Free(constraints.First, constraints.Count);
+}
 
 uint32_t ParticleSolver::AddParticle(const glm::vec3 position, const float mass) {
     assert(mass > 0.f);
-    const auto index{static_cast<uint32_t>(_positions.size())};
-    _positions.push_back(position);
-    _corrections.emplace_back(0.f);
-    _velocities.emplace_back(0.f);
-    _inverseMasses.push_back(1.f / mass);
-    return index;
+    const auto inverseMass{1.f / mass};
+    return AddParticles({&position, 1}, {&inverseMass, 1}).First;
 }
 
 uint32_t ParticleSolver::AddFixedParticle(const glm::vec3 position) {
-    const auto index{AddParticle(position, 1.f)};
-    _inverseMasses[index] = 0.f;
-    return index;
+    constexpr float inverseMass{0.f};
+    return AddParticles({&position, 1}, {&inverseMass, 1}).First;
 }
 
 uint32_t ParticleSolver::AddDistanceConstraint(const DistanceConstraint& constraint) {
-    assert(constraint.First < _positions.size() && constraint.Second < _positions.size());
-    assert(constraint.RestLength >= 0.f && constraint.Compliance >= 0.f);
-    _distanceConstraints.push_back(constraint);
-    return static_cast<uint32_t>(_distanceConstraints.size() - 1);
+    return AddDistanceConstraints({&constraint, 1}).First;
 }
 
 uint32_t ParticleSolver::AddDistanceConstraint(const uint32_t first, const uint32_t second, const float compliance) {
@@ -50,6 +117,16 @@ void ParticleSolver::SetVelocity(const uint32_t particle, const glm::vec3 veloci
     // A fixed particle stays still.
     if (_inverseMasses[particle] > 0.f) {
         _velocities[particle] = velocity;
+    }
+}
+
+void ParticleSolver::SetPosition(const uint32_t particle, const glm::vec3 position) {
+    _positions[particle] = position;
+}
+
+void ParticleSolver::Translate(const glm::vec3 offset) {
+    for (auto& position : _positions) {
+        position += offset;
     }
 }
 
@@ -77,7 +154,7 @@ void ParticleSolver::_solveDistanceConstraints(const float substepSeconds) {
         const auto weightSum{weightFirst + weightSecond};
         const auto difference{_positions[first] - _positions[second]};
         const auto length{glm::length(difference)};
-        // Two fixed particles, or two in the same place: no direction to push them along.
+        // Two fixed particles, two in the same place, or a free place: no direction to push them along.
         if (weightSum == 0.f || length < 1e-9f) {
             continue;
         }

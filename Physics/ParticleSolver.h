@@ -1,5 +1,8 @@
 #pragma once
 
+#include "DataStructures/RangeAllocator.h"
+#include "Physics/ParticleRange.h"
+
 #include <glm/vec3.hpp>
 
 #include <cstdint>
@@ -38,18 +41,33 @@ struct DistanceConstraint {
 //
 // It knows nothing about the scene: the particles are not entities, but rows of flat arrays, one for each property, addressed by their
 // index. The loops then read contiguous memory, the arrays can go to the GPU as they are, and the objects of the scene that are made
-// of particles keep the indices of theirs.
+// of particles keep the ranges of theirs. The ranges of the removed objects are given to the next ones: the others never move.
+//
+// The positions are floats, relative to the origin of the solver: keep the particles within a few hundred meters of it. Far from it, a
+// slow particle moves less than the smallest step of a float in a substep, and stops (see ParticleSolverTests).
 class ParticleSolver {
 public:
     explicit ParticleSolver(const ParticleSolverSettings& settings = {});
 
-    // mass: in kilograms, more than 0. Returns the index of the particle.
+    // Adds contiguous particles. inverseMasses: 1 / mass in kilograms, or 0 for a fixed particle, which does not move unless it is moved
+    // with SetPosition().
+    ParticleRange AddParticles(std::span<const glm::vec3> positions, std::span<const float> inverseMasses);
+
+    // The particles become fixed and still, and their place is given to the next ones. Remove their constraints first.
+    void RemoveParticles(ParticleRange particles);
+
+    // The particles must exist.
+    ConstraintRange AddDistanceConstraints(std::span<const DistanceConstraint> constraints);
+
+    void RemoveDistanceConstraints(ConstraintRange constraints);
+
+    // A single particle. mass: in kilograms, more than 0. Returns its index.
     uint32_t AddParticle(glm::vec3 position, float mass);
 
     // A particle that does not move, as if its mass was infinite: e.g. the point a rope hangs from.
     uint32_t AddFixedParticle(glm::vec3 position);
 
-    // The particles must exist. Returns the index of the constraint.
+    // A single constraint. Returns its index.
     uint32_t AddDistanceConstraint(const DistanceConstraint& constraint);
 
     // Keeps two particles at the distance they are now.
@@ -60,12 +78,23 @@ public:
 
     void SetVelocity(uint32_t particle, glm::vec3 velocity);
 
+    // Puts a particle somewhere: meant for the fixed ones, e.g. the point a rope hangs from, when the object it hangs from moves.
+    void SetPosition(uint32_t particle, glm::vec3 position);
+
+    // Moves all the particles by offset, e.g. when the origin of the solver changes.
+    void Translate(glm::vec3 offset);
+
     [[nodiscard]] float GetDistance(uint32_t first, uint32_t second) const;
 
+    // Also of the free places, which hold still, fixed particles.
     [[nodiscard]] std::span<const glm::vec3> GetPositions() const { return _positions; }
 
     [[nodiscard]] std::span<const glm::vec3> GetVelocities() const { return _velocities; }
 
+    // Also the free places, which hold constraints of a particle with itself, that do nothing.
+    [[nodiscard]] std::span<const DistanceConstraint> GetDistanceConstraints() const { return _distanceConstraints; }
+
+    // Places for particles, used and free.
     [[nodiscard]] std::size_t GetParticleCount() const { return _positions.size(); }
 
     [[nodiscard]] const ParticleSolverSettings& GetSettings() const { return _settings; }
@@ -73,6 +102,11 @@ public:
     void SetSettings(const ParticleSolverSettings& settings) { _settings = settings; }
 
 private:
+    // The arrays grow when there is no place left.
+    [[nodiscard]] uint32_t _allocateParticles(uint32_t count);
+
+    [[nodiscard]] uint32_t _allocateConstraints(uint32_t count);
+
     void _integrate(float substepSeconds);
 
     void _solveDistanceConstraints(float substepSeconds);
@@ -84,14 +118,19 @@ private:
     // The particles: an element of each array for each of them. Separate arrays, because the steps of a substep read different ones.
     std::vector<glm::vec3> _positions{};
 
+    std::vector<glm::vec3> _velocities{};
+
     // How much the constraints moved the particles in the current substep.
     std::vector<glm::vec3> _corrections{};
-
-    std::vector<glm::vec3> _velocities{};
 
     // 1 / mass: how much a particle moves when pushed. 0: it does not move. What the solver uses: never divided by.
     std::vector<float> _inverseMasses{};
 
     // A single array: all the fields of a constraint are always used together.
     std::vector<DistanceConstraint> _distanceConstraints{};
+
+    // Which places are used, in the arrays above.
+    RangeAllocator _particleRanges{};
+
+    RangeAllocator _constraintRanges{};
 };

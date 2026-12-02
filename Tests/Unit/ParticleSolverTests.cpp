@@ -229,3 +229,102 @@ TEST(ParticleSolver, NoTimeNoMotion) {
     solver.Step(Step);
     EXPECT_EQ(solver.GetPositions()[particle], glm::vec3{0.f});
 }
+
+TEST(ParticleSolver, TheParticlesOfAnObjectAreContiguous) {
+    ParticleSolver solver{};
+    const std::vector<glm::vec3> positions{glm::vec3{0.f}, glm::vec3{1.f}, glm::vec3{2.f}};
+    const std::vector<float> inverseMasses{0.f, 1.f, 1.f};
+    const auto first{solver.AddParticles(positions, inverseMasses)};
+    const auto second{solver.AddParticles(positions, inverseMasses)};
+    EXPECT_EQ(first.Count, 3u);
+    EXPECT_EQ(second.First, first.First + 3);
+    for (uint32_t i{0}; i < 3; ++i) {
+        EXPECT_EQ(solver.GetPositions()[second.First + i], positions[i]);
+    }
+}
+
+TEST(ParticleSolver, ARemovedObjectGivesItsPlaceToTheNextOne) {
+    ParticleSolver solver{};
+    const std::vector<glm::vec3> positions{glm::vec3{0.f}, {1.f, 0.f, 0.f}};
+    const std::vector<float> inverseMasses{0.f, 1.f};
+    const auto removed{solver.AddParticles(positions, inverseMasses)};
+    const auto removedConstraints{solver.AddDistanceConstraints(std::vector{DistanceConstraint{removed.First, removed.First + 1, 1.f}})};
+    const auto kept{solver.AddParticles(positions, inverseMasses)};
+    solver.AddDistanceConstraint(kept.First, kept.First + 1);
+    solver.Step(Step);
+    const auto keptPosition{solver.GetPositions()[kept.First + 1]};
+
+    solver.RemoveDistanceConstraints(removedConstraints);
+    solver.RemoveParticles(removed);
+    const auto next{solver.AddParticles(positions, inverseMasses)};
+    EXPECT_EQ(next.First, removed.First);
+    EXPECT_EQ(solver.GetPositions()[kept.First + 1], keptPosition) << "the others are not moved";
+    EXPECT_EQ(solver.AddDistanceConstraints(std::vector{DistanceConstraint{next.First, next.First + 1, 1.f}}).First, removedConstraints.First);
+}
+
+TEST(ParticleSolver, RemovedParticlesStayStillAndRemovedConstraintsDoNothing) {
+    ParticleSolver solver{};
+    const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+    const auto bob{solver.AddParticle({0.f, -1.f, 0.f}, 1.f)};
+    const auto rod{solver.AddDistanceConstraint(anchor, bob)};
+    solver.RemoveDistanceConstraints({rod, 1});
+    Simulate(solver, 1.f);
+    EXPECT_LT(solver.GetPositions()[bob].y, -5.f) << "it falls, without its rod";
+
+    const auto position{solver.GetPositions()[bob]};
+    solver.RemoveParticles({bob, 1});
+    Simulate(solver, 1.f);
+    EXPECT_EQ(solver.GetPositions()[bob], position);
+    EXPECT_EQ(solver.GetVelocities()[bob], glm::vec3{0.f});
+}
+
+TEST(ParticleSolver, GrowingKeepsTheMotion) {
+    ParticleSolver solver{};
+    const auto first{solver.AddParticle(glm::vec3{0.f}, 1.f)};
+    solver.SetVelocity(first, {1.f, 0.f, 0.f});
+    solver.Step(Step);
+    const auto position{solver.GetPositions()[first]};
+    const auto velocity{solver.GetVelocities()[first]};
+    for (int i{0}; i < 100; ++i) {
+        solver.AddParticle(glm::vec3{static_cast<float>(i)}, 1.f);
+    }
+    EXPECT_GE(solver.GetParticleCount(), 101u);
+    EXPECT_EQ(solver.GetPositions()[first], position);
+    EXPECT_EQ(solver.GetVelocities()[first], velocity);
+}
+
+TEST(ParticleSolver, AFixedParticleCanBeMoved) {
+    ParticleSolver solver{};
+    const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+    const auto bob{solver.AddParticle({0.f, -1.f, 0.f}, 1.f)};
+    solver.AddDistanceConstraint(anchor, bob);
+    solver.SetPosition(anchor, {0.f, 0.5f, 0.f});
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetPositions()[anchor], glm::vec3(0.f, 0.5f, 0.f)) << "still fixed, where it was put";
+    EXPECT_NEAR(solver.GetDistance(anchor, bob), 1.f, 1e-5f) << "the rod pulled the bob up";
+}
+
+TEST(ParticleSolver, TranslatingKeepsTheMotion) {
+    const auto simulate{[](const glm::vec3 offset) {
+        ParticleSolver solver{};
+        const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+        const auto bob{solver.AddParticle({1.f, 0.f, 0.f}, 1.f)};
+        solver.AddDistanceConstraint(anchor, bob);
+        Simulate(solver, 0.5f);
+        solver.Translate(offset);
+        Simulate(solver, 0.5f);
+        return solver.GetPositions()[bob] - solver.GetPositions()[anchor];
+    }};
+    EXPECT_VEC3_NEAR(simulate({3.f, -2.f, 5.f}), simulate(glm::vec3{0.f}), 1e-4f);
+}
+
+// The positions are floats: the farther from the origin, the larger their smallest step. In a substep a slow particle moves by
+// little, and far enough it would not move at all. Measured, for 10 cm/s in 10 seconds, against 1 m: 0.99995 m at the origin, 1.007 at
+// 100 m, 1.099 at 1 km, 0 at 10 km. This is the area the solver promises.
+TEST(ParticleSolver, ASlowParticleMovesRightWithinAHundredMetersOfTheOrigin) {
+    ParticleSolver solver{WithoutGravity()};
+    const auto particle{solver.AddParticle({100.f, 0.f, 0.f}, 1.f)};
+    solver.SetVelocity(particle, {0.1f, 0.f, 0.f});
+    Simulate(solver, 10.f);
+    EXPECT_NEAR(solver.GetPositions()[particle].x - 100.f, 1.f, 0.01f);
+}
