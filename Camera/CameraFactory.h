@@ -3,23 +3,15 @@
 #include "Components/Camera/Camera.h"
 
 #include <entt/entt.hpp>
+#include <glm/vec3.hpp>
 
-class CameraFactory {
-public:
-    static entt::entity CreateGameCamera(entt::registry& registry,
-                                         glm::vec3 worldPosition,
-                                         float fov,
-                                         float aspectRatio,
-                                         float nearPlaneZDistance,
-                                         float farPlaneZDistance,
-                                         CameraType cameraType);
+namespace CameraFactory {
 
-    // A camera of no particular kind.
-    static entt::entity CreateCamera(entt::registry& registry,
-                                      glm::vec3 worldPosition,
-                                      float fov,
-                                      float aspectRatio,
-                                      float nearPlaneZDistance,
-                                      float farPlaneZDistance,
-                                      CameraType cameraType);
-};
+// A camera of the game. The settings are named where it is made:
+// CreateGameCamera(registry, position, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, aspectRatio).
+entt::entity CreateGameCamera(entt::registry& registry, glm::vec3 worldPosition, const Camera& camera, float aspectRatio);
+
+// A camera of no particular kind.
+entt::entity CreateCamera(entt::registry& registry, glm::vec3 worldPosition, const Camera& camera, float aspectRatio);
+
+}

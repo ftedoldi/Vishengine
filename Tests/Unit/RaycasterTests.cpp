@@ -16,11 +16,7 @@ const Box UnitBox{glm::vec3{-1.f}, glm::vec3{1.f}};
 
 std::optional<float> Intersect(const glm::vec3 origin, const glm::vec3 direction, const Box& box = UnitBox,
                                const float maxDistance = std::numeric_limits<float>::max()) {
-    float distance{};
-    if (Raycaster::IntersectBox(Ray{origin, direction, maxDistance}, box, distance)) {
-        return distance;
-    }
-    return std::nullopt;
+    return Raycaster::IntersectBox(Ray{origin, direction, maxDistance}, box);
 }
 
 }

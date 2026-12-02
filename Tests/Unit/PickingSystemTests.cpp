@@ -332,7 +332,7 @@ TEST_F(PickingSystemTest, ClicksAreIgnoredWhenTheViewportIsEmpty) {
 
 TEST_F(PickingSystemTest, GameCamerasDoNotPick) {
     MakeBoxNode(Registry, {0.f, 0.f, -10.f});
-    CameraFactory::CreateGameCamera(Registry, glm::vec3{0.f}, 90.f, 1.f, 0.1f, 100.f, CameraType::Perspective);
+    CameraFactory::CreateGameCamera(Registry, glm::vec3{0.f}, {.FOV = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f);
     Transforms.Init(Registry);
     SpatialSystem::Init(Registry);
     ClickCenter();

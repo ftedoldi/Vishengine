@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-bool Raycaster::IntersectBox(const Ray& ray, const Box& box, float& distance) {
+std::optional<float> Raycaster::IntersectBox(const Ray& ray, const Box& box) {
     constexpr float epsilon{1e-6f};
 
     float tMin{0.f};
@@ -19,7 +19,7 @@ bool Raycaster::IntersectBox(const Ray& ray, const Box& box, float& distance) {
             // The ray is parallel to this slab. It can hit the box only if the
             // origin is already inside the slab.
             if (origin < min || origin > max) {
-                return false;
+                return std::nullopt;
             }
             continue;
         }
@@ -36,10 +36,9 @@ bool Raycaster::IntersectBox(const Ray& ray, const Box& box, float& distance) {
         tMax = std::min(tMax, t2);
 
         if (tMin > tMax) {
-            return false;
+            return std::nullopt;
         }
     }
 
-    distance = tMin;
-    return true;
+    return tMin;
 }

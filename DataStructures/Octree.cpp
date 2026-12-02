@@ -212,18 +212,19 @@ std::optional<RaycastHit> Octree::Raycast(const Ray& ray, entt::registry& regist
         }
 
         for (const auto& entry : node->Entries) {
-            float distance{};
-            if (Raycaster::IntersectBox(ray, entry.Bounds, distance) && distance <= closestDistance && registry.valid(entry.Entity) &&
-                (!accept || accept(entry.Entity))) {
-                closestDistance = distance;
-                closestHit = RaycastHit{entry.Entity, distance, ray.Origin + ray.Direction * distance};
+            const auto distance{Raycaster::IntersectBox(ray, entry.Bounds)};
+            if (distance && *distance <= closestDistance && registry.valid(entry.Entity) && (!accept || accept(entry.Entity))) {
+                closestDistance = *distance;
+                closestHit = RaycastHit{entry.Entity, *distance, ray.Origin + ray.Direction * *distance};
             }
         }
 
         for (const auto* const child : node->Children) {
-            float distance{};
-            if (child && Raycaster::IntersectBox(ray, GetLooseBounds(*child), distance) && distance <= closestDistance) {
-                nodesToVisit.push_back({child, distance});
+            if (!child) {
+                continue;
+            }
+            if (const auto distance{Raycaster::IntersectBox(ray, GetLooseBounds(*child))}; distance && *distance <= closestDistance) {
+                nodesToVisit.push_back({child, *distance});
                 std::ranges::push_heap(nodesToVisit, isFarther);
             }
         }

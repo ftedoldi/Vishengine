@@ -392,9 +392,9 @@ TEST_F(OctreeTest, RaycastMatchesATestOfEveryEntity) {
         float closest{ray.MaxDistance};
         bool expectedHit{false};
         for (const auto entity : entities) {
-            float distance{};
-            if (Raycaster::IntersectBox(ray, CoordUtils::ComputeWorldSpaceBox(entity, Registry), distance) && distance <= closest) {
-                closest = distance;
+            const auto distance{Raycaster::IntersectBox(ray, CoordUtils::ComputeWorldSpaceBox(entity, Registry))};
+            if (distance && *distance <= closest) {
+                closest = *distance;
                 expectedHit = true;
             }
         }
@@ -726,9 +726,9 @@ TEST_P(OctreeQueries, MatchATestOfEveryEntityAfterManyChanges) {
         float closest{ray.MaxDistance};
         bool isHit{false};
         for (const auto entity : entities) {
-            float distance{};
-            if (Raycaster::IntersectBox(ray, CoordUtils::ComputeWorldSpaceBox(entity, Registry), distance) && distance <= closest) {
-                closest = distance;
+            const auto distance{Raycaster::IntersectBox(ray, CoordUtils::ComputeWorldSpaceBox(entity, Registry))};
+            if (distance && *distance <= closest) {
+                closest = *distance;
                 isHit = true;
             }
         }

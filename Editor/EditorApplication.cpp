@@ -20,7 +20,7 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
 
     const auto& window{_engine.GetWindow()};
     const auto aspectRatio{static_cast<float>(window.GetWidth()) / static_cast<float>(window.GetHeight())};
-    const auto camera{EditorCameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, 45.f, aspectRatio, 0.1f, 300.f, CameraType::Perspective)};
+    const auto camera{EditorCameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, aspectRatio)};
     registry.emplace<ActiveCameraTag>(camera);
     RenderTargetFactory::CreateView(registry, camera, _engine.GetMainFramebuffer(), {RenderLayer::DebugLines});
     const EditorViewports viewports{.Scene = _engine.GetMainFramebuffer(), .CullingDebug = _engine.AddViewportFramebuffer()};

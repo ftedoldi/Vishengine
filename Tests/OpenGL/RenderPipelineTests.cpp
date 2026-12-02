@@ -242,7 +242,7 @@ TEST_F(RenderPipelineTest, ACullingViewpointShowsWhatItCullsFromOutside) {
     AddQuad(Red, {0.f, 0.f, -2.f});
     AddQuad(Green, {100.f, 0.f, -2.f});
     // Looks at the green quad, but shows what the main camera sees.
-    const auto otherCamera{CameraFactory::CreateGameCamera(Registry, {100.f, 0.f, 0.f}, 90.f, 1.f, 0.1f, 100.f, CameraType::Perspective)};
+    const auto otherCamera{CameraFactory::CreateGameCamera(Registry, {100.f, 0.f, 0.f}, {.FOV = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
     const auto otherTarget{AddRenderTarget(otherCamera, DebugView, RenderLayer::SceneMeshes)};
     Registry.emplace<LitPassTag>(otherTarget);
     Registry.get<RenderTarget>(otherTarget).CullingViewpoint = CameraEntity;
@@ -822,7 +822,7 @@ TEST_F(RenderPipelineTest, EachRenderTargetUsesItsOwnCamera) {
     AddAmbientLight();
     AddQuad(Red, {0.f, 0.f, -2.f});
     AddQuad(Green, {100.f, 0.f, -2.f});
-    const auto otherCamera{CameraFactory::CreateGameCamera(Registry, {100.f, 0.f, 0.f}, 90.f, 1.f, 0.1f, 100.f, CameraType::Perspective)};
+    const auto otherCamera{CameraFactory::CreateGameCamera(Registry, {100.f, 0.f, 0.f}, {.FOV = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
     const auto otherTarget{AddRenderTarget(otherCamera, DebugView, RenderLayer::SceneMeshes)};
     Registry.emplace<LitPassTag>(otherTarget);
     EXPECT_EQ(Render(MainView).Center(), (Pixel{255, 0, 0, 255}));
@@ -919,7 +919,7 @@ class CullingDebugViewTest : public RenderPipelineTest {
 protected:
     // The render target is on the camera itself, as in DebugFramebufferPanel.
     void AddDebugCamera(const glm::vec3 position, const float fov = 90.f) {
-        const auto debugCamera{CameraFactory::CreateGameCamera(Registry, position, fov, 1.f, 0.1f, 300.f, CameraType::Perspective)};
+        const auto debugCamera{CameraFactory::CreateGameCamera(Registry, position, {.FOV = fov, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
         auto& target{Registry.emplace<RenderTarget>(debugCamera)};
         target.Viewpoint = debugCamera;
         target.CullingViewpoint = CameraEntity;
@@ -964,7 +964,7 @@ TEST_F(CullingDebugViewTest, BoxesUseTheProjectionOfTheDebugCamera) {
 
 TEST_F(CullingDebugViewTest, TheRenderTargetCanBeOnAnotherEntity) {
     SceneTesting::MakeBoxNode(Registry, {0.f, 0.f, -10.f}, 3.f);
-    const auto debugCamera{CameraFactory::CreateGameCamera(Registry, {0.f, 0.f, 5.f}, 90.f, 1.f, 0.1f, 300.f, CameraType::Perspective)};
+    const auto debugCamera{CameraFactory::CreateGameCamera(Registry, {0.f, 0.f, 5.f}, {.FOV = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
     const auto target{AddRenderTarget(debugCamera, DebugView, RenderLayer::DebugFrustumIntersections)};
     Registry.get<RenderTarget>(target).CullingViewpoint = CameraEntity;
     EXPECT_GT(Render(DebugView).Count(IsInsideColor), 20);

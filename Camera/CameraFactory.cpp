@@ -5,34 +5,17 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Core/TransformUtils.h"
 
-entt::entity CameraFactory::CreateGameCamera(entt::registry& registry,
-                                               const glm::vec3 worldPosition,
-                                               const float fov,
-                                               const float aspectRatio,
-                                               const float nearPlaneZDistance,
-                                               const float farPlaneZDistance,
-                                               const CameraType cameraType) {
-    const auto gameCamera{CreateCamera(registry, worldPosition, fov, aspectRatio, nearPlaneZDistance, farPlaneZDistance, cameraType)};
+entt::entity CameraFactory::CreateGameCamera(entt::registry& registry, const glm::vec3 worldPosition, const Camera& camera, const float aspectRatio) {
+    const auto gameCamera{CreateCamera(registry, worldPosition, camera, aspectRatio)};
     registry.emplace<GameCameraTag>(gameCamera);
     return gameCamera;
 }
 
-entt::entity CameraFactory::CreateCamera(entt::registry& registry,
-                                          const glm::vec3 worldPosition,
-                                          const float fov,
-                                          const float aspectRatio,
-                                          const float nearPlaneZDistance,
-                                          const float farPlaneZDistance,
-                                          const CameraType cameraType) {
+entt::entity CameraFactory::CreateCamera(entt::registry& registry, const glm::vec3 worldPosition, const Camera& camera, const float aspectRatio) {
     const auto cameraEntity{registry.create()};
 
     TransformUtils::AddTransform(registry, cameraEntity, Transform{worldPosition});
-    auto& camera{registry.emplace<Camera>(cameraEntity)};
-    camera.Type = cameraType;
-    camera.FOV = fov;
-    camera.NearPlaneZDistance = nearPlaneZDistance;
-    camera.FarPlaneZDistance = farPlaneZDistance;
-
+    registry.emplace<Camera>(cameraEntity, camera);
     registry.emplace<ViewTransform>(cameraEntity);
 
     // Kept up to date by CameraProjectionSystem.

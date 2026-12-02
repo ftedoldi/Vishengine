@@ -6,6 +6,7 @@
 #include "glm/vec3.hpp"
 
 #include <limits>
+#include <optional>
 
 struct Ray {
     glm::vec3 Origin{};
@@ -19,7 +20,9 @@ struct RaycastHit {
     glm::vec3 Point{};
 };
 
-class Raycaster {
-public:
-    [[nodiscard]] static bool IntersectBox(const Ray& ray, const Box& box, float& distance);
-};
+namespace Raycaster {
+
+// The distance along the ray at which it enters the box (0 if it starts inside), if it does within MaxDistance.
+[[nodiscard]] std::optional<float> IntersectBox(const Ray& ray, const Box& box);
+
+}
