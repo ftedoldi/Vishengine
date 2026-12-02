@@ -9,6 +9,7 @@
 
 #include <ankerl/unordered_dense.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>

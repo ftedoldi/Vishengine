@@ -6,6 +6,7 @@
 
 #include <entt/entt.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <string>
 

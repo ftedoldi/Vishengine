@@ -4,6 +4,8 @@
 
 #include <entt/entt.hpp>
 
+#include <initializer_list>
+
 namespace RenderTargetFactory {
 
 // Draws the lit scene into output, as seen by viewpoint, and the other layers over it. Returns the entity of the target.

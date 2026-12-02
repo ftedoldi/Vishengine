@@ -6,6 +6,7 @@
 
 #include <span>
 #include <string>
+#include <string_view>
 
 // Reusable editor controls, so every panel looks and behaves the same way.
 namespace EditorWidgets {

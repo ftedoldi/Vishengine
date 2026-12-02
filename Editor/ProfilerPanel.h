@@ -3,6 +3,7 @@
 #include "IPanel.h"
 
 #include <array>
+#include <cstddef>
 
 // Shows the frame time history and the timings collected by the Profiler (PROFILE_SCOPE and GPU timers).
 class ProfilerPanel final : public IPanel {

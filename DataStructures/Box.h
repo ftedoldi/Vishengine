@@ -2,7 +2,9 @@
 
 #include "glm/vec3.hpp"
 
+#include <algorithm>
 #include <array>
+#include <limits>
 #include <span>
 
 struct Box {

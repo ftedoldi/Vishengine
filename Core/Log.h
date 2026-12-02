@@ -1,11 +1,13 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <format>
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <utility>
 
 enum class LogLevel : uint8_t {
     Info,
