@@ -57,6 +57,14 @@ struct Node {
 // Nodes are split when they hold too many entries, and merged when they hold too few.
 class Octree {
 public:
+    Octree() = default;
+
+    // The nodes point at each other: the ones of a copy would point into the tree it was copied from.
+    Octree(const Octree&) = delete;
+    Octree& operator=(const Octree&) = delete;
+    Octree(Octree&&) = delete;
+    Octree& operator=(Octree&&) = delete;
+
     // Inserts every entity with a BoundingBox and a WorldTransform. The smallest cells are 2^maxDepth times smaller than
     // the whole scene, as it is now.
     void Init(entt::registry& registry, int32_t maxDepth);
