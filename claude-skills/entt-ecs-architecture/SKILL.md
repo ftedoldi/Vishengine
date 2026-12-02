@@ -123,6 +123,7 @@ The phases are in `Core/Engine` (`BeginFrame`, `Simulate`, `Render`, `EndFrame`)
 ```
 
 - `BeginFrame` is the sync point: it delivers the events, and takes a snapshot of input and time. Entities may be created here.
+- Time: what simulates (the physics) makes `FrameTime::FixedSteps` steps of `FixedStepSeconds`, never one step of `DeltaSeconds`: the same simulated time is the same steps at any frame rate. `DeltaSeconds` (real, at most 0.25 s) is for what follows the real time: camera, user interface, how long a debug line lasts. Pause and speed are in `SimulationSettings`; the accumulator is private to `FrameClock`, which is given the time instead of reading a global clock, so that the tests drive it.
 - GLFW callbacks only enqueue.
 - Trivial steps do not have to be systems: `RenderPipeline` calls `GpuScene::Update()`, which is a class, directly.
 

@@ -2,6 +2,7 @@
 
 #include "AssetStores/AssetLibrary.h"
 #include "Events/WindowEvents.h"
+#include "FrameClock.h"
 #include "InputManager.h"
 #include "RenderPipeline.h"
 #include "RenderingComponents/FramebufferStore.h"
@@ -40,6 +41,7 @@ public:
     // ---- The phases of a frame. Each lists its systems in order, and why.
 
     // What happened outside of the systems since the last frame becomes data: events, time, input. It may create entities.
+    // The time: FrameTime, with the steps that the simulation makes in this frame, as SimulationSettings say.
     void BeginFrame();
 
     void Simulate();
@@ -94,6 +96,8 @@ private:
     bool _isRenderingFrame{false};
 
     ThreadPool _threadPool{};
+
+    FrameClock _clock{};
 
     AssetLibrary _assets;
 

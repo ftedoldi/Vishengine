@@ -12,7 +12,9 @@
 #include "Platform/Paths.h"
 #include "DataStructures/Octree.h"
 #include "Platform/Profiler.h"
+#include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
+#include "Resources/SimulationSettings.h"
 
 #include "imgui.h"
 
@@ -193,6 +195,25 @@ TEST_F(ApplicationTest, TheWheelIsSummedForOneFrame) {
     EXPECT_FLOAT_EQ(input.ScrollDelta, 3.5f);
     engine.BeginFrame();
     EXPECT_FLOAT_EQ(input.ScrollDelta, 0.f);
+}
+
+TEST_F(ApplicationTest, TheSimulationAdvancesInFixedSteps) {
+    Engine engine{};
+    auto& context{engine.GetRegistry().ctx()};
+    const auto& frameTime{context.get<const FrameTime>()};
+    glfwSetTime(100.0);
+    engine.BeginFrame();
+    // 3.6 steps: not on the edge of 3, the timer of GLFW is not exact.
+    glfwSetTime(100.06);
+    engine.BeginFrame();
+    EXPECT_NEAR(frameTime.DeltaSeconds, 0.06f, 1e-3f);
+    EXPECT_EQ(frameTime.FixedSteps, 3u);
+
+    context.get<SimulationSettings>().IsPaused = true;
+    glfwSetTime(100.11);
+    engine.BeginFrame();
+    EXPECT_EQ(frameTime.FixedSteps, 0u);
+    EXPECT_NEAR(frameTime.DeltaSeconds, 0.05f, 1e-3f) << "the real time goes on";
 }
 
 TEST_F(ApplicationTest, TheEngineAloneKeepsNoOctree) {

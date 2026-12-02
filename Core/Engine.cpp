@@ -8,12 +8,12 @@
 #include "ModelLoader.h"
 #include "Platform/Framebuffer.h"
 #include "Platform/Paths.h"
-#include "Platform/Time.h"
 #include "RenderTargetFactory.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
 #include "Resources/MeshPicking.h"
+#include "Resources/SimulationSettings.h"
 #include "Resources/TransformChanges.h"
 #include "Resources/ViewportSizes.h"
 #include "ScopedTimer.h"
@@ -41,6 +41,7 @@ Engine::Engine()
 void Engine::_initResources() {
     auto& context{_registry.ctx()};
     context.emplace<FrameTime>();
+    context.emplace<SimulationSettings>();
     context.emplace<InputState>();
     context.emplace<ViewportSizes>();
     context.emplace<TransformChanges>();
@@ -116,8 +117,8 @@ void Engine::BeginFrame() {
     // Before the events: the ones of the mouse buttons and of the wheel are added to it.
     _registry.ctx().get<InputState>() = _inputManager.Update();
     _dispatcher.update();
-    Time::UpdateDeltaTime();
-    _registry.ctx().get<FrameTime>().DeltaSeconds = Time::GetDeltaTime();
+    auto& context{_registry.ctx()};
+    context.get<FrameTime>() = _clock.Tick(glfwGetTime(), context.get<const SimulationSettings>());
 }
 
 void Engine::Simulate() {
