@@ -8,22 +8,22 @@
 
 namespace CoordUtils {
 
-    // The axis-aligned box that contains box after the transform.
-    Box TransformBox(const Box& box, const Transform& transform);
+// The axis-aligned box that contains box after the transform.
+Box TransformBox(const Box& box, const Transform& transform);
 
-    Box ComputeWorldSpaceBox(entt::entity entity, const entt::registry& registry);
+Box ComputeWorldSpaceBox(entt::entity entity, const entt::registry& registry);
 
-    // An orientation without roll, in degrees. With both at 0 the forward (-Z) is the world one.
-    struct PitchYaw {
-        // Elevation: -90 looks straight down.
-        float Pitch{};
-        // Heading: 90 looks to the right (+X).
-        float Yaw{};
-    };
+// An orientation without roll, in degrees. With both at 0 the forward (-Z) is the world one.
+struct PitchYaw {
+    // Elevation: -90 looks straight down.
+    float Pitch{};
+    // Heading: 90 looks to the right (+X).
+    float Yaw{};
+};
 
-    // Any roll is ignored.
-    PitchYaw GetPitchYaw(const glm::quat& rotation);
+// Any roll is ignored.
+PitchYaw GetPitchYaw(const glm::quat& rotation);
 
-    glm::quat MakeRotation(const PitchYaw& pitchYaw);
+glm::quat MakeRotation(const PitchYaw& pitchYaw);
 
 }
