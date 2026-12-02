@@ -10,7 +10,7 @@ constexpr double Tolerance{1e-6};
 
 }
 
-FrameTime FrameClock::Tick(const double nowSeconds, const SimulationSettings& settings) {
+FrameTime FrameClock::Tick(const double nowSeconds, SimulationSettings& settings) {
     const auto deltaSeconds{_lastSeconds ? std::clamp(nowSeconds - *_lastSeconds, 0.0, MaxDeltaSeconds) : 0.0};
     _lastSeconds = nowSeconds;
 
@@ -20,7 +20,14 @@ FrameTime FrameClock::Tick(const double nowSeconds, const SimulationSettings& se
         return frameTime;
     }
 
-    if (!settings.IsPaused) {
+    if (settings.IsPaused) {
+        // A step asked by hand: the time of the frames still does not count.
+        if (settings.PendingSteps > 0) {
+            --settings.PendingSteps;
+            frameTime.FixedSteps = 1;
+        }
+    } else {
+        settings.PendingSteps = 0;
         _accumulatedSeconds += deltaSeconds * std::max(static_cast<double>(settings.TimeScale), 0.0);
         const auto steps{std::floor((_accumulatedSeconds + Tolerance) / stepSeconds)};
         _accumulatedSeconds = std::max(_accumulatedSeconds - steps * stepSeconds, 0.0);

@@ -24,6 +24,7 @@ enum class Icon {
     Image,
     Play,
     Pause,
+    Step,
     Stop,
     Translate,
     Rotate,

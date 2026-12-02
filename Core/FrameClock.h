@@ -19,7 +19,8 @@ public:
     static constexpr uint32_t MaxStepsPerFrame{8};
 
     // Advances to nowSeconds: the time of the frame that begins. The first time, nothing has passed yet.
-    [[nodiscard]] FrameTime Tick(double nowSeconds, const SimulationSettings& settings);
+    // Takes one of the SimulationSettings::PendingSteps, if paused.
+    [[nodiscard]] FrameTime Tick(double nowSeconds, SimulationSettings& settings);
 
 private:
     // Double precision: as a float, the absolute time is too coarse to measure a frame after some hours.

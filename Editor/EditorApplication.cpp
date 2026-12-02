@@ -11,6 +11,7 @@
 #include "Editor/Systems/PickRequestSystem.h"
 #include "Editor/Systems/PickSelectionSystem.h"
 #include "Platform/Paths.h"
+#include "Resources/SimulationSettings.h"
 #include "ScopedTimer.h"
 
 EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
@@ -27,6 +28,8 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     const EditorViewports viewports{.Scene = _engine.GetMainFramebuffer(), .CullingDebug = _engine.AddViewportFramebuffer()};
 
     _engine.LoadScene(modelPath);
+    // The scene is edited first: the simulation starts with Play.
+    registry.ctx().get<SimulationSettings>().IsPaused = true;
     // Only the editor queries the octree: to pick the lights, which have no mesh.
     RegistryBindings::ConnectOctree(registry);
     SpatialSystem::Init(registry);

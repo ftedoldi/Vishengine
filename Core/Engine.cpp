@@ -118,7 +118,7 @@ void Engine::BeginFrame() {
     _registry.ctx().get<InputState>() = _inputManager.Update();
     _dispatcher.update();
     auto& context{_registry.ctx()};
-    context.get<FrameTime>() = _clock.Tick(glfwGetTime(), context.get<const SimulationSettings>());
+    context.get<FrameTime>() = _clock.Tick(glfwGetTime(), context.get<SimulationSettings>());
 }
 
 void Engine::Simulate() {

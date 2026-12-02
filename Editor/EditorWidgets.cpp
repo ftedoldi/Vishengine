@@ -123,6 +123,10 @@ void DrawIcon(ImDrawList* const drawList, const Icon icon, const ImVec2 center, 
             drawList->AddRectFilled(P(c, h, -0.55f, -0.62f), P(c, h, -0.15f, 0.62f), color, 1.f);
             drawList->AddRectFilled(P(c, h, 0.15f, -0.62f), P(c, h, 0.55f, 0.62f), color, 1.f);
             break;
+        case Icon::Step:
+            drawList->AddTriangleFilled(P(c, h, -0.6f, -0.6f), P(c, h, 0.3f, 0.f), P(c, h, -0.6f, 0.6f), color);
+            drawList->AddRectFilled(P(c, h, 0.35f, -0.6f), P(c, h, 0.65f, 0.6f), color, 1.f);
+            break;
         case Icon::Stop:
             drawList->AddRectFilled(P(c, h, -0.55f, -0.55f), P(c, h, 0.55f, 0.55f), color, h * 0.12f);
             break;

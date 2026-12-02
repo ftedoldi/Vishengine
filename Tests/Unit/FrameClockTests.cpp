@@ -141,3 +141,20 @@ TEST_F(FrameClockTest, StaysAccurateAfterRunningForADay) {
     static_cast<void>(Frame(0.0));
     EXPECT_NEAR(Frame(0.0166).DeltaSeconds, 0.0166f, 1e-6f);
 }
+
+TEST_F(FrameClockTest, WhilePausedTheStepsAskedAreMadeOnePerFrame) {
+    Settings.IsPaused = true;
+    static_cast<void>(Frame(0.0));
+    Settings.PendingSteps = 2;
+    EXPECT_EQ(Frame(Step).FixedSteps, 1u);
+    EXPECT_EQ(Frame(Step).FixedSteps, 1u);
+    EXPECT_EQ(Frame(Step).FixedSteps, 0u);
+    EXPECT_EQ(Settings.PendingSteps, 0u);
+}
+
+TEST_F(FrameClockTest, WhileRunningTheStepsAskedAreDropped) {
+    static_cast<void>(Frame(0.0));
+    Settings.PendingSteps = 3;
+    EXPECT_EQ(Frame(0.001).FixedSteps, 0u);
+    EXPECT_EQ(Settings.PendingSteps, 0u) << "not made later, when paused";
+}
