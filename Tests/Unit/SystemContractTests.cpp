@@ -35,6 +35,7 @@ struct Access {
 const std::map<std::string, Access>& KnownHelpers() {
     static const std::map<std::string, Access> helpers{
         {"TransformUtils::SetRelativeTransform", {{}, {"RelativeTransform", "TransformDirtyFlag"}}},
+        {"TransformUtils::SetRelativeTransforms", {{}, {"RelativeTransform", "TransformDirtyFlag"}}},
         {"EditorSelection::Select", {{}, {"SelectedTag"}}},
         {"EditorSelection::Clear", {{}, {"SelectedTag"}}},
         {"EntityUtils::DestroyHierarchy", {{"MeshNode"}, {"Relationship"}}},

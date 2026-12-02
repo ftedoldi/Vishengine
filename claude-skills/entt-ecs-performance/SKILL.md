@@ -19,6 +19,7 @@ Release, GCC, 50,000 moving entities unless noted. Measure again before deciding
 | `patch()` of the meshes, on a single thread | about 25% of `TransformSystem` with 8 threads |
 | Validating with `storage.contains()` in the hot loop | +0.01-0.04 ms |
 | From EnTT (snapshot before 3.14) to 4.0 | no difference |
+| Writing 100,000 poses: `SetRelativeTransform` one by one, `SetRelativeTransforms` (storages found once), only the pose without the flag | 1.50, 0.93, 0.59 ms. Inserting the flags with `storage.insert()` is not faster than one by one |
 | `VishengineBenchmarks`, 100,000 cubes that all move, per object and frame | about 50 ns, linear from 10,000 to 100,000: writing the pose 15 (mostly inserting `TransformDirtyFlag`), `TransformSystem` 12, octree 13 (22 when they change cell), `GpuScene` 5. The octree, and the world boxes it needs, are now only kept up to date by the editor |
 
 Views on a few entities (cameras, lights, targets) have nothing to gain: do not optimize them. A high `SwapBuffers` is usually VSync, not work.

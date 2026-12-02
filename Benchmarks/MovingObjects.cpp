@@ -98,7 +98,11 @@ public:
             const std::array part{MeshNodeFactory::MeshPart{cube, materials[i % materials.size()]}};
             MeshNodeFactory::AddMeshes(registry, entity, assets.Meshes, part);
             _objects.push_back(entity);
-            _positions.push_back(position);
+            const auto index{static_cast<std::size_t>(entt::to_entity(entity))};
+            if (index >= _positions.size()) {
+                _positions.resize(index + 1);
+            }
+            _positions[index] = position;
         }
         // Until the first frame is over: the objects are added to the systems there.
         _runFrame();
@@ -112,8 +116,12 @@ public:
 
     // Every stride-th object moves at every frame (0: none of them).
     void Measure(const char* const name, const Motion motion, const std::size_t stride) {
+        _moving.clear();
+        for (std::size_t i{0}; stride > 0 && i < _objects.size(); i += stride) {
+            _moving.push_back(_objects[i]);
+        }
         for (int frame{0}; frame < WarmUpFrames; ++frame) {
-            _move(motion, stride);
+            _move(motion);
             _runFrame();
         }
 
@@ -122,7 +130,7 @@ public:
         std::map<std::string, std::vector<double>> steps{};
         for (int frame{0}; frame < MeasuredFrames; ++frame) {
             const auto start{Clock::now()};
-            _move(motion, stride);
+            _move(motion);
             moves.push_back(MillisecondsSince(start));
             _runFrame();
             frames.push_back(MillisecondsSince(start));
@@ -141,8 +149,8 @@ public:
 
 private:
     // As a physics step would: a new pose for each moving object.
-    void _move(const Motion motion, const std::size_t stride) {
-        if (stride == 0) {
+    void _move(const Motion motion) {
+        if (_moving.empty()) {
             return;
         }
         ++_time;
@@ -152,11 +160,11 @@ private:
             offsets[phase] = 0.3f * std::sin(0.1f * static_cast<float>(_time) + static_cast<float>(phase));
         }
         const auto fall{-0.2f * static_cast<float>(_time % 50)};
-        auto& registry{_engine.GetRegistry()};
-        for (std::size_t i{0}; i < _objects.size(); i += stride) {
-            const auto offset{motion == Motion::Sway ? glm::vec3{0.f, 0.f, offsets[i % offsets.size()]} : glm::vec3{0.f, fall, 0.f}};
-            TransformUtils::SetRelativeTransform(registry, _objects[i], Transform{_positions[i] + offset});
-        }
+        TransformUtils::SetRelativeTransforms(_engine.GetRegistry(), _moving, [&](const entt::entity entity) {
+            const auto index{static_cast<std::size_t>(entt::to_entity(entity))};
+            const auto offset{motion == Motion::Sway ? glm::vec3{0.f, 0.f, offsets[index % offsets.size()]} : glm::vec3{0.f, fall, 0.f}};
+            return Transform{_positions[index] + offset};
+        });
     }
 
     // The frame of Game.
@@ -175,7 +183,10 @@ private:
 
     std::vector<entt::entity> _objects{};
 
-    // Where the objects are at rest.
+    // The objects that move in the current measure.
+    std::vector<entt::entity> _moving{};
+
+    // Where the objects are at rest, by entity index.
     std::vector<glm::vec3> _positions{};
 
     int _time{0};
