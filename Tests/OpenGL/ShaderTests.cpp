@@ -89,20 +89,20 @@ TEST_F(ShaderTest, MissingFilesThrow) {
     EXPECT_THROW((Shader{existing, missing}), std::runtime_error);
 }
 
-TEST_F(ShaderTest, CompilationErrorsAreLogged) {
-    const auto shader{MakeShader("#version 460 core\nthis is not glsl", FragmentSource)};
-    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "Shader compilation failed"));
+TEST_F(ShaderTest, CompilationErrorsThrowWithTheFile) {
+    EXPECT_THAT([&] { MakeShader("#version 460 core\nthis is not glsl", FragmentSource); },
+                testing::ThrowsMessage<std::runtime_error>(testing::AllOf(testing::HasSubstr("Shader compilation failed"), testing::HasSubstr("vertex.glsl"))));
 }
 
-TEST_F(ShaderTest, LinkErrorsAreLogged) {
-    const auto shader{MakeShader("#version 460 core\nout vec3 Value;\nvoid main() { Value = vec3(0); gl_Position = vec4(0); }",
-                                 "#version 460 core\nin vec4 Value;\nout vec4 FragColor;\nvoid main() { FragColor = Value; }")};
-    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "Shader program linking failed"));
+TEST_F(ShaderTest, LinkErrorsThrow) {
+    EXPECT_THAT([&] {
+        MakeShader("#version 460 core\nout vec3 Value;\nvoid main() { Value = vec3(0); gl_Position = vec4(0); }",
+                   "#version 460 core\nin vec4 Value;\nout vec4 FragColor;\nvoid main() { FragColor = Value; }");
+    }, testing::ThrowsMessage<std::runtime_error>(testing::HasSubstr("Shader program linking failed")));
 }
 
-TEST_F(ShaderTest, EmptySourcesAreReported) {
-    const auto shader{MakeShader("", "")};
-    EXPECT_FALSE(LogTesting::Messages(LogLevel::Error).empty());
+TEST_F(ShaderTest, EmptySourcesThrow) {
+    EXPECT_THROW(MakeShader("", ""), std::runtime_error);
 }
 
 TEST_F(ShaderTest, ComputeShadersCanBeDispatched) {
@@ -132,8 +132,7 @@ void main() { result = (Values[0] + Values[1]) * float(Factor); }
 
 TEST_F(ShaderTest, ComputeShaderProblemsAreReported) {
     EXPECT_THROW(Shader{(Directory.Path() / "missing.glsl").string()}, std::runtime_error);
-    const Shader shader{Directory.Write("compute.glsl", "#version 460 core\nthis is not glsl").string()};
-    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "Shader compilation failed"));
+    EXPECT_THROW(Shader{Directory.Write("compute.glsl", "#version 460 core\nthis is not glsl").string()}, std::runtime_error);
 }
 
 TEST_F(ShaderTest, SetsUniforms) {

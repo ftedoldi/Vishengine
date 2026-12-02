@@ -1,10 +1,15 @@
 #pragma once
 
-#include <glad/gl.h>
+#include <cstdint>
+#include <optional>
+#include <string>
 
-#include <iostream>
+namespace ShaderUtils {
 
-namespace ShaderUtils{
-    void CheckShaderCompileErrors(unsigned int shader);
-    void CheckProgramLinkingErrors(unsigned int program);
-};
+// What the compiler said, if the shader did not compile.
+[[nodiscard]] std::optional<std::string> GetCompileError(uint32_t shader);
+
+// What the linker said, if the program did not link.
+[[nodiscard]] std::optional<std::string> GetLinkError(uint32_t program);
+
+}

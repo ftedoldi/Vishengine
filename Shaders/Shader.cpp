@@ -2,7 +2,9 @@
 
 #include "ShaderUtils.h"
 
+#include <format>
 #include <fstream>
+#include <ranges>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
@@ -33,14 +35,11 @@ std::string ReadFile(const std::string& path) {
 }
 
 Shader::Shader(const std::string& vertexShaderRelativePath, const std::string& fragmentShaderRelativePath) {
-    // Both files are read before creating anything on the GPU: the constructor throws if one is missing.
-    const auto vertexShaderCode{ReadFile(vertexShaderRelativePath)};
-    const auto fragmentShaderCode{ReadFile(fragmentShaderRelativePath)};
-    _link({{GL_VERTEX_SHADER, vertexShaderCode}, {GL_FRAGMENT_SHADER, fragmentShaderCode}});
+    _link({{GL_VERTEX_SHADER, vertexShaderRelativePath}, {GL_FRAGMENT_SHADER, fragmentShaderRelativePath}});
 }
 
 Shader::Shader(const std::string& computeShaderPath) {
-    _link({{GL_COMPUTE_SHADER, ReadFile(computeShaderPath)}});
+    _link({{GL_COMPUTE_SHADER, computeShaderPath}});
 }
 
 Shader::~Shader() {
@@ -108,23 +107,47 @@ void Shader::UseProgram() const {
 }
 
 void Shader::_link(const std::initializer_list<std::pair<GLenum, std::string>> stages) {
+    // Every file is read before creating anything on the GPU: a missing one throws from here.
+    std::vector<std::string> sources{};
+    std::string paths{};
+    for (const auto& [_, path] : stages) {
+        sources.push_back(ReadFile(path));
+        paths += paths.empty() ? path : ", " + path;
+    }
+
     _programID = glCreateProgram();
 
     std::vector<GLuint> shaders{};
-    for (const auto& [type, code] : stages) {
-        const auto shader{glCreateShader(type)};
+    std::string error{};
+    for (const auto& [stage, code] : std::views::zip(stages, sources)) {
+        const auto shader{glCreateShader(stage.first)};
+        shaders.push_back(shader);
         const auto* const source{code.c_str()};
         glShaderSource(shader, 1, &source, nullptr);
         glCompileShader(shader);
-        ShaderUtils::CheckShaderCompileErrors(shader);
+        if (const auto log{ShaderUtils::GetCompileError(shader)}) {
+            error = std::format("Shader compilation failed: {}\n{}", stage.second, *log);
+            break;
+        }
         glAttachShader(_programID, shader);
-        shaders.push_back(shader);
     }
 
-    glLinkProgram(_programID);
-    ShaderUtils::CheckProgramLinkingErrors(_programID);
+    if (error.empty()) {
+        glLinkProgram(_programID);
+        if (const auto log{ShaderUtils::GetLinkError(_programID)}) {
+            error = std::format("Shader program linking failed: {}\n{}", paths, *log);
+        }
+    }
 
     for (const auto shader : shaders) {
         glDeleteShader(shader);
+    }
+
+    // The application cannot go on with a program that draws nothing. The destructor does not run when the constructor
+    // throws, so the program is deleted here.
+    if (!error.empty()) {
+        glDeleteProgram(_programID);
+        _programID = 0;
+        throw std::runtime_error{error};
     }
 }

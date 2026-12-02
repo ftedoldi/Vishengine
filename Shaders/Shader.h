@@ -58,7 +58,8 @@ private:
 
     mutable ankerl::unordered_dense::map<std::string, GLint> _locationCache{};
 
-    // Compiles the stages (type and code) and links them.
+    // Compiles the stages (type, and the file with the code) and links them. Throws if a file is missing, or if it does not
+    // compile or link: the message says which file, and what the driver said.
     void _link(std::initializer_list<std::pair<GLenum, std::string>> stages);
 };
 
