@@ -143,6 +143,11 @@ The physics is a system of the engine, not of the application: every application
 
 - XPBD with substeps, written here (`Physics/`). The solver (`ParticleSolver`) is a plain class: the particles are rows of flat arrays (one array for each property, `uint32_t` indices), not entities, and a test forbids it to include EnTT or the scene. The objects of the scene that are made of particles are the entities, and keep the indices of theirs.
 - Velocities: `v += corrections / substep`, not `(x - previous) / substep`. The same in theory, but subtracting two nearly equal float positions and dividing by a substep of a millisecond made the momentum drift by 0.1% in 3 seconds.
+- In the scene: an object made of particles is an entity with a description (`Rope`, made with `PhysicsFactory`), and `PhysicsSystem`, which keeps the solver as a private member, adds its `ParticleBody` (the ranges of its particles and constraints; a test forbids anyone else to). The ranges of a destroyed entity are collected by a registry binding and freed in the next update. Removed objects give their ranges to the next ones: the indices of the others never change.
+- The physics runs before `TransformSystem`, so the `WorldTransform` it would read is a frame old: it finds where entities are with `TransformUtils::ComputeWorldTransform()`, which walks up the relative transforms.
+- A fixed particle that follows an object moves a part in each substep (`MoveFixedParticle`), so what it holds gets its motion; put there at once, it is jerked and stopped. Pulling a rope by 5 m in a step is 300 m/s: it flies, as a real one would.
+- Positions are floats relative to the origin of the solver (`PhysicsSettings::Origin`): precise within about 100 m of it (measured, 10 cm/s for 10 s: 0.7% off at 100 m, 10% at 1 km, stuck at 10 km, because the substeps make the increments tiny). Doubles were not chosen: the GPU is slow with them, and the renderer is in floats anyway.
+- What is drawn is between the last two steps, with `FrameTime::FixedStepAlpha`.
 - Every property is tested against the physics it stands for: free fall, the length of a rod, the period of a spring (2 pi sqrt(m compliance)), the momentum, and the extension of a hanging spring (m g compliance) whatever the substeps and the step.
 
 ## Engine and editor
