@@ -46,16 +46,12 @@ public:
         --_count;
     }
 
-    // Null if the value has been removed. Valid until a value is added.
-    [[nodiscard]] const T* Get(const HandleType handle) const {
-        if (handle.Index >= _slots.size()) {
-            return nullptr;
-        }
-        const auto& slot{_slots[handle.Index]};
-        return slot.Generation == handle.Generation && slot.Value ? &*slot.Value : nullptr;
+    // Null if the value has been removed. Valid until a value is added. One function for both: the value is const when the map is.
+    template<typename Self>
+    [[nodiscard]] auto* Get(this Self& self, const HandleType handle) {
+        auto* const slot{handle.Index < self._slots.size() ? &self._slots[handle.Index] : nullptr};
+        return slot && slot->Generation == handle.Generation && slot->Value ? &*slot->Value : nullptr;
     }
-
-    [[nodiscard]] T* Get(const HandleType handle) { return const_cast<T*>(std::as_const(*this).Get(handle)); }
 
     void AddReference(const HandleType handle) {
         if (Get(handle)) {
