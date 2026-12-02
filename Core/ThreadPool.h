@@ -21,6 +21,8 @@ public:
 
     ThreadPool(const ThreadPool&) = delete;
     ThreadPool& operator=(const ThreadPool&) = delete;
+    ThreadPool(ThreadPool&&) = delete;
+    ThreadPool& operator=(ThreadPool&&) = delete;
 
     [[nodiscard]] std::size_t GetThreadCount() const { return _workers.size() + 1; }
 

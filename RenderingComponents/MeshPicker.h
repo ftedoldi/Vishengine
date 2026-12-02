@@ -21,6 +21,8 @@ public:
 
     MeshPicker(const MeshPicker&) = delete;
     MeshPicker& operator=(const MeshPicker&) = delete;
+    MeshPicker(MeshPicker&&) = delete;
+    MeshPicker& operator=(MeshPicker&&) = delete;
 
     // The hit refers to the mesh entity. It uses a view of gpuScene, which must be up to date. It waits for the GPU.
     [[nodiscard]] std::optional<RaycastHit> Pick(GpuScene& gpuScene,

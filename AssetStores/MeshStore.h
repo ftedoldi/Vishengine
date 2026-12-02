@@ -35,6 +35,8 @@ public:
 
     MeshStore(const MeshStore&) = delete;
     MeshStore& operator=(const MeshStore&) = delete;
+    MeshStore(MeshStore&&) = delete;
+    MeshStore& operator=(MeshStore&&) = delete;
 
     Handle<MeshAsset> Add(RawMeshData&& rawMeshData);
 

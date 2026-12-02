@@ -27,6 +27,8 @@ public:
 
     ComponentReferences(const ComponentReferences&) = delete;
     ComponentReferences& operator=(const ComponentReferences&) = delete;
+    ComponentReferences(ComponentReferences&&) = delete;
+    ComponentReferences& operator=(ComponentReferences&&) = delete;
 
 private:
     using HandleType = decltype(Component::Value);

@@ -27,6 +27,11 @@ public:
 
     ~GUIDrawer();
 
+    GUIDrawer(const GUIDrawer&) = delete;
+    GUIDrawer& operator=(const GUIDrawer&) = delete;
+    GUIDrawer(GUIDrawer&&) = delete;
+    GUIDrawer& operator=(GUIDrawer&&) = delete;
+
     /** Step 1: clear the default framebuffer and start a new ImGui frame. */
     void BeginFrame();
 

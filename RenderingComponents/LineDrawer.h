@@ -56,6 +56,8 @@ public:
 
     LineDrawer(const LineDrawer&) = delete;
     LineDrawer& operator=(const LineDrawer&) = delete;
+    LineDrawer(LineDrawer&&) = delete;
+    LineDrawer& operator=(LineDrawer&&) = delete;
 
     // Start a batched draw, as seen with the given view and projection.
     [[nodiscard]] Batch BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, glm::vec3 color = {0.f, 1.f, 0.f}) const;

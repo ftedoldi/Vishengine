@@ -34,6 +34,8 @@ public:
 
     GpuScene(const GpuScene&) = delete;
     GpuScene& operator=(const GpuScene&) = delete;
+    GpuScene(GpuScene&&) = delete;
+    GpuScene& operator=(GpuScene&&) = delete;
 
     // Sends the changes since the last call to the GPU. Must be called once per frame, before culling.
     void Update();

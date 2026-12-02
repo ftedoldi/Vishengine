@@ -26,6 +26,8 @@ public:
 
     HierarchyPanel(const HierarchyPanel&) = delete;
     HierarchyPanel& operator=(const HierarchyPanel&) = delete;
+    HierarchyPanel(HierarchyPanel&&) = delete;
+    HierarchyPanel& operator=(HierarchyPanel&&) = delete;
 
     void OnRender(entt::dispatcher& dispatcher, entt::registry& registry) override;
 
