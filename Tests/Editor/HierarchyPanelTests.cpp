@@ -5,10 +5,12 @@
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Name.h"
+#include "Components/Physics/Rope.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Editor/EditorSelection.h"
 #include "Editor/HierarchyPanel.h"
+#include "Systems/TransformSystem.h"
 
 #include <gmock/gmock.h>
 
@@ -206,6 +208,19 @@ TEST_F(HierarchyPanelTest, CreatesADirectionalLight) {
     ASSERT_TRUE(Registry.valid(entity));
     EXPECT_TRUE((Registry.all_of<DirectionalLight, RelativeTransform, WorldTransform, TransformDirtyFlag, Relationship, ViewTransform, Projection>(entity)));
     EXPECT_GT(Registry.get<DirectionalLight>(entity).Diffuse.r, 0.f);
+}
+
+TEST_F(HierarchyPanelTest, CreatesARopeInFrontOfTheCamera) {
+    SceneTesting::MakeActiveEditorCamera(Registry, {0.f, 0.f, 10.f});
+    // As in a frame: the panels are drawn after the transforms are updated.
+    TransformSystem{}.Update(Registry);
+    Start();
+    Create("Rope");
+    const auto entity{Selected()};
+    ASSERT_TRUE(Registry.valid(entity));
+    EXPECT_EQ(Registry.get<Name>(entity).Value, "Rope");
+    EXPECT_TRUE((Registry.all_of<Rope, BoundingBox, RelativeTransform, WorldTransform, TransformDirtyFlag, Relationship>(entity)));
+    EXPECT_NEAR(Registry.get<RelativeTransform>(entity).Value.Position.z, 4.f, 1e-4f) << "6 m in front of the camera, which looks towards -Z";
 }
 
 TEST_F(HierarchyPanelTest, TheCreationMenuOpensWithARightClickOnEmptySpace) {

@@ -1,5 +1,6 @@
 #include "HierarchyPanel.h"
 
+#include "Components/Camera/ActiveCameraTag.h"
 #include "Components/Camera/Camera.h"
 #include "Components/DeadTag.h"
 #include "Components/Lights/DirectionalLight.h"
@@ -7,7 +8,9 @@
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
 #include "Components/Relationship.h"
+#include "Components/Transforms/WorldTransform.h"
 #include "Core/LightFactory.h"
+#include "Core/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
 #include "Editor/EditorSelection.h"
 #include "EditorTheme.h"
@@ -181,6 +184,20 @@ void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
         auto& light{registry.get<DirectionalLight>(entity)};
         light.Diffuse = glm::vec3{0.5f};
         light.Specular = glm::vec3{0.5f};
+        EditorSelection::Select(registry, entity);
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem("Rope")) {
+        const auto entity{registry.create()};
+        registry.emplace<Name>(entity, "Rope");
+        // In front of the camera, to be seen at once: it hangs along the X axis, and falls when the simulation runs.
+        Transform transform{};
+        const auto cameras{registry.view<const ActiveCameraTag, const WorldTransform>()};
+        if (cameras.begin() != cameras.end()) {
+            transform.Position = cameras.get<const WorldTransform>(*cameras.begin()).Value.TransformPosition({-1.f, 1.f, -6.f});
+        }
+        TransformUtils::AddTransform(registry, entity, transform);
+        PhysicsFactory::AddRope(registry, entity);
         EditorSelection::Select(registry, entity);
     }
 }

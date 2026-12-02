@@ -5,6 +5,7 @@
 #include "Events/ApplicationEvents.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/Resources/DebugDrawSettings.h"
+#include "Resources/PhysicsSettings.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -132,6 +133,9 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
         ImGui::Separator();
         auto& debugDrawSettings{registry.ctx().emplace<DebugDrawSettings>()};
         ImGui::MenuItem("Show Picking Ray", nullptr, &debugDrawSettings.ShowPickingRay);
+        if (auto* const physicsSettings{registry.ctx().find<PhysicsSettings>()}) {
+            ImGui::MenuItem("Physics Constraints", nullptr, &physicsSettings->DrawConstraints);
+        }
         ImGui::EndMenu();
     }
 
