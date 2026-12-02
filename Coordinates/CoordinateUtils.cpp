@@ -20,7 +20,7 @@ namespace CoordUtils {
         return Box{center - extent, center + extent};
     }
 
-    Box ComputeWorldSpaceBox(const entt::entity entity, entt::registry& registry) {
+    Box ComputeWorldSpaceBox(const entt::entity entity, const entt::registry& registry) {
         return TransformBox(registry.get<BoundingBox>(entity).Box, registry.get<WorldTransform>(entity).Value);
     }
 

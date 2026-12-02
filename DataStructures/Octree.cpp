@@ -104,6 +104,26 @@ void CollectInFrustum(const OC::Node& node, const Frustum& frustum, std::vector<
     }
 }
 
+template<typename Locations>
+// Locations: the storage of the OctreeLocation components.
+void AddEntry(OC::Node* const node, const OC::Entry& entry, Locations& locations) {
+    locations.get(entry.Entity) = OctreeLocation{node, static_cast<uint32_t>(node->Entries.size())};
+    node->Entries.push_back(entry);
+}
+
+template<typename Locations>
+void RemoveEntry(OC::Node* const node, const uint32_t index, Locations& locations) {
+    // The last entry takes its place.
+    if (index + 1 < node->Entries.size()) {
+        node->Entries[index] = node->Entries.back();
+        // Entities destroyed behind the back of the octree have no location any more.
+        if (const auto moved{node->Entries[index].Entity}; locations.contains(moved)) {
+            locations.get(moved).Index = index;
+        }
+    }
+    node->Entries.pop_back();
+}
+
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -176,7 +196,7 @@ void Octree::Remove(const entt::entity entity, entt::registry& registry) {
     if (!location.Node) {
         return;
     }
-    _removeEntry(location.Node, location.Index, locations);
+    RemoveEntry(location.Node, location.Index, locations);
     for (auto* node{location.Node}; node; node = node->Parent) {
         --node->SubtreeEntryCount;
     }
@@ -185,7 +205,7 @@ void Octree::Remove(const entt::entity entity, entt::registry& registry) {
     _shrink();
 }
 
-std::optional<RaycastHit> Octree::Raycast(const Ray& ray, entt::registry& registry) const {
+std::optional<RaycastHit> Octree::Raycast(const Ray& ray, const entt::registry& registry) const {
     return Raycast(ray, registry, [](entt::entity) { return true; });
 }
 
@@ -228,7 +248,7 @@ void Octree::_updateEntry(const entt::entity entity, const Box& bounds, Location
         ancestor = ancestor->Parent;
     }
 
-    _removeEntry(node, index, locations);
+    RemoveEntry(node, index, locations);
     for (auto* parent{node}; parent; parent = parent->Parent) {
         --parent->SubtreeEntryCount;
         if (parent == ancestor) {
@@ -249,7 +269,7 @@ template<typename Locations>
 void Octree::_insert(const entt::entity entity, const Box& bounds, Locations& locations) {
     if (!IsValid(bounds)) {
         ++_rootNode->SubtreeEntryCount;
-        _addEntry(_rootNode, OC::Entry{entity, bounds}, locations);
+        AddEntry(_rootNode, OC::Entry{entity, bounds}, locations);
         return;
     }
     _expand(bounds, locations);
@@ -263,7 +283,7 @@ void Octree::_insertBelow(OC::Node* node, const entt::entity entity, const Box& 
         ++node->SubtreeEntryCount;
         const bool isLeaf{node->ChildCount == 0};
         if (!_fitsChild(*node, bounds) || (isLeaf && node->Entries.size() < MaxLeafEntries)) {
-            _addEntry(node, OC::Entry{entity, bounds}, locations);
+            AddEntry(node, OC::Entry{entity, bounds}, locations);
             return;
         }
         if (isLeaf) {
@@ -271,25 +291,6 @@ void Octree::_insertBelow(OC::Node* node, const entt::entity entity, const Box& 
         }
         node = _getOrCreateChild(node, center);
     }
-}
-
-template<typename Locations>
-void Octree::_addEntry(OC::Node* const node, const OC::Entry& entry, Locations& locations) const {
-    locations.get(entry.Entity) = OctreeLocation{node, static_cast<uint32_t>(node->Entries.size())};
-    node->Entries.push_back(entry);
-}
-
-template<typename Locations>
-void Octree::_removeEntry(OC::Node* const node, const uint32_t index, Locations& locations) const {
-    // The last entry takes its place.
-    if (index + 1 < node->Entries.size()) {
-        node->Entries[index] = node->Entries.back();
-        // Entities destroyed behind the back of the octree have no location any more.
-        if (const auto moved{node->Entries[index].Entity}; locations.contains(moved)) {
-            locations.get(moved).Index = index;
-        }
-    }
-    node->Entries.pop_back();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -305,7 +306,7 @@ void Octree::_split(OC::Node* const node, Locations& locations) {
         if (_fitsChild(*node, entry.Bounds) && locations.contains(entry.Entity)) {
             auto* const child{_getOrCreateChild(node, entry.Bounds.GetCenter())};
             ++child->SubtreeEntryCount;
-            _addEntry(child, entry, locations);
+            AddEntry(child, entry, locations);
         } else {
             if (locations.contains(entry.Entity)) {
                 locations.get(entry.Entity).Index = static_cast<uint32_t>(keptCount);
@@ -325,7 +326,7 @@ void Octree::_merge(OC::Node* const node, Locations& locations) {
         _merge(child, locations);
         for (const auto& entry : child->Entries) {
             if (locations.contains(entry.Entity)) {
-                _addEntry(node, entry, locations);
+                AddEntry(node, entry, locations);
             } else {
                 node->Entries.push_back(entry);
             }
@@ -373,11 +374,11 @@ void Octree::_expand(const Box& bounds, Locations& locations) {
                 ++i;
                 continue;
             }
-            _removeEntry(oldRoot, i, locations);
+            RemoveEntry(oldRoot, i, locations);
             --oldRoot->SubtreeEntryCount;
             ++newRoot->SubtreeEntryCount;
             if (locations.contains(entry.Entity)) {
-                _addEntry(newRoot, entry, locations);
+                AddEntry(newRoot, entry, locations);
             } else {
                 newRoot->Entries.push_back(entry);
             }

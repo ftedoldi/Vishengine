@@ -86,12 +86,12 @@ public:
     void Remove(entt::entity entity, entt::registry& registry);
 
     // The closest entity whose bounds are hit by the ray.
-    [[nodiscard]] std::optional<RaycastHit> Raycast(const Ray& ray, entt::registry& registry) const;
+    [[nodiscard]] std::optional<RaycastHit> Raycast(const Ray& ray, const entt::registry& registry) const;
 
     // The closest one among the entities that accept(entity) is true for.
     template<typename Accept>
         requires std::predicate<const Accept&, entt::entity>
-    [[nodiscard]] std::optional<RaycastHit> Raycast(const Ray& ray, entt::registry& registry, const Accept& accept) const;
+    [[nodiscard]] std::optional<RaycastHit> Raycast(const Ray& ray, const entt::registry& registry, const Accept& accept) const;
 
     // The entities whose bounds are in the frustum.
     [[nodiscard]] std::vector<entt::entity> QueryFrustum(const Frustum& frustum) const;
@@ -113,12 +113,6 @@ private:
     // Inserts in node or in one of its descendants. The entity must belong to the cell of node.
     template<typename Locations>
     void _insertBelow(OC::Node* node, entt::entity entity, const Box& bounds, Locations& locations);
-
-    template<typename Locations>
-    void _addEntry(OC::Node* node, const OC::Entry& entry, Locations& locations) const;
-
-    template<typename Locations>
-    void _removeEntry(OC::Node* node, uint32_t index, Locations& locations) const;
 
     // Moves the entries that are small enough to the children.
     template<typename Locations>
@@ -162,7 +156,7 @@ private:
 
 template<typename Accept>
     requires std::predicate<const Accept&, entt::entity>
-std::optional<RaycastHit> Octree::Raycast(const Ray& ray, entt::registry& registry, const Accept& accept) const {
+std::optional<RaycastHit> Octree::Raycast(const Ray& ray, const entt::registry& registry, const Accept& accept) const {
     if (!_rootNode) {
         return std::nullopt;
     }

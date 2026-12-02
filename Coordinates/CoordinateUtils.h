@@ -11,7 +11,7 @@ namespace CoordUtils {
     // The axis-aligned box that contains box after the transform.
     Box TransformBox(const Box& box, const Transform& transform);
 
-    Box ComputeWorldSpaceBox(entt::entity entity, entt::registry& registry);
+    Box ComputeWorldSpaceBox(entt::entity entity, const entt::registry& registry);
 
     glm::vec3 RotateVectorByQuaternion(glm::quat quaternion, glm::vec3 vector);
 
