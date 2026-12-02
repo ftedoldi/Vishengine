@@ -137,7 +137,7 @@ The phases are in `Core/Engine` (`BeginFrame`, `Simulate`, `Render`, `EndFrame`)
 If a change requires remembering something else (a flag, a signal), make it go through a single function, and let a test forbid the rest:
 - transforms: only with `TransformUtils`, which sets `TransformDirtyFlag`;
 - `Mesh` and `Material`: only with `replace()`/`patch()`, otherwise the reference counts and GpuScene do not notice;
-- archetypes: only in the factories (`LightFactory`, `CameraFactory`, `RenderTargetFactory`).
+- archetypes: only in the factories (`LightFactory`, `CameraFactory`, `RenderTargetFactory`, `MeshNodeFactory`). The importers use them too: `ModelLoader` makes its nodes with `MeshNodeFactory`, so a model and a scene made from code cannot differ.
 
 Before adding a state, check whether it already exists. Mistakes already made here: the direction of the light written in `WorldTransform` (derived), the orientation of the camera stored three times.
 

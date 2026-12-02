@@ -1,7 +1,6 @@
 #pragma once
 
 #include "AssetStores/AssetLibrary.h"
-#include "Components/Mesh.h"
 
 #include "assimp/Importer.hpp"
 #include "assimp/scene.h"
@@ -9,7 +8,6 @@
 
 #include <ankerl/unordered_dense.h>
 
-#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -24,9 +22,7 @@ public:
 private:
     void _processNode(const aiNode* node, const aiScene* scene, entt::entity parentEntity, const aiMatrix4x4& accumulatedTransform);
 
-    entt::entity _createNodeEntity(entt::entity parentEntity, const aiMatrix4x4& matrixTransform, std::string nodeName) const;
-
-    entt::entity _processMesh(const aiMesh* sourceMesh, uint32_t assimpMeshIndex, const aiScene* scene);
+    [[nodiscard]] Handle<MeshAsset> _loadMesh(const aiMesh* sourceMesh, uint32_t sourceMeshIndex);
 
     // Null if the material has no texture of that type.
     [[nodiscard]] Handle<Texture> _loadTexture(const aiScene* scene, const aiMaterial* material, aiTextureType type);
@@ -42,6 +38,6 @@ private:
     std::filesystem::path _modelPath{};
 
     // By index in the scene of Assimp.
-    ankerl::unordered_dense::map<uint32_t, Mesh> _processedMeshes{};
+    ankerl::unordered_dense::map<uint32_t, Handle<MeshAsset>> _loadedMeshes{};
     ankerl::unordered_dense::map<uint32_t, Handle<MaterialAsset>> _loadedMaterials{};
 };

@@ -92,6 +92,16 @@ TEST(Architecture, TransformsAreOnlyChangedByTransformUtils) {
     }
 }
 
+TEST(Architecture, VisibleObjectsAreOnlyMadeByTheirFactory) {
+    const auto files{ReadFolders({"AssetStores", "Camera", "Core", "Editor", "RenderingComponents", "Systems"})};
+    ASSERT_FALSE(files.empty());
+    for (const auto& file : files) {
+        if (file.Path.stem() != "MeshNodeFactory") {
+            file.Forbid(R"(emplace\w*<\s*(MeshNode|MeshOwner)\s*>)", "Use MeshNodeFactory, which knows all the components they need.");
+        }
+    }
+}
+
 TEST(Architecture, ThePanelsDoNotKnowTheSystems) {
     for (const auto& file : ReadFolder("Editor")) {
         const auto isPipeline{file.Path.stem() == "EditorApplication"};

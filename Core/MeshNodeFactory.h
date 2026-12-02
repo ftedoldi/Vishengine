@@ -1,0 +1,30 @@
+#pragma once
+
+#include "AssetStores/Handle.h"
+
+#include <entt/entt.hpp>
+
+#include <span>
+
+struct MaterialAsset;
+struct MeshAsset;
+class MeshStore;
+
+// The only place that knows which components a visible object is made of: a node in the hierarchy, with a transform and a box,
+// and the mesh entities that draw it (see MeshNode). The models are loaded with it, and the scenes made from code too.
+namespace MeshNodeFactory {
+
+// One of the meshes of a node, with what it looks like.
+struct MeshPart {
+    Handle<MeshAsset> Shape{};
+
+    Handle<MaterialAsset> Look{};
+};
+
+// Makes entity a node drawn with parts, whose meshes must be in meshes: adds a mesh entity for each of them, and the box that
+// contains them all. An entity that already has a transform keeps it, and its parent; the others get one at the origin and without
+// parent (see TransformUtils::AddTransform). The meshes follow the node from the next update of TransformSystem.
+// The entity must not be a mesh node yet.
+void AddMeshes(entt::registry& registry, entt::entity entity, const MeshStore& meshes, std::span<const MeshPart> parts);
+
+}

@@ -1,22 +1,15 @@
 #include "ModelLoader.h"
 
-#include "Components/BoundingBox.h"
-#include "Components/Material.h"
-#include "Components/MeshNode.h"
 #include "Components/Name.h"
-#include "Components/Transforms/WorldTransform.h"
-#include "DataStructures/Box.h"
 #include "Core/Log.h"
+#include "Core/MeshNodeFactory.h"
 #include "Core/TransformUtils.h"
 #include "Platform/Paths.h"
 
 #include "assimp/postprocess.h"
 
 #include <filesystem>
-#include <limits>
-#include <ranges>
-#include <unordered_map>
-#include <utility>
+#include <vector>
 
 namespace {
 
@@ -47,7 +40,7 @@ bool ModelLoader::ImportModel(const std::filesystem::path& modelPath) {
 
     _modelPath = modelPath;
     // The indices of Assimp are only meaningful within a single scene.
-    _processedMeshes.clear();
+    _loadedMeshes.clear();
     _loadedMaterials.clear();
 
     _processNode(scene->mRootNode, scene, entt::null, aiMatrix4x4{});
@@ -63,34 +56,20 @@ void ModelLoader::_processNode(const aiNode* const node,
     aiMatrix4x4 worldTransform{accumulatedTransform * node->mTransformation};
 
     if (node->mNumMeshes > 0) {
-        // Create a node entity that holds the accumulated transform.
-        // All mesh entities for this node become children of this node entity
-        // with identity transforms, keeping the hierarchy correct even when
-        // a single node contains multiple meshes.
-        const auto nodeEntity{_createNodeEntity(parentEntity, worldTransform, node->mName.C_Str())};
-
-        // Streaming over Assimp data - no large intermediate buffer needed.
-        glm::vec3 bboxMin{std::numeric_limits<float>::max()};
-        glm::vec3 bboxMax{std::numeric_limits<float>::lowest()};
-        for (uint32_t i{0}; i < node->mNumMeshes; ++i) {
-            const auto* const mesh{scene->mMeshes[node->mMeshes[i]]};
-            for (uint32_t v{0}; v < mesh->mNumVertices; ++v) {
-                const glm::vec3 pos{mesh->mVertices[v].x, mesh->mVertices[v].y, mesh->mVertices[v].z};
-                bboxMin = glm::min(bboxMin, pos);
-                bboxMax = glm::max(bboxMax, pos);
-            }
-        }
-
-        auto& meshNodeChildren{_registry.get<MeshNode>(nodeEntity).Meshes};
+        // The node holds the accumulated transform, and its meshes follow it.
+        std::vector<MeshNodeFactory::MeshPart> parts{};
+        parts.reserve(node->mNumMeshes);
         for (uint32_t i{0}; i < node->mNumMeshes; ++i) {
             const auto sourceMeshIndex{node->mMeshes[i]};
             const auto* const sourceMesh{scene->mMeshes[sourceMeshIndex]};
-            const auto mesh{_processMesh(sourceMesh, sourceMeshIndex, scene)};
-            _registry.emplace<MeshOwner>(mesh, nodeEntity);
-            meshNodeChildren.push_back(mesh);
+            parts.push_back({_loadMesh(sourceMesh, sourceMeshIndex), _loadMaterial(scene, sourceMesh->mMaterialIndex)});
         }
 
-        _registry.emplace<BoundingBox>(nodeEntity, Box{bboxMin, bboxMax});
+        const auto nodeEntity{_registry.create()};
+        _registry.emplace<Name>(nodeEntity, node->mName.C_Str());
+        TransformUtils::AddTransform(_registry, nodeEntity, DecomposeMatrixIntoTransform(worldTransform), parentEntity);
+        MeshNodeFactory::AddMeshes(_registry, nodeEntity, _assets.Meshes, parts);
+
         worldTransform = aiMatrix4x4{};
         parentEntity = nodeEntity;
     }
@@ -100,25 +79,9 @@ void ModelLoader::_processNode(const aiNode* const node,
     }
 }
 
-entt::entity ModelLoader::_createNodeEntity(const entt::entity parentEntity, const aiMatrix4x4& matrixTransform, std::string nodeName) const {
-    const auto nodeEntity{_registry.create()};
-
-    _registry.emplace<Name>(nodeEntity).Value = std::move(nodeName);
-
-    TransformUtils::AddTransform(_registry, nodeEntity, DecomposeMatrixIntoTransform(matrixTransform), parentEntity);
-    _registry.emplace<MeshNode>(nodeEntity);
-
-    return nodeEntity;
-}
-
-entt::entity ModelLoader::_processMesh(const aiMesh* const sourceMesh, const uint32_t assimpMeshIndex, const aiScene* const scene) {
-    const auto meshEntity{_registry.create()};
-    _registry.emplace<WorldTransform>(meshEntity);
-
-    if (const auto it{_processedMeshes.find(assimpMeshIndex)}; it != _processedMeshes.end()) {
-        _registry.emplace<Mesh>(meshEntity, it->second);
-        _registry.emplace<Material>(meshEntity, _loadMaterial(scene, sourceMesh->mMaterialIndex));
-        return meshEntity;
+Handle<MeshAsset> ModelLoader::_loadMesh(const aiMesh* const sourceMesh, const uint32_t sourceMeshIndex) {
+    if (const auto it{_loadedMeshes.find(sourceMeshIndex)}; it != _loadedMeshes.end()) {
+        return it->second;
     }
 
     std::vector<glm::vec3> vertices{};
@@ -127,10 +90,6 @@ entt::entity ModelLoader::_processMesh(const aiMesh* const sourceMesh, const uin
     std::vector<glm::vec3> normals{};
 
     vertices.reserve(sourceMesh->mNumVertices);
-    normals.reserve(sourceMesh->mNumVertices);
-    textureCoords.reserve(sourceMesh->mNumVertices);
-    // The importer makes triangles of every face.
-    indices.reserve(static_cast<std::size_t>(sourceMesh->mNumFaces) * 3);
 
     // Process vertices
     for(uint32_t i{0}; i < sourceMesh->mNumVertices; ++i) {
@@ -152,25 +111,15 @@ entt::entity ModelLoader::_processMesh(const aiMesh* const sourceMesh, const uin
 
     // Process indices
     for(uint32_t i{0}; i < sourceMesh->mNumFaces; ++i) {
-        // A reference: a copy of an aiFace allocates its own array of indices.
-        const auto& face{sourceMesh->mFaces[i]};
+        const auto face{sourceMesh->mFaces[i]};
         for(uint32_t j{0}; j < face.mNumIndices; ++j) {
             indices.push_back(face.mIndices[j]);
         }
     }
 
-    const Mesh mesh{_assets.Meshes.Add({
-            std::move(vertices),
-            std::move(indices),
-            std::move(textureCoords),
-            std::move(normals)})};
-
-    _processedMeshes.emplace(assimpMeshIndex, mesh);
-    _registry.emplace<Mesh>(meshEntity, mesh);
-
-    _registry.emplace<Material>(meshEntity, _loadMaterial(scene, sourceMesh->mMaterialIndex));
-
-    return meshEntity;
+    const auto mesh{_assets.Meshes.Add({std::move(vertices), std::move(indices), std::move(textureCoords), std::move(normals)})};
+    _loadedMeshes.emplace(sourceMeshIndex, mesh);
+    return mesh;
 }
 
 Handle<Texture> ModelLoader::_loadTexture(const aiScene* const scene, const aiMaterial* const material, const aiTextureType type) {
@@ -195,32 +144,32 @@ Handle<MaterialAsset> ModelLoader::_loadMaterial(const aiScene* const scene, con
     glm::vec4 diffuseColor{};
     glm::vec3 specularColor{};
 
-    const auto * const sourceMaterial{scene->mMaterials[assimpMaterialIndex]};
-    if(sourceMaterial->GetTextureCount(aiTextureType_DIFFUSE) > 0) [[likely]]{
-        textureDiffuse = _loadTexture(scene, sourceMaterial, aiTextureType_DIFFUSE);
+    const auto * const aiMaterial{scene->mMaterials[assimpMaterialIndex]};
+    if(aiMaterial->GetTextureCount(aiTextureType_DIFFUSE) > 0) [[likely]]{
+        textureDiffuse = _loadTexture(scene, aiMaterial, aiTextureType_DIFFUSE);
     } else [[unlikely]] {
         aiColor4D diffuseColor4D{};
-        if(sourceMaterial->Get(AI_MATKEY_COLOR_DIFFUSE, diffuseColor4D) == AI_SUCCESS) {
+        if(aiMaterial->Get(AI_MATKEY_COLOR_DIFFUSE, diffuseColor4D) == AI_SUCCESS) {
             // This part of code is never reached thanks to a bug in Assimp: https://github.com/assimp/assimp/issues/6179?issue=assimp%7Cassimp%7C5543
             diffuseColor = {diffuseColor4D.r, diffuseColor4D.g, diffuseColor4D.b, diffuseColor4D.a};
         } else {
             // No color? You get a full black model :)
             diffuseColor = {0, 0, 0, 1};
-            Log::Warning("Material '{}' has neither a diffuse texture nor a diffuse color", sourceMaterial->GetName().C_Str());
+            Log::Warning("Material '{}' has neither a diffuse texture nor a diffuse color", aiMaterial->GetName().C_Str());
         }
     }
 
-    if(sourceMaterial->GetTextureCount(aiTextureType_SPECULAR) > 0) [[likely]] {
-        textureSpecular = _loadTexture(scene, sourceMaterial, aiTextureType_SPECULAR);
+    if(aiMaterial->GetTextureCount(aiTextureType_SPECULAR) > 0) [[likely]] {
+        textureSpecular = _loadTexture(scene, aiMaterial, aiTextureType_SPECULAR);
     } else [[unlikely]] {
         aiColor3D specular{};
 
-        if(sourceMaterial->Get(AI_MATKEY_COLOR_SPECULAR, specular) == AI_SUCCESS) {
+        if(aiMaterial->Get(AI_MATKEY_COLOR_SPECULAR, specular) == AI_SUCCESS) {
             specularColor = {specular.r, specular.g, specular.b};
         }
     }
 
-    const auto textureNormal{_loadTexture(scene, sourceMaterial, aiTextureType_NORMALS)};
+    const auto textureNormal{_loadTexture(scene, aiMaterial, aiTextureType_NORMALS)};
 
     const auto material{_assets.Materials.FindOrAdd({textureDiffuse, textureSpecular, textureNormal, diffuseColor, specularColor})};
     _loadedMaterials.emplace(assimpMaterialIndex, material);

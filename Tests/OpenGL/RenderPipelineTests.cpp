@@ -9,6 +9,7 @@
 #include "Support/TestDrawable.h"
 
 #include "AssetStores/AssetLibrary.h"
+#include "AssetStores/MeshShapes.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
@@ -18,8 +19,11 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
+#include "Core/EntityUtils.h"
 #include "Core/LightFactory.h"
+#include "Core/MeshNodeFactory.h"
 #include "Core/ModelLoader.h"
+#include "Core/TransformUtils.h"
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
 #include "Resources/DebugLines.h"
@@ -225,6 +229,25 @@ TEST_F(RenderPipelineTest, BackFacesAreNotDrawn) {
     AddAmbientLight();
     AddInstance(MakeQuadMesh(Red), Transform{{0.f, 0.f, -2.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})});
     EXPECT_TRUE(IsBackground(Render().Center()));
+}
+
+TEST_F(RenderPipelineTest, ClosedShapesAreSeenFromEverySide) {
+    AddAmbientLight();
+    for (auto&& [name, geometry] : {std::pair{"box", MeshShapes::MakeBox(glm::vec3{0.5f})}, std::pair{"sphere", MeshShapes::MakeSphere(0.5f)}}) {
+        // Each its own: the mesh and the material are released with the last entity that uses them.
+        const auto node{Registry.create()};
+        MeshNodeFactory::AddMeshes(Registry, node, Assets->Meshes, std::vector<MeshNodeFactory::MeshPart>{{Assets->Meshes.Add(RawMeshData{geometry}), Assets->Materials.Add({.ColorDiffuse = Red})}});
+        for (const auto& rotation : {glm::quat{0.f, 0.f, 0.f, 1.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f}),
+                                     glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f}), glm::angleAxis(glm::radians(90.f), glm::vec3{1.f, 0.f, 0.f}),
+                                     glm::angleAxis(glm::radians(-90.f), glm::vec3{1.f, 0.f, 0.f})}) {
+            SCOPED_TRACE(name);
+            TransformUtils::SetRelativeTransform(Registry, node, Transform{{0.f, 0.f, -3.f}, rotation});
+            const auto image{Render()};
+            EXPECT_EQ(image.Center(), (Pixel{255, 0, 0, 255}));
+            EXPECT_TRUE(IsBackground(image.At(2, 2)));
+        }
+        EntityUtils::DestroyHierarchy(Registry, node);
+    }
 }
 
 TEST_F(RenderPipelineTest, OnlyTheMeshesInTheViewAreSubmitted) {
