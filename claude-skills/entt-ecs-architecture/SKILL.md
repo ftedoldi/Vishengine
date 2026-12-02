@@ -122,6 +122,18 @@ The phases are in `Core/Engine` (`BeginFrame`, `Simulate`, `Render`, `EndFrame`)
 { PROFILE_SCOPE("Directional Light"); DirectionalLightSystem::Update(_registry); }
 ```
 
+The order of a frame, and where each kind of code goes:
+
+| Phase | Who | What |
+|---|---|---|
+| `BeginFrame` | engine | events, input, time (`FrameTime`) |
+| logic of the application | `Game`, `EditorApplication` | its own systems: input of the editor, rules of a game, forces and objects to add to the simulation |
+| `Simulate` | engine | first the physics, `FixedSteps` times, which writes the poses of its bodies with `TransformUtils::SetRelativeTransforms` (interpolated with `FixedStepAlpha`); then `Transform`, which propagates them, and what needs the world transforms |
+| after `Simulate` | application | what reads the world transforms, e.g. `SpatialSystem` in the editor |
+| `Render`, `EndFrame` | engine | drawing, destroying the dead entities |
+
+The physics is a system of the engine, not of the application: every application simulates the same way, and the editor only pauses it (`SimulationSettings`). A game is an application like `Game` that puts the phases in order with its own systems; its objects are made from code with `MeshShapes`, `MeshNodeFactory` and the held assets.
+
 - `BeginFrame` is the sync point: it delivers the events, and takes a snapshot of input and time. Entities may be created here.
 - Time: what simulates (the physics) makes `FrameTime::FixedSteps` steps of `FixedStepSeconds`, never one step of `DeltaSeconds`: the same simulated time is the same steps at any frame rate. `DeltaSeconds` (real, at most 0.25 s) is for what follows the real time: camera, user interface, how long a debug line lasts. Pause and speed are in `SimulationSettings`; the accumulator is private to `FrameClock`, which is given the time instead of reading a global clock, so that the tests drive it.
 - GLFW callbacks only enqueue.
