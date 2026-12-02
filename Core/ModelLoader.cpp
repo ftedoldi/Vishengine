@@ -146,6 +146,10 @@ entt::entity ModelLoader::_processMesh(const aiMesh* const aiMesh, const uint32_
     std::vector<glm::vec3> normals{};
 
     vertices.reserve(aiMesh->mNumVertices);
+    normals.reserve(aiMesh->mNumVertices);
+    textureCoords.reserve(aiMesh->mNumVertices);
+    // The importer makes triangles of every face.
+    indices.reserve(static_cast<std::size_t>(aiMesh->mNumFaces) * 3);
 
     // Process vertices
     for(uint32_t i{0}; i < aiMesh->mNumVertices; ++i) {
@@ -167,7 +171,8 @@ entt::entity ModelLoader::_processMesh(const aiMesh* const aiMesh, const uint32_
 
     // Process indices
     for(uint32_t i{0}; i < aiMesh->mNumFaces; ++i) {
-        const auto face{aiMesh->mFaces[i]};
+        // A reference: a copy of an aiFace allocates its own array of indices.
+        const auto& face{aiMesh->mFaces[i]};
         for(uint32_t j{0}; j < face.mNumIndices; ++j) {
             indices.push_back(face.mIndices[j]);
         }
