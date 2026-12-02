@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <concepts>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
@@ -8,7 +9,6 @@
 #include <memory>
 #include <mutex>
 #include <thread>
-#include <type_traits>
 #include <vector>
 
 // Threads that share the work of a loop with the thread that starts it.
@@ -32,11 +32,12 @@ public:
     // of them, in any order and from any thread. Returns when they are all done.
     // A single chunk runs in the calling thread. So do all of them when the pool is already running a loop, e.g. in a nested
     // call. If function throws, the chunks not started yet are skipped, and an exception is rethrown here.
+    // The function is called from several threads at once: it is taken, and called, as const.
     template<typename Function>
-    void ParallelFor(const std::size_t count, const std::size_t chunkSize, Function&& function) {
-        using FunctionType = std::remove_reference_t<Function>;
+        requires std::invocable<const Function&, std::size_t, std::size_t>
+    void ParallelFor(const std::size_t count, const std::size_t chunkSize, const Function& function) {
         _run(Job{.Invoke = [](const void* const context, const std::size_t begin, const std::size_t end) {
-                     (*const_cast<FunctionType*>(static_cast<const FunctionType*>(context)))(begin, end);
+                     (*static_cast<const Function*>(context))(begin, end);
                  },
                  .Context = std::addressof(function),
                  .Count = count,

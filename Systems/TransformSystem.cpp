@@ -40,6 +40,7 @@ bool HasDirtyAncestor(const entt::entity entity, const View& dirtyView, const Re
 TransformSystem::TransformSystem(ThreadPool* const threadPool) : _threadPool{threadPool} {}
 
 template<typename Function>
+    requires std::invocable<const Function&, std::size_t, std::size_t, TransformSystem::ChunkOutput&>
 void TransformSystem::_forEachChunk(const std::size_t count, const Function& function) {
     const auto chunkCount{(count + ChunkSize - 1) / ChunkSize};
     if (_chunkOutputs.size() < chunkCount) {

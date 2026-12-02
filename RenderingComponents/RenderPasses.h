@@ -10,6 +10,8 @@
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
 
+#include <concepts>
+
 // What the systems that draw a layer have in common.
 // They read: RenderTarget, ViewTransform, Projection.
 namespace RenderPasses {
@@ -21,6 +23,7 @@ namespace RenderPasses {
 
 // Binds the framebuffer of every target with the layer, and calls draw(target entity, target, view transform, projection matrix).
 template<typename Draw>
+    requires std::invocable<const Draw&, entt::entity, const RenderTarget&, const Transform&, const glm::mat4&>
 void ForEach(entt::registry& registry, const RenderContext& context, const RenderLayer layer, const Draw& draw) {
     for (const auto [entity, target] : registry.view<const RenderTarget>().each()) {
         const auto* const framebuffer{context.Framebuffers.Get(target.Output)};

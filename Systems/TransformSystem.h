@@ -4,6 +4,7 @@
 
 #include "entt/entt.hpp"
 
+#include <concepts>
 #include <cstddef>
 #include <vector>
 
@@ -33,6 +34,7 @@ private:
     // Calls function(begin, end, chunk output) for chunks of [0, count), then moves the Entities of the chunks, in order, to
     // the end of _updatedEntities. The other outputs are kept.
     template<typename Function>
+        requires std::invocable<const Function&, std::size_t, std::size_t, ChunkOutput&>
     void _forEachChunk(std::size_t count, const Function& function);
 
     // Updates _updatedEntities, which must contain the top-most entities to update, and adds their subtrees to it.

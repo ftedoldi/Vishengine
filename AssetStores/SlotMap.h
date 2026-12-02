@@ -3,6 +3,7 @@
 #include "Handle.h"
 
 #include <cassert>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -77,6 +78,7 @@ public:
 
     // Calls visit(handle, value) for every value.
     template<typename Visit>
+        requires std::invocable<const Visit&, HandleType, const T&>
     void ForEach(const Visit& visit) const {
         for (uint32_t index{0}; index < _slots.size(); ++index) {
             if (_slots[index].Value) {
