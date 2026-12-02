@@ -10,13 +10,13 @@
 
 Game::Game(const std::filesystem::path& modelPath) {
     auto& registry{_engine.GetRegistry()};
-    const auto camera{CameraFactory::CreateGameCamera(registry, glm::vec3{0.f}, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
+    const auto camera{CameraFactory::CreateGameCamera(registry, glm::vec3{0.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
     registry.emplace<ActiveCameraTag>(camera);
     RenderTargetFactory::CreateView(registry, camera, _engine.GetMainFramebuffer());
     _engine.LoadScene(modelPath);
 }
 
-void Game::Update() {
+void Game::Run() {
     _engine.Run([this] { _tick(); });
 }
 

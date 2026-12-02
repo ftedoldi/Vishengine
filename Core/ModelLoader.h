@@ -26,7 +26,7 @@ private:
 
     entt::entity _createNodeEntity(entt::entity parentEntity, const aiMatrix4x4& matrixTransform, const std::string& nodeName) const;
 
-    entt::entity _processMesh(const aiMesh* aiMesh, uint32_t assimpMeshIndex, const aiScene* scene);
+    entt::entity _processMesh(const aiMesh* sourceMesh, uint32_t assimpMeshIndex, const aiScene* scene);
 
     // Null if the material has no texture of that type.
     [[nodiscard]] Handle<Texture> _loadTexture(const aiScene* scene, const aiMaterial* material, aiTextureType type);

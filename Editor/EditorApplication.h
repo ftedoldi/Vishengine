@@ -17,7 +17,7 @@ public:
     EditorApplication& operator=(const EditorApplication&) = delete;
 
     // Runs the main loop until the window is closed.
-    void Update();
+    void Run();
 
 private:
     // The pipeline of the editor: the only place that knows its systems, and the order they run in.

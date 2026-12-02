@@ -10,7 +10,7 @@ public:
     explicit Game(const std::filesystem::path& modelPath = {});
 
     // Runs the main loop until the window is closed.
-    void Update();
+    void Run();
 
 private:
     // The pipeline of the game.

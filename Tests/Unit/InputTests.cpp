@@ -317,8 +317,8 @@ TEST_F(EditorCameraMoveTest, ADragEndsWhenTheButtonIsReleased) {
 }
 
 TEST_F(EditorCameraMoveTest, OnlyTheActiveEditorCameraMoves) {
-    const auto inactive{EditorCameraFactory::CreateEditorCamera(Registry, glm::vec3{0.f}, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
-    const auto game{CameraFactory::CreateGameCamera(Registry, glm::vec3{0.f}, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
+    const auto inactive{EditorCameraFactory::CreateEditorCamera(Registry, glm::vec3{0.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
+    const auto game{CameraFactory::CreateGameCamera(Registry, glm::vec3{0.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
     Registry.emplace<ActiveCameraTag>(game);
     Scroll(1.f);
     Frame();

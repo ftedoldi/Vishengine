@@ -62,7 +62,7 @@ protected:
             glfwSetWindowShouldClose(window, GLFW_TRUE);
             glfwPostEmptyEvent();
         }};
-        application.Update();
+        application.Run();
     }
 
     // Whether the color is visible in the viewport. The framebuffers are internal to the game, but its context is still
@@ -147,7 +147,7 @@ TEST_F(ApplicationTest, CanBeStartedAgain) {
 TEST_F(ApplicationTest, ClosesImmediatelyWhenAsked) {
     EditorApplication editor{};
     glfwSetWindowShouldClose(glfwGetCurrentContext(), GLFW_TRUE);
-    EXPECT_NO_FATAL_FAILURE(editor.Update());
+    EXPECT_NO_FATAL_FAILURE(editor.Run());
 }
 
 TEST_F(ApplicationTest, SavesTheEditorLayoutNextToTheExecutable) {

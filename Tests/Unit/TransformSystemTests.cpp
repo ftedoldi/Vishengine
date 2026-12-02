@@ -370,7 +370,7 @@ TEST_F(DirectionalLightSystemTest, DirectionalLightProjectionFollowsItsSettings)
 }
 
 TEST_F(DirectionalLightSystemTest, TheShadowViewpointDoesNotMoveWithoutAnActiveCamera) {
-    EditorCameraFactory::CreateEditorCamera(Registry, {10.f, 0.f, 0.f}, {.FOV = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f);
+    EditorCameraFactory::CreateEditorCamera(Registry, {10.f, 0.f, 0.f}, {.FovDegrees = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f);
     const auto light{Registry.create()};
     LightFactory::AddDirectionalLight(Registry, light);
     Update();

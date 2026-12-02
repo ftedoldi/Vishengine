@@ -22,7 +22,7 @@
 namespace {
 
 Camera MakeCamera(const float fov, const float nearPlane, const float farPlane) {
-    return Camera{.FOV = fov, .NearPlaneZDistance = nearPlane, .FarPlaneZDistance = farPlane};
+    return Camera{.FovDegrees = fov, .NearPlaneZDistance = nearPlane, .FarPlaneZDistance = farPlane};
 }
 
 bool IsFinite(const glm::mat4& matrix) {
@@ -84,7 +84,7 @@ INSTANTIATE_TEST_SUITE_P(Camera, DegenerateCameras,
 
 TEST(CameraFactory, EditorCameraHasEverythingTheSystemsNeed) {
     entt::registry registry{};
-    const auto camera{EditorCameraFactory::CreateEditorCamera(registry, {1.f, 2.f, 3.f}, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.5f)};
+    const auto camera{EditorCameraFactory::CreateEditorCamera(registry, {1.f, 2.f, 3.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.5f)};
 
     EXPECT_TRUE((registry.all_of<Camera, EditorCameraTag, FlySpeed, TransformDirtyFlag, Relationship, RelativeTransform, WorldTransform, ViewTransform, Projection>(camera)));
     EXPECT_FALSE(registry.all_of<GameCameraTag>(camera));
@@ -93,16 +93,16 @@ TEST(CameraFactory, EditorCameraHasEverythingTheSystemsNeed) {
 
 TEST(CameraFactory, GameCameraIsTaggedAsSuch) {
     entt::registry registry{};
-    const auto camera{CameraFactory::CreateGameCamera(registry, glm::vec3{0.f}, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
+    const auto camera{CameraFactory::CreateGameCamera(registry, glm::vec3{0.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
     EXPECT_TRUE((registry.all_of<Camera, GameCameraTag>(camera)));
     EXPECT_FALSE((registry.any_of<EditorCameraTag, FlySpeed>(camera)));
 }
 
 TEST(CameraFactory, StoresTheParameters) {
     entt::registry registry{};
-    const auto entity{EditorCameraFactory::CreateEditorCamera(registry, {1.f, 2.f, 3.f}, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.5f)};
+    const auto entity{EditorCameraFactory::CreateEditorCamera(registry, {1.f, 2.f, 3.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.5f)};
     const auto& camera{registry.get<Camera>(entity)};
-    EXPECT_EQ(camera.FOV, 45.f);
+    EXPECT_EQ(camera.FovDegrees, 45.f);
     EXPECT_EQ(camera.NearPlaneZDistance, 0.1f);
     EXPECT_EQ(camera.FarPlaneZDistance, 300.f);
     EXPECT_VEC3_NEAR(registry.get<RelativeTransform>(entity).Value.Position, glm::vec3(1.f, 2.f, 3.f), 0.f);
@@ -110,20 +110,20 @@ TEST(CameraFactory, StoresTheParameters) {
 
 TEST(CameraFactory, LooksForward) {
     entt::registry registry{};
-    const auto entity{EditorCameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
+    const auto entity{EditorCameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
     const auto& rotation{registry.get<RelativeTransform>(entity).Value.Rotation};
     EXPECT_VEC3_NEAR(rotation * glm::vec3(0.f, 0.f, -1.f), glm::vec3(0.f, 0.f, -1.f), 1e-5f);
 }
 
 TEST(CameraFactory, PerspectiveProjectionMatchesTheCamera) {
     entt::registry registry{};
-    const auto entity{EditorCameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, {.FOV = 70.f, .NearPlaneZDistance = 0.5f, .FarPlaneZDistance = 200.f}, 1.5f)};
+    const auto entity{EditorCameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, {.FovDegrees = 70.f, .NearPlaneZDistance = 0.5f, .FarPlaneZDistance = 200.f}, 1.5f)};
     EXPECT_MAT4_NEAR(registry.get<Projection>(entity).Matrix, registry.get<Camera>(entity).GetProjectionMatrix(1.5f), 1e-5f);
 }
 
 TEST(CameraFactory, OrthographicProjection) {
     entt::registry registry{};
-    const auto entity{CameraFactory::CreateGameCamera(registry, glm::vec3{0.f}, {.Type = CameraType::Orthographic, .FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
+    const auto entity{CameraFactory::CreateGameCamera(registry, glm::vec3{0.f}, {.Type = CameraType::Orthographic, .FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
     EXPECT_MAT4_NEAR(registry.get<Projection>(entity).Matrix, glm::ortho(0.f, 1.f, 0.f, 1.f, 0.1f, 300.f), 1e-5f);
 }
 
@@ -137,7 +137,7 @@ class CullingFrustumTest : public testing::Test {
 protected:
     // The camera has a 90 degrees FOV and a square aspect: at distance d the view is 2d x 2d.
     void SetUpCamera(const Transform& transform) {
-        Entity = EditorCameraFactory::CreateEditorCamera(Registry, glm::vec3{0.f}, {.FOV = 90.f, .NearPlaneZDistance = 1.f, .FarPlaneZDistance = 100.f}, 1.f);
+        Entity = EditorCameraFactory::CreateEditorCamera(Registry, glm::vec3{0.f}, {.FovDegrees = 90.f, .NearPlaneZDistance = 1.f, .FarPlaneZDistance = 100.f}, 1.f);
         Registry.get<RelativeTransform>(Entity).Value = transform;
         TransformSystem{}.Init(Registry);
         Target.Viewpoint = Entity;
@@ -220,7 +220,7 @@ protected:
     static constexpr Handle<Framebuffer> ShadowMap{2, 1};
 
     entt::entity MakeCameraRenderingInto(const Handle<Framebuffer> framebuffer) {
-        const auto camera{CameraFactory::CreateGameCamera(Registry, glm::vec3{0.f}, {.FOV = 60.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
+        const auto camera{CameraFactory::CreateGameCamera(Registry, glm::vec3{0.f}, {.FovDegrees = 60.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
         auto& renderTarget{Registry.emplace<RenderTarget>(Registry.create())};
         renderTarget.Output = framebuffer;
         renderTarget.Viewpoint = camera;
@@ -262,7 +262,7 @@ TEST_F(CameraProjectionTest, IgnoresEmptySizes) {
 TEST_F(CameraProjectionTest, FollowsTheSettingsOfTheCamera) {
     const auto camera{MakeCameraRenderingInto(MainView)};
     Resize(MainView, 100, 100);
-    Registry.get<Camera>(camera).FOV = 30.f;
+    Registry.get<Camera>(camera).FovDegrees = 30.f;
     CameraProjectionSystem::Update(Registry);
     EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, glm::perspective(glm::radians(30.f), 1.f, 0.1f, 100.f), 1e-5f);
 }
@@ -277,7 +277,7 @@ TEST_F(CameraProjectionTest, OrthographicCamerasStayOrthographic) {
 TEST_F(CameraProjectionTest, CamerasThatAreNotShownKeepTheirProjection) {
     const auto camera{MakeCameraRenderingInto(MainView)};
     const auto projection{Registry.get<Projection>(camera).Matrix};
-    Registry.get<Camera>(camera).FOV = 30.f;
+    Registry.get<Camera>(camera).FovDegrees = 30.f;
     EXPECT_NO_FATAL_FAILURE(CameraProjectionSystem::Update(Registry)) << "without the sizes";
     Resize(DebugView, 200, 100);
     EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, projection, 0.f);

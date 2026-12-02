@@ -346,7 +346,7 @@ TEST_F(InspectorPanelTest, EditsACameraAndItsProjection) {
     const auto camera{SceneTesting::MakeActiveEditorCamera(Registry)};
     Inspect(camera);
     Gui.EnterText(Property("Camera", "CameraProperties", "Field of view").Str("##value"), "60");
-    EXPECT_FLOAT_EQ(Registry.get<Camera>(camera).FOV, 60.f);
+    EXPECT_FLOAT_EQ(Registry.get<Camera>(camera).FovDegrees, 60.f);
     constexpr Handle<Framebuffer> viewport{0, 1};
     RenderTargetFactory::CreateView(Registry, camera, viewport);
     Registry.ctx().emplace<ViewportSizes>().Sizes[viewport] = {100, 100};

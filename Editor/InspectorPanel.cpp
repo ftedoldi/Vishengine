@@ -228,7 +228,7 @@ void InspectorPanel::_drawCameraComponent(const entt::entity entity, entt::regis
     auto& camera{registry.get<Camera>(entity)};
     if (EditorWidgets::BeginPropertyTable("CameraProperties")) {
         // The projection follows, see CameraProjectionSystem.
-        EditorWidgets::FloatProperty("Field of view", camera.FOV, 0.2f, 5.f, 170.f, "%.1f°");
+        EditorWidgets::FloatProperty("Field of view", camera.FovDegrees, 0.2f, 5.f, 170.f, "%.1f°");
         EditorWidgets::FloatProperty("Near plane", camera.NearPlaneZDistance, 0.01f, 0.001f, camera.FarPlaneZDistance - 0.01f, "%.3f");
         EditorWidgets::FloatProperty("Far plane", camera.FarPlaneZDistance, 1.f, camera.NearPlaneZDistance + 0.01f, 100000.f, "%.1f");
         if (auto* const flySpeed{registry.try_get<FlySpeed>(entity)}) {

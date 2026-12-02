@@ -12,8 +12,8 @@ enum class CameraType {
 struct Camera {
     CameraType Type{CameraType::Perspective};
 
-    // Vertical, in degrees.
-    float FOV{};
+    // Vertical.
+    float FovDegrees{};
     float NearPlaneZDistance{};
     float FarPlaneZDistance{};
 

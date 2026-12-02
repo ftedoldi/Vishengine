@@ -3,8 +3,7 @@
 #include "glm/gtc/quaternion.hpp"
 #include "glm/glm.hpp"
 
-class Transform {
-public:
+struct Transform {
     explicit Transform(glm::vec3 position = {0.f, 0.f, 0.f}, glm::quat rotation = {0.f, 0.f, 0.f, 1.f}, float scale = 1.f);
 
     [[nodiscard]] Transform Cumulate(const Transform& otherTransform) const;

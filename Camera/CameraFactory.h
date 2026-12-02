@@ -8,7 +8,7 @@
 namespace CameraFactory {
 
 // A camera of the game. The settings are named where it is made:
-// CreateGameCamera(registry, position, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, aspectRatio).
+// CreateGameCamera(registry, position, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, aspectRatio).
 entt::entity CreateGameCamera(entt::registry& registry, glm::vec3 worldPosition, const Camera& camera, float aspectRatio);
 
 // A camera of no particular kind.

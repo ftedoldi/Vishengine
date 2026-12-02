@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-namespace WindowSystemHelpers {
+namespace {
 
 const char* DebugSourceName(const GLenum source) {
     switch (source) {
@@ -46,7 +46,7 @@ void GLAPIENTRY MessageCallback(const GLenum source, const GLenum type, const GL
     }
 }
 
-}// namespace WindowSystemHelpers
+}
 
 Window::~Window() {
     _eventDispatcher.sink<ApplicationEvents::ExitRequestedEvent>().disconnect(this);
@@ -106,7 +106,7 @@ Window::Window(entt::dispatcher& eventDispatcher, int width, int height, const s
     glEnable(GL_DEBUG_OUTPUT);
     // Report messages on the calling thread, right after the call that caused them.
     glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
-    glDebugMessageCallback(WindowSystemHelpers::MessageCallback, nullptr);
+    glDebugMessageCallback(MessageCallback, nullptr);
     glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, nullptr, GL_FALSE);
     glEnable(GL_DEPTH_TEST);
     // Cull faces with vertices in a clockwise order by default

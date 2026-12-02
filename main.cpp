@@ -11,7 +11,7 @@ int main(const int argc, char** argv) {
     try {
         // An optional model path can be passed on the command line; otherwise the bundled default scene is loaded.
         EditorApplication editor{CommandLine::GetModelPath(argc, argv)};
-        editor.Update();
+        editor.Run();
     } catch (const std::exception& exception) {
         Log::Error("{}", exception.what());
         return EXIT_FAILURE;

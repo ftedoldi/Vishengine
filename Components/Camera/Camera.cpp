@@ -13,5 +13,5 @@ glm::mat4 Camera::GetProjectionMatrix(float aspectRatio) const {
         return glm::ortho(0.f, 1.f, 0.f, 1.f, nearPlane, farPlane);
     }
     aspectRatio = aspectRatio > 0.f ? aspectRatio : 1.f;
-    return glm::perspective(glm::radians(std::clamp(FOV, 1.f, 179.f)), aspectRatio, nearPlane, farPlane);
+    return glm::perspective(glm::radians(std::clamp(FovDegrees, 1.f, 179.f)), aspectRatio, nearPlane, farPlane);
 }

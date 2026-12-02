@@ -27,7 +27,7 @@ void DebugFramebufferPanel::Update(entt::registry& registry) {
 void DebugFramebufferPanel::_createDebugCamera(entt::registry& registry) {
     // A camera looking at the scene from outside, rendering into its own framebuffer: the scene meshes first, then
     // the culling debug boxes on top.
-    _debugViewEntity = CameraFactory::CreateGameCamera(registry, glm::vec3{0.f, 0.f, 30.f}, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f);
+    _debugViewEntity = CameraFactory::CreateGameCamera(registry, glm::vec3{0.f, 0.f, 30.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f);
 
     auto& renderTarget{registry.emplace<RenderTarget>(_debugViewEntity)};
     renderTarget.Output = _viewport;

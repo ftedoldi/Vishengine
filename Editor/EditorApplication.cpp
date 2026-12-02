@@ -20,7 +20,7 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
 
     const auto& window{_engine.GetWindow()};
     const auto aspectRatio{static_cast<float>(window.GetWidth()) / static_cast<float>(window.GetHeight())};
-    const auto camera{EditorCameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, aspectRatio)};
+    const auto camera{EditorCameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, aspectRatio)};
     registry.emplace<ActiveCameraTag>(camera);
     RenderTargetFactory::CreateView(registry, camera, _engine.GetMainFramebuffer(), {RenderLayer::DebugLines});
     const EditorViewports viewports{.Scene = _engine.GetMainFramebuffer(), .CullingDebug = _engine.AddViewportFramebuffer()};
@@ -31,7 +31,7 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     _guiDrawer = std::make_unique<GUIDrawer>(window.GetGLFWWindow(), &_engine.GetFramebuffers(), viewports, Paths::GetAssetsDirectory());
 }
 
-void EditorApplication::Update() {
+void EditorApplication::Run() {
     _engine.Run([this] { _tick(); });
 }
 

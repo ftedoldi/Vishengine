@@ -11,7 +11,7 @@ int main(const int argc, char** argv) {
     try {
         // An optional model path can be passed on the command line; otherwise the bundled default scene is loaded.
         Game game{CommandLine::GetModelPath(argc, argv)};
-        game.Update();
+        game.Run();
     } catch (const std::exception& exception) {
         Log::Error("{}", exception.what());
         return EXIT_FAILURE;

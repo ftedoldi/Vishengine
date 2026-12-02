@@ -48,7 +48,7 @@ inline entt::entity AddMeshEntity(entt::registry& registry, const entt::entity n
 // A 90 degrees FOV, square editor camera looking down -Z.
 inline entt::entity MakeActiveEditorCamera(entt::registry& registry, const glm::vec3 position = glm::vec3{0.f},
                                            const float farPlane = 100.f) {
-    const auto camera{EditorCameraFactory::CreateEditorCamera(registry, position, {.FOV = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = farPlane}, 1.f)};
+    const auto camera{EditorCameraFactory::CreateEditorCamera(registry, position, {.FovDegrees = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = farPlane}, 1.f)};
     registry.emplace<ActiveCameraTag>(camera);
     return camera;
 }

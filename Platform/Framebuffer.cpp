@@ -8,7 +8,7 @@
 #include <utility>
 
 namespace {
-GLenum _glInternalFormat(const AttachmentFormat format) {
+GLenum GlInternalFormat(const AttachmentFormat format) {
     switch (format) {
         case AttachmentFormat::RGB8:            return GL_RGB8;
         case AttachmentFormat::RGBA8:           return GL_RGBA8;
@@ -18,11 +18,11 @@ GLenum _glInternalFormat(const AttachmentFormat format) {
     std::unreachable();
 }
 
-GLenum _glFilter(const TextureFilter filter) {
+GLenum GlFilter(const TextureFilter filter) {
     return filter == TextureFilter::Nearest ? GL_NEAREST : GL_LINEAR;
 }
 
-GLenum _glWrap(const TextureWrap wrap) {
+GLenum GlWrap(const TextureWrap wrap) {
     switch (wrap) {
         case TextureWrap::Repeat:        return GL_REPEAT;
         case TextureWrap::ClampToEdge:   return GL_CLAMP_TO_EDGE;
@@ -31,32 +31,32 @@ GLenum _glWrap(const TextureWrap wrap) {
     std::unreachable();
 }
 
-bool _isDepthFormat(const AttachmentFormat format) {
+bool IsDepthFormat(const AttachmentFormat format) {
     return format == AttachmentFormat::Depth24Stencil8 ||
            format == AttachmentFormat::Depth32F;
 }
 
-GLenum _depthAttachmentPoint(const AttachmentFormat format) {
+GLenum DepthAttachmentPoint(const AttachmentFormat format) {
     return format == AttachmentFormat::Depth24Stencil8
                ? GL_DEPTH_STENCIL_ATTACHMENT
                : GL_DEPTH_ATTACHMENT;
 }
 
-uint32_t _createTextureAttachment(const AttachmentSpec& spec, const int32_t width, const int32_t height) {
+uint32_t CreateTextureAttachment(const AttachmentSpec& spec, const int32_t width, const int32_t height) {
     uint32_t id{};
     glCreateTextures(GL_TEXTURE_2D, 1, &id);
-    glTextureStorage2D(id, 1, _glInternalFormat(spec.Format), width, height);
-    glTextureParameteri(id, GL_TEXTURE_MIN_FILTER, _glFilter(spec.MinFilter));
-    glTextureParameteri(id, GL_TEXTURE_MAG_FILTER, _glFilter(spec.MagFilter));
-    glTextureParameteri(id, GL_TEXTURE_WRAP_S, _glWrap(spec.WrapS));
-    glTextureParameteri(id, GL_TEXTURE_WRAP_T, _glWrap(spec.WrapT));
+    glTextureStorage2D(id, 1, GlInternalFormat(spec.Format), width, height);
+    glTextureParameteri(id, GL_TEXTURE_MIN_FILTER, GlFilter(spec.MinFilter));
+    glTextureParameteri(id, GL_TEXTURE_MAG_FILTER, GlFilter(spec.MagFilter));
+    glTextureParameteri(id, GL_TEXTURE_WRAP_S, GlWrap(spec.WrapS));
+    glTextureParameteri(id, GL_TEXTURE_WRAP_T, GlWrap(spec.WrapT));
     return id;
 }
 
-uint32_t _createRenderbufferAttachment(const AttachmentSpec& spec, const int32_t width, const int32_t height) {
+uint32_t CreateRenderbufferAttachment(const AttachmentSpec& spec, const int32_t width, const int32_t height) {
     uint32_t id{};
     glCreateRenderbuffers(1, &id);
-    glNamedRenderbufferStorage(id, _glInternalFormat(spec.Format), width, height);
+    glNamedRenderbufferStorage(id, GlInternalFormat(spec.Format), width, height);
     return id;
 }
 }
@@ -122,15 +122,15 @@ void Framebuffer::_createAttachments() {
     _colorAttachments.reserve(_spec.ColorAttachments.size());
     for (size_t i{0}; i < _spec.ColorAttachments.size(); ++i) {
         const auto& colorSpec{_spec.ColorAttachments[i]};
-        assert(!_isDepthFormat(colorSpec.Format));
+        assert(!IsDepthFormat(colorSpec.Format));
 
         const auto attachmentPoint{static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i)};
         uint32_t id{};
         if (colorSpec.Storage == AttachmentStorage::Texture) {
-            id = _createTextureAttachment(colorSpec, _spec.Width, _spec.Height);
+            id = CreateTextureAttachment(colorSpec, _spec.Width, _spec.Height);
             glNamedFramebufferTexture(_framebuffer, attachmentPoint, id, 0);
         } else {
-            id = _createRenderbufferAttachment(colorSpec, _spec.Width, _spec.Height);
+            id = CreateRenderbufferAttachment(colorSpec, _spec.Width, _spec.Height);
             glNamedFramebufferRenderbuffer(_framebuffer, attachmentPoint, GL_RENDERBUFFER, id);
         }
         _colorAttachments.push_back(id);
@@ -138,14 +138,14 @@ void Framebuffer::_createAttachments() {
 
     if (_spec.DepthAttachment.has_value()) {
         const auto& depthSpec{*_spec.DepthAttachment};
-        assert(_isDepthFormat(depthSpec.Format));
+        assert(IsDepthFormat(depthSpec.Format));
 
-        const auto attachmentPoint{_depthAttachmentPoint(depthSpec.Format)};
+        const auto attachmentPoint{DepthAttachmentPoint(depthSpec.Format)};
         if (depthSpec.Storage == AttachmentStorage::Texture) {
-            _depthAttachment = _createTextureAttachment(depthSpec, _spec.Width, _spec.Height);
+            _depthAttachment = CreateTextureAttachment(depthSpec, _spec.Width, _spec.Height);
             glNamedFramebufferTexture(_framebuffer, attachmentPoint, _depthAttachment, 0);
         } else {
-            _depthAttachment = _createRenderbufferAttachment(depthSpec, _spec.Width, _spec.Height);
+            _depthAttachment = CreateRenderbufferAttachment(depthSpec, _spec.Width, _spec.Height);
             glNamedFramebufferRenderbuffer(_framebuffer, attachmentPoint, GL_RENDERBUFFER, _depthAttachment);
         }
     }
