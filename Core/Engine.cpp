@@ -88,7 +88,7 @@ bool Engine::ImportModel(const std::filesystem::path& modelPath) {
     return modelLoader.ImportModel(modelPath);
 }
 
-void Engine::Run(const std::function<void()>& frame) {
+void Engine::Run(std::move_only_function<void()> frame) {
     const auto renderFrame{[this, &frame] {
         if (_isRenderingFrame || _window.IsMinimized()) {
             return;

@@ -56,10 +56,6 @@ bool BelongsTo(const OC::Node& node, const Box& bounds) {
     return GetMaxExtent(bounds) <= node.HalfWidth && IsCenterInCell(node, bounds.GetCenter());
 }
 
-Box GetLooseBounds(const OC::Node& node) {
-    return Box::FromCenterHalfWidth(node.Center, glm::vec3{node.HalfWidth * LooseFactor});
-}
-
 int GetOctant(const OC::Node& node, const glm::vec3& position) {
     return (position.x > node.Center.x ? 1 : 0) | (position.y > node.Center.y ? 2 : 0) | (position.z > node.Center.z ? 4 : 0);
 }
@@ -113,6 +109,10 @@ void CollectInFrustum(const OC::Node& node, const Frustum& frustum, std::vector<
 // ---------------------------------------------------------------------------------------------------------------------
 // Public functions
 // ---------------------------------------------------------------------------------------------------------------------
+
+Box OC::GetLooseBounds(const Node& node) {
+    return Box::FromCenterHalfWidth(node.Center, glm::vec3{node.HalfWidth * LooseFactor});
+}
 
 void Octree::Init(entt::registry& registry, const int32_t maxDepth) {
     _nodes.clear();
@@ -185,55 +185,8 @@ void Octree::Remove(const entt::entity entity, entt::registry& registry) {
     _shrink();
 }
 
-std::optional<RaycastHit> Octree::Raycast(const Ray& ray, entt::registry& registry, const std::function<bool(entt::entity)>& accept) const {
-    if (!_rootNode) {
-        return std::nullopt;
-    }
-
-    struct NodeHit {
-        const OC::Node* Node{};
-        float Distance{};
-    };
-    // The closest node first.
-    const auto isFarther{[](const NodeHit& a, const NodeHit& b) { return a.Distance > b.Distance; }};
-    std::vector<NodeHit> nodesToVisit{};
-    nodesToVisit.reserve(64);
-    // The root may contain entities out of its bounds: it is always visited.
-    nodesToVisit.push_back({_rootNode, 0.f});
-
-    RaycastHit closestHit{};
-    float closestDistance{ray.MaxDistance};
-    while (!nodesToVisit.empty()) {
-        std::ranges::pop_heap(nodesToVisit, isFarther);
-        const auto [node, nodeDistance]{nodesToVisit.back()};
-        nodesToVisit.pop_back();
-        if (nodeDistance > closestDistance) {
-            break;
-        }
-
-        for (const auto& entry : node->Entries) {
-            const auto distance{Raycaster::IntersectBox(ray, entry.Bounds)};
-            if (distance && *distance <= closestDistance && registry.valid(entry.Entity) && (!accept || accept(entry.Entity))) {
-                closestDistance = *distance;
-                closestHit = RaycastHit{entry.Entity, *distance, ray.Origin + ray.Direction * *distance};
-            }
-        }
-
-        for (const auto* const child : node->Children) {
-            if (!child) {
-                continue;
-            }
-            if (const auto distance{Raycaster::IntersectBox(ray, GetLooseBounds(*child))}; distance && *distance <= closestDistance) {
-                nodesToVisit.push_back({child, *distance});
-                std::ranges::push_heap(nodesToVisit, isFarther);
-            }
-        }
-    }
-
-    if (closestHit.Entity == entt::null) {
-        return std::nullopt;
-    }
-    return closestHit;
+std::optional<RaycastHit> Octree::Raycast(const Ray& ray, entt::registry& registry) const {
+    return Raycast(ray, registry, [](entt::entity) { return true; });
 }
 
 std::vector<entt::entity> Octree::QueryFrustum(const Frustum& frustum) const {

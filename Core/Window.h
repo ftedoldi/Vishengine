@@ -41,7 +41,7 @@ public:
 
     // Called when the window contents must be redrawn outside of the main loop, e.g. while the user drags the window
     // border on Windows (the event loop is blocked during the resize, so without this the content would freeze).
-    void SetRefreshCallback(std::function<void()> refreshCallback);
+    void SetRefreshCallback(std::move_only_function<void()> refreshCallback);
 
 private:
     void _setFramebufferSizeCallback() const;
@@ -56,7 +56,7 @@ private:
 
     entt::dispatcher& _eventDispatcher;
 
-    std::function<void()> _refreshCallback{};
+    std::move_only_function<void()> _refreshCallback{};
 
     int32_t _width{};
 

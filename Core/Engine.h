@@ -25,7 +25,7 @@ public:
     Engine& operator=(const Engine&) = delete;
 
     // Calls frame until the window is closed; also while the window is being resized.
-    void Run(const std::function<void()>& frame);
+    void Run(std::move_only_function<void()> frame);
 
     // Loads the model at modelPath, falling back to the bundled default scene when it is empty or fails to load, and adds the
     // default lights.

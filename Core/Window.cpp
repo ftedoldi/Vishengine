@@ -119,7 +119,7 @@ Window::Window(entt::dispatcher& eventDispatcher, int width, int height, const s
     _setScrollCallback();
 
     glfwSetWindowRefreshCallback(_window, [](GLFWwindow* window) {
-        if (const auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}; selfWindow && selfWindow->_refreshCallback) {
+        if (auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}; selfWindow && selfWindow->_refreshCallback) {
             selfWindow->_refreshCallback();
         }
     });
@@ -163,7 +163,7 @@ GLFWwindow* Window::GetGLFWWindow() const {
     return _window;
 }
 
-void Window::SetRefreshCallback(std::function<void()> refreshCallback) {
+void Window::SetRefreshCallback(std::move_only_function<void()> refreshCallback) {
     _refreshCallback = std::move(refreshCallback);
 }
 

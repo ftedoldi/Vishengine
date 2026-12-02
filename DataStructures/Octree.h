@@ -5,13 +5,14 @@
 #include "Frustum.h"
 
 #include "entt/entity/entity.hpp"
-#include "entt/entity/fwd.hpp"
+#include "entt/entity/registry.hpp"
 
+#include <algorithm>
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
-#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -51,6 +52,9 @@ struct Node {
     std::vector<Entry> Entries{};
 };
 
+// What contains everything in the node and in its descendants: a cube twice as large as the cell.
+[[nodiscard]] Box GetLooseBounds(const Node& node);
+
 }
 
 // A loose octree, made for many moving entities: an entity that moves within its cell only updates its box.
@@ -81,9 +85,13 @@ public:
     // Takes an entity out of the tree. Its OctreeLocation must still exist, and is not removed.
     void Remove(entt::entity entity, entt::registry& registry);
 
-    // The closest entity whose bounds are hit by the ray, among the accepted ones (all of them by default).
-    [[nodiscard]] std::optional<RaycastHit> Raycast(const Ray& ray, entt::registry& registry,
-                                                    const std::function<bool(entt::entity)>& accept = {}) const;
+    // The closest entity whose bounds are hit by the ray.
+    [[nodiscard]] std::optional<RaycastHit> Raycast(const Ray& ray, entt::registry& registry) const;
+
+    // The closest one among the entities that accept(entity) is true for.
+    template<typename Accept>
+        requires std::predicate<const Accept&, entt::entity>
+    [[nodiscard]] std::optional<RaycastHit> Raycast(const Ray& ray, entt::registry& registry, const Accept& accept) const;
 
     // The entities whose bounds are in the frustum.
     [[nodiscard]] std::vector<entt::entity> QueryFrustum(const Frustum& frustum) const;
@@ -151,3 +159,56 @@ private:
 
     std::vector<OC::Node*> _freeNodes{};
 };
+
+template<typename Accept>
+    requires std::predicate<const Accept&, entt::entity>
+std::optional<RaycastHit> Octree::Raycast(const Ray& ray, entt::registry& registry, const Accept& accept) const {
+    if (!_rootNode) {
+        return std::nullopt;
+    }
+
+    struct NodeHit {
+        const OC::Node* Node{};
+        float Distance{};
+    };
+    // The closest node first.
+    const auto isFarther{[](const NodeHit& a, const NodeHit& b) { return a.Distance > b.Distance; }};
+    std::vector<NodeHit> nodesToVisit{};
+    nodesToVisit.reserve(64);
+    // The root may contain entities out of its bounds: it is always visited.
+    nodesToVisit.push_back({_rootNode, 0.f});
+
+    RaycastHit closestHit{};
+    float closestDistance{ray.MaxDistance};
+    while (!nodesToVisit.empty()) {
+        std::ranges::pop_heap(nodesToVisit, isFarther);
+        const auto [node, nodeDistance]{nodesToVisit.back()};
+        nodesToVisit.pop_back();
+        if (nodeDistance > closestDistance) {
+            break;
+        }
+
+        for (const auto& entry : node->Entries) {
+            const auto distance{Raycaster::IntersectBox(ray, entry.Bounds)};
+            if (distance && *distance <= closestDistance && registry.valid(entry.Entity) && accept(entry.Entity)) {
+                closestDistance = *distance;
+                closestHit = RaycastHit{entry.Entity, *distance, ray.Origin + ray.Direction * *distance};
+            }
+        }
+
+        for (const auto* const child : node->Children) {
+            if (!child) {
+                continue;
+            }
+            if (const auto distance{Raycaster::IntersectBox(ray, OC::GetLooseBounds(*child))}; distance && *distance <= closestDistance) {
+                nodesToVisit.push_back({child, *distance});
+                std::ranges::push_heap(nodesToVisit, isFarther);
+            }
+        }
+    }
+
+    if (closestHit.Entity == entt::null) {
+        return std::nullopt;
+    }
+    return closestHit;
+}
