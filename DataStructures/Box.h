@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Math/Math.h"
 #include "glm/vec3.hpp"
 
 #include <array>
@@ -79,9 +78,9 @@ struct Box {
     }
 
     [[nodiscard]] bool Contains(const Box& other) const {
-        return Math::IsLesserOrEqual(Min.x, other.Min.x) && Math::IsGreaterOrEqual(Max.x, other.Max.x) &&
-               Math::IsLesserOrEqual(Min.y, other.Min.y) && Math::IsGreaterOrEqual(Max.y, other.Max.y) &&
-               Math::IsLesserOrEqual(Min.z, other.Min.z) && Math::IsGreaterOrEqual(Max.z, other.Max.z);
+        return Min.x <= other.Min.x && Max.x >= other.Max.x &&
+               Min.y <= other.Min.y && Max.y >= other.Max.y &&
+               Min.z <= other.Min.z && Max.z >= other.Max.z;
     }
 
 };

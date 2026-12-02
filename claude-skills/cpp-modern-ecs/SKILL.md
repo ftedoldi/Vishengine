@@ -184,7 +184,7 @@ One strategy (E.1), chosen by what failed:
 
 1. Search first, then read. Useful searches, from the root, on our folders only (not `Libs/`, not `cmake-build-*`):
    ```bash
-   SRC="AssetStores Camera Components Coordinates Core DataStructures Editor Events Math Physics Platform RenderingComponents Resources Shaders Systems"
+   SRC="AssetStores Camera Components Coordinates Core DataStructures Editor Events Physics Platform RenderingComponents Resources Shaders Systems"
    G="grep -rnE --include=*.h --include=*.cpp"
    # casts to look at one by one
    $G 'reinterpret_cast|const_cast|\((float|double|int|unsigned|u?int[0-9]+_t|size_t|char|GL[A-Za-z]+) ?\*?\) ?[A-Za-z_(&*]' $SRC

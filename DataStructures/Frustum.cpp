@@ -34,15 +34,15 @@ namespace FrustumUtils {
 
             // Find the positive vertex (corner most aligned with normal).
             auto p{box.Min};
-            if (Math::IsGreaterOrEqual(normal.x, 0.f)) {
+            if (normal.x >= 0.f) {
                 p.x = box.Max.x;
             }
 
-            if (Math::IsGreaterOrEqual(normal.y, 0.f)) {
+            if (normal.y >= 0.f) {
                 p.y = box.Max.y;
             }
 
-            if (Math::IsGreaterOrEqual(normal.z, 0.f)) {
+            if (normal.z >= 0.f) {
                 p.z = box.Max.z;
             }
 

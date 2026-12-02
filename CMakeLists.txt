@@ -72,7 +72,6 @@ file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
         AssetStores/*.h
         Camera/*.h
         Core/*.h
-        Math/*.h
         Shaders/*.h
         Platform/*.h
         Components/*.h
@@ -92,7 +91,6 @@ file(GLOB PROJECT_SOURCES CONFIGURE_DEPENDS
         AssetStores/*.cpp
         Camera/*.cpp
         Core/*.cpp
-        Math/*.cpp
         Shaders/*.cpp
         Platform/*.cpp
         Components/*.cpp

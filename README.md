@@ -17,8 +17,7 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 - **Model loading** through [Assimp](https://github.com/assimp/assimp)
   — supports FBX, OBJ, glTF and many others
 - **Texture loading** with [stb_image](https://github.com/nothings/stb)
-- **Math library** built on [GLM](https://github.com/g-truc/glm) with additional
-  helpers under `Math/`
+- **Math** with [GLM](https://github.com/g-truc/glm)
 - **Windowing & input** through [GLFW](https://github.com/glfw/glfw)
 - **Component library** covering cameras, lights, transforms, meshes and materials
 - **GLSL shader pipeline** with automatic shader copying on build
@@ -37,7 +36,6 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 ├── Editor/               # The editor: UI, and its own components, resources and systems
 ├── Events/               # Event types
 ├── Libs/                 # Third-party dependencies (git submodules)
-├── Math/                 # Math utilities on top of GLM
 ├── Platform/             # Platform / windowing abstraction
 ├── RenderingComponents/  # What the rendering systems share, on the GPU
 ├── Resources/            # Singletons of the scene (registry context)
