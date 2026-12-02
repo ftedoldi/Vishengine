@@ -13,6 +13,7 @@
 
 #include <glad/gl.h>
 
+#include <cassert>
 #include <string>
 
 namespace {
@@ -152,7 +153,10 @@ void ScenePassSystem::Update(entt::registry& registry, RenderContext& context) c
         }
 
         for (const auto& batch : context.Scene.GetBatches()) {
-            BindMaterial(shader, *context.Assets.Materials.Get(batch.Material), context.Assets.Textures);
+            // Not null: GpuScene makes no batch for a material that has been released.
+            const auto* const material{context.Assets.Materials.Get(batch.Material)};
+            assert(material);
+            BindMaterial(shader, *material, context.Assets.Textures);
             GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount);
         }
         glBindVertexArray(0);

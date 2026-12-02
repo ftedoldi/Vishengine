@@ -5,6 +5,8 @@
 #include <glad/gl.h>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <cassert>
+
 namespace {
 
 constexpr int DiffuseTextureUnit{0};
@@ -57,9 +59,11 @@ std::optional<RaycastHit> MeshPicker::Pick(GpuScene& gpuScene,
     pickingShader.SetUniformInt("TextureDiffuse0", DiffuseTextureUnit);
     gpuScene.BindForDrawing(view);
     for (const auto& batch : gpuScene.GetBatches()) {
-        const auto& material{*assets.Materials.Get(batch.Material)};
-        pickingShader.SetUniformVec4("DiffuseColor", material.ColorDiffuse);
-        const auto* const textureDiffuse{assets.Textures.Get(material.TextureDiffuse)};
+        // Not null: GpuScene makes no batch for a material that has been released.
+        const auto* const material{assets.Materials.Get(batch.Material)};
+        assert(material);
+        pickingShader.SetUniformVec4("DiffuseColor", material->ColorDiffuse);
+        const auto* const textureDiffuse{assets.Textures.Get(material->TextureDiffuse)};
         pickingShader.SetBool("HasTextureDiffuse", textureDiffuse != nullptr);
         if (textureDiffuse) {
             textureDiffuse->BindTexture(DiffuseTextureUnit);

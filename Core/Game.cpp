@@ -6,6 +6,8 @@
 #include "RenderTargetFactory.h"
 #include "Resources/ViewportSizes.h"
 
+#include <cassert>
+
 Game::Game(const std::filesystem::path& modelPath) {
     auto& registry{_engine.GetRegistry()};
     const auto camera{CameraFactory::CreateGameCamera(registry, glm::vec3{0.f}, {.FOV = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
@@ -30,7 +32,10 @@ void Game::_tick() {
     // After Simulate: transforms, projections.
     _engine.Render();
     // After Render: the main framebuffer.
-    _engine.GetFramebuffers().Get(_engine.GetMainFramebuffer())->PresentToWindow(window.GetWidth(), window.GetHeight());
+    // Not null: nothing removes the main framebuffer.
+    const auto* const mainFramebuffer{_engine.GetFramebuffers().Get(_engine.GetMainFramebuffer())};
+    assert(mainFramebuffer);
+    mainFramebuffer->PresentToWindow(window.GetWidth(), window.GetHeight());
 
     _engine.EndFrame();
 }
