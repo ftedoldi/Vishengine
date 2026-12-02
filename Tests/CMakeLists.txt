@@ -9,9 +9,9 @@ set(BUILD_GMOCK ON CACHE BOOL "Build GoogleMock")
 set(gtest_force_shared_crt ON CACHE BOOL "Use the shared C runtime in GoogleTest")
 add_subdirectory(${CMAKE_SOURCE_DIR}/Libs/googletest ${CMAKE_BINARY_DIR}/Libs/googletest EXCLUDE_FROM_ALL)
 
-# Same standard as the tests: GoogleTest only provides the char8_t printers when it is built as C++20.
-target_compile_features(gtest PUBLIC cxx_std_20)
-target_compile_features(gmock PUBLIC cxx_std_20)
+# Same standard as the tests: GoogleTest only provides the char8_t printers when it is built as C++20 or later.
+target_compile_features(gtest PUBLIC cxx_std_26)
+target_compile_features(gmock PUBLIC cxx_std_26)
 
 include(GoogleTest)
 

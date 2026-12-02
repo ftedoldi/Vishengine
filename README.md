@@ -1,6 +1,6 @@
 # Vishengine
 
-A 3D engine written in modern C++20, built on OpenGL with an
+A 3D engine written in modern C++26, built on OpenGL with an
 entity–component–system (ECS) architecture and an integrated ImGui-based editor.
 
 ![Screenshot](Docs/Venezia.png)
@@ -76,7 +76,7 @@ application (`EditorApplication` or `Game`).
 
 ## Requirements
 
-- A C++20 compiler (GCC 11+, Clang 16+, MSVC 19.30+)
+- A C++26 compiler: built and tested with GCC 15.2 (MinGW)
 - [CMake](https://cmake.org/) **3.28** or newer
 - An OpenGL 4.x capable GPU and up-to-date drivers
 - Git (with submodule support)

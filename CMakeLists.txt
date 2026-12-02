@@ -62,7 +62,7 @@ target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
 add_library(imguizmo Libs/imguizmo/src/ImGuizmo.cpp)
 target_include_directories(imguizmo PUBLIC Libs/imguizmo/src)
 target_link_libraries(imguizmo PUBLIC imgui)
-target_compile_features(imguizmo PRIVATE cxx_std_20)
+target_compile_features(imguizmo PRIVATE cxx_std_26)
 
 # -----------------------------
 # Project files
@@ -153,7 +153,7 @@ target_include_directories(${PROJECT_NAME}Core PUBLIC
 # -----------------------------
 # Compiler settings
 # -----------------------------
-target_compile_features(${PROJECT_NAME}Core PUBLIC cxx_std_20)
+target_compile_features(${PROJECT_NAME}Core PUBLIC cxx_std_26)
 
 if(MSVC)
     # /utf-8: sources are UTF-8 (e.g. the degree sign shown in the inspector).

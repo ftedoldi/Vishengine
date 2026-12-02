@@ -42,6 +42,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -904,7 +905,8 @@ TEST_F(RenderPipelineTest, GpuTimingsAreRecorded) {
         glFinish();
     }
     const auto& entries{Profiler::GetEntries()};
-    EXPECT_NE(std::ranges::find(entries, "Renderer (GPU)", &Profiler::Entry::Name), entries.end());
+    // A string_view: C++26 no longer compares arrays, and a string literal is one.
+    EXPECT_TRUE(std::ranges::contains(entries, std::string_view{"Renderer (GPU)"}, &Profiler::Entry::Name));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
