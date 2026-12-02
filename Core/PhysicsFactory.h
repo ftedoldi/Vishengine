@@ -1,14 +1,21 @@
 #pragma once
 
+#include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/Rope.h"
 
 #include <entt/entt.hpp>
 
-// The only place that knows which components a simulated object is made of.
+// The only place that knows which components a simulated object is made of. PhysicsSystem makes the particles of an object in its next
+// update.
 namespace PhysicsFactory {
 
-// Makes entity a rope that hangs from it (see Rope), with its transform and a small box to pick it with. PhysicsSystem makes its particles
-// in its next update.
-void AddRope(entt::registry& registry, entt::entity entity, Rope rope = {});
+// Makes entity a rope that hangs from it (see Rope), with its transform and a small box to pick it with.
+void AddRope(entt::registry& registry, entt::entity entity, const Rope& rope = {});
+
+// Makes entity a block of loose particles around it (see LooseParticles), with its transform and a small box to pick it with.
+void AddLooseParticles(entt::registry& registry, entt::entity entity, const LooseParticles& particles = {});
+
+// Makes entity a plane that the particles do not go through (see PlaneCollider), with its transform.
+void AddPlaneCollider(entt::registry& registry, entt::entity entity);
 
 }

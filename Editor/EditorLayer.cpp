@@ -134,7 +134,7 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
         auto& debugDrawSettings{registry.ctx().emplace<DebugDrawSettings>()};
         ImGui::MenuItem("Show Picking Ray", nullptr, &debugDrawSettings.ShowPickingRay);
         if (auto* const physicsSettings{registry.ctx().find<PhysicsSettings>()}) {
-            ImGui::MenuItem("Physics Constraints", nullptr, &physicsSettings->DrawConstraints);
+            ImGui::MenuItem("Physics Debug Lines", nullptr, &physicsSettings->DrawDebugLines);
         }
         ImGui::EndMenu();
     }

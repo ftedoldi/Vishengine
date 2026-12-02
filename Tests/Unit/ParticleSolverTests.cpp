@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <random>
 #include <vector>
 
 namespace {
@@ -515,4 +516,37 @@ TEST(ParticleSolver, RemovedParticlesDoNotCollide) {
     solver.Step(Step);
     EXPECT_EQ(solver.GetPositions()[kept], glm::vec3{0.f});
     EXPECT_EQ(solver.GetRadii()[removed], 0.f);
+}
+
+TEST(ParticleSolver, ContactsNeverAddEnergy) {
+    // A pile that is not in order, so that the impacts push sideways too. Energy only leaves through the impacts that do not bounce: if it
+    // grew, the contacts would be pushing harder than they are pushed, and the pile would sooner or later explode.
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    std::mt19937 random{11};
+    std::uniform_real_distribution<float> jitter{-0.02f, 0.02f};
+    std::vector<glm::vec3> positions{};
+    for (int x{0}; x < 6; ++x) {
+        for (int y{0}; y < 6; ++y) {
+            for (int z{0}; z < 6; ++z) {
+                positions.emplace_back(static_cast<float>(x) * 0.22f + jitter(random), 1.f + static_cast<float>(y) * 0.22f, static_cast<float>(z) * 0.22f + jitter(random));
+            }
+        }
+    }
+    constexpr float mass{0.05f};
+    const auto pile{solver.AddParticles(positions, std::vector<float>(positions.size(), 1.f / mass), {.Radius = 0.1f, .WithEachOther = true})};
+    const auto energy{[&] {
+        auto total{0.f};
+        for (auto i{pile.First}; i < pile.First + pile.Count; ++i) {
+            const auto velocity{solver.GetVelocities()[i]};
+            total += mass * (0.5f * glm::dot(velocity, velocity) + 9.81f * solver.GetPositions()[i].y);
+        }
+        return total;
+    }};
+    const auto start{energy()};
+    for (int frame{0}; frame < 240; ++frame) {
+        solver.Step(Step);
+        ASSERT_LE(energy(), start * 1.001f) << "frame " << frame;
+    }
+    EXPECT_LT(energy(), start * 0.5f) << "the impacts took energy away";
 }

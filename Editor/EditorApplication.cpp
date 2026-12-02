@@ -31,8 +31,8 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     _engine.LoadScene(modelPath);
     // The scene is edited first: the simulation starts with Play.
     registry.ctx().get<SimulationSettings>().IsPaused = true;
-    // The ropes are only drawn with their constraints, for now.
-    registry.ctx().get<PhysicsSettings>().DrawConstraints = true;
+    // The particles are only drawn with debug lines, for now.
+    registry.ctx().get<PhysicsSettings>().DrawDebugLines = true;
     // Only the editor queries the octree: to pick the lights, which have no mesh.
     RegistryBindings::ConnectOctree(registry);
     SpatialSystem::Init(registry);

@@ -2,6 +2,7 @@
 
 #include "Support/GlmTesting.h"
 
+#include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/ParticleBody.h"
 #include "Components/Physics/Rope.h"
 #include "Core/PhysicsFactory.h"
@@ -15,6 +16,8 @@
 #include <glm/gtc/quaternion.hpp>
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <span>
 #include <vector>
 
 namespace {
@@ -23,7 +26,7 @@ constexpr float Step{1.f / 60.f};
 
 class PhysicsSystemTest : public testing::Test {
 protected:
-    entt::entity MakeRope(const glm::vec3 position, const Rope& rope = {.Length = 2.f, .Segments = 4, .Mass = 1.f}) {
+    entt::entity MakeRope(const glm::vec3 position, const Rope& rope = {.Length = 2.f, .Segments = 4, .Mass = 1.f, .Radius = 0.f}) {
         const auto entity{Registry.create()};
         TransformUtils::AddTransform(Registry, entity, Transform{position});
         PhysicsFactory::AddRope(Registry, entity, rope);
@@ -43,8 +46,34 @@ protected:
     // Where the last particle of the only rope is drawn.
     glm::vec3 RopeEnd() { return Lines().back().End; }
 
+    entt::entity MakeFloor(const Transform& transform = Transform{}) {
+        const auto entity{Registry.create()};
+        TransformUtils::AddTransform(Registry, entity, transform);
+        PhysicsFactory::AddPlaneCollider(Registry, entity);
+        return entity;
+    }
+
+    entt::entity MakeLooseParticles(const glm::vec3 position, const LooseParticles& particles = {.Counts = {3, 3, 3}, .Radius = 0.1f, .Mass = 0.1f}) {
+        const auto entity{Registry.create()};
+        TransformUtils::AddTransform(Registry, entity, Transform{position});
+        PhysicsFactory::AddLooseParticles(Registry, entity, particles);
+        return entity;
+    }
+
+    // Where the particles of an entity are now (the origin of the solver is the one of the world).
+    std::span<const glm::vec3> ParticlesOf(const entt::entity entity) {
+        const auto [first, count]{Registry.get<ParticleBody>(entity).Particles};
+        return System.GetSolver().GetPositions().subspan(first, count);
+    }
+
+    void Run(const int frames) {
+        for (int i{0}; i < frames; ++i) {
+            static_cast<void>(Frame(1));
+        }
+    }
+
     entt::registry Registry{};
-    PhysicsSettings& Settings{Registry.ctx().emplace<PhysicsSettings>(PhysicsSettings{.DrawConstraints = true})};
+    PhysicsSettings& Settings{Registry.ctx().emplace<PhysicsSettings>(PhysicsSettings{.DrawDebugLines = true})};
     DebugLines& Debug{Registry.ctx().emplace<DebugLines>()};
     PhysicsSystem System{Registry};
 };
@@ -55,7 +84,7 @@ TEST_F(PhysicsSystemTest, ARopeIsMadeWhereItsEntityIs) {
     // Not yet updated by TransformSystem: the WorldTransform of the entity is still the default one.
     const auto rope{Registry.create()};
     TransformUtils::AddTransform(Registry, rope, Transform{{1.f, 2.f, 3.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f})});
-    PhysicsFactory::AddRope(Registry, rope, {.Length = 2.f, .Segments = 4, .Mass = 1.f});
+    PhysicsFactory::AddRope(Registry, rope, {.Length = 2.f, .Segments = 4, .Mass = 1.f, .Radius = 0.f});
     const auto& lines{Frame(0)};
 
     ASSERT_TRUE(Registry.all_of<ParticleBody>(rope));
@@ -153,7 +182,7 @@ TEST_F(PhysicsSystemTest, MovingTheOriginDoesNotMoveTheRopes) {
 
 TEST_F(PhysicsSystemTest, TheLinesAreOnlyDrawnWhenAsked) {
     MakeRope(glm::vec3{0.f});
-    Settings.DrawConstraints = false;
+    Settings.DrawDebugLines = false;
     EXPECT_TRUE(Frame(1).empty());
 }
 
@@ -170,4 +199,88 @@ TEST_F(PhysicsSystemTest, WorksWithoutItsResources) {
     PhysicsFactory::AddRope(registry, rope);
     EXPECT_NO_FATAL_FAILURE(system.Update(registry));
     EXPECT_TRUE(registry.all_of<ParticleBody>(rope));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Contacts
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(PhysicsSystemTest, LooseParticlesAreMadeAroundTheirEntity) {
+    const auto block{MakeLooseParticles({1.f, 2.f, 3.f})};
+    static_cast<void>(Frame(0));
+    const auto particles{ParticlesOf(block)};
+    ASSERT_EQ(particles.size(), 27u);
+    glm::vec3 center{0.f};
+    for (const auto particle : particles) {
+        center += particle / 27.f;
+    }
+    EXPECT_VEC3_NEAR(center, glm::vec3(1.f, 2.f, 3.f), 1e-5f);
+    EXPECT_EQ(System.GetSolver().GetContactPairCount(), 0u) << "made apart from each other";
+}
+
+TEST_F(PhysicsSystemTest, LooseParticlesFallOntoAFloorAndStayOnIt) {
+    MakeFloor();
+    const auto block{MakeLooseParticles({0.f, 2.f, 0.f})};
+    Run(180);
+    for (const auto particle : ParticlesOf(block)) {
+        ASSERT_GE(particle.y, 0.1f - 1e-3f);
+        ASSERT_LT(particle.y, 1.f) << "they fell";
+    }
+}
+
+TEST_F(PhysicsSystemTest, ATiltedFloorHoldsThemOnItsSide) {
+    // Turned by 30 degrees around Z: they slide down along it, but never through it.
+    const auto floor{MakeFloor(Transform{glm::vec3{0.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 0.f, 1.f})})};
+    const auto block{MakeLooseParticles({0.f, 2.f, 0.f})};
+    const auto normal{Registry.get<RelativeTransform>(floor).Value.Rotation * glm::vec3{0.f, 1.f, 0.f}};
+    for (int frame{0}; frame < 180; ++frame) {
+        static_cast<void>(Frame(1));
+        for (const auto particle : ParticlesOf(block)) {
+            ASSERT_GE(glm::dot(normal, particle), 0.1f - 1e-3f) << "frame " << frame;
+        }
+    }
+    EXPECT_LT(ParticlesOf(block)[0].x, -0.5f) << "they slid down";
+}
+
+TEST_F(PhysicsSystemTest, ARopeLiesOnTheFloorWithItsThickness) {
+    MakeFloor(Transform{{0.f, -1.f, 0.f}});
+    // Hanging 0.5 m above the floor, 2 m long: it falls and swings onto the floor.
+    const auto rope{MakeRope({0.f, -0.5f, 0.f}, {.Length = 2.f, .Segments = 10, .Mass = 1.f, .Radius = 0.05f})};
+    Run(240);
+    auto lowest{1.f};
+    for (const auto particle : ParticlesOf(rope)) {
+        ASSERT_GE(particle.y, -1.f + 0.05f - 1e-3f);
+        lowest = std::min(lowest, particle.y);
+    }
+    EXPECT_NEAR(lowest, -1.f + 0.05f, 0.01f) << "it lies on the floor";
+}
+
+TEST_F(PhysicsSystemTest, AFloorFollowsItsEntity) {
+    const auto floor{MakeFloor()};
+    const auto block{MakeLooseParticles({0.f, 1.f, 0.f}, {.Counts = {1, 1, 1}, .Radius = 0.1f, .Mass = 1.f})};
+    Run(60);
+    TransformUtils::SetRelativeTransform(Registry, floor, Transform{{0.f, 0.5f, 0.f}});
+    Run(1);
+    EXPECT_GE(ParticlesOf(block)[0].y, 0.6f - 1e-3f);
+}
+
+TEST_F(PhysicsSystemTest, TheRestitutionComesFromTheSettings) {
+    Settings.Restitution = 1.f;
+    MakeFloor();
+    const auto ball{MakeLooseParticles({0.f, 1.1f, 0.f}, {.Counts = {1, 1, 1}, .Radius = 0.1f, .Mass = 1.f})};
+    auto highestAfterTheBounce{0.f};
+    for (int frame{0}; frame < 120; ++frame) {
+        static_cast<void>(Frame(1));
+        if (System.GetSolver().GetVelocities()[Registry.get<ParticleBody>(ball).Particles.First].y > 0.f) {
+            highestAfterTheBounce = std::max(highestAfterTheBounce, ParticlesOf(ball)[0].y);
+        }
+    }
+    EXPECT_NEAR(highestAfterTheBounce, 1.1f, 0.05f) << "back where it fell from";
+}
+
+TEST_F(PhysicsSystemTest, TheDebugLinesShowTheParticlesAndTheFloors) {
+    MakeFloor();
+    MakeLooseParticles({0.f, 2.f, 0.f}, {.Counts = {2, 1, 1}, .Radius = 0.1f, .Mass = 1.f});
+    // A cross for each particle, an 11 x 11 grid for the floor.
+    EXPECT_EQ(Frame(0).size(), 2u * 3u + 22u);
 }

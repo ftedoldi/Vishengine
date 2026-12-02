@@ -14,4 +14,7 @@ struct Rope {
 
     // Of each segment, see DistanceConstraint: 0 does not stretch.
     float Compliance{0.f};
+
+    // Half its thickness: how far from the floor, or from other things, it lies. 0: it goes through everything.
+    float Radius{0.02f};
 };

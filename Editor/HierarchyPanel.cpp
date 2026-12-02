@@ -187,18 +187,28 @@ void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
         EditorSelection::Select(registry, entity);
     }
     ImGui::Separator();
-    if (ImGui::MenuItem("Rope")) {
-        const auto entity{registry.create()};
-        registry.emplace<Name>(entity, "Rope");
-        // In front of the camera, to be seen at once: it hangs along the X axis, and falls when the simulation runs.
-        Transform transform{};
+    // The physics objects go where the camera sees them: offset is in the space of the camera, which looks towards -Z.
+    const auto inFrontOfTheCamera{[&registry](const glm::vec3 offset) {
         const auto cameras{registry.view<const ActiveCameraTag, const WorldTransform>()};
-        if (cameras.begin() != cameras.end()) {
-            transform.Position = cameras.get<const WorldTransform>(*cameras.begin()).Value.TransformPosition({-1.f, 1.f, -6.f});
-        }
-        TransformUtils::AddTransform(registry, entity, transform);
-        PhysicsFactory::AddRope(registry, entity);
+        return cameras.begin() == cameras.end() ? offset : cameras.get<const WorldTransform>(*cameras.begin()).Value.TransformPosition(offset);
+    }};
+    const auto makeObject{[&registry](const char* const name, const glm::vec3 position) {
+        const auto entity{registry.create()};
+        registry.emplace<Name>(entity, name);
+        TransformUtils::AddTransform(registry, entity, Transform{position});
         EditorSelection::Select(registry, entity);
+        return entity;
+    }};
+    if (ImGui::MenuItem("Rope")) {
+        // It hangs along the X axis, and falls when the simulation runs.
+        PhysicsFactory::AddRope(registry, makeObject("Rope", inFrontOfTheCamera({-1.f, 1.f, -6.f})));
+    }
+    if (ImGui::MenuItem("Loose Particles")) {
+        PhysicsFactory::AddLooseParticles(registry, makeObject("Loose Particles", inFrontOfTheCamera({0.f, 1.f, -6.f})));
+    }
+    if (ImGui::MenuItem("Physics Floor")) {
+        // Below the camera, as far as the floor of the default scene is below where the camera starts.
+        PhysicsFactory::AddPlaneCollider(registry, makeObject("Physics Floor", inFrontOfTheCamera({0.f, -1.5f, 0.f})));
     }
 }
 

@@ -14,6 +14,9 @@ struct PhysicsSettings {
     // Where the origin of the solver is in the world: the physics is precise within a few hundred meters of it (see ParticleSolver).
     glm::vec3 Origin{0.f};
 
-    // A line along each constraint, in DebugLines.
-    bool DrawConstraints{false};
+    // See ParticleSolverSettings.
+    float Restitution{0.f};
+
+    // In DebugLines: a line along each constraint, a cross on each particle that collides, a grid on each plane.
+    bool DrawDebugLines{false};
 };

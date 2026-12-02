@@ -5,6 +5,8 @@
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Name.h"
+#include "Components/Physics/LooseParticles.h"
+#include "Components/Physics/PlaneCollider.h"
 #include "Components/Physics/Rope.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
@@ -221,6 +223,24 @@ TEST_F(HierarchyPanelTest, CreatesARopeInFrontOfTheCamera) {
     EXPECT_EQ(Registry.get<Name>(entity).Value, "Rope");
     EXPECT_TRUE((Registry.all_of<Rope, BoundingBox, RelativeTransform, WorldTransform, TransformDirtyFlag, Relationship>(entity)));
     EXPECT_NEAR(Registry.get<RelativeTransform>(entity).Value.Position.z, 4.f, 1e-4f) << "6 m in front of the camera, which looks towards -Z";
+}
+
+TEST_F(HierarchyPanelTest, CreatesLooseParticlesAndAFloor) {
+    SceneTesting::MakeActiveEditorCamera(Registry, {0.f, 0.f, 10.f});
+    TransformSystem{}.Update(Registry);
+    Start();
+    Create("Loose Particles");
+    const auto particles{Selected()};
+    ASSERT_TRUE(Registry.valid(particles));
+    EXPECT_TRUE((Registry.all_of<LooseParticles, BoundingBox, RelativeTransform>(particles)));
+    EXPECT_NEAR(Registry.get<RelativeTransform>(particles).Value.Position.z, 4.f, 1e-4f);
+
+    Create("Physics Floor");
+    const auto floor{Selected()};
+    ASSERT_TRUE(Registry.valid(floor));
+    EXPECT_EQ(Registry.get<Name>(floor).Value, "Physics Floor");
+    EXPECT_TRUE((Registry.all_of<PlaneCollider, RelativeTransform>(floor)));
+    EXPECT_NEAR(Registry.get<RelativeTransform>(floor).Value.Position.y, -1.5f, 1e-4f);
 }
 
 TEST_F(HierarchyPanelTest, TheCreationMenuOpensWithARightClickOnEmptySpace) {
