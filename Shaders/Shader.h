@@ -7,9 +7,11 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 
 class Shader {
@@ -30,34 +32,44 @@ public:
 
     void DeleteProgram() const;
 
-    void SetUniformVec3(const std::string& uniformName, float x, float y, float z) const;
+    void SetUniformVec3(std::string_view uniformName, float x, float y, float z) const;
 
-    void SetUniformVec3(const std::string& uniformName, glm::vec3 vector) const;
+    void SetUniformVec3(std::string_view uniformName, glm::vec3 vector) const;
 
-    void SetUniformVec4(const std::string& uniformName, float x, float y, float z, float w) const;
+    void SetUniformVec4(std::string_view uniformName, float x, float y, float z, float w) const;
 
-    void SetUniformVec4(const std::string& uniformName, const glm::vec4& vector) const;
+    void SetUniformVec4(std::string_view uniformName, const glm::vec4& vector) const;
 
-    void SetUniformQuat(const std::string& uniformName, const glm::quat& quaternion) const;
+    void SetUniformQuat(std::string_view uniformName, const glm::quat& quaternion) const;
 
-    void SetUniformMat4(const std::string& uniformName, const glm::mat4& matrix) const;
+    void SetUniformMat4(std::string_view uniformName, const glm::mat4& matrix) const;
 
-    void SetUniformFloat(const std::string& uniformName, float value) const;
+    void SetUniformFloat(std::string_view uniformName, float value) const;
 
-    void SetUniformInt(const std::string& uniformName, int value) const;
+    void SetUniformInt(std::string_view uniformName, int value) const;
 
-    void SetUniformUint(const std::string& uniformName, uint32_t value) const;
+    void SetUniformUint(std::string_view uniformName, uint32_t value) const;
 
-    void SetUniformVec4Array(const std::string& uniformName, std::span<const glm::vec4> vectors) const;
+    void SetUniformVec4Array(std::string_view uniformName, std::span<const glm::vec4> vectors) const;
 
-    void SetBool(const std::string& uniformName, bool value) const;
+    void SetBool(std::string_view uniformName, bool value) const;
 
 private:
-    [[nodiscard]] GLint _uniformLocation(const std::string& name) const;
+    // Searches the cache with a view: a name written as a literal does not become a std::string at every call.
+    struct UniformNameHash {
+        using is_transparent = void;
+        using is_avalanching = void;
+
+        [[nodiscard]] uint64_t operator()(const std::string_view name) const noexcept {
+            return ankerl::unordered_dense::hash<std::string_view>{}(name);
+        }
+    };
+
+    [[nodiscard]] GLint _uniformLocation(std::string_view name) const;
 
     uint32_t _programID{0};
 
-    mutable ankerl::unordered_dense::map<std::string, GLint> _locationCache{};
+    mutable ankerl::unordered_dense::map<std::string, GLint, UniformNameHash, std::equal_to<>> _locationCache{};
 
     // Compiles the stages (type, and the file with the code) and links them. Throws if a file is missing, or if it does not
     // compile or link: the message says which file, and what the driver said.

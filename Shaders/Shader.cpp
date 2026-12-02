@@ -50,55 +50,58 @@ void Shader::DeleteProgram() const {
     glDeleteProgram(_programID);
 }
 
-GLint Shader::_uniformLocation(const std::string& name) const {
-    const auto it{_locationCache.find(name)};
-    if (it != _locationCache.end()) return it->second;
-    const GLint loc{glGetUniformLocation(_programID, name.c_str())};
-    _locationCache.emplace(name, loc);
-    return loc;
+GLint Shader::_uniformLocation(const std::string_view name) const {
+    if (const auto it{_locationCache.find(name)}; it != _locationCache.end()) {
+        return it->second;
+    }
+    // Only the first time: OpenGL wants a name that ends with a zero, and the cache keeps it.
+    std::string ownedName{name};
+    const GLint location{glGetUniformLocation(_programID, ownedName.c_str())};
+    _locationCache.emplace(std::move(ownedName), location);
+    return location;
 }
 
-void Shader::SetUniformVec3(const std::string& uniformName, const float x, const float y, const float z) const {
+void Shader::SetUniformVec3(const std::string_view uniformName, const float x, const float y, const float z) const {
     glUniform3f(_uniformLocation(uniformName), x, y, z);
 }
 
-void Shader::SetUniformVec3(const std::string& uniformName, const glm::vec3 vector) const {
+void Shader::SetUniformVec3(const std::string_view uniformName, const glm::vec3 vector) const {
     glUniform3fv(_uniformLocation(uniformName), static_cast<GLsizei>(1), &vector.x);
 }
 
-void Shader::SetUniformVec4(const std::string& uniformName, const float x, const float y, const float z, const float w) const {
+void Shader::SetUniformVec4(const std::string_view uniformName, const float x, const float y, const float z, const float w) const {
     glUniform4f(_uniformLocation(uniformName), x, y, z, w);
 }
 
-void Shader::SetUniformVec4(const std::string& uniformName, const glm::vec4& vector) const {
+void Shader::SetUniformVec4(const std::string_view uniformName, const glm::vec4& vector) const {
     glUniform4fv(_uniformLocation(uniformName), static_cast<GLsizei>(1), &vector.x);
 }
 
-void Shader::SetUniformQuat(const std::string& uniformName, const glm::quat& quaternion) const {
+void Shader::SetUniformQuat(const std::string_view uniformName, const glm::quat& quaternion) const {
     glUniform4fv(_uniformLocation(uniformName), static_cast<GLsizei>(1), &quaternion.x);
 }
 
-void Shader::SetUniformMat4(const std::string& uniformName, const glm::mat4& matrix) const {
+void Shader::SetUniformMat4(const std::string_view uniformName, const glm::mat4& matrix) const {
     glUniformMatrix4fv(_uniformLocation(uniformName), static_cast<GLsizei>(1), false, &matrix[0][0]);
 }
 
-void Shader::SetUniformFloat(const std::string& uniformName, const float value) const {
+void Shader::SetUniformFloat(const std::string_view uniformName, const float value) const {
     glUniform1f(_uniformLocation(uniformName), value);
 }
 
-void Shader::SetUniformInt(const std::string& uniformName, const int value) const {
+void Shader::SetUniformInt(const std::string_view uniformName, const int value) const {
     glUniform1i(_uniformLocation(uniformName), value);
 }
 
-void Shader::SetUniformUint(const std::string& uniformName, const uint32_t value) const {
+void Shader::SetUniformUint(const std::string_view uniformName, const uint32_t value) const {
     glUniform1ui(_uniformLocation(uniformName), value);
 }
 
-void Shader::SetUniformVec4Array(const std::string& uniformName, const std::span<const glm::vec4> vectors) const {
+void Shader::SetUniformVec4Array(const std::string_view uniformName, const std::span<const glm::vec4> vectors) const {
     glUniform4fv(_uniformLocation(uniformName), static_cast<GLsizei>(vectors.size()), &vectors.front().x);
 }
 
-void Shader::SetBool(const std::string& uniformName, const bool value) const {
+void Shader::SetBool(const std::string_view uniformName, const bool value) const {
     glUniform1i(_uniformLocation(uniformName), value);
 }
 
