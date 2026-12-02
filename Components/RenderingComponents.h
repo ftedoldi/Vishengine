@@ -5,13 +5,14 @@
 #include "entt/entt.hpp"
 
 #include <bitset>
-#include <cstddef>
+#include <cstdint>
 #include <initializer_list>
+#include <utility>
 
 class Framebuffer;
 
 // What can be drawn: each layer is drawn by a system.
-enum class RenderLayer {
+enum class RenderLayer : uint8_t {
     SceneMeshes,
     ShadowCasters,
     //DebugBoxColliders,
@@ -31,9 +32,9 @@ struct RenderLayers {
         return result;
     }
 
-    void Add(const RenderLayer layer) { Bits.set(static_cast<std::size_t>(layer)); }
+    void Add(const RenderLayer layer) { Bits.set(std::to_underlying(layer)); }
 
-    [[nodiscard]] bool Contains(const RenderLayer layer) const { return Bits.test(static_cast<std::size_t>(layer)); }
+    [[nodiscard]] bool Contains(const RenderLayer layer) const { return Bits.test(std::to_underlying(layer)); }
 };
 
 // An image of the scene to be drawn in every frame.
