@@ -26,8 +26,7 @@ protected:
         OpenGLTest::Window = nullptr;
         Log::Clear();
 
-        EngineWindow = std::make_unique<::Window>(Dispatcher);
-        EngineWindow->Initialize(900, 600, "Window test");
+        EngineWindow = std::make_unique<::Window>(Dispatcher, 900, 600, "Window test");
     }
 
     GLFWwindow* Handle() const { return EngineWindow->GetGLFWWindow(); }
@@ -143,12 +142,6 @@ TEST_F(WindowTest, StopsListeningToTheDispatcherWhenDestroyed) {
 TEST_F(WindowTest, TheDefaultSizeFitsTheEditor) {
     EngineWindow.reset();
     EngineWindow = std::make_unique<::Window>(Dispatcher);
-    EngineWindow->Initialize();
     EXPECT_GE(EngineWindow->GetWidth(), 960);
     EXPECT_GE(EngineWindow->GetHeight(), 600);
-}
-
-TEST_F(WindowTest, CanBeDestroyedWithoutBeingInitialized) {
-    EngineWindow.reset();
-    EXPECT_NO_FATAL_FAILURE((::Window{Dispatcher}));
 }

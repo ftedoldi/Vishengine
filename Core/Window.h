@@ -11,15 +11,14 @@
 
 class Window {
 public:
-    explicit Window(entt::dispatcher& eventDispatcher);
+    // Opens the window and makes its OpenGL context current: throws if it cannot. A size of 0 picks a size proportional to the
+    // primary monitor's work area, and centers the window.
+    explicit Window(entt::dispatcher& eventDispatcher, int width = 0, int height = 0, const std::string& windowName = "Vishengine");
 
     ~Window();
 
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
-
-    // A size of 0 picks a size proportional to the primary monitor's work area, and centers the window.
-    void Initialize(int width = 0, int height = 0, const std::string& windowName = "Vishengine");
 
     [[nodiscard]] bool ShouldWindowClose() const;
 

@@ -14,7 +14,6 @@
 
 #include <filesystem>
 #include <functional>
-#include <memory>
 
 // What every application has: the window, the scene, the renderer and the phases of a frame. It knows nothing about the editor.
 // The application (Game, EditorApplication) puts the phases in order, along with its own systems, and runs them with Run().
@@ -57,7 +56,7 @@ public:
     // For what is outside of the systems, e.g. the window and the editor.
     [[nodiscard]] entt::dispatcher& GetDispatcher() const { return _dispatcher; }
 
-    [[nodiscard]] const Window& GetWindow() const { return *_window; }
+    [[nodiscard]] const Window& GetWindow() const { return _window; }
 
     [[nodiscard]] const FramebufferStore& GetFramebuffers() const { return _framebuffers; }
 
@@ -65,12 +64,8 @@ public:
     [[nodiscard]] Handle<Framebuffer> GetMainFramebuffer() const { return _mainFramebuffer; }
 
 private:
-    void _initWindow();
-
     // Creates the singletons of the scene, in the registry context, and the registry bindings.
     void _initResources();
-
-    void _initRenderer();
 
     void _addDefaultLights();
 
@@ -83,24 +78,26 @@ private:
     // In the registry context, as the other resources.
     entt::dispatcher& _dispatcher{_registry.ctx().emplace<entt::dispatcher>()};
 
-    std::unique_ptr<Window> _window{};
+    // The members are values: built in this order by the constructor, destroyed in the opposite one. The window comes before
+    // everything that uses OpenGL, the stores before what refers to them.
+    Window _window;
 
     // Prevents re-entrant frames (the window refresh callback can fire while events are being polled).
     bool _isRenderingFrame{false};
 
     ThreadPool _threadPool{};
 
-    std::unique_ptr<AssetLibrary> _assets{};
+    AssetLibrary _assets;
 
-    std::unique_ptr<RenderShaders> _shaders{};
+    RenderShaders _shaders;
 
     FramebufferStore _framebuffers{};
 
-    Handle<Framebuffer> _mainFramebuffer{};
+    Handle<Framebuffer> _mainFramebuffer;
 
-    std::unique_ptr<RenderPipeline> _renderPipeline{};
+    RenderPipeline _renderPipeline;
 
-    std::unique_ptr<InputManager> _inputManager{};
+    InputManager _inputManager;
 
-    std::unique_ptr<TransformSystem> _transformSystem{};
+    TransformSystem _transformSystem;
 };

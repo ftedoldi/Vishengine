@@ -48,19 +48,13 @@ void GLAPIENTRY MessageCallback(const GLenum source, const GLenum type, const GL
 
 }// namespace WindowSystemHelpers
 
-Window::Window(entt::dispatcher& eventDispatcher) : _eventDispatcher{eventDispatcher} {
-    _eventDispatcher.sink<ApplicationEvents::ExitRequestedEvent>().connect<&Window::_onExitRequested>(this);
-}
-
 Window::~Window() {
     _eventDispatcher.sink<ApplicationEvents::ExitRequestedEvent>().disconnect(this);
-    if(_window) {
-        glfwDestroyWindow(_window);
-    }
+    glfwDestroyWindow(_window);
     glfwTerminate();
 }
 
-void Window::Initialize(int width, int height, const std::string& windowName) {
+Window::Window(entt::dispatcher& eventDispatcher, int width, int height, const std::string& windowName) : _eventDispatcher{eventDispatcher} {
     if (!glfwInit()) {
         throw std::runtime_error("Failed to initialize GLFW");
     }
@@ -131,6 +125,9 @@ void Window::Initialize(int width, int height, const std::string& windowName) {
 
     Log::Info("OpenGL {} on {}", reinterpret_cast<const char*>(glGetString(GL_VERSION)),
               reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
+
+    // Last, when nothing can throw anymore: the destructor, which disconnects it, does not run for a constructor that throws.
+    _eventDispatcher.sink<ApplicationEvents::ExitRequestedEvent>().connect<&Window::_onExitRequested>(this);
 }
 
 bool Window::ShouldWindowClose() const {

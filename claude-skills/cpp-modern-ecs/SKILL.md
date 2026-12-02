@@ -135,11 +135,11 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
   - it lives in a container: move operations with `std::exchange` and `noexcept`, copies deleted (`Texture`, `AssetHolder`).
   A default copy of a class with an OpenGL id deletes the object twice.
 - Constructors with one argument, and conversion operators, are `explicit` (C.46): `explicit operator bool`.
-- A constructor leaves the object ready, or throws (C.41). A separate `Init()` only when it needs something that does not exist yet when the object is built, e.g. the registry for the signals of a system.
+- A constructor leaves the object ready, or throws (C.41). A separate `Init()` only when it needs something that does not exist yet when the object is built, e.g. the registry for the signals of a system. A constructor that only stores its arguments, followed by an `Initialize()` that does the work, forces the owner to hold the object through a pointer.
 - Ownership, from the first that is enough (R.5, R.21):
   1. a member, or a local, by value;
   2. an element of a container or of a store, referred to with an index or a `Handle<T>`;
-  3. `std::unique_ptr`, with `std::make_unique`, when the object is built later than its owner, must be destroyed in a precise order, or must not move (`Engine`'s members, the framebuffers).
+  3. `std::unique_ptr`, with `std::make_unique`, when the object must keep its address while its owner moves it around, or is built later than its owner (the framebuffers in their store). An order of construction and destruction is not a reason: members are built in the order they are declared, as in `Engine`.
   No `new`, `delete`, `malloc` (R.10, R.11). No `unique_ptr` in components and resources: a test forbids it.
 - Members are destroyed in the reverse order of their declaration. When that order matters (the stores after what refers to them, everything OpenGL before the window), say it in a comment next to the members.
 - No global or `static` variables that change (I.2). The state of a system is its private members, the shared one is a resource. `Log` and `Profiler` are the two that exist for the whole process, for diagnostics; do not add a third without asking.

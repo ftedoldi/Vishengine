@@ -44,7 +44,7 @@ OpenGLTest::OpenGLTest() {
     glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
     glDebugMessageCallback(CollectErrors, &_errors);
 
-    // Same state as Window::Initialize().
+    // Same state as the constructor of Window.
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
 }
