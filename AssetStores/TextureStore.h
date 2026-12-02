@@ -5,6 +5,7 @@
 
 #include <ankerl/unordered_dense.h>
 
+#include <concepts>
 #include <cstddef>
 #include <filesystem>
 #include <string>
@@ -31,8 +32,8 @@ public:
     void Release(Handle<Texture> handle);
 
 private:
-    // Loads the texture, unless there is already one for the key.
-    template<typename LoadTexture>
+    // The texture of the key, loaded with loadTexture() if there is none yet. A failure is logged, and leaves an empty texture.
+    template<std::invocable LoadTexture>
     Handle<Texture> _load(const std::string& key, const LoadTexture& loadTexture);
 
     SlotMap<Texture> _textures{};

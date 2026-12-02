@@ -112,11 +112,8 @@ void LineDrawer::Batch::Flush() {
     _vertices.clear();
 }
 
-LineDrawer::LineDrawer() {
-    const std::string shadersBasePath{Paths::GetShadersDirectory().string() + "/"};
-    _shader = std::make_unique<Shader>(shadersBasePath + "debug_vertex.glsl",
-                                       shadersBasePath + "debug_fragment.glsl");
-
+LineDrawer::LineDrawer()
+    : _shader{(Paths::GetShadersDirectory() / "debug_vertex.glsl").string(), (Paths::GetShadersDirectory() / "debug_fragment.glsl").string()} {
     glGenVertexArrays(1, &_vao);
     glGenBuffers(1, &_vbo);
 
@@ -136,9 +133,9 @@ void LineDrawer::_submit(const glm::mat4& projectionMatrix,
                          const glm::vec3& color,
                          const std::vector<glm::vec3>& viewSpaceVertices) const {
 
-    _shader->UseProgram();
-    _shader->SetUniformMat4("Projection", projectionMatrix);
-    _shader->SetUniformVec3("DebugColor", color.r, color.g, color.b);
+    _shader.UseProgram();
+    _shader.SetUniformMat4("Projection", projectionMatrix);
+    _shader.SetUniformVec3("DebugColor", color.r, color.g, color.b);
 
     glBindVertexArray(_vao);
     glBindBuffer(GL_ARRAY_BUFFER, _vbo);

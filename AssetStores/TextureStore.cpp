@@ -1,5 +1,6 @@
 #include "TextureStore.h"
 
+#include "Core/Log.h"
 #include "Platform/Paths.h"
 
 #include <format>
@@ -21,25 +22,27 @@ std::string MakeFileKey(const std::filesystem::path& path) {
 
 }
 
-template<typename LoadTexture>
+template<std::invocable LoadTexture>
 Handle<Texture> TextureStore::_load(const std::string& key, const LoadTexture& loadTexture) {
     if (const auto it{_handlesByKey.find(key)}; it != _handlesByKey.end()) {
         return it->second;
     }
-    // Also when it cannot be loaded: it is reported only once.
-    Texture texture{};
-    loadTexture(texture);
-    const auto handle{_textures.Add(std::move(texture))};
+    auto texture{loadTexture()};
+    if (!texture) {
+        Log::Error("{}", texture.error());
+    }
+    // Also when it cannot be loaded, with an empty texture: it is reported only once.
+    const auto handle{_textures.Add(std::move(texture).value_or(Texture{}))};
     _handlesByKey.emplace(key, handle);
     return handle;
 }
 
 Handle<Texture> TextureStore::Load(const std::filesystem::path& path) {
-    return _load(MakeFileKey(path), [&path](Texture& texture) { texture.Create(path); });
+    return _load(MakeFileKey(path), [&path] { return Texture::FromFile(path); });
 }
 
 Handle<Texture> TextureStore::LoadEmbedded(const std::filesystem::path& modelPath, const std::string& name, const aiTexture* const texture) {
-    return _load(std::format("{}|{}", MakeFileKey(modelPath), name), [texture](Texture& newTexture) { newTexture.CreateEmbeddedTexture(texture); });
+    return _load(std::format("{}|{}", MakeFileKey(modelPath), name), [texture] { return Texture::FromEmbedded(texture); });
 }
 
 void TextureStore::Release(const Handle<Texture> handle) {

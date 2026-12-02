@@ -6,7 +6,6 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
-#include <memory>
 #include <vector>
 
 // Draws lines into the framebuffer that is bound.
@@ -64,7 +63,7 @@ public:
 private:
     void _submit(const glm::mat4& projectionMatrix, const glm::vec3& color, const std::vector<glm::vec3>& viewSpaceVertices) const;
 
-    std::unique_ptr<Shader> _shader{};
+    Shader _shader;
 
     unsigned int _vao{0};
 

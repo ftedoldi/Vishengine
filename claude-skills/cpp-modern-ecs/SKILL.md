@@ -162,7 +162,7 @@ One strategy (E.1), chosen by what failed:
 |---|---|---|
 | The caller broke the contract: a bug | `assert` | `assert(referenceCount > 0)` |
 | The application cannot start: no window, no OpenGL, no shader file | `throw std::runtime_error{"what, and which file"}`; nobody catches it, it ends the program | `Window.cpp`, `Shader.cpp` |
-| Something outside the program failed while running: a file of the user, an import | return `std::expected<T, std::string>` with the reason; the caller, who knows what the user was doing, logs it with `Log::Error` or shows it, and goes on | new code. `Texture` and `ModelLoader` are older: they log by themselves and return nothing. Change them when you touch them |
+| Something outside the program failed while running: a file of the user, an import | return `std::expected<T, std::string>` with the reason; the caller, who knows what the user was doing, logs it with `Log::Error` or shows it, and goes on | `Texture::FromFile`, logged by `TextureStore`. `ModelLoader` is older: it logs by itself and returns a `bool`. Change it when you touch it |
 | Something odd that has a fallback | `Log::Warning`, and the fallback | the font of the editor, the default scene |
 | It may simply not be there, and no reason is needed | `std::optional`, a null pointer, `entt::null`, a null handle | `Octree::Raycast`, `ctx().find` |
 

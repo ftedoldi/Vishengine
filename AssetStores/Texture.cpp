@@ -8,32 +8,60 @@
 #define STBI_WINDOWS_UTF8
 #include "stb_image.h"
 
+#include <assimp/texture.h>
+#include <glad/gl.h>
+
 #include <algorithm>
 #include <bit>
+#include <format>
+#include <utility>
 #include <vector>
 
 Texture::~Texture() {
-    if (_id) glDeleteTextures(1, &_id);
+    if (_id != 0) {
+        glDeleteTextures(1, &_id);
+    }
 }
 
-void Texture::Create(const std::filesystem::path& path) {
-    int textureWidth{}, textureHeight{}, nrChannels{};
+Texture::Texture(Texture&& other) noexcept : _id{std::exchange(other._id, 0)} {}
 
-    auto* const textureData{stbi_load(Paths::ToUtf8(path).c_str(), &textureWidth, &textureHeight, &nrChannels, 0)};
-    if (!textureData) {
-        Log::Error("Failed to load a texture: {} ({})", Paths::ToUtf8(path), stbi_failure_reason());
-        return;
+Texture& Texture::operator=(Texture&& other) noexcept {
+    if (this != &other) {
+        if (_id != 0) {
+            glDeleteTextures(1, &_id);
+        }
+        _id = std::exchange(other._id, 0);
+    }
+    return *this;
+}
+
+std::expected<Texture, std::string> Texture::FromFile(const std::filesystem::path& path) {
+    const auto describe{[&path](const std::string& reason) {
+        return std::format("Failed to load a texture: {} ({})", Paths::ToUtf8(path), reason);
+    }};
+
+    int width{};
+    int height{};
+    int channelCount{};
+    auto* const texels{stbi_load(Paths::ToUtf8(path).c_str(), &width, &height, &channelCount, 0)};
+    if (!texels) {
+        return std::unexpected{describe(stbi_failure_reason())};
     }
 
-    _createTexture(textureWidth, textureHeight, nrChannels, textureData);
-    stbi_image_free(textureData);
+    auto texture{_fromTexels(width, height, channelCount, texels)};
+    stbi_image_free(texels);
+    return std::move(texture).transform_error(describe);
 }
 
-void Texture::BindTexture(const unsigned texNum) const {
-    glBindTextureUnit(texNum, _id);
+void Texture::BindTexture(const uint32_t textureUnit) const {
+    glBindTextureUnit(textureUnit, _id);
 }
 
-void Texture::CreateEmbeddedTexture(const aiTexture* const texture) {
+std::expected<Texture, std::string> Texture::FromEmbedded(const aiTexture* const texture) {
+    const auto describe{[](const std::string& reason) {
+        return std::format("Failed to load an embedded texture: {}", reason);
+    }};
+
     // A height of 0 marks an image file (mWidth is its size in bytes); otherwise the data are plain BGRA texels.
     if (texture->mHeight != 0) {
         std::vector<uint8_t> texels{};
@@ -43,27 +71,28 @@ void Texture::CreateEmbeddedTexture(const aiTexture* const texture) {
             const auto& texel{texture->pcData[i]};
             texels.insert(texels.end(), {texel.r, texel.g, texel.b, texel.a});
         }
-        _createTexture(static_cast<int>(texture->mWidth), static_cast<int>(texture->mHeight), 4, texels.data());
-        return;
+        return _fromTexels(static_cast<int>(texture->mWidth), static_cast<int>(texture->mHeight), 4, texels.data()).transform_error(describe);
     }
 
-    int textureWidth{}, textureHeight{}, nrChannels{};
-    auto* const textureData{stbi_load_from_memory(reinterpret_cast<const uint8_t*>(texture->pcData), static_cast<int>(texture->mWidth),
-                                                  &textureWidth, &textureHeight, &nrChannels, 0)};
-    if (!textureData) {
-        Log::Error("Failed to load an embedded texture: {}", stbi_failure_reason());
-        return;
+    int width{};
+    int height{};
+    int channelCount{};
+    auto* const texels{stbi_load_from_memory(reinterpret_cast<const uint8_t*>(texture->pcData), static_cast<int>(texture->mWidth),
+                                             &width, &height, &channelCount, 0)};
+    if (!texels) {
+        return std::unexpected{describe(stbi_failure_reason())};
     }
 
-    _createTexture(textureWidth, textureHeight, nrChannels, textureData);
-    stbi_image_free(textureData);
+    auto result{_fromTexels(width, height, channelCount, texels)};
+    stbi_image_free(texels);
+    return std::move(result).transform_error(describe);
 }
 
-void Texture::_createTexture(const int textureWidth, const int textureHeight, const int nrChannels, const uint8_t* const textureData) {
+std::expected<Texture, std::string> Texture::_fromTexels(const int width, const int height, const int channelCount, const uint8_t* const texels) {
     GLenum sizedInternalFormat{};
     GLenum format{};
 
-    switch (nrChannels) {
+    switch (channelCount) {
         case 1:
             format = GL_RED;
             sizedInternalFormat = GL_R8;
@@ -81,30 +110,28 @@ void Texture::_createTexture(const int textureWidth, const int textureHeight, co
             sizedInternalFormat = GL_RGBA8;
             break;
         default:
-            Log::Error("Unsupported texture channel count: {}", nrChannels);
-            return;
+            return std::unexpected{std::format("unsupported channel count: {}", channelCount)};
     }
 
-    if (_id) {
-        glDeleteTextures(1, &_id);
-    }
-    glCreateTextures(GL_TEXTURE_2D, 1, &_id);
+    Texture texture{};
+    glCreateTextures(GL_TEXTURE_2D, 1, &texture._id);
 
     // TODO: remove magic numbers with actual parameters
-    glTextureParameteri(_id, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTextureParameteri(_id, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTextureParameteri(texture._id, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTextureParameteri(texture._id, GL_TEXTURE_WRAP_T, GL_REPEAT);
 
-    glTextureParameteri(_id, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTextureParameteri(_id, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTextureParameteri(texture._id, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTextureParameteri(texture._id, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
     // The full mipmap chain, down to 1 x 1.
-    const auto levels{static_cast<GLsizei>(std::bit_width(static_cast<unsigned>(std::max(textureWidth, textureHeight))))};
-    glTextureStorage2D(_id, levels, sizedInternalFormat, textureWidth, textureHeight);
+    const auto levels{static_cast<GLsizei>(std::bit_width(static_cast<unsigned>(std::max(width, height))))};
+    glTextureStorage2D(texture._id, levels, sizedInternalFormat, width, height);
 
     // The rows are tightly packed, while OpenGL expects them to be aligned to 4 bytes by default.
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTextureSubImage2D(_id, 0, 0, 0, textureWidth, textureHeight, format, GL_UNSIGNED_BYTE, textureData);
+    glTextureSubImage2D(texture._id, 0, 0, 0, width, height, format, GL_UNSIGNED_BYTE, texels);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 
-    glGenerateTextureMipmap(_id);
+    glGenerateTextureMipmap(texture._id);
+    return texture;
 }

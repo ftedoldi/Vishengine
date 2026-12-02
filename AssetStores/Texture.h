@@ -1,42 +1,37 @@
 #pragma once
 
-#include "glad/gl.h"
-#include <assimp/scene.h>
-
+#include <cstdint>
+#include <expected>
 #include <filesystem>
-#include <utility>
+#include <string>
 
+struct aiTexture;
+
+// An image on the GPU. A texture made by default is empty: binding it binds no texture.
 class Texture {
 public:
     Texture() = default;
+
     ~Texture();
 
     Texture(const Texture&) = delete;
     Texture& operator=(const Texture&) = delete;
 
-    Texture(Texture&& other) noexcept : _id{std::exchange(other._id, 0)} {
-    }
+    Texture(Texture&& other) noexcept;
+    Texture& operator=(Texture&& other) noexcept;
 
-    Texture& operator=(Texture&& other) noexcept {
-        if (this != &other) {
-            if (_id) {
-                glDeleteTextures(1, &_id);
-            }
-            _id = std::exchange(other._id, 0);
-        }
-        return *this;
-    }
+    // The texture of an image file, or why it could not be loaded. Like for embedded textures, the first row is the top of the
+    // image: the texture coordinates are flipped accordingly when a model is imported.
+    [[nodiscard]] static std::expected<Texture, std::string> FromFile(const std::filesystem::path& path);
 
-    // Loads an image file. Like for embedded textures, the first row is the top of the image: the texture coordinates are
-    // flipped accordingly when a model is imported.
-    void Create(const std::filesystem::path& path);
+    // The texture of an image that is inside a model file, or why it could not be loaded.
+    [[nodiscard]] static std::expected<Texture, std::string> FromEmbedded(const aiTexture* texture);
 
-    void CreateEmbeddedTexture(const aiTexture* texture);
-
-	void BindTexture(unsigned texNum) const;
+    void BindTexture(uint32_t textureUnit) const;
 
 private:
-    void _createTexture(int textureWidth, int textureHeight, int nrChannels, const uint8_t* textureData);
+    // The texels are rows of channelCount bytes, without padding.
+    [[nodiscard]] static std::expected<Texture, std::string> _fromTexels(int width, int height, int channelCount, const uint8_t* texels);
 
-    unsigned _id{0};
+    uint32_t _id{0};
 };

@@ -391,10 +391,8 @@ protected:
     }
 
     PixelImage Load(const std::string& content) {
-        Texture texture{};
-        texture.Create(Directory.Write("image", content).string());
-        const auto id{TextureID(texture)};
-        return id != 0 ? ReadTexture(id) : PixelImage{};
+        const auto texture{Texture::FromFile(Directory.Write("image", content))};
+        return texture ? ReadTexture(TextureID(*texture)) : PixelImage{};
     }
 
     // An image file stored inside a model.
@@ -437,28 +435,28 @@ TEST_F(TextureTest, LoadsAGrayscaleImage) {
 }
 
 TEST_F(TextureTest, UsesMipmapFiltering) {
-    Texture texture{};
-    texture.Create(Directory.Write("image", TestAssets::MakeBmp(2, 2, {Red, Red, Red, Red}, true)).string());
+    auto texture{Texture::FromFile(Directory.Write("image", TestAssets::MakeBmp(2, 2, {Red, Red, Red, Red}, true)).string()).value()};
     GLint filter{};
     glGetTextureParameteriv(TextureID(texture), GL_TEXTURE_MIN_FILTER, &filter);
     EXPECT_EQ(filter, GL_LINEAR_MIPMAP_LINEAR);
 }
 
 TEST_F(TextureTest, MissingFilesAreReported) {
-    Texture texture{};
-    texture.Create((Directory.Path() / "missing.png").string());
-    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "Failed to load a texture"));
+    const auto texture{Texture::FromFile(Directory.Path() / "missing.png")};
+    ASSERT_FALSE(texture.has_value());
+    EXPECT_THAT(texture.error(), testing::AllOf(testing::HasSubstr("Failed to load a texture"), testing::HasSubstr("missing.png")));
+    EXPECT_TRUE(LogTesting::Messages(LogLevel::Error).empty()) << "whoever asked for the texture decides what to do with the failure";
 }
 
 TEST_F(TextureTest, CorruptedFilesAreReported) {
-    Load("this is not an image");
-    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "Failed to load a texture"));
+    const auto texture{Texture::FromFile(Directory.Write("image", "this is not an image"))};
+    ASSERT_FALSE(texture.has_value());
+    EXPECT_THAT(texture.error(), testing::HasSubstr("Failed to load a texture"));
 }
 
 TEST_F(TextureTest, LoadsAnEmbeddedImage) {
     const auto embedded{MakeEmbedded(TestAssets::MakeBmp(1, 2, {Red, Blue}, true))};
-    Texture texture{};
-    texture.CreateEmbeddedTexture(embedded.get());
+    const auto texture{Texture::FromEmbedded(embedded.get()).value()};
     const auto image{ReadTexture(TextureID(texture))};
     // Embedded images are not flipped: row 0 is the top one.
     EXPECT_EQ(image.At(0, 0), (Pixel{255, 0, 0, 255}));
@@ -467,15 +465,13 @@ TEST_F(TextureTest, LoadsAnEmbeddedImage) {
 
 TEST_F(TextureTest, CorruptedEmbeddedImagesAreReported) {
     const auto embedded{MakeEmbedded("this is not an image")};
-    Texture texture{};
-    texture.CreateEmbeddedTexture(embedded.get());
-    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "Failed to load an embedded texture"));
-    EXPECT_EQ(TextureID(texture), 0u);
+    const auto texture{Texture::FromEmbedded(embedded.get())};
+    ASSERT_FALSE(texture.has_value());
+    EXPECT_THAT(texture.error(), testing::HasSubstr("Failed to load an embedded texture"));
 }
 
 TEST_F(TextureTest, BindsToTheRequestedUnit) {
-    Texture texture{};
-    texture.Create(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Red}, true)).string());
+    auto texture{Texture::FromFile(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Red}, true)).string()).value()};
     texture.BindTexture(3);
     glActiveTexture(GL_TEXTURE3);
     GLint bound{};
@@ -485,16 +481,14 @@ TEST_F(TextureTest, BindsToTheRequestedUnit) {
 }
 
 TEST_F(TextureTest, MoveTransfersTheOwnership) {
-    Texture source{};
-    source.Create(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Red}, true)).string());
+    auto source{Texture::FromFile(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Red}, true)).string()).value()};
     const auto id{TextureID(source)};
 
     Texture moved{std::move(source)};
     EXPECT_EQ(TextureID(moved), id);
     EXPECT_EQ(TextureID(source), 0u);
 
-    Texture target{};
-    target.Create(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Blue}, true)).string());
+    auto target{Texture::FromFile(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Blue}, true)).string()).value()};
     const auto replacedId{TextureID(target)};
     target = std::move(moved);
     EXPECT_EQ(TextureID(target), id);
@@ -504,8 +498,7 @@ TEST_F(TextureTest, MoveTransfersTheOwnership) {
 TEST_F(TextureTest, ReleasesTheTexture) {
     uint32_t id{};
     {
-        Texture texture{};
-        texture.Create(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Red}, true)).string());
+        auto texture{Texture::FromFile(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Red}, true)).string()).value()};
         id = TextureID(texture);
         EXPECT_EQ(glIsTexture(id), GL_TRUE);
     }
@@ -528,8 +521,7 @@ TEST_F(TextureTest, LoadsUncompressedEmbeddedTextures) {
     embedded.pcData = new aiTexel[2];
     embedded.pcData[0] = aiTexel{.b = 0, .g = 0, .r = 255, .a = 255};
     embedded.pcData[1] = aiTexel{.b = 255, .g = 0, .r = 0, .a = 255};
-    Texture texture{};
-    texture.CreateEmbeddedTexture(&embedded);
+    const auto texture{Texture::FromEmbedded(&embedded).value()};
     ASSERT_NE(TextureID(texture), 0u);
     const auto image{ReadTexture(TextureID(texture))};
     EXPECT_EQ(image.At(0, 0), (Pixel{255, 0, 0, 255}));
@@ -557,24 +549,21 @@ TEST_F(TextureTest, DoesNotChangeTheGlobalUnpackAlignment) {
     EXPECT_EQ(alignment, 4);
 }
 
-TEST_F(TextureTest, LoadingAgainReplacesTheImage) {
-    Texture texture{};
-    texture.Create(Directory.Write("first", TestAssets::MakeBmp(1, 1, {Red}, true)));
-    texture.Create(Directory.Write("second", TestAssets::MakeBmp(1, 1, {Blue}, true)));
+TEST_F(TextureTest, AssigningReplacesTheImage) {
+    auto texture{Texture::FromFile(Directory.Write("first", TestAssets::MakeBmp(1, 1, {Red}, true))).value()};
+    texture = Texture::FromFile(Directory.Write("second", TestAssets::MakeBmp(1, 1, {Blue}, true))).value();
     EXPECT_EQ(ReadTexture(TextureID(texture)).Center(), (Pixel{0, 0, 255, 255}));
 }
 
 TEST_F(TextureTest, LoadsFilesWithUnicodeNames) {
-    Texture texture{};
-    texture.Create(Directory.Write(std::filesystem::path{u8"citt\u00E0 \u30E2\u30C7\u30EB.bmp"}, TestAssets::MakeBmp(1, 1, {Red}, true)));
+    auto texture{Texture::FromFile(Directory.Write(std::filesystem::path{u8"citt\u00E0 \u30E2\u30C7\u30EB.bmp"}, TestAssets::MakeBmp(1, 1, {Red}, true))).value()};
     ASSERT_NE(TextureID(texture), 0u);
     EXPECT_EQ(ReadTexture(TextureID(texture)).Center(), (Pixel{255, 0, 0, 255}));
 }
 
 TEST_F(TextureTest, HasMipmaps) {
     const auto levelsOf{[this](const int width, const int height) {
-        Texture texture{};
-        texture.Create(Directory.Write("image", TestAssets::MakeBmp(width, height, std::vector(static_cast<std::size_t>(width * height), Red), true)));
+        auto texture{Texture::FromFile(Directory.Write("image", TestAssets::MakeBmp(width, height, std::vector(static_cast<std::size_t>(width * height), Red), true))).value()};
         GLint levels{};
         glGetTextureParameteriv(TextureID(texture), GL_TEXTURE_IMMUTABLE_LEVELS, &levels);
         // The smallest level is filled too.
