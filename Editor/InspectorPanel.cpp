@@ -27,7 +27,7 @@ namespace {
 
 using EditorWidgets::Icon;
 
-bool IsSameRotation(const glm::quat& a, const glm::quat& b) {
+bool IsSameRotation(const glm::quat a, const glm::quat b) {
     // q and -q are the same rotation.
     return std::abs(glm::dot(a, b)) > 1.f - 1e-6f;
 }

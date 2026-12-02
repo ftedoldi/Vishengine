@@ -46,7 +46,7 @@ float GetMaxExtent(const Box& bounds) {
     return std::max({extent.x, extent.y, extent.z});
 }
 
-bool IsCenterInCell(const OC::Node& node, const glm::vec3& center) {
+bool IsCenterInCell(const OC::Node& node, const glm::vec3 center) {
     const auto distance{glm::abs(center - node.Center)};
     return distance.x <= node.HalfWidth && distance.y <= node.HalfWidth && distance.z <= node.HalfWidth;
 }
@@ -56,7 +56,7 @@ bool BelongsTo(const OC::Node& node, const Box& bounds) {
     return GetMaxExtent(bounds) <= node.HalfWidth && IsCenterInCell(node, bounds.GetCenter());
 }
 
-int GetOctant(const OC::Node& node, const glm::vec3& position) {
+int GetOctant(const OC::Node& node, const glm::vec3 position) {
     return (position.x > node.Center.x ? 1 : 0) | (position.y > node.Center.y ? 2 : 0) | (position.z > node.Center.z ? 4 : 0);
 }
 
@@ -426,7 +426,7 @@ bool Octree::_fitsChild(const OC::Node& node, const Box& bounds) const {
     return childHalfWidth >= _minHalfWidth && GetMaxExtent(bounds) <= childHalfWidth && IsCenterInCell(node, bounds.GetCenter());
 }
 
-OC::Node* Octree::_getOrCreateChild(OC::Node* const node, const glm::vec3& position) {
+OC::Node* Octree::_getOrCreateChild(OC::Node* const node, const glm::vec3 position) {
     const int octant{GetOctant(*node, position)};
     auto*& child{node->Children[static_cast<std::size_t>(octant)]};
     if (!child) {

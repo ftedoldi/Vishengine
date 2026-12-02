@@ -6,7 +6,7 @@ namespace FrustumUtils {
 
 namespace {
 
-Plane ExtractPlane(const glm::vec4& row) {
+Plane ExtractPlane(const glm::vec4 row) {
     const float length{glm::length(glm::vec3{row.x, row.y, row.z})};
     return { glm::vec3{row.x, row.y, row.z} / length, row.w / length };
 }

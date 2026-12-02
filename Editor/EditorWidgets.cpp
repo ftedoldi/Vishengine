@@ -55,7 +55,7 @@ void DrawCube(ImDrawList* const drawList, const ImVec2 c, const float h, const I
 
 }
 
-ImU32 ToU32(const ImVec4& color) {
+ImU32 ToU32(const ImVec4 color) {
     return ImGui::ColorConvertFloat4ToU32(color);
 }
 
@@ -205,7 +205,7 @@ void DrawIcon(ImDrawList* const drawList, const Icon icon, const ImVec2 center, 
     }
 }
 
-void InlineIcon(const Icon icon, const ImVec4& color) {
+void InlineIcon(const Icon icon, const ImVec4 color) {
     const float size{ImGui::GetTextLineHeight()};
     const ImVec2 position{ImGui::GetCursorScreenPos()};
     ImGui::Dummy(ImVec2{size, size});
@@ -271,7 +271,7 @@ void BeginPropertyRow(const char* const label) {
     ImGui::SetNextItemWidth(-FLT_MIN);
 }
 
-bool AxisDrag(const char* const id, const char* const axisLabel, const ImVec4& axisColor, float& value,
+bool AxisDrag(const char* const id, const char* const axisLabel, const ImVec4 axisColor, float& value,
               const float resetValue, const float speed, const char* const format, const float width) {
     bool changed{false};
     const float buttonWidth{ImGui::GetFrameHeight() * 0.85f};
@@ -363,7 +363,7 @@ void ReadOnlyProperty(const char* const label, const char* const value) {
     ImGui::TextUnformatted(value);
 }
 
-bool BeginComponent(const char* const label, const Icon icon, const ImVec4& iconColor, bool* const removeRequested) {
+bool BeginComponent(const char* const label, const Icon icon, const ImVec4 iconColor, bool* const removeRequested) {
     constexpr ImGuiTreeNodeFlags flags{ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed |
                                        ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap |
                                        ImGuiTreeNodeFlags_FramePadding};

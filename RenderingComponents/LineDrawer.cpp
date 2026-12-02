@@ -10,10 +10,10 @@
 
 namespace {
 
-void AppendCircle(const glm::vec3& center,
+void AppendCircle(const glm::vec3 center,
                   const float radius,
-                  const glm::vec3& axis0,
-                  const glm::vec3& axis1,
+                  const glm::vec3 axis0,
+                  const glm::vec3 axis1,
                   const int segments,
                   std::vector<glm::vec3>& out) {
     const float step{glm::two_pi<float>() / static_cast<float>(segments)};
@@ -26,8 +26,8 @@ void AppendCircle(const glm::vec3& center,
     }
 }
 
-void AppendBoxEdges(const glm::vec3& min,
-                    const glm::vec3& max,
+void AppendBoxEdges(const glm::vec3 min,
+                    const glm::vec3 max,
                     std::vector<glm::vec3>& out) {
     const std::array<glm::vec3, 8> corners{{
         {min.x, min.y, min.z}, {max.x, min.y, min.z},
@@ -54,7 +54,7 @@ void AppendBoxEdges(const glm::vec3& min,
 LineDrawer::Batch::Batch(const LineDrawer* owner,
                          const Transform& cameraViewTransform,
                          const glm::mat4& projectionMatrix,
-                         const glm::vec3& color)
+                         const glm::vec3 color)
     : _owner{owner}, _cameraViewTransform{cameraViewTransform}, _projectionMatrix{projectionMatrix}, _color{color} {
     // Reasonable default reservation; AddBox/AddSphere will grow as needed.
     _vertices.reserve(256);
@@ -74,12 +74,12 @@ LineDrawer::Batch::~Batch() {
     }
 }
 
-void LineDrawer::Batch::AddLine(const glm::vec3& startWorld, const glm::vec3& endWorld) {
+void LineDrawer::Batch::AddLine(const glm::vec3 startWorld, const glm::vec3 endWorld) {
     _vertices.push_back(_cameraViewTransform.TransformPosition(startWorld));
     _vertices.push_back(_cameraViewTransform.TransformPosition(endWorld));
 }
 
-void LineDrawer::Batch::AddSphere(const glm::vec3& centerWorld,
+void LineDrawer::Batch::AddSphere(const glm::vec3 centerWorld,
                                   const float radius,
                                   const uint32_t segments) {
     const glm::vec3 centerView{_cameraViewTransform.TransformPosition(centerWorld)};
@@ -92,7 +92,7 @@ void LineDrawer::Batch::AddSphere(const glm::vec3& centerWorld,
     AppendCircle(centerView, radius, {0.f, 1.f, 0.f}, {0.f, 0.f, 1.f}, seg, _vertices);
 }
 
-void LineDrawer::Batch::AddBox(const glm::vec3& minWorld, const glm::vec3& maxWorld) {
+void LineDrawer::Batch::AddBox(const glm::vec3 minWorld, const glm::vec3 maxWorld) {
     const size_t startIndex{_vertices.size()};
     AppendBoxEdges(minWorld, maxWorld, _vertices);
 
@@ -133,7 +133,7 @@ LineDrawer::~LineDrawer() {
 }
 
 void LineDrawer::_submit(const glm::mat4& projectionMatrix,
-                         const glm::vec3& color,
+                         const glm::vec3 color,
                          const std::span<const glm::vec3> viewSpaceVertices) const {
 
     _shader.UseProgram();

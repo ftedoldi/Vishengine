@@ -93,7 +93,7 @@ bool IsRoot(const entt::registry& registry, const entt::entity entity) {
 // Leading spaces in row labels leave room for the entity icon.
 constexpr const char* IconPadding{"      "};
 
-void DrawRowIcon(const float iconLeft, const float rowTop, const float rowHeight, const Icon icon, const ImVec4& color) {
+void DrawRowIcon(const float iconLeft, const float rowTop, const float rowHeight, const Icon icon, const ImVec4 color) {
     const float iconSize{ImGui::GetTextLineHeight() * 0.9f};
     EditorWidgets::DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2{iconLeft + iconSize * 0.5f, rowTop + rowHeight * 0.5f},
                             iconSize, EditorWidgets::ToU32(color));

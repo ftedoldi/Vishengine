@@ -73,11 +73,11 @@ void Shader::SetUniformVec4(const std::string_view uniformName, const float x, c
     glUniform4f(_uniformLocation(uniformName), x, y, z, w);
 }
 
-void Shader::SetUniformVec4(const std::string_view uniformName, const glm::vec4& vector) const {
+void Shader::SetUniformVec4(const std::string_view uniformName, const glm::vec4 vector) const {
     glUniform4fv(_uniformLocation(uniformName), static_cast<GLsizei>(1), &vector.x);
 }
 
-void Shader::SetUniformQuat(const std::string_view uniformName, const glm::quat& quaternion) const {
+void Shader::SetUniformQuat(const std::string_view uniformName, const glm::quat quaternion) const {
     glUniform4fv(_uniformLocation(uniformName), static_cast<GLsizei>(1), &quaternion.x);
 }
 

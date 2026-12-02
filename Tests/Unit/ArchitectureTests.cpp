@@ -125,6 +125,13 @@ TEST(CodeStyle, SourcesHaveNoTabsNorByteOrderMark) {
     }
 }
 
+TEST(CodeStyle, SmallValuesAreNotPassedByReference) {
+    for (const auto& file : ReadEngineAndEditor()) {
+        file.Forbid(R"(const (glm::vec[234]|glm::quat|ImVec[24])&\s*\w+\s*[,)])",
+                    "Pass by value what is 16 bytes or less: a reference is an indirection, and may alias what the function writes.");
+    }
+}
+
 TEST(CodeStyle, TypesSayTheirSizeAndConstIsNotCastAway) {
     for (const auto& file : ReadEngineAndEditor()) {
         file.Forbid(R"(\bunsigned int\b)", "Use uint32_t: the size is part of the type.");

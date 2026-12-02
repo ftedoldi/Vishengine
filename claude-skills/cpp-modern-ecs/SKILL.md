@@ -111,8 +111,8 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
 
 - One operation, a name that says it, short enough to be read at once (F.1-F.3).
 - Parameters (F.16):
-  - by value what is cheap to copy: numbers, enums, `entt::entity`, `Handle<T>`, `glm::vec2`/`vec3`, `std::span`, `std::string_view`;
-  - `const&` the rest: `glm::mat4`, `Transform`, containers, strings;
+  - by value what is cheap to copy, that is 16 bytes or less: numbers, enums, `entt::entity`, `Handle<T>`, `glm::vec2`/`vec3`/`vec4`, `glm::quat`, `ImVec2`/`ImVec4`, `std::span`, `std::string_view`. A reference to them is an indirection, and the compiler must assume that it aliases what the function writes;
+  - `const&` the rest: `glm::mat4`, `Transform`, `Box`, `Ray`, containers, strings;
   - `std::span<const T>` for a contiguous sequence, not `const std::vector<T>&`: the caller may have an array, a part of a vector, a storage;
   - `std::string_view` for text that is only read; `const std::string&` if the function needs the final zero for a C library or looks it up in a map of strings;
   - `std::filesystem::path` for a path, turned into text with `Paths::ToUtf8` only to show it;

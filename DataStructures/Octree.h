@@ -135,7 +135,7 @@ private:
     // Whether an entity with these bounds can be stored in a child of node.
     [[nodiscard]] bool _fitsChild(const OC::Node& node, const Box& bounds) const;
 
-    [[nodiscard]] OC::Node* _getOrCreateChild(OC::Node* node, const glm::vec3& position);
+    [[nodiscard]] OC::Node* _getOrCreateChild(OC::Node* node, glm::vec3 position);
 
     [[nodiscard]] OC::Node* _createNode();
 

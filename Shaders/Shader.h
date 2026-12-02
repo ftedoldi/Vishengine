@@ -38,9 +38,9 @@ public:
 
     void SetUniformVec4(std::string_view uniformName, float x, float y, float z, float w) const;
 
-    void SetUniformVec4(std::string_view uniformName, const glm::vec4& vector) const;
+    void SetUniformVec4(std::string_view uniformName, glm::vec4 vector) const;
 
-    void SetUniformQuat(std::string_view uniformName, const glm::quat& quaternion) const;
+    void SetUniformQuat(std::string_view uniformName, glm::quat quaternion) const;
 
     void SetUniformMat4(std::string_view uniformName, const glm::mat4& matrix) const;
 

@@ -12,7 +12,7 @@ struct Box {
 
     glm::vec3 Max{};
 
-    static Box FromCenterHalfWidth(const glm::vec3& center, const glm::vec3& halfWidth) {
+    static Box FromCenterHalfWidth(const glm::vec3 center, const glm::vec3 halfWidth) {
         return Box{center - halfWidth, center + halfWidth};
     }
 

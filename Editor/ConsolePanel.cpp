@@ -39,7 +39,7 @@ std::string FormatTimestamp(const double seconds) {
 }
 
 // A toggle showing a severity icon and its message count.
-bool SeverityToggle(const char* const id, const EditorWidgets::Icon icon, const ImVec4& color, const uint32_t count,
+bool SeverityToggle(const char* const id, const EditorWidgets::Icon icon, const ImVec4 color, const uint32_t count,
                     bool& enabled, const char* const tooltip) {
     const auto label{std::format("{}##{}", count, id)};
     const float iconSize{ImGui::GetTextLineHeight()};

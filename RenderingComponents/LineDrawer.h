@@ -25,18 +25,18 @@ public:
         Batch& operator=(const Batch&) = delete;
         Batch& operator=(Batch&&) = delete("it would drop the lines not drawn yet: make a new batch");
 
-        void AddLine(const glm::vec3& startWorld, const glm::vec3& endWorld);
+        void AddLine(glm::vec3 startWorld, glm::vec3 endWorld);
 
-        void AddSphere(const glm::vec3& centerWorld, float radius, uint32_t segments = 16);
+        void AddSphere(glm::vec3 centerWorld, float radius, uint32_t segments = 16);
 
-        void AddBox(const glm::vec3& minWorld, const glm::vec3& maxWorld);
+        void AddBox(glm::vec3 minWorld, glm::vec3 maxWorld);
 
         // Manually flush before destruction (rarely needed).
         void Flush();
 
     private:
         friend class LineDrawer;
-        Batch(const LineDrawer* owner, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, const glm::vec3& color);
+        Batch(const LineDrawer* owner, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, glm::vec3 color);
 
         const LineDrawer* _owner{};
 
@@ -64,7 +64,7 @@ public:
     [[nodiscard]] Batch BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, glm::vec3 color = {0.f, 1.f, 0.f}) const;
 
 private:
-    void _submit(const glm::mat4& projectionMatrix, const glm::vec3& color, std::span<const glm::vec3> viewSpaceVertices) const;
+    void _submit(const glm::mat4& projectionMatrix, glm::vec3 color, std::span<const glm::vec3> viewSpaceVertices) const;
 
     Shader _shader;
 

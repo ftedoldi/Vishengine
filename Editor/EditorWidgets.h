@@ -39,13 +39,13 @@ enum class Icon {
     ChevronRight,
 };
 
-[[nodiscard]] ImU32 ToU32(const ImVec4& color);
+[[nodiscard]] ImU32 ToU32(ImVec4 color);
 
 // Draws icon centered at center, fitting a size x size square.
 void DrawIcon(ImDrawList* drawList, Icon icon, ImVec2 center, float size, ImU32 color);
 
 // An icon occupying a text-line-sized square at the cursor position (behaves like an item, e.g. for SameLine()).
-void InlineIcon(Icon icon, const ImVec4& color);
+void InlineIcon(Icon icon, ImVec4 color);
 
 // A square, frame-height button showing an icon. Selected buttons are highlighted with the accent color.
 bool IconButton(const char* id, Icon icon, const char* tooltip, bool selected = false);
@@ -70,7 +70,7 @@ void ReadOnlyProperty(const char* label, const char* value);
 
 // A framed, collapsible component section with an icon. When removeRequested is not null, a "..." menu offers to
 // remove the component. Call EndComponent() only when it returned true.
-bool BeginComponent(const char* label, Icon icon, const ImVec4& iconColor, bool* removeRequested = nullptr);
+bool BeginComponent(const char* label, Icon icon, ImVec4 iconColor, bool* removeRequested = nullptr);
 void EndComponent();
 
 // A text field with a search icon and a clear button; returns true when the text changed.

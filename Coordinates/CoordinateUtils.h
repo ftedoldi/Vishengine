@@ -22,7 +22,7 @@ struct PitchYaw {
 };
 
 // Any roll is ignored.
-PitchYaw GetPitchYaw(const glm::quat& rotation);
+PitchYaw GetPitchYaw(glm::quat rotation);
 
 glm::quat MakeRotation(const PitchYaw& pitchYaw);
 
