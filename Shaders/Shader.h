@@ -25,25 +25,25 @@ public:
     Shader(Shader&&) = delete;
     Shader& operator=(Shader&&) = delete;
 
-	void UseProgram() const;
+    void UseProgram() const;
 
-	void DeleteProgram() const;
+    void DeleteProgram() const;
 
-	void SetUniformVec3(const std::string& uniformName, float x, float y, float z) const;
+    void SetUniformVec3(const std::string& uniformName, float x, float y, float z) const;
 
-	void SetUniformVec3(const std::string& uniformName, glm::vec3 vector) const;
+    void SetUniformVec3(const std::string& uniformName, glm::vec3 vector) const;
 
-	void SetUniformVec4(const std::string& uniformName, float x, float y, float z, float w) const;
+    void SetUniformVec4(const std::string& uniformName, float x, float y, float z, float w) const;
 
-	void SetUniformVec4(const std::string& uniformName, const glm::vec4& vector) const;
+    void SetUniformVec4(const std::string& uniformName, const glm::vec4& vector) const;
 
     void SetUniformQuat(const std::string& uniformName, const glm::quat& quaternion) const;
 
-	void SetUniformMat4(const std::string& uniformName, const glm::mat4& matrix) const;
+    void SetUniformMat4(const std::string& uniformName, const glm::mat4& matrix) const;
 
-	void SetUniformFloat(const std::string& uniformName, float value) const;
+    void SetUniformFloat(const std::string& uniformName, float value) const;
 
-	void SetUniformInt(const std::string& uniformName, int value) const;
+    void SetUniformInt(const std::string& uniformName, int value) const;
 
     void SetUniformUint(const std::string& uniformName, uint32_t value) const;
 
@@ -54,7 +54,7 @@ public:
 private:
     [[nodiscard]] GLint _uniformLocation(const std::string& name) const;
 
-	unsigned int _programID{0};
+    unsigned int _programID{0};
 
     mutable ankerl::unordered_dense::map<std::string, GLint> _locationCache{};
 

@@ -7,6 +7,7 @@
 
 #include <regex>
 #include <string>
+#include <vector>
 
 using SourceFiles::ReadFolder;
 using SourceFiles::ReadFolders;
@@ -99,5 +100,27 @@ TEST(Architecture, ThePanelsDoNotKnowTheSystems) {
             file.Forbid(R"(#include "(Editor/)?Systems/[^"]*")", "The editor talks to the systems through components and resources.");
         }
         file.Forbid(R"(\.trigger\s*[<(])", "The events are enqueued, and delivered at the sync point of the pipeline.");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The rules of the cpp-modern-ecs skill that can be checked by reading the sources.
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+std::vector<SourceFiles::SourceFile> ReadEngineAndEditor() {
+    return ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Editor", "Events", "Platform", "RenderingComponents",
+                        "Resources", "Shaders", "Systems"});
+}
+
+}
+
+TEST(CodeStyle, SourcesHaveNoTabsNorByteOrderMark) {
+    const auto files{ReadEngineAndEditor()};
+    ASSERT_FALSE(files.empty());
+    for (const auto& file : files) {
+        file.Forbid("\t", "Indent with 4 spaces: see .clang-format.");
+        EXPECT_FALSE(file.Text.starts_with("\xEF\xBB\xBF")) << file.Path.string() << ": saved with a byte order mark";
     }
 }

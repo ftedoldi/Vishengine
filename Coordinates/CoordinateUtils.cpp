@@ -1,4 +1,4 @@
-﻿#include "CoordinateUtils.h"
+#include "CoordinateUtils.h"
 
 #include "Components/BoundingBox.h"
 #include "Components/Transforms/WorldTransform.h"

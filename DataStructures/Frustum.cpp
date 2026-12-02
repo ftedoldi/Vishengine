@@ -1,4 +1,4 @@
-﻿#include "Frustum.h"
+#include "Frustum.h"
 
 #include "glm/gtc/matrix_access.hpp"
 
