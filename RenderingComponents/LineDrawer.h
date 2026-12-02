@@ -13,16 +13,17 @@
 class LineDrawer {
 public:
     // RAII batch handle. Accumulates geometry in world space and flushes on destruction.
-    // Move-only; do not create nested batches.
+    // Do not create nested batches.
     class Batch {
     public:
         ~Batch();
 
-        Batch(Batch&&) noexcept = default;
-        Batch& operator=(Batch&&) noexcept = default;
+        // The batch moved from draws nothing more.
+        Batch(Batch&& other) noexcept;
 
         Batch(const Batch&) = delete;
         Batch& operator=(const Batch&) = delete;
+        Batch& operator=(Batch&&) = delete("it would drop the lines not drawn yet: make a new batch");
 
         void AddLine(const glm::vec3& startWorld, const glm::vec3& endWorld);
 

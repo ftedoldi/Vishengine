@@ -4,6 +4,8 @@
 
 #include <glm/gtc/constants.hpp>
 
+#include <utility>
+
 namespace {
 
 void AppendCircle(const glm::vec3& center,
@@ -54,6 +56,14 @@ LineDrawer::Batch::Batch(const LineDrawer* owner,
     // Reasonable default reservation; AddBox/AddSphere will grow as needed.
     _vertices.reserve(256);
 }
+
+LineDrawer::Batch::Batch(Batch&& other) noexcept
+    : _owner{other._owner},
+      _cameraViewTransform{other._cameraViewTransform},
+      _projectionMatrix{other._projectionMatrix},
+      _color{other._color},
+      _vertices{std::move(other._vertices)},
+      _flushed{std::exchange(other._flushed, true)} {}
 
 LineDrawer::Batch::~Batch() {
     if (!_flushed) {
