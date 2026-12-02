@@ -7,7 +7,7 @@ description: Use it when writing, designing or refactoring C++ code with EnTT in
 
 The goal is simple, correct and fast code, in which systems do not depend on each other. ECS is a means: **the right solution is the simplest one that keeps the systems independent.** If a rule of this skill costs more than it gives, say so before applying it.
 
-Version in the project: EnTT 4.0 (`Libs/entt/src/entt/config/version.h`). Check the actual header before using less common APIs: never make up a signature. For performance see `entt-ecs-performance`, for reviews see `entt-ecs-review`.
+Version in the project: EnTT 4.0 (`Libs/entt/src/entt/config/version.h`). Check the actual header before using less common APIs: never make up a signature. For performance see `entt-ecs-performance`, for reviews see `entt-ecs-review`, for the C++ itself (ownership, const, types, errors) see `cpp-modern-ecs`.
 
 This skill is kept up to date with what is decided while working on the project: when a discussion changes a rule, change it here too.
 

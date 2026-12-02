@@ -46,7 +46,7 @@ TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
 TEST(Architecture, SystemsDoNotDispatchEvents) {
     for (const auto& file : ReadSystems()) {
         file.Forbid(R"(entt::dispatcher|\.trigger\s*[<(])", "A dispatched event is a hidden call: use components and resources.");
-        file.Forbid(R"(std::function)", "A callback is a hidden call: use components and resources.");
+        file.Forbid(R"(std::(move_only_)?function)", "A callback is a hidden call: use components and resources.");
     }
 }
 
@@ -62,7 +62,7 @@ TEST(Architecture, ComponentsAndResourcesAreOnlyData) {
         ASSERT_FALSE(files.empty());
         for (const auto& file : files) {
             file.Forbid(R"(#include "(Systems/|Editor/Systems/|Editor/\w+\.h)[^"]*")", "Data does not know who uses it.");
-            file.Forbid(R"(\bvirtual\b|entt::registry\s*[*&]|std::function)", "Data has no behavior and does not refer to the registry.");
+            file.Forbid(R"(\bvirtual\b|entt::registry\s*[*&]|std::(move_only_)?function)", "Data has no behavior and does not refer to the registry.");
             file.Forbid(R"(shared_ptr|unique_ptr|#include "AssetStores/(?!Handle))", "Data refers to the assets with handles.");
         }
     }
