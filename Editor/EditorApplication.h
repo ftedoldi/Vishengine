@@ -4,6 +4,7 @@
 #include "Editor/EditorEvents.h"
 #include "Editor/GUIDrawer.h"
 #include "Editor/Systems/EditorCameraMoveSystem.h"
+#include "Systems/SpatialSystem.h"
 
 #include <filesystem>
 #include <memory>
@@ -29,6 +30,9 @@ private:
     Engine _engine{};
 
     EditorCameraMoveSystem _editorCameraMoveSystem{};
+
+    // After the engine: it uses its threads.
+    SpatialSystem _spatialSystem{&_engine.GetThreadPool()};
 
     std::unique_ptr<GUIDrawer> _guiDrawer{};
 };

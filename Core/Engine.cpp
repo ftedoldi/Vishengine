@@ -9,7 +9,6 @@
 #include "Platform/Framebuffer.h"
 #include "Platform/Paths.h"
 #include "Platform/Time.h"
-#include "RegistryBindings.h"
 #include "RenderTargetFactory.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
@@ -21,7 +20,6 @@
 #include "Systems/CameraProjectionSystem.h"
 #include "Systems/DestroyDeadSystem.h"
 #include "Systems/DirectionalLightSystem.h"
-#include "Systems/SpatialSystem.h"
 #include "TransformUtils.h"
 
 #include <memory>
@@ -48,7 +46,6 @@ void Engine::_initResources() {
     context.emplace<TransformChanges>();
     context.emplace<DebugLines>();
     context.emplace<MeshPicking>();
-    RegistryBindings::ConnectOctree(_registry);
 }
 
 Handle<Framebuffer> Engine::AddViewportFramebuffer() {
@@ -78,12 +75,11 @@ void Engine::LoadScene(const std::filesystem::path& modelPath) {
         Log::Error("Could not load the default scene, starting with an empty scene.");
     }
     _transformSystem.Init(_registry);
-    SpatialSystem::Init(_registry);
     _addDefaultLights();
 }
 
 bool Engine::ImportModel(const std::filesystem::path& modelPath) {
-    // New entities are picked up by the systems: TransformSystem (dirty flag) and SpatialSystem (new bounding boxes).
+    // New entities are picked up by the systems: TransformSystem (dirty flag), and in the editor SpatialSystem (new bounding boxes).
     ModelLoader modelLoader{_registry, _assets};
     return modelLoader.ImportModel(modelPath);
 }
@@ -131,8 +127,6 @@ void Engine::Simulate() {
     { PROFILE_SCOPE("Directional Light"); DirectionalLightSystem::Update(_registry); }
     // writes: Projection of the cameras
     { PROFILE_SCOPE("Projection");        CameraProjectionSystem::Update(_registry); }
-    // After Transform: TransformChanges, WorldTransform, WorldBoundingBox. writes: OctreeLocation, Octree
-    { PROFILE_SCOPE("Spatial");           SpatialSystem::Update(_registry); }
 }
 
 void Engine::Render() {

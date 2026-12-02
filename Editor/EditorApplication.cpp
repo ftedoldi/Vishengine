@@ -2,6 +2,7 @@
 
 #include "Components/Camera/ActiveCameraTag.h"
 #include "Core/Log.h"
+#include "Core/RegistryBindings.h"
 #include "Core/RenderTargetFactory.h"
 #include "Editor/EditorCameraFactory.h"
 #include "Editor/Resources/DebugDrawSettings.h"
@@ -26,6 +27,9 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     const EditorViewports viewports{.Scene = _engine.GetMainFramebuffer(), .CullingDebug = _engine.AddViewportFramebuffer()};
 
     _engine.LoadScene(modelPath);
+    // Only the editor queries the octree: to pick the lights, which have no mesh.
+    RegistryBindings::ConnectOctree(registry);
+    SpatialSystem::Init(registry);
 
     _engine.GetDispatcher().sink<EditorEvents::ImportModelRequestedEvent>().connect<&EditorApplication::_onImportModelRequested>(this);
     _guiDrawer = std::make_unique<GUIDrawer>(window.GetGLFWWindow(), &_engine.GetFramebuffers(), viewports, Paths::GetAssetsDirectory());
@@ -50,6 +54,8 @@ void EditorApplication::_tick() {
     // ---- Simulation and rendering.
     // After EditorCam: TransformDirtyFlag.
     _engine.Simulate();
+    // After Simulate: TransformChanges, WorldTransform. writes: OctreeLocation, Octree
+    { PROFILE_SCOPE("Spatial"); _spatialSystem.Update(registry); }
     { PROFILE_SCOPE("GUI Begin"); _guiDrawer->BeginFrame(); }
     // After Simulate, and after Pick Request: MeshPicking, which it answers.
     _engine.Render();

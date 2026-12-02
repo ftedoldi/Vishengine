@@ -6,10 +6,8 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
-#include "Components/WorldBoundingBox.h"
 #include "Core/LightFactory.h"
 #include "Core/ThreadPool.h"
-#include "Coordinates/CoordinateUtils.h"
 #include "Resources/TransformChanges.h"
 #include "Systems/DirectionalLightSystem.h"
 #include "Systems/TransformSystem.h"
@@ -77,14 +75,6 @@ TEST_F(TransformSystemTest, InitGivesMeshEntitiesTheTransformOfTheirNode) {
     System.Init(Registry);
     EXPECT_TRANSFORM_NEAR(World(meshA), World(node), 0.f);
     EXPECT_TRANSFORM_NEAR(World(meshB), World(node), 0.f);
-}
-
-TEST_F(TransformSystemTest, InitComputesWorldBoundingBoxes) {
-    const auto node{MakeBoxNode(Registry, {5.f, 0.f, 0.f}, 1.f)};
-    System.Init(Registry);
-    ASSERT_TRUE(Registry.all_of<WorldBoundingBox>(node));
-    EXPECT_VEC3_NEAR(Registry.get<WorldBoundingBox>(node).Box.Min, glm::vec3(4.f, -1.f, -1.f), 1e-5f);
-    EXPECT_VEC3_NEAR(Registry.get<WorldBoundingBox>(node).Box.Max, glm::vec3(6.f, 1.f, 1.f), 1e-5f);
 }
 
 TEST_F(TransformSystemTest, InitComputesViewTransforms) {
@@ -247,14 +237,6 @@ TEST_F(TransformSystemTest, ChildrenCreatedBeforeTheirParentAreHandled) {
     Update();
     EXPECT_VEC3_NEAR(World(child).Position, glm::vec3(1.f, 2.f, 0.f), 1e-5f);
     EXPECT_THAT(Updated(), UnorderedElementsAre(child, parent));
-}
-
-TEST_F(TransformSystemTest, UpdateRefreshesWorldBoundingBoxes) {
-    const auto node{MakeBoxNode(Registry, glm::vec3{0.f}, 1.f)};
-    Update();
-    MoveTo(node, {10.f, 0.f, 0.f});
-    Update();
-    EXPECT_VEC3_NEAR(Registry.get<WorldBoundingBox>(node).Box.GetCenter(), glm::vec3(10.f, 0.f, 0.f), 1e-5f);
 }
 
 TEST_F(TransformSystemTest, UpdateKeepsViewTransformsInSync) {
@@ -543,12 +525,6 @@ TEST_P(ParallelTransforms, AreTheSameAsTheOnesComputedByOneThread) {
                 for (const auto mesh : meshNode->Meshes) {
                     ASSERT_EQ(parallel.Registry.get<WorldTransform>(mesh).Value.Position, actual.Position);
                 }
-            }
-            ASSERT_EQ(parallel.Registry.all_of<WorldBoundingBox>(node), parallel.Registry.all_of<BoundingBox>(node));
-            if (const auto* const worldBox{parallel.Registry.try_get<WorldBoundingBox>(node)}) {
-                const auto box{CoordUtils::TransformBox(parallel.Registry.get<BoundingBox>(node).Box, actual)};
-                ASSERT_EQ(worldBox->Box.Min, box.Min);
-                ASSERT_EQ(worldBox->Box.Max, box.Max);
             }
         }
         serial.ChangedMeshes.clear();

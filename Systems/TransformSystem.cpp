@@ -1,6 +1,5 @@
 #include "TransformSystem.h"
 
-#include "Components/BoundingBox.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/MeshNode.h"
 #include "Components/Relationship.h"
@@ -8,8 +7,6 @@
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
-#include "Components/WorldBoundingBox.h"
-#include "Coordinates/CoordinateUtils.h"
 #include "Coordinates/Transform.h"
 #include "Core/ThreadPool.h"
 #include "Resources/TransformChanges.h"
@@ -67,8 +64,6 @@ void TransformSystem::_propagate(entt::registry& registry) {
     auto& worldTransforms{registry.storage<WorldTransform>()};
     const auto& relationships{registry.storage<Relationship>()};
     const auto& meshNodes{registry.storage<MeshNode>()};
-    const auto& boundingBoxes{registry.storage<BoundingBox>()};
-    auto& worldBoundingBoxes{registry.storage<WorldBoundingBox>()};
 
     // One level of the hierarchy at a time: the entities of a level do not depend on each other, so the threads only write
     // components of different entities, and none is added or removed.
@@ -96,14 +91,6 @@ void TransformSystem::_propagate(entt::registry& registry) {
                     }
                 }
 
-                if (boundingBoxes.contains(entity)) {
-                    if (worldBoundingBoxes.contains(entity)) {
-                        worldBoundingBoxes.get(entity).Box = CoordUtils::TransformBox(boundingBoxes.get(entity).Box, worldTransform);
-                    } else {
-                        output.WithoutWorldBoundingBox.push_back(entity);
-                    }
-                }
-
                 for (const auto child : children) {
                     // It may have been destroyed, or have no transform.
                     if (relationships.contains(child) && relativeTransforms.contains(child) && worldTransforms.contains(child)) {
@@ -116,10 +103,6 @@ void TransformSystem::_propagate(entt::registry& registry) {
     }
 
     for (auto& output : _chunkOutputs) {
-        for (const auto entity : output.WithoutWorldBoundingBox) {
-            registry.emplace<WorldBoundingBox>(entity, CoordUtils::TransformBox(boundingBoxes.get(entity).Box, worldTransforms.get(entity).Value));
-        }
-        output.WithoutWorldBoundingBox.clear();
         // Only to notify the changes: GpuScene listens to them.
         for (const auto meshEntity : output.ChangedMeshes) {
             worldTransforms.patch(meshEntity);

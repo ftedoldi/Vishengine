@@ -6,9 +6,11 @@
 #include "Support/TempDirectory.h"
 #include "Support/TestAssets.h"
 
+#include "Components/OctreeLocation.h"
 #include "Core/Game.h"
 #include "Editor/EditorApplication.h"
 #include "Platform/Paths.h"
+#include "DataStructures/Octree.h"
 #include "Platform/Profiler.h"
 #include "Resources/InputState.h"
 
@@ -191,6 +193,16 @@ TEST_F(ApplicationTest, TheWheelIsSummedForOneFrame) {
     EXPECT_FLOAT_EQ(input.ScrollDelta, 3.5f);
     engine.BeginFrame();
     EXPECT_FLOAT_EQ(input.ScrollDelta, 0.f);
+}
+
+TEST_F(ApplicationTest, TheEngineAloneKeepsNoOctree) {
+    Engine engine{};
+    engine.LoadScene({});
+    engine.BeginFrame();
+    engine.Simulate();
+    const auto& registry{engine.GetRegistry()};
+    EXPECT_EQ(registry.ctx().find<Octree>(), nullptr) << "only the editor queries it";
+    EXPECT_TRUE(registry.view<OctreeLocation>().empty());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

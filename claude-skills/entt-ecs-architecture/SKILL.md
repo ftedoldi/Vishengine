@@ -131,6 +131,7 @@ The phases are in `Core/Engine` (`BeginFrame`, `Simulate`, `Render`, `EndFrame`)
 - `VishengineCore` does not include `Editor/` nor ImGui. `VishengineEditor` has its own components, resources and systems in `Editor/`.
 - Panels do not know systems: they write components and resources. They run after the systems, so what they change is used in the next frame.
 - If the renderer needs something of the editor, generalize the data (`DebugLines`, `CullingViewpoint`) instead of importing the editor type.
+- What only the editor queries is kept up to date only by the editor, even when its code is in the engine: `EditorApplication` runs `SpatialSystem` (octree and world boxes, for picking), `Engine` and `Game` do not. A game with 100,000 moving objects saved 3 ms per frame.
 
 ## One place for delicate changes
 

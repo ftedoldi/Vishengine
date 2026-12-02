@@ -43,9 +43,9 @@ const std::map<std::string, Access>& KnownHelpers() {
         {"RenderPasses::CullAndBind", {{"RenderTarget", "ViewTransform", "Projection", "GpuScene"}, {}}},
         {"RenderPasses::IsViewpoint", {{"ViewTransform", "Projection"}, {}}},
         {"octree->Raycast", {{"Octree"}, {}}},
-        {"octree->Update", {{"BoundingBox", "WorldTransform", "WorldBoundingBox"}, {"Octree", "OctreeLocation"}}},
-        {"octree->Insert", {{"BoundingBox", "WorldTransform", "WorldBoundingBox"}, {"Octree", "OctreeLocation"}}},
-        {"Init", {{"BoundingBox", "WorldTransform", "WorldBoundingBox"}, {"Octree", "OctreeLocation"}}},
+        {"octree->Update", {{"BoundingBox", "WorldTransform"}, {"Octree", "OctreeLocation"}}},
+        {"octree->Insert", {{"BoundingBox", "WorldTransform"}, {"Octree", "OctreeLocation"}}},
+        {"Init", {{"BoundingBox", "WorldTransform"}, {"Octree", "OctreeLocation"}}},
     };
     return helpers;
 }

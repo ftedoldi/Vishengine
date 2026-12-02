@@ -79,8 +79,9 @@ public:
     // Must be called when the bounds of an entity change.
     void Update(entt::entity entity, entt::registry& registry);
 
-    // Updates many entities: faster than one by one. The entities that are not in the octree are ignored.
-    void Update(std::span<const entt::entity> entities, entt::registry& registry);
+    // Updates many entities, each to the world box at the same index of bounds: faster than one by one. The entities that are not
+    // in the octree are ignored.
+    void Update(std::span<const entt::entity> entities, std::span<const Box> bounds, entt::registry& registry);
 
     // Takes an entity out of the tree. Its OctreeLocation must still exist, and is not removed.
     void Remove(entt::entity entity, entt::registry& registry);

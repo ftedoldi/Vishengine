@@ -4,7 +4,6 @@
 #include "Components/BoundingBox.h"
 #include "Components/OctreeLocation.h"
 #include "Components/Transforms/WorldTransform.h"
-#include "Components/WorldBoundingBox.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Frustum.h"
 
@@ -63,11 +62,6 @@ int GetOctant(const OC::Node& node, const glm::vec3 position) {
 glm::vec3 GetOctantCenter(const OC::Node& node, const int octant) {
     const float offset{node.HalfWidth * 0.5f};
     return node.Center + glm::vec3{(octant & 1) ? offset : -offset, (octant & 2) ? offset : -offset, (octant & 4) ? offset : -offset};
-}
-
-Box GetBounds(const entt::entity entity, entt::registry& registry) {
-    const auto* const worldBoundingBox{registry.try_get<WorldBoundingBox>(entity)};
-    return worldBoundingBox ? worldBoundingBox->Box : CoordUtils::ComputeWorldSpaceBox(entity, registry);
 }
 
 void CollectAll(const OC::Node& node, std::vector<entt::entity>& result) {
@@ -173,19 +167,19 @@ void Octree::Init(entt::registry& registry, const int32_t maxDepth) {
 void Octree::Insert(const entt::entity entity, entt::registry& registry) {
     assert(_rootNode);
     registry.emplace<OctreeLocation>(entity);
-    _insert(entity, GetBounds(entity, registry), registry.storage<OctreeLocation>());
+    _insert(entity, CoordUtils::ComputeWorldSpaceBox(entity, registry), registry.storage<OctreeLocation>());
 }
 
 void Octree::Update(const entt::entity entity, entt::registry& registry) {
-    _updateEntry(entity, GetBounds(entity, registry), registry.storage<OctreeLocation>());
+    _updateEntry(entity, CoordUtils::ComputeWorldSpaceBox(entity, registry), registry.storage<OctreeLocation>());
 }
 
-void Octree::Update(const std::span<const entt::entity> entities, entt::registry& registry) {
+void Octree::Update(const std::span<const entt::entity> entities, const std::span<const Box> bounds, entt::registry& registry) {
+    assert(bounds.size() == entities.size());
     auto& locations{registry.storage<OctreeLocation>()};
-    const auto& worldBoundingBoxes{registry.storage<WorldBoundingBox>()};
-    for (const auto entity : entities) {
-        if (locations.contains(entity)) {
-            _updateEntry(entity, worldBoundingBoxes.contains(entity) ? worldBoundingBoxes.get(entity).Box : CoordUtils::ComputeWorldSpaceBox(entity, registry), locations);
+    for (std::size_t i{0}; i < entities.size(); ++i) {
+        if (locations.contains(entities[i])) {
+            _updateEntry(entities[i], bounds[i], locations);
         }
     }
 }

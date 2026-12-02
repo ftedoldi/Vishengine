@@ -56,6 +56,9 @@ public:
     // What the scene is drawn with, e.g. to make objects from code with MeshShapes and MeshNodeFactory.
     [[nodiscard]] AssetLibrary& GetAssets() { return _assets; }
 
+    // For the systems of the application that split their work among threads.
+    [[nodiscard]] ThreadPool& GetThreadPool() { return _threadPool; }
+
     // For what is outside of the systems, e.g. the window and the editor.
     [[nodiscard]] entt::dispatcher& GetDispatcher() const { return _dispatcher; }
 

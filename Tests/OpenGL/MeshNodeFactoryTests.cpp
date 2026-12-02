@@ -14,8 +14,8 @@
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
-#include "Components/WorldBoundingBox.h"
 #include "Core/MeshNodeFactory.h"
+#include "Coordinates/CoordinateUtils.h"
 #include "Core/TransformUtils.h"
 #include "Systems/TransformSystem.h"
 
@@ -104,7 +104,7 @@ TEST_F(MeshNodeFactoryTest, TheMeshesFollowTheTransformThatTheEntityAlreadyHas) 
     EXPECT_THAT(Registry.get<Relationship>(parent).Children, ElementsAre(node));
     TransformSystem{}.Update(Registry);
     EXPECT_VEC3_NEAR(Registry.get<WorldTransform>(MeshesOf(node).front()).Value.Position, glm::vec3(10.f, 2.f, 0.f), 1e-6f);
-    const auto& worldBox{Registry.get<WorldBoundingBox>(node).Box};
+    const auto worldBox{CoordUtils::ComputeWorldSpaceBox(node, Registry)};
     EXPECT_VEC3_NEAR(worldBox.Min, glm::vec3(9.f, 1.f, -1.f), 1e-6f);
     EXPECT_VEC3_NEAR(worldBox.Max, glm::vec3(11.f, 3.f, 1.f), 1e-6f);
 }
