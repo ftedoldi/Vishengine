@@ -2,11 +2,9 @@
 
 #include "EditorState.h"
 
-/**
- * @brief The strip at the top of the editor: gizmo tools on the left, play controls in the middle.
- *
- * It is drawn inside the main editor window, above the dock space, so it always keeps the same height.
- */
+// The strip at the top of the editor: gizmo tools on the left, play controls in the middle.
+//
+// It is drawn inside the main editor window, above the dock space, so it always keeps the same height.
 class ToolbarPanel {
 public:
     explicit ToolbarPanel(EditorState& editorState);

@@ -9,11 +9,9 @@
 #include <unordered_map>
 #include <vector>
 
-/**
- * @brief Browses the Assets folder (bottom panel): folder tree on the left, contents grid on the right.
- *
- * Double-click a folder to open it, double-click a model (or drag it into the Scene panel) to add it to the scene.
- */
+// Browses the Assets folder (bottom panel): folder tree on the left, contents grid on the right.
+//
+// Double-click a folder to open it, double-click a model (or drag it into the Scene panel) to add it to the scene.
 class ContentBrowserPanel final : public IPanel {
 public:
     explicit ContentBrowserPanel(const std::filesystem::path& assetsRoot);

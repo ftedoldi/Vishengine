@@ -6,9 +6,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
-/**
- * @brief Shows and edits the components of the selected entity (right panel).
- */
+// Shows and edits the components of the selected entity (right panel).
 class InspectorPanel final : public IPanel {
 public:
     InspectorPanel() = default;

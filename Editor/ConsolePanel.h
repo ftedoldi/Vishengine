@@ -5,9 +5,7 @@
 #include <array>
 #include <cstdint>
 
-/**
- * @brief Shows the engine log (see Core/Log.h): severity filters, text search, auto-scroll and copy to clipboard.
- */
+// Shows the engine log (see Core/Log.h): severity filters, text search, auto-scroll and copy to clipboard.
 class ConsolePanel final : public IPanel {
 public:
     ConsolePanel() = default;

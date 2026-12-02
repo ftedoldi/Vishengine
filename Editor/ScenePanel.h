@@ -9,11 +9,9 @@
 #include <entt/entt.hpp>
 #include <glm/vec2.hpp>
 
-/**
- * @brief The 3D viewport: shows a framebuffer, the transform gizmo of the selection and a small stats overlay.
- *
- * The framebuffer is kept at the panel's size in pixels, so the image is never stretched.
- */
+// The 3D viewport: shows a framebuffer, the transform gizmo of the selection and a small stats overlay.
+//
+// The framebuffer is kept at the panel's size in pixels, so the image is never stretched.
 class ScenePanel final : public IPanel {
 public:
     ScenePanel(const FramebufferStore* framebuffers, Handle<Framebuffer> viewport, EditorState& editorState);

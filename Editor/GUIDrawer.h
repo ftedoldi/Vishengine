@@ -9,15 +9,13 @@
 #include <filesystem>
 #include <string>
 
-/**
- * @brief Owns the ImGui context and drives the EditorLayer each frame.
- *
- * Correct per-frame call order (see EditorApplication):
- *   1. BeginFrame()          — clear screen, call ImGui::NewFrame()
- *   2. Engine::Render() — render scene into offscreen framebuffer
- *   3. DrawUI(registry)      — render all editor panels (reads framebuffer texture)
- *   4. Render()              — ImGui::Render() + RenderDrawData
- */
+// Owns the ImGui context and drives the EditorLayer each frame.
+//
+// Correct per-frame call order (see EditorApplication):
+//   1. BeginFrame(): clear the screen, call ImGui::NewFrame()
+//   2. Engine::Render(): render the scene into the offscreen framebuffer
+//   3. DrawUI(): build all the editor panels (they read the framebuffer texture)
+//   4. Render(): ImGui::Render() + RenderDrawData
 class GUIDrawer {
 public:
     GUIDrawer(GLFWwindow* window,
@@ -32,13 +30,13 @@ public:
     GUIDrawer(GUIDrawer&&) = delete;
     GUIDrawer& operator=(GUIDrawer&&) = delete;
 
-    /** Step 1: clear the default framebuffer and start a new ImGui frame. */
+    // Step 1: clear the default framebuffer and start a new ImGui frame.
     void BeginFrame();
 
-    /** Step 3: build all ImGui panel draw-lists (call AFTER the renderer). */
+    // Step 3: build all ImGui panel draw-lists (call AFTER the renderer).
     void DrawUI(entt::registry& registry, entt::dispatcher& dispatcher);
 
-    /** Step 4: submit ImGui draw-lists to OpenGL. */
+    // Step 4: submit ImGui draw-lists to OpenGL.
     void Render();
 
 private:

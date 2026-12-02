@@ -10,15 +10,13 @@
 #include <unordered_set>
 #include <vector>
 
-/**
- * @brief Scene tree (left panel): every named entity, mesh node and light, following the Relationship hierarchy.
- *
- * Click to select, Delete to remove the selection with its children, right-click for the context menus.
- * Selecting an entity elsewhere (e.g. picking in the viewport) expands its ancestors and scrolls to it.
- *
- * Scenes can have tens of thousands of entities: the list of rows is only rebuilt when the scene changes (see
- * _onSceneChanged) or a row is expanded, and only the rows in view are submitted to ImGui.
- */
+// Scene tree (left panel): every named entity, mesh node and light, following the Relationship hierarchy.
+//
+// Click to select, Delete to remove the selection with its children, right-click for the context menus.
+// Selecting an entity elsewhere (e.g. picking in the viewport) expands its ancestors and scrolls to it.
+//
+// Scenes can have tens of thousands of entities: the list of rows is only rebuilt when the scene changes (see
+// _onSceneChanged) or a row is expanded, and only the rows in view are submitted to ImGui.
 class HierarchyPanel final : public IPanel {
 public:
     HierarchyPanel() = default;
