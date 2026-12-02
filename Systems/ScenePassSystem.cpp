@@ -38,7 +38,7 @@ void BindMaterial(const Shader* const shader, const MaterialAsset& material, con
 }
 
 void SetupLighting(const Shader* const shader, const Transform& viewTransform, const uint32_t shadowMapSampler, const uint32_t noShadowTexture,
-                   const RenderContext& context, entt::registry& registry) {
+                   const RenderContext& context, const entt::registry& registry) {
     constexpr int maxPointLights{16};
     int pointLightCount{0};
     const auto pointView{registry.view<const PointLight, const WorldTransform>()};
@@ -139,7 +139,7 @@ ScenePassSystem::~ScenePassSystem() {
     glDeleteTextures(1, &_noShadowTexture);
 }
 
-void ScenePassSystem::Update(entt::registry& registry, RenderContext& context) const {
+void ScenePassSystem::Update(const entt::registry& registry, RenderContext& context) const {
     RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const entt::entity entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
         RenderPasses::CullAndBind(registry, context, target);
         const auto* const shader{&context.Shaders.Scene};

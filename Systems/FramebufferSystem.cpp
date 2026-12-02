@@ -5,7 +5,7 @@
 #include "RenderingComponents/RenderPasses.h"
 #include "Resources/ViewportSizes.h"
 
-void FramebufferSystem::Update(entt::registry& registry, RenderContext& context) {
+void FramebufferSystem::Update(const entt::registry& registry, RenderContext& context) {
     if (const auto* const viewportSizes{registry.ctx().find<const ViewportSizes>()}) {
         for (const auto& [framebuffer, size] : viewportSizes->Sizes) {
             // It does nothing when the size has not changed.

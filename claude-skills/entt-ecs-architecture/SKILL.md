@@ -89,7 +89,7 @@ void Update(entt::registry& registry);
 
 - A class is fine if it has a justified **private** state: GPU objects, scratch memory, a thread pool, what only that system remembers between frames.
 - Injecting shared resources (GPU classes, `ThreadPool`) is fine; injecting a system is not.
-- `const` in views and in `find`/`get` for everything that is only read.
+- `const` in views and in `find`/`get` for everything that is only read. A system or a helper that only reads takes `const entt::registry&`: the signature then says that it changes nothing in the world (`ShadowPassSystem`, `ScenePassSystem`, `FramebufferSystem`, `RenderPasses::ForEach`).
 - It must work with no entities and without its optional resources (`ctx().find`).
 - Forbidden: mutable `static`s, global singletons, relying on the OpenGL state left by another system.
 

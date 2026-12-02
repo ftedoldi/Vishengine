@@ -6,7 +6,7 @@
 
 #include <glad/gl.h>
 
-void ShadowPassSystem::Update(entt::registry& registry, RenderContext& context) {
+void ShadowPassSystem::Update(const entt::registry& registry, RenderContext& context) {
     RenderPasses::ForEach(registry, context, RenderLayer::ShadowCasters, [&](entt::entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
         RenderPasses::CullAndBind(registry, context, target);
         const auto& shader{context.Shaders.Shadow};

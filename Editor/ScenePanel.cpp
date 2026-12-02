@@ -160,7 +160,7 @@ bool ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::regi
     return isActive;
 }
 
-void ScenePanel::_drawOverlay(const ImVec2 position, entt::registry& registry) const {
+void ScenePanel::_drawOverlay(const ImVec2 position, const entt::registry& registry) const {
     float cameraSpeed{0.f};
     // Plain entity iteration: MSVC 14.5x fails to compile EnTT's each() structured bindings on views with tag types.
     const auto cameraView{registry.view<const FlySpeed, const EditorCameraTag, const ActiveCameraTag>()};

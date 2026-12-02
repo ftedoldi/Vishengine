@@ -20,7 +20,7 @@ public:
     ScenePassSystem(ScenePassSystem&&) = delete;
     ScenePassSystem& operator=(ScenePassSystem&&) = delete;
 
-    void Update(entt::registry& registry, RenderContext& context) const;
+    void Update(const entt::registry& registry, RenderContext& context) const;
 
 private:
     uint32_t _shadowMapSampler{};

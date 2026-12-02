@@ -9,6 +9,6 @@
 // writes: Framebuffer (GPU)
 namespace ShadowPassSystem {
 
-void Update(entt::registry& registry, RenderContext& context);
+void Update(const entt::registry& registry, RenderContext& context);
 
 }

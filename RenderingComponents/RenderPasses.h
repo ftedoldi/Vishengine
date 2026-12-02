@@ -24,7 +24,7 @@ namespace RenderPasses {
 // Binds the framebuffer of every target with the layer, and calls draw(target entity, target, view transform, projection matrix).
 template<typename Draw>
     requires std::invocable<const Draw&, entt::entity, const RenderTarget&, const Transform&, const glm::mat4&>
-void ForEach(entt::registry& registry, const RenderContext& context, const RenderLayer layer, const Draw& draw) {
+void ForEach(const entt::registry& registry, const RenderContext& context, const RenderLayer layer, const Draw& draw) {
     for (const auto [entity, target] : registry.view<const RenderTarget>().each()) {
         const auto* const framebuffer{context.Framebuffers.Get(target.Output)};
         if (framebuffer && target.Layers.Contains(layer) && IsViewpoint(registry, target.Viewpoint)) {

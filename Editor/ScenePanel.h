@@ -26,7 +26,7 @@ private:
     // Whether the gizmo is under the cursor or being dragged.
     [[nodiscard]] bool _drawGizmo(ImVec2 position, ImVec2 size, entt::registry& registry) const;
 
-    void _drawOverlay(ImVec2 position, entt::registry& registry) const;
+    void _drawOverlay(ImVec2 position, const entt::registry& registry) const;
 
     const FramebufferStore* _framebuffers{};
 
