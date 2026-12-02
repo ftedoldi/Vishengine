@@ -350,3 +350,169 @@ TEST(ParticleSolver, ASlowParticleMovesRightWithinAHundredMetersOfTheOrigin) {
     Simulate(solver, 10.f);
     EXPECT_NEAR(solver.GetPositions()[particle].x - 100.f, 1.f, 0.01f);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Contacts
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// The floor: y = 0, facing up.
+constexpr Plane Floor{.Normal = {0.f, 1.f, 0.f}, .Distance = 0.f};
+
+}
+
+TEST(ParticleSolver, TwoOverlappingSpheresArePushedApart) {
+    ParticleSolver solver{WithoutGravity()};
+    const auto light{solver.AddParticle({0.f, 0.f, 0.f}, 1.f, 0.5f)};
+    const auto heavy{solver.AddParticle({0.6f, 0.f, 0.f}, 3.f, 0.5f)};
+    solver.Step(Step);
+    EXPECT_NEAR(solver.GetDistance(light, heavy), 1.f, 1e-5f);
+    // Weighed by their masses: the center of mass stays.
+    EXPECT_NEAR(solver.GetPositions()[light].x * 1.f + solver.GetPositions()[heavy].x * 3.f, 0.6f * 3.f, 1e-5f);
+    // Without the pass on the velocities, 40 cm of overlap in a substep of 1/600 s: 240 m/s apart.
+    EXPECT_VEC3_NEAR(solver.GetVelocities()[light], glm::vec3{0.f}, 1e-4f);
+    EXPECT_VEC3_NEAR(solver.GetVelocities()[heavy], glm::vec3{0.f}, 1e-4f);
+}
+
+// After an impact at speed v, a ball goes back up at e v: to e^2 of the height it fell from.
+class Bounce : public testing::TestWithParam<float> {};
+
+TEST_P(Bounce, ABallRisesAgainByTheSquareOfTheRestitution) {
+    const auto restitution{GetParam()};
+    ParticleSolver solver{{.Restitution = restitution}};
+    solver.SetPlanes(std::vector{Floor});
+    // Its bottom 1 m above the floor.
+    const auto ball{solver.AddParticle({0.f, 1.1f, 0.f}, 1.f, 0.1f)};
+    auto hasBounced{false};
+    auto highestAfter{0.f};
+    for (int frame{0}; frame < 120; ++frame) {
+        solver.Step(Step);
+        const auto velocity{solver.GetVelocities()[ball].y};
+        hasBounced = hasBounced || velocity > 0.f;
+        if (hasBounced) {
+            highestAfter = std::max(highestAfter, solver.GetPositions()[ball].y - 0.1f);
+        }
+    }
+    EXPECT_NEAR(highestAfter, restitution * restitution, 0.03f);
+}
+
+INSTANTIATE_TEST_SUITE_P(Restitutions, Bounce, testing::Values(0.f, 0.5f, 0.8f, 1.f));
+
+TEST(ParticleSolver, ASphereRestsOnAPlane) {
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    const auto ball{solver.AddParticle({0.f, 1.f, 0.f}, 1.f, 0.1f)};
+    Simulate(solver, 3.f);
+    EXPECT_NEAR(solver.GetPositions()[ball].y, 0.1f, 1e-4f);
+    EXPECT_NEAR(glm::length(solver.GetVelocities()[ball]), 0.f, 1e-3f) << "at rest, not jittering";
+}
+
+TEST(ParticleSolver, ASphereDoesNotGoThroughAPlaneAtAnySpeed) {
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    const auto ball{solver.AddParticle({0.f, 1.f, 0.f}, 1.f, 0.1f)};
+    solver.SetVelocity(ball, {0.f, -500.f, 0.f});
+    for (int frame{0}; frame < 60; ++frame) {
+        solver.Step(Step);
+        ASSERT_GE(solver.GetPositions()[ball].y, 0.1f - 1e-4f) << "frame " << frame;
+    }
+}
+
+TEST(ParticleSolver, AFastSphereDoesNotPassThroughAnother) {
+    ParticleSolver solver{WithoutGravity()};
+    const auto wall{solver.AddFixedParticle({1.f, 0.f, 0.f}, 0.05f)};
+    const auto bullet{solver.AddParticle({0.f, 0.f, 0.f}, 1.f, 0.05f)};
+    // 30 m/s: 50 cm in a step, five times its size; the contacts are looked for with the distance it can go.
+    solver.SetVelocity(bullet, {30.f, 0.f, 0.f});
+    for (int frame{0}; frame < 30; ++frame) {
+        solver.Step(Step);
+        ASSERT_LT(solver.GetPositions()[bullet].x, solver.GetPositions()[wall].x) << "frame " << frame;
+        ASSERT_GE(solver.GetDistance(wall, bullet), 0.1f - 1e-4f) << "frame " << frame;
+    }
+}
+
+TEST(ParticleSolver, AHeadOnCollisionKeepsTheMomentum) {
+    ParticleSolver solver{WithoutGravity()};
+    const auto left{solver.AddParticle({-1.f, 0.f, 0.f}, 1.f, 0.2f)};
+    const auto right{solver.AddParticle({1.f, 0.05f, 0.f}, 2.f, 0.2f)};
+    solver.SetVelocity(left, {3.f, 0.f, 0.f});
+    solver.SetVelocity(right, {-1.f, 0.f, 0.f});
+    const auto momentum{[&] { return solver.GetVelocities()[left] * 1.f + solver.GetVelocities()[right] * 2.f; }};
+    const auto before{momentum()};
+    for (int frame{0}; frame < 120; ++frame) {
+        solver.Step(Step);
+        ASSERT_GE(solver.GetDistance(left, right), 0.4f - 1e-4f) << "frame " << frame;
+    }
+    EXPECT_VEC3_NEAR(momentum(), before, 1e-4f);
+}
+
+TEST(ParticleSolver, APileOfSpheresDoesNotSinkIntoItselfNorIntoTheFloor) {
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    constexpr float radius{0.1f};
+    std::vector<glm::vec3> positions{};
+    for (int x{0}; x < 5; ++x) {
+        for (int y{0}; y < 5; ++y) {
+            for (int z{0}; z < 5; ++z) {
+                positions.emplace_back(static_cast<float>(x) * 0.21f, 0.5f + static_cast<float>(y) * 0.21f, static_cast<float>(z) * 0.21f);
+            }
+        }
+    }
+    const auto pile{solver.AddParticles(positions, std::vector<float>(positions.size(), 10.f), {.Radius = radius, .WithEachOther = true})};
+    Simulate(solver, 3.f);
+
+    const auto all{solver.GetPositions().subspan(pile.First, pile.Count)};
+    for (auto i{0uz}; i < all.size(); ++i) {
+        ASSERT_GE(all[i].y, radius - 1e-3f) << "particle " << i << " is in the floor";
+        for (auto j{i + 1}; j < all.size(); ++j) {
+            // Solved one after the other, the contacts of a pile are not exact: they must stay close.
+            ASSERT_GE(glm::distance(all[i], all[j]), 2.f * radius * 0.97f) << i << " and " << j;
+        }
+    }
+}
+
+TEST(ParticleSolver, TheParticlesOfARopeDoNotCollideWithEachOther) {
+    ParticleSolver solver{WithoutGravity()};
+    // Thicker than its segments are long: the spheres of neighbours overlap.
+    const std::vector positions{glm::vec3{0.f}, glm::vec3{0.1f, 0.f, 0.f}, glm::vec3{0.2f, 0.f, 0.f}};
+    const auto rope{solver.AddParticles(positions, std::vector<float>(3, 1.f), {.Radius = 0.1f})};
+    solver.Step(Step);
+    for (uint32_t i{0}; i < 3; ++i) {
+        EXPECT_EQ(solver.GetPositions()[rope.First + i], positions[i]);
+    }
+    EXPECT_EQ(solver.GetContactPairCount(), 0u);
+}
+
+TEST(ParticleSolver, TwoRopesCollideWithEachOther) {
+    ParticleSolver solver{WithoutGravity()};
+    const std::vector first{glm::vec3{0.f}, glm::vec3{0.1f, 0.f, 0.f}};
+    const std::vector second{glm::vec3{0.f, 0.15f, 0.f}, glm::vec3{0.1f, 0.15f, 0.f}};
+    const auto a{solver.AddParticles(first, std::vector<float>(2, 1.f), {.Radius = 0.1f})};
+    const auto b{solver.AddParticles(second, std::vector<float>(2, 1.f), {.Radius = 0.1f})};
+    solver.Step(Step);
+    EXPECT_NEAR(solver.GetDistance(a.First, b.First), 0.2f, 1e-4f);
+}
+
+TEST(ParticleSolver, OnlyTheParticlesNearEachOtherAreCheckedForContacts) {
+    ParticleSolver solver{WithoutGravity()};
+    // A hundred particles, 10 m apart from each other: no pairs to check.
+    for (int i{0}; i < 100; ++i) {
+        static_cast<void>(solver.AddParticle({static_cast<float>(i) * 10.f, 0.f, 0.f}, 1.f, 0.1f));
+    }
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetContactPairCount(), 0u);
+    static_cast<void>(solver.AddParticle({0.15f, 0.f, 0.f}, 1.f, 0.1f));
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetContactPairCount(), 1u);
+}
+
+TEST(ParticleSolver, RemovedParticlesDoNotCollide) {
+    ParticleSolver solver{WithoutGravity()};
+    const auto kept{solver.AddParticle({0.f, 0.f, 0.f}, 1.f, 0.5f)};
+    const auto removed{solver.AddParticle({0.6f, 0.f, 0.f}, 1.f, 0.5f)};
+    solver.RemoveParticles({removed, 1});
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetPositions()[kept], glm::vec3{0.f});
+    EXPECT_EQ(solver.GetRadii()[removed], 0.f);
+}
