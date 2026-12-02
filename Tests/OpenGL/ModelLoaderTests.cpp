@@ -5,7 +5,6 @@
 #include "Support/TestAssets.h"
 
 #include "Components/BoundingBox.h"
-#include "Components/BoundingSphere.h"
 #include "Components/Mesh.h"
 #include "Components/Material.h"
 #include "Components/MeshNode.h"
@@ -117,7 +116,7 @@ TEST_F(DefaultSceneTest, HasTheExpectedObjects) {
 
 TEST_F(DefaultSceneTest, NodesHaveEverythingTheSystemsNeed) {
     for (const auto entity : Registry.view<Name>()) {
-        EXPECT_TRUE((Registry.all_of<MeshNode, Relationship, RelativeTransform, WorldTransform, TransformDirtyFlag, BoundingBox, BoundingSphere>(entity)));
+        EXPECT_TRUE((Registry.all_of<MeshNode, Relationship, RelativeTransform, WorldTransform, TransformDirtyFlag, BoundingBox>(entity)));
         for (const auto mesh : Registry.get<MeshNode>(entity).Meshes) {
             ASSERT_TRUE(Registry.all_of<MeshOwner>(mesh));
             EXPECT_EQ(Registry.get<MeshOwner>(mesh).Node, entity);
@@ -133,9 +132,6 @@ TEST_F(DefaultSceneTest, TransformsBoundsAndGeometry) {
     const auto& box{Registry.get<BoundingBox>(Find("Cube")).Box};
     EXPECT_VEC3_NEAR(box.Min, glm::vec3{-1.f}, 1e-5f);
     EXPECT_VEC3_NEAR(box.Max, glm::vec3{1.f}, 1e-5f);
-    const auto& sphere{Registry.get<BoundingSphere>(Find("Cube"))};
-    EXPECT_VEC3_NEAR(sphere.Center, glm::vec3{0.f}, 1e-5f);
-    EXPECT_NEAR(sphere.Radius, std::sqrt(3.f), 1e-4f);
     EXPECT_EQ(Assets->Meshes.Get(MeshOf("Cube"))->IndexCount, 36u);
 }
 

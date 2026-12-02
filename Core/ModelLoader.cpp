@@ -1,7 +1,6 @@
 #include "ModelLoader.h"
 
 #include "Components/BoundingBox.h"
-#include "Components/BoundingSphere.h"
 #include "Components/Material.h"
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
@@ -70,23 +69,17 @@ void ModelLoader::_processNode(const aiNode* const node,
         // a single node contains multiple meshes.
         const auto nodeEntity{_createNodeEntity(parentEntity, worldTransform, node->mName.C_Str())};
 
-        // Pass 1: compute bounding box (min/max) and sphere center (average vertex)
         // Streaming over Assimp data - no large intermediate buffer needed.
         glm::vec3 bboxMin{std::numeric_limits<float>::max()};
         glm::vec3 bboxMax{std::numeric_limits<float>::lowest()};
-        glm::vec3 sphereCenter{};
-        uint32_t totalVertices{};
         for (uint32_t i{0}; i < node->mNumMeshes; ++i) {
             const auto* const mesh{scene->mMeshes[node->mMeshes[i]]};
             for (uint32_t v{0}; v < mesh->mNumVertices; ++v) {
                 const glm::vec3 pos{mesh->mVertices[v].x, mesh->mVertices[v].y, mesh->mVertices[v].z};
                 bboxMin = glm::min(bboxMin, pos);
                 bboxMax = glm::max(bboxMax, pos);
-                sphereCenter += pos;
             }
-            totalVertices += mesh->mNumVertices;
         }
-        sphereCenter /= static_cast<float>(totalVertices);
 
         auto& meshNodeChildren{_registry.get<MeshNode>(nodeEntity).Meshes};
         for (uint32_t i{0}; i < node->mNumMeshes; ++i) {
@@ -97,18 +90,6 @@ void ModelLoader::_processNode(const aiNode* const node,
             meshNodeChildren.push_back(mesh);
         }
 
-        // Pass 2: compute sphere radius (requires center from pass 1)
-        float radiusSquared{};
-        for (uint32_t i{0}; i < node->mNumMeshes; ++i) {
-            const auto* const mesh{scene->mMeshes[node->mMeshes[i]]};
-            for (uint32_t v{0}; v < mesh->mNumVertices; ++v) {
-                const glm::vec3 pos{mesh->mVertices[v].x, mesh->mVertices[v].y, mesh->mVertices[v].z};
-                const auto delta{pos - sphereCenter};
-                radiusSquared = std::max(radiusSquared, glm::dot(delta, delta));
-            }
-        }
-
-        _registry.emplace<BoundingSphere>(nodeEntity, sphereCenter, glm::sqrt(radiusSquared));
         _registry.emplace<BoundingBox>(nodeEntity, Box{bboxMin, bboxMax});
         worldTransform = aiMatrix4x4{};
         parentEntity = nodeEntity;
