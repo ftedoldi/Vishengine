@@ -13,14 +13,93 @@
 
 #include <glad/gl.h>
 
+#include <algorithm>
 #include <array>
 #include <cassert>
-#include <string>
+#include <charconv>
+#include <cstddef>
+#include <string_view>
 
 namespace {
 
 constexpr int DiffuseTextureUnit{0};
 constexpr int SpecularTextureUnit{1};
+
+// The sizes of the arrays of lights in fragment.glsl (MAX_POINT_LIGHTS, MAX_DIR_LIGHTS).
+constexpr std::size_t MaxPointLights{16};
+constexpr std::size_t MaxDirectionalLights{4};
+
+// The name of a uniform inside an array of the shader, such as "pointLights[12].Quadratic". The tables below are made at
+// compile time: making the names for every light of every frame allocated a string per uniform. There, a name that does
+// not fit does not compile.
+class UniformName {
+public:
+    constexpr UniformName() = default;
+
+    constexpr UniformName(const std::string_view array, const std::size_t index, const std::string_view field) {
+        std::array<char, 4> digits{};
+        const auto* const digitsEnd{std::to_chars(digits.data(), digits.data() + digits.size(), index).ptr};
+        _append(array);
+        _append("[");
+        _append({digits.data(), digitsEnd});
+        _append("].");
+        _append(field);
+    }
+
+    [[nodiscard]] constexpr std::string_view View() const { return {_characters.data(), _length}; }
+
+private:
+    constexpr void _append(const std::string_view text) {
+        std::ranges::copy(text, _characters.begin() + _length);
+        _length += text.size();
+    }
+
+    std::array<char, 32> _characters{};
+    std::size_t _length{};
+};
+
+static_assert(UniformName{"pointLights", 15, "Quadratic"}.View() == "pointLights[15].Quadratic");
+
+struct PointLightUniforms {
+    UniformName Position{};
+    UniformName Diffuse{};
+    UniformName Ambient{};
+    UniformName Specular{};
+    UniformName Constant{};
+    UniformName Linear{};
+    UniformName Quadratic{};
+};
+
+struct DirectionalLightUniforms {
+    UniformName Direction{};
+    UniformName Diffuse{};
+    UniformName Ambient{};
+    UniformName Specular{};
+};
+
+constexpr auto PointLightUniformNames{[] {
+    std::array<PointLightUniforms, MaxPointLights> names{};
+    for (std::size_t i{0}; i < names.size(); ++i) {
+        const auto field{[i](const std::string_view name) { return UniformName{"pointLights", i, name}; }};
+        names[i] = {.Position = field("Position"),
+                    .Diffuse = field("Diffuse"),
+                    .Ambient = field("Ambient"),
+                    .Specular = field("Specular"),
+                    .Constant = field("Constant"),
+                    .Linear = field("Linear"),
+                    .Quadratic = field("Quadratic")};
+    }
+    return names;
+}()};
+
+constexpr auto DirectionalLightUniformNames{[] {
+    std::array<DirectionalLightUniforms, MaxDirectionalLights> names{};
+    for (std::size_t i{0}; i < names.size(); ++i) {
+        const auto field{[i](const std::string_view name) { return UniformName{"dirLights", i, name}; }};
+        names[i] = {.Direction = field("Direction"), .Diffuse = field("Diffuse"), .Ambient = field("Ambient"), .Specular = field("Specular")};
+    }
+    return names;
+}()};
 
 void BindMaterial(const Shader* const shader, const MaterialAsset& material, const TextureStore& textures) {
     shader->SetUniformVec4("DiffuseColor", material.ColorDiffuse);
@@ -39,24 +118,23 @@ void BindMaterial(const Shader* const shader, const MaterialAsset& material, con
 
 void SetupLighting(const Shader* const shader, const Transform& viewTransform, const uint32_t shadowMapSampler, const uint32_t noShadowTexture,
                    const RenderContext& context, const entt::registry& registry) {
-    constexpr int maxPointLights{16};
-    int pointLightCount{0};
+    std::size_t pointLightCount{0};
     const auto pointView{registry.view<const PointLight, const WorldTransform>()};
     pointView.each([shader, &pointLightCount, &viewTransform](const PointLight& pointLight, const WorldTransform& lightWorldTransform) {
-        if (pointLightCount >= maxPointLights) {
+        if (pointLightCount >= MaxPointLights) {
             return;
         }
-        const std::string p{"pointLights[" + std::to_string(pointLightCount) + "]."};
-        shader->SetUniformVec3(p + "Position", viewTransform.Cumulate(lightWorldTransform.Value).Position);
-        shader->SetUniformVec3(p + "Diffuse", pointLight.Diffuse);
-        shader->SetUniformVec3(p + "Ambient", pointLight.Ambient);
-        shader->SetUniformVec3(p + "Specular", pointLight.Specular);
-        shader->SetUniformFloat(p + "Constant", pointLight.Constant);
-        shader->SetUniformFloat(p + "Linear", pointLight.Linear);
-        shader->SetUniformFloat(p + "Quadratic", pointLight.Quadratic);
+        const auto& uniforms{PointLightUniformNames[pointLightCount]};
+        shader->SetUniformVec3(uniforms.Position.View(), viewTransform.Cumulate(lightWorldTransform.Value).Position);
+        shader->SetUniformVec3(uniforms.Diffuse.View(), pointLight.Diffuse);
+        shader->SetUniformVec3(uniforms.Ambient.View(), pointLight.Ambient);
+        shader->SetUniformVec3(uniforms.Specular.View(), pointLight.Specular);
+        shader->SetUniformFloat(uniforms.Constant.View(), pointLight.Constant);
+        shader->SetUniformFloat(uniforms.Linear.View(), pointLight.Linear);
+        shader->SetUniformFloat(uniforms.Quadratic.View(), pointLight.Quadratic);
         ++pointLightCount;
     });
-    shader->SetUniformInt("NumPointLights", pointLightCount);
+    shader->SetUniformInt("NumPointLights", static_cast<int>(pointLightCount));
 
     // The shadow-casting light is the viewpoint of the target that fills the shadow map.
     entt::entity shadowLightEntity{entt::null};
@@ -69,8 +147,7 @@ void SetupLighting(const Shader* const shader, const Transform& viewTransform, c
         }
     }
 
-    constexpr int maxDirLights{4};
-    int dirLightCount{0};
+    std::size_t dirLightCount{0};
     glm::mat4 shadowLightSpaceMatrix{1.f};
     int shadowLightIndex{-1};
     const auto dirView{registry.view<const DirectionalLight, const WorldTransform, const ViewTransform, const Projection>()};
@@ -80,25 +157,25 @@ void SetupLighting(const Shader* const shader, const Transform& viewTransform, c
                   const WorldTransform& worldTransform,
                   const ViewTransform& lightViewTransform,
                   const Projection& projection) {
-        if (dirLightCount >= maxDirLights) {
+        if (dirLightCount >= MaxDirectionalLights) {
             return;
         }
-        const std::string p{"dirLights[" + std::to_string(dirLightCount) + "]."};
+        const auto& uniforms{DirectionalLightUniformNames[dirLightCount]};
         // Multiply the rotation of the directional light to the forward direction to get the world direction.
         const auto worldDirection{worldTransform.Value.Rotation * glm::vec3{0.f, 0.f, -1.f}};
         const auto viewDir{viewTransform.Rotation * worldDirection};
-        shader->SetUniformVec3(p + "Direction", viewDir);
-        shader->SetUniformVec3(p + "Diffuse", dirLight.Diffuse);
-        shader->SetUniformVec3(p + "Ambient", dirLight.Ambient);
-        shader->SetUniformVec3(p + "Specular", dirLight.Specular);
+        shader->SetUniformVec3(uniforms.Direction.View(), viewDir);
+        shader->SetUniformVec3(uniforms.Diffuse.View(), dirLight.Diffuse);
+        shader->SetUniformVec3(uniforms.Ambient.View(), dirLight.Ambient);
+        shader->SetUniformVec3(uniforms.Specular.View(), dirLight.Specular);
 
         if (entity == shadowLightEntity) {
             shadowLightSpaceMatrix = projection.Matrix * lightViewTransform.Value.ToMatrix();
-            shadowLightIndex = dirLightCount;
+            shadowLightIndex = static_cast<int>(dirLightCount);
         }
         ++dirLightCount;
     });
-    shader->SetUniformInt("NumDirLights", dirLightCount);
+    shader->SetUniformInt("NumDirLights", static_cast<int>(dirLightCount));
 
     if (!shadowFramebuffer) {
         shadowLightIndex = -1;
