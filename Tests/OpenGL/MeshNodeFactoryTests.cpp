@@ -14,6 +14,7 @@
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Core/EntityUtils.h"
 #include "Core/MeshNodeFactory.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/TransformUtils.h"
@@ -115,4 +116,14 @@ TEST_F(MeshNodeFactoryTest, ManyNodesShareTheSameMesh) {
     }
     EXPECT_EQ(Assets->Meshes.GetCount(), 2u) << "the cube and the floor";
     EXPECT_EQ(Registry.view<Mesh>().size(), 100u);
+}
+
+TEST_F(MeshNodeFactoryTest, AHeldMeshCanBeGivenToNewObjectsAfterTheOthersAreGone) {
+    const HeldMesh ball{Assets->Meshes, Assets->Meshes.Add(MeshShapes::MakeSphere(0.5f))};
+    const HeldMaterial look{Assets->Materials, Assets->Materials.Add({.ColorDiffuse = {1.f, 1.f, 1.f, 1.f}})};
+    const auto first{MakeNode({{ball.Get(), look.Get()}})};
+    EntityUtils::DestroyHierarchy(Registry, first);
+    ASSERT_NE(Assets->Meshes.Get(ball.Get()), nullptr);
+    const auto second{MakeNode({{ball.Get(), look.Get()}})};
+    EXPECT_EQ(Registry.get<Mesh>(MeshesOf(second).front()).Value, ball.Get());
 }

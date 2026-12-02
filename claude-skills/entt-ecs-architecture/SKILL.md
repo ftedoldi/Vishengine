@@ -146,7 +146,7 @@ Before adding a state, check whether it already exists. Mistakes already made he
 ## Assets
 
 - The stores are in `AssetStores/` (`SlotMap`): components hold a `Handle<T>` = index + generation. The generation recognizes the handles to removed things; the index stays small, and the GPU needs it.
-- An asset is released with the last component that refers to it (`ComponentReferences`).
+- An asset is released with the last component that refers to it (`ComponentReferences`). To keep one for later, e.g. the mesh of the objects that a game makes from time to time, hold it with `HeldMesh` / `HeldMaterial` (`AssetHolder`): a member declared after the `Engine`, so that it goes before the stores.
 - Do not put them in `ctx()`: the registry outlives the OpenGL context.
 - Avoid enums shared by engine and editor: use handles, or named fields.
 

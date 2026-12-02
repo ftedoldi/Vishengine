@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AssetHolder.h"
 #include "Components/Material.h"
 #include "ComponentReferences.h"
 #include "MaterialAsset.h"
@@ -10,8 +11,8 @@
 
 #include <cstddef>
 
-// Owns the materials. A material is released, along with the textures that nothing else uses, with the last Material component that
-// refers to it; one that has never been used stays.
+// Owns the materials. A material is released, along with the textures that nothing else uses, with the last Material component or
+// HeldMaterial that refers to it; one that has never been used stays.
 class MaterialStore {
 public:
     MaterialStore(entt::registry& registry, TextureStore& textures);
@@ -29,7 +30,7 @@ public:
 
     [[nodiscard]] std::size_t GetCount() const { return _materials.GetCount(); }
 
-    // Called for the Material components.
+    // Called for the Material components, and by HeldMaterial.
     void AddReference(const Handle<MaterialAsset> handle) { _materials.AddReference(handle); }
 
     void Release(Handle<MaterialAsset> handle);
@@ -46,3 +47,6 @@ private:
     // Last: it uses the store.
     ComponentReferences<Material, MaterialStore> _references;
 };
+
+// Keeps a material alive, with its textures, see AssetHolder.
+using HeldMaterial = AssetHolder<MaterialStore, MaterialAsset>;

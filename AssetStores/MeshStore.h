@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AssetHolder.h"
 #include "ComponentReferences.h"
 #include "Components/Mesh.h"
 #include "DataStructures/RangeAllocator.h"
@@ -24,8 +25,8 @@ struct RawMeshData {
     std::vector<glm::vec3> Normals{};
 };
 
-// Owns the geometry of the meshes, on the GPU. A mesh is released with the last Mesh component that refers to it; one that has never
-// been used stays.
+// Owns the geometry of the meshes, on the GPU. A mesh is released with the last Mesh component or HeldMesh that refers to it; one that
+// has never been used stays.
 // All the meshes live in the same buffers, so that a single (indirect) draw call can draw many of them.
 class MeshStore {
 public:
@@ -45,7 +46,7 @@ public:
 
     [[nodiscard]] std::size_t GetCount() const { return _meshes.GetCount(); }
 
-    // Called for the Mesh components.
+    // Called for the Mesh components, and by HeldMesh.
     void AddReference(const Handle<MeshAsset> handle) { _meshes.AddReference(handle); }
 
     void Release(Handle<MeshAsset> handle);
@@ -88,3 +89,6 @@ private:
     // Last: it uses the store.
     ComponentReferences<Mesh, MeshStore> _references;
 };
+
+// Keeps a mesh alive, see AssetHolder.
+using HeldMesh = AssetHolder<MeshStore, MeshAsset>;
