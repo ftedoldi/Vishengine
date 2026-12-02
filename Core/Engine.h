@@ -53,6 +53,9 @@ public:
 
     [[nodiscard]] entt::registry& GetRegistry() { return _registry; }
 
+    // What the scene is drawn with, e.g. to make objects from code with MeshShapes and MeshNodeFactory.
+    [[nodiscard]] AssetLibrary& GetAssets() { return _assets; }
+
     // For what is outside of the systems, e.g. the window and the editor.
     [[nodiscard]] entt::dispatcher& GetDispatcher() const { return _dispatcher; }
 

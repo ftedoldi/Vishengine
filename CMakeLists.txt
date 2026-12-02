@@ -207,7 +207,12 @@ target_link_libraries(${PROJECT_NAME} PRIVATE ${PROJECT_NAME}Editor)
 add_executable(${PROJECT_NAME}Player PlayerMain.cpp)
 target_link_libraries(${PROJECT_NAME}Player PRIVATE ${PROJECT_NAME}Core)
 
-foreach(application ${PROJECT_NAME} ${PROJECT_NAME}Player)
+# Measures the engine with large scenes made from code; to be run in Release (see Benchmarks/).
+file(GLOB BENCHMARK_FILES CONFIGURE_DEPENDS Benchmarks/*.cpp)
+add_executable(${PROJECT_NAME}Benchmarks ${BENCHMARK_FILES})
+target_link_libraries(${PROJECT_NAME}Benchmarks PRIVATE ${PROJECT_NAME}Core)
+
+foreach(application ${PROJECT_NAME} ${PROJECT_NAME}Player ${PROJECT_NAME}Benchmarks)
     if(MSVC)
         target_link_options(${application} PRIVATE $<$<CONFIG:Debug>:/DEBUG:FASTLINK>)
     endif()
@@ -239,10 +244,11 @@ add_custom_target(${PROJECT_NAME}Resources
 )
 add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}Resources)
 add_dependencies(${PROJECT_NAME}Player ${PROJECT_NAME}Resources)
+add_dependencies(${PROJECT_NAME}Benchmarks ${PROJECT_NAME}Resources)
 
 # On Windows, shared dependencies (e.g. assimp) must sit next to the executable to be found at startup.
 if(WIN32)
-    foreach(application ${PROJECT_NAME} ${PROJECT_NAME}Player)
+    foreach(application ${PROJECT_NAME} ${PROJECT_NAME}Player ${PROJECT_NAME}Benchmarks)
         add_custom_command(TARGET ${application} POST_BUILD
                 COMMAND "$<IF:$<BOOL:$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>>,${CMAKE_COMMAND};-E;copy_if_different;$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>;$<TARGET_FILE_DIR:${application}>,${CMAKE_COMMAND};-E;true>"
                 COMMAND_EXPAND_LISTS
