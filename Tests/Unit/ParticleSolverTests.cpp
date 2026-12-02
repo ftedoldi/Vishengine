@@ -1,0 +1,231 @@
+// The solver against the physics it simulates: falling bodies, rods, springs, momentum.
+
+#include "Support/GlmTesting.h"
+
+#include "Physics/ParticleSolver.h"
+
+#include <glm/ext/scalar_constants.hpp>
+#include <glm/geometric.hpp>
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+namespace {
+
+constexpr float Gravity{9.81f};
+
+constexpr float Step{1.f / 60.f};
+
+ParticleSolverSettings WithoutGravity(const uint32_t substeps = 10) { return {.Gravity = glm::vec3{0.f}, .Substeps = substeps}; }
+
+void Simulate(ParticleSolver& solver, const float seconds) {
+    for (auto steps{static_cast<int>(std::round(seconds / Step))}; steps > 0; --steps) {
+        solver.Step(Step);
+    }
+}
+
+}
+
+TEST(ParticleSolver, AFreeParticleFallsLikeABody) {
+    ParticleSolver solver{};
+    const auto particle{solver.AddParticle(glm::vec3{0.f}, 1.f)};
+    Simulate(solver, 1.f);
+    // y = -g t^2 / 2 and v = -g t: semi-implicit Euler falls a little faster, by g t h / 2 (h: the substep), 8 mm here.
+    EXPECT_NEAR(solver.GetPositions()[particle].y, -Gravity / 2.f, 0.01f);
+    // Not derived from the positions: as precise as adding up the gravity (it was 6e-3 off when it was).
+    EXPECT_NEAR(solver.GetVelocities()[particle].y, -Gravity, 2e-4f);
+    EXPECT_EQ(solver.GetPositions()[particle].x, 0.f);
+}
+
+TEST(ParticleSolver, AFixedParticleDoesNotMove) {
+    ParticleSolver solver{};
+    const auto anchor{solver.AddFixedParticle({1.f, 2.f, 3.f})};
+    const auto weight{solver.AddParticle({2.f, 2.f, 3.f}, 5.f)};
+    solver.AddDistanceConstraint(anchor, weight);
+    solver.SetVelocity(anchor, {10.f, 0.f, 0.f});
+    Simulate(solver, 2.f);
+    EXPECT_EQ(solver.GetPositions()[anchor], glm::vec3(1.f, 2.f, 3.f));
+    EXPECT_EQ(solver.GetVelocities()[anchor], glm::vec3{0.f});
+}
+
+TEST(ParticleSolver, ARodKeepsItsLength) {
+    ParticleSolver solver{};
+    const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+    // A pendulum let go horizontally.
+    const auto bob{solver.AddParticle({1.f, 0.f, 0.f}, 1.f)};
+    solver.AddDistanceConstraint(anchor, bob);
+    for (int frame{0}; frame < 600; ++frame) {
+        solver.Step(Step);
+        ASSERT_NEAR(solver.GetDistance(anchor, bob), 1.f, 1e-5f) << "frame " << frame;
+    }
+}
+
+TEST(ParticleSolver, APendulumNeverRisesAboveWhereItWasLetGo) {
+    ParticleSolver solver{};
+    const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+    const auto bob{solver.AddParticle({1.f, 0.f, 0.f}, 1.f)};
+    solver.AddDistanceConstraint(anchor, bob);
+    float lowest{0.f};
+    for (int frame{0}; frame < 600; ++frame) {
+        solver.Step(Step);
+        // It would, if the solver added energy: the sign of an unstable simulation, that sooner or later explodes.
+        ASSERT_LE(solver.GetPositions()[bob].y, 1e-4f) << "frame " << frame;
+        lowest = std::min(lowest, solver.GetPositions()[bob].y);
+    }
+    EXPECT_NEAR(lowest, -1.f, 1e-3f) << "it swings through the bottom";
+}
+
+// The property that makes XPBD better than PBD: the compliance is a physical quantity, so a weight hangs at the same extension of its
+// spring, m g compliance, whatever the substeps and the length of the step. With PBD the stiffness depends on how many times the
+// constraints are solved.
+class HangingWeight : public testing::TestWithParam<std::pair<uint32_t, float>> {};
+
+TEST_P(HangingWeight, StaysWhereItsSpringHoldsIt) {
+    const auto [substeps, step]{GetParam()};
+    constexpr float mass{2.f};
+    constexpr float compliance{0.001f};
+    constexpr float extension{mass * Gravity * compliance};
+
+    ParticleSolver solver{{.Substeps = substeps}};
+    const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+    const auto weight{solver.AddParticle({0.f, -(1.f + extension), 0.f}, mass)};
+    solver.AddDistanceConstraint({.First = anchor, .Second = weight, .RestLength = 1.f, .Compliance = compliance});
+    for (int i{0}; i < 100; ++i) {
+        solver.Step(step);
+    }
+    EXPECT_NEAR(solver.GetPositions()[weight].y, -(1.f + extension), 1e-5f);
+    EXPECT_NEAR(solver.GetVelocities()[weight].y, 0.f, 1e-3f);
+}
+
+INSTANTIATE_TEST_SUITE_P(SubstepsAndSteps, HangingWeight,
+                         testing::Values(std::pair{1u, Step}, std::pair{4u, Step}, std::pair{20u, Step}, std::pair{10u, 1.f / 240.f},
+                                         std::pair{10u, 1.f / 30.f}));
+
+TEST(ParticleSolver, ASpringOscillatesWithItsPeriod) {
+    // Period of a mass on a spring: 2 pi sqrt(m / k), and k = 1 / compliance.
+    constexpr float mass{1.f};
+    constexpr float compliance{0.01f};
+    const float period{2.f * glm::pi<float>() * std::sqrt(mass * compliance)};
+
+    ParticleSolver solver{WithoutGravity()};
+    const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+    const auto weight{solver.AddParticle({1.1f, 0.f, 0.f}, mass)};
+    solver.AddDistanceConstraint({.First = anchor, .Second = weight, .RestLength = 1.f, .Compliance = compliance});
+
+    // The times at which it is farthest: where the velocity turns from outwards to inwards.
+    std::vector<float> farthest{};
+    float previousVelocity{0.f};
+    for (int frame{1}; frame <= 600; ++frame) {
+        solver.Step(Step);
+        const auto velocity{solver.GetVelocities()[weight].x};
+        if (previousVelocity > 0.f && velocity <= 0.f) {
+            farthest.push_back(static_cast<float>(frame) * Step);
+        }
+        previousVelocity = velocity;
+    }
+    ASSERT_GE(farthest.size(), 10u);
+    const auto measured{(farthest.back() - farthest.front()) / static_cast<float>(farthest.size() - 1)};
+    EXPECT_NEAR(measured, period, period * 0.02f);
+    EXPECT_GT(solver.GetPositions()[weight].x, 1.05f - 0.1f) << "it keeps swinging, it is not damped away";
+}
+
+TEST(ParticleSolver, ARopeHangsWithItsLength) {
+    ParticleSolver solver{{.Substeps = 20}};
+    std::vector<uint32_t> rope{solver.AddFixedParticle(glm::vec3{0.f})};
+    // Ten segments of 10 cm, let go horizontally.
+    for (int i{1}; i <= 10; ++i) {
+        rope.push_back(solver.AddParticle({0.1f * static_cast<float>(i), 0.f, 0.f}, 0.1f));
+        solver.AddDistanceConstraint(rope[rope.size() - 2], rope.back());
+    }
+    for (int frame{0}; frame < 300; ++frame) {
+        solver.Step(Step);
+        for (std::size_t i{1}; i < rope.size(); ++i) {
+            // Solved one after the other, the segments are not exact: they must stay close.
+            ASSERT_NEAR(solver.GetDistance(rope[i - 1], rope[i]), 0.1f, 0.005f) << "frame " << frame << ", segment " << i;
+        }
+    }
+    EXPECT_LT(solver.GetPositions()[rope.back()].y, -0.5f) << "it fell";
+}
+
+TEST(ParticleSolver, ConstraintsDoNotChangeTheMomentum) {
+    // Internal forces: what one particle gets, the other loses, also with different masses.
+    ParticleSolver solver{WithoutGravity()};
+    const auto light{solver.AddParticle({0.f, 0.f, 0.f}, 1.f)};
+    const auto heavy{solver.AddParticle({1.f, 0.f, 0.f}, 3.f)};
+    solver.AddDistanceConstraint(light, heavy);
+    solver.SetVelocity(light, {0.f, 2.f, 0.f});
+    solver.SetVelocity(heavy, {1.f, 0.f, -1.f});
+    const auto momentum{[&] { return solver.GetVelocities()[light] * 1.f + solver.GetVelocities()[heavy] * 3.f; }};
+    const auto before{momentum()};
+    Simulate(solver, 3.f);
+    // It drifted by 3e-3 when the velocities were derived from the positions.
+    EXPECT_VEC3_NEAR(momentum(), before, 1e-4f);
+    EXPECT_NEAR(solver.GetDistance(light, heavy), 1.f, 1e-4f) << "and they spin around each other";
+}
+
+TEST(ParticleSolver, TheLighterParticleIsMovedMore) {
+    ParticleSolver solver{WithoutGravity(1)};
+    const auto light{solver.AddParticle({0.f, 0.f, 0.f}, 1.f)};
+    const auto heavy{solver.AddParticle({2.f, 0.f, 0.f}, 4.f)};
+    // A rod of 1 m stretched to 2 m: in one step it is satisfied, and the center of mass does not move.
+    solver.AddDistanceConstraint({.First = light, .Second = heavy, .RestLength = 1.f});
+    solver.Step(Step);
+    EXPECT_NEAR(solver.GetPositions()[light].x, 0.8f, 1e-5f);
+    EXPECT_NEAR(solver.GetPositions()[heavy].x, 1.8f, 1e-5f);
+}
+
+TEST(ParticleSolver, ASofterSpringStretchesMore) {
+    const auto extensionWith{[](const float compliance) {
+        ParticleSolver solver{};
+        const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+        const auto weight{solver.AddParticle({0.f, -1.f, 0.f}, 1.f)};
+        solver.AddDistanceConstraint(anchor, weight, compliance);
+        // Let it settle: the average over a few periods.
+        float sum{0.f};
+        for (int frame{0}; frame < 600; ++frame) {
+            solver.Step(Step);
+            sum += solver.GetDistance(anchor, weight) - 1.f;
+        }
+        return sum / 600.f;
+    }};
+    EXPECT_NEAR(extensionWith(0.001f), Gravity * 0.001f, 0.002f);
+    EXPECT_NEAR(extensionWith(0.01f), Gravity * 0.01f, 0.01f);
+}
+
+TEST(ParticleSolver, ParticlesInTheSamePlaceAreLeftAlone) {
+    ParticleSolver solver{WithoutGravity()};
+    const auto first{solver.AddParticle(glm::vec3{1.f}, 1.f)};
+    const auto second{solver.AddParticle(glm::vec3{1.f}, 1.f)};
+    solver.AddDistanceConstraint({.First = first, .Second = second, .RestLength = 1.f});
+    solver.Step(Step);
+    // No direction to push them along: nothing, rather than not-a-number.
+    EXPECT_EQ(solver.GetPositions()[first], glm::vec3{1.f});
+    EXPECT_EQ(solver.GetPositions()[second], glm::vec3{1.f});
+}
+
+TEST(ParticleSolver, TheSameStartGivesTheSameMotion) {
+    const auto simulate{[] {
+        ParticleSolver solver{};
+        auto previous{solver.AddFixedParticle(glm::vec3{0.f})};
+        for (int i{1}; i <= 20; ++i) {
+            const auto next{solver.AddParticle({0.1f * static_cast<float>(i), 0.f, 0.05f * static_cast<float>(i % 3)}, 1.f)};
+            solver.AddDistanceConstraint(previous, next, 0.0001f);
+            previous = next;
+        }
+        Simulate(solver, 2.f);
+        return std::vector<glm::vec3>{solver.GetPositions().begin(), solver.GetPositions().end()};
+    }};
+    EXPECT_EQ(simulate(), simulate());
+}
+
+TEST(ParticleSolver, NoTimeNoMotion) {
+    ParticleSolver solver{};
+    const auto particle{solver.AddParticle(glm::vec3{0.f}, 1.f)};
+    solver.Step(0.f);
+    solver.SetSettings({.Substeps = 0});
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetPositions()[particle], glm::vec3{0.f});
+}

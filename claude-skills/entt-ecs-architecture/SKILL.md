@@ -139,6 +139,12 @@ The physics is a system of the engine, not of the application: every application
 - GLFW callbacks only enqueue.
 - Trivial steps do not have to be systems: `RenderPipeline` calls `GpuScene::Update()`, which is a class, directly.
 
+## Physics
+
+- XPBD with substeps, written here (`Physics/`). The solver (`ParticleSolver`) is a plain class: the particles are rows of flat arrays (one array for each property, `uint32_t` indices), not entities, and a test forbids it to include EnTT or the scene. The objects of the scene that are made of particles are the entities, and keep the indices of theirs.
+- Velocities: `v += corrections / substep`, not `(x - previous) / substep`. The same in theory, but subtracting two nearly equal float positions and dividing by a substep of a millisecond made the momentum drift by 0.1% in 3 seconds.
+- Every property is tested against the physics it stands for: free fall, the length of a rod, the period of a spring (2 pi sqrt(m compliance)), the momentum, and the extension of a hanging spring (m g compliance) whatever the substeps and the step.
+
 ## Engine and editor
 
 - `VishengineCore` does not include `Editor/` nor ImGui. `VishengineEditor` has its own components, resources and systems in `Editor/`.

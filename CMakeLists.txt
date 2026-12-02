@@ -85,6 +85,7 @@ file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
         RenderingComponents/*.h
         Resources/*.h
         Coordinates/*.h
+        Physics/*.h
         ./*.h
 )
 
@@ -103,6 +104,7 @@ file(GLOB PROJECT_SOURCES CONFIGURE_DEPENDS
         DataStructures/*.cpp
         RenderingComponents/*.cpp
         Coordinates/*.cpp
+        Physics/*.cpp
         ./*.cpp
 )
 

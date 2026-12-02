@@ -35,7 +35,7 @@ TEST(Architecture, SystemsDoNotKnowTheUserInterfaceNorThePipeline) {
 }
 
 TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
-    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Platform", "RenderingComponents",
+    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "Platform", "RenderingComponents",
                                   "Resources", "Shaders", "Systems"})};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
@@ -89,6 +89,14 @@ TEST(Architecture, TransformsAreOnlyChangedByTransformUtils) {
             file.Text = std::regex_replace(file.Text, std::regex{R"(//[^\n]*|(all_of|any_of)<[^>]*>)"}, "");
             file.Forbid("[<,]\\s*RelativeTransform\\s*[,>]", "Read it as const, change it with TransformUtils.");
         }
+    }
+}
+
+TEST(Architecture, TheSolverDoesNotKnowTheScene) {
+    const auto files{ReadFolder("Physics")};
+    ASSERT_FALSE(files.empty());
+    for (const auto& file : files) {
+        file.Forbid(R"(#include [<"](entt/|Components/|Resources/|Systems/|Core/))", "The particles are not entities: the solver only knows its arrays.");
     }
 }
 
