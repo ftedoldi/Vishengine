@@ -80,6 +80,7 @@ file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
         Components/Transforms/*.h
         Systems/*.h
         Events/*.h
+        Math/*.h
         DataStructures/*.h
         RenderingComponents/*.h
         Resources/*.h

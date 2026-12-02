@@ -13,6 +13,7 @@
 #include "Editor/EditorSelection.h"
 #include "Core/TransformUtils.h"
 #include "EditorTheme.h"
+#include "Math/Math.h"
 #include "Editor/EditorEvents.h"
 #include "Resources/ViewportSizes.h"
 #include "Editor/Resources/ScenePanelInputState.h"
@@ -148,7 +149,8 @@ bool ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::regi
     // Decompose the new world matrix (transforms are translation, rotation and a uniform scale).
     const std::array axes{glm::vec3{worldMatrix[0]}, glm::vec3{worldMatrix[1]}, glm::vec3{worldMatrix[2]}};
     const glm::vec3 axisLengths{glm::length(axes[0]), glm::length(axes[1]), glm::length(axes[2])};
-    if (axisLengths.x <= 1e-6f || axisLengths.y <= 1e-6f || axisLengths.z <= 1e-6f) {
+    // A scale of zero has no rotation to recover.
+    if (Math::IsNearlyZero(axisLengths.x) || Math::IsNearlyZero(axisLengths.y) || Math::IsNearlyZero(axisLengths.z)) {
         return isActive;
     }
     const glm::mat3 rotationMatrix{axes[0] / axisLengths.x, axes[1] / axisLengths.y, axes[2] / axisLengths.z};

@@ -35,7 +35,7 @@ TEST(Architecture, SystemsDoNotKnowTheUserInterfaceNorThePipeline) {
 }
 
 TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
-    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Platform", "RenderingComponents",
+    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Platform", "RenderingComponents",
                                   "Resources", "Shaders", "Systems"})};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
@@ -110,7 +110,7 @@ TEST(Architecture, ThePanelsDoNotKnowTheSystems) {
 namespace {
 
 std::vector<SourceFiles::SourceFile> ReadEngineAndEditor() {
-    return ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Editor", "Events", "Platform", "RenderingComponents",
+    return ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Editor", "Events", "Math", "Platform", "RenderingComponents",
                         "Resources", "Shaders", "Systems"});
 }
 

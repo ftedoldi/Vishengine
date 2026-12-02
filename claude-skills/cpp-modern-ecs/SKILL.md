@@ -104,6 +104,10 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
 - Conversions that may lose something are written, with `static_cast` (ES.46). No C casts, no `float(x)` (ES.48).
 - `reinterpret_cast` only at the border with a C library: OpenGL offsets, `glGetString`, the bytes of a file. No `const_cast` (ES.50): the const and the non-const version of a function are one function with an explicit object (`this Self& self`). The only one left is where a C library hands back a `const void*` that was ours.
 - Do not mix signed and unsigned in arithmetic and comparisons (ES.100). A warning is fixed, not silenced.
+- Floats that were computed are not compared with `==`, `<=`, `>=`, nor with an epsilon written in the middle of the code: `Math::IsNearlyEqual`, `IsNearlyZero`, `IsGreaterOrEqual`, `IsLesserOrEqual` (`Math/Math.h`). `Math::Tolerance` is 1e-5, absolute up to 1 and relative above, because the distance between two consecutive floats grows with them; pass another one only with a comment that says why (`IsSameRotation`). The exact comparison stays where it is the right one:
+  - a value that is assigned and never computed: a 0 that means "no limit", an input that did not move, a color to batch by;
+  - a choice where both answers are good at the threshold: the sign of a normal in `Frustum`, the closest of two hits;
+  - a test that must not accept more than what is true: an entry fits in a cell of the octree only if it really does, or it sticks out of the loose bounds and is culled while visible.
 - "Nothing": `nullptr` for a pointer (ES.47), `entt::null` for an entity, `Handle<T>{}` for an asset, `std::optional<T>` for a value.
 - No C arrays: `std::array` when the size is known, `std::vector` otherwise (SL.con.1).
 
@@ -184,7 +188,7 @@ One strategy (E.1), chosen by what failed:
 
 1. Search first, then read. Useful searches, from the root, on our folders only (not `Libs/`, not `cmake-build-*`):
    ```bash
-   SRC="AssetStores Camera Components Coordinates Core DataStructures Editor Events Physics Platform RenderingComponents Resources Shaders Systems"
+   SRC="AssetStores Camera Components Coordinates Core DataStructures Editor Events Math Physics Platform RenderingComponents Resources Shaders Systems"
    G="grep -rnE --include=*.h --include=*.cpp"
    # casts to look at one by one
    $G 'reinterpret_cast|const_cast|\((float|double|int|unsigned|u?int[0-9]+_t|size_t|char|GL[A-Za-z]+) ?\*?\) ?[A-Za-z_(&*]' $SRC

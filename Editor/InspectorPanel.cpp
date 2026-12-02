@@ -12,6 +12,7 @@
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/LightFactory.h"
 #include "Core/TransformUtils.h"
+#include "Math/Math.h"
 #include "Editor/EditorSelection.h"
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
@@ -28,8 +29,10 @@ namespace {
 using EditorWidgets::Icon;
 
 bool IsSameRotation(const glm::quat a, const glm::quat b) {
-    // q and -q are the same rotation.
-    return std::abs(glm::dot(a, b)) > 1.f - 1e-6f;
+    // q and -q are the same rotation. The dot product is the cosine of half the angle between the two, which near 1
+    // changes with the square of the angle: with the default tolerance a turn of half a degree would be missed.
+    constexpr float tolerance{1.e-6f};
+    return Math::IsNearlyEqual(std::abs(glm::dot(a, b)), 1.f, tolerance);
 }
 
 }

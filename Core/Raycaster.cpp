@@ -1,11 +1,10 @@
 #include "Raycaster.h"
 
+#include "Math/Math.h"
+
 #include <algorithm>
-#include <cmath>
 
 std::optional<float> Raycaster::IntersectBox(const Ray& ray, const Box& box) {
-    constexpr float epsilon{1e-6f};
-
     float tMin{0.f};
     float tMax{ray.MaxDistance};
 
@@ -15,7 +14,7 @@ std::optional<float> Raycaster::IntersectBox(const Ray& ray, const Box& box) {
         const float min{box.Min[axis]};
         const float max{box.Max[axis]};
 
-        if (std::abs(direction) < epsilon) {
+        if (Math::IsNearlyZero(direction)) {
             // The ray is parallel to this slab. It can hit the box only if the
             // origin is already inside the slab.
             if (origin < min || origin > max) {

@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <set>
 #include <tuple>
 #include <vector>
@@ -89,6 +90,18 @@ INSTANTIATE_TEST_SUITE_P(AllDirections, BoxSeparation,
                          testing::Values(glm::vec3{1.f, 0.f, 0.f}, glm::vec3{-1.f, 0.f, 0.f},
                                          glm::vec3{0.f, 1.f, 0.f}, glm::vec3{0.f, -1.f, 0.f},
                                          glm::vec3{0.f, 0.f, 1.f}, glm::vec3{0.f, 0.f, -1.f}));
+
+TEST(Box, ContainsWhatSticksOutByRoundingOnly) {
+    const float justOutside{std::nextafter(1.f, 2.f)};
+    EXPECT_TRUE(UnitBox.Contains(Box{glm::vec3{-justOutside}, glm::vec3{justOutside}}));
+    EXPECT_FALSE(UnitBox.Contains(Box{glm::vec3{-1.f}, glm::vec3{1.f, 1.001f, 1.f}}));
+    EXPECT_FALSE(UnitBox.Contains(Box{glm::vec3{-1.f, -1.f, -1.001f}, glm::vec3{1.f}}));
+
+    // The tolerance follows the size of the numbers: far from the origin two consecutive floats are further apart.
+    const Box farBox{glm::vec3{9999.f}, glm::vec3{10000.f}};
+    EXPECT_TRUE(farBox.Contains(Box{glm::vec3{9999.f}, glm::vec3{std::nextafter(10000.f, 20000.f)}}));
+    EXPECT_FALSE(farBox.Contains(Box{glm::vec3{9999.f}, glm::vec3{10001.f}}));
+}
 
 TEST(Box, ContainsItselfButNotALargerBox) {
     EXPECT_TRUE(UnitBox.Contains(UnitBox));
