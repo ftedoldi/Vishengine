@@ -1,5 +1,7 @@
 #include "Framebuffer.h"
 
+#include "Core/Log.h"
+
 #include <glad/gl.h>
 
 #include <cassert>
@@ -155,7 +157,12 @@ void Framebuffer::_createAttachments() {
         glNamedFramebufferReadBuffer(_framebuffer, GL_NONE);
     }
 
-    assert(glCheckNamedFramebufferStatus(_framebuffer, GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+    // Not an assert: whether a combination of attachments is supported depends on the driver, not on a bug of ours.
+    // Not an exception either: a framebuffer is also created again when the viewport is resized, during the frame.
+    const auto status{glCheckNamedFramebufferStatus(_framebuffer, GL_FRAMEBUFFER)};
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+        Log::Error("Framebuffer {}x{} is not complete (status 0x{:X}): nothing will be drawn into it.", _spec.Width, _spec.Height, status);
+    }
 }
 
 void Framebuffer::_destroyAttachments() {
