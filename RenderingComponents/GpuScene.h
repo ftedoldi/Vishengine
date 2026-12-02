@@ -9,6 +9,7 @@
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -73,8 +74,9 @@ private:
         glm::vec4 WorldPositionAndScale{};
         glm::vec4 WorldRotation{};
         uint32_t DrawableID{};
-        uint32_t Padding[3]{};
+        std::array<uint32_t, 3> Padding{};
     };
+    static_assert(sizeof(InstanceData) == 48 && alignof(InstanceData) == 4, "InstanceData must match its std430 layout in the shaders");
 
     static constexpr uint32_t NoCommand{static_cast<uint32_t>(-1)};
 
@@ -87,8 +89,9 @@ private:
         uint32_t CommandIndex{NoCommand};
         // Where the visible instances of the drawable are listed.
         uint32_t BaseInstance{};
-        uint32_t Padding[2]{};
+        std::array<uint32_t, 2> Padding{};
     };
+    static_assert(sizeof(DrawableInfo) == 48 && alignof(DrawableInfo) == 4, "DrawableInfo must match its std430 layout in the shaders");
 
     // Layout required by glMultiDrawElementsIndirect.
     struct DrawCommand {
@@ -98,6 +101,7 @@ private:
         int32_t BaseVertex{};
         uint32_t BaseInstance{};
     };
+    static_assert(sizeof(DrawCommand) == 20, "DrawCommand must be the five integers of glMultiDrawElementsIndirect");
 
     struct View {
         uint32_t CommandBuffer{};
