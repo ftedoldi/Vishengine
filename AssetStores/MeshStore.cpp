@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <ranges>
 
 namespace {
 
@@ -30,9 +31,13 @@ uint32_t GetGrownCapacity(const uint32_t capacity, const uint32_t initialCapacit
     return std::max({initialCapacity, capacity * 2, capacity + neededSize});
 }
 
-template<typename T>
-void Upload(const uint32_t buffer, const uint32_t firstElement, const std::vector<T>& elements) {
-    glNamedBufferSubData(buffer, static_cast<GLintptr>(firstElement * sizeof(T)), static_cast<GLsizeiptr>(elements.size() * sizeof(T)), elements.data());
+// Elements: a vector, a span, an array.
+template<std::ranges::contiguous_range Elements>
+    requires std::ranges::sized_range<Elements>
+void Upload(const uint32_t buffer, const uint32_t firstElement, const Elements& elements) {
+    constexpr auto elementSize{sizeof(std::ranges::range_value_t<Elements>)};
+    glNamedBufferSubData(buffer, static_cast<GLintptr>(firstElement * elementSize), static_cast<GLsizeiptr>(std::ranges::size(elements) * elementSize),
+                         std::ranges::data(elements));
 }
 
 template<typename T>

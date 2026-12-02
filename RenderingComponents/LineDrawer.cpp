@@ -131,7 +131,7 @@ LineDrawer::~LineDrawer() {
 
 void LineDrawer::_submit(const glm::mat4& projectionMatrix,
                          const glm::vec3& color,
-                         const std::vector<glm::vec3>& viewSpaceVertices) const {
+                         const std::span<const glm::vec3> viewSpaceVertices) const {
 
     _shader.UseProgram();
     _shader.SetUniformMat4("Projection", projectionMatrix);

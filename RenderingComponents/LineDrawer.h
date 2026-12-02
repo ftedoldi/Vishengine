@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 // Draws lines into the framebuffer that is bound.
@@ -63,7 +64,7 @@ public:
     [[nodiscard]] Batch BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, glm::vec3 color = {0.f, 1.f, 0.f}) const;
 
 private:
-    void _submit(const glm::mat4& projectionMatrix, const glm::vec3& color, const std::vector<glm::vec3>& viewSpaceVertices) const;
+    void _submit(const glm::mat4& projectionMatrix, const glm::vec3& color, std::span<const glm::vec3> viewSpaceVertices) const;
 
     Shader _shader;
 

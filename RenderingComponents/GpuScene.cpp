@@ -10,6 +10,7 @@
 #include <array>
 #include <cassert>
 #include <map>
+#include <ranges>
 
 namespace {
 
@@ -21,9 +22,12 @@ constexpr GLuint CommandBinding{3};
 
 constexpr uint32_t CullingGroupSize{64};
 
-template<typename T>
-void SetBufferData(const GLuint buffer, const std::vector<T>& data) {
-    glNamedBufferData(buffer, static_cast<GLsizeiptr>(data.size() * sizeof(T)), data.data(), GL_DYNAMIC_DRAW);
+// Elements: a vector, a span, an array.
+template<std::ranges::contiguous_range Elements>
+    requires std::ranges::sized_range<Elements>
+void SetBufferData(const GLuint buffer, const Elements& elements) {
+    constexpr auto elementSize{sizeof(std::ranges::range_value_t<Elements>)};
+    glNamedBufferData(buffer, static_cast<GLsizeiptr>(std::ranges::size(elements) * elementSize), std::ranges::data(elements), GL_DYNAMIC_DRAW);
 }
 
 // Capacities grow geometrically, so that adding objects one by one does not reallocate every time.

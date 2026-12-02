@@ -3,6 +3,7 @@
 #include "glm/vec3.hpp"
 
 #include <array>
+#include <span>
 
 struct Box {
     glm::vec3 Min{};
@@ -17,7 +18,7 @@ struct Box {
 
     Box(const glm::vec3 min, const glm::vec3 max) : Min{min}, Max{max} {}
 
-    Box(const std::vector<glm::vec3>& vertices) {
+    explicit Box(const std::span<const glm::vec3> vertices) {
         Min = { std::numeric_limits<float>::max(),
             std::numeric_limits<float>::max(),
             std::numeric_limits<float>::max() };
