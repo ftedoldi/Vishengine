@@ -13,6 +13,7 @@
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
 #include "Resources/MeshPicking.h"
+#include "Resources/PhysicsSettings.h"
 #include "Resources/SimulationSettings.h"
 #include "Resources/TransformChanges.h"
 #include "Resources/ViewportSizes.h"
@@ -32,7 +33,8 @@ Engine::Engine()
       _mainFramebuffer{AddViewportFramebuffer()},
       _renderPipeline{_registry, _assets, _shaders, _framebuffers},
       _inputManager{_window.GetGLFWWindow()},
-      _transformSystem{&_threadPool} {
+      _transformSystem{&_threadPool},
+      _physicsSystem{_registry} {
     _dispatcher.sink<WindowsEvents::MousePressedEvent>().connect<&Engine::_onMousePressed>(this);
     _dispatcher.sink<WindowsEvents::MouseScrolledEvent>().connect<&Engine::_onMouseScrolled>(this);
     _initResources();
@@ -42,6 +44,7 @@ void Engine::_initResources() {
     auto& context{_registry.ctx()};
     context.emplace<FrameTime>();
     context.emplace<SimulationSettings>();
+    context.emplace<PhysicsSettings>();
     context.emplace<InputState>();
     context.emplace<ViewportSizes>();
     context.emplace<TransformChanges>();
@@ -122,6 +125,8 @@ void Engine::BeginFrame() {
 }
 
 void Engine::Simulate() {
+    // First: the simulated objects move, then the transforms follow them. reads: FrameTime, PhysicsSettings. writes: ParticleBody, DebugLines
+    { PROFILE_SCOPE("Physics");           _physicsSystem.Update(_registry); }
     // writes: WorldTransform, ViewTransform, TransformChanges
     { PROFILE_SCOPE("Transform");         _transformSystem.Update(_registry); }
     // After Transform: WorldTransform of the camera and of the lights. writes: ViewTransform and Projection of the lights

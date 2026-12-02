@@ -304,6 +304,28 @@ TEST(ParticleSolver, AFixedParticleCanBeMoved) {
     EXPECT_NEAR(solver.GetDistance(anchor, bob), 1.f, 1e-5f) << "the rod pulled the bob up";
 }
 
+TEST(ParticleSolver, AFixedParticleMovedDuringAStepPullsAtItsVelocity) {
+    const auto bobVelocity{[](const bool isGradual) {
+        ParticleSolver solver{WithoutGravity()};
+        const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+        const auto bob{solver.AddParticle({0.f, -1.f, 0.f}, 1.f)};
+        solver.AddDistanceConstraint(anchor, bob);
+        // 10 cm up in a step: 6 m/s.
+        if (isGradual) {
+            solver.MoveFixedParticle(anchor, {0.f, 0.1f, 0.f});
+        } else {
+            solver.SetPosition(anchor, {0.f, 0.1f, 0.f});
+        }
+        solver.Step(Step);
+        EXPECT_EQ(solver.GetPositions()[anchor], glm::vec3(0.f, 0.1f, 0.f));
+        return solver.GetVelocities()[bob].y;
+    }};
+    // Carried along: it goes on at the velocity of the anchor.
+    EXPECT_NEAR(bobVelocity(true), 0.1f / Step, 0.06f);
+    // Jerked in the first substep, then stopped by the rod: none of the motion.
+    EXPECT_NEAR(bobVelocity(false), 0.f, 0.06f);
+}
+
 TEST(ParticleSolver, TranslatingKeepsTheMotion) {
     const auto simulate{[](const glm::vec3 offset) {
         ParticleSolver solver{};

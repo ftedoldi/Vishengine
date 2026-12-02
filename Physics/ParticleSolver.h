@@ -78,7 +78,12 @@ public:
 
     void SetVelocity(uint32_t particle, glm::vec3 velocity);
 
-    // Puts a particle somewhere: meant for the fixed ones, e.g. the point a rope hangs from, when the object it hangs from moves.
+    // Moves a fixed particle to position during the next step, a part in each substep: what it holds is pulled as by a real motion, at its
+    // velocity. E.g. the point a rope hangs from, when the object it hangs from moves.
+    void MoveFixedParticle(uint32_t particle, glm::vec3 position);
+
+    // Puts a particle at position at once: a teleport. What a fixed particle moved this way holds is jerked there in the first substep, and
+    // stopped: it gets none of the motion.
     void SetPosition(uint32_t particle, glm::vec3 position);
 
     // Moves all the particles by offset, e.g. when the origin of the solver changes.
@@ -113,7 +118,16 @@ private:
 
     void _updateVelocities(float substepSeconds);
 
+    // A fixed particle on its way during the current step (see MoveFixedParticle).
+    struct FixedParticleMove {
+        uint32_t Particle{};
+        glm::vec3 Start{};
+        glm::vec3 Target{};
+    };
+
     ParticleSolverSettings _settings{};
+
+    std::vector<FixedParticleMove> _fixedParticleMoves{};
 
     // The particles: an element of each array for each of them. Separate arrays, because the steps of a substep read different ones.
     std::vector<glm::vec3> _positions{};

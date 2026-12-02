@@ -77,6 +77,7 @@ file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
         Components/*.h
         Components/Camera/*.h
         Components/Lights/*.h
+        Components/Physics/*.h
         Components/Transforms/*.h
         Systems/*.h
         Events/*.h

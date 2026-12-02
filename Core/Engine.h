@@ -7,6 +7,7 @@
 #include "RenderPipeline.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
+#include "Systems/PhysicsSystem.h"
 #include "Systems/TransformSystem.h"
 #include "ThreadPool.h"
 #include "Window.h"
@@ -112,4 +113,6 @@ private:
     InputManager _inputManager;
 
     TransformSystem _transformSystem;
+
+    PhysicsSystem _physicsSystem;
 };

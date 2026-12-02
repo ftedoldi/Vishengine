@@ -32,6 +32,11 @@ void SetRelativeTransforms(entt::registry& registry, const Entities& entities, c
     }
 }
 
+// The world transform of an entity, also when its WorldTransform is not up to date yet (TransformSystem has not run since it, or one of
+// its ancestors, changed): cumulated from the relative transforms of the entity and of its ancestors. For a few entities: it walks up the
+// hierarchy, where reading WorldTransform does not.
+[[nodiscard]] Transform ComputeWorldTransform(const entt::registry& registry, entt::entity entity);
+
 // Changes the relative transform so that the entity ends up at worldTransform, as long as its parent does not move.
 void SetWorldTransform(entt::registry& registry, entt::entity entity, const Transform& worldTransform);
 

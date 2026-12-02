@@ -26,6 +26,20 @@ void SetRelativeTransform(entt::registry& registry, const entt::entity entity, c
     registry.emplace_or_replace<TransformDirtyFlag>(entity);
 }
 
+Transform ComputeWorldTransform(const entt::registry& registry, const entt::entity entity) {
+    auto worldTransform{registry.get<const RelativeTransform>(entity).Value};
+    const auto* relationship{registry.try_get<const Relationship>(entity)};
+    while (relationship && registry.valid(relationship->Parent)) {
+        const auto* const parentTransform{registry.try_get<const RelativeTransform>(relationship->Parent)};
+        if (!parentTransform) {
+            break;
+        }
+        worldTransform = parentTransform->Value.Cumulate(worldTransform);
+        relationship = registry.try_get<const Relationship>(relationship->Parent);
+    }
+    return worldTransform;
+}
+
 void SetWorldTransform(entt::registry& registry, const entt::entity entity, const Transform& worldTransform) {
     const auto* const relationship{registry.try_get<Relationship>(entity)};
     if (relationship && registry.valid(relationship->Parent)) {

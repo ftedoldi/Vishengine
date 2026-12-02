@@ -100,6 +100,15 @@ TEST(Architecture, TheSolverDoesNotKnowTheScene) {
     }
 }
 
+TEST(Architecture, OnlyThePhysicsMakesTheBodies) {
+    const auto files{ReadFolders({"AssetStores", "Camera", "Core", "Editor", "RenderingComponents", "Systems"})};
+    for (const auto& file : files) {
+        if (file.Path.stem() != "PhysicsSystem") {
+            file.Forbid(R"(emplace\w*<\s*ParticleBody\s*>)", "Add a Rope (with PhysicsFactory): PhysicsSystem makes its particles, and their ParticleBody.");
+        }
+    }
+}
+
 TEST(Architecture, VisibleObjectsAreOnlyMadeByTheirFactory) {
     const auto files{ReadFolders({"AssetStores", "Camera", "Core", "Editor", "RenderingComponents", "Systems"})};
     ASSERT_FALSE(files.empty());

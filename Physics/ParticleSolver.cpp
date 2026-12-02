@@ -1,5 +1,6 @@
 #include "ParticleSolver.h"
 
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 
 #include <algorithm>
@@ -107,10 +108,15 @@ void ParticleSolver::Step(const float deltaSeconds) {
     }
     const auto substepSeconds{deltaSeconds / static_cast<float>(_settings.Substeps)};
     for (uint32_t substep{0}; substep < _settings.Substeps; ++substep) {
+        const auto progress{static_cast<float>(substep + 1) / static_cast<float>(_settings.Substeps)};
+        for (const auto& [particle, start, target] : _fixedParticleMoves) {
+            _positions[particle] = glm::mix(start, target, progress);
+        }
         _integrate(substepSeconds);
         _solveDistanceConstraints(substepSeconds);
         _updateVelocities(substepSeconds);
     }
+    _fixedParticleMoves.clear();
 }
 
 void ParticleSolver::SetVelocity(const uint32_t particle, const glm::vec3 velocity) {
@@ -118,6 +124,11 @@ void ParticleSolver::SetVelocity(const uint32_t particle, const glm::vec3 veloci
     if (_inverseMasses[particle] > 0.f) {
         _velocities[particle] = velocity;
     }
+}
+
+void ParticleSolver::MoveFixedParticle(const uint32_t particle, const glm::vec3 position) {
+    assert(_inverseMasses[particle] == 0.f);
+    _fixedParticleMoves.push_back({.Particle = particle, .Start = _positions[particle], .Target = position});
 }
 
 void ParticleSolver::SetPosition(const uint32_t particle, const glm::vec3 position) {
