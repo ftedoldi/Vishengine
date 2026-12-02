@@ -98,8 +98,6 @@ private:
 
     Handle<Framebuffer> _mainFramebuffer{};
 
-    Handle<Framebuffer> _shadowMap{};
-
     std::unique_ptr<RenderPipeline> _renderPipeline{};
 
     std::unique_ptr<InputManager> _inputManager{};

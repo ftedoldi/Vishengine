@@ -52,19 +52,6 @@ void Engine::_initResources() {
 void Engine::_initRenderer() {
     _mainFramebuffer = AddViewportFramebuffer();
 
-    FramebufferSpec shadowSpec{};
-    shadowSpec.Width = 1024;
-    shadowSpec.Height = 1024;
-    shadowSpec.DepthAttachment = AttachmentSpec{
-        .Format = AttachmentFormat::Depth32F,
-        .Storage = AttachmentStorage::Texture,
-        .MinFilter = TextureFilter::Linear,
-        .MagFilter = TextureFilter::Linear,
-        .WrapS = TextureWrap::ClampToEdge,
-        .WrapT = TextureWrap::ClampToEdge};
-    shadowSpec.ResizableWithViewport = false;
-    _shadowMap = _framebuffers.Add(std::make_unique<Framebuffer>(std::move(shadowSpec)));
-
     _shaders = std::make_unique<RenderShaders>(Paths::GetShadersDirectory());
     _assets = std::make_unique<AssetLibrary>(_registry);
     _renderPipeline = std::make_unique<RenderPipeline>(_registry, *_assets, *_shaders, _framebuffers);
@@ -183,5 +170,17 @@ void Engine::_addDefaultLights() {
     dirLight.Diffuse = {0.5, 0.5, 0.5};
     dirLight.Specular = {1.f, 1.f, 1.f};
 
-    RenderTargetFactory::CreateShadowMap(_registry, dirLightEntity, _shadowMap);
+    FramebufferSpec shadowSpec{};
+    shadowSpec.Width = 1024;
+    shadowSpec.Height = 1024;
+    shadowSpec.DepthAttachment = AttachmentSpec{
+        .Format = AttachmentFormat::Depth32F,
+        .Storage = AttachmentStorage::Texture,
+        .MinFilter = TextureFilter::Linear,
+        .MagFilter = TextureFilter::Linear,
+        .WrapS = TextureWrap::ClampToEdge,
+        .WrapT = TextureWrap::ClampToEdge};
+    shadowSpec.ResizableWithViewport = false;
+    const auto shadowMap{_framebuffers.Add(std::make_unique<Framebuffer>(std::move(shadowSpec)))};
+    RenderTargetFactory::CreateShadowMap(_registry, dirLightEntity, shadowMap);
 }
