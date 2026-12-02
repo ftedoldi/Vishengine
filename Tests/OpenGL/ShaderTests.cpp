@@ -41,8 +41,7 @@ protected:
     }
 
     std::unique_ptr<Shader> MakeShader(const std::string& vertexSource, const std::string& fragmentSource) {
-        return std::make_unique<Shader>(Directory.Write("vertex.glsl", vertexSource).string(),
-                                        Directory.Write("fragment.glsl", fragmentSource).string());
+        return std::make_unique<Shader>(Directory.Write("vertex.glsl", vertexSource), Directory.Write("fragment.glsl", fragmentSource));
     }
 
     static GLuint ProgramOf(const Shader& shader) {
@@ -83,8 +82,8 @@ TEST_F(ShaderTest, AcceptsSourcesWithAUtf8ByteOrderMark) {
 }
 
 TEST_F(ShaderTest, MissingFilesThrow) {
-    const auto existing{Directory.Write("vertex.glsl", VertexSource).string()};
-    const auto missing{(Directory.Path() / "missing.glsl").string()};
+    const auto existing{Directory.Write("vertex.glsl", VertexSource)};
+    const auto missing{Directory.Path() / "missing.glsl"};
     EXPECT_THROW((Shader{missing, existing}), std::runtime_error);
     EXPECT_THROW((Shader{existing, missing}), std::runtime_error);
 }
@@ -131,8 +130,8 @@ void main() { result = (Values[0] + Values[1]) * float(Factor); }
 }
 
 TEST_F(ShaderTest, ComputeShaderProblemsAreReported) {
-    EXPECT_THROW(Shader{(Directory.Path() / "missing.glsl").string()}, std::runtime_error);
-    EXPECT_THROW(Shader{Directory.Write("compute.glsl", "#version 460 core\nthis is not glsl").string()}, std::runtime_error);
+    EXPECT_THROW(Shader{Directory.Path() / "missing.glsl"}, std::runtime_error);
+    EXPECT_THROW(Shader{Directory.Write("compute.glsl", "#version 460 core\nthis is not glsl")}, std::runtime_error);
 }
 
 TEST_F(ShaderTest, SetsUniforms) {
@@ -222,7 +221,7 @@ TEST_P(EngineShaders, CompileAndDeclareTheUniformsUsedByTheEngine) {
 }
 
 TEST_F(ShaderTest, TheCullingShaderCompiles) {
-    const Shader shader{Paths::GetShadersDirectory().string() + "/CullInstances.glsl"};
+    const Shader shader{Paths::GetShadersDirectory() / "CullInstances.glsl"};
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     const auto program{ProgramOf(shader)};
     EXPECT_NE(glGetUniformLocation(program, "Planes"), -1);

@@ -24,7 +24,7 @@ public:
 private:
     void _processNode(const aiNode* node, const aiScene* scene, entt::entity parentEntity, const aiMatrix4x4& accumulatedTransform);
 
-    entt::entity _createNodeEntity(entt::entity parentEntity, const aiMatrix4x4& matrixTransform, const std::string& nodeName) const;
+    entt::entity _createNodeEntity(entt::entity parentEntity, const aiMatrix4x4& matrixTransform, std::string nodeName) const;
 
     entt::entity _processMesh(const aiMesh* sourceMesh, uint32_t assimpMeshIndex, const aiScene* scene);
 

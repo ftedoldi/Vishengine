@@ -17,6 +17,7 @@
 #include <limits>
 #include <ranges>
 #include <unordered_map>
+#include <utility>
 
 namespace {
 
@@ -118,11 +119,10 @@ void ModelLoader::_processNode(const aiNode* const node,
     }
 }
 
-entt::entity ModelLoader::_createNodeEntity(const entt::entity parentEntity, const aiMatrix4x4& matrixTransform, const std::string& nodeName) const {
+entt::entity ModelLoader::_createNodeEntity(const entt::entity parentEntity, const aiMatrix4x4& matrixTransform, std::string nodeName) const {
     const auto nodeEntity{_registry.create()};
 
-    auto& name{_registry.emplace<Name>(nodeEntity).Value};
-    name = nodeName;
+    _registry.emplace<Name>(nodeEntity).Value = std::move(nodeName);
 
     TransformUtils::AddTransform(_registry, nodeEntity, DecomposeMatrixIntoTransform(matrixTransform), parentEntity);
     _registry.emplace<MeshNode>(nodeEntity);

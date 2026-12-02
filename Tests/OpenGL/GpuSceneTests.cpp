@@ -36,7 +36,7 @@ protected:
         }
         Log::Clear();
         Assets = std::make_unique<AssetLibrary>(Registry);
-        CullingShader = std::make_unique<Shader>(Paths::GetShadersDirectory().string() + "/CullInstances.glsl");
+        CullingShader = std::make_unique<Shader>(Paths::GetShadersDirectory() / "CullInstances.glsl");
         ASSERT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
         Scene = std::make_unique<GpuScene>(Registry, Assets->Meshes, Assets->Materials);
     }

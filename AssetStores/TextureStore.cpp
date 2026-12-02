@@ -23,7 +23,7 @@ std::string MakeFileKey(const std::filesystem::path& path) {
 }
 
 template<std::invocable LoadTexture>
-Handle<Texture> TextureStore::_load(const std::string& key, const LoadTexture& loadTexture) {
+Handle<Texture> TextureStore::_load(std::string key, const LoadTexture& loadTexture) {
     if (const auto it{_handlesByKey.find(key)}; it != _handlesByKey.end()) {
         return it->second;
     }
@@ -33,7 +33,7 @@ Handle<Texture> TextureStore::_load(const std::string& key, const LoadTexture& l
     }
     // Also when it cannot be loaded, with an empty texture: it is reported only once.
     const auto handle{_textures.Add(std::move(texture).value_or(Texture{}))};
-    _handlesByKey.emplace(key, handle);
+    _handlesByKey.emplace(std::move(key), handle);
     return handle;
 }
 
@@ -41,7 +41,7 @@ Handle<Texture> TextureStore::Load(const std::filesystem::path& path) {
     return _load(MakeFileKey(path), [&path] { return Texture::FromFile(path); });
 }
 
-Handle<Texture> TextureStore::LoadEmbedded(const std::filesystem::path& modelPath, const std::string& name, const aiTexture* const texture) {
+Handle<Texture> TextureStore::LoadEmbedded(const std::filesystem::path& modelPath, const std::string_view name, const aiTexture* const texture) {
     return _load(std::format("{}|{}", MakeFileKey(modelPath), name), [texture] { return Texture::FromEmbedded(texture); });
 }
 

@@ -116,7 +116,7 @@ void LineDrawer::Batch::Flush() {
 }
 
 LineDrawer::LineDrawer()
-    : _shader{(Paths::GetShadersDirectory() / "debug_vertex.glsl").string(), (Paths::GetShadersDirectory() / "debug_fragment.glsl").string()} {
+    : _shader{Paths::GetShadersDirectory() / "debug_vertex.glsl", Paths::GetShadersDirectory() / "debug_fragment.glsl"} {
     glGenVertexArrays(1, &_vao);
     glGenBuffers(1, &_vbo);
 

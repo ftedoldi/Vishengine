@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <bit>
 #include <format>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -36,7 +37,7 @@ Texture& Texture::operator=(Texture&& other) noexcept {
 }
 
 std::expected<Texture, std::string> Texture::FromFile(const std::filesystem::path& path) {
-    const auto describe{[&path](const std::string& reason) {
+    const auto describe{[&path](const std::string_view reason) {
         return std::format("Failed to load a texture: {} ({})", Paths::ToUtf8(path), reason);
     }};
 
@@ -58,7 +59,7 @@ void Texture::BindTexture(const uint32_t textureUnit) const {
 }
 
 std::expected<Texture, std::string> Texture::FromEmbedded(const aiTexture* const texture) {
-    const auto describe{[](const std::string& reason) {
+    const auto describe{[](const std::string_view reason) {
         return std::format("Failed to load an embedded texture: {}", reason);
     }};
 

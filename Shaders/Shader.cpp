@@ -1,5 +1,6 @@
 #include "Shader.h"
 
+#include "Platform/Paths.h"
 #include "ShaderUtils.h"
 
 #include <format>
@@ -19,7 +20,7 @@ std::string StripUtf8Bom(std::string source) {
     return source;
 }
 
-std::string ReadFile(const std::string& path) {
+std::string ReadFile(const std::filesystem::path& path) {
     std::ifstream file{};
     file.exceptions(std::ifstream::failbit | std::ifstream::badbit);
     try {
@@ -28,17 +29,17 @@ std::string ReadFile(const std::string& path) {
         stream << file.rdbuf();
         return StripUtf8Bom(stream.str());
     } catch (const std::ifstream::failure& e) {
-        throw std::runtime_error{"Failed to read shader file: " + path + " (" + e.what() + ")"};
+        throw std::runtime_error{std::format("Failed to read shader file: {} ({})", Paths::ToUtf8(path), e.what())};
     }
 }
 
 }
 
-Shader::Shader(const std::string& vertexShaderRelativePath, const std::string& fragmentShaderRelativePath) {
-    _link({{GL_VERTEX_SHADER, vertexShaderRelativePath}, {GL_FRAGMENT_SHADER, fragmentShaderRelativePath}});
+Shader::Shader(const std::filesystem::path& vertexShaderPath, const std::filesystem::path& fragmentShaderPath) {
+    _link({{GL_VERTEX_SHADER, vertexShaderPath}, {GL_FRAGMENT_SHADER, fragmentShaderPath}});
 }
 
-Shader::Shader(const std::string& computeShaderPath) {
+Shader::Shader(const std::filesystem::path& computeShaderPath) {
     _link({{GL_COMPUTE_SHADER, computeShaderPath}});
 }
 
@@ -109,13 +110,13 @@ void Shader::UseProgram() const {
     glUseProgram(_programID);
 }
 
-void Shader::_link(const std::initializer_list<std::pair<GLenum, std::string>> stages) {
+void Shader::_link(const std::initializer_list<std::pair<GLenum, std::filesystem::path>> stages) {
     // Every file is read before creating anything on the GPU: a missing one throws from here.
     std::vector<std::string> sources{};
     std::string paths{};
     for (const auto& [_, path] : stages) {
         sources.push_back(ReadFile(path));
-        paths += paths.empty() ? path : ", " + path;
+        paths += (paths.empty() ? "" : ", ") + Paths::ToUtf8(path);
     }
 
     _programID = glCreateProgram();
@@ -129,7 +130,7 @@ void Shader::_link(const std::initializer_list<std::pair<GLenum, std::string>> s
         glShaderSource(shader, 1, &source, nullptr);
         glCompileShader(shader);
         if (const auto log{ShaderUtils::GetCompileError(shader)}) {
-            error = std::format("Shader compilation failed: {}\n{}", stage.second, *log);
+            error = std::format("Shader compilation failed: {}\n{}", Paths::ToUtf8(stage.second), *log);
             break;
         }
         glAttachShader(_programID, shader);

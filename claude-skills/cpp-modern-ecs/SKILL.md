@@ -114,8 +114,8 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
   - by value what is cheap to copy, that is 16 bytes or less: numbers, enums, `entt::entity`, `Handle<T>`, `glm::vec2`/`vec3`/`vec4`, `glm::quat`, `ImVec2`/`ImVec4`, `std::span`, `std::string_view`. A reference to them is an indirection, and the compiler must assume that it aliases what the function writes;
   - `const&` the rest: `glm::mat4`, `Transform`, `Box`, `Ray`, containers, strings;
   - `std::span<const T>` for a contiguous sequence, not `const std::vector<T>&`: the caller may have an array, a part of a vector, a storage;
-  - `std::string_view` for text that is only read; `const std::string&` if the function needs the final zero for a C library or looks it up in a map of strings;
-  - `std::filesystem::path` for a path, turned into text with `Paths::ToUtf8` only to show it;
+  - `std::string_view` for text that is only read, also when it is looked up in a map of strings: give the map a transparent hash, so that a literal does not become a `std::string` at every call (`Shader::_uniformLocation`). `const std::string&` only if the function needs the final zero for a C library (`Window`);
+  - `std::filesystem::path` for a path (`Shader`, `Texture::FromFile`), never its `.string()`, which loses what is not in the code page on Windows. It is turned into text with `Paths::ToUtf8` only to show it;
   - by value, then `std::move`, what the function keeps (`explicit Framebuffer(FramebufferSpec spec)`, `SlotMap::Add(T value)`).
 - Reference: it is always there. Pointer: it may be missing (`ThreadPool* threadPool = nullptr`, what `ctx().find` returns). A raw pointer or a reference never owns (R.3, I.11).
 - Results are returned (F.20): a value, a `struct` with names for several values (`RaycastHit`, F.21), a `std::optional` when there may be none, a `std::expected` when it may fail. One exception: a buffer that the caller reuses from frame to frame so that nothing is allocated, as an output parameter, with a comment saying so.

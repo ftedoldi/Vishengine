@@ -50,9 +50,9 @@ std::pair<Icon, ImVec4> GetEntryIcon(const std::filesystem::path& path, const bo
 }
 
 // Shortens text with "..." so that it fits in maxWidth.
-std::string FitText(const std::string& text, const float maxWidth) {
-    if (ImGui::CalcTextSize(text.c_str()).x <= maxWidth) {
-        return text;
+std::string FitText(const std::string_view text, const float maxWidth) {
+    if (ImGui::CalcTextSize(text.data(), text.data() + text.size()).x <= maxWidth) {
+        return std::string{text};
     }
     std::string shortened{text};
     while (!shortened.empty() && ImGui::CalcTextSize((shortened + "...").c_str()).x > maxWidth) {

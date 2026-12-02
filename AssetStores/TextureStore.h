@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 struct aiTexture;
 
@@ -19,7 +20,7 @@ public:
     Handle<Texture> Load(const std::filesystem::path& path);
 
     // The texture of an image that is inside a model file.
-    Handle<Texture> LoadEmbedded(const std::filesystem::path& modelPath, const std::string& name, const aiTexture* texture);
+    Handle<Texture> LoadEmbedded(const std::filesystem::path& modelPath, std::string_view name, const aiTexture* texture);
 
     // Null if it has been released.
     [[nodiscard]] const Texture* Get(const Handle<Texture> handle) const { return _textures.Get(handle); }
@@ -34,7 +35,7 @@ public:
 private:
     // The texture of the key, loaded with loadTexture() if there is none yet. A failure is logged, and leaves an empty texture.
     template<std::invocable LoadTexture>
-    Handle<Texture> _load(const std::string& key, const LoadTexture& loadTexture);
+    Handle<Texture> _load(std::string key, const LoadTexture& loadTexture);
 
     SlotMap<Texture> _textures{};
 

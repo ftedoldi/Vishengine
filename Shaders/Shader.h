@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <initializer_list>
 #include <span>
@@ -16,10 +17,10 @@
 
 class Shader {
 public:
-    Shader(const std::string& vertexShaderRelativePath, const std::string& fragmentShaderRelativePath);
+    Shader(const std::filesystem::path& vertexShaderPath, const std::filesystem::path& fragmentShaderPath);
 
     // A compute shader.
-    explicit Shader(const std::string& computeShaderPath);
+    explicit Shader(const std::filesystem::path& computeShaderPath);
 
     ~Shader();
 
@@ -73,6 +74,6 @@ private:
 
     // Compiles the stages (type, and the file with the code) and links them. Throws if a file is missing, or if it does not
     // compile or link: the message says which file, and what the driver said.
-    void _link(std::initializer_list<std::pair<GLenum, std::string>> stages);
+    void _link(std::initializer_list<std::pair<GLenum, std::filesystem::path>> stages);
 };
 
