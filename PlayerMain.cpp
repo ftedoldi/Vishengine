@@ -1,9 +1,20 @@
 #include "Core/Game.h"
+#include "Core/Log.h"
 #include "Platform/CommandLine.h"
 
+#include <cstdlib>
+#include <exception>
+
 int main(const int argc, char** argv) {
-    // An optional model path can be passed on the command line; otherwise the bundled default scene is loaded.
-    Game game{CommandLine::GetModelPath(argc, argv)};
-    game.Update();
-    return 0;
+    // What cannot start throws (no window, no OpenGL, a shader that does not compile): caught here, so that the destructors
+    // run and the reason is shown.
+    try {
+        // An optional model path can be passed on the command line; otherwise the bundled default scene is loaded.
+        Game game{CommandLine::GetModelPath(argc, argv)};
+        game.Update();
+    } catch (const std::exception& exception) {
+        Log::Error("{}", exception.what());
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
 }
