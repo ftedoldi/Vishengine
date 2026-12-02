@@ -19,6 +19,7 @@ Release, GCC, 50,000 moving entities unless noted. Measure again before deciding
 | `patch()` of the meshes, on a single thread | about 25% of `TransformSystem` with 8 threads |
 | Validating with `storage.contains()` in the hot loop | +0.01-0.04 ms |
 | From EnTT (snapshot before 3.14) to 4.0 | no difference |
+| `VishengineBenchmarks`, 100,000 cubes that all move, per object and frame | about 50 ns, linear from 10,000 to 100,000: writing the pose 15 (mostly inserting `TransformDirtyFlag`), `TransformSystem` 12, octree 13 (22 when they change cell), `GpuScene` 5 |
 
 Views on a few entities (cameras, lights, targets) have nothing to gain: do not optimize them. A high `SwapBuffers` is usually VSync, not work.
 
@@ -98,5 +99,7 @@ Views on a few entities (cameras, lights, targets) have nothing to gain: do not 
 - Release build, with the EnTT assertions disabled (`NDEBUG` or `ENTT_DISABLE_ASSERT`).
 - Profiler at the level of systems (`PROFILE_SCOPE` of `ScopedTimer.h`, a scope for each step of the pipeline).
 - Also measure the real application on the large scene, not only microbenchmarks: idle, moving camera, everything moving. Turn VSync off.
+- `VishengineBenchmarks` (`Benchmarks/`) makes a large scene from code and runs the frame of `Game`: run it in Release before and after a change on the path of the moving objects.
+- Check that a benchmark measures the engine and not itself: a `std::sin` of large arguments for each object cost more than writing its pose.
 - Microbenchmarks with realistic data (number of entities, sparsity of the components), comparing view and group before introducing a group.
 - Report the numbers before and after when you propose an optimization.
