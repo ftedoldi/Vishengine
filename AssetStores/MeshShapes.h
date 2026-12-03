@@ -21,4 +21,9 @@ namespace MeshShapes {
 // A rectangle on the XZ plane that faces +Y, like a floor. halfSize is along X and Z.
 [[nodiscard]] RawMeshData MakePlane(glm::vec2 halfSize);
 
+// The same rectangle, divided into segments.x by segments.y squares (at least 1 by 1) of two triangles each: a surface that can
+// bend, e.g. a cloth. The vertices are row after row along Z, each row along X: vertex (column, row) is row * (segments.x + 1) + column.
+// The texture coordinates go from 0 to 1 along X and along Z.
+[[nodiscard]] RawMeshData MakeGrid(glm::vec2 halfSize, glm::uvec2 segments);
+
 }

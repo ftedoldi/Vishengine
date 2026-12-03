@@ -461,6 +461,35 @@ TEST_F(RenderPipelineTest, ChangingAMaterialChangesAllItsInstances) {
     EXPECT_EQ(image.At(48, 32), (Pixel{0, 255, 0, 255}));
 }
 
+TEST_F(RenderPipelineTest, ATwoSidedMaterialIsSeenAndPickedFromBehind) {
+    AddAmbientLight();
+    // Turned by 180 degrees around Y: both quads show their back to the camera.
+    const auto turned{glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})};
+    const auto oneSided{AddInstance(MakeQuadMesh(Red), Transform{{-2.f, 0.f, -4.f}, turned})};
+    const auto sheet{MakeQuadMesh(Green)};
+    Assets->Materials.Update(sheet.Look.Value, {.ColorDiffuse = Green, .IsTwoSided = true});
+    const auto twoSided{AddInstance(sheet, Transform{{2.f, 0.f, -4.f}, turned})};
+
+    const auto image{Render()};
+    EXPECT_TRUE(IsBackground(image.At(16, 32))) << "the back of a one-sided material is not drawn";
+    EXPECT_EQ(image.At(48, 32), (Pixel{0, 255, 0, 255}));
+    EXPECT_TRUE(PickEntity(16, 32) == entt::null);
+    EXPECT_EQ(PickEntity(48, 32), twoSided);
+    EXPECT_TRUE(Registry.valid(oneSided));
+}
+
+TEST_F(RenderPipelineTest, TheBackOfATwoSidedMaterialIsLitFromItsOwnSide) {
+    // The light goes the way the camera looks: it shines on what the camera sees, front or back.
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
+    const auto sheet{MakeQuadMesh(Green)};
+    Assets->Materials.Update(sheet.Look.Value, {.ColorDiffuse = Green, .IsTwoSided = true});
+    AddInstance(sheet, Transform{{-2.f, 0.f, -4.f}});
+    AddInstance(sheet, Transform{{2.f, 0.f, -4.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})});
+    const auto image{Render()};
+    EXPECT_EQ(image.At(16, 32), (Pixel{0, 255, 0, 255}));
+    EXPECT_EQ(image.At(48, 32), (Pixel{0, 255, 0, 255})) << "its normal points away from the light, but this is its other side";
+}
+
 TEST_F(RenderPipelineTest, DiffuseTexturesReplaceTheColor) {
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(1, 1, {{0, 255, 0, 255}}, true)).string())};
@@ -669,6 +698,18 @@ TEST_F(ShadowTest, AnOccluderCastsItsShadow) {
     const auto image{Render()};
     EXPECT_LT(image.Center().R, 10);
     EXPECT_NEAR(image.At(56, 32).R, Lit, 4);
+    EXPECT_NEAR(image.At(32, 56).R, Lit, 4);
+}
+
+TEST_F(ShadowTest, ATwoSidedOccluderCastsItsShadowFromItsBack) {
+    // It shows its back to the light.
+    const auto occluder{MakeQuadMesh(White)};
+    AddInstance(occluder, Transform{{-5.f, 0.f, -5.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f}), 1.5f});
+    EXPECT_NEAR(Render().Center().R, Lit, 4) << "the back of a one-sided material is not drawn into the shadow map";
+    // After the commands were made: the batches are no longer in order of sides.
+    Assets->Materials.Update(occluder.Look.Value, {.ColorDiffuse = White, .IsTwoSided = true});
+    const auto image{Render()};
+    EXPECT_LT(image.Center().R, 10);
     EXPECT_NEAR(image.At(32, 56).R, Lit, 4);
 }
 

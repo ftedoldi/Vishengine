@@ -37,6 +37,8 @@ const std::map<std::string, Access>& KnownHelpers() {
         {"TransformUtils::SetRelativeTransform", {{}, {"RelativeTransform", "TransformDirtyFlag"}}},
         {"TransformUtils::SetRelativeTransforms", {{}, {"RelativeTransform", "TransformDirtyFlag"}}},
         {"TransformUtils::ComputeWorldTransform", {{"RelativeTransform", "Relationship"}, {}}},
+        {"MeshNodeFactory::AddMeshes",
+         {{}, {"MeshNode", "MeshOwner", "Mesh", "Material", "WorldTransform", "BoundingBox", "RelativeTransform", "TransformDirtyFlag", "Relationship"}}},
         {"EditorSelection::Select", {{}, {"SelectedTag"}}},
         {"EditorSelection::Clear", {{}, {"SelectedTag"}}},
         {"EntityUtils::DestroyHierarchy", {{"MeshNode"}, {"Relationship"}}},

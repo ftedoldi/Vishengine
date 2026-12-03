@@ -86,6 +86,15 @@ Handle<MeshAsset> MeshStore::Add(RawMeshData&& rawMeshData) {
     return _meshes.Add(mesh);
 }
 
+void MeshStore::Update(const Handle<MeshAsset> handle, const std::span<const glm::vec3> vertices, const std::span<const glm::vec3> normals) {
+    auto* const mesh{_meshes.Get(handle)};
+    assert(mesh && vertices.size() == mesh->VertexCount && normals.size() == mesh->VertexCount);
+    Upload(_positionBuffer, mesh->BaseVertex, vertices);
+    Upload(_normalBuffer, mesh->BaseVertex, normals);
+    mesh->Bounds = Box{vertices};
+    ++_boundsVersion;
+}
+
 void MeshStore::Release(const Handle<MeshAsset> handle) {
     if (_meshes.RemoveReference(handle)) {
         const auto& mesh{*_meshes.Get(handle)};

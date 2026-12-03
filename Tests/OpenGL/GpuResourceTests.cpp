@@ -258,6 +258,31 @@ TEST_F(MeshStoreTest, ComputesTheBounds) {
     EXPECT_VEC3_NEAR(bounds.Max, glm::vec3(7.f, 8.f, 6.f), 0.f);
 }
 
+TEST_F(MeshStoreTest, UpdateMovesTheVerticesOfAMeshOnly) {
+    const auto before{Meshes->Add(Triangle())};
+    const auto mesh{Meshes->Add(Triangle())};
+    const auto after{Meshes->Add(Triangle())};
+    const std::vector<glm::vec3> vertices{{-1.f, 2.f, 3.f}, {4.f, -5.f, 6.f}, {7.f, 8.f, -9.f}};
+    const std::vector<glm::vec3> normals{{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {0.f, -1.f, 0.f}};
+    const auto version{Meshes->GetBoundsVersion()};
+    Meshes->Update(mesh, vertices, normals);
+
+    const auto geometry{Meshes->Read(mesh)};
+    EXPECT_EQ(geometry.Vertices, vertices);
+    EXPECT_EQ(geometry.Normals, normals);
+    EXPECT_EQ(geometry.TextureCoords, Triangle().TextureCoords);
+    EXPECT_EQ(geometry.Indices, Triangle().Indices);
+    for (const auto neighbor : {before, after}) {
+        EXPECT_EQ(Meshes->Read(neighbor).Vertices, Triangle().Vertices);
+        EXPECT_EQ(Meshes->Read(neighbor).Normals, Triangle().Normals);
+    }
+    // The bounds follow, and who keeps a copy of them can tell.
+    EXPECT_VEC3_NEAR(Meshes->Get(mesh)->Bounds.Min, glm::vec3(-1.f, -5.f, -9.f), 0.f);
+    EXPECT_VEC3_NEAR(Meshes->Get(mesh)->Bounds.Max, glm::vec3(7.f, 8.f, 6.f), 0.f);
+    EXPECT_NE(Meshes->GetBoundsVersion(), version);
+    EXPECT_VEC3_NEAR(Meshes->Get(before)->Bounds.Max, glm::vec3(1.f, 1.f, 0.f), 0.f);
+}
+
 TEST_F(MeshStoreTest, TheBuffersGrowWithoutLosingGeometry) {
     const auto makeLarge{[](const int seed) {
         RawMeshData geometry{};

@@ -14,8 +14,8 @@ void ShadowPassSystem::Update(const entt::registry& registry, RenderContext& con
         shader.SetUniformMat4("Projection", projectionMatrix);
         shader.SetUniformMat4("View", viewTransform.ToMatrix());
 
-        // No material is needed: everything is drawn at once.
-        GpuScene::DrawCommands(0, context.Scene.GetCommandCount());
+        // No material is needed: everything is drawn at once, but for the sides of the triangles that each material shows.
+        context.Scene.DrawAllCommands();
         glBindVertexArray(0);
     });
 }

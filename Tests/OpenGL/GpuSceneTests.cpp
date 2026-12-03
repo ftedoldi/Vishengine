@@ -351,6 +351,31 @@ TEST_F(GpuSceneTest, CullingMatchesTheCpu) {
     }
 }
 
+TEST_F(GpuSceneTest, CullingFollowsAMeshThatChangesShape) {
+    const auto still{AddInstance(MakeMesh())};
+    const auto shape{MakeShape()};
+    const auto moving{AddInstance({shape, {Assets->Materials.FindOrAdd({})}})};
+    ASSERT_THAT(VisibleInBox(2.f), UnorderedElementsAre(still, moving));
+
+    // Its vertices go far away, with its entity where it was.
+    auto vertices{Assets->Meshes.Read(shape.Value).Vertices};
+    for (auto& vertex : vertices) {
+        vertex.x += 10.f;
+    }
+    const std::vector normals(vertices.size(), glm::vec3{0.f, 1.f, 0.f});
+    Assets->Meshes.Update(shape.Value, vertices, normals);
+    EXPECT_THAT(VisibleInBox(2.f), UnorderedElementsAre(still));
+    EXPECT_THAT(Visible(MakeFrustum(Box{{8.f, -2.f, -2.f}, {12.f, 2.f, 2.f}})), UnorderedElementsAre(moving));
+
+    // And back, in a frame where also the commands are made again.
+    for (auto& vertex : vertices) {
+        vertex.x -= 10.f;
+    }
+    Assets->Meshes.Update(shape.Value, vertices, normals);
+    const auto added{AddInstance(MakeMesh(glm::vec3{-1.f}, glm::vec3{1.f}, {1.f, 0.f, 0.f, 1.f}))};
+    EXPECT_THAT(VisibleInBox(2.f), UnorderedElementsAre(still, moving, added));
+}
+
 TEST_F(GpuSceneTest, EveryViewHasItsOwnResult) {
     const auto mesh{MakeMesh()};
     const auto left{AddInstance(mesh, Transform{{-50.f, 0.f, 0.f}})};
@@ -401,6 +426,24 @@ TEST_F(GpuSceneTest, MeshesWithTheSameMaterialShareABatch) {
     EXPECT_EQ(Scene->GetCommandCount(), 4u);
     EXPECT_EQ(Assets->Materials.Get(Scene->GetBatches()[0].Material)->ColorDiffuse, red);
     EXPECT_EQ(Assets->Materials.Get(Scene->GetBatches()[1].Material)->ColorDiffuse, green);
+}
+
+TEST_F(GpuSceneTest, TheBatchesOfTwoSidedMaterialsAreLast) {
+    const auto shape{MakeShape()};
+    // Added first, so that the order of the materials alone would put them first.
+    for (const auto red : {0.2f, 0.4f}) {
+        AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{red, 0.f, 0.f, 1.f}, .IsTwoSided = true})}});
+    }
+    for (const auto green : {0.2f, 0.4f, 0.6f}) {
+        AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.f, green, 0.f, 1.f}})}});
+    }
+    Scene->Update();
+    ASSERT_EQ(Scene->GetBatches().size(), 5u);
+    std::vector<bool> sides{};
+    for (const auto& batch : Scene->GetBatches()) {
+        sides.push_back(Assets->Materials.Get(batch.Material)->IsTwoSided);
+    }
+    EXPECT_EQ(sides, (std::vector{false, false, false, true, true}));
 }
 
 TEST_F(GpuSceneTest, InstancesOfAMeshShareACommand) {

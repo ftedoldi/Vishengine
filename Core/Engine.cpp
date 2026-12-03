@@ -9,6 +9,7 @@
 #include "Platform/Framebuffer.h"
 #include "Platform/Paths.h"
 #include "RenderTargetFactory.h"
+#include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
@@ -34,7 +35,8 @@ Engine::Engine()
       _renderPipeline{_registry, _assets, _shaders, _framebuffers},
       _inputManager{_window.GetGLFWWindow()},
       _transformSystem{&_threadPool},
-      _physicsSystem{_registry} {
+      _physicsSystem{_registry},
+      _clothMeshSystem{_assets.Meshes, _assets.Materials} {
     _dispatcher.sink<WindowsEvents::MousePressedEvent>().connect<&Engine::_onMousePressed>(this);
     _dispatcher.sink<WindowsEvents::MouseScrolledEvent>().connect<&Engine::_onMouseScrolled>(this);
     _initResources();
@@ -49,6 +51,7 @@ void Engine::_initResources() {
     context.emplace<ViewportSizes>();
     context.emplace<TransformChanges>();
     context.emplace<DebugLines>();
+    context.emplace<ClothShapes>();
     context.emplace<MeshPicking>();
 }
 
@@ -125,8 +128,12 @@ void Engine::BeginFrame() {
 }
 
 void Engine::Simulate() {
-    // First: the simulated objects move, then the transforms follow them. reads: FrameTime, PhysicsSettings. writes: ParticleBody, DebugLines
+    // First: the simulated objects move, then the transforms follow them. reads: FrameTime, PhysicsSettings.
+    // writes: ParticleBody, ClothShapes, DebugLines
     { PROFILE_SCOPE("Physics");           _physicsSystem.Update(_registry); }
+    // After Physics: where the particles of the cloths are. Before Transform: a mesh made now is placed with its node in this frame.
+    // reads: ClothShapes. writes: ClothMesh, the mesh nodes of the cloths, BoundingBox
+    { PROFILE_SCOPE("Cloth meshes");      _clothMeshSystem.Update(_registry); }
     // writes: WorldTransform, ViewTransform, TransformChanges
     { PROFILE_SCOPE("Transform");         _transformSystem.Update(_registry); }
     // After Transform: WorldTransform of the camera and of the lights. writes: ViewTransform and Projection of the lights

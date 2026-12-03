@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <tuple>
@@ -76,7 +77,13 @@ std::vector<NamedShape> AllShapes() {
     return {{"Box", MeshShapes::MakeBox({1.f, 2.f, 3.f})},
             {"Sphere", MeshShapes::MakeSphere(1.5f)},
             {"CoarseSphere", MeshShapes::MakeSphere(1.f, 3, 2)},
-            {"Plane", MeshShapes::MakePlane({4.f, 5.f})}};
+            {"Plane", MeshShapes::MakePlane({4.f, 5.f})},
+            {"Grid", MeshShapes::MakeGrid({4.f, 5.f}, {3, 2})}};
+}
+
+// The ones that lie on the floor: a surface with a border, that faces up.
+bool IsFlat(const std::string& name) {
+    return name == "Plane" || name == "Grid";
 }
 
 }
@@ -114,8 +121,7 @@ TEST(MeshShapes, TrianglesFaceOutwards) {
     for (const auto& [name, mesh] : AllShapes()) {
         SCOPED_TRACE(name);
         for (const auto& triangle : TrianglesOf(mesh)) {
-            // The plane: outwards is up.
-            const auto outwards{name == "Plane" ? glm::vec3{0.f, 1.f, 0.f} : triangle.Center()};
+            const auto outwards{IsFlat(name) ? glm::vec3{0.f, 1.f, 0.f} : triangle.Center()};
             EXPECT_GT(glm::dot(triangle.Normal(), outwards), 0.f);
         }
     }
@@ -123,7 +129,7 @@ TEST(MeshShapes, TrianglesFaceOutwards) {
 
 TEST(MeshShapes, BoxesAndSpheresAreClosed) {
     for (const auto& [name, mesh] : AllShapes()) {
-        if (name != "Plane") {
+        if (!IsFlat(name)) {
             SCOPED_TRACE(name);
             EXPECT_EQ(CountOpenEdges(mesh), 0u);
         }
@@ -176,4 +182,30 @@ TEST(MeshShapes, PlaneLiesOnTheFloor) {
     for (const auto normal : mesh.Normals) {
         EXPECT_VEC3_NEAR(normal, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
     }
+}
+
+TEST(MeshShapes, GridIsThePlaneDividedIntoSquares) {
+    constexpr glm::uvec2 segments{3, 2};
+    const auto mesh{MeshShapes::MakeGrid({4.f, 5.f}, segments)};
+    ASSERT_EQ(mesh.Vertices.size(), 4u * 3u);
+    EXPECT_EQ(mesh.Indices.size(), 3u * 2u * 6u);
+    // Row after row along Z, each along X: what a cloth relies on to move the vertex of each of its particles.
+    for (uint32_t row{0}; row <= segments.y; ++row) {
+        for (uint32_t column{0}; column <= segments.x; ++column) {
+            SCOPED_TRACE(testing::Message() << "column " << column << ", row " << row);
+            const auto vertex{row * (segments.x + 1) + column};
+            const glm::vec2 coords{static_cast<float>(column) / 3.f, static_cast<float>(row) / 2.f};
+            EXPECT_VEC3_NEAR(mesh.Vertices[vertex], glm::vec3(-4.f + 8.f * coords.x, 0.f, -5.f + 10.f * coords.y), 1e-6f);
+            EXPECT_NEAR(mesh.TextureCoords[vertex].x, coords.x, 1e-6f);
+            EXPECT_NEAR(mesh.TextureCoords[vertex].y, coords.y, 1e-6f);
+            EXPECT_VEC3_NEAR(mesh.Normals[vertex], glm::vec3(0.f, 1.f, 0.f), 0.f);
+        }
+    }
+    // The triangles cover the rectangle once, with nothing but its border open.
+    float doubleArea{0.f};
+    for (const auto& triangle : TrianglesOf(mesh)) {
+        doubleArea += glm::length(triangle.Normal());
+    }
+    EXPECT_NEAR(doubleArea / 2.f, 8.f * 10.f, 1e-4f);
+    EXPECT_EQ(CountOpenEdges(mesh), 2u * (3u + 2u));
 }

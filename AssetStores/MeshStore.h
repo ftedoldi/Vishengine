@@ -15,6 +15,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 // CPU-side geometry, only used to create a mesh: it is not kept once uploaded to the GPU.
@@ -40,6 +41,13 @@ public:
     MeshStore& operator=(MeshStore&&) = delete;
 
     Handle<MeshAsset> Add(RawMeshData&& rawMeshData);
+
+    // Moves the vertices of a mesh, which must exist: as many positions and normals as it has vertices. Its triangles and its texture
+    // coordinates stay. For a mesh that changes shape, e.g. a cloth: sent from the CPU at every change.
+    void Update(Handle<MeshAsset> handle, std::span<const glm::vec3> vertices, std::span<const glm::vec3> normals);
+
+    // Another number whenever the bounds of a mesh change (see Update): for what keeps a copy of them, as GpuScene.
+    [[nodiscard]] uint32_t GetBoundsVersion() const { return _boundsVersion; }
 
     // Null if it has been released. Valid until a mesh is added.
     [[nodiscard]] const MeshAsset* Get(const Handle<MeshAsset> handle) const { return _meshes.Get(handle); }
@@ -85,6 +93,8 @@ private:
     RangeAllocator _vertexRanges{};
 
     RangeAllocator _indexRanges{};
+
+    uint32_t _boundsVersion{0};
 
     // Last: it uses the store.
     ComponentReferences<Mesh, MeshStore> _references;

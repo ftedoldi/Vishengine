@@ -85,4 +85,33 @@ RawMeshData MakePlane(const glm::vec2 halfSize) {
     return mesh;
 }
 
+RawMeshData MakeGrid(const glm::vec2 halfSize, const glm::uvec2 segments) {
+    assert(segments.x > 0 && segments.y > 0);
+    const auto columns{segments.x + 1};
+    const auto rows{segments.y + 1};
+    RawMeshData mesh{};
+    mesh.Vertices.reserve(columns * rows);
+    mesh.TextureCoords.reserve(columns * rows);
+    mesh.Indices.reserve(segments.x * segments.y * 6);
+    for (uint32_t row{0}; row < rows; ++row) {
+        for (uint32_t column{0}; column < columns; ++column) {
+            const glm::vec2 coords{static_cast<float>(column) / static_cast<float>(segments.x),
+                                   static_cast<float>(row) / static_cast<float>(segments.y)};
+            mesh.Vertices.emplace_back((coords.x * 2.f - 1.f) * halfSize.x, 0.f, (coords.y * 2.f - 1.f) * halfSize.y);
+            mesh.TextureCoords.push_back(coords);
+        }
+    }
+    mesh.Normals.assign(mesh.Vertices.size(), glm::vec3{0.f, 1.f, 0.f});
+    for (uint32_t row{0}; row < segments.y; ++row) {
+        for (uint32_t column{0}; column < segments.x; ++column) {
+            const auto corner{row * columns + column};
+            // Counterclockwise seen from +Y: this corner, the one after it along Z, the one after it along X; then the other half.
+            for (const auto index : {corner, corner + columns, corner + 1, corner + 1, corner + columns, corner + columns + 1}) {
+                mesh.Indices.push_back(index);
+            }
+        }
+    }
+    return mesh;
+}
+
 }

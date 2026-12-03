@@ -185,8 +185,26 @@ void GpuScene::_markDirty(const uint32_t slot) {
 void GpuScene::Update() {
     _acquiredViewCount = 0;
     _updateInstances();
+    const auto meshBoundsVersion{_meshes.GetBoundsVersion()};
     if (_areCommandsDirty) {
         _updateCommands();
+    } else if (meshBoundsVersion != _meshBoundsVersion) {
+        _updateBounds();
+    }
+    _meshBoundsVersion = meshBoundsVersion;
+}
+
+void GpuScene::_updateBounds() {
+    for (uint32_t drawableID{0}; drawableID < _drawableInfos.size(); ++drawableID) {
+        auto& drawableInfo{_drawableInfos[drawableID]};
+        const auto* const mesh{_meshes.Get(_drawables[drawableID].Key.Mesh)};
+        if (drawableInfo.CommandIndex != NoCommand && mesh) {
+            drawableInfo.BoundsCenter = glm::vec4{mesh->Bounds.GetCenter(), 0.f};
+            drawableInfo.BoundsExtent = glm::vec4{mesh->Bounds.GetExtent(), 0.f};
+        }
+    }
+    if (!_commands.empty()) {
+        SetBufferData(_drawableInfoBuffer, _drawableInfos);
     }
 }
 
@@ -250,17 +268,21 @@ void GpuScene::_updateCommands() {
         }
         groups[it->second].push_back(drawableID);
     }
+    // The two-sided materials last: what draws everything at once changes the face culling only once (see DrawAllCommands).
+    std::ranges::stable_partition(groups, [this](const std::vector<uint32_t>& group) {
+        return !_materials.Get(_drawables[group.front()].Key.Material)->IsTwoSided;
+    });
 
     _commands.clear();
     _batches.clear();
-    std::vector<DrawableInfo> drawableInfos(_drawables.size());
+    _drawableInfos.assign(_drawables.size(), DrawableInfo{});
     uint32_t baseInstance{0};
     for (const auto& group : groups) {
         _batches.push_back(Batch{_drawables[group.front()].Key.Material, static_cast<uint32_t>(_commands.size()), static_cast<uint32_t>(group.size())});
         for (const auto drawableID : group) {
             const auto& [key, instanceCount]{_drawables[drawableID]};
             const auto& mesh{*_meshes.Get(key.Mesh)};
-            auto& drawableInfo{drawableInfos[drawableID]};
+            auto& drawableInfo{_drawableInfos[drawableID]};
             drawableInfo.BoundsCenter = glm::vec4{mesh.Bounds.GetCenter(), 0.f};
             drawableInfo.BoundsExtent = glm::vec4{mesh.Bounds.GetExtent(), 0.f};
             drawableInfo.CommandIndex = static_cast<uint32_t>(_commands.size());
@@ -271,7 +293,7 @@ void GpuScene::_updateCommands() {
     }
 
     if (!_commands.empty()) {
-        SetBufferData(_drawableInfoBuffer, drawableInfos);
+        SetBufferData(_drawableInfoBuffer, _drawableInfos);
         SetBufferData(_commandTemplateBuffer, _commands);
     }
 }
@@ -317,11 +339,39 @@ void GpuScene::BindForDrawing(const std::size_t view) const {
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VisibleInstanceBinding, _views[view].VisibleInstanceBuffer);
 }
 
-void GpuScene::DrawCommands(const uint32_t firstCommand, const uint32_t commandCount) {
-    if (commandCount > 0) {
-        glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, reinterpret_cast<const void*>(firstCommand * sizeof(DrawCommand)),
-                                    static_cast<GLsizei>(commandCount), 0);
+void GpuScene::DrawCommands(const uint32_t firstCommand, const uint32_t commandCount, const bool areTwoSided) {
+    if (commandCount == 0) {
+        return;
     }
+    // The back faces are culled everywhere else: see Window.
+    if (areTwoSided) {
+        glDisable(GL_CULL_FACE);
+    }
+    glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, reinterpret_cast<const void*>(firstCommand * sizeof(DrawCommand)),
+                                static_cast<GLsizei>(commandCount), 0);
+    if (areTwoSided) {
+        glEnable(GL_CULL_FACE);
+    }
+}
+
+void GpuScene::DrawAllCommands() const {
+    // The batches that follow each other and show the same sides are drawn together. A material may have changed sides since the
+    // batches were put in order: then there are more draw calls, not wrong ones.
+    uint32_t firstCommand{0};
+    uint32_t commandCount{0};
+    auto areTwoSided{false};
+    for (const auto& batch : _batches) {
+        const auto* const material{_materials.Get(batch.Material)};
+        const auto isTwoSided{material && material->IsTwoSided};
+        if (isTwoSided != areTwoSided) {
+            DrawCommands(firstCommand, commandCount, areTwoSided);
+            firstCommand = batch.FirstCommand;
+            commandCount = 0;
+            areTwoSided = isTwoSided;
+        }
+        commandCount += batch.CommandCount;
+    }
+    DrawCommands(firstCommand, commandCount, areTwoSided);
 }
 
 std::vector<entt::entity> GpuScene::ReadVisibleEntities(const std::size_t view) const {

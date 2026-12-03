@@ -50,9 +50,14 @@ public:
     // Binds the vertex array, the instances and the draw commands of a view, as filled by the last Cull().
     void BindForDrawing(std::size_t view) const;
 
-    // Draws part of the commands of the view that is bound.
-    static void DrawCommands(uint32_t firstCommand, uint32_t commandCount);
+    // Draws part of the commands of the view that is bound: the front of their triangles, or both sides (see MaterialAsset::IsTwoSided).
+    static void DrawCommands(uint32_t firstCommand, uint32_t commandCount, bool areTwoSided = false);
 
+    // Draws all the commands of the view that is bound, each with the sides that its material shows: for the passes that do not need
+    // the materials. A draw call for the one-sided ones and one for the others, as the batches are in that order.
+    void DrawAllCommands() const;
+
+    // The ones with a two-sided material are last, as they were when the commands were made.
     [[nodiscard]] const std::vector<Batch>& GetBatches() const { return _batches; }
 
     [[nodiscard]] uint32_t GetCommandCount() const { return static_cast<uint32_t>(_commands.size()); }
@@ -153,6 +158,9 @@ private:
     // Rebuilds the draw commands and the batches: needed when the drawables, or their instance counts, change.
     void _updateCommands();
 
+    // Only the bounds of the drawables, where the meshes are now: needed when a mesh changes shape, which a cloth does at every frame.
+    void _updateBounds();
+
     entt::registry& _registry;
 
     const MeshStore& _meshes;
@@ -175,6 +183,12 @@ private:
     std::map<DrawableKey, uint32_t> _drawableIDs{};
 
     bool _areCommandsDirty{true};
+
+    // Copy of the drawables on the GPU, by ID.
+    std::vector<DrawableInfo> _drawableInfos{};
+
+    // MeshStore::GetBoundsVersion() when the bounds were last copied.
+    uint32_t _meshBoundsVersion{0};
 
     // The commands with no instances, as they are before culling.
     std::vector<DrawCommand> _commands{};

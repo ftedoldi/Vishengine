@@ -59,7 +59,8 @@ void main() {
     }
 
     vec3 specularStrength = HasTextureSpecular ? texture(TextureSpecular0, TexCoord).rgb : SpecularColor;
-    vec3 normal = normalize(NormalViewDirection);
+    // The back of a triangle is only drawn for a two-sided material: it is lit from its own side.
+    vec3 normal = normalize(gl_FrontFacing ? NormalViewDirection : -NormalViewDirection);
     vec3 viewDirection = normalize(-FragViewPosition);
 
     vec3 result = vec3(0.0);

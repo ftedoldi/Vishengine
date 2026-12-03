@@ -7,6 +7,7 @@
 #include "RenderPipeline.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
+#include "Systems/ClothMeshSystem.h"
 #include "Systems/PhysicsSystem.h"
 #include "Systems/TransformSystem.h"
 #include "ThreadPool.h"
@@ -115,4 +116,6 @@ private:
     TransformSystem _transformSystem;
 
     PhysicsSystem _physicsSystem;
+
+    ClothMeshSystem _clothMeshSystem;
 };
