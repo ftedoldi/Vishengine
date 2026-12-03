@@ -14,6 +14,7 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
+#include "Components/Physics/Cloth.h"
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
@@ -23,14 +24,20 @@
 #include "Core/LightFactory.h"
 #include "Core/MeshNodeFactory.h"
 #include "Core/ModelLoader.h"
+#include "Core/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
+#include "Physics/GpuParticleSolver.h"
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
+#include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/MeshPicking.h"
+#include "Resources/PhysicsSettings.h"
 #include "Resources/ViewportSizes.h"
+#include "Systems/ClothMeshSystem.h"
 #include "Systems/DirectionalLightSystem.h"
+#include "Systems/PhysicsSystem.h"
 #include "Core/RenderPipeline.h"
 #include "Systems/TransformSystem.h"
 
@@ -1322,4 +1329,48 @@ TEST_F(RenderPipelineTest, PickingMatchesTheImageInEveryPixel) {
     }
     // Only the pixels whose center is almost exactly on an edge can differ.
     EXPECT_LE(different, 4);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Cloths simulated on the GPU: their vertices are written there, and what is drawn and culled never comes from the CPU
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(RenderPipelineTest, AClothThatFallsOnTheGpuIsDrawnWhenItComesIntoView) {
+    AddAmbientLight();
+    Registry.ctx().emplace<PhysicsSettings>();
+    Registry.ctx().emplace<ClothShapes>();
+    GpuParticleSolver solver{Paths::GetShadersDirectory()};
+    PhysicsSystem physics{Registry, &solver};
+    ClothMeshSystem clothMeshes{Assets->Meshes, Assets->Materials, Paths::GetShadersDirectory()};
+
+    // 2 m wide and tall, upright 2 m in front of the camera, which sees 2 m above and below itself there: the cloth is from 19 to 21 m
+    // above it, and nothing holds it.
+    const auto cloth{Registry.create()};
+    TransformUtils::AddTransform(Registry, cloth, Transform{{0.f, 21.f, -2.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{1.f, 0.f, 0.f})});
+    PhysicsFactory::AddCloth(Registry, cloth, {.Size = {2.f, 2.f}, .Segments = {8, 8}, .Pins = ClothPins::None});
+
+    // It falls through the view in the third second, at 20 m/s: in front of the middle of it for 6 frames.
+    auto framesInTheMiddle{0};
+    auto firstFrame{0};
+    for (int frame{1}; frame <= 180; ++frame) {
+        Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = 1.f / 60.f, .FixedSteps = 1, .FixedStepSeconds = 1.f / 60.f, .FixedStepAlpha = 1.f});
+        physics.Update(Registry);
+        clothMeshes.Update(Registry);
+        const auto image{Render()};
+        if (!IsBackground(image.Center())) {
+            ++framesInTheMiddle;
+            firstFrame = firstFrame == 0 ? frame : firstFrame;
+            // As wide as half of the view, and not beyond.
+            EXPECT_FALSE(IsBackground(image.At(ViewSize / 2 - 12, ViewSize / 2))) << "frame " << frame;
+            EXPECT_TRUE(IsBackground(image.At(4, ViewSize / 2))) << "frame " << frame;
+        }
+        if (frame < 100 || frame > 140) {
+            ASSERT_EQ(image.Count(IsBackground), ViewSize * ViewSize) << "frame " << frame << ": above the view, or below it";
+        }
+    }
+    // Were its vertices still where the mesh was made, or its box still there for who culls, it would never be seen.
+    EXPECT_GE(framesInTheMiddle, 5);
+    EXPECT_LE(framesInTheMiddle, 7);
+    // 19 m of free fall: 1.97 s.
+    EXPECT_NEAR(firstFrame, 119, 2);
 }
