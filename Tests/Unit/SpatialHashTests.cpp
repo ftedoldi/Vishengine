@@ -4,6 +4,7 @@
 #include <gmock/gmock.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <random>
@@ -52,6 +53,34 @@ TEST(SpatialHash, FindsEveryPointWithinTheDistanceOnce) {
             if (glm::distance(positions[i], positions[j]) <= distance) {
                 ASSERT_TRUE(visited.contains(static_cast<uint32_t>(j))) << i << " does not see " << j;
             }
+        }
+    }
+}
+
+TEST(SpatialHash, FindsThePointsWhenRoundingPutsTheQueryInFourCells) {
+    // A query as wide as a cell covers three cells along an axis, but its two ends are rounded: around 1.4, with cells of 0.2, they fall
+    // in cells 5 and 8, which makes four. It is the query of a particle of the largest radius, so it happens in every simulation.
+    constexpr float cellSize{0.2f};
+    const glm::vec3 query{1.4f, 0.f, 0.f};
+    const auto cellOf{[&](const float x) { return static_cast<int>(std::floor(x * (1.f / cellSize))); }};
+    ASSERT_EQ(cellOf(query.x + cellSize) - cellOf(query.x - cellSize), 3) << "this is no longer the case that the test is about";
+
+    std::mt19937 random{5};
+    std::uniform_real_distribution<float> offset{-1.f, 1.f};
+    std::vector<glm::vec3> positions{};
+    for (int i{0}; i < 2000; ++i) {
+        positions.push_back(query + glm::vec3{offset(random), offset(random), offset(random)});
+    }
+    SpatialHash hash{};
+    hash.Build(positions, All(positions), cellSize);
+
+    const auto visited{Visited(hash, query, cellSize)};
+    for (const auto& [point, count] : visited) {
+        ASSERT_EQ(count, 1) << "point " << point << " visited twice";
+    }
+    for (auto i{0uz}; i < positions.size(); ++i) {
+        if (glm::distance(query, positions[i]) <= cellSize) {
+            ASSERT_TRUE(visited.contains(static_cast<uint32_t>(i))) << "the query does not see " << i;
         }
     }
 }

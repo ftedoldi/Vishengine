@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
 #include <concepts>
 #include <cstddef>
@@ -30,15 +31,18 @@ public:
         }
         const auto first{_cellOf(position - glm::vec3{distance})};
         const auto last{_cellOf(position + glm::vec3{distance})};
-        // At most 3 cells along each axis, since distance is not larger than a cell. Their slots, each visited once.
-        std::array<uint32_t, 27> slots{};
+        // A distance that is not larger than a cell covers 3 cells along each axis. They become 4 when the rounding of the two ends puts
+        // them one cell further apart: about 2 queries in 100000 for each axis, with a distance of exactly a cell of 0.2, which is
+        // what a particle of the largest radius asks. Their slots, each visited once.
+        assert(last.x - first.x < MaxCellsPerAxis && last.y - first.y < MaxCellsPerAxis && last.z - first.z < MaxCellsPerAxis);
+        std::array<uint32_t, MaxCellsPerAxis * MaxCellsPerAxis * MaxCellsPerAxis> slots{};
         auto slotCount{0uz};
         for (auto x{first.x}; x <= last.x; ++x) {
             for (auto y{first.y}; y <= last.y; ++y) {
                 for (auto z{first.z}; z <= last.z; ++z) {
                     const auto slot{_slotOf({x, y, z})};
-                    if (std::ranges::find(slots.begin(), slots.begin() + static_cast<std::ptrdiff_t>(slotCount), slot) ==
-                        slots.begin() + static_cast<std::ptrdiff_t>(slotCount)) {
+                    // Most slots are empty where the points are few: they are not worth remembering.
+                    if (_slotStarts[slot] != _slotStarts[slot + 1] && !std::ranges::contains(std::span{slots}.first(slotCount), slot)) {
                         slots[slotCount++] = slot;
                     }
                 }
@@ -52,6 +56,9 @@ public:
     }
 
 private:
+    // How many cells a query can cover along an axis: see ForEachNear().
+    static constexpr int32_t MaxCellsPerAxis{4};
+
     [[nodiscard]] glm::ivec3 _cellOf(const glm::vec3 position) const {
         return {static_cast<int32_t>(std::floor(position.x * _inverseCellSize)), static_cast<int32_t>(std::floor(position.y * _inverseCellSize)),
                 static_cast<int32_t>(std::floor(position.z * _inverseCellSize))};
