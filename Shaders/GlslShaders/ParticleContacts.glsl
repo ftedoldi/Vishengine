@@ -11,10 +11,12 @@ layout (local_size_x = 64) in;
 struct MovedParticle {
     // xyz: its velocity, with what stopped it in this substep. w: its radius.
     vec4 Velocity;
-    // xyz: how much the other particles pushed it.
+    // xyz: how much the other particles moved it.
     vec4 Push;
     // xyz: the speeds that its contacts with the other particles want along their normals, shared as the contacts are.
     vec4 Wanted;
+    // xyz: how much its motion was changed in this substep, by the constraints and by the other particles: before the planes.
+    vec4 Correction;
 };
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
@@ -63,6 +65,7 @@ void main() {
         // Of what pushes it: the part that stops what the two came closer by in this substep, and the rest.
         vec3 stopped = vec3(0.0);
         vec3 leaving = vec3(0.0);
+        vec3 slidBack = vec3(0.0);
         const ivec3 firstCell = CellOf(position - searcher.Reach);
         const ivec3 lastCell = CellOf(position + searcher.Reach);
         for (int x = firstCell.x; x <= lastCell.x; ++x) {
@@ -89,6 +92,9 @@ void main() {
                         const float made = clamp(-dot(touch.Normal, motion - otherMotion) / touch.Depth, 0.0, 1.0);
                         stopped += made * pushed;
                         leaving += (1.0 - made) * pushed;
+                        // What the two slid along each other in this substep is taken back, shared as the push is.
+                        const vec3 slide = motion - otherMotion;
+                        slidBack += touch.Share * SlideTakenBack(slide - dot(slide, touch.Normal) * touch.Normal, Friction * touch.Depth);
                         // Coming closer: they bounce back by the restitution. Already going apart: they go on as they were.
                         const float speedBefore = dot(touch.Normal, velocity - otherVelocity.xyz);
                         const float wantedSpeed = speedBefore < -RestingSpeed ? -Restitution * speedBefore : max(speedBefore, 0.0);
@@ -97,20 +103,22 @@ void main() {
                 }
             }
         }
+        push -= slidBack;
         position += push;
         // Leaving the overlaps that were already there is a motion only for what is left of the pushes together, and up to a
         // limit. Together: what holds up a sphere of a pile is the little by which the push from below is more than the one
         // from above, however large the two are. A limit: what an impact leaves overlapping is taken apart, not thrown.
         const float leavingLength = length(leaving);
-        correction += stopped + (leavingLength > LeavingLimit ? leaving * (LeavingLimit / leavingLength) : leaving);
+        correction += stopped + (leavingLength > LeavingLimit ? leaving * (LeavingLimit / leavingLength) : leaving) - slidBack;
     }
     links[LinksPerParticle * particle + LinkCrowding + 1 - ReadCrowding] = floatBitsToUint(FindCrowding(normals, depths, touchedCount));
 
+    const vec3 correctionBeforeThePlanes = correction;
     if (isFree) {
         TouchedPlanes touched;
         PushOutOfPlanes(position, correction, velocity, radius, touched);
         velocity += correction / SubstepSeconds;
     }
     newPositions[particle] = vec4(position, positionAndWeight.w);
-    moved[particle] = MovedParticle(vec4(velocity, radius), vec4(push, 0.0), vec4(wanted, 0.0));
+    moved[particle] = MovedParticle(vec4(velocity, radius), vec4(push, 0.0), vec4(wanted, 0.0), vec4(correctionBeforeThePlanes, 0.0));
 }

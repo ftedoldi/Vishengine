@@ -84,6 +84,13 @@ bool TouchGoingStraight(const glm::vec3 difference, const glm::vec3 motion, cons
     return glm::dot(closest, closest) <= touchingSquared;
 }
 
+// Of what the two sides of a contact slid along each other in a substep, what the friction takes back: all of it, or as much as it
+// can hold. slide: along the contact. hold: the friction times how far the contact pushes.
+glm::vec3 SlideTakenBack(const glm::vec3 slide, const float hold) {
+    const auto length{glm::length(slide)};
+    return length > hold ? slide * (hold / length) : slide;
+}
+
 // A box with nothing in it, to be grown.
 Box EmptyBox() {
     return Box{std::span<const glm::vec3>{}};
@@ -692,6 +699,14 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
         const auto stopped{std::clamp((allowance - glm::dot(normal, motionOf(first) - motionOf(second))) / depth, 0.f, 1.f)};
         _corrections[first] += stopped * _inverseMasses[first] * push;
         _corrections[second] -= stopped * _inverseMasses[second] * push;
+
+        // What the two slid along each other in this substep is taken back, shared as the push is: a motion too.
+        const auto slide{motionOf(first) - motionOf(second)};
+        const auto back{SlideTakenBack(slide - glm::dot(slide, normal) * normal, _settings.Friction * depth) / (_inverseMasses[first] + _inverseMasses[second])};
+        _positions[first] -= _inverseMasses[first] * back;
+        _positions[second] += _inverseMasses[second] * back;
+        _corrections[first] -= _inverseMasses[first] * back;
+        _corrections[second] += _inverseMasses[second] * back;
     }
 
     // Particle against plane: the plane does not give way, so the particle takes all the correction.
@@ -712,6 +727,12 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
                 const auto stopped{std::clamp((allowance + planeSpeed * substepSeconds - glm::dot(normal, motionOf(particle))) / -separation, 0.f, 1.f)};
                 _positions[particle] -= separation * normal;
                 _corrections[particle] -= stopped * separation * normal;
+
+                // What it slid along the plane in this substep is taken back. Along it, a plane does not move.
+                const auto slide{motionOf(particle)};
+                const auto back{SlideTakenBack(slide - glm::dot(slide, normal) * normal, _settings.Friction * -separation)};
+                _positions[particle] -= back;
+                _corrections[particle] -= back;
             }
         }
     }

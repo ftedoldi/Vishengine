@@ -534,6 +534,23 @@ TEST_F(PhysicsSystemTest, AFloorThatAppearsOverAParticleTakesItOutWithoutThrowin
     EXPECT_LT(fastestUp, 1.f);
 }
 
+TEST_F(PhysicsSystemTest, TheFrictionComesFromTheSettings) {
+    // A floor that leans by 20 degrees: what lies on it stays with the friction that the settings have unless they are told, and
+    // slides down with none.
+    MakeFloor(Transform{glm::vec3{0.f}, glm::angleAxis(glm::radians(-20.f), glm::vec3{0.f, 0.f, 1.f})});
+    const auto block{MakeLooseParticles({0.f, 0.3f, 0.f}, {.Counts = {1, 1, 1}, .Radius = 0.1f, .Mass = 0.1f})};
+    EXPECT_EQ(System.GetSolver().GetSettings().Friction, 0.f);
+    Run(60);
+    EXPECT_EQ(System.GetSolver().GetSettings().Friction, 0.5f);
+    const auto landed{ParticlesOf(block)[0]};
+    Run(60);
+    EXPECT_LT(glm::distance(ParticlesOf(block)[0], landed), 1e-3f);
+
+    Settings.Friction = 0.f;
+    Run(60);
+    EXPECT_GT(glm::distance(ParticlesOf(block)[0], landed), 1.f);
+}
+
 TEST_F(PhysicsSystemTest, TheRestitutionComesFromTheSettings) {
     Settings.Restitution = 1.f;
     MakeFloor();

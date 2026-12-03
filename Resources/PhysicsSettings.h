@@ -17,6 +17,9 @@ struct PhysicsSettings {
     // See ParticleSolverSettings.
     float Restitution{0.f};
 
+    // See ParticleSolverSettings.
+    float Friction{0.5f};
+
     // In DebugLines: a line along each constraint, a cross on each particle that collides, a grid on each plane.
     bool DrawDebugLines{false};
 };

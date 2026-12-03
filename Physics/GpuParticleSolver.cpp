@@ -41,8 +41,8 @@ constexpr uint32_t SearchesBit{0x80000000};
 constexpr float MinRegionSize{1.f};
 constexpr float RegionSizeInRadii{2.f};
 
-// Of a MovedParticle of the shaders of the contacts: three vec4.
-constexpr GLsizeiptr MovedParticleBytes{48};
+// Of a MovedParticle of the shaders of the contacts: four vec4.
+constexpr GLsizeiptr MovedParticleBytes{64};
 
 // Of what leaving an overlap with a plane may add to the speed of a particle (ParticleSolver::LeavingSubsteps), how much leaving
 // the ones with the other particles may: what the gravity gives in 4 substeps. A sphere of a pile at rest needs 1, whatever is
@@ -471,6 +471,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
         shader.SetUniformFloat("Allowance", ParticleSolver::LeavingSubsteps * gravity * substepSeconds * substepSeconds);
         shader.SetUniformFloat("RestingSpeed", ParticleSolver::RestingSubsteps * gravity * substepSeconds);
         shader.SetUniformFloat("Restitution", _settings.Restitution);
+        shader.SetUniformFloat("Friction", _settings.Friction);
     }};
     if (canParticlesTouch) {
         // A cell as large as the furthest that two particles touch: two of the largest, or two of an object that is kept out of

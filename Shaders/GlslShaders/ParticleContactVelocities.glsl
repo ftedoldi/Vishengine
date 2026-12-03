@@ -10,10 +10,12 @@ layout (local_size_x = 64) in;
 struct MovedParticle {
     // xyz: its velocity, with what stopped it in this substep. w: its radius.
     vec4 Velocity;
-    // xyz: how much the other particles pushed it.
+    // xyz: how much the other particles moved it.
     vec4 Push;
     // xyz: the speeds that its contacts with the other particles want along their normals, shared as the contacts are.
     vec4 Wanted;
+    // xyz: how much its motion was changed in this substep, by the constraints and by the other particles: before the planes.
+    vec4 Correction;
 };
 
 // Where the particles were before the contacts pushed them, which is where the contacts are found again. w: inverse mass.
@@ -66,11 +68,12 @@ void main() {
         }
     }
 
-    // The planes it touched after the particles pushed it: found again from there, with the velocity of its free motion.
+    // The planes it touched after the particles pushed it: found again from there, as the first shader found them, with the
+    // velocity of its free motion.
     vec3 position = positionAndWeight.xyz + own.Push.xyz;
-    vec3 unusedCorrection = vec3(0.0);
+    vec3 correction = own.Correction.xyz;
     TouchedPlanes touched;
-    PushOutOfPlanes(position, unusedCorrection, velocities[particle].xyz, radius, touched);
+    PushOutOfPlanes(position, correction, velocities[particle].xyz, radius, touched);
     SetSpeedsAlongPlanes(velocity, touched);
 
     velocities[particle].xyz = velocity;

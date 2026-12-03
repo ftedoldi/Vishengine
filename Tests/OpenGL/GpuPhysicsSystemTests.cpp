@@ -263,11 +263,13 @@ TEST_F(GpuPhysicsSystemTest, TheSettingsGoToTheSolverOnTheGpu) {
         settings.Gravity = {0.f, -1.6f, 0.f};
         settings.Substeps = 4;
         settings.Restitution = 0.5f;
+        settings.Friction = 0.25f;
     });
     Frame(0);
     EXPECT_EQ(GpuSolver->GetSettings().Gravity, glm::vec3(0.f, -1.6f, 0.f));
     EXPECT_EQ(GpuSolver->GetSettings().Substeps, 4u);
     EXPECT_EQ(GpuSolver->GetSettings().Restitution, 0.5f);
+    EXPECT_EQ(GpuSolver->GetSettings().Friction, 0.25f);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

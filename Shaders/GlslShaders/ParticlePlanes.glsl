@@ -18,6 +18,8 @@ uniform float Allowance;
 // Slower impacts do not bounce.
 uniform float RestingSpeed;
 uniform float Restitution;
+// How hard a contact holds what slides along it, of how hard it pushes.
+uniform float Friction;
 
 // The planes that a particle can touch in a substep and have its speed set by: the ones beyond these still push it out.
 const uint MaxTouchedPlanes = 8;
@@ -30,6 +32,13 @@ struct TouchedPlanes {
     float SpeedsBefore[MaxTouchedPlanes];
     float PlaneSpeeds[MaxTouchedPlanes];
 };
+
+// Of what the two sides of a contact slid along each other in this substep, what the friction takes back: all of it, or as much
+// as it can hold. slide: along the contact. hold: the friction times how far the contact pushes.
+vec3 SlideTakenBack(const vec3 slide, const float hold) {
+    const float slid = length(slide);
+    return slid > hold ? slide * (hold / slid) : slide;
+}
 
 // The planes push a particle back above them, one after the other.
 // position: where it is, and where it is put. correction: how much its motion was changed in this substep, to which what stops
@@ -55,6 +64,12 @@ void PushOutOfPlanes(inout vec3 position, inout vec3 correction, const vec3 velo
             const float stopped = clamp((Allowance + planeSpeed * SubstepSeconds - dot(normal, velocity * SubstepSeconds + correction)) / -separation, 0.0, 1.0);
             position -= separation * normal;
             correction -= stopped * separation * normal;
+
+            // What it slid along the plane in this substep is taken back. Along it, a plane does not move.
+            const vec3 slide = velocity * SubstepSeconds + correction;
+            const vec3 back = SlideTakenBack(slide - dot(slide, normal) * normal, Friction * -separation);
+            position -= back;
+            correction -= back;
         }
     }
 }

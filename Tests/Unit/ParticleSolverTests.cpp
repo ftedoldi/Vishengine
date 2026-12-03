@@ -1260,3 +1260,204 @@ TEST(ParticleSolver, WhatTakesThePlaceOfAnObjectKeptOutOfItselfIsNot) {
     EXPECT_GT(solver.GetPositions()[other.First].x, solver.GetPositions()[other.First + 1].x) << "through the other one";
     EXPECT_EQ(solver.GetContactPairCount(), 0u);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Friction
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// A plane through the origin that goes down towards +X, by this many degrees.
+Plane Slope(const float degrees) {
+    return {.Normal = {std::sin(glm::radians(degrees)), std::cos(glm::radians(degrees)), 0.f}, .Distance = 0.f};
+}
+
+// A block of spheres of 10 cm that collide with everything, a little out of order so that they do not stay in columns: the
+// lowest ones a little over the floor.
+template<typename Solver>
+ParticleRange AddUnevenBlock(Solver& solver, const glm::uvec3 counts) {
+    std::mt19937 random{7};
+    std::uniform_real_distribution<float> jitter{-0.02f, 0.02f};
+    std::vector<glm::vec3> positions{};
+    for (uint32_t x{0}; x < counts.x; ++x) {
+        for (uint32_t y{0}; y < counts.y; ++y) {
+            for (uint32_t z{0}; z < counts.z; ++z) {
+                positions.emplace_back(static_cast<float>(x) * 0.22f + jitter(random), 0.15f + static_cast<float>(y) * 0.22f, static_cast<float>(z) * 0.22f + jitter(random));
+            }
+        }
+    }
+    return solver.AddParticles(positions, std::vector<float>(positions.size(), 20.f), {.Radius = 0.1f, .WithEachOther = true});
+}
+
+}
+
+TEST(ParticleSolver, WhatSlidesOnAFloorStopsWhereTheFrictionSays) {
+    ParticleSolver solver{{.Friction = 0.5f}};
+    solver.SetPlanes(std::vector{Floor});
+    const auto ball{solver.AddParticle({0.f, 0.1f, 0.f}, 1.f, 0.1f)};
+    solver.SetVelocity(ball, {3.f, 0.f, 0.f});
+    Simulate(solver, 2.f);
+    // Slowed by the friction times the gravity: it goes v * v / (2 * friction * gravity) far.
+    EXPECT_NEAR(solver.GetPositions()[ball].x, 9.f / (2.f * 0.5f * Gravity), 0.02f);
+    EXPECT_NEAR(glm::length(solver.GetVelocities()[ball]), 0.f, 1e-3f);
+    EXPECT_NEAR(solver.GetPositions()[ball].y, 0.1f, 1e-4f);
+}
+
+TEST(ParticleSolver, WithoutFrictionWhatSlidesOnAFloorGoesOn) {
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    const auto ball{solver.AddParticle({0.f, 0.1f, 0.f}, 1.f, 0.1f)};
+    solver.SetVelocity(ball, {3.f, 0.f, 0.f});
+    Simulate(solver, 2.f);
+    EXPECT_NEAR(solver.GetPositions()[ball].x, 6.f, 1e-3f);
+}
+
+TEST(ParticleSolver, WhatLiesOnASlopeStaysWhenTheFrictionIsMoreThanItsTangent) {
+    // 20 degrees: a tangent of 0.36.
+    const auto slope{Slope(20.f)};
+    const auto start{slope.Normal * 0.1f};
+    {
+        ParticleSolver solver{{.Friction = 0.5f}};
+        solver.SetPlanes(std::vector{slope});
+        const auto ball{solver.AddParticle(start, 1.f, 0.1f)};
+        Simulate(solver, 3.f);
+        // Taken back in the positions: with the speed taken away afterwards it would go down by 1.6 cm a second.
+        EXPECT_LT(glm::distance(solver.GetPositions()[ball], start), 1e-4f);
+    }
+    {
+        // Less: it slides, as fast as what is left of the gravity along the slope makes it.
+        ParticleSolver solver{{.Friction = 0.2f}};
+        solver.SetPlanes(std::vector{slope});
+        const auto ball{solver.AddParticle(start, 1.f, 0.1f)};
+        Simulate(solver, 1.f);
+        const auto expected{0.5f * Gravity * (std::sin(glm::radians(20.f)) - 0.2f * std::cos(glm::radians(20.f)))};
+        EXPECT_NEAR(glm::distance(solver.GetPositions()[ball], start), expected, 0.03f * expected);
+        EXPECT_NEAR(glm::dot(solver.GetPositions()[ball], slope.Normal), 0.1f, 1e-4f) << "on the slope";
+    }
+}
+
+TEST(ParticleSolver, ASphereStaysOnAnotherOneWhenTheFrictionHoldsIt) {
+    // On a fixed sphere of half a meter, 10 degrees from its top: a tangent of 0.18.
+    const glm::vec3 start{0.6f * std::sin(glm::radians(10.f)), 0.6f * std::cos(glm::radians(10.f)), 0.f};
+    for (const auto friction : {0.5f, 0.f}) {
+        SCOPED_TRACE(friction);
+        ParticleSolver solver{{.Friction = friction}};
+        static_cast<void>(solver.AddFixedParticle(glm::vec3{0.f}, 0.5f));
+        const auto ball{solver.AddParticle(start, 1.f, 0.1f)};
+        Simulate(solver, 3.f);
+        if (friction > 0.f) {
+            EXPECT_LT(glm::distance(solver.GetPositions()[ball], start), 1e-3f);
+        } else {
+            EXPECT_LT(solver.GetPositions()[ball].y, -1.f) << "it slid off";
+        }
+    }
+}
+
+TEST(ParticleSolver, FrictionBetweenParticlesSlowsWhatSlidesAndKeepsTheMomentum) {
+    // Two spheres that meet off their centers: each goes on along the other, less fast when they hold each other.
+    auto speedAlong{0.f};
+    for (const auto friction : {0.f, 0.8f}) {
+        SCOPED_TRACE(friction);
+        ParticleSolver solver{{.Gravity = glm::vec3{0.f}, .Friction = friction}};
+        const auto left{solver.AddParticle({-1.f, 0.f, 0.f}, 1.f, 0.2f)};
+        const auto right{solver.AddParticle({1.f, 0.3f, 0.f}, 2.f, 0.2f)};
+        solver.SetVelocity(left, {3.f, 0.f, 0.f});
+        solver.SetVelocity(right, {-1.f, 0.f, 0.f});
+        Simulate(solver, 1.f);
+        ASSERT_GT(solver.GetPositions()[left].x, solver.GetPositions()[right].x) << "they met, and went past";
+        EXPECT_VEC3_NEAR(solver.GetVelocities()[left] * 1.f + solver.GetVelocities()[right] * 2.f, glm::vec3(1.f, 0.f, 0.f), 1e-4f);
+        const auto apart{solver.GetVelocities()[left].x - solver.GetVelocities()[right].x};
+        if (friction == 0.f) {
+            speedAlong = apart;
+        } else {
+            EXPECT_LT(apart, speedAlong - 0.2f);
+            EXPECT_GT(apart, 0.f) << "slowed, not turned back";
+        }
+    }
+}
+
+TEST(ParticleSolver, SpheresMakeAHeapWithFrictionAndALayerWithout) {
+    for (const auto friction : {0.5f, 0.f}) {
+        SCOPED_TRACE(friction);
+        ParticleSolver solver{{.Friction = friction}};
+        solver.SetPlanes(std::vector{Floor});
+        const auto block{AddUnevenBlock(solver, {4, 6, 4})};
+        // What holds never pushes: the energy is never more than it was when they were let go.
+        const auto energy{[&] {
+            auto total{0.f};
+            for (auto i{block.First}; i < block.First + block.Count; ++i) {
+                total += 0.5f * glm::dot(solver.GetVelocities()[i], solver.GetVelocities()[i]) + Gravity * solver.GetPositions()[i].y;
+            }
+            return total;
+        }};
+        const auto start{energy()};
+        for (int frame{0}; frame < 360; ++frame) {
+            solver.Step(Step);
+            ASSERT_LE(energy(), start * 1.001f) << "frame " << frame;
+        }
+        auto highest{0.f};
+        for (auto i{block.First}; i < block.First + block.Count; ++i) {
+            highest = std::max(highest, solver.GetPositions()[i].y);
+        }
+        // Measured: 1.01 m with friction, of the 1.25 they are let go from, and all on the floor without.
+        if (friction > 0.f) {
+            EXPECT_GT(highest, 0.35f) << "some lie on the others";
+        } else {
+            EXPECT_LT(highest, 0.25f) << "they went apart";
+        }
+    }
+}
+
+TEST(ParticleSolver, FrictionTakesNothingFromWhatAContactDoesAlongItsNormal) {
+    // A ball that falls on a floor going sideways bounces as high with friction as without.
+    auto highestWithout{0.f};
+    for (const auto friction : {0.f, 0.5f}) {
+        SCOPED_TRACE(friction);
+        ParticleSolver solver{{.Restitution = 0.8f, .Friction = friction}};
+        solver.SetPlanes(std::vector{Floor});
+        const auto ball{solver.AddParticle({0.f, 1.1f, 0.f}, 1.f, 0.1f)};
+        solver.SetVelocity(ball, {2.f, 0.f, 0.f});
+        auto hasBounced{false};
+        auto highest{0.f};
+        for (int frame{0}; frame < 90; ++frame) {
+            solver.Step(Step);
+            hasBounced = hasBounced || solver.GetVelocities()[ball].y > 0.f;
+            highest = hasBounced ? std::max(highest, solver.GetPositions()[ball].y) : highest;
+        }
+        if (friction == 0.f) {
+            highestWithout = highest;
+        } else {
+            EXPECT_NEAR(highest, highestWithout, 1e-3f);
+            EXPECT_LT(solver.GetVelocities()[ball].x, 1.9f) << "and it was slowed";
+        }
+    }
+
+    // Two spheres that meet head on bounce off each other the same, whatever the friction.
+    glm::vec3 withoutFriction{};
+    for (const auto friction : {0.f, 0.8f}) {
+        ParticleSolver solver{{.Gravity = glm::vec3{0.f}, .Restitution = 1.f, .Friction = friction}};
+        const auto left{solver.AddParticle({-1.f, 0.f, 0.f}, 1.f, 0.2f)};
+        const auto right{solver.AddParticle({1.f, 0.f, 0.f}, 2.f, 0.2f)};
+        solver.SetVelocity(left, {3.f, 0.f, 0.f});
+        solver.SetVelocity(right, {-1.f, 0.f, 0.f});
+        Simulate(solver, 1.f);
+        if (friction == 0.f) {
+            withoutFriction = solver.GetVelocities()[left];
+            EXPECT_LT(withoutFriction.x, -2.f) << "it bounced back";
+        } else {
+            EXPECT_VEC3_NEAR(solver.GetVelocities()[left], withoutFriction, 1e-4f);
+        }
+    }
+}
+
+TEST(ParticleSolver, TwoSpheresThatOverlapAndGoApartAreNotHeldByTheFriction) {
+    // Taken out of each other, which pushes hard: what they do along the push is not sliding.
+    ParticleSolver solver{{.Gravity = glm::vec3{0.f}, .Friction = 0.8f}};
+    const auto left{solver.AddParticle({0.f, 0.f, 0.f}, 1.f, 0.2f)};
+    const auto right{solver.AddParticle({0.3f, 0.f, 0.f}, 1.f, 0.2f)};
+    solver.SetVelocity(left, {-0.25f, 0.f, 0.f});
+    solver.SetVelocity(right, {0.25f, 0.f, 0.f});
+    solver.Step(Step);
+    EXPECT_VEC3_NEAR(solver.GetVelocities()[left], glm::vec3(-0.25f, 0.f, 0.f), 1e-4f);
+    EXPECT_VEC3_NEAR(solver.GetVelocities()[right], glm::vec3(0.25f, 0.f, 0.f), 1e-4f);
+}

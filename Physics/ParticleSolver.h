@@ -24,6 +24,10 @@ struct ParticleSolverSettings {
 
     // How much of the speed of an impact is given back by a contact: 0 does not bounce, 1 bounces back as fast as it came.
     float Restitution{0.f};
+
+    // How hard a contact holds what slides along it, of how hard it pushes: 0 is ice, 0.5 wood on wood, 1 rubber. What stays on a
+    // slope stays on the ones whose tangent is less than this.
+    float Friction{0.f};
 };
 
 // How the particles of an object collide: each is a sphere, that does not go into the others nor through the planes.
@@ -54,6 +58,9 @@ struct ParticleCollision {
 //    Counted as one, a few centimeters of overlap are many meters per second (overlap / substep): measured, the spheres of a pile
 //    hit at 36 m/s were thrown back up at 30 m/s, again and again;
 // 4. the contacts of the substep set the velocities along their normals: as fast as the restitution says, and no faster.
+// Friction is part of step 2: a contact that pushes also takes back what its two sides slid along each other in the substep, all of
+// it or as much as the friction times its push (Coulomb). In the positions, as the push: what is at rest on a slope stays where it is,
+// while taking the speed away afterwards would let it go down by what the gravity moves it in a substep, every substep (1.6 cm/s).
 // Step 3 is usually written (now - before) / substep. Here it is the velocity plus the corrections / substep, which is the same but
 // precise: subtracting two nearly equal positions, and dividing by a substep of a thousandth of a second, would make the rounding of the
 // positions a thousand times larger (measured: the momentum drifted by 0.1% in 3 seconds).

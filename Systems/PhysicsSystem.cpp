@@ -59,7 +59,10 @@ void PhysicsSystem::Update(entt::registry& registry) {
     const auto* const frameTime{registry.ctx().find<const FrameTime>()};
     const auto* const foundSettings{registry.ctx().find<const PhysicsSettings>()};
     const auto settings{foundSettings ? *foundSettings : PhysicsSettings{}};
-    const ParticleSolverSettings solverSettings{.Gravity = settings.Gravity, .Substeps = settings.Substeps, .Restitution = settings.Restitution};
+    const ParticleSolverSettings solverSettings{.Gravity = settings.Gravity,
+                                                .Substeps = settings.Substeps,
+                                                .Restitution = settings.Restitution,
+                                                .Friction = settings.Friction};
     _solver.SetSettings(solverSettings);
     if (_gpuSolver) {
         _gpuSolver->SetSettings(solverSettings);
