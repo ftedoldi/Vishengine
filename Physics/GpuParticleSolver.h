@@ -32,6 +32,12 @@
 // 3b. each particle is pushed out of the ones it overlaps, then out of the planes, and its velocity becomes what it did
 //     (ParticleContacts.glsl);
 // 3c. the contacts set the speeds along their normals, as the restitution says (ParticleContactVelocities.glsl).
+// And two dispatches in each step, when there are objects that collide: which of their particles have something else to touch
+// in the step, where they are going (ParticleRegions.glsl). The others, as the ones of a cloth with nothing near it, are not put
+// in the grid and look for nothing: measured, 1000 cloths of 441 particles that lie apart take 5.2 ms, 12.5 when all of their
+// particles look, and 3.4 when the cloths do not collide at all.
+// Measured, spheres in a pile: 64,000 take 8 ms a step, against 131 on the CPU; 1000 take 2.2, against 1.4. Half a million
+// take 243 ms: four times as long for each, not understood.
 // They are not solved as on the CPU, one after the other, each from what the ones before it left (Gauss-Seidel): here every
 // particle is pushed at once, from where the others were before any was (Jacobi), which is what many invocations can do without
 // waiting for each other. A particle between several others would then be pushed by each as if it was the only one, and go too
@@ -129,6 +135,10 @@ public:
     // Whether any two particles can touch each other: the steps then look for the contacts between particles.
     [[nodiscard]] bool CanParticlesTouch() const;
 
+    // How many particles the last step looked for the contacts of: the ones that collide with everything, and the ones of the
+    // objects that had something else to touch. Always read back: for the tests.
+    [[nodiscard]] uint32_t ReadSearchedParticleCount() const;
+
     // How many times positions were read back from the GPU (ReadPositions, ReadPreviousPositions), each of which waited for it.
     [[nodiscard]] uint32_t GetReadCount() const { return _readCount; }
 
@@ -155,6 +165,9 @@ private:
     // The end of a substep when particles can touch each other: steps 3a, 3b and 3c of the class comment.
     void _solveContacts(uint32_t particleCount);
 
+    // Marks the particles of the objects that have something else to touch in a step of deltaSeconds.
+    void _findSearchingParticles(uint32_t particleCount, float deltaSeconds, float largestRadius);
+
     // Of the particles that collide.
     [[nodiscard]] float _findLargestRadius();
 
@@ -167,6 +180,8 @@ private:
     Shader _constraintShader;
 
     Shader _velocityShader;
+
+    Shader _regionShader;
 
     Shader _gridShader;
 
@@ -196,6 +211,9 @@ private:
 
     // The table of the grid: the first particle of each slot.
     GLuint _headBuffer{};
+
+    // The table of the regions: see ParticleRegions.glsl. As many slots as the grid.
+    GLuint _regionBuffer{};
 
     uint32_t _slotCount{0};
 

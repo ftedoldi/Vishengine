@@ -59,7 +59,7 @@ bool FindTouch(const uint particle, const vec4 positionAndWeight, const float ra
     if (CellOf(otherPositionAndWeight.xyz) != cell) {
         return false;
     }
-    if (group != 0 && links[4 * other + LinkGroup] == group) {
+    if (group != 0 && (links[4 * other + LinkGroup] & GroupMask) == group) {
         return false;
     }
     const vec3 difference = positionAndWeight.xyz - otherPositionAndWeight.xyz;

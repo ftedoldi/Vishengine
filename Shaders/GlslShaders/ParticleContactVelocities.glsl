@@ -49,7 +49,7 @@ void main() {
     // The contacts with the other particles, if it had any: what each wanted, less what the two are doing.
     if (links[4 * particle + LinkCrowding + 1 - ReadCrowding] != 0) {
         velocity += own.Wanted.xyz;
-        const uint group = links[4 * particle + LinkGroup];
+        const uint group = links[4 * particle + LinkGroup] & GroupMask;
         const float crowding = uintBitsToFloat(links[4 * particle + LinkCrowding + ReadCrowding]);
         const ivec3 firstCell = CellOf(positionAndWeight.xyz - (radius + LargestRadius));
         const ivec3 lastCell = CellOf(positionAndWeight.xyz + (radius + LargestRadius));

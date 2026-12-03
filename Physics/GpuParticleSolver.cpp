@@ -25,10 +25,21 @@ constexpr GLuint HeadBinding{7};
 // In the shaders of the contacts between particles, which have no constraints and no fixed particles to move.
 constexpr GLuint MovedBinding{ConstraintBinding};
 constexpr GLuint ContactPositionBinding{FixedMoveBinding};
+// In the shader of the regions, the same.
+constexpr GLuint RegionBinding{ConstraintBinding};
 
 // As in ParticleCells.glsl.
 constexpr uint32_t NoParticle{0xFFFFFFFF};
 constexpr uint32_t LinksPerParticle{4};
+constexpr uint32_t SearchesBit{0x80000000};
+
+// The side of the regions in which the particles of the objects that are near something else are told from the others
+// (ParticleRegions.glsl), in meters. A particle is looked for as far as a region and a half from where it is when the step begins:
+// what goes further in a step, 90 m/s less the size of what it meets, may go through it.
+// Larger: more particles look for what is not near them. Smaller: more regions for each particle to mark. Never less than two of
+// the largest particle, which then marks three along each axis at the most when it is slow.
+constexpr float MinRegionSize{1.f};
+constexpr float RegionSizeInRadii{2.f};
 
 // Of a MovedParticle of the shaders of the contacts: three vec4.
 constexpr GLsizeiptr MovedParticleBytes{48};
@@ -66,6 +77,7 @@ GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirecto
       _integrateShader{shadersDirectory / "ParticleIntegrate.glsl"},
       _constraintShader{shadersDirectory / "ParticleConstraints.glsl"},
       _velocityShader{shadersDirectory / "ParticleVelocities.glsl"},
+      _regionShader{shadersDirectory / "ParticleRegions.glsl"},
       _gridShader{shadersDirectory / "ParticleGrid.glsl"},
       _contactShader{shadersDirectory / "ParticleContacts.glsl"},
       _contactVelocityShader{shadersDirectory / "ParticleContactVelocities.glsl"} {
@@ -80,7 +92,7 @@ GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirecto
 
 GpuParticleSolver::~GpuParticleSolver() {
     for (const auto buffer : {_positionBuffer, _previousPositionBuffer, _velocityBuffer, _correctionBuffer, _constraintBuffer, _fixedMoveBuffer, _planeBuffer,
-                              _contactPositionBuffer, _movedBuffer, _linkBuffer, _headBuffer}) {
+                              _contactPositionBuffer, _movedBuffer, _linkBuffer, _headBuffer, _regionBuffer}) {
         glDeleteBuffers(1, &buffer);
     }
 }
@@ -117,7 +129,8 @@ void GpuParticleSolver::_growParticles(const uint32_t capacity) {
     // What the contacts write from scratch in every substep: nothing to keep.
     _slotCount = std::max(std::bit_ceil(capacity * SlotsPerParticle), MinSlotCount);
     for (const auto& [buffer, bytes] : {std::pair{&_contactPositionBuffer, newBytes}, std::pair{&_movedBuffer, static_cast<GLsizeiptr>(capacity) * MovedParticleBytes},
-                                       std::pair{&_headBuffer, static_cast<GLsizeiptr>(_slotCount * sizeof(uint32_t))}}) {
+                                       std::pair{&_headBuffer, static_cast<GLsizeiptr>(_slotCount * sizeof(uint32_t))},
+                                       std::pair{&_regionBuffer, static_cast<GLsizeiptr>(_slotCount * 2 * sizeof(uint32_t))}}) {
         glDeleteBuffers(1, buffer);
         glCreateBuffers(1, buffer);
         glNamedBufferStorage(*buffer, bytes, nullptr, 0);
@@ -326,6 +339,39 @@ float GpuParticleSolver::_findLargestRadius() {
     return _largestRadius;
 }
 
+uint32_t GpuParticleSolver::ReadSearchedParticleCount() const {
+    if (!CanParticlesTouch()) {
+        return 0;
+    }
+    std::vector<uint32_t> links(_positions.size() * LinksPerParticle);
+    glGetNamedBufferSubData(_linkBuffer, 0, static_cast<GLsizeiptr>(links.size() * sizeof(uint32_t)), links.data());
+    uint32_t count{0};
+    for (auto particle{0uz}; particle < _positions.size(); ++particle) {
+        const auto isSearched{_groups[particle] == 0 || (links[particle * LinksPerParticle] & SearchesBit) != 0};
+        count += _radii[particle] > 0.f && isSearched ? 1 : 0;
+    }
+    return count;
+}
+
+void GpuParticleSolver::_findSearchingParticles(const uint32_t particleCount, const float deltaSeconds, const float largestRadius) {
+    // No group marked any region: the smallest is the largest number, the largest is 0.
+    constexpr std::array<uint32_t, 2> unmarked{0xFFFFFFFF, 0};
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    glClearNamedBufferData(_regionBuffer, GL_RG32UI, GL_RG_INTEGER, GL_UNSIGNED_INT, unmarked.data());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, RegionBinding, _regionBuffer);
+    _regionShader.UseProgram();
+    _regionShader.SetUniformUint("ParticleCount", particleCount);
+    _regionShader.SetUniformFloat("InverseRegionSize", 1.f / std::max(MinRegionSize, RegionSizeInRadii * largestRadius));
+    _regionShader.SetUniformUint("SlotMask", _slotCount - 1);
+    _regionShader.SetUniformFloat("StepSeconds", deltaSeconds);
+    _regionShader.SetUniformFloat("StepSlack", glm::length(_settings.Gravity) * deltaSeconds * deltaSeconds);
+    for (const auto isMarking : {true, false}) {
+        _regionShader.SetBool("IsMarking", isMarking);
+        _dispatch(particleCount);
+    }
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ConstraintBinding, _constraintBuffer);
+}
+
 void GpuParticleSolver::_solveContacts(const uint32_t particleCount) {
     // The grid, from scratch: the particles are not where they were in the substep before.
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
@@ -428,6 +474,10 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
         _contactShader.SetUniformFloat("LeavingLimit", LeavingShare * ParticleSolver::LeavingSubsteps * gravity * substepSeconds * substepSeconds);
         setContacts(_contactVelocityShader);
         setGrid(_contactVelocityShader);
+        // The particles that collide with everything always look: only the ones of the objects are to be told apart.
+        if (_collidingObjectCount > 0) {
+            _findSearchingParticles(particleCount, deltaSeconds, largestRadius);
+        }
     } else {
         setContacts(_velocityShader);
     }

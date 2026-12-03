@@ -1,7 +1,8 @@
 #version 460 core
 
-// Puts the particles that collide in the grid where they are looked for, in a substep: each becomes the first of the list of its
-// slot, all at once. The table must hold NoParticle everywhere before. See ParticleCells.glsl and GpuParticleSolver.
+// Puts the particles that collide and have something to touch in the grid where they are looked for, in a substep: each becomes
+// the first of the list of its slot, all at once. The table must hold NoParticle everywhere before. See ParticleCells.glsl and
+// GpuParticleSolver.
 
 layout (local_size_x = 64) in;
 
@@ -16,7 +17,7 @@ uniform uint ParticleCount;
 
 void main() {
     const uint particle = gl_GlobalInvocationID.x;
-    if (particle >= ParticleCount || velocities[particle].w <= 0.0) {
+    if (particle >= ParticleCount || velocities[particle].w <= 0.0 || !Searches(links[4 * particle + LinkGroup])) {
         return;
     }
     // Whoever was the first is the next of this one: the others that are doing the same do not see a list without it.

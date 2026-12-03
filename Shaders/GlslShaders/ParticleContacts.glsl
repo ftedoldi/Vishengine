@@ -57,8 +57,9 @@ void main() {
     vec3 push = vec3(0.0);
     vec3 wanted = vec3(0.0);
     // A fixed particle: nothing moves it, the ones that touch it find it.
-    if (isFree && radius > 0.0) {
-        const uint group = links[4 * particle + LinkGroup];
+    const uint groupAndBit = links[4 * particle + LinkGroup];
+    if (isFree && radius > 0.0 && Searches(groupAndBit)) {
+        const uint group = groupAndBit & GroupMask;
         const float crowding = uintBitsToFloat(links[4 * particle + LinkCrowding + ReadCrowding]);
         // How far it went in this substep by its motion: its velocity, and what the constraints added to it.
         const vec3 motion = velocity * SubstepSeconds + correction;
