@@ -5,6 +5,7 @@
 #include "Components/Physics/PlaneCollider.h"
 #include "Components/Physics/Rope.h"
 #include "Core/TransformUtils.h"
+#include "Physics/GpuParticleSolver.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
@@ -41,7 +42,7 @@ bool IsValid(const LooseParticles& particles) {
 
 }
 
-PhysicsSystem::PhysicsSystem(entt::registry& registry) : _registry{registry} {
+PhysicsSystem::PhysicsSystem(entt::registry& registry, GpuParticleSolver* const gpuSolver) : _registry{registry}, _gpuSolver{gpuSolver} {
     _registry.on_destroy<ParticleBody>().connect<&PhysicsSystem::_onBodyDestroyed>(this);
 }
 
@@ -50,69 +51,122 @@ PhysicsSystem::~PhysicsSystem() {
 }
 
 void PhysicsSystem::_onBodyDestroyed(entt::registry& registry, const entt::entity entity) {
-    _destroyedBodies.push_back(registry.get<const ParticleBody>(entity));
+    const auto& body{registry.get<const ParticleBody>(entity)};
+    (body.IsOnGpu ? _gpuBodies : _bodies).Destroyed.push_back(body);
 }
 
 void PhysicsSystem::Update(entt::registry& registry) {
     const auto* const frameTime{registry.ctx().find<const FrameTime>()};
     const auto* const foundSettings{registry.ctx().find<const PhysicsSettings>()};
     const auto settings{foundSettings ? *foundSettings : PhysicsSettings{}};
-    _solver.SetSettings({.Gravity = settings.Gravity, .Substeps = settings.Substeps, .Restitution = settings.Restitution});
+    const ParticleSolverSettings solverSettings{.Gravity = settings.Gravity, .Substeps = settings.Substeps, .Restitution = settings.Restitution};
+    _solver.SetSettings(solverSettings);
+    if (_gpuSolver) {
+        _gpuSolver->SetSettings(solverSettings);
+    }
 
     // A new origin: the particles stay where they are in the world.
     if (settings.Origin != _origin) {
         const auto offset{_origin - settings.Origin};
         _solver.Translate(offset);
-        for (auto& position : _previousPositions) {
-            position += offset;
+        if (_gpuSolver) {
+            _gpuSolver->Translate(offset);
+        }
+        for (auto* const bodies : {&_bodies, &_gpuBodies}) {
+            for (auto& position : bodies->PreviousPositions) {
+                position += offset;
+            }
         }
         _origin = settings.Origin;
     }
 
-    for (const auto& [particles, constraints] : _destroyedBodies) {
-        _solver.RemoveDistanceConstraints(constraints);
-        _solver.RemoveParticles(particles);
-        // Before their places are given to the particles of another object, which nothing holds.
-        std::erase_if(_anchors, [&](const Anchor& anchor) {
-            return anchor.Particle >= particles.First && anchor.Particle < particles.First + particles.Count;
-        });
+    _freeDestroyed(_solver, _bodies);
+    if (_gpuSolver) {
+        _freeDestroyed(*_gpuSolver, _gpuBodies);
     }
-    _destroyedBodies.clear();
 
     _makeRopes(registry);
     _makeCloths(registry);
     _makeLooseParticles(registry);
     _placePlanes(registry);
 
+    // The particles of the GPU are read back only for who draws them: the cloths, and the debug lines. Reading waits for the GPU,
+    // which is why a scene that nobody looks at this way does not.
+    const auto* const shapes{registry.ctx().find<const ClothShapes>()};
+    const auto readsGpu{_gpuSolver && (settings.DrawDebugLines || (shapes && !registry.view<const Cloth>().empty()))};
+
     const auto steps{frameTime ? frameTime->FixedSteps : 0u};
     for (uint32_t step{0}; step < steps; ++step) {
         if (step + 1 == steps) {
-            std::ranges::copy(_solver.GetPositions(), _previousPositions.begin());
+            std::ranges::copy(_solver.GetPositions(), _bodies.PreviousPositions.begin());
+            if (readsGpu) {
+                // Already here, if the last update read them and this one makes a single step.
+                std::ranges::copy(_gpuSolver->ReadPositions(), _gpuBodies.PreviousPositions.begin());
+                _areGpuPreviousPositionsStale = false;
+            } else {
+                _areGpuPreviousPositionsStale = true;
+            }
         }
-        _moveAnchors(registry);
+        _moveAnchors(registry, _solver, _bodies);
         _solver.Step(frameTime->FixedStepSeconds);
+        if (_gpuSolver) {
+            _moveAnchors(registry, *_gpuSolver, _gpuBodies);
+            _gpuSolver->Step(frameTime->FixedStepSeconds);
+        }
     }
 
     const auto alpha{frameTime ? frameTime->FixedStepAlpha : 1.f};
-    _writeClothShapes(registry, alpha);
+    const DrawnParticles particles{.Positions = _solver.GetPositions(),
+                                   .PreviousPositions = _bodies.PreviousPositions,
+                                   .Radii = _solver.GetRadii(),
+                                   .Constraints = _solver.GetDistanceConstraints()};
+    const auto gpuParticles{readsGpu ? _readGpuParticles() : DrawnParticles{}};
+    _writeClothShapes(registry, particles, gpuParticles, alpha);
     if (settings.DrawDebugLines) {
-        _drawDebugLines(registry, alpha);
+        _drawDebugLines(registry, particles, gpuParticles, alpha);
     }
 }
 
-void PhysicsSystem::_writeClothShapes(entt::registry& registry, const float alpha) const {
+PhysicsSystem::DrawnParticles PhysicsSystem::_readGpuParticles() {
+    const auto positions{_gpuSolver->ReadPositions()};
+    // Nobody drew them when the last step was made: they are drawn where they are.
+    if (_areGpuPreviousPositionsStale) {
+        std::ranges::copy(positions, _gpuBodies.PreviousPositions.begin());
+        _areGpuPreviousPositionsStale = false;
+    }
+    return {.Positions = positions,
+            .PreviousPositions = _gpuBodies.PreviousPositions,
+            .Radii = _gpuSolver->GetRadii(),
+            .Constraints = _gpuSolver->GetDistanceConstraints()};
+}
+
+template<typename Solver>
+void PhysicsSystem::_freeDestroyed(Solver& solver, Bodies& bodies) {
+    for (const auto& body : bodies.Destroyed) {
+        const auto particles{body.Particles};
+        solver.RemoveDistanceConstraints(body.Constraints);
+        solver.RemoveParticles(particles);
+        // Before their places are given to the particles of another object, which nothing holds.
+        std::erase_if(bodies.Anchors, [&](const Anchor& anchor) {
+            return anchor.Particle >= particles.First && anchor.Particle < particles.First + particles.Count;
+        });
+    }
+    bodies.Destroyed.clear();
+}
+
+void PhysicsSystem::_writeClothShapes(entt::registry& registry, const DrawnParticles& particles, const DrawnParticles& gpuParticles, const float alpha) const {
     auto* const shapes{registry.ctx().find<ClothShapes>()};
     if (!shapes) {
         return;
     }
     shapes->Shapes.clear();
     shapes->Positions.clear();
-    const auto positions{_solver.GetPositions()};
     registry.view<const Cloth, const ParticleBody>().each([&](const entt::entity entity, const Cloth&, const ParticleBody& body) {
+        const auto& drawn{body.IsOnGpu ? gpuParticles : particles};
         const auto [first, count]{body.Particles};
         shapes->Shapes.push_back({.Entity = entity, .First = static_cast<uint32_t>(shapes->Positions.size()), .Count = count});
         for (auto i{first}; i < first + count; ++i) {
-            shapes->Positions.push_back(glm::mix(_previousPositions[i], positions[i], alpha) + _origin);
+            shapes->Positions.push_back(glm::mix(drawn.PreviousPositions[i], drawn.Positions[i], alpha) + _origin);
         }
     });
 }
@@ -233,15 +287,27 @@ void PhysicsSystem::_makeLooseParticles(entt::registry& registry) {
 void PhysicsSystem::_addBody(entt::registry& registry, const entt::entity entity, const Transform& world, const std::span<const glm::vec3> positions,
                              const std::span<const float> inverseMasses, const ParticleCollision collision,
                              const std::span<const DistanceConstraint> constraints) {
+    // What collides with the other particles needs the solver that has those contacts.
+    if (_gpuSolver && !collision.WithEachOther) {
+        _addBodyTo(*_gpuSolver, _gpuBodies, true, registry, entity, world, positions, inverseMasses, collision, constraints);
+    } else {
+        _addBodyTo(_solver, _bodies, false, registry, entity, world, positions, inverseMasses, collision, constraints);
+    }
+}
+
+template<typename Solver>
+void PhysicsSystem::_addBodyTo(Solver& solver, Bodies& bodies, const bool isOnGpu, entt::registry& registry, const entt::entity entity, const Transform& world,
+                               const std::span<const glm::vec3> positions, const std::span<const float> inverseMasses, const ParticleCollision collision,
+                               const std::span<const DistanceConstraint> constraints) {
     // From the space of the entity to the one of the solver. Not its scale: the sizes of an object are in meters.
     std::vector<glm::vec3> solverPositions(positions.size());
     std::ranges::transform(positions, solverPositions.begin(),
                            [&](const glm::vec3 position) { return world.Position + world.Rotation * position - _origin; });
-    const auto particles{_solver.AddParticles(solverPositions, inverseMasses, collision)};
+    const auto particles{solver.AddParticles(solverPositions, inverseMasses, collision)};
     for (uint32_t i{0}; i < particles.Count; ++i) {
         // An assigned 0, never a computed one.
         if (inverseMasses[i] == 0.f) {
-            _anchors.push_back({.Entity = entity, .Particle = particles.First + i, .LocalPosition = positions[i]});
+            bodies.Anchors.push_back({.Entity = entity, .Particle = particles.First + i, .LocalPosition = positions[i]});
         }
     }
 
@@ -250,11 +316,11 @@ void PhysicsSystem::_addBody(entt::registry& registry, const entt::entity entity
         constraint.First += particles.First;
         constraint.Second += particles.First;
     }
-    registry.emplace<ParticleBody>(entity, particles, _solver.AddDistanceConstraints(solverConstraints));
+    registry.emplace<ParticleBody>(entity, particles, solver.AddDistanceConstraints(solverConstraints), isOnGpu);
 
     // Nothing before: it is drawn where it is.
-    _previousPositions.resize(_solver.GetParticleCount());
-    std::copy_n(_solver.GetPositions().begin() + particles.First, particles.Count, _previousPositions.begin() + particles.First);
+    bodies.PreviousPositions.resize(solver.GetParticleCount());
+    std::ranges::copy(solverPositions, bodies.PreviousPositions.begin() + particles.First);
 }
 
 void PhysicsSystem::_placePlanes(const entt::registry& registry) {
@@ -268,6 +334,7 @@ void PhysicsSystem::_placePlanes(const entt::registry& registry) {
     }
 
     // Other colliders than before: the ones that were there go on from where their planes are, the new ones are put where they are.
+    // The planes of the two solvers are the same: they are given the same ones, and make the same steps.
     if (_foundPlaneEntities != _planeEntities) {
         const auto planesBefore{_solver.GetPlanes()};
         _planeStarts.clear();
@@ -276,19 +343,26 @@ void PhysicsSystem::_placePlanes(const entt::registry& registry) {
             _planeStarts.push_back(before != _planeEntities.end() ? planesBefore[before - _planeEntities.begin()] : _planes[i]);
         }
         _solver.SetPlanes(_planeStarts);
+        if (_gpuSolver) {
+            _gpuSolver->SetPlanes(_planeStarts);
+        }
         std::swap(_planeEntities, _foundPlaneEntities);
     }
     for (uint32_t plane{0}; plane < _planes.size(); ++plane) {
         _solver.MovePlane(plane, _planes[plane]);
+        if (_gpuSolver) {
+            _gpuSolver->MovePlane(plane, _planes[plane]);
+        }
     }
 }
 
-void PhysicsSystem::_moveAnchors(const entt::registry& registry) {
+template<typename Solver>
+void PhysicsSystem::_moveAnchors(const entt::registry& registry, Solver& solver, const Bodies& bodies) const {
     // The anchors of an object are one after the other: where its entity is, is computed once.
     entt::entity entity{entt::null};
     auto isPlaced{false};
     Transform world{};
-    for (const auto& anchor : _anchors) {
+    for (const auto& anchor : bodies.Anchors) {
         if (anchor.Entity != entity) {
             entity = anchor.Entity;
             isPlaced = registry.valid(entity) && registry.all_of<RelativeTransform>(entity);
@@ -297,30 +371,28 @@ void PhysicsSystem::_moveAnchors(const entt::registry& registry) {
             }
         }
         if (isPlaced) {
-            _solver.MoveFixedParticle(anchor.Particle, world.Position + world.Rotation * anchor.LocalPosition - _origin);
+            solver.MoveFixedParticle(anchor.Particle, world.Position + world.Rotation * anchor.LocalPosition - _origin);
         }
     }
 }
 
-void PhysicsSystem::_drawDebugLines(entt::registry& registry, const float alpha) const {
+void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticles& particles, const DrawnParticles& gpuParticles, const float alpha) const {
     auto* const debugLines{registry.ctx().find<DebugLines>()};
     if (!debugLines) {
         return;
     }
-    const auto positions{_solver.GetPositions()};
-    const auto radii{_solver.GetRadii()};
-    const auto constraints{_solver.GetDistanceConstraints()};
-    const auto drawnAt{[&](const uint32_t particle) { return glm::mix(_previousPositions[particle], positions[particle], alpha) + _origin; }};
     registry.view<const ParticleBody>().each([&](const ParticleBody& body) {
+        const auto& drawn{body.IsOnGpu ? gpuParticles : particles};
+        const auto drawnAt{[&](const uint32_t particle) { return glm::mix(drawn.PreviousPositions[particle], drawn.Positions[particle], alpha) + _origin; }};
         for (auto i{body.Constraints.First}; i < body.Constraints.First + body.Constraints.Count; ++i) {
-            debugLines->Add(drawnAt(constraints[i].First), drawnAt(constraints[i].Second), ConstraintColor);
+            debugLines->Add(drawnAt(drawn.Constraints[i].First), drawnAt(drawn.Constraints[i].Second), ConstraintColor);
         }
         // A cross as large as the sphere of each particle that collides.
         for (auto i{body.Particles.First}; i < body.Particles.First + body.Particles.Count; ++i) {
-            if (radii[i] > 0.f) {
+            if (drawn.Radii[i] > 0.f) {
                 const auto center{drawnAt(i)};
                 for (const auto axis : {glm::vec3{1.f, 0.f, 0.f}, glm::vec3{0.f, 1.f, 0.f}, glm::vec3{0.f, 0.f, 1.f}}) {
-                    debugLines->Add(center - axis * radii[i], center + axis * radii[i], ParticleColor);
+                    debugLines->Add(center - axis * drawn.Radii[i], center + axis * drawn.Radii[i], ParticleColor);
                 }
             }
         }

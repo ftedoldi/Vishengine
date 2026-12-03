@@ -18,6 +18,8 @@
 #include "Core/MeshNodeFactory.h"
 #include "Core/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
+#include "Physics/GpuParticleSolver.h"
+#include "Platform/Paths.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsSettings.h"
@@ -333,6 +335,36 @@ TEST_F(ClothMeshSystemTest, DrawsTheClothThatThePhysicsSimulates) {
 
     const auto [first, count]{Registry.get<ParticleBody>(cloth).Particles};
     const auto particles{physics.GetSolver().GetPositions().subspan(first, count)};
+    const auto& world{Registry.get<WorldTransform>(MeshEntityOf(cloth)).Value};
+    const auto geometry{GeometryOf(cloth)};
+    ASSERT_EQ(geometry.Vertices.size(), particles.size());
+    float lowest{transform.Position.y};
+    for (std::size_t i{0}; i < particles.size(); ++i) {
+        EXPECT_VEC3_NEAR(world.TransformPosition(geometry.Vertices[i]), particles[i], 1e-5f) << i;
+        EXPECT_NEAR(glm::length(geometry.Normals[i]), 1.f, 1e-5f) << i;
+        lowest = std::min(lowest, particles[i].y);
+    }
+    EXPECT_LT(lowest, transform.Position.y - 0.3f) << "it hangs from its corners: the mesh is no longer the flat grid";
+}
+
+// The same when the physics simulates the cloth on the GPU: what is read back from there is what is drawn.
+TEST_F(ClothMeshSystemTest, DrawsTheClothThatThePhysicsSimulatesOnTheGpu) {
+    Registry.ctx().emplace<PhysicsSettings>();
+    GpuParticleSolver solver{Paths::GetShadersDirectory()};
+    PhysicsSystem physics{Registry, &solver};
+    const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f})};
+    const auto cloth{MakeCloth(transform, {.Size = {1.f, 1.f}, .Segments = {6, 6}})};
+
+    for (int frame{0}; frame < 30; ++frame) {
+        Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = 1.f / 60.f, .FixedSteps = 1, .FixedStepSeconds = 1.f / 60.f, .FixedStepAlpha = 1.f});
+        physics.Update(Registry);
+        System->Update(Registry);
+        Transforms.Update(Registry);
+    }
+
+    const auto& body{Registry.get<ParticleBody>(cloth)};
+    ASSERT_TRUE(body.IsOnGpu);
+    const auto particles{solver.ReadPositions().subspan(body.Particles.First, body.Particles.Count)};
     const auto& world{Registry.get<WorldTransform>(MeshEntityOf(cloth)).Value};
     const auto geometry{GeometryOf(cloth)};
     ASSERT_EQ(geometry.Vertices.size(), particles.size());

@@ -4,6 +4,7 @@
 #include "Events/WindowEvents.h"
 #include "FrameClock.h"
 #include "InputManager.h"
+#include "Physics/GpuParticleSolver.h"
 #include "RenderPipeline.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
@@ -114,6 +115,9 @@ private:
     InputManager _inputManager;
 
     TransformSystem _transformSystem;
+
+    // Before the system that adds to it.
+    GpuParticleSolver _gpuParticleSolver;
 
     PhysicsSystem _physicsSystem;
 

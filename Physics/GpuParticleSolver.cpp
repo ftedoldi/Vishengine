@@ -179,6 +179,7 @@ std::span<const glm::vec3> GpuParticleSolver::ReadPositions() {
         glGetNamedBufferSubData(_positionBuffer, 0, static_cast<GLsizeiptr>(_transfer.size() * sizeof(glm::vec4)), _transfer.data());
         std::ranges::transform(_transfer, _positions.begin(), [](const glm::vec4 positionAndWeight) { return glm::vec3{positionAndWeight}; });
         _arePositionsStale = false;
+        ++_readCount;
     }
     return _positions;
 }
@@ -218,7 +219,13 @@ void GpuParticleSolver::_dispatch(const uint32_t count) {
 void GpuParticleSolver::Step(const float deltaSeconds) {
     _dispatchCount = 0;
     const auto particleCount{static_cast<uint32_t>(_positions.size())};
-    if (!(deltaSeconds > 0.f) || _settings.Substeps == 0 || particleCount == 0) {
+    if (!(deltaSeconds > 0.f) || _settings.Substeps == 0) {
+        return;
+    }
+    // Nothing to simulate, but the step is made: the planes are where they were moved to, and not on their way from where they
+    // were when the particles come.
+    if (particleCount == 0) {
+        _planes.EndStep();
         return;
     }
     if (_constraints.Sort() && !_constraints.GetSorted().empty()) {

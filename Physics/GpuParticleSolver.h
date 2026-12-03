@@ -103,6 +103,9 @@ public:
     // How many compute shaders the last step ran: see the class comment.
     [[nodiscard]] uint32_t GetDispatchCount() const { return _dispatchCount; }
 
+    // How many times the positions were read back from the GPU, each of which waited for it.
+    [[nodiscard]] uint32_t GetReadCount() const { return _readCount; }
+
 private:
     // A fixed particle on its way during the next step, as ParticleAnchors.glsl reads it.
     struct FixedMove {
@@ -160,6 +163,8 @@ private:
 
     // Whether a step moved the particles since _positions was read.
     bool _arePositionsStale{false};
+
+    uint32_t _readCount{0};
 
     std::vector<FixedMove> _fixedMoves{};
 

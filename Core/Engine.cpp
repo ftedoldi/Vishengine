@@ -35,7 +35,8 @@ Engine::Engine()
       _renderPipeline{_registry, _assets, _shaders, _framebuffers},
       _inputManager{_window.GetGLFWWindow()},
       _transformSystem{&_threadPool},
-      _physicsSystem{_registry},
+      _gpuParticleSolver{Paths::GetShadersDirectory()},
+      _physicsSystem{_registry, &_gpuParticleSolver},
       _clothMeshSystem{_assets.Meshes, _assets.Materials} {
     _dispatcher.sink<WindowsEvents::MousePressedEvent>().connect<&Engine::_onMousePressed>(this);
     _dispatcher.sink<WindowsEvents::MouseScrolledEvent>().connect<&Engine::_onMouseScrolled>(this);

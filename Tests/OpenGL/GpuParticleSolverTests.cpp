@@ -548,6 +548,24 @@ TEST_F(GpuParticleSolverTest, APlanePutAtOnceTakesOutWhatIsUnderItWithoutThrowin
     EXPECT_LT(fastestUp, 0.5f);
 }
 
+TEST_F(GpuParticleSolverTest, APlaneThatMovesWhileThereAreNoParticlesIsThereForTheOnesThatCome) {
+    if (!HasOpenGL()) { return; }
+    // 2 m higher in a step that has nothing to simulate.
+    OnBoth([](auto& solver) {
+        solver.SetPlanes(std::vector{Floor});
+        solver.MovePlane(0, {.Normal = {0.f, 1.f, 0.f}, .Distance = -2.f});
+    });
+    Simulate(Step);
+    EXPECT_EQ(Solver->GetPlanes()[0].Distance, -2.f);
+    EXPECT_EQ(Reference.GetPlanes()[0].Distance, -2.f);
+
+    // A sphere that is put on it rests there: were the plane still on its way, it would throw it at 120 m/s.
+    OnBoth([](auto& solver) { static_cast<void>(AddParticle(solver, {0.f, 2.1f, 0.f}, 1.f, 0.1f)); });
+    Simulate(0.5f);
+    EXPECT_NEAR(Solver->ReadPositions()[0].y, 2.1f, 1e-3f);
+    EXPECT_LT(LargestDifference(), 1e-4f);
+}
+
 TEST_F(GpuParticleSolverTest, APlaneThatTurnsLiftsWhatIsFurtherFromTheHingeFaster) {
     if (!HasOpenGL()) { return; }
     OnBoth([](auto& solver) {
