@@ -3,7 +3,8 @@
 // bounds. The particles of a slot are a list: the table has the first, and each particle has the next. Two cells may share a slot.
 // See GpuParticleSolver.
 
-// Four numbers for each particle, at 4 * particle + these.
+// Eight numbers for each particle, at LinksPerParticle * particle + these.
+const uint LinksPerParticle = 8;
 // Its group, in the bits of GroupMask: the particles of a group do not collide with each other; 0 is no group, they collide with
 // everything. And SearchesBit, for a particle of a group that has something else to touch in this step: see ParticleRegions.glsl.
 const uint LinkGroup = 0;
@@ -14,6 +15,11 @@ const uint LinkNext = 1;
 // How crowded its contacts with the other particles were (see ParticlePairs.glsl), as the bits of a float: in one of the last two
 // substeps, and in the other. 0 when it touched none.
 const uint LinkCrowding = 2;
+// Where it was when it was added, as the bits of three floats: how far two particles of an object are when it is at rest.
+const uint LinkRest = 4;
+// How far from the other particles of its group it is kept, as the bits of a float: from the ones that are further than that
+// when the object is at rest. 0: it goes through them all.
+const uint LinkSelfDistance = 7;
 
 layout (std430, binding = 6) buffer Links { uint links[]; };
 // The first particle of each slot, or NoParticle.
@@ -26,9 +32,12 @@ uniform float InverseCellSize;
 // The slots are a power of two: this is one less than them.
 uniform uint SlotMask;
 
-// Whether a particle that collides is in the grid, and looks for the ones it touches. groupAndBit: its number at LinkGroup.
-bool Searches(const uint groupAndBit) {
-    return groupAndBit == 0u || (groupAndBit & SearchesBit) != 0u;
+// Whether a particle is in the grid, and looks for the ones it touches: one that collides, with the others or with the ones of
+// its group, and has something to touch. radius: its own.
+bool Searches(const uint particle, const float radius) {
+    const uint groupAndBit = links[LinksPerParticle * particle + LinkGroup];
+    const bool collides = radius > 0.0 || links[LinksPerParticle * particle + LinkSelfDistance] != 0u;
+    return collides && (groupAndBit == 0u || (groupAndBit & SearchesBit) != 0u);
 }
 
 ivec3 CellOf(const vec3 position) {

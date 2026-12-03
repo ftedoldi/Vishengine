@@ -34,8 +34,6 @@ layout (std430, binding = 4) writeonly buffer NewPositions { vec4 newPositions[]
 #include "ParticlePairs.glsl"
 
 uniform uint ParticleCount;
-// Of the particles that collide: how far from a particle the center of one that touches it can be, beyond its own radius.
-uniform float LargestRadius;
 // How far leaving the overlaps with the other particles that were already there may take a particle, as a motion.
 uniform float LeavingLimit;
 
@@ -54,31 +52,31 @@ void main() {
 
     uint touchedCount = 0;
     vec3 normals[MaxCrowdingTouches];
+    float depths[MaxCrowdingTouches];
     vec3 push = vec3(0.0);
     vec3 wanted = vec3(0.0);
     // A fixed particle: nothing moves it, the ones that touch it find it.
-    const uint groupAndBit = links[4 * particle + LinkGroup];
-    if (isFree && radius > 0.0 && Searches(groupAndBit)) {
-        const uint group = groupAndBit & GroupMask;
-        const float crowding = uintBitsToFloat(links[4 * particle + LinkCrowding + ReadCrowding]);
+    if (isFree && Searches(particle, radius)) {
+        const Searcher searcher = MakeSearcher(particle, positionAndWeight, radius);
         // How far it went in this substep by its motion: its velocity, and what the constraints added to it.
         const vec3 motion = velocity * SubstepSeconds + correction;
         // Of what pushes it: the part that stops what the two came closer by in this substep, and the rest.
         vec3 stopped = vec3(0.0);
         vec3 leaving = vec3(0.0);
-        const ivec3 firstCell = CellOf(position - (radius + LargestRadius));
-        const ivec3 lastCell = CellOf(position + (radius + LargestRadius));
+        const ivec3 firstCell = CellOf(position - searcher.Reach);
+        const ivec3 lastCell = CellOf(position + searcher.Reach);
         for (int x = firstCell.x; x <= lastCell.x; ++x) {
             for (int y = firstCell.y; y <= lastCell.y; ++y) {
                 for (int z = firstCell.z; z <= lastCell.z; ++z) {
                     const ivec3 cell = ivec3(x, y, z);
-                    for (uint other = heads[SlotOf(cell)]; other != NoParticle; other = links[4 * other + LinkNext]) {
+                    for (uint other = heads[SlotOf(cell)]; other != NoParticle; other = links[LinksPerParticle * other + LinkNext]) {
                         Touch touch;
-                        if (!FindTouch(particle, positionAndWeight, radius, group, crowding, other, cell, touch)) {
+                        if (!FindTouch(searcher, other, cell, touch)) {
                             continue;
                         }
                         if (touchedCount < MaxCrowdingTouches) {
                             normals[touchedCount] = touch.Normal;
+                            depths[touchedCount] = touch.Depth;
                         }
                         ++touchedCount;
                         // A distance constraint that only pushes.
@@ -106,7 +104,7 @@ void main() {
         const float leavingLength = length(leaving);
         correction += stopped + (leavingLength > LeavingLimit ? leaving * (LeavingLimit / leavingLength) : leaving);
     }
-    links[4 * particle + LinkCrowding + 1 - ReadCrowding] = floatBitsToUint(FindCrowding(normals, touchedCount));
+    links[LinksPerParticle * particle + LinkCrowding + 1 - ReadCrowding] = floatBitsToUint(FindCrowding(normals, depths, touchedCount));
 
     if (isFree) {
         TouchedPlanes touched;

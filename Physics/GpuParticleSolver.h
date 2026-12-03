@@ -168,8 +168,9 @@ private:
     // Marks the particles of the objects that have something else to touch in a step of deltaSeconds.
     void _findSearchingParticles(uint32_t particleCount, float deltaSeconds, float largestRadius);
 
-    // Of the particles that collide.
-    [[nodiscard]] float _findLargestRadius();
+    // Finds again the largest radius and the largest distance at which particles are kept out of their object, if what had them
+    // has gone.
+    void _findLargestSizes();
 
     ParticleSolverSettings _settings{};
 
@@ -206,7 +207,7 @@ private:
     // What the first shader of the contacts leaves of each particle to the second: see MovedParticle there.
     GLuint _movedBuffer{};
 
-    // Four numbers for each particle: its group, and what the grid and the contacts keep of it. See ParticleCells.glsl.
+    // Eight numbers for each particle: its group, and what the grid and the contacts keep of it. See ParticleCells.glsl.
     GLuint _linkBuffer{};
 
     // The table of the grid: the first particle of each slot.
@@ -248,10 +249,18 @@ private:
 
     uint32_t _collidingObjectCount{0};
 
-    // Of the particles that collide. Found again when one that large goes.
+    // How many objects are kept out of themselves: their particles can touch each other.
+    uint32_t _selfObjectCount{0};
+
+    // How far from the others of its object each particle is kept: 0 for the ones that are not.
+    std::vector<float> _selfDistances{};
+
+    // Of the particles that collide, and of the ones that are kept out of their object. Found again when what had them goes.
     float _largestRadius{0.f};
 
-    bool _isLargestRadiusStale{false};
+    float _largestSelfDistance{0.f};
+
+    bool _areLargestSizesStale{false};
 
     // Whether a step moved the particles since _positions was read.
     bool _arePositionsStale{false};

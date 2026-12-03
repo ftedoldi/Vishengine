@@ -30,7 +30,7 @@ constexpr GLuint RegionBinding{ConstraintBinding};
 
 // As in ParticleCells.glsl.
 constexpr uint32_t NoParticle{0xFFFFFFFF};
-constexpr uint32_t LinksPerParticle{4};
+constexpr uint32_t LinksPerParticle{8};
 constexpr uint32_t SearchesBit{0x80000000};
 
 // The side of the regions in which the particles of the objects that are near something else are told from the others
@@ -140,6 +140,7 @@ void GpuParticleSolver::_growParticles(const uint32_t capacity) {
     _inverseMasses.resize(capacity, 0.f);
     _radii.resize(capacity, 0.f);
     _groups.resize(capacity, 0);
+    _selfDistances.resize(capacity, 0.f);
 }
 
 void GpuParticleSolver::_uploadParticles(const ParticleRange particles) {
@@ -157,17 +158,21 @@ void GpuParticleSolver::_uploadParticles(const ParticleRange particles) {
         _transfer[i] = glm::vec4{0.f, 0.f, 0.f, _radii[particles.First + i]};
     }
     SendParticles(_velocityBuffer, particles.First, _transfer);
-    // Their group, and nothing of the contacts of who had these places before.
+    // Their group, where they are (at rest, when they are added) and how far they are kept from the others of their object, and
+    // nothing of the contacts of who had these places before. The ones that are kept out of their object always look for it.
     _linkTransfer.clear();
-    for (uint32_t i{0}; i < particles.Count; ++i) {
-        _linkTransfer.append_range(std::array{_groups[particles.First + i], NoParticle, 0u, 0u});
+    for (auto i{particles.First}; i < particles.First + particles.Count; ++i) {
+        _linkTransfer.append_range(std::array{_groups[i] | (_selfDistances[i] > 0.f ? SearchesBit : 0u), NoParticle, 0u, 0u,
+                                              std::bit_cast<uint32_t>(_positions[i].x), std::bit_cast<uint32_t>(_positions[i].y),
+                                              std::bit_cast<uint32_t>(_positions[i].z), std::bit_cast<uint32_t>(_selfDistances[i])});
     }
     glNamedBufferSubData(_linkBuffer, static_cast<GLintptr>(particles.First * LinksPerParticle * sizeof(uint32_t)),
                          static_cast<GLsizeiptr>(_linkTransfer.size() * sizeof(uint32_t)), _linkTransfer.data());
 }
 
 ParticleRange GpuParticleSolver::AddParticles(const std::span<const glm::vec3> positions, const std::span<const float> inverseMasses, const ParticleCollision collision) {
-    assert(positions.size() == inverseMasses.size() && !positions.empty() && collision.Radius >= 0.f);
+    assert(positions.size() == inverseMasses.size() && !positions.empty() && collision.Radius >= 0.f && collision.SelfDistance >= 0.f);
+    assert(!(collision.WithEachOther && collision.SelfDistance > 0.f));
     const auto count{static_cast<uint32_t>(positions.size())};
     auto first{_particleRanges.Allocate(count)};
     if (!first) {
@@ -182,11 +187,16 @@ ParticleRange GpuParticleSolver::AddParticles(const std::span<const glm::vec3> p
         _inverseMasses[range.First + i] = inverseMasses[i];
         _radii[range.First + i] = collision.Radius;
         _groups[range.First + i] = group;
+        _selfDistances[range.First + i] = collision.SelfDistance;
     }
     if (collision.Radius > 0.f) {
         _looseCollidingCount += collision.WithEachOther ? count : 0;
         _collidingObjectCount += collision.WithEachOther ? 0 : 1;
         _largestRadius = std::max(_largestRadius, collision.Radius);
+    }
+    if (collision.SelfDistance > 0.f) {
+        ++_selfObjectCount;
+        _largestSelfDistance = std::max(_largestSelfDistance, collision.SelfDistance);
     }
     _constraints.ForgetParticles(range);
     _uploadParticles(range);
@@ -200,12 +210,17 @@ void GpuParticleSolver::RemoveParticles(const ParticleRange particles) {
         _looseCollidingCount -= isLoose ? particles.Count : 0;
         _collidingObjectCount -= isLoose ? 0 : 1;
         // An assigned number, never a computed one.
-        _isLargestRadiusStale = _isLargestRadiusStale || radius == _largestRadius;
+        _areLargestSizesStale = _areLargestSizesStale || radius == _largestRadius;
+    }
+    if (const auto selfDistance{_selfDistances[particles.First]}; selfDistance > 0.f) {
+        --_selfObjectCount;
+        _areLargestSizesStale = _areLargestSizesStale || selfDistance == _largestSelfDistance;
     }
     for (auto i{particles.First}; i < particles.First + particles.Count; ++i) {
         _inverseMasses[i] = 0.f;
         _radii[i] = 0.f;
         _groups[i] = 0;
+        _selfDistances[i] = 0.f;
     }
     _constraints.ForgetParticles(particles);
     _uploadParticles(particles);
@@ -326,17 +341,17 @@ void GpuParticleSolver::_dispatch(const uint32_t count) {
 }
 
 bool GpuParticleSolver::CanParticlesTouch() const {
-    // Two particles that collide with everything, one of them and an object, or two objects.
-    return _looseCollidingCount + _collidingObjectCount >= 2;
+    // Two particles that collide with everything, one of them and an object, two objects, or an object that is kept out of itself.
+    return _looseCollidingCount + _collidingObjectCount >= 2 || _selfObjectCount > 0;
 }
 
-float GpuParticleSolver::_findLargestRadius() {
-    if (_isLargestRadiusStale) {
+void GpuParticleSolver::_findLargestSizes() {
+    if (_areLargestSizesStale) {
         // 0 for the free places.
         _largestRadius = _radii.empty() ? 0.f : std::ranges::max(_radii);
-        _isLargestRadiusStale = false;
+        _largestSelfDistance = _selfDistances.empty() ? 0.f : std::ranges::max(_selfDistances);
+        _areLargestSizesStale = false;
     }
-    return _largestRadius;
 }
 
 uint32_t GpuParticleSolver::ReadSearchedParticleCount() const {
@@ -348,7 +363,7 @@ uint32_t GpuParticleSolver::ReadSearchedParticleCount() const {
     uint32_t count{0};
     for (auto particle{0uz}; particle < _positions.size(); ++particle) {
         const auto isSearched{_groups[particle] == 0 || (links[particle * LinksPerParticle] & SearchesBit) != 0};
-        count += _radii[particle] > 0.f && isSearched ? 1 : 0;
+        count += (_radii[particle] > 0.f || _selfDistances[particle] > 0.f) && isSearched ? 1 : 0;
     }
     return count;
 }
@@ -458,13 +473,16 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
         shader.SetUniformFloat("Restitution", _settings.Restitution);
     }};
     if (canParticlesTouch) {
-        // A cell as large as two of the largest particles: the ones that touch a particle are in its cell, or in the ones around it.
-        const auto largestRadius{_findLargestRadius()};
+        // A cell as large as the furthest that two particles touch: two of the largest, or two of an object that is kept out of
+        // itself. The ones that touch a particle are in its cell, or in the ones around it.
+        _findLargestSizes();
+        const auto largestRadius{_largestRadius};
         const auto setGrid{[&](const Shader& shader) {
-            shader.SetUniformFloat("InverseCellSize", 1.f / (2.f * largestRadius));
+            shader.SetUniformFloat("InverseCellSize", 1.f / std::max(2.f * largestRadius, _largestSelfDistance));
             shader.SetUniformUint("SlotMask", _slotCount - 1);
             shader.SetUniformFloat("LargestRadius", largestRadius);
             shader.SetUniformFloat("SamePlaceDistance", ParticleSolver::SamePlaceDistance);
+            static_assert(ParticleSolver::NextToEachOther == 1.001f, "as in ParticlePairs.glsl");
         }};
         _gridShader.UseProgram();
         _gridShader.SetUniformUint("ParticleCount", particleCount);

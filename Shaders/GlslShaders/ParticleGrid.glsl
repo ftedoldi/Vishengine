@@ -17,9 +17,9 @@ uniform uint ParticleCount;
 
 void main() {
     const uint particle = gl_GlobalInvocationID.x;
-    if (particle >= ParticleCount || velocities[particle].w <= 0.0 || !Searches(links[4 * particle + LinkGroup])) {
+    if (particle >= ParticleCount || !Searches(particle, velocities[particle].w)) {
         return;
     }
     // Whoever was the first is the next of this one: the others that are doing the same do not see a list without it.
-    links[4 * particle + LinkNext] = atomicExchange(heads[SlotOf(CellOf(positions[particle].xyz))], particle);
+    links[LinksPerParticle * particle + LinkNext] = atomicExchange(heads[SlotOf(CellOf(positions[particle].xyz))], particle);
 }

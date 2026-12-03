@@ -4,7 +4,8 @@
 // their own object around, which they do not collide with, are then left out of the grid and look for nothing. Space is divided
 // into regions, much larger than the cells of the grid, hashed into slots as they are. Run twice: the first time every particle
 // that collides marks the regions it may be in during the step with its group, the second each particle of an object looks at
-// what marked its regions. The particles that collide with everything always look. See GpuParticleSolver.
+// what marked its regions. The particles that collide with everything always look, and so do the ones that are kept out of their
+// own object. See GpuParticleSolver.
 
 layout (local_size_x = 64) in;
 
@@ -39,7 +40,7 @@ void main() {
     if (velocityAndRadius.w <= 0.0) {
         return;
     }
-    const uint group = links[4 * particle + LinkGroup] & GroupMask;
+    const uint group = links[LinksPerParticle * particle + LinkGroup] & GroupMask;
     if (!IsMarking && group == 0) {
         return;
     }
@@ -66,6 +67,7 @@ void main() {
         }
     }
     if (!IsMarking) {
-        links[4 * particle + LinkGroup] = group | (isNearOthers ? SearchesBit : 0u);
+        const bool isKeptOutOfItsObject = links[LinksPerParticle * particle + LinkSelfDistance] != 0u;
+        links[LinksPerParticle * particle + LinkGroup] = group | (isNearOthers || isKeptOutOfItsObject ? SearchesBit : 0u);
     }
 }

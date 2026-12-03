@@ -30,7 +30,6 @@ layout (std430, binding = 3) readonly buffer MovedParticles { MovedParticle move
 #include "ParticlePairs.glsl"
 
 uniform uint ParticleCount;
-uniform float LargestRadius;
 
 void main() {
     const uint particle = gl_GlobalInvocationID.x;
@@ -47,19 +46,18 @@ void main() {
     vec3 velocity = own.Velocity.xyz;
 
     // The contacts with the other particles, if it had any: what each wanted, less what the two are doing.
-    if (links[4 * particle + LinkCrowding + 1 - ReadCrowding] != 0) {
+    if (links[LinksPerParticle * particle + LinkCrowding + 1 - ReadCrowding] != 0) {
         velocity += own.Wanted.xyz;
-        const uint group = links[4 * particle + LinkGroup] & GroupMask;
-        const float crowding = uintBitsToFloat(links[4 * particle + LinkCrowding + ReadCrowding]);
-        const ivec3 firstCell = CellOf(positionAndWeight.xyz - (radius + LargestRadius));
-        const ivec3 lastCell = CellOf(positionAndWeight.xyz + (radius + LargestRadius));
+        const Searcher searcher = MakeSearcher(particle, positionAndWeight, radius);
+        const ivec3 firstCell = CellOf(positionAndWeight.xyz - searcher.Reach);
+        const ivec3 lastCell = CellOf(positionAndWeight.xyz + searcher.Reach);
         for (int x = firstCell.x; x <= lastCell.x; ++x) {
             for (int y = firstCell.y; y <= lastCell.y; ++y) {
                 for (int z = firstCell.z; z <= lastCell.z; ++z) {
                     const ivec3 cell = ivec3(x, y, z);
-                    for (uint other = heads[SlotOf(cell)]; other != NoParticle; other = links[4 * other + LinkNext]) {
+                    for (uint other = heads[SlotOf(cell)]; other != NoParticle; other = links[LinksPerParticle * other + LinkNext]) {
                         Touch touch;
-                        if (FindTouch(particle, positionAndWeight, radius, group, crowding, other, cell, touch)) {
+                        if (FindTouch(searcher, other, cell, touch)) {
                             velocity -= touch.Share * dot(touch.Normal, own.Velocity.xyz - moved[other].Velocity.xyz) * touch.Normal;
                         }
                     }

@@ -34,6 +34,13 @@ struct ParticleCollision {
     // Whether the particles of the object collide with each other, e.g. a block of marbles. The ones of a rope do not: its segments are
     // shorter than it is thick.
     bool WithEachOther{false};
+
+    // In meters, for an object whose particles do not collide with each other: the ones that are further than this when the object
+    // is at rest (where they are when they are added) are kept this far from each other all the same. The others, which are next
+    // to each other in it, are left to what links them. A cloth that does not go through itself: its threads are not there, only
+    // its particles, so this is as long as a thread, or a particle goes through the square that four others make.
+    // 0: they all go through each other.
+    float SelfDistance{0.f};
 };
 
 // Moves particles linked by constraints, with XPBD (extended position based dynamics) in small steps. A step is divided into
@@ -62,7 +69,15 @@ struct ParticleCollision {
 // The contacts are found once for each step, not for each substep: the pairs of particles that may touch during the step, given where
 // each is going, from a SpatialHash. In the substeps only those pairs are checked, and pushed apart if they overlap.
 // Only the particles that have something to touch are searched: the ones of an object that does not collide with itself, as a cloth,
-// only where another object is, and never among themselves.
+// only where another object is, and never among themselves. The ones of an object that is kept out of itself (SelfDistance) are
+// looked for on their own, among the ones of that object: the pairs that get that close going as they are at the beginning of the
+// step, each anywhere on its way. What holds the particles of an object together turns them during the step, so some pairs are
+// missed until the step after: measured on a cloth of 121 particles that hangs by two corners and folds onto the floor, two of
+// them get within 0.16 of the distance they are kept at, for a moment, while it falls (0.56 on the GPU, which looks for the
+// contacts in every substep), and are at it when the cloth lies (0.80 on the GPU, which is softer: see GpuParticleSolver).
+// The particles next to each other in the object are not kept apart this way, but left to what links them: kept apart too, at the
+// distance they are at rest, the folds of that cloth never came to rest (between 0.6 and 0.96 of the distance), the contacts
+// undoing what the constraints did, and a step cost twice as much.
 // Where it is going: straight, at the velocity it has when the step begins, or less far if a plane or a particle on its way stops it.
 // A particle that an impact throws elsewhere during the step may miss, for the rest of that step, the ones it was not going to meet:
 // it is then taken out of them, slowly.
@@ -171,6 +186,11 @@ public:
     // the gravity pushes into it at every substep, would bounce up by a little every time.
     static constexpr float RestingSubsteps{2.f};
 
+    // Two particles of an object that is kept out of itself go through each other when they are no further than this at rest, in
+    // the distance they are kept at: the ones at that distance and the ones a rounding beyond it, as the particles of a cloth along
+    // its threads.
+    static constexpr float NextToEachOther{1.001f};
+
     // 0 for the fixed particles, and for the free places.
     [[nodiscard]] std::span<const float> GetInverseMasses() const { return _inverseMasses; }
 
@@ -195,6 +215,9 @@ private:
     // Which of the colliding particles may touch another one in the step: from _collidingParticles and their motions in _stepMotions,
     // to _searchedParticles and theirs. slack: how much further than its motion says a particle may go.
     void _chooseSearchedParticles(float slack);
+
+    // Adds the pairs of particles of the same object that may get closer than its SelfDistance during a step of deltaSeconds.
+    void _findSelfPairs(float deltaSeconds);
 
     // Also remembers the contacts that touched, for _solveContactVelocities().
     void _solveContacts(float substepSeconds);
@@ -236,6 +259,15 @@ private:
 
     uint32_t _nextGroup{1};
 
+    // Where each particle was when it was added: how far two of an object are when it is at rest. And how far from the others of
+    // its object it is kept: 0 for the ones that are not.
+    std::vector<glm::vec3> _restPositions{};
+
+    std::vector<float> _selfDistances{};
+
+    // The objects that are kept out of themselves.
+    std::vector<ParticleRange> _selfObjects{};
+
     // The ones the colliding particles stay above.
     MovingPlanes _planes{};
 
@@ -243,6 +275,8 @@ private:
     struct ContactPair {
         uint32_t First{};
         uint32_t Second{};
+        // How far from each other they are kept. 0: as far as their radii say.
+        float Distance{0.f};
     };
 
     std::vector<ContactPair> _contactPairs{};
@@ -342,6 +376,13 @@ private:
     SpatialHash _spatialHash{};
 
     SpatialHash _groupedHash{};
+
+    // Of the particles of an object that is kept out of itself, with them and how far each goes in the step.
+    SpatialHash _selfHash{};
+
+    std::vector<uint32_t> _selfParticles{};
+
+    std::vector<glm::vec3> _selfMotions{};
 
     // The distance constraints, and the color of each.
     ColoredConstraints _constraints{};

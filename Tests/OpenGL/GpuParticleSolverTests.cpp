@@ -1361,3 +1361,190 @@ TEST_F(GpuParticleSolverTest, WithAnOddNumberOfSubstepsThePositionsAreStillWhere
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Objects that are kept out of themselves
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// Two layers of side * side particles, 10 cm apart in each, the upper one over the lower one: a single object, as a cloth
+// folded in two without its threads. The particles of the lower layer are fixed; the upper one is the second half of the range.
+template<typename Solver>
+ParticleRange AddTwoLayers(Solver& solver, const float lowerHeight, const float upperHeight, const uint32_t side, const ParticleCollision collision) {
+    std::vector<glm::vec3> positions{};
+    std::vector<float> inverseMasses{};
+    for (const auto height : {lowerHeight, upperHeight}) {
+        for (uint32_t x{0}; x < side; ++x) {
+            for (uint32_t z{0}; z < side; ++z) {
+                positions.emplace_back(0.1f * static_cast<float>(x), height, 0.1f * static_cast<float>(z));
+                inverseMasses.push_back(height == lowerHeight ? 0.f : 100.f);
+            }
+        }
+    }
+    return solver.AddParticles(positions, inverseMasses, collision);
+}
+
+}
+
+TEST_F(GpuParticleSolverTest, TheParticlesOfAnObjectAreKeptApartByItsSelfDistanceAsOnTheCpu) {
+    if (!HasOpenGL()) { return; }
+    SetSettings(WithoutGravity);
+    // 30 cm apart when the object is at rest, and coming together. Nothing else: an object alone can touch itself.
+    OnBoth([](auto& solver) {
+        const std::vector positions{glm::vec3{0.f}, glm::vec3{0.3f, 0.f, 0.f}};
+        const auto object{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.SelfDistance = 0.2f})};
+        solver.SetVelocity(object.First, {1.f, 0.f, 0.f});
+        solver.SetVelocity(object.First + 1, {-1.f, 0.f, 0.f});
+    });
+    ASSERT_TRUE(Solver->CanParticlesTouch());
+    for (int frame{0}; frame < 30; ++frame) {
+        Simulate(Step);
+        ASSERT_GE(Distance(0, 1), 0.2f - 1e-4f) << "frame " << frame;
+    }
+    EXPECT_NEAR(Distance(0, 1), 0.2f, 1e-3f) << "they met, and stopped";
+    EXPECT_LT(LargestDifference(), 1e-4f);
+    EXPECT_EQ(Solver->ReadSearchedParticleCount(), 2u);
+}
+
+TEST_F(GpuParticleSolverTest, TwoParticlesThatAreNextToEachOtherAtRestGoThroughEachOther) {
+    if (!HasOpenGL()) { return; }
+    SetSettings(WithoutGravity);
+    // 5 cm apart at rest, closer than the object is kept out of itself: what links them holds them, and here nothing does. And
+    // a third one, 20 cm from the first, which is kept out.
+    const std::vector positions{glm::vec3{3.f, 1.f, 2.f}, glm::vec3{3.05f, 1.f, 2.f}, glm::vec3{3.f, 1.2f, 2.f}};
+    const auto object{Solver->AddParticles(positions, std::vector<float>{1.f, 1.f, 0.f}, {.SelfDistance = 0.1f})};
+    Solver->SetVelocity(object.First, {1.f, 1.f, 0.f});
+    for (int frame{0}; frame < 30; ++frame) {
+        Solver->Step(Step);
+        ASSERT_GE(Distance(object.First, object.First + 2), 0.1f - 1e-4f) << "frame " << frame;
+    }
+    EXPECT_GT(Solver->ReadPositions()[object.First].x, 3.4f) << "through the second one";
+    EXPECT_EQ(Solver->ReadPositions()[object.First + 1], positions[1]);
+}
+
+TEST_F(GpuParticleSolverTest, ALayerOfAnObjectThatIsKeptOutOfItselfLiesOnAnotherOne) {
+    if (!HasOpenGL()) { return; }
+    for (const auto selfDistance : {0.1f, 0.f}) {
+        SCOPED_TRACE(selfDistance);
+        Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        const auto layers{AddTwoLayers(*Solver, 0.f, 0.5f, 4, {.SelfDistance = selfDistance})};
+        EXPECT_EQ(Solver->CanParticlesTouch(), selfDistance > 0.f);
+        for (int frame{0}; frame < 60; ++frame) {
+            Solver->Step(Step);
+        }
+        for (uint32_t i{0}; i < 16; ++i) {
+            const auto height{Solver->ReadPositions()[layers.First + 16 + i].y};
+            if (selfDistance > 0.f) {
+                // Each particle over the same one of the lower layer.
+                ASSERT_NEAR(height, 0.1f, 5e-3f) << "particle " << i;
+            } else {
+                ASSERT_LT(height, -1.f) << "particle " << i << " goes through";
+            }
+        }
+    }
+}
+
+TEST_F(GpuParticleSolverTest, AnObjectKeptOutOfItselfTouchesTheOthersAtItsRadius) {
+    if (!HasOpenGL()) { return; }
+    const std::vector positions{glm::vec3{0.f}, glm::vec3{0.3f, 0.f, 0.f}};
+    const auto object{Solver->AddParticles(positions, std::vector<float>(2, 0.f), {.Radius = 0.02f, .SelfDistance = 0.2f})};
+    const auto ball{AddParticle(*Solver, {0.f, 0.5f, 0.f}, 1.f, 0.1f)};
+    // And one that is kept out of itself and collides with nothing else: the ball goes through it.
+    const std::vector others{glm::vec3{0.f, -1.f, 0.f}, glm::vec3{0.3f, -1.f, 0.f}};
+    static_cast<void>(Solver->AddParticles(others, std::vector<float>(2, 0.f), {.SelfDistance = 0.2f}));
+    const auto falling{AddParticle(*Solver, {0.3f, 0.5f, 0.f}, 1.f, 0.1f)};
+    for (int frame{0}; frame < 60; ++frame) {
+        Solver->Step(Step);
+    }
+    EXPECT_NEAR(Distance(object.First, ball), 0.12f, 1e-3f);
+    EXPECT_NEAR(Distance(object.First + 1, falling), 0.12f, 1e-3f);
+    Solver->RemoveParticles(object);
+    for (int frame{0}; frame < 60; ++frame) {
+        Solver->Step(Step);
+    }
+    EXPECT_LT(Solver->ReadPositions()[ball].y, -2.f);
+    EXPECT_LT(Solver->ReadPositions()[falling].y, -2.f);
+}
+
+TEST_F(GpuParticleSolverTest, WhatTakesThePlaceOfAnObjectKeptOutOfItselfIsNot) {
+    if (!HasOpenGL()) { return; }
+    SetSettings(WithoutGravity);
+    const std::vector positions{glm::vec3{0.f}, glm::vec3{0.3f, 0.f, 0.f}};
+    const auto object{Solver->AddParticles(positions, std::vector<float>(2, 1.f), {.SelfDistance = 0.2f})};
+    Solver->RemoveParticles(object);
+    EXPECT_FALSE(Solver->CanParticlesTouch());
+    const auto other{Solver->AddParticles(positions, std::vector<float>(2, 1.f))};
+    ASSERT_EQ(other.First, object.First);
+    // What makes the contacts be looked for.
+    static_cast<void>(AddBlock(*Solver, {50.f, 0.f, 0.f}, {2, 1, 1}));
+    Solver->SetVelocity(other.First, {1.f, 0.f, 0.f});
+    for (int frame{0}; frame < 30; ++frame) {
+        Solver->Step(Step);
+    }
+    EXPECT_GT(Solver->ReadPositions()[other.First].x, Solver->ReadPositions()[other.First + 1].x) << "through the other one";
+}
+
+TEST_F(GpuParticleSolverTest, AClothThatIsKeptOutOfItselfDoesNotFallIntoItself) {
+    if (!HasOpenGL()) { return; }
+    // A cloth that hangs by two corners, half of it on the floor: it folds onto itself there. No two of its particles closer
+    // than its threads are long, but the ones that a thread links.
+    constexpr uint32_t side{11};
+    std::vector<glm::vec3> positions{};
+    OnBoth([&](auto& solver) {
+        positions.clear();
+        solver.SetPlanes(std::vector{Floor});
+        // As AddCloth() makes it, but vertical: the first row at the top, held by its two ends.
+        std::vector<float> inverseMasses{};
+        for (uint32_t row{0}; row < side; ++row) {
+            for (uint32_t column{0}; column < side; ++column) {
+                positions.emplace_back(0.1f * static_cast<float>(column), 0.5f - 0.1f * static_cast<float>(row), 0.001f * static_cast<float>(row));
+                inverseMasses.push_back(row == 0 && (column == 0 || column == side - 1) ? 0.f : 100.f);
+            }
+        }
+        const auto cloth{solver.AddParticles(positions, inverseMasses, {.Radius = 0.02f, .SelfDistance = 0.1f})};
+        std::vector<DistanceConstraint> constraints{};
+        const auto link{[&](const uint32_t row, const uint32_t column, const uint32_t otherRow, const uint32_t otherColumn) {
+            if (otherRow < side && otherColumn < side) {
+                const auto first{row * side + column};
+                const auto second{otherRow * side + otherColumn};
+                constraints.push_back({.First = cloth.First + first, .Second = cloth.First + second, .RestLength = glm::distance(positions[first], positions[second])});
+            }
+        }};
+        for (uint32_t row{0}; row < side; ++row) {
+            for (uint32_t column{0}; column < side; ++column) {
+                link(row, column, row, column + 1);
+                link(row, column, row + 1, column);
+                link(row, column, row + 1, column + 1);
+                link(row, column + 1, row + 1, column);
+            }
+        }
+        static_cast<void>(solver.AddDistanceConstraints(constraints));
+    });
+    // Of how far two particles are kept, how far the two that are the closest are.
+    const auto closest{[&](const std::span<const glm::vec3> where) {
+        auto least{1.f};
+        for (uint32_t i{0}; i < side * side; ++i) {
+            for (auto j{i + 1}; j < side * side; ++j) {
+                if (glm::distance(positions[i], positions[j]) > 0.1f * ParticleSolver::NextToEachOther) {
+                    least = std::min(least, glm::distance(where[i], where[j]) / 0.1f);
+                }
+            }
+        }
+        return least;
+    }};
+    auto least{1.f};
+    auto leastOnTheCpu{1.f};
+    for (int frame{0}; frame < 180; ++frame) {
+        Simulate(Step);
+        least = std::min(least, closest(Solver->ReadPositions()));
+        leastOnTheCpu = std::min(leastOnTheCpu, closest(Reference.GetPositions()));
+    }
+    // Measured: 0.56 at the least while it falls, and 0.80 when it lies: softer than on the CPU, where it lies at 1.00. But there
+    // it gets to 0.16 for a moment while it falls: the pairs are looked for once in a step, where the particles are going, and what
+    // holds a cloth together turns them.
+    EXPECT_GT(least, 0.3f);
+    EXPECT_GT(closest(Solver->ReadPositions()), 0.7f);
+    EXPECT_GT(leastOnTheCpu, 0.05f);
+    EXPECT_GT(closest(Reference.GetPositions()), 0.9f);
+}

@@ -110,11 +110,14 @@ uint32_t ParticleSolver::_allocateParticles(const uint32_t count) {
     _inverseMasses.resize(capacity, 0.f);
     _radii.resize(capacity, 0.f);
     _groups.resize(capacity, 0);
+    _restPositions.resize(capacity, glm::vec3{0.f});
+    _selfDistances.resize(capacity, 0.f);
     return *_particleRanges.Allocate(count);
 }
 
 ParticleRange ParticleSolver::AddParticles(const std::span<const glm::vec3> positions, const std::span<const float> inverseMasses, const ParticleCollision collision) {
-    assert(positions.size() == inverseMasses.size() && !positions.empty() && collision.Radius >= 0.f);
+    assert(positions.size() == inverseMasses.size() && !positions.empty() && collision.Radius >= 0.f && collision.SelfDistance >= 0.f);
+    assert(!(collision.WithEachOther && collision.SelfDistance > 0.f));
     const auto count{static_cast<uint32_t>(positions.size())};
     const ParticleRange range{.First = _allocateParticles(count), .Count = count};
     const auto group{collision.WithEachOther ? 0u : _nextGroup++};
@@ -126,6 +129,11 @@ ParticleRange ParticleSolver::AddParticles(const std::span<const glm::vec3> posi
         _inverseMasses[range.First + i] = inverseMasses[i];
         _radii[range.First + i] = collision.Radius;
         _groups[range.First + i] = group;
+        _restPositions[range.First + i] = positions[i];
+        _selfDistances[range.First + i] = collision.SelfDistance;
+    }
+    if (collision.SelfDistance > 0.f) {
+        _selfObjects.push_back(range);
     }
     _constraints.ForgetParticles(range);
     return range;
@@ -137,7 +145,9 @@ void ParticleSolver::RemoveParticles(const ParticleRange particles) {
         _inverseMasses[i] = 0.f;
         _radii[i] = 0.f;
         _groups[i] = 0;
+        _selfDistances[i] = 0.f;
     }
+    std::erase_if(_selfObjects, [&](const ParticleRange object) { return object.First == particles.First; });
     _constraints.ForgetParticles(particles);
     _particleRanges.Free(particles.First, particles.Count);
 }
@@ -183,6 +193,7 @@ void ParticleSolver::Step(const float deltaSeconds) {
     }
     _constraints.Sort();
     _findContactPairs(deltaSeconds);
+    _findSelfPairs(deltaSeconds);
     _planes.BeginStep(deltaSeconds);
 
     const auto substepSeconds{deltaSeconds / static_cast<float>(_settings.Substeps)};
@@ -606,6 +617,53 @@ void ParticleSolver::_findContactPairs(const float deltaSeconds) {
     _contactPairs.insert(_contactPairs.end(), _stoppedPairs.begin(), repeated.begin());
 }
 
+void ParticleSolver::_findSelfPairs(const float deltaSeconds) {
+    const auto slack{glm::length(_settings.Gravity) * deltaSeconds * deltaSeconds};
+    for (const auto [first, count] : _selfObjects) {
+        // How far each particle goes in the step: straight at its velocity, or where it is put, for a fixed one that is moved.
+        _selfParticles.resize(count);
+        std::ranges::iota(_selfParticles, first);
+        _selfMotions.resize(count);
+        glm::vec3 common{0.f};
+        for (uint32_t i{0}; i < count; ++i) {
+            _selfMotions[i] = _velocities[first + i] * deltaSeconds;
+        }
+        for (const auto& [particle, start, target] : _fixedParticleMoves) {
+            if (particle >= first && particle < first + count) {
+                _selfMotions[particle - first] = target - start;
+            }
+        }
+        for (const auto motion : _selfMotions) {
+            common += motion / static_cast<float>(count);
+        }
+        // Two of them get closer by what each does that the object as a whole does not: for a cloth that falls, or is carried,
+        // next to nothing.
+        auto furthest{0.f};
+        for (const auto motion : _selfMotions) {
+            furthest = std::max(furthest, glm::distance(motion, common));
+        }
+        const auto selfDistance{_selfDistances[first]};
+        const auto reach{selfDistance + 2.f * furthest + 2.f * slack};
+        _selfHash.Build(_positions, _selfParticles, reach);
+        for (uint32_t i{0}; i < count; ++i) {
+            const auto particle{first + i};
+            _selfHash.ForEachNear(_positions[particle], reach, [&](const uint32_t other) {
+                // Each pair once, and not two that nothing moves.
+                if (other <= particle || _inverseMasses[particle] + _inverseMasses[other] == 0.f) {
+                    return;
+                }
+                // Not the ones that are that close in the object at rest: next to each other on a thread, which holds them.
+                // The others, each anywhere on its way, seen by who moves as the object does: either may be stopped.
+                if (glm::distance(_restPositions[particle], _restPositions[other]) > selfDistance * NextToEachOther &&
+                    SegmentDistance(_positions[particle], _selfMotions[i] - common, _positions[other], _selfMotions[other - first] - common) <=
+                            selfDistance + 2.f * slack) {
+                    _contactPairs.push_back({.First = particle, .Second = other, .Distance = selfDistance});
+                }
+            });
+        }
+    }
+}
+
 void ParticleSolver::_solveContacts(const float substepSeconds) {
     _touchingContacts.clear();
     // How far a particle went in this substep by its motion: its velocity, and what the constraints added to it. Not what took it out
@@ -616,10 +674,10 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
 
     // Particle against particle: a distance constraint that only pushes, when they are closer than their radii. The velocities are still
     // the ones of the free motion: what they were doing before the contact.
-    for (const auto [first, second] : _contactPairs) {
+    for (const auto [first, second, distance] : _contactPairs) {
         const auto difference{_positions[first] - _positions[second]};
         const auto length{glm::length(difference)};
-        const auto minimum{_radii[first] + _radii[second]};
+        const auto minimum{distance > 0.f ? distance : _radii[first] + _radii[second]};
         if (length >= minimum) {
             continue;
         }
