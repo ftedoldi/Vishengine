@@ -279,8 +279,8 @@ void PhysicsSystem::_addBody(entt::registry& registry, const entt::entity entity
     std::ranges::transform(positions, solverPositions.begin(),
                            [&](const glm::vec3 position) { return world.Position + world.Rotation * position - _origin; });
 
-    // What collides with the other particles needs the solver that has those contacts.
-    if (_gpuSolver && !collision.WithEachOther) {
+    // All in the same solver: the particles of one do not touch the ones of the other.
+    if (_gpuSolver) {
         static_cast<void>(_addBodyTo(*_gpuSolver, _gpuBodies, true, registry, entity, positions, solverPositions, inverseMasses, collision, constraints));
         return;
     }

@@ -1,5 +1,6 @@
-// The physics in the scene with the solver on the GPU: the ropes and the cloths are simulated there, and drawn as the ones of the same
-// scene that the system simulates on the CPU, which is tested against the physics (PhysicsSystemTests).
+// The physics in the scene with the solver on the GPU: the objects are simulated there, and drawn as the ones of the same scene
+// that the system simulates on the CPU, which is tested against the physics (PhysicsSystemTests). Not what several particles
+// do when they touch each other, which the two solvers do in different ways: see GpuParticleSolver.
 
 #include "Support/GlmTesting.h"
 #include "Support/OpenGLTest.h"
@@ -232,22 +233,22 @@ protected:
 // Who simulates what
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(GpuPhysicsSystemTest, TheRopesAndTheClothsAreOnTheGpuAndTheLooseParticlesOnTheCpu) {
+TEST_F(GpuPhysicsSystemTest, AllTheObjectsAreOnTheGpu) {
     const auto rope{MakeRope({0.f, 0.f, 0.f})};
     const auto cloth{MakeCloth(Transform{{5.f, 0.f, 0.f}}, SmallCloth)};
     const auto block{MakeLooseParticles({10.f, 0.f, 0.f})};
     Frame(0);
 
-    ASSERT_TRUE(Gpu.Registry.get<ParticleBody>(rope).IsOnGpu);
-    ASSERT_TRUE(Gpu.Registry.get<ParticleBody>(cloth).IsOnGpu);
-    EXPECT_FALSE(Gpu.Registry.get<ParticleBody>(block).IsOnGpu);
-    // Each is the first of its solver: the places of one are not the ones of the other.
+    for (const auto entity : {rope, cloth, block}) {
+        ASSERT_TRUE(Gpu.Registry.get<ParticleBody>(entity).IsOnGpu);
+    }
+    // One after the other in the same solver: what is in two does not touch.
     EXPECT_EQ(GpuRangeOf(rope).First, 0u);
     EXPECT_EQ(GpuRangeOf(cloth).First, 5u);
-    EXPECT_EQ(GpuRangeOf(block).First, 0u);
-    EXPECT_GE(GpuSolver->GetParticleCount(), 5u + 81u);
+    EXPECT_EQ(GpuRangeOf(block).First, 5u + 81u);
     EXPECT_VEC3_NEAR(GpuSolver->ReadPositions()[5 + 4], glm::vec3(5.f, 0.f, 0.f), 1e-6f);
-    EXPECT_VEC3_NEAR(Gpu.System->GetSolver().GetPositions()[13], glm::vec3(10.f, 0.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(GpuSolver->ReadPositions()[5 + 81 + 13], glm::vec3(10.f, 0.f, 0.f), 1e-6f);
+    EXPECT_EQ(Gpu.System->GetSolver().GetParticleCount(), 0u) << "nothing on the CPU";
 
     // Without a solver on the GPU, all on the CPU.
     for (const auto entity : {rope, cloth, block}) {
@@ -386,29 +387,65 @@ TEST_F(GpuPhysicsSystemTest, ADestroyedRopeGivesItsPlacesOnTheGpuToTheNextOne) {
     EXPECT_LT(LargestLineDifference(), Near);
 }
 
-TEST_F(GpuPhysicsSystemTest, WhatIsDestroyedIsFreedInItsOwnSolver) {
+TEST_F(GpuPhysicsSystemTest, WhatIsDestroyedLeavesTheOthersWhereTheyAre) {
     MakeFloor(Transform{{0.f, -3.f, 0.f}});
-    // The first of the solver on the GPU, and the first of the one on the CPU: the same places, in two solvers.
     const auto rope{MakeRope({0.f, 0.f, 0.f})};
     const auto block{MakeLooseParticles({10.f, 0.f, 0.f})};
     Run(10);
-    ASSERT_EQ(GpuRangeOf(rope).First, GpuRangeOf(block).First);
+    ASSERT_EQ(GpuRangeOf(block).First, 5u);
 
     Destroy(rope);
     Run(60);
-    for (const auto particle : Gpu.System->GetSolver().GetPositions().subspan(0, 27)) {
+    for (const auto particle : GpuParticlesOf(block)) {
         ASSERT_LT(particle.y, -2.f) << "the loose particles are still there, and fell";
         ASSERT_GE(particle.y, -3.f + 0.1f - 1e-3f);
     }
-    EXPECT_LT(LargestLineDifference(), 1e-3f);
 
+    // What comes next takes the places that are free, from the first: the cloths are made before the loose particles.
     Destroy(block);
     const auto cloth{MakeCloth(Transform{{0.f, 3.f, 0.f}}, SmallCloth)};
     const auto other{MakeLooseParticles({10.f, 0.f, 0.f})};
     Run(30);
     EXPECT_EQ(GpuRangeOf(cloth).First, 0u);
-    EXPECT_EQ(GpuRangeOf(other).First, 0u);
+    EXPECT_EQ(GpuRangeOf(other).First, 81u);
     EXPECT_LT(LargestShapeDifference(), Near);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The objects touch each other
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(GpuPhysicsSystemTest, AClothLiesOnAnotherOne) {
+    MakeFloor();
+    const auto lower{MakeCloth(Transform{{0.f, 0.5f, 0.f}}, LooseCloth)};
+    const auto upper{MakeCloth(Transform{{0.f, 0.8f, 0.f}}, LooseCloth)};
+    Run(120);
+    // Each particle of the upper one on the same particle of the lower one, which is on the floor: 4 cm thick each.
+    for (const auto particle : GpuParticlesOf(lower)) {
+        ASSERT_NEAR(particle.y, 0.02f, 2e-3f);
+    }
+    for (const auto particle : GpuParticlesOf(upper)) {
+        ASSERT_NEAR(particle.y, 0.06f, 4e-3f);
+    }
+}
+
+TEST_F(GpuPhysicsSystemTest, LooseParticlesPileUpOnACloth) {
+    MakeFloor();
+    const auto cloth{MakeCloth(Transform{{0.f, 0.02f, -0.5f}}, LooseCloth)};
+    // Over the middle of the cloth, the sphere in the middle of each layer over a particle of it: a sphere at rest on the floor
+    // there, 8 cm from that particle, is in the cloth. They push its particles aside, and lie between them.
+    const auto block{MakeLooseParticles({0.f, 0.6f, 0.f})};
+    Run(180);
+    const auto spheres{GpuParticlesOf(block)};
+    for (auto i{0uz}; i < spheres.size(); ++i) {
+        ASSERT_GE(spheres[i].y, 0.1f - 1e-3f) << "sphere " << i << " is in the floor";
+        for (auto j{i + 1}; j < spheres.size(); ++j) {
+            ASSERT_GE(glm::distance(spheres[i], spheres[j]), 0.2f * 0.97f) << i << " and " << j;
+        }
+        for (const auto particle : GpuParticlesOf(cloth)) {
+            ASSERT_GE(glm::distance(spheres[i], particle), 0.12f * 0.9f) << "sphere " << i << " is in the cloth";
+        }
+    }
 }
 
 TEST_F(GpuPhysicsSystemTest, TheAnchorsOfAClothThatIsGoneHoldNothing) {
