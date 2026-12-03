@@ -550,3 +550,418 @@ TEST(ParticleSolver, ContactsNeverAddEnergy) {
     }
     EXPECT_LT(energy(), start * 0.5f) << "the impacts took energy away";
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Which pairs are checked, and what leaving an overlap does
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+constexpr float BlockRadius{0.1f};
+
+constexpr float BlockMass{0.05f};
+
+// A block of spheres around center: sphere (x, y, z) is the one at x * counts.y * counts.z + y * counts.z + z.
+ParticleRange AddBlock(ParticleSolver& solver, const glm::vec3 center, const glm::uvec3 counts, const float spacing = 0.22f) {
+    std::vector<glm::vec3> positions{};
+    for (uint32_t x{0}; x < counts.x; ++x) {
+        for (uint32_t y{0}; y < counts.y; ++y) {
+            for (uint32_t z{0}; z < counts.z; ++z) {
+                positions.push_back(center + (glm::vec3{x, y, z} - (glm::vec3{counts} - 1.f) * 0.5f) * spacing);
+            }
+        }
+    }
+    return solver.AddParticles(positions, std::vector<float>(positions.size(), 1.f / BlockMass), {.Radius = BlockRadius, .WithEachOther = true});
+}
+
+void SetVelocities(ParticleSolver& solver, const ParticleRange range, const glm::vec3 velocity) {
+    for (auto i{range.First}; i < range.First + range.Count; ++i) {
+        solver.SetVelocity(i, velocity);
+    }
+}
+
+float FastestUp(const ParticleSolver& solver, const ParticleRange range) {
+    auto fastest{0.f};
+    for (auto i{range.First}; i < range.First + range.Count; ++i) {
+        fastest = std::max(fastest, solver.GetVelocities()[i].y);
+    }
+    return fastest;
+}
+
+float FastestSpeed(const ParticleSolver& solver, const ParticleRange range) {
+    auto fastest{0.f};
+    for (auto i{range.First}; i < range.First + range.Count; ++i) {
+        fastest = std::max(fastest, glm::length(solver.GetVelocities()[i]));
+    }
+    return fastest;
+}
+
+// The distance between the two spheres of the range that are the closest.
+float ClosestTwo(const ParticleSolver& solver, const ParticleRange range) {
+    auto closest{1e9f};
+    for (auto i{range.First}; i < range.First + range.Count; ++i) {
+        for (auto j{i + 1}; j < range.First + range.Count; ++j) {
+            closest = std::min(closest, glm::distance(solver.GetPositions()[i], solver.GetPositions()[j]));
+        }
+    }
+    return closest;
+}
+
+}
+
+TEST(ParticleSolver, ABlockThatFallsTogetherHasNoMorePairsToCheckAsItGetsFaster) {
+    ParticleSolver solver{};
+    // 2 mm apart: each sphere is checked against the 6 next to it, and touches none.
+    const auto block{AddBlock(solver, glm::vec3{0.f}, {4, 4, 4}, 0.202f)};
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetContactPairCount(), 3u * 3u * 4u * 4u);
+    // 49 m/s after 5 seconds, 82 cm in a step: more than the block is wide. Nothing has changed for the spheres, which fall together.
+    Simulate(solver, 5.f);
+    ASSERT_LT(solver.GetVelocities()[block.First].y, -45.f);
+    EXPECT_EQ(solver.GetContactPairCount(), 3u * 3u * 4u * 4u) << "of the " << 64 * 63 / 2 << " there are";
+}
+
+TEST(ParticleSolver, AFastParticleIsCheckedOnlyAgainstWhatIsOnItsWay) {
+    ParticleSolver solver{WithoutGravity()};
+    // 216 still spheres, 10 cm from each other: from -0.75 to 0.75 along each axis.
+    static_cast<void>(AddBlock(solver, glm::vec3{0.f}, {6, 6, 6}, 0.3f));
+    // 2 m in a step, 3 m above them.
+    const auto above{solver.AddParticle({-1.9f, 3.f, 0.15f}, BlockMass, BlockRadius)};
+    solver.SetVelocity(above, {120.f, 0.f, 0.f});
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetContactPairCount(), 0u);
+
+    // And along one of their rows, from x = -1.9 to 0.1: through the spheres at -0.75, -0.45, -0.15, and up to the one at 0.15.
+    const auto through{solver.AddParticle({-1.9f, 0.15f, 0.15f}, BlockMass, BlockRadius)};
+    solver.SetVelocity(through, {120.f, 0.f, 0.f});
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetContactPairCount(), 4u) << "of the " << 218 * 217 / 2 << " there are";
+}
+
+TEST(ParticleSolver, AColumnThatLandsFastDoesNotGoThroughItself) {
+    // The floor stops the first sphere, which stops the one behind it, and so on up the column: all in the same step, at whose
+    // beginning none of them was going to meet another, since they were falling together.
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    const auto column{AddBlock(solver, {0.f, 3.f, 0.f}, {1, 8, 1})};
+    // 33 cm in a step: more than a sphere and the gap to the next one.
+    SetVelocities(solver, column, {0.f, -20.f, 0.f});
+    auto closest{1.f};
+    for (int frame{0}; frame < 180; ++frame) {
+        solver.Step(Step);
+        for (auto i{column.First}; i + 1 < column.First + column.Count; ++i) {
+            closest = std::min(closest, solver.GetPositions()[i + 1].y - solver.GetPositions()[i].y);
+        }
+    }
+    // Each one above the one before it at every step: 9.6 cm at the least (measured), of the 20 of two that touch. 5.4 m under it, when
+    // only the pairs that touch going straight are checked.
+    EXPECT_GT(closest, 0.05f);
+    for (uint32_t i{0}; i < column.Count; ++i) {
+        EXPECT_NEAR(solver.GetPositions()[column.First + i].y, BlockRadius * (1.f + 2.f * static_cast<float>(i)), 0.01f) << i;
+    }
+}
+
+TEST(ParticleSolver, WhatAnImpactLeavesOverlappingIsNotThrownBack) {
+    // A column at rest on the floor, hit from above at 36 m/s: 6 cm in a substep, which the spheres under it cannot make room for.
+    // Being taken out of each other afterwards is not a motion: counted as one, it throws them back up.
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    const auto column{AddBlock(solver, {0.f, 0.6f, 0.f}, {1, 6, 1}, 2.f * BlockRadius)};
+    Simulate(solver, 1.f);
+    ASSERT_LT(FastestSpeed(solver, column), 0.05f);
+    const auto hammer{solver.AddParticle({0.f, 3.f, 0.f}, BlockMass, BlockRadius)};
+    solver.SetVelocity(hammer, {0.f, -36.f, 0.f});
+
+    auto fastestUp{0.f};
+    for (int frame{0}; frame < 120; ++frame) {
+        solver.Step(Step);
+        fastestUp = std::max({fastestUp, FastestUp(solver, column), solver.GetVelocities()[hammer].y});
+    }
+    // Measured: 1.4 m/s, and 6 with the whole push counted as a motion.
+    EXPECT_LT(fastestUp, 3.f);
+    EXPECT_LT(FastestSpeed(solver, column), 0.05f) << "at rest again";
+    EXPECT_NEAR(solver.GetPositions()[hammer].y, BlockRadius * 13.f, 0.02f) << "on top of the column";
+}
+
+TEST(ParticleSolver, ATallColumnRestsOnItsOwnWeight) {
+    // What holds each sphere up is the push out of the little overlap with the one under it: that much must count as a motion, or the
+    // column sinks into itself (measured: its top is at 3.894 m of 3.9, and at 3.468 when none of it counts).
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    const auto column{AddBlock(solver, {0.f, 2.f, 0.f}, {1, 20, 1}, 2.f * BlockRadius)};
+    Simulate(solver, 5.f);
+    EXPECT_NEAR(solver.GetPositions()[column.First + 19].y, BlockRadius * 39.f, 0.02f);
+    EXPECT_LT(FastestSpeed(solver, column), 0.1f);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Objects whose particles do not collide with each other
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// A square sheet across the X axis, as a cloth without its threads: side * side particles of 10 g that do not collide with each other,
+// 10 cm apart.
+ParticleRange AddSheet(ParticleSolver& solver, const glm::vec3 center, const uint32_t side) {
+    std::vector<glm::vec3> positions{};
+    for (uint32_t y{0}; y < side; ++y) {
+        for (uint32_t z{0}; z < side; ++z) {
+            positions.push_back(center + (glm::vec3{0.f, y, z} - glm::vec3{0.f, side - 1, side - 1} * 0.5f) * 0.1f);
+        }
+    }
+    return solver.AddParticles(positions, std::vector<float>(positions.size(), 100.f), {.Radius = 0.02f});
+}
+
+}
+
+TEST(ParticleSolver, AnObjectWithNothingNearItIsNotSearched) {
+    // The particles of a cloth that is waved in the air have nothing to touch, however many of them are next to each other's path.
+    ParticleSolver solver{WithoutGravity()};
+    const auto sheet{AddSheet(solver, glm::vec3{0.f}, 10)};
+    // 2 m in a step.
+    SetVelocities(solver, sheet, {120.f, 0.f, 0.f});
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetSearchedParticleCount(), 0u);
+
+    // Nor do they with a pile that they do not come near: 216 spheres, 10 m to their side.
+    static_cast<void>(AddBlock(solver, {0.f, 0.f, 10.f}, {6, 6, 6}));
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetSearchedParticleCount(), 216u);
+    EXPECT_EQ(solver.GetContactPairCount(), 0u);
+}
+
+TEST(ParticleSolver, OnlyTheParticlesOfAnObjectThatPassNearAnotherAreSearched) {
+    ParticleSolver solver{WithoutGravity()};
+    // A sheet of 1 m, from -0.45 to 0.45, goes from x = 0 to x = 2 in a step: its corner goes through a sphere on the way.
+    static_cast<void>(solver.AddParticle({1.f, -0.45f, -0.45f}, 1.f, 0.1f));
+    const auto sheet{AddSheet(solver, glm::vec3{0.f}, 10)};
+    SetVelocities(solver, sheet, {120.f, 0.f, 0.f});
+    solver.Step(Step);
+    // The sphere, and the 2 * 2 particles of the corner: the next ones pass 20 cm from its center, and they are 2 cm thick.
+    EXPECT_EQ(solver.GetSearchedParticleCount(), 5u);
+    // The one in the corner, and the two next to it, which pass 10 cm from the center: not the fourth, 14 cm from it.
+    EXPECT_EQ(solver.GetContactPairCount(), 3u);
+}
+
+TEST(ParticleSolver, AFastParticleDoesNotMissAnObjectAtRest) {
+    ParticleSolver solver{WithoutGravity()};
+    static_cast<void>(AddSheet(solver, glm::vec3{0.f}, 10));
+    // From x = -1 to 1, through the sheet at one of its particles.
+    const auto bullet{solver.AddParticle({-1.f, 0.05f, 0.05f}, 1.f, 0.1f)};
+    solver.SetVelocity(bullet, {120.f, 0.f, 0.f});
+    solver.Step(Step);
+    // That particle, and the four around it, 10 cm from the path.
+    EXPECT_EQ(solver.GetContactPairCount(), 5u);
+}
+
+TEST(ParticleSolver, TwoObjectsCollideWithEachOtherAndNotWithThemselves) {
+    ParticleSolver solver{WithoutGravity()};
+    // Two sheets, each particle of one 3 cm from the same particle of the other: closer than they are thick.
+    const auto first{AddSheet(solver, glm::vec3{0.f}, 5)};
+    const auto second{AddSheet(solver, {0.03f, 0.f, 0.f}, 5)};
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetContactPairCount(), 25u);
+    EXPECT_NEAR(solver.GetDistance(first.First, second.First), 0.04f, 1e-5f) << "pushed apart";
+    EXPECT_NEAR(solver.GetDistance(first.First, first.First + 1), 0.1f, 1e-5f) << "and not the ones of a sheet";
+
+    // And one that goes through the two, from x = -1 to 1.
+    const auto fast{AddSheet(solver, {-1.f, 0.f, 0.f}, 5)};
+    SetVelocities(solver, fast, {120.f, 0.f, 0.f});
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetContactPairCount(), 75u) << "each particle and the same one of the other two sheets";
+}
+
+TEST(ParticleSolver, AColumnOfObjectsAndParticlesThatLandsFastDoesNotGoThroughItself) {
+    // As a column of spheres that collide with everything: what the floor stops, stops what is behind it, whatever the two are.
+    for (const auto everyOtherIsLoose : {true, false}) {
+        SCOPED_TRACE(everyOtherIsLoose ? "objects and loose particles" : "objects");
+        ParticleSolver solver{};
+        solver.SetPlanes(std::vector{Floor});
+        std::vector<uint32_t> column{};
+        for (int i{0}; i < 8; ++i) {
+            const glm::vec3 position{0.f, 2.23f + 0.22f * static_cast<float>(i), 0.f};
+            constexpr float inverseMass{1.f / BlockMass};
+            // An object of a single particle.
+            const ParticleCollision collision{.Radius = BlockRadius, .WithEachOther = everyOtherIsLoose && i % 2 == 0};
+            column.push_back(solver.AddParticles({&position, 1}, {&inverseMass, 1}, collision).First);
+            // 33 cm in a step: more than a sphere and the gap to the next one.
+            solver.SetVelocity(column.back(), {0.f, -20.f, 0.f});
+        }
+        auto closest{1.f};
+        for (int frame{0}; frame < 180; ++frame) {
+            solver.Step(Step);
+            for (auto i{0uz}; i + 1 < column.size(); ++i) {
+                closest = std::min(closest, solver.GetPositions()[column[i + 1]].y - solver.GetPositions()[column[i]].y);
+            }
+        }
+        EXPECT_GT(closest, 0.05f);
+        for (auto i{0uz}; i < column.size(); ++i) {
+            EXPECT_NEAR(solver.GetPositions()[column[i]].y, BlockRadius * (1.f + 2.f * static_cast<float>(i)), 0.01f) << i;
+        }
+    }
+}
+
+TEST(ParticleSolver, WhatTheFloorStopsStopsWhatIsBehindItWhateverTheTwoAre) {
+    // Two spheres fall together, 33 cm in a step, and only the lower one reaches the floor in the step in which it lands: 2 cm apart
+    // and as fast, the two were not going to touch.
+    for (const auto lowerIsLoose : {true, false}) {
+        for (const auto upperIsLoose : {true, false}) {
+            SCOPED_TRACE(testing::Message() << "the lower one is " << (lowerIsLoose ? "loose" : "an object") << ", the upper one " << (upperIsLoose ? "loose" : "an object"));
+            ParticleSolver solver{WithoutGravity()};
+            solver.SetPlanes(std::vector{Floor});
+            constexpr float inverseMass{1.f / BlockMass};
+            const auto add{[&](const glm::vec3 position, const bool isLoose) {
+                const auto particle{solver.AddParticles({&position, 1}, {&inverseMass, 1}, {.Radius = BlockRadius, .WithEachOther = isLoose}).First};
+                solver.SetVelocity(particle, {0.f, -20.f, 0.f});
+                return particle;
+            }};
+            // The lower one is at 0.35 m when its third step begins.
+            const auto lower{add({0.f, 0.35f + 2.f * 20.f * Step, 0.f}, lowerIsLoose)};
+            const auto upper{add({0.f, 0.57f + 2.f * 20.f * Step, 0.f}, upperIsLoose)};
+            auto closest{1.f};
+            for (int frame{0}; frame < 6; ++frame) {
+                solver.Step(Step);
+                closest = std::min(closest, solver.GetPositions()[upper].y - solver.GetPositions()[lower].y);
+            }
+            // Measured: 18.8 cm at the least, of the 20 of two that touch, and 13.7 when the upper one is not found in that step.
+            EXPECT_GT(closest, 0.17f);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Planes that move
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST(ParticleSolver, APlaneThatRisesCarriesWhatRestsOnItAndThrowsItWhenItStops) {
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    const auto ball{solver.AddParticle({0.f, 0.1f, 0.f}, 1.f, 0.1f)};
+    Simulate(solver, 0.5f);
+
+    // 3 m/s: 5 cm in each step.
+    auto height{0.f};
+    for (int frame{0}; frame < 30; ++frame) {
+        height += 0.05f;
+        solver.MovePlane(0, {.Normal = {0.f, 1.f, 0.f}, .Distance = -height});
+        solver.Step(Step);
+        ASSERT_NEAR(solver.GetPositions()[ball].y, height + 0.1f, 2e-3f) << "frame " << frame;
+    }
+    EXPECT_NEAR(solver.GetVelocities()[ball].y, 3.f, 0.05f);
+    EXPECT_NEAR(solver.GetPlanes()[0].Distance, -height, 1e-6f);
+
+    // The plane stops, the ball goes on: as high as its speed takes it, v^2 / 2g.
+    auto highest{0.f};
+    for (int frame{0}; frame < 60; ++frame) {
+        solver.Step(Step);
+        highest = std::max(highest, solver.GetPositions()[ball].y - height - 0.1f);
+    }
+    EXPECT_NEAR(highest, 3.f * 3.f / (2.f * Gravity), 0.02f);
+}
+
+TEST(ParticleSolver, APlaneThatRisesThrowsAPileAtItsSpeed) {
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    const auto pile{AddBlock(solver, {0.f, 0.7f, 0.f}, {3, 6, 3})};
+    Simulate(solver, 2.f);
+    // 30 m/s: half a meter in each step, for a tenth of a second.
+    auto height{0.f};
+    for (int frame{0}; frame < 6; ++frame) {
+        height += 0.5f;
+        solver.MovePlane(0, {.Normal = {0.f, 1.f, 0.f}, .Distance = -height});
+        solver.Step(Step);
+    }
+    // Measured: 31.4 m/s, and 48.5 with every push out of an overlap counted as a motion.
+    EXPECT_GT(FastestUp(solver, pile), 27.f);
+    EXPECT_LT(FastestUp(solver, pile), 33.f);
+
+    // They fly for 6 seconds, and once they are back they stay down.
+    Simulate(solver, 8.f);
+    auto fastestUp{0.f};
+    for (int frame{0}; frame < 240; ++frame) {
+        solver.Step(Step);
+        fastestUp = std::max(fastestUp, FastestUp(solver, pile));
+    }
+    // Measured: 0.0002 m/s. It was 33 m/s: the ones that landed threw the ones that lay there, again and again.
+    EXPECT_LT(fastestUp, 1.f);
+}
+
+TEST(ParticleSolver, APlanePutAtOnceTakesOutWhatIsUnderItWithoutThrowingIt) {
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    const auto pile{AddBlock(solver, {0.f, 0.7f, 0.f}, {3, 6, 3})};
+    Simulate(solver, 2.f);
+    // 2 m higher, above the whole pile.
+    solver.SetPlanes(std::vector{Plane{.Normal = {0.f, 1.f, 0.f}, .Distance = -2.f}});
+    auto fastestUp{0.f};
+    for (int frame{0}; frame < 240; ++frame) {
+        solver.Step(Step);
+        fastestUp = std::max(fastestUp, FastestUp(solver, pile));
+    }
+    for (auto i{pile.First}; i < pile.First + pile.Count; ++i) {
+        ASSERT_GE(solver.GetPositions()[i].y, 2.f + BlockRadius - 1e-3f);
+    }
+    // Measured: 2.8 m/s, while the 54 spheres that the plane left in a single layer make room for each other. 50 m/s with every push
+    // counted as a motion.
+    EXPECT_LT(fastestUp, 5.f);
+    EXPECT_GT(ClosestTwo(solver, pile), 0.19f) << "out of each other again";
+}
+
+TEST(ParticleSolver, TwoSpheresInTheSamePlaceAreTakenApart) {
+    // Where a plane that is put over a pile leaves the spheres of each of its columns.
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    const auto first{solver.AddParticle({0.f, 0.1f, 0.f}, 1.f, 0.1f)};
+    const auto second{solver.AddParticle({0.f, 0.1f, 0.f}, 1.f, 0.1f)};
+    auto fastest{0.f};
+    for (int frame{0}; frame < 60; ++frame) {
+        solver.Step(Step);
+        fastest = std::max({fastest, glm::length(solver.GetVelocities()[first]), glm::length(solver.GetVelocities()[second])});
+    }
+    EXPECT_GE(solver.GetDistance(first, second), 0.2f - 1e-3f);
+    EXPECT_LT(fastest, 1.f) << "and not thrown";
+}
+
+TEST(ParticleSolver, APlaneThatTurnsLiftsWhatIsFurtherFromTheHingeFaster) {
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    const auto near{solver.AddParticle({1.f, 0.1f, 0.f}, 1.f, 0.1f)};
+    const auto far{solver.AddParticle({3.f, 0.1f, 0.f}, 1.f, 0.1f)};
+    Simulate(solver, 0.5f);
+    // Around the Z axis, 0.3 radians each second: the side of +X goes up.
+    constexpr float turnSpeed{0.3f};
+    auto plane{Floor};
+    for (int frame{1}; frame <= 20; ++frame) {
+        const auto angle{turnSpeed * Step * static_cast<float>(frame)};
+        plane = {.Normal = {-std::sin(angle), std::cos(angle), 0.f}, .Distance = 0.f};
+        solver.MovePlane(0, plane);
+        solver.Step(Step);
+    }
+    for (const auto ball : {near, far}) {
+        const auto position{solver.GetPositions()[ball]};
+            EXPECT_NEAR(glm::dot(plane.Normal, position), 0.1f, 2e-3f) << "on the plane";
+        // As fast as the plane goes where the ball is.
+        EXPECT_NEAR(glm::dot(plane.Normal, solver.GetVelocities()[ball]), turnSpeed * position.x, 0.05f);
+    }
+}
+
+TEST(ParticleSolver, APlaneTurnedOverIsPutAtOnce) {
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    // A ceiling at 5 m: no plane is halfway from a floor to it.
+    constexpr Plane ceiling{.Normal = {0.f, -1.f, 0.f}, .Distance = 5.f};
+    solver.MovePlane(0, ceiling);
+    EXPECT_EQ(solver.GetPlanes()[0].Normal, ceiling.Normal);
+    EXPECT_EQ(solver.GetPlanes()[0].Distance, ceiling.Distance);
+}
+
+TEST(ParticleSolver, TranslatingMovesThePlanesWithTheParticles) {
+    ParticleSolver solver{};
+    solver.SetPlanes(std::vector{Floor});
+    const auto ball{solver.AddParticle({0.f, 0.1f, 0.f}, 1.f, 0.1f)};
+    Simulate(solver, 0.5f);
+    solver.Translate({1.f, 50.f, 0.f});
+    Simulate(solver, 0.5f);
+    EXPECT_VEC3_NEAR(solver.GetPositions()[ball], glm::vec3(1.f, 50.1f, 0.f), 1e-3f);
+    EXPECT_NEAR(glm::length(solver.GetVelocities()[ball]), 0.f, 1e-3f);
+}
