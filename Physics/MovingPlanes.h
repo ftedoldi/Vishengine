@@ -34,8 +34,8 @@ public:
     // A step of deltaSeconds begins, from where the planes are.
     void BeginStep(float deltaSeconds);
 
-    // Puts each plane a part of its way: 0 is where it was when the step began, 1 where it is when it ends.
-    void Advance(float progress);
+    // Puts each plane a part of its way: 0 is where it was when the step began, 1 where it is when it ends. Returns whether any moved.
+    bool Advance(float progress);
 
     // The planes are where they had to go.
     void EndStep();

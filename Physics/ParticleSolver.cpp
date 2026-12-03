@@ -10,10 +10,6 @@
 
 namespace {
 
-// Two particles closer than this are in the same place: there is no direction to push them apart along. Far below any rest length,
-// above the lengths whose direction is only rounding.
-constexpr float SamePlaceDistance{1e-9f};
-
 // Two spheres in the same place must still be taken apart, along any direction: a plane that is put over a pile leaves the spheres of
 // each of its columns at the same point. Up, which is where a floor leaves room.
 constexpr glm::vec3 SamePlaceDirection{0.f, 1.f, 0.f};
@@ -29,13 +25,6 @@ constexpr uint32_t MaxSamples{256};
 // may be stopped look around more times, each of the points of their path times this. Fewer: every particle looks further, when most
 // go fast.
 constexpr uint32_t MaxCommonSamples{8};
-
-// Leaving an overlap that was already there may add as much speed as the gravity gives in these many substeps: 0.26 m/s with 10
-// substeps. Some of it is needed: the spheres of a pile at rest overlap a little, the more the taller the pile, because each contact
-// is solved once in a substep, and what holds them up is the push out of that overlap. Measured on a column of 20 spheres: with none
-// it sinks into itself by 43 cm, with 16 by 7 mm. More is not: with 60 the spheres of that column, hit at 35 m/s, come back up
-// at 1.8 m/s, with 250 at 14 m/s, and with no limit they never stop.
-constexpr float LeavingSubsteps{16.f};
 
 // A particle that goes less far than this in a step, in radii of the largest particle, is still: what runs into it finds it where it is,
 // whether something stops it or not.
@@ -673,7 +662,7 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
 void ParticleSolver::_solveContactVelocities(const float substepSeconds) {
     // Slower impacts do not bounce: what the gravity adds in a couple of substeps. Otherwise a particle at rest on the floor, which the
     // gravity pushes into it at every substep, would bounce up by a little every time.
-    const auto restingSpeed{2.f * glm::length(_settings.Gravity) * substepSeconds};
+    const auto restingSpeed{RestingSubsteps * glm::length(_settings.Gravity) * substepSeconds};
     for (const auto& [first, second, normal, normalSpeedBefore, staticSpeed] : _touchingContacts) {
         const auto isStatic{second == StaticSide};
         const auto weightFirst{_inverseMasses[first]};

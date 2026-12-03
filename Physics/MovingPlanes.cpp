@@ -49,15 +49,18 @@ void MovingPlanes::BeginStep(const float deltaSeconds) {
     }
 }
 
-void MovingPlanes::Advance(const float progress) {
+bool MovingPlanes::Advance(const float progress) {
+    auto hasMoved{false};
     for (auto plane{0uz}; plane < _planes.size(); ++plane) {
         const auto& start{_starts[plane]};
         const auto& target{_targets[plane]};
         // A plane that is still stays exactly where it was put: both are assigned, not computed.
         if (start.Normal != target.Normal || start.Distance != target.Distance) {
             _planes[plane] = PlaneBetween(start, target, progress);
+            hasMoved = true;
         }
     }
+    return hasMoved;
 }
 
 void MovingPlanes::EndStep() {
