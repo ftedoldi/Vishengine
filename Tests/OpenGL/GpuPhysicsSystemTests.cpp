@@ -31,11 +31,12 @@ namespace {
 
 constexpr float Step{1.f / 60.f};
 
-// 1 m wide and long, 81 particles, 12.5 cm from each other.
-constexpr Cloth SmallCloth{.Size = {1.f, 1.f}, .Segments = {8, 8}, .Mass = 0.5f, .Radius = 0.f};
+// 1 m wide and long, 81 particles, 12.5 cm from each other. It goes through itself: kept out, its particles touch each other,
+// which the two solvers do in different ways.
+constexpr Cloth SmallCloth{.Size = {1.f, 1.f}, .Segments = {8, 8}, .Mass = 0.5f, .Radius = 0.f, .CollidesWithItself = false};
 
 // The same, with nothing that holds it and a thickness: it falls, and the floors stop it.
-constexpr Cloth LooseCloth{.Size = {1.f, 1.f}, .Segments = {8, 8}, .Mass = 0.5f, .Pins = ClothPins::None, .Radius = 0.02f};
+constexpr Cloth LooseCloth{.Size = {1.f, 1.f}, .Segments = {8, 8}, .Mass = 0.5f, .Pins = ClothPins::None, .Radius = 0.02f, .CollidesWithItself = false};
 
 // How far the GPU may be from the CPU. The two round differently, and the motion makes what differs grow: measured on two hanging
 // cloths, 1.5e-6 m after 10 steps, 3e-6 after 30, 1e-4 after 60. So the scenes are compared for a short time, in which the largest
@@ -427,6 +428,43 @@ TEST_F(GpuPhysicsSystemTest, AClothLiesOnAnotherOne) {
     for (const auto particle : GpuParticlesOf(upper)) {
         ASSERT_NEAR(particle.y, 0.06f, 4e-3f);
     }
+}
+
+TEST_F(GpuPhysicsSystemTest, AClothThatFoldsOnTheFloorStaysOutOfItself) {
+    MakeFloor();
+    // Let go nearly upright over the floor, it lands on an edge and falls in a heap: as a cloth is, unless it is told to go
+    // through itself.
+    Cloth falling{.Size = {1.f, 1.f}, .Segments = {10, 10}, .Mass = 0.5f, .Pins = ClothPins::None};
+    ASSERT_TRUE(falling.CollidesWithItself);
+    const auto upright{glm::angleAxis(glm::radians(85.f), glm::vec3{1.f, 0.f, 0.f})};
+    const auto cloth{MakeCloth(Transform{{0.f, 1.2f, 0.f}, upright}, falling)};
+    falling.CollidesWithItself = false;
+    const auto through{MakeCloth(Transform{{5.f, 1.2f, 0.f}, upright}, falling)};
+
+    // Of how far two particles are kept (as its squares are large), how far the two that are the closest are: of the ones that
+    // are not next to each other on a thread.
+    const auto closest{[&](const entt::entity entity) {
+        const auto particles{GpuParticlesOf(entity)};
+        auto least{1.f};
+        for (uint32_t i{0}; i < particles.size(); ++i) {
+            for (auto j{i + 1}; j < particles.size(); ++j) {
+                const auto apart{glm::abs(glm::ivec2{i % 11, i / 11} - glm::ivec2{j % 11, j / 11})};
+                if (apart.x + apart.y > 1) {
+                    least = std::min(least, glm::distance(particles[i], particles[j]) / 0.1f);
+                }
+            }
+        }
+        return least;
+    }};
+    auto least{1.f};
+    for (int frame{0}; frame < 240; ++frame) {
+        Frame();
+        least = std::min(least, closest(cloth));
+    }
+    // Measured: 0.97 at the least while it falls, 1 when it lies; and 0.07 for the one that goes through itself.
+    EXPECT_GT(least, 0.8f);
+    EXPECT_GT(closest(cloth), 0.9f);
+    EXPECT_LT(closest(through), 0.3f) << "the one that goes through itself does";
 }
 
 TEST_F(GpuPhysicsSystemTest, LooseParticlesPileUpOnACloth) {

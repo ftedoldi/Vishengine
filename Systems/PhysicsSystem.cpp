@@ -241,9 +241,11 @@ void PhysicsSystem::_makeCloths(entt::registry& registry) {
                 }
             }
         }
-        // Its particles are closer than it is thick: they do not collide with each other, so it goes through itself.
+        // Its particles do not collide with each other as spheres of its thickness, which would not meet: they are kept as far from
+        // each other as its squares are large, when it is told to stay out of itself.
         _addBody(registry, entity, TransformUtils::ComputeWorldTransform(registry, entity), _bodyPositions, _bodyInverseMasses,
-                 {.Radius = cloth.Radius, .WithEachOther = false}, _bodyConstraints);
+                 {.Radius = cloth.Radius, .WithEachOther = false, .SelfDistance = cloth.CollidesWithItself ? std::min(spacing.x, spacing.y) : 0.f},
+                 _bodyConstraints);
     }
 }
 

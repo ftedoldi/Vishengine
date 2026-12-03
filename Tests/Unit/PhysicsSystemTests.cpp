@@ -312,6 +312,45 @@ TEST_F(PhysicsSystemTest, AClothThatNothingHoldsFallsOntoTheFloorAndLiesOnIt) {
     EXPECT_NEAR(glm::distance(particles.front(), particles.back()), std::sqrt(2.f), 1e-3f) << "as flat as it was made";
 }
 
+TEST_F(PhysicsSystemTest, AClothThatFallsInAHeapStaysOutOfItselfUnlessItIsToldNotTo) {
+    MakeFloor();
+    // Let go nearly upright over the floor, it lands on an edge and falls in a heap.
+    Cloth falling{.Size = {1.f, 1.f}, .Segments = {10, 10}, .Mass = 0.5f, .Pins = ClothPins::None};
+    ASSERT_TRUE(falling.CollidesWithItself);
+    const auto upright{glm::angleAxis(glm::radians(85.f), glm::vec3{1.f, 0.f, 0.f})};
+    const auto cloth{MakeCloth(Transform{{0.f, 1.2f, 0.f}, upright}, falling)};
+    falling.CollidesWithItself = false;
+    const auto through{MakeCloth(Transform{{5.f, 1.2f, 0.f}, upright}, falling)};
+    Run(240);
+
+    // Of how far two particles are kept (as its squares are large), how far the two that are the closest are: of the ones that
+    // are not next to each other on a thread.
+    const auto closest{[&](const entt::entity entity) {
+        const auto particles{ParticlesOf(entity)};
+        auto least{1.f};
+        for (uint32_t i{0}; i < particles.size(); ++i) {
+            for (auto j{i + 1}; j < particles.size(); ++j) {
+                const auto apart{glm::abs(glm::ivec2{i % 11, i / 11} - glm::ivec2{j % 11, j / 11})};
+                if (apart.x + apart.y > 1) {
+                    least = std::min(least, glm::distance(particles[i], particles[j]) / 0.1f);
+                }
+            }
+        }
+        return least;
+    }};
+    EXPECT_GT(closest(cloth), 0.9f);
+    EXPECT_LT(closest(through), 0.3f) << "the one that goes through itself does";
+}
+
+TEST_F(PhysicsSystemTest, TheParticlesOfAClothAreKeptAsFarAsTheShorterSideOfItsSquares) {
+    // Squares of 2 cm by 20: kept 2 cm apart, no two particles of the cloth as it is made are near enough to be checked. Kept 20
+    // apart, the ones at the two ends of a diagonal, 20.1 cm from each other, would be.
+    const auto cloth{MakeCloth(Transform{}, {.Size = {0.2f, 2.f}, .Segments = {10, 10}, .Pins = ClothPins::Edge})};
+    Run(1);
+    ASSERT_TRUE(Registry.all_of<ParticleBody>(cloth));
+    EXPECT_EQ(System.GetSolver().GetContactPairCount(), 0u);
+}
+
 TEST_F(PhysicsSystemTest, AClothThatIsMovedFastOverAFloorLooksForNoPairs) {
     // Its particles do not collide with each other, and there is nothing else: moving it fast made every one of them look around all
     // along its path, among the paths of the others (measured: from 8 ms a step to 50, and to 1 second with the floor, in Debug).

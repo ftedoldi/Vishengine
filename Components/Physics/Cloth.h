@@ -40,4 +40,10 @@ struct Cloth {
 
     // Half its thickness: how far from the floor, or from other things, it lies. 0: it goes through everything.
     float Radius{0.02f};
+
+    // Whether it is kept out of itself where it folds: its particles then stay as far from each other as the shorter side of its
+    // squares, which is much more than it is thick (a particle that came closer would go through the square that four others make,
+    // where there is nothing: only the particles collide). Without it the cloth goes through itself, and costs less: with it all its
+    // particles look around them in every substep.
+    bool CollidesWithItself{true};
 };
