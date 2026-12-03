@@ -36,4 +36,16 @@ void AddPlaneCollider(entt::registry& registry, const entt::entity entity) {
     TransformUtils::AddTransform(registry, entity);
 }
 
+void AddSphereCollider(entt::registry& registry, const entt::entity entity, const SphereCollider& sphere) {
+    registry.emplace_or_replace<SphereCollider>(entity, sphere);
+    static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, Box{glm::vec3{-sphere.Radius}, glm::vec3{sphere.Radius}}));
+    TransformUtils::AddTransform(registry, entity);
+}
+
+void AddBoxCollider(entt::registry& registry, const entt::entity entity, const BoxCollider& box) {
+    registry.emplace_or_replace<BoxCollider>(entity, box);
+    static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, Box{-box.HalfSize, box.HalfSize}));
+    TransformUtils::AddTransform(registry, entity);
+}
+
 }

@@ -1,9 +1,11 @@
 #include "PhysicsSystem.h"
 
+#include "Components/Physics/BoxCollider.h"
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/PlaneCollider.h"
 #include "Components/Physics/Rope.h"
+#include "Components/Physics/SphereCollider.h"
 #include "Core/TransformUtils.h"
 #include "Physics/GpuParticleSolver.h"
 #include "Resources/ClothShapes.h"
@@ -13,8 +15,11 @@
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <glm/gtc/constants.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 
 namespace {
 
@@ -28,6 +33,9 @@ constexpr glm::vec3 PlaneColor{0.5f, 0.5f, 0.6f};
 constexpr float PlaneGridSpacing{1.f};
 
 constexpr int PlaneGridHalfLines{5};
+
+// The sides of the circles drawn around a sphere.
+constexpr int SphereCircleSides{24};
 
 bool IsValid(const Rope& rope) { return rope.Segments > 0 && rope.Length > 0.f && rope.Mass > 0.f && rope.Radius >= 0.f; }
 
@@ -90,6 +98,7 @@ void PhysicsSystem::Update(entt::registry& registry) {
     _makeCloths(registry);
     _makeLooseParticles(registry);
     _placePlanes(registry);
+    _placeSolids(registry);
 
     const auto steps{frameTime ? frameTime->FixedSteps : 0u};
     for (uint32_t step{0}; step < steps; ++step) {
@@ -350,6 +359,44 @@ void PhysicsSystem::_placePlanes(const entt::registry& registry) {
     }
 }
 
+void PhysicsSystem::_placeSolids(const entt::registry& registry) {
+    _solids.clear();
+    _foundSolidOwners.clear();
+    const auto add{[&](const entt::entity entity, const SolidKind kind, const glm::vec3 halfSize) {
+        const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
+        // As large as the entity is: a collider is the shape of what is seen there, unlike the objects made of particles.
+        _solids.push_back({.Kind = kind, .Position = world.Position - _origin, .Rotation = world.Rotation, .HalfSize = halfSize * world.Scale});
+        _foundSolidOwners.push_back({entity, kind});
+    }};
+    for (const auto [entity, sphere, _] : registry.view<const SphereCollider, const RelativeTransform>().each()) {
+        add(entity, SolidKind::Sphere, glm::vec3{sphere.Radius});
+    }
+    for (const auto [entity, box, _] : registry.view<const BoxCollider, const RelativeTransform>().each()) {
+        add(entity, SolidKind::Box, box.HalfSize);
+    }
+
+    // As the planes: other colliders than before, and the ones that were there go on from where their solids are.
+    if (_foundSolidOwners != _solidOwners) {
+        const auto solidsBefore{_solver.GetSolids()};
+        _solidStarts.clear();
+        for (auto i{0uz}; i < _solids.size(); ++i) {
+            const auto before{std::ranges::find(_solidOwners, _foundSolidOwners[i])};
+            _solidStarts.push_back(before != _solidOwners.end() ? solidsBefore[before - _solidOwners.begin()] : _solids[i]);
+        }
+        _solver.SetSolids(_solidStarts);
+        if (_gpuSolver) {
+            _gpuSolver->SetSolids(_solidStarts);
+        }
+        std::swap(_solidOwners, _foundSolidOwners);
+    }
+    for (uint32_t solid{0}; solid < _solids.size(); ++solid) {
+        _solver.MoveSolid(solid, _solids[solid]);
+        if (_gpuSolver) {
+            _gpuSolver->MoveSolid(solid, _solids[solid]);
+        }
+    }
+}
+
 template<typename Solver>
 void PhysicsSystem::_moveAnchors(const entt::registry& registry, Solver& solver, const Bodies& bodies) const {
     // The anchors of an object are one after the other: where its entity is, is computed once.
@@ -402,6 +449,36 @@ void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticl
             const auto offset{PlaneGridSpacing * static_cast<float>(line)};
             debugLines->Add(world.Position + right * offset - forward * halfSize, world.Position + right * offset + forward * halfSize, PlaneColor);
             debugLines->Add(world.Position + forward * offset - right * halfSize, world.Position + forward * offset + right * halfSize, PlaneColor);
+        }
+    }
+
+    // The solids, where their entities are: the edges of a box, three circles around a sphere.
+    for (const auto& [kind, position, rotation, halfSize] : _solids) {
+        const auto center{position + _origin};
+        const std::array axes{rotation * glm::vec3{1.f, 0.f, 0.f}, rotation * glm::vec3{0.f, 1.f, 0.f}, rotation * glm::vec3{0.f, 0.f, 1.f}};
+        for (auto axis{0uz}; axis < 3; ++axis) {
+            const auto first{axes[(axis + 1) % 3]};
+            const auto second{axes[(axis + 2) % 3]};
+            if (kind == SolidKind::Sphere) {
+                // Around this axis.
+                for (int side{0}; side < SphereCircleSides; ++side) {
+                    const auto pointAt{[&](const int corner) {
+                        const auto angle{glm::two_pi<float>() * static_cast<float>(corner) / static_cast<float>(SphereCircleSides)};
+                        return center + halfSize.x * (std::cos(angle) * first + std::sin(angle) * second);
+                    }};
+                    debugLines->Add(pointAt(side), pointAt(side + 1), PlaneColor);
+                }
+            } else {
+                // The four edges along this axis.
+                const auto along{axes[axis] * halfSize[static_cast<glm::length_t>(axis)]};
+                for (const auto firstSide : {-1.f, 1.f}) {
+                    for (const auto secondSide : {-1.f, 1.f}) {
+                        const auto corner{center + first * (firstSide * halfSize[static_cast<glm::length_t>((axis + 1) % 3)]) +
+                                          second * (secondSide * halfSize[static_cast<glm::length_t>((axis + 2) % 3)])};
+                        debugLines->Add(corner - along, corner + along, PlaneColor);
+                    }
+                }
+            }
         }
     }
 }

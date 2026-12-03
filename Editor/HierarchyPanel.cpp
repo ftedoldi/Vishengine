@@ -214,6 +214,13 @@ void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
         // Below the camera, as far as the floor of the default scene is below where the camera starts.
         PhysicsFactory::AddPlaneCollider(registry, makeObject("Physics Floor", inFrontOfTheCamera({0.f, -1.5f, 0.f})));
     }
+    // Under where the rope, the cloth and the loose particles are made: they fall on them.
+    if (ImGui::MenuItem("Physics Sphere")) {
+        PhysicsFactory::AddSphereCollider(registry, makeObject("Physics Sphere", inFrontOfTheCamera({0.f, -0.5f, -6.f})));
+    }
+    if (ImGui::MenuItem("Physics Box")) {
+        PhysicsFactory::AddBoxCollider(registry, makeObject("Physics Box", inFrontOfTheCamera({0.f, -0.5f, -6.f})));
+    }
 }
 
 void HierarchyPanel::_drawTree(entt::registry& registry) {

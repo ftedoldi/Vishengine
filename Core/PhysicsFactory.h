@@ -1,8 +1,10 @@
 #pragma once
 
+#include "Components/Physics/BoxCollider.h"
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/Rope.h"
+#include "Components/Physics/SphereCollider.h"
 
 #include <entt/entt.hpp>
 
@@ -21,5 +23,12 @@ void AddLooseParticles(entt::registry& registry, entt::entity entity, const Loos
 
 // Makes entity a plane that the particles do not go through (see PlaneCollider), with its transform.
 void AddPlaneCollider(entt::registry& registry, entt::entity entity);
+
+// Makes entity a sphere that the particles do not go into (see SphereCollider), with its transform and a box as large as it to pick
+// it with.
+void AddSphereCollider(entt::registry& registry, entt::entity entity, const SphereCollider& sphere = {});
+
+// Makes entity a box that the particles do not go into (see BoxCollider), with its transform and itself to pick it with.
+void AddBoxCollider(entt::registry& registry, entt::entity entity, const BoxCollider& box = {});
 
 }

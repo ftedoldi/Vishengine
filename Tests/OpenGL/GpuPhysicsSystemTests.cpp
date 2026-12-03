@@ -101,6 +101,24 @@ protected:
         });
     }
 
+    entt::entity MakeBoxCollider(const Transform& transform, const glm::vec3 halfSize) {
+        return InBoth([&](entt::registry& registry) {
+            const auto entity{registry.create()};
+            TransformUtils::AddTransform(registry, entity, transform);
+            PhysicsFactory::AddBoxCollider(registry, entity, {.HalfSize = halfSize});
+            return entity;
+        });
+    }
+
+    entt::entity MakeSphereCollider(const Transform& transform, const float radius) {
+        return InBoth([&](entt::registry& registry) {
+            const auto entity{registry.create()};
+            TransformUtils::AddTransform(registry, entity, transform);
+            PhysicsFactory::AddSphereCollider(registry, entity, {.Radius = radius});
+            return entity;
+        });
+    }
+
     entt::entity MakeFloor(const Transform& transform = Transform{}) {
         return InBoth([&](entt::registry& registry) {
             const auto entity{registry.create()};
@@ -411,6 +429,52 @@ TEST_F(GpuPhysicsSystemTest, WhatIsDestroyedLeavesTheOthersWhereTheyAre) {
     Run(30);
     EXPECT_EQ(GpuRangeOf(cloth).First, 0u);
     EXPECT_EQ(GpuRangeOf(other).First, 81u);
+    EXPECT_LT(LargestShapeDifference(), Near);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The spheres and the boxes
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(GpuPhysicsSystemTest, ABoxThatMovesCarriesTheClothThatLiesOnItAsOnTheCpu) {
+    const auto box{MakeBoxCollider(Transform{{0.f, -0.5f, 0.f}}, {1.f, 0.5f, 1.f})};
+    const auto cloth{MakeCloth(Transform{{0.f, 0.3f, -0.5f}}, LooseCloth)};
+    Run(40);
+    for (const auto particle : GpuParticlesOf(cloth)) {
+        ASSERT_NEAR(particle.y, 0.02f, 1e-3f) << "on the box, with its thickness";
+    }
+    // Up, sideways and around, with the friction of the settings.
+    glm::vec3 position{0.f, -0.5f, 0.f};
+    for (int frame{1}; frame <= 20; ++frame) {
+        position += glm::vec3{1.f, 2.f, 0.f} * Step;
+        Move(box, Transform{position, glm::angleAxis(glm::radians(static_cast<float>(frame)), glm::vec3{0.f, 1.f, 0.f})});
+        Frame();
+        ASSERT_LT(LargestLineDifference(), 1e-3f) << "frame " << frame;
+    }
+    for (const auto particle : GpuParticlesOf(cloth)) {
+        ASSERT_NEAR(particle.y, position.y + 0.52f, 5e-3f);
+    }
+    EXPECT_GT(GpuParticlesOf(cloth)[40].x, 0.2f) << "carried sideways";
+    EXPECT_GT(FastestUp(cloth), 1.9f);
+}
+
+TEST_F(GpuPhysicsSystemTest, CollidersThatComeAndGoLeaveTheOtherSolidsWhereTheyAre) {
+    MakeBoxCollider(Transform{{0.f, -0.5f, 0.f}}, {1.f, 0.5f, 1.f});
+    const auto cloth{MakeCloth(Transform{{0.f, 0.1f, -0.5f}}, LooseCloth)};
+    Run(40);
+    const auto atRest{[&] {
+        for (const auto particle : GpuParticlesOf(cloth)) {
+            ASSERT_NEAR(particle.y, 0.02f, 1e-3f);
+        }
+        EXPECT_LT(FastestUp(cloth), 1e-2f);
+    }};
+    // Far under it: were the solid of one taken for the solid of the other, it would come through the cloth in a step.
+    const auto sphere{MakeSphereCollider(Transform{{0.f, -30.f, 0.f}}, 0.5f)};
+    Frame();
+    atRest();
+    Destroy(sphere);
+    Frame();
+    atRest();
     EXPECT_LT(LargestShapeDifference(), Near);
 }
 

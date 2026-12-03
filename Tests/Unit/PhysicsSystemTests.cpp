@@ -56,6 +56,25 @@ protected:
         return entity;
     }
 
+    entt::entity MakeSphereCollider(const Transform& transform, const float radius = 0.5f) {
+        const auto entity{Registry.create()};
+        TransformUtils::AddTransform(Registry, entity, transform);
+        PhysicsFactory::AddSphereCollider(Registry, entity, {.Radius = radius});
+        return entity;
+    }
+
+    entt::entity MakeBoxCollider(const Transform& transform, const glm::vec3 halfSize = glm::vec3{0.5f}) {
+        const auto entity{Registry.create()};
+        TransformUtils::AddTransform(Registry, entity, transform);
+        PhysicsFactory::AddBoxCollider(Registry, entity, {.HalfSize = halfSize});
+        return entity;
+    }
+
+    // A single sphere of 10 cm that collides, there.
+    entt::entity MakeBall(const glm::vec3 position) { return MakeLooseParticles(position, {.Counts = {1, 1, 1}, .Radius = 0.1f, .Mass = 1.f}); }
+
+    glm::vec3 VelocityOf(const entt::entity ball) { return System.GetSolver().GetVelocities()[Registry.get<ParticleBody>(ball).Particles.First]; }
+
     entt::entity MakeLooseParticles(const glm::vec3 position, const LooseParticles& particles = {.Counts = {3, 3, 3}, .Radius = 0.1f, .Mass = 0.1f}) {
         const auto entity{Registry.create()};
         TransformUtils::AddTransform(Registry, entity, Transform{position});
@@ -563,6 +582,112 @@ TEST_F(PhysicsSystemTest, TheRestitutionComesFromTheSettings) {
         }
     }
     EXPECT_NEAR(highestAfterTheBounce, 1.1f, 0.05f) << "back where it fell from";
+}
+
+TEST_F(PhysicsSystemTest, WhatFallsOnASphereOrOnABoxLiesOnIt) {
+    // A sphere of half a meter, and a box that is turned and twice as large as it says: 2 m wide and deep, 1 m high.
+    MakeSphereCollider(Transform{{0.f, 0.f, 0.f}});
+    MakeBoxCollider(Transform{{5.f, 0.f, 0.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f}), 2.f}, {0.5f, 0.25f, 0.5f});
+    const auto onTheSphere{MakeBall({0.f, 1.f, 0.f})};
+    const auto onTheBox{MakeBall({5.9f, 1.f, 0.9f})};
+    const auto besideTheBox{MakeBall({6.2f, 1.f, 0.f})};
+    Run(120);
+    EXPECT_VEC3_NEAR(ParticlesOf(onTheSphere)[0], glm::vec3(0.f, 0.6f, 0.f), 1e-3f);
+    EXPECT_VEC3_NEAR(ParticlesOf(onTheBox)[0], glm::vec3(5.9f, 0.6f, 0.9f), 1e-3f);
+    EXPECT_LT(ParticlesOf(besideTheBox)[0].y, -5.f) << "past it";
+}
+
+TEST_F(PhysicsSystemTest, AScaledSphereIsAsLargeAsItsEntityMakesIt) {
+    MakeSphereCollider(Transform{{0.f, 0.f, 0.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 3.f}, 0.5f);
+    const auto ball{MakeBall({0.f, 3.f, 0.f})};
+    Run(120);
+    EXPECT_NEAR(ParticlesOf(ball)[0].y, 1.6f, 1e-3f);
+}
+
+TEST_F(PhysicsSystemTest, ABoxThatMovesCarriesWhatLiesOnIt) {
+    const auto box{MakeBoxCollider(Transform{{0.f, -0.5f, 0.f}}, {1.f, 0.5f, 1.f})};
+    const auto ball{MakeBall({0.f, 0.1f, 0.f})};
+    Run(30);
+    // 3 m/s up and 1 m/s sideways: 5 cm and 1.7 cm in each frame.
+    glm::vec3 position{0.f, -0.5f, 0.f};
+    for (int frame{0}; frame < 30; ++frame) {
+        position += glm::vec3{1.f, 3.f, 0.f} * Step;
+        TransformUtils::SetRelativeTransform(Registry, box, Transform{position});
+        Run(1);
+    }
+    EXPECT_NEAR(ParticlesOf(ball)[0].y, position.y + 0.6f, 2e-3f);
+    // It goes there during the steps, and what lies on it goes as fast, held by the friction of the settings.
+    EXPECT_NEAR(VelocityOf(ball).y, 3.f, 0.05f);
+    EXPECT_NEAR(VelocityOf(ball).x, 1.f, 0.05f);
+    EXPECT_GT(ParticlesOf(ball)[0].x, 0.3f);
+}
+
+TEST_F(PhysicsSystemTest, MovingTheOriginDoesNotThrowWhatLiesOnABox) {
+    MakeBoxCollider(Transform{{0.f, -0.5f, 0.f}}, {1.f, 0.5f, 1.f});
+    const auto ball{MakeBall({0.f, 0.1f, 0.f})};
+    Run(30);
+    Settings.Origin = {100.f, -50.f, 20.f};
+    Run(30);
+    // In the space of the solver, which is now elsewhere.
+    EXPECT_VEC3_NEAR(ParticlesOf(ball)[0] + Settings.Origin, glm::vec3(0.f, 0.1f, 0.f), 1e-3f);
+    EXPECT_NEAR(glm::length(VelocityOf(ball)), 0.f, 1e-2f);
+}
+
+TEST_F(PhysicsSystemTest, CollidersThatComeAndGoLeaveTheOtherSolidsWhereTheyAre) {
+    // An entity with a collider of each kind: a box with its top at height 0, and a sphere around the same center that comes
+    // out of it by 70 cm. A ball on the sphere, and one on a corner of the box.
+    const auto both{MakeBoxCollider(Transform{{0.f, -0.5f, 0.f}}, {1.f, 0.5f, 1.f})};
+    PhysicsFactory::AddSphereCollider(Registry, both, {.Radius = 1.2f});
+    const auto ball{MakeBall({0.f, 0.8f, 0.f})};
+    const auto onTheBox{MakeBall({0.9f, 0.1f, 0.9f})};
+    Run(30);
+    const auto atRest{[&] {
+        EXPECT_NEAR(ParticlesOf(ball)[0].y, 0.8f, 1e-3f);
+        EXPECT_NEAR(ParticlesOf(onTheBox)[0].y, 0.1f, 1e-3f);
+        EXPECT_NEAR(glm::length(VelocityOf(ball)), 0.f, 1e-2f);
+        EXPECT_NEAR(glm::length(VelocityOf(onTheBox)), 0.f, 1e-2f);
+    }};
+    // Far under them: were the solid of one taken for the solid of another, it would come through the balls in a step.
+    const auto sphere{MakeSphereCollider(Transform{{0.f, -30.f, 0.f}})};
+    const auto box{MakeBoxCollider(Transform{{0.f, -40.f, 0.f}})};
+    Run(1);
+    atRest();
+    Registry.destroy(sphere);
+    Run(1);
+    atRest();
+    Registry.destroy(box);
+    Run(1);
+    atRest();
+
+    // Without its sphere, the ball that lay on it falls onto the box.
+    Registry.remove<SphereCollider>(both);
+    Run(60);
+    EXPECT_NEAR(ParticlesOf(ball)[0].y, 0.1f, 1e-3f);
+    EXPECT_NEAR(ParticlesOf(onTheBox)[0].y, 0.1f, 1e-3f);
+}
+
+TEST_F(PhysicsSystemTest, TheDebugLinesShowTheSolids) {
+    // Where they are in the world, wherever the origin of the solver is.
+    Settings.Origin = {100.f, -50.f, 20.f};
+    MakeSphereCollider(Transform{{0.f, 0.f, 0.f}}, 2.f);
+    MakeBoxCollider(Transform{{10.f, 0.f, 0.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f})}, {1.f, 2.f, 3.f});
+    const auto& lines{Frame(0)};
+    // Three circles of 24 sides around the sphere, the 12 edges of the box.
+    ASSERT_EQ(lines.size(), 3u * 24u + 12u);
+    for (auto line{0uz}; line < 72; ++line) {
+        ASSERT_NEAR(glm::length(lines[line].Start), 2.f, 1e-5f) << "line " << line;
+        ASSERT_NEAR(glm::length(lines[line].End), 2.f, 1e-5f) << "line " << line;
+    }
+    // Turned by a quarter around Z: 4 m wide, 2 high, 6 deep.
+    Box bounds{std::span<const glm::vec3>{}};
+    for (auto line{72uz}; line < lines.size(); ++line) {
+        for (const auto point : {lines[line].Start, lines[line].End}) {
+            bounds.Min = glm::min(bounds.Min, point);
+            bounds.Max = glm::max(bounds.Max, point);
+        }
+    }
+    EXPECT_VEC3_NEAR(bounds.Min, glm::vec3(8.f, -1.f, -3.f), 1e-5f);
+    EXPECT_VEC3_NEAR(bounds.Max, glm::vec3(12.f, 1.f, 3.f), 1e-5f);
 }
 
 TEST_F(PhysicsSystemTest, TheDebugLinesShowTheParticlesAndTheFloors) {

@@ -3,6 +3,7 @@
 #include "Components/Physics/ParticleBody.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Plane.h"
+#include "Physics/MovingSolids.h"
 #include "Physics/ParticleSolver.h"
 
 #include <entt/entt.hpp>
@@ -15,8 +16,9 @@
 class GpuParticleSolver;
 
 // Simulates the objects made of particles (Rope, Cloth, LooseParticles) in the fixed steps of FrameTime, against the planes of the
-// PlaneColliders: the particles are not entities, the objects are, and their ParticleBody says where their particles are. It runs
-// before TransformSystem, so it reads where the entities are with TransformUtils::ComputeWorldTransform().
+// PlaneColliders and the solids of the SphereColliders and BoxColliders: the particles are not entities, the objects are, and their
+// ParticleBody says where their particles are. It runs before TransformSystem, so it reads where the entities are with
+// TransformUtils::ComputeWorldTransform().
 // The fixed particles of an object (the end of a rope, the pins of a cloth) are its anchors: they follow its entity.
 // One of two solvers, which do the same with the same objects: the one on the GPU, when the system is given one, or else the one
 // on the CPU, which the system keeps. All the objects are in the same one, so that the particles of any of them touch the ones of
@@ -24,7 +26,8 @@ class GpuParticleSolver;
 // read back, which waits for the GPU, only to draw the debug lines.
 // A class for the solver, and for the bodies to free: collected when a ParticleBody goes (a registry binding, see RegistryBindings:
 // bookkeeping only), freed in the next update.
-// reads: Rope, Cloth, LooseParticles, PlaneCollider, RelativeTransform, Relationship, FrameTime (resource), PhysicsSettings (resource)
+// reads: Rope, Cloth, LooseParticles, PlaneCollider, SphereCollider, BoxCollider, RelativeTransform, Relationship,
+//        FrameTime (resource), PhysicsSettings (resource)
 // writes: ParticleBody, ClothShapes (resource), DebugLines (resource)
 class PhysicsSystem {
 public:
@@ -96,6 +99,9 @@ private:
     // The planes go where their entities are, during the next step: what they meet on the way gets their motion.
     void _placePlanes(const entt::registry& registry);
 
+    // The same for the spheres and the boxes, which also carry what lies on them.
+    void _placeSolids(const entt::registry& registry);
+
     // The anchors go where their entities are.
     template<typename Solver>
     void _moveAnchors(const entt::registry& registry, Solver& solver, const Bodies& bodies) const;
@@ -133,6 +139,23 @@ private:
     std::vector<entt::entity> _foundPlaneEntities{};
 
     std::vector<Plane> _planeStarts{};
+
+    // A solid of the solvers: the collider of an entity, which may have one of each kind.
+    struct SolidOwner {
+        entt::entity Entity{entt::null};
+        SolidKind Kind{};
+
+        [[nodiscard]] bool operator==(const SolidOwner&) const = default;
+    };
+
+    // The same for the solids: where their colliders are, in the space of the solvers, and whose each is.
+    std::vector<Solid> _solids{};
+
+    std::vector<SolidOwner> _solidOwners{};
+
+    std::vector<SolidOwner> _foundSolidOwners{};
+
+    std::vector<Solid> _solidStarts{};
 
     std::vector<glm::vec3> _bodyPositions{};
 
