@@ -4,15 +4,11 @@
 #include <glm/geometric.hpp>
 
 #include <algorithm>
-#include <bit>
 #include <cassert>
 #include <cmath>
 #include <numeric>
 
 namespace {
-
-// A free place for a constraint: between a particle and itself, it has no direction to push along, and does nothing.
-constexpr DistanceConstraint FreeConstraint{};
 
 // Two particles closer than this are in the same place: there is no direction to push them apart along. Far below any rest length,
 // above the lengths whose direction is only rounding.
@@ -109,20 +105,6 @@ void Grow(Box& box, const Box& other) {
     box.Max = glm::max(box.Max, other.Max);
 }
 
-// The plane that is a part of the way from a to b: it turns around the line where the two meet.
-Plane PlaneBetween(const Plane& a, const Plane& b, const float part) {
-    const auto normal{glm::mix(a.Normal, b.Normal, part)};
-    const auto length{glm::length(normal)};
-    return {.Normal = normal / length, .Distance = glm::mix(a.Distance, b.Distance, part) / length};
-}
-
-// Grows a capacity so that count more fit at its end, at least doubling it: a few large growths rather than many small ones.
-uint32_t GrowFor(RangeAllocator& ranges, const uint32_t count) {
-    const auto capacity{std::max(ranges.GetCapacity() * 2, ranges.GetCapacity() + count)};
-    ranges.Grow(capacity);
-    return capacity;
-}
-
 }
 
 ParticleSolver::ParticleSolver(const ParticleSolverSettings settings) : _settings{settings} {}
@@ -131,7 +113,7 @@ uint32_t ParticleSolver::_allocateParticles(const uint32_t count) {
     if (const auto first{_particleRanges.Allocate(count)}) {
         return *first;
     }
-    const auto capacity{GrowFor(_particleRanges, count)};
+    const auto capacity{_particleRanges.GrowToFit(count)};
     // The new places: still, fixed particles.
     _positions.resize(capacity, glm::vec3{0.f});
     _velocities.resize(capacity, glm::vec3{0.f});
@@ -139,17 +121,7 @@ uint32_t ParticleSolver::_allocateParticles(const uint32_t count) {
     _inverseMasses.resize(capacity, 0.f);
     _radii.resize(capacity, 0.f);
     _groups.resize(capacity, 0);
-    _particleColors.resize(capacity, 0);
     return *_particleRanges.Allocate(count);
-}
-
-uint32_t ParticleSolver::_allocateConstraints(const uint32_t count) {
-    if (const auto first{_constraintRanges.Allocate(count)}) {
-        return *first;
-    }
-    _distanceConstraints.resize(GrowFor(_constraintRanges, count), FreeConstraint);
-    _constraintColors.resize(_distanceConstraints.size(), NoColor);
-    return *_constraintRanges.Allocate(count);
 }
 
 ParticleRange ParticleSolver::AddParticles(const std::span<const glm::vec3> positions, const std::span<const float> inverseMasses, const ParticleCollision collision) {
@@ -165,8 +137,8 @@ ParticleRange ParticleSolver::AddParticles(const std::span<const glm::vec3> posi
         _inverseMasses[range.First + i] = inverseMasses[i];
         _radii[range.First + i] = collision.Radius;
         _groups[range.First + i] = group;
-        _particleColors[range.First + i] = 0;
     }
+    _constraints.ForgetParticles(range);
     return range;
 }
 
@@ -176,92 +148,17 @@ void ParticleSolver::RemoveParticles(const ParticleRange particles) {
         _inverseMasses[i] = 0.f;
         _radii[i] = 0.f;
         _groups[i] = 0;
-        _particleColors[i] = 0;
     }
+    _constraints.ForgetParticles(particles);
     _particleRanges.Free(particles.First, particles.Count);
 }
 
 ConstraintRange ParticleSolver::AddDistanceConstraints(const std::span<const DistanceConstraint> constraints) {
-    if (constraints.empty()) {
-        return {};
-    }
-    const auto count{static_cast<uint32_t>(constraints.size())};
-    const ConstraintRange range{.First = _allocateConstraints(count), .Count = count};
-    for (uint32_t i{0}; i < count; ++i) {
-        const auto& constraint{constraints[i]};
-        assert(constraint.First < _positions.size() && constraint.Second < _positions.size());
-        assert(constraint.RestLength >= 0.f && constraint.Compliance >= 0.f);
-        _distanceConstraints[range.First + i] = constraint;
-        _constraintColors[range.First + i] = _takeColor(constraint);
-    }
-    _areColoredConstraintsStale = true;
-    return range;
+    return _constraints.Add(constraints, _inverseMasses);
 }
 
 void ParticleSolver::RemoveDistanceConstraints(const ConstraintRange constraints) {
-    if (constraints.Count == 0) {
-        return;
-    }
-    for (auto i{constraints.First}; i < constraints.First + constraints.Count; ++i) {
-        // Its color is free again at its particles. Not the serial one, which other constraints may have there. (A fixed particle has
-        // no colors to give back.)
-        if (const auto color{_constraintColors[i]}; color < SerialColor) {
-            _particleColors[_distanceConstraints[i].First] &= ~(uint64_t{1} << color);
-            _particleColors[_distanceConstraints[i].Second] &= ~(uint64_t{1} << color);
-        }
-        _constraintColors[i] = NoColor;
-    }
-    std::fill_n(_distanceConstraints.begin() + constraints.First, constraints.Count, FreeConstraint);
-    _constraintRanges.Free(constraints.First, constraints.Count);
-    _areColoredConstraintsStale = true;
-}
-
-uint8_t ParticleSolver::_takeColor(const DistanceConstraint& constraint) {
-    const auto movesFirst{_inverseMasses[constraint.First] > 0.f};
-    const auto movesSecond{_inverseMasses[constraint.Second] > 0.f};
-    // Between a particle and itself, or between two fixed ones: nothing to solve.
-    if (constraint.First == constraint.Second || (!movesFirst && !movesSecond)) {
-        return NoColor;
-    }
-    const auto taken{(movesFirst ? _particleColors[constraint.First] : 0) | (movesSecond ? _particleColors[constraint.Second] : 0)};
-    // The first that is free at both: as many as the bits that are set before the first that is not.
-    const auto color{static_cast<uint8_t>(std::min(std::countr_one(taken), int{SerialColor}))};
-    if (movesFirst) {
-        _particleColors[constraint.First] |= uint64_t{1} << color;
-    }
-    if (movesSecond) {
-        _particleColors[constraint.Second] |= uint64_t{1} << color;
-    }
-    return color;
-}
-
-uint32_t ParticleSolver::GetConstraintColorCount() const {
-    uint32_t count{0};
-    for (const auto color : _constraintColors) {
-        if (color != NoColor) {
-            count = std::max(count, color + 1u);
-        }
-    }
-    return count;
-}
-
-void ParticleSolver::_sortConstraintsByColor() {
-    // A counting sort: how many of each color, where each color begins, then each constraint in its place.
-    _colorStarts.fill(0);
-    for (const auto color : _constraintColors) {
-        if (color != NoColor) {
-            ++_colorStarts[color + 1];
-        }
-    }
-    std::partial_sum(_colorStarts.begin(), _colorStarts.end(), _colorStarts.begin());
-    _coloredConstraints.resize(_colorStarts.back());
-    auto next{_colorStarts};
-    for (auto i{0uz}; i < _distanceConstraints.size(); ++i) {
-        if (const auto color{_constraintColors[i]}; color != NoColor) {
-            _coloredConstraints[next[color]++] = _distanceConstraints[i];
-        }
-    }
-    _areColoredConstraintsStale = false;
+    _constraints.Remove(constraints);
 }
 
 uint32_t ParticleSolver::AddParticle(const glm::vec3 position, const float mass, const float radius) {
@@ -276,17 +173,11 @@ uint32_t ParticleSolver::AddFixedParticle(const glm::vec3 position, const float 
 }
 
 void ParticleSolver::SetPlanes(const std::span<const Plane> planes) {
-    _planes.assign(planes.begin(), planes.end());
-    _planeTargets = _planes;
+    _planes.Set(planes);
 }
 
 void ParticleSolver::MovePlane(const uint32_t plane, const Plane& target) {
-    assert(plane < _planes.size());
-    _planeTargets[plane] = target;
-    // Turned that much, no plane between the two is a part of the way.
-    if (glm::dot(_planes[plane].Normal, target.Normal) <= 0.f) {
-        _planes[plane] = target;
-    }
+    _planes.Move(plane, target);
 }
 
 uint32_t ParticleSolver::AddDistanceConstraint(const DistanceConstraint constraint) {
@@ -301,19 +192,9 @@ void ParticleSolver::Step(const float deltaSeconds) {
     if (!(deltaSeconds > 0.f) || _settings.Substeps == 0) {
         return;
     }
-    if (_areColoredConstraintsStale) {
-        _sortConstraintsByColor();
-    }
+    _constraints.Sort();
     _findContactPairs(deltaSeconds);
-
-    _planeStarts = _planes;
-    _planeSpeeds.resize(_planes.size());
-    for (auto plane{0uz}; plane < _planes.size(); ++plane) {
-        // The height of a position above the plane goes from the one above where it starts to the one above where it ends: the surface
-        // rises there by the difference, in the time of the step.
-        _planeSpeeds[plane] = {.Gradient = (_planeStarts[plane].Normal - _planeTargets[plane].Normal) / deltaSeconds,
-                               .Offset = (_planeStarts[plane].Distance - _planeTargets[plane].Distance) / deltaSeconds};
-    }
+    _planes.BeginStep(deltaSeconds);
 
     const auto substepSeconds{deltaSeconds / static_cast<float>(_settings.Substeps)};
     for (uint32_t substep{0}; substep < _settings.Substeps; ++substep) {
@@ -321,14 +202,7 @@ void ParticleSolver::Step(const float deltaSeconds) {
         for (const auto& [particle, start, target] : _fixedParticleMoves) {
             _positions[particle] = glm::mix(start, target, progress);
         }
-        for (auto plane{0uz}; plane < _planes.size(); ++plane) {
-            const auto& start{_planeStarts[plane]};
-            const auto& target{_planeTargets[plane]};
-            // A plane that is still stays exactly where it was put: both are assigned, not computed.
-            if (start.Normal != target.Normal || start.Distance != target.Distance) {
-                _planes[plane] = PlaneBetween(start, target, progress);
-            }
-        }
+        _planes.Advance(progress);
         _integrate(substepSeconds);
         _solveDistanceConstraints(substepSeconds);
         _solveContacts(substepSeconds);
@@ -336,7 +210,7 @@ void ParticleSolver::Step(const float deltaSeconds) {
         _solveContactVelocities(substepSeconds);
     }
     _fixedParticleMoves.clear();
-    _planes = _planeTargets;
+    _planes.EndStep();
 }
 
 void ParticleSolver::SetVelocity(const uint32_t particle, const glm::vec3 velocity) {
@@ -359,11 +233,7 @@ void ParticleSolver::Translate(const glm::vec3 offset) {
     for (auto& position : _positions) {
         position += offset;
     }
-    for (auto* const planes : {&_planes, &_planeTargets}) {
-        for (auto& [normal, distance] : *planes) {
-            distance -= glm::dot(normal, offset);
-        }
-    }
+    _planes.Translate(offset);
 }
 
 float ParticleSolver::GetDistance(const uint32_t first, const uint32_t second) const {
@@ -385,7 +255,7 @@ void ParticleSolver::_solveDistanceConstraints(const float substepSeconds) {
     const auto substepSquared{substepSeconds * substepSeconds};
     // One after the other (Gauss-Seidel), color after color: a constraint sees the corrections of the ones of the colors before its
     // own, and the ones of its color move other particles.
-    for (const auto& [first, second, restLength, compliance] : _coloredConstraints) {
+    for (const auto& [first, second, restLength, compliance] : _constraints.GetSorted()) {
         // More than 0: the constraints between two fixed particles have no color, and are not here.
         const auto weightSum{_inverseMasses[first] + _inverseMasses[second]};
         const auto difference{_positions[first] - _positions[second]};
@@ -531,7 +401,7 @@ void ParticleSolver::_findContactPairs(const float deltaSeconds) {
             const auto start{glm::dot(plane.Normal, positionOf(index))};
             return std::min(start, start + glm::dot(plane.Normal, motion)) + plane.Distance < _radii[_searchedParticles[index]] + slack;
         }};
-        if (std::ranges::any_of(_planes, reachesAPlane) || std::ranges::any_of(_planeTargets, reachesAPlane)) {
+        if (std::ranges::any_of(_planes.Get(), reachesAPlane) || std::ranges::any_of(_planes.GetTargets(), reachesAPlane)) {
             _motionKinds[index] = MotionKind::Stoppable;
             _stoppables.push_back(index);
         }
@@ -778,16 +648,18 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
     }
 
     // Particle against plane: the plane does not give way, so the particle takes all the correction.
+    const auto planes{_planes.Get()};
+    const auto planeSpeeds{_planes.GetSpeeds()};
     for (const auto particle : _collidingParticles) {
         if (_inverseMasses[particle] == 0.f) {
             continue;
         }
-        for (auto plane{0uz}; plane < _planes.size(); ++plane) {
-            const auto& [normal, distance]{_planes[plane]};
+        for (auto plane{0uz}; plane < planes.size(); ++plane) {
+            const auto& [normal, distance]{planes[plane]};
             const auto separation{glm::dot(normal, _positions[particle]) + distance - _radii[particle]};
             if (separation < 0.f) {
                 // A plane that moves: how fast its surface comes, where the particle is.
-                const auto planeSpeed{glm::dot(_planeSpeeds[plane].Gradient, _positions[particle]) + _planeSpeeds[plane].Offset};
+                const auto planeSpeed{glm::dot(planeSpeeds[plane].Gradient, _positions[particle]) + planeSpeeds[plane].Offset};
                 _touchingContacts.push_back({.First = particle, .Second = StaticSide, .Normal = normal,
                                              .NormalSpeedBefore = glm::dot(normal, _velocities[particle]) - planeSpeed, .StaticSpeed = planeSpeed});
                 const auto stopped{std::clamp((allowance + planeSpeed * substepSeconds - glm::dot(normal, motionOf(particle))) / -separation, 0.f, 1.f)};

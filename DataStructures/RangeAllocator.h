@@ -18,6 +18,10 @@ public:
     // Makes the space between the current and the new capacity available.
     void Grow(uint32_t newCapacity);
 
+    // Grows so that size more fit at the end, at least doubling the capacity: a few large growths rather than many small ones.
+    // Returns the new capacity.
+    uint32_t GrowToFit(uint32_t size);
+
     [[nodiscard]] uint32_t GetCapacity() const { return _capacity; }
 
     [[nodiscard]] uint32_t GetFreeSize() const { return _freeSize; }

@@ -3,12 +3,13 @@
 #include "DataStructures/Box.h"
 #include "DataStructures/Plane.h"
 #include "DataStructures/RangeAllocator.h"
+#include "Physics/ColoredConstraints.h"
+#include "Physics/MovingPlanes.h"
 #include "Physics/ParticleRange.h"
 #include "Physics/SpatialHash.h"
 
 #include <glm/vec3.hpp>
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -23,19 +24,6 @@ struct ParticleSolverSettings {
 
     // How much of the speed of an impact is given back by a contact: 0 does not bounce, 1 bounces back as fast as it came.
     float Restitution{0.f};
-};
-
-// Keeps two particles at a distance: a rod, a spring, a segment of a rope or a thread of a cloth.
-struct DistanceConstraint {
-    uint32_t First{};
-
-    uint32_t Second{};
-
-    float RestLength{};
-
-    // How soft it is, the inverse of the stiffness, in meters per newton: 0 is a rigid rod, 0.01 a spring stretched by 1 cm by a force of
-    // 1 N. It does not depend on the step nor on the substeps.
-    float Compliance{0.f};
 };
 
 // How the particles of an object collide: each is a sphere, that does not go into the others nor through the planes.
@@ -112,7 +100,7 @@ public:
     void MovePlane(uint32_t plane, const Plane& target);
 
     // Where the planes are now.
-    [[nodiscard]] std::span<const Plane> GetPlanes() const { return _planes; }
+    [[nodiscard]] std::span<const Plane> GetPlanes() const { return _planes.Get(); }
 
     // A single constraint. Returns its index.
     uint32_t AddDistanceConstraint(DistanceConstraint constraint);
@@ -153,20 +141,20 @@ public:
     [[nodiscard]] std::size_t GetSearchedParticleCount() const { return _searchedParticles.size(); }
 
     // Also the free places, which hold constraints of a particle with itself, that do nothing.
-    [[nodiscard]] std::span<const DistanceConstraint> GetDistanceConstraints() const { return _distanceConstraints; }
+    [[nodiscard]] std::span<const DistanceConstraint> GetDistanceConstraints() const { return _constraints.Get(); }
 
     // The color of each distance constraint: no two constraints of a color move the same particle, except the ones of SerialColor.
     // NoColor for the ones that move nothing (between two fixed particles), and for the free places.
-    [[nodiscard]] std::span<const uint8_t> GetConstraintColors() const { return _constraintColors; }
+    [[nodiscard]] std::span<const uint8_t> GetConstraintColors() const { return _constraints.GetColors(); }
 
     // How many colors there are, up to the last one that a constraint has.
-    [[nodiscard]] uint32_t GetConstraintColorCount() const;
+    [[nodiscard]] uint32_t GetConstraintColorCount() const { return _constraints.GetColorCount(); }
 
     // The color of the constraints that found all the others taken at one of their particles, which more than 63 constraints move:
     // they are solved one after the other.
-    static constexpr uint8_t SerialColor{63};
+    static constexpr uint8_t SerialColor{ColoredConstraints::SerialColor};
 
-    static constexpr uint8_t NoColor{255};
+    static constexpr uint8_t NoColor{ColoredConstraints::NoColor};
 
     // 0 for the fixed particles, and for the free places.
     [[nodiscard]] std::span<const float> GetInverseMasses() const { return _inverseMasses; }
@@ -182,17 +170,9 @@ private:
     // The arrays grow when there is no place left.
     [[nodiscard]] uint32_t _allocateParticles(uint32_t count);
 
-    [[nodiscard]] uint32_t _allocateConstraints(uint32_t count);
-
     void _integrate(float substepSeconds);
 
     void _solveDistanceConstraints(float substepSeconds);
-
-    // Gives a constraint the first color that no other constraint has at the particles it moves, and takes it there.
-    [[nodiscard]] uint8_t _takeColor(const DistanceConstraint& constraint);
-
-    // Makes _coloredConstraints from the constraints and their colors.
-    void _sortConstraintsByColor();
 
     // The pairs of colliding particles that may touch during a step of deltaSeconds.
     void _findContactPairs(float deltaSeconds);
@@ -241,22 +221,8 @@ private:
 
     uint32_t _nextGroup{1};
 
-    // Where the planes are now: during a step, in its current substep.
-    std::vector<Plane> _planes{};
-
-    // Where each plane was when the current step began, and where it is at its end: the same place, for the ones that are still.
-    std::vector<Plane> _planeStarts{};
-
-    std::vector<Plane> _planeTargets{};
-
-    // How fast the surface of a plane goes along its normal during the current step, where a position is:
-    // dot(Gradient, position) + Offset. It depends on the position when the plane turns.
-    struct PlaneSpeed {
-        glm::vec3 Gradient{};
-        float Offset{};
-    };
-
-    std::vector<PlaneSpeed> _planeSpeeds{};
+    // The ones the colliding particles stay above.
+    MovingPlanes _planes{};
 
     // Two particles that may touch during the current step.
     struct ContactPair {
@@ -362,27 +328,9 @@ private:
 
     SpatialHash _groupedHash{};
 
-    // A single array: all the fields of a constraint are always used together.
-    std::vector<DistanceConstraint> _distanceConstraints{};
+    // The distance constraints, and the color of each.
+    ColoredConstraints _constraints{};
 
-    // For each of them: see GetConstraintColors().
-    std::vector<uint8_t> _constraintColors{};
-
-    // For each particle, the colors of the constraints that move it: a bit for each color. Always 0 for a fixed particle, which no
-    // constraint moves: any number of constraints of a color can hold onto it.
-    std::vector<uint64_t> _particleColors{};
-
-    // The constraints that move something, sorted by color: what a substep solves. Made again, before the next step, when a constraint
-    // is added or removed.
-    std::vector<DistanceConstraint> _coloredConstraints{};
-
-    // Where the constraints of each color begin in _coloredConstraints, and where the ones of the next begin.
-    std::array<uint32_t, SerialColor + 2> _colorStarts{};
-
-    bool _areColoredConstraintsStale{false};
-
-    // Which places are used, in the arrays above.
+    // Which places are used, in the arrays of the particles.
     RangeAllocator _particleRanges{};
-
-    RangeAllocator _constraintRanges{};
 };

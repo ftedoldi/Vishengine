@@ -1,5 +1,6 @@
 #include "RangeAllocator.h"
 
+#include <algorithm>
 #include <cassert>
 #include <iterator>
 
@@ -50,4 +51,9 @@ void RangeAllocator::Grow(const uint32_t newCapacity) {
     const auto oldCapacity{_capacity};
     _capacity = newCapacity;
     Free(oldCapacity, newCapacity - oldCapacity);
+}
+
+uint32_t RangeAllocator::GrowToFit(const uint32_t size) {
+    Grow(std::max(_capacity * 2, _capacity + size));
+    return _capacity;
 }
