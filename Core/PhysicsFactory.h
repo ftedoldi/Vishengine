@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/Rope.h"
 
@@ -11,6 +12,9 @@ namespace PhysicsFactory {
 
 // Makes entity a rope that hangs from it (see Rope), with its transform and a small box to pick it with.
 void AddRope(entt::registry& registry, entt::entity entity, const Rope& rope = {});
+
+// Makes entity a cloth held by it (see Cloth), with its transform and a small box to pick it with.
+void AddCloth(entt::registry& registry, entt::entity entity, const Cloth& cloth = {});
 
 // Makes entity a block of loose particles around it (see LooseParticles), with its transform and a small box to pick it with.
 void AddLooseParticles(entt::registry& registry, entt::entity entity, const LooseParticles& particles = {});

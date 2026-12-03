@@ -19,6 +19,12 @@ void AddRope(entt::registry& registry, const entt::entity entity, const Rope& ro
     TransformUtils::AddTransform(registry, entity);
 }
 
+void AddCloth(entt::registry& registry, const entt::entity entity, const Cloth& cloth) {
+    registry.emplace_or_replace<Cloth>(entity, cloth);
+    static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, PickingBox));
+    TransformUtils::AddTransform(registry, entity);
+}
+
 void AddLooseParticles(entt::registry& registry, const entt::entity entity, const LooseParticles& particles) {
     registry.emplace_or_replace<LooseParticles>(entity, particles);
     static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, PickingBox));

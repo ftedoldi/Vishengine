@@ -203,6 +203,10 @@ void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
         // It hangs along the X axis, and falls when the simulation runs.
         PhysicsFactory::AddRope(registry, makeObject("Rope", inFrontOfTheCamera({-1.f, 1.f, -6.f})));
     }
+    if (ImGui::MenuItem("Cloth")) {
+        // Flat, held by the two corners of its edge along the X axis: it swings down when the simulation runs.
+        PhysicsFactory::AddCloth(registry, makeObject("Cloth", inFrontOfTheCamera({0.f, 1.5f, -7.f})));
+    }
     if (ImGui::MenuItem("Loose Particles")) {
         PhysicsFactory::AddLooseParticles(registry, makeObject("Loose Particles", inFrontOfTheCamera({0.f, 1.f, -6.f})));
     }

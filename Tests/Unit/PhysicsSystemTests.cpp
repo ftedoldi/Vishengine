@@ -2,11 +2,13 @@
 
 #include "Support/GlmTesting.h"
 
+#include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/ParticleBody.h"
 #include "Components/Physics/Rope.h"
 #include "Core/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
+#include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsSettings.h"
@@ -17,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 #include <vector>
 
@@ -57,6 +60,13 @@ protected:
         const auto entity{Registry.create()};
         TransformUtils::AddTransform(Registry, entity, Transform{position});
         PhysicsFactory::AddLooseParticles(Registry, entity, particles);
+        return entity;
+    }
+
+    entt::entity MakeCloth(const Transform& transform, const Cloth& cloth) {
+        const auto entity{Registry.create()};
+        TransformUtils::AddTransform(Registry, entity, transform);
+        PhysicsFactory::AddCloth(Registry, entity, cloth);
         return entity;
     }
 
@@ -202,6 +212,168 @@ TEST_F(PhysicsSystemTest, WorksWithoutItsResources) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Cloths
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// 1 m wide and long, 81 particles, 12.5 cm from each other.
+constexpr Cloth SmallCloth{.Size = {1.f, 1.f}, .Segments = {8, 8}, .Mass = 0.5f, .Radius = 0.f};
+
+constexpr uint32_t SmallClothColumns{9};
+
+}
+
+TEST_F(PhysicsSystemTest, AClothIsMadeFlatFromItsEdgeAtTheEntity) {
+    // Turned by 90 degrees around Y: the X axis of the entity points towards -Z, its Z axis towards X.
+    const Transform transform{{1.f, 2.f, 3.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f})};
+    const auto cloth{MakeCloth(transform, {.Size = {2.f, 1.f}, .Segments = {4, 2}, .Radius = 0.f})};
+    const auto& lines{Frame(0)};
+
+    ASSERT_TRUE(Registry.all_of<ParticleBody>(cloth));
+    const auto particles{ParticlesOf(cloth)};
+    ASSERT_EQ(particles.size(), 5u * 3u);
+    // The sides of the squares, their diagonals, and the second next particles along the rows and the columns.
+    EXPECT_EQ(Registry.get<ParticleBody>(cloth).Constraints.Count, (4u * 3u + 2u * 5u) + 2u * (4u * 2u) + (3u * 3u + 1u * 5u));
+    EXPECT_EQ(lines.size(), Registry.get<ParticleBody>(cloth).Constraints.Count);
+    // The edge along X, centered on the entity.
+    EXPECT_VEC3_NEAR(particles[0], glm::vec3(1.f, 2.f, 4.f), 1e-5f);
+    EXPECT_VEC3_NEAR(particles[4], glm::vec3(1.f, 2.f, 2.f), 1e-5f);
+    // From there along Z.
+    EXPECT_VEC3_NEAR(particles[14], glm::vec3(2.f, 2.f, 2.f), 1e-5f);
+}
+
+TEST_F(PhysicsSystemTest, AClothHangsFromItsCorners) {
+    const auto cloth{MakeCloth(Transform{{0.f, 3.f, 0.f}}, SmallCloth)};
+    static_cast<void>(Frame(0));
+    const auto body{Registry.get<ParticleBody>(cloth)};
+    const auto positions{System.GetSolver().GetPositions()};
+    const auto constraints{System.GetSolver().GetDistanceConstraints().subspan(body.Constraints.First, body.Constraints.Count)};
+    // It swings for a long time, as nothing slows it down: what holds is checked in every frame of 5 seconds.
+    auto lowest{3.f};
+    auto longest{0.f};
+    for (int frame{0}; frame < 300; ++frame) {
+        static_cast<void>(Frame(1));
+        for (const auto particle : ParticlesOf(cloth)) {
+            lowest = std::min(lowest, particle.y);
+        }
+        // Its threads, the sides of the squares, do not stretch.
+        for (const auto& constraint : constraints) {
+            if (constraint.Compliance == 0.f) {
+                longest = std::max(longest, glm::distance(positions[constraint.First], positions[constraint.Second]) / constraint.RestLength);
+            }
+        }
+    }
+    EXPECT_EQ(ParticlesOf(cloth)[0], glm::vec3(-0.5f, 3.f, 0.f));
+    EXPECT_EQ(ParticlesOf(cloth)[SmallClothColumns - 1], glm::vec3(0.5f, 3.f, 0.f));
+    EXPECT_LT(lowest, 3.f - 0.9f) << "it swings down, almost as far as it is long";
+    // Measured: 2.6% at the bottom of the first swing, when the two threads at the pins stop the whole cloth.
+    EXPECT_LT(longest, 1.05f);
+}
+
+TEST_F(PhysicsSystemTest, ThePinsOfAClothFollowItsEntity) {
+    auto pinned{SmallCloth};
+    pinned.Pins = ClothPins::Edge;
+    const auto cloth{MakeCloth(Transform{}, pinned)};
+    static_cast<void>(Frame(1));
+    // Dragged up and turned around Y, a little in each frame; TransformSystem does not run meanwhile.
+    auto furthest{0.f};
+    for (int i{1}; i <= 30; ++i) {
+        const auto progress{static_cast<float>(i) / 30.f};
+        const Transform transform{{0.f, 2.f * progress, 0.f}, glm::angleAxis(glm::radians(90.f) * progress, glm::vec3{0.f, 1.f, 0.f})};
+        TransformUtils::SetRelativeTransform(Registry, cloth, transform);
+        static_cast<void>(Frame(1));
+        const auto particles{ParticlesOf(cloth)};
+        for (uint32_t column{0}; column < SmallClothColumns; ++column) {
+            const glm::vec3 local{(static_cast<float>(column) - 4.f) * 0.125f, 0.f, 0.f};
+            EXPECT_VEC3_NEAR(particles[column], transform.Position + transform.Rotation * local, 1e-5f) << "frame " << i << ", column " << column;
+            // How far each particle is from the pin of its column, against the length of the thread between them.
+            for (uint32_t row{1}; row < SmallClothColumns; ++row) {
+                const auto threadLength{static_cast<float>(row) * 0.125f};
+                furthest = std::max(furthest, glm::distance(particles[row * SmallClothColumns + column], particles[column]) / threadLength);
+            }
+        }
+    }
+    // Measured: 5.5% further than the thread is long, at most, pulled at 4 m/s from still while it turns.
+    EXPECT_LT(furthest, 1.1f) << "the rest hangs from them";
+}
+
+TEST_F(PhysicsSystemTest, AClothThatNothingHoldsFallsOntoTheFloorAndLiesOnIt) {
+    MakeFloor();
+    auto loose{SmallCloth};
+    loose.Pins = ClothPins::None;
+    loose.Radius = 0.02f;
+    const auto cloth{MakeCloth(Transform{{0.f, 0.5f, 0.f}}, loose)};
+    Run(120);
+    const auto particles{ParticlesOf(cloth)};
+    for (const auto particle : particles) {
+        ASSERT_NEAR(particle.y, 0.02f, 1e-3f) << "on the floor, with its thickness";
+    }
+    EXPECT_NEAR(glm::distance(particles.front(), particles.back()), std::sqrt(2.f), 1e-3f) << "as flat as it was made";
+}
+
+TEST_F(PhysicsSystemTest, AClothThatIsMovedFastOverAFloorLooksForNoPairs) {
+    // Its particles do not collide with each other, and there is nothing else: moving it fast made every one of them look around all
+    // along its path, among the paths of the others (measured: from 8 ms a step to 50, and to 1 second with the floor, in Debug).
+    MakeFloor(Transform{{0.f, -1.5f, 0.f}});
+    auto thick{SmallCloth};
+    thick.Radius = 0.02f;
+    const auto cloth{MakeCloth(Transform{{0.f, 1.f, 0.f}}, thick)};
+    Run(30);
+    for (int frame{1}; frame <= 10; ++frame) {
+        // Half a meter in each frame.
+        TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.5f * static_cast<float>(frame), 1.f, 0.f}});
+        Run(1);
+        ASSERT_EQ(System.GetSolver().GetSearchedParticleCount(), 0u) << "frame " << frame;
+    }
+}
+
+TEST_F(PhysicsSystemTest, AHangingClothNeverGainsEnergy) {
+    // Made at the height of its pins, still: all the energy it will ever have is what it has there, which is none.
+    const auto cloth{MakeCloth(Transform{}, SmallCloth)};
+    static_cast<void>(Frame(0));
+    const auto [first, count]{Registry.get<ParticleBody>(cloth).Particles};
+    const auto mass{SmallCloth.Mass / static_cast<float>(count)};
+    for (int frame{0}; frame < 600; ++frame) {
+        static_cast<void>(Frame(1));
+        const auto positions{System.GetSolver().GetPositions().subspan(first, count)};
+        const auto velocities{System.GetSolver().GetVelocities().subspan(first, count)};
+        auto energy{0.f};
+        for (uint32_t i{0}; i < count; ++i) {
+            energy += mass * (9.81f * positions[i].y + 0.5f * glm::dot(velocities[i], velocities[i]));
+        }
+        ASSERT_LT(energy, 1e-3f) << "frame " << frame;
+    }
+}
+
+TEST_F(PhysicsSystemTest, TheAnchorsOfAClothThatIsGoneHoldNothing) {
+    auto pinned{SmallCloth};
+    pinned.Pins = ClothPins::Edge;
+    const auto cloth{MakeCloth(Transform{}, pinned)};
+    Run(2);
+    const auto places{Registry.get<ParticleBody>(cloth).Particles};
+    // Its entity stays where it is, without the cloth.
+    Registry.remove<Cloth, ParticleBody>(cloth);
+
+    // As many particles as the cloth had: they take their places, where its pins were.
+    const auto block{MakeLooseParticles({0.f, 0.f, 0.f}, {.Counts = {9, 9, 1}, .Radius = 0.01f, .Mass = 0.1f})};
+    static_cast<void>(Frame(0));
+    ASSERT_EQ(Registry.get<ParticleBody>(block).Particles.First, places.First);
+    const std::vector<glm::vec3> before{ParticlesOf(block).begin(), ParticlesOf(block).end()};
+    Run(30);
+    const auto after{ParticlesOf(block)};
+    for (auto i{0uz}; i < before.size(); ++i) {
+        ASSERT_LT(after[i].y, before[i].y - 1.f) << "particle " << i << " does not fall";
+    }
+}
+
+TEST_F(PhysicsSystemTest, AClothThatCannotBeMadeIsLeftAlone) {
+    const auto cloth{MakeCloth(Transform{}, {.Segments = {0, 4}})};
+    EXPECT_TRUE(Frame(1).empty());
+    EXPECT_FALSE(Registry.all_of<ParticleBody>(cloth));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Contacts
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -264,6 +436,65 @@ TEST_F(PhysicsSystemTest, AFloorFollowsItsEntity) {
     EXPECT_GE(ParticlesOf(block)[0].y, 0.6f - 1e-3f);
 }
 
+TEST_F(PhysicsSystemTest, AFloorThatRisesThrowsWhatLiesOnIt) {
+    const auto floor{MakeFloor()};
+    const auto ball{MakeLooseParticles({0.f, 0.1f, 0.f}, {.Counts = {1, 1, 1}, .Radius = 0.1f, .Mass = 1.f})};
+    Run(30);
+    // 3 m/s: 5 cm in each frame.
+    auto height{0.f};
+    for (int frame{0}; frame < 12; ++frame) {
+        height += 0.05f;
+        TransformUtils::SetRelativeTransform(Registry, floor, Transform{{0.f, height, 0.f}});
+        Run(1);
+    }
+    EXPECT_NEAR(ParticlesOf(ball)[0].y, height + 0.1f, 2e-3f);
+    // The floor goes there during the step, and what lies on it goes as fast: put there at once, it would only take the ball out.
+    EXPECT_NEAR(System.GetSolver().GetVelocities()[Registry.get<ParticleBody>(ball).Particles.First].y, 3.f, 0.05f);
+}
+
+TEST_F(PhysicsSystemTest, MovingTheOriginDoesNotThrowWhatLiesOnAFloor) {
+    MakeFloor();
+    const auto ball{MakeLooseParticles({0.f, 0.1f, 0.f}, {.Counts = {1, 1, 1}, .Radius = 0.1f, .Mass = 1.f})};
+    Run(30);
+    // The floor is 40 m further for the solver, and has not moved.
+    Settings.Origin = {3.f, -40.f, 2.f};
+    Run(30);
+    EXPECT_VEC3_NEAR(ParticlesOf(ball)[0], glm::vec3(-3.f, 40.1f, -2.f), 1e-3f);
+    EXPECT_NEAR(glm::length(System.GetSolver().GetVelocities()[Registry.get<ParticleBody>(ball).Particles.First]), 0.f, 1e-3f);
+}
+
+TEST_F(PhysicsSystemTest, CollidersThatComeAndGoLeaveTheOtherPlanesWhereTheyAre) {
+    MakeFloor();
+    const auto ball{MakeLooseParticles({0.f, 0.1f, 0.f}, {.Counts = {1, 1, 1}, .Radius = 0.1f, .Mass = 1.f})};
+    Run(30);
+    const auto atRest{[&] {
+        EXPECT_NEAR(ParticlesOf(ball)[0].y, 0.1f, 1e-3f);
+        EXPECT_NEAR(glm::length(System.GetSolver().GetVelocities()[Registry.get<ParticleBody>(ball).Particles.First]), 0.f, 1e-3f);
+    }};
+    // 5 m under the floor: were the plane of one taken for the plane of the other, it would come back up through the ball in a step.
+    const auto other{MakeFloor(Transform{{0.f, -5.f, 0.f}})};
+    Run(1);
+    atRest();
+    Registry.destroy(other);
+    Run(1);
+    atRest();
+}
+
+TEST_F(PhysicsSystemTest, AFloorThatAppearsOverAParticleTakesItOutWithoutThrowingIt) {
+    MakeFloor();
+    const auto ball{MakeLooseParticles({0.f, 0.1f, 0.f}, {.Counts = {1, 1, 1}, .Radius = 0.1f, .Mass = 1.f})};
+    Run(30);
+    MakeFloor(Transform{{0.f, 2.f, 0.f}});
+    auto fastestUp{0.f};
+    for (int frame{0}; frame < 30; ++frame) {
+        Run(1);
+        fastestUp = std::max(fastestUp, System.GetSolver().GetVelocities()[Registry.get<ParticleBody>(ball).Particles.First].y);
+    }
+    EXPECT_NEAR(ParticlesOf(ball)[0].y, 2.1f, 2e-3f);
+    // 2 m in a step would be 120 m/s.
+    EXPECT_LT(fastestUp, 1.f);
+}
+
 TEST_F(PhysicsSystemTest, TheRestitutionComesFromTheSettings) {
     Settings.Restitution = 1.f;
     MakeFloor();
@@ -283,4 +514,69 @@ TEST_F(PhysicsSystemTest, TheDebugLinesShowTheParticlesAndTheFloors) {
     MakeLooseParticles({0.f, 2.f, 0.f}, {.Counts = {2, 1, 1}, .Radius = 0.1f, .Mass = 1.f});
     // A cross for each particle, an 11 x 11 grid for the floor.
     EXPECT_EQ(Frame(0).size(), 2u * 3u + 22u);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The shapes of the cloths, for who draws them
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(PhysicsSystemTest, TheShapesOfTheClothsAreWhereTheirParticlesAre) {
+    auto& shapes{Registry.ctx().emplace<ClothShapes>()};
+    MakeRope(glm::vec3{0.f});
+    const auto small{MakeCloth(Transform{{0.f, 3.f, 0.f}}, {.Size = {2.f, 1.f}, .Segments = {4, 2}, .Radius = 0.f})};
+    const auto large{MakeCloth(Transform{{5.f, 3.f, 0.f}}, SmallCloth)};
+    // At the end of the step: where the particles are now.
+    static_cast<void>(Frame(1, 1.f));
+
+    // Only the cloths, one after the other.
+    ASSERT_EQ(shapes.Shapes.size(), 2u);
+    uint32_t next{0};
+    for (const auto& [entity, first, count] : shapes.Shapes) {
+        ASSERT_TRUE(entity == small || entity == large);
+        const auto particles{ParticlesOf(entity)};
+        EXPECT_EQ(first, next);
+        ASSERT_EQ(count, particles.size());
+        for (uint32_t i{0}; i < count; ++i) {
+            EXPECT_EQ(shapes.Positions[first + i], particles[i]);
+        }
+        next += count;
+    }
+    EXPECT_NE(shapes.Shapes[0].Entity, shapes.Shapes[1].Entity);
+    EXPECT_EQ(shapes.Positions.size(), 5u * 3u + SmallClothColumns * SmallClothColumns);
+}
+
+TEST_F(PhysicsSystemTest, TheShapesOfTheClothsAreBetweenTheLastTwoSteps) {
+    auto& shapes{Registry.ctx().emplace<ClothShapes>()};
+    auto loose{SmallCloth};
+    loose.Pins = ClothPins::None;
+    const auto cloth{MakeCloth(Transform{{0.f, 3.f, 0.f}}, loose)};
+    static_cast<void>(Frame(1));
+    const auto before{ParticlesOf(cloth).front()};
+    static_cast<void>(Frame(1, 0.25f));
+    const auto after{ParticlesOf(cloth).front()};
+    ASSERT_LT(after.y, before.y);
+    EXPECT_VEC3_NEAR(shapes.Positions.front(), glm::mix(before, after, 0.25f), 1e-6f);
+}
+
+TEST_F(PhysicsSystemTest, TheShapesOfTheClothsAreWrittenFromScratch) {
+    auto& shapes{Registry.ctx().emplace<ClothShapes>()};
+    const auto cloth{MakeCloth(Transform{}, SmallCloth)};
+    static_cast<void>(Frame(1));
+    static_cast<void>(Frame(1));
+    EXPECT_EQ(shapes.Shapes.size(), 1u);
+    EXPECT_EQ(shapes.Positions.size(), SmallClothColumns * SmallClothColumns);
+    // Also in a frame without steps.
+    static_cast<void>(Frame(0));
+    EXPECT_EQ(shapes.Shapes.size(), 1u);
+
+    Registry.destroy(cloth);
+    static_cast<void>(Frame(0));
+    EXPECT_TRUE(shapes.Shapes.empty());
+    EXPECT_TRUE(shapes.Positions.empty());
+}
+
+TEST_F(PhysicsSystemTest, WithoutTheResourceTheClothsAreSimulatedAnyway) {
+    const auto cloth{MakeCloth(Transform{}, SmallCloth)};
+    Run(3);
+    EXPECT_TRUE(Registry.all_of<ParticleBody>(cloth));
 }

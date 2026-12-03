@@ -1,9 +1,11 @@
 #include "PhysicsSystem.h"
 
+#include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/PlaneCollider.h"
 #include "Components/Physics/Rope.h"
 #include "Core/TransformUtils.h"
+#include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsSettings.h"
@@ -27,6 +29,11 @@ constexpr float PlaneGridSpacing{1.f};
 constexpr int PlaneGridHalfLines{5};
 
 bool IsValid(const Rope& rope) { return rope.Segments > 0 && rope.Length > 0.f && rope.Mass > 0.f && rope.Radius >= 0.f; }
+
+bool IsValid(const Cloth& cloth) {
+    return cloth.Segments.x > 0 && cloth.Segments.y > 0 && cloth.Size.x > 0.f && cloth.Size.y > 0.f && cloth.Mass > 0.f && cloth.Radius >= 0.f &&
+           cloth.StretchCompliance >= 0.f && cloth.ShearCompliance >= 0.f && cloth.BendCompliance >= 0.f;
+}
 
 bool IsValid(const LooseParticles& particles) {
     return particles.Counts.x > 0 && particles.Counts.y > 0 && particles.Counts.z > 0 && particles.Radius > 0.f && particles.Mass > 0.f;
@@ -65,10 +72,15 @@ void PhysicsSystem::Update(entt::registry& registry) {
     for (const auto& [particles, constraints] : _destroyedBodies) {
         _solver.RemoveDistanceConstraints(constraints);
         _solver.RemoveParticles(particles);
+        // Before their places are given to the particles of another object, which nothing holds.
+        std::erase_if(_anchors, [&](const Anchor& anchor) {
+            return anchor.Particle >= particles.First && anchor.Particle < particles.First + particles.Count;
+        });
     }
     _destroyedBodies.clear();
 
     _makeRopes(registry);
+    _makeCloths(registry);
     _makeLooseParticles(registry);
     _placePlanes(registry);
 
@@ -81,9 +93,28 @@ void PhysicsSystem::Update(entt::registry& registry) {
         _solver.Step(frameTime->FixedStepSeconds);
     }
 
+    const auto alpha{frameTime ? frameTime->FixedStepAlpha : 1.f};
+    _writeClothShapes(registry, alpha);
     if (settings.DrawDebugLines) {
-        _drawDebugLines(registry, frameTime ? frameTime->FixedStepAlpha : 1.f);
+        _drawDebugLines(registry, alpha);
     }
+}
+
+void PhysicsSystem::_writeClothShapes(entt::registry& registry, const float alpha) const {
+    auto* const shapes{registry.ctx().find<ClothShapes>()};
+    if (!shapes) {
+        return;
+    }
+    shapes->Shapes.clear();
+    shapes->Positions.clear();
+    const auto positions{_solver.GetPositions()};
+    registry.view<const Cloth, const ParticleBody>().each([&](const entt::entity entity, const Cloth&, const ParticleBody& body) {
+        const auto [first, count]{body.Particles};
+        shapes->Shapes.push_back({.Entity = entity, .First = static_cast<uint32_t>(shapes->Positions.size()), .Count = count});
+        for (auto i{first}; i < first + count; ++i) {
+            shapes->Positions.push_back(glm::mix(_previousPositions[i], positions[i], alpha) + _origin);
+        }
+    });
 }
 
 void PhysicsSystem::_makeRopes(entt::registry& registry) {
@@ -92,15 +123,13 @@ void PhysicsSystem::_makeRopes(entt::registry& registry) {
         if (!IsValid(rope) || !registry.all_of<RelativeTransform>(entity)) {
             continue;
         }
-        const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
         const auto segmentLength{rope.Length / static_cast<float>(rope.Segments)};
-        const auto direction{world.Rotation * glm::vec3{1.f, 0.f, 0.f}};
 
         _bodyPositions.clear();
         _bodyInverseMasses.clear();
         _bodyConstraints.clear();
         for (uint32_t i{0}; i <= rope.Segments; ++i) {
-            _bodyPositions.push_back(world.Position + direction * (segmentLength * static_cast<float>(i)));
+            _bodyPositions.emplace_back(segmentLength * static_cast<float>(i), 0.f, 0.f);
             // The first one hangs from the entity; the mass is shared by the others.
             _bodyInverseMasses.push_back(i == 0 ? 0.f : static_cast<float>(rope.Segments) / rope.Mass);
             if (i > 0) {
@@ -108,7 +137,72 @@ void PhysicsSystem::_makeRopes(entt::registry& registry) {
             }
         }
         // Its own segments overlap where they meet: they do not collide with each other.
-        _addBody(registry, entity, _bodyPositions, _bodyInverseMasses, {.Radius = rope.Radius, .WithEachOther = false}, _bodyConstraints);
+        _addBody(registry, entity, TransformUtils::ComputeWorldTransform(registry, entity), _bodyPositions, _bodyInverseMasses,
+                 {.Radius = rope.Radius, .WithEachOther = false}, _bodyConstraints);
+    }
+}
+
+void PhysicsSystem::_makeCloths(entt::registry& registry) {
+    for (const auto entity : registry.view<const Cloth>(entt::exclude<ParticleBody>)) {
+        const auto& cloth{registry.get<const Cloth>(entity)};
+        if (!IsValid(cloth) || !registry.all_of<RelativeTransform>(entity)) {
+            continue;
+        }
+        // A grid of particles, row after row: the first row is the edge at the entity.
+        const auto columns{cloth.Segments.x + 1};
+        const auto rows{cloth.Segments.y + 1};
+        const auto spacing{cloth.Size / glm::vec2{cloth.Segments}};
+        const auto particleAt{[columns](const uint32_t column, const uint32_t row) { return row * columns + column; }};
+
+        _bodyPositions.clear();
+        _bodyInverseMasses.clear();
+        // The mass is shared by all the particles: what the fixed ones weigh is held by their pins.
+        const auto inverseMass{static_cast<float>(columns * rows) / cloth.Mass};
+        for (uint32_t row{0}; row < rows; ++row) {
+            for (uint32_t column{0}; column < columns; ++column) {
+                _bodyPositions.emplace_back((static_cast<float>(column) - static_cast<float>(cloth.Segments.x) * 0.5f) * spacing.x, 0.f,
+                                            static_cast<float>(row) * spacing.y);
+                const auto isCorner{column == 0 || column == cloth.Segments.x};
+                const auto isPinned{row == 0 && (cloth.Pins == ClothPins::Edge || (cloth.Pins == ClothPins::Corners && isCorner))};
+                _bodyInverseMasses.push_back(isPinned ? 0.f : inverseMass);
+            }
+        }
+
+        _bodyConstraints.clear();
+        const auto link{[&](const uint32_t first, const uint32_t second, const float compliance) {
+            _bodyConstraints.push_back({.First = first,
+                                        .Second = second,
+                                        .RestLength = glm::distance(_bodyPositions[first], _bodyPositions[second]),
+                                        .Compliance = compliance});
+        }};
+        for (uint32_t row{0}; row < rows; ++row) {
+            for (uint32_t column{0}; column < columns; ++column) {
+                const auto hasNextColumn{column + 1 < columns};
+                const auto hasNextRow{row + 1 < rows};
+                // The sides of the squares: the threads, which do not stretch.
+                if (hasNextColumn) {
+                    link(particleAt(column, row), particleAt(column + 1, row), cloth.StretchCompliance);
+                }
+                if (hasNextRow) {
+                    link(particleAt(column, row), particleAt(column, row + 1), cloth.StretchCompliance);
+                }
+                // Their two diagonals: without them a square becomes a rhombus for free, and the cloth a net.
+                if (hasNextColumn && hasNextRow) {
+                    link(particleAt(column, row), particleAt(column + 1, row + 1), cloth.ShearCompliance);
+                    link(particleAt(column + 1, row), particleAt(column, row + 1), cloth.ShearCompliance);
+                }
+                // The second next particle: it gets closer when the cloth folds at the one in between.
+                if (column + 2 < columns) {
+                    link(particleAt(column, row), particleAt(column + 2, row), cloth.BendCompliance);
+                }
+                if (row + 2 < rows) {
+                    link(particleAt(column, row), particleAt(column, row + 2), cloth.BendCompliance);
+                }
+            }
+        }
+        // Its particles are closer than it is thick: they do not collide with each other, so it goes through itself.
+        _addBody(registry, entity, TransformUtils::ComputeWorldTransform(registry, entity), _bodyPositions, _bodyInverseMasses,
+                 {.Radius = cloth.Radius, .WithEachOther = false}, _bodyConstraints);
     }
 }
 
@@ -118,7 +212,6 @@ void PhysicsSystem::_makeLooseParticles(entt::registry& registry) {
         if (!IsValid(loose) || !registry.all_of<RelativeTransform>(entity)) {
             continue;
         }
-        const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
         // A little apart, so that they do not start in contact.
         const auto spacing{2.2f * loose.Radius};
         const auto center{(glm::vec3{loose.Counts} - 1.f) * 0.5f};
@@ -127,22 +220,30 @@ void PhysicsSystem::_makeLooseParticles(entt::registry& registry) {
         for (uint32_t x{0}; x < loose.Counts.x; ++x) {
             for (uint32_t y{0}; y < loose.Counts.y; ++y) {
                 for (uint32_t z{0}; z < loose.Counts.z; ++z) {
-                    _bodyPositions.push_back(world.Position + world.Rotation * ((glm::vec3{x, y, z} - center) * spacing));
+                    _bodyPositions.push_back((glm::vec3{x, y, z} - center) * spacing);
                 }
             }
         }
         _bodyInverseMasses.assign(_bodyPositions.size(), 1.f / loose.Mass);
-        _addBody(registry, entity, _bodyPositions, _bodyInverseMasses, {.Radius = loose.Radius, .WithEachOther = true}, {});
+        _addBody(registry, entity, TransformUtils::ComputeWorldTransform(registry, entity), _bodyPositions, _bodyInverseMasses,
+                 {.Radius = loose.Radius, .WithEachOther = true}, {});
     }
 }
 
-void PhysicsSystem::_addBody(entt::registry& registry, const entt::entity entity, const std::span<const glm::vec3> positions,
+void PhysicsSystem::_addBody(entt::registry& registry, const entt::entity entity, const Transform& world, const std::span<const glm::vec3> positions,
                              const std::span<const float> inverseMasses, const ParticleCollision collision,
                              const std::span<const DistanceConstraint> constraints) {
-    // In the space of the solver.
+    // From the space of the entity to the one of the solver. Not its scale: the sizes of an object are in meters.
     std::vector<glm::vec3> solverPositions(positions.size());
-    std::ranges::transform(positions, solverPositions.begin(), [this](const glm::vec3 position) { return position - _origin; });
+    std::ranges::transform(positions, solverPositions.begin(),
+                           [&](const glm::vec3 position) { return world.Position + world.Rotation * position - _origin; });
     const auto particles{_solver.AddParticles(solverPositions, inverseMasses, collision)};
+    for (uint32_t i{0}; i < particles.Count; ++i) {
+        // An assigned 0, never a computed one.
+        if (inverseMasses[i] == 0.f) {
+            _anchors.push_back({.Entity = entity, .Particle = particles.First + i, .LocalPosition = positions[i]});
+        }
+    }
 
     std::vector<DistanceConstraint> solverConstraints(constraints.begin(), constraints.end());
     for (auto& constraint : solverConstraints) {
@@ -158,22 +259,47 @@ void PhysicsSystem::_addBody(entt::registry& registry, const entt::entity entity
 
 void PhysicsSystem::_placePlanes(const entt::registry& registry) {
     _planes.clear();
-    _planeEntities.clear();
+    _foundPlaneEntities.clear();
     for (const auto entity : registry.view<const PlaneCollider, const RelativeTransform>()) {
         const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
         const auto normal{glm::normalize(world.Rotation * glm::vec3{0.f, 1.f, 0.f})};
         _planes.push_back({.Normal = normal, .Distance = -glm::dot(normal, world.Position - _origin)});
-        _planeEntities.push_back(entity);
+        _foundPlaneEntities.push_back(entity);
     }
-    _solver.SetPlanes(_planes);
+
+    // Other colliders than before: the ones that were there go on from where their planes are, the new ones are put where they are.
+    if (_foundPlaneEntities != _planeEntities) {
+        const auto planesBefore{_solver.GetPlanes()};
+        _planeStarts.clear();
+        for (auto i{0uz}; i < _planes.size(); ++i) {
+            const auto before{std::ranges::find(_planeEntities, _foundPlaneEntities[i])};
+            _planeStarts.push_back(before != _planeEntities.end() ? planesBefore[before - _planeEntities.begin()] : _planes[i]);
+        }
+        _solver.SetPlanes(_planeStarts);
+        std::swap(_planeEntities, _foundPlaneEntities);
+    }
+    for (uint32_t plane{0}; plane < _planes.size(); ++plane) {
+        _solver.MovePlane(plane, _planes[plane]);
+    }
 }
 
 void PhysicsSystem::_moveAnchors(const entt::registry& registry) {
-    registry.view<const Rope, const ParticleBody>().each([&](const entt::entity entity, const Rope&, const ParticleBody& body) {
-        if (registry.all_of<RelativeTransform>(entity)) {
-            _solver.MoveFixedParticle(body.Particles.First, TransformUtils::ComputeWorldTransform(registry, entity).Position - _origin);
+    // The anchors of an object are one after the other: where its entity is, is computed once.
+    entt::entity entity{entt::null};
+    auto isPlaced{false};
+    Transform world{};
+    for (const auto& anchor : _anchors) {
+        if (anchor.Entity != entity) {
+            entity = anchor.Entity;
+            isPlaced = registry.valid(entity) && registry.all_of<RelativeTransform>(entity);
+            if (isPlaced) {
+                world = TransformUtils::ComputeWorldTransform(registry, entity);
+            }
         }
-    });
+        if (isPlaced) {
+            _solver.MoveFixedParticle(anchor.Particle, world.Position + world.Rotation * anchor.LocalPosition - _origin);
+        }
+    }
 }
 
 void PhysicsSystem::_drawDebugLines(entt::registry& registry, const float alpha) const {
