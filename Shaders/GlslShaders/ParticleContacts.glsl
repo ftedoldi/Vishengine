@@ -1,7 +1,7 @@
 #version 460 core
 
 // The contacts of a substep, for each particle, when particles can touch each other: the ones it overlaps push it away, then the
-// planes push it back above them, and its velocity becomes what it really did. All the particles at once, each from where the
+// planes and the solids push it out of them, and its velocity becomes what it really did. All the particles at once, each from where the
 // others were before any was pushed: where they are put is written elsewhere. What the contacts between particles then do to the
 // velocities is in ParticleContactVelocities.glsl, which runs after this. See GpuParticleSolver.
 
@@ -15,7 +15,7 @@ struct MovedParticle {
     vec4 Push;
     // xyz: the speeds that its contacts with the other particles want along their normals, shared as the contacts are.
     vec4 Wanted;
-    // xyz: how much its motion was changed in this substep, by the constraints and by the other particles: before the planes.
+    // xyz: how much its motion was changed in this substep, by the constraints and by the other particles: before the colliders.
     vec4 Correction;
 };
 
@@ -31,7 +31,7 @@ layout (std430, binding = 4) writeonly buffer NewPositions { vec4 newPositions[]
 
 #define RadiusOf(particle) velocities[particle].w
 
-#include "ParticlePlanes.glsl"
+#include "ParticleColliders.glsl"
 #include "ParticleCells.glsl"
 #include "ParticlePairs.glsl"
 
@@ -113,12 +113,12 @@ void main() {
     }
     links[LinksPerParticle * particle + LinkCrowding + 1 - ReadCrowding] = floatBitsToUint(FindCrowding(normals, depths, touchedCount));
 
-    const vec3 correctionBeforeThePlanes = correction;
+    const vec3 correctionBeforeTheColliders = correction;
     if (isFree) {
-        TouchedPlanes touched;
-        PushOutOfPlanes(position, correction, velocity, radius, touched);
+        TouchedColliders touched;
+        PushOutOfColliders(position, correction, velocity, radius, touched);
         velocity += correction / SubstepSeconds;
     }
     newPositions[particle] = vec4(position, positionAndWeight.w);
-    moved[particle] = MovedParticle(vec4(velocity, radius), vec4(push, 0.0), vec4(wanted, 0.0), vec4(correctionBeforeThePlanes, 0.0));
+    moved[particle] = MovedParticle(vec4(velocity, radius), vec4(push, 0.0), vec4(wanted, 0.0), vec4(correctionBeforeTheColliders, 0.0));
 }

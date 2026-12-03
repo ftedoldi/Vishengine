@@ -1461,3 +1461,205 @@ TEST(ParticleSolver, TwoSpheresThatOverlapAndGoApartAreNotHeldByTheFriction) {
     EXPECT_VEC3_NEAR(solver.GetVelocities()[left], glm::vec3(-0.25f, 0.f, 0.f), 1e-4f);
     EXPECT_VEC3_NEAR(solver.GetVelocities()[right], glm::vec3(0.25f, 0.f, 0.f), 1e-4f);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The solids
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// A sphere of half a meter at the origin.
+constexpr Solid Rock{.Kind = SolidKind::Sphere, .Position = glm::vec3{0.f}, .HalfSize = glm::vec3{0.5f}};
+
+// A box 2 m wide and deep and 1 m high, with its top at height 0.
+constexpr Solid Table{.Kind = SolidKind::Box, .Position = {0.f, -0.5f, 0.f}, .HalfSize = {1.f, 0.5f, 1.f}};
+
+}
+
+TEST(ParticleSolver, ASphereRestsOnASolid) {
+    ParticleSolver solver{};
+    auto rock{Rock};
+    rock.Position = {5.f, 0.f, 0.f};
+    solver.SetSolids(std::vector{Table, rock});
+    const auto onTheTable{solver.AddParticle({0.3f, 1.f, -0.4f}, 1.f, 0.1f)};
+    // On the top of the rock, where it does not slide off.
+    const auto onTheRock{solver.AddParticle({5.f, 1.5f, 0.f}, 1.f, 0.1f)};
+    Simulate(solver, 3.f);
+    EXPECT_VEC3_NEAR(solver.GetPositions()[onTheTable], glm::vec3(0.3f, 0.1f, -0.4f), 1e-4f);
+    EXPECT_VEC3_NEAR(solver.GetPositions()[onTheRock], glm::vec3(5.f, 0.6f, 0.f), 1e-4f);
+    EXPECT_LT(glm::length(solver.GetVelocities()[onTheTable]), 1e-3f) << "at rest, not jittering";
+    EXPECT_LT(glm::length(solver.GetVelocities()[onTheRock]), 1e-3f);
+}
+
+TEST(ParticleSolver, ASphereBouncesOnASolidAsOnAPlane) {
+    // On a box whose top is where the floor is: the same.
+    ParticleSolver onTheBox{{.Restitution = 0.5f, .Friction = 0.3f}};
+    onTheBox.SetSolids(std::vector{Table});
+    ParticleSolver onTheFloor{{.Restitution = 0.5f, .Friction = 0.3f}};
+    onTheFloor.SetPlanes(std::vector{Floor});
+    for (auto* const solver : {&onTheBox, &onTheFloor}) {
+        solver->SetVelocity(solver->AddParticle({0.f, 1.f, 0.f}, 1.f, 0.1f), {0.5f, 0.f, 0.2f});
+    }
+    for (int frame{0}; frame < 90; ++frame) {
+        onTheBox.Step(Step);
+        onTheFloor.Step(Step);
+        EXPECT_VEC3_NEAR(onTheBox.GetPositions()[0], onTheFloor.GetPositions()[0], 1e-5f) << "frame " << frame;
+    }
+    EXPECT_NEAR(onTheBox.GetPositions()[0].y, 0.1f, 0.05f);
+}
+
+TEST(ParticleSolver, ASphereSlidesOffASolidSphereUnlessTheFrictionHoldsIt) {
+    // 10 degrees from the top of the rock: a tangent of 0.18.
+    const glm::vec3 start{0.6f * std::sin(glm::radians(10.f)), 0.6f * std::cos(glm::radians(10.f)), 0.f};
+    for (const auto friction : {0.5f, 0.f}) {
+        SCOPED_TRACE(friction);
+        ParticleSolver solver{{.Friction = friction}};
+        solver.SetSolids(std::vector{Rock});
+        const auto ball{solver.AddParticle(start, 1.f, 0.1f)};
+        for (int frame{0}; frame < 180; ++frame) {
+            solver.Step(Step);
+            const auto fromTheRock{glm::length(solver.GetPositions()[ball])};
+            ASSERT_GE(fromTheRock, 0.6f - 1e-4f) << "frame " << frame << ": in the rock";
+        }
+        if (friction > 0.f) {
+            EXPECT_LT(glm::distance(solver.GetPositions()[ball], start), 1e-3f);
+        } else {
+            EXPECT_LT(solver.GetPositions()[ball].y, -1.f) << "it slid off";
+        }
+    }
+}
+
+TEST(ParticleSolver, WhatIsInsideASolidIsTakenOutOfTheNearestSideWithoutBeingThrown) {
+    ParticleSolver solver{WithoutGravity()};
+    solver.SetSolids(std::vector{Table});
+    // 5 cm under the top, 10 cm from a side, in the middle.
+    const auto nearTheTop{solver.AddParticle({0.2f, -0.05f, 0.3f}, 1.f, 0.1f)};
+    const auto nearASide{solver.AddParticle({-0.9f, -0.5f, 0.f}, 1.f, 0.1f)};
+    const auto inTheRock{solver.AddParticle({20.f, 0.2f, 0.f}, 1.f, 0.1f)};
+    auto rock{Rock};
+    rock.Position = {20.f, 0.f, 0.f};
+    solver.SetSolids(std::vector{Table, rock});
+    auto fastest{0.f};
+    for (int frame{0}; frame < 60; ++frame) {
+        solver.Step(Step);
+        for (const auto particle : {nearTheTop, nearASide, inTheRock}) {
+            fastest = std::max(fastest, glm::length(solver.GetVelocities()[particle]));
+        }
+    }
+    // Out by its radius, and no further: what was there is not a motion.
+    EXPECT_VEC3_NEAR(solver.GetPositions()[nearTheTop], glm::vec3(0.2f, 0.1f, 0.3f), 0.02f);
+    EXPECT_VEC3_NEAR(solver.GetPositions()[nearASide], glm::vec3(-1.1f, -0.5f, 0.f), 0.02f);
+    EXPECT_VEC3_NEAR(solver.GetPositions()[inTheRock], glm::vec3(20.f, 0.6f, 0.f), 0.02f);
+    // As what a plane is put over: 0.26 m/s with these substeps.
+    EXPECT_LT(fastest, 0.5f);
+}
+
+TEST(ParticleSolver, ASolidThatRisesCarriesWhatRestsOnItAndThrowsItWhenItStops) {
+    ParticleSolver solver{};
+    solver.SetSolids(std::vector{Table});
+    const auto ball{solver.AddParticle({0.f, 0.1f, 0.f}, 1.f, 0.1f)};
+    Simulate(solver, 0.5f);
+    // 3 m/s up for half a second.
+    auto table{Table};
+    for (int frame{0}; frame < 30; ++frame) {
+        table.Position.y += 3.f * Step;
+        solver.MoveSolid(0, table);
+        solver.Step(Step);
+        ASSERT_NEAR(solver.GetPositions()[ball].y, table.Position.y + 0.6f, 2e-3f) << "frame " << frame;
+    }
+    EXPECT_NEAR(solver.GetVelocities()[ball].y, 3.f, 0.05f) << "it has the speed of what carries it";
+    // The table stops: the ball goes on, as high as that speed takes it.
+    auto highest{0.f};
+    for (int frame{0}; frame < 60; ++frame) {
+        solver.Step(Step);
+        highest = std::max(highest, solver.GetPositions()[ball].y - (table.Position.y + 0.6f));
+    }
+    EXPECT_NEAR(highest, 9.f / (2.f * Gravity), 0.03f);
+}
+
+TEST(ParticleSolver, ASolidThatMovesAlongItselfCarriesWhatLiesOnItAsMuchAsTheFrictionHolds) {
+    for (const auto friction : {0.5f, 0.f}) {
+        SCOPED_TRACE(friction);
+        ParticleSolver solver{{.Friction = friction}};
+        solver.SetSolids(std::vector{Table});
+        const auto ball{solver.AddParticle({0.f, 0.1f, 0.f}, 1.f, 0.1f)};
+        Simulate(solver, 0.2f);
+        // 1 m/s sideways for a second.
+        auto table{Table};
+        for (int frame{0}; frame < 60; ++frame) {
+            table.Position.x += Step;
+            solver.MoveSolid(0, table);
+            solver.Step(Step);
+        }
+        if (friction > 0.f) {
+            // It takes a fifth of a second to get to that speed, pulled by half its weight: 10 cm behind.
+            EXPECT_NEAR(solver.GetPositions()[ball].x, 1.f - 1.f / (2.f * 0.5f * Gravity), 0.02f);
+            EXPECT_NEAR(solver.GetVelocities()[ball].x, 1.f, 0.01f);
+        } else {
+            EXPECT_NEAR(solver.GetPositions()[ball].x, 0.f, 1e-4f) << "the table slides under it";
+        }
+        EXPECT_NEAR(solver.GetPositions()[ball].y, 0.1f, 1e-3f);
+    }
+}
+
+TEST(ParticleSolver, ASolidThatTurnsCarriesWhatLiesOnItAround) {
+    ParticleSolver solver{{.Friction = 0.5f}};
+    solver.SetSolids(std::vector{Table});
+    const auto ball{solver.AddParticle({0.5f, 0.1f, 0.f}, 1.f, 0.1f)};
+    Simulate(solver, 0.2f);
+    // A quarter of a turn around the vertical in 1.5 seconds: held by a twentieth of its weight, half a meter from the axis.
+    auto table{Table};
+    for (int frame{1}; frame <= 90; ++frame) {
+        table.Rotation = glm::angleAxis(glm::radians(static_cast<float>(frame)), glm::vec3{0.f, 1.f, 0.f});
+        solver.MoveSolid(0, table);
+        solver.Step(Step);
+    }
+    // Where the point of the table it lay on is now, a few centimeters behind and further out.
+    EXPECT_VEC3_NEAR(solver.GetPositions()[ball], glm::vec3(0.f, 0.1f, -0.5f), 0.05f);
+}
+
+TEST(ParticleSolver, WhatLiesOnABoxThatLeansSlidesDownItsFace) {
+    // 30 degrees around Z, without friction: along the face, at half the gravity.
+    ParticleSolver solver{};
+    auto ramp{Table};
+    ramp.Rotation = glm::angleAxis(glm::radians(-30.f), glm::vec3{0.f, 0.f, 1.f});
+    solver.SetSolids(std::vector{ramp});
+    const auto up{ramp.Rotation * glm::vec3{0.f, 1.f, 0.f}};
+    const auto start{ramp.Position + up * 0.6f};
+    const auto ball{solver.AddParticle(start, 1.f, 0.1f)};
+    Simulate(solver, 0.5f);
+    const auto moved{solver.GetPositions()[ball] - start};
+    EXPECT_NEAR(glm::dot(moved, up), 0.f, 1e-4f) << "on the face";
+    EXPECT_NEAR(glm::length(moved), 0.5f * 0.5f * Gravity * 0.25f, 0.01f);
+    EXPECT_GT(moved.x, 0.f) << "down";
+}
+
+TEST(ParticleSolver, TranslatingMovesTheSolidsWithTheParticles) {
+    ParticleSolver solver{};
+    solver.SetSolids(std::vector{Table});
+    const auto ball{solver.AddParticle({0.f, 0.1f, 0.f}, 1.f, 0.1f)};
+    Simulate(solver, 0.5f);
+    solver.Translate({3.f, -40.f, 2.f});
+    EXPECT_EQ(solver.GetSolids()[0].Position, glm::vec3(3.f, -40.5f, 2.f));
+    Simulate(solver, 0.5f);
+    EXPECT_VEC3_NEAR(solver.GetPositions()[ball], glm::vec3(3.f, -39.9f, 2.f), 1e-3f);
+    EXPECT_LT(glm::length(solver.GetVelocities()[ball]), 1e-2f);
+}
+
+TEST(ParticleSolver, WhatASolidStopsStopsWhatIsBehindIt) {
+    // Two spheres fall together, 33 cm in a step, and only the lower one reaches the pillar in the step in which it lands: 2 cm
+    // apart and as fast, the two were not going to touch. A pillar of 4 m, with its top at height 0, far from its center.
+    ParticleSolver solver{WithoutGravity()};
+    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Box, .Position = {0.f, -2.f, 0.f}, .HalfSize = {0.5f, 2.f, 0.5f}}});
+    const auto lower{solver.AddParticle({0.f, 0.35f + 2.f * 20.f * Step, 0.f}, 0.05f, 0.1f)};
+    const auto upper{solver.AddParticle({0.f, 0.57f + 2.f * 20.f * Step, 0.f}, 0.05f, 0.1f)};
+    solver.SetVelocity(lower, {0.f, -20.f, 0.f});
+    solver.SetVelocity(upper, {0.f, -20.f, 0.f});
+    auto closest{1.f};
+    for (int frame{0}; frame < 6; ++frame) {
+        solver.Step(Step);
+        closest = std::min(closest, solver.GetPositions()[upper].y - solver.GetPositions()[lower].y);
+    }
+    // As on a floor: 18.8 cm at the least, of the 20 of two that touch, and 13.7 when the upper one is not found in that step.
+    EXPECT_GT(closest, 0.17f);
+}

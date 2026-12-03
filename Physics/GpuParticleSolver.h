@@ -4,6 +4,7 @@
 #include "DataStructures/RangeAllocator.h"
 #include "Physics/ColoredConstraints.h"
 #include "Physics/MovingPlanes.h"
+#include "Physics/MovingSolids.h"
 #include "Physics/ParticleRange.h"
 #include "Physics/ParticleSolver.h"
 #include "Shaders/Shader.h"
@@ -22,7 +23,8 @@
 // 1. the fixed particles that are being moved go a part of their way, and the others move freely (ParticleIntegrate.glsl);
 // 2. the distance constraints are solved, a dispatch for each color: the ones of a color move different particles, so they are
 //    solved all at once (ParticleConstraints.glsl). The ones of the serial color, a dispatch each;
-// 3. the planes push the particles back above them, and the velocities become what the particles did (ParticleVelocities.glsl).
+// 3. the planes and the solids push the particles out of them, and the velocities become what the particles did
+//    (ParticleVelocities.glsl, ParticleColliders.glsl).
 // So a step is as many dispatches as substeps x (colors + 2), however many the objects are: measured, 0.46 ms for 240,000 constraints
 // that take 19 ms on a thread of the CPU, and 0.32 ms for a single cloth of 441 particles, which takes 0.18 there.
 //
@@ -81,6 +83,13 @@ public:
     void MovePlane(uint32_t plane, const Plane& target);
 
     [[nodiscard]] std::span<const Plane> GetPlanes() const { return _planes.Get(); }
+
+    // As the ones of ParticleSolver.
+    void SetSolids(std::span<const Solid> solids);
+
+    void MoveSolid(uint32_t solid, const Solid& target);
+
+    [[nodiscard]] std::span<const Solid> GetSolids() const { return _solids.Get(); }
 
     // Advances the simulation by deltaSeconds. It does not wait for the GPU.
     void Step(float deltaSeconds);
@@ -157,7 +166,8 @@ private:
     // Sends the particles of a range: where the mirror says they are, still.
     void _uploadParticles(ParticleRange particles);
 
-    void _uploadPlanes();
+    // Sends where the planes and the solids are in the current substep, and how they move.
+    void _uploadColliders();
 
     // Runs the compute shader in use on count elements.
     void _dispatch(uint32_t count);
@@ -227,8 +237,8 @@ private:
     // The fixed particles to move in the next step.
     GLuint _fixedMoveBuffer{};
 
-    // Where the planes are in the current substep, and how fast they go.
-    GLuint _planeBuffer{};
+    // Where the planes and the solids are in the current substep, and how they move: see ParticleColliders.glsl.
+    GLuint _colliderBuffer{};
 
     // What the CPU knows of the particles. The positions of the fixed ones are always where they are; of the others, where they were
     // when they were last read back.
@@ -277,6 +287,8 @@ private:
     ColoredConstraints _constraints{};
 
     MovingPlanes _planes{};
+
+    MovingSolids _solids{};
 
     // Which places are used, in the buffers of the particles.
     RangeAllocator _particleRanges{};

@@ -1,7 +1,7 @@
 #version 460 core
 
 // The end of a substep when particles can touch each other, for each particle: the contacts that ParticleContacts.glsl pushed it
-// out of set its speed along their normals, the ones with the other particles and then the ones with the planes. All the
+// out of set its speed along their normals, the ones with the other particles and then the ones with the planes and the solids. All the
 // particles at once, each from what the others were doing before any of this. See GpuParticleSolver.
 
 layout (local_size_x = 64) in;
@@ -14,7 +14,7 @@ struct MovedParticle {
     vec4 Push;
     // xyz: the speeds that its contacts with the other particles want along their normals, shared as the contacts are.
     vec4 Wanted;
-    // xyz: how much its motion was changed in this substep, by the constraints and by the other particles: before the planes.
+    // xyz: how much its motion was changed in this substep, by the constraints and by the other particles: before the colliders.
     vec4 Correction;
 };
 
@@ -27,7 +27,7 @@ layout (std430, binding = 3) readonly buffer MovedParticles { MovedParticle move
 // Not from velocities, which the others are writing.
 #define RadiusOf(particle) moved[particle].Velocity.w
 
-#include "ParticlePlanes.glsl"
+#include "ParticleColliders.glsl"
 #include "ParticleCells.glsl"
 #include "ParticlePairs.glsl"
 
@@ -68,13 +68,13 @@ void main() {
         }
     }
 
-    // The planes it touched after the particles pushed it: found again from there, as the first shader found them, with the
-    // velocity of its free motion.
+    // The planes and the solids it touched after the particles pushed it: found again from there, as the first shader found
+    // them, with the velocity of its free motion.
     vec3 position = positionAndWeight.xyz + own.Push.xyz;
     vec3 correction = own.Correction.xyz;
-    TouchedPlanes touched;
-    PushOutOfPlanes(position, correction, velocities[particle].xyz, radius, touched);
-    SetSpeedsAlongPlanes(velocity, touched);
+    TouchedColliders touched;
+    PushOutOfColliders(position, correction, velocities[particle].xyz, radius, touched);
+    SetSpeedsAlongColliders(velocity, touched);
 
     velocities[particle].xyz = velocity;
 }

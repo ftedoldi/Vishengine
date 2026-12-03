@@ -5,6 +5,7 @@
 #include "DataStructures/RangeAllocator.h"
 #include "Physics/ColoredConstraints.h"
 #include "Physics/MovingPlanes.h"
+#include "Physics/MovingSolids.h"
 #include "Physics/ParticleRange.h"
 #include "Physics/SpatialHash.h"
 
@@ -51,7 +52,8 @@ struct ParticleCollision {
 // substeps, and in each of them:
 // 1. the particles move freely, with their velocity and the gravity;
 // 2. every constraint moves its particles once, as much as it needs to be satisfied, weighed by their masses and its compliance; then
-//    every contact, the same way: two particles that overlap are pushed apart, a particle under a plane is pushed back above it;
+//    every contact, the same way: two particles that overlap are pushed apart, a particle under a plane is pushed back above it, one
+//    in a solid is pushed out of it;
 // 3. the velocities become what the particles really did: the free motion, plus what the constraints added to it. Of the push of a
 //    contact, only the part that stops what the two were coming closer by in this substep, and a little more: the rest takes them out
 //    of an overlap that was already there (left by a hard impact, by a plane put on them), which moves them but is not a motion.
@@ -123,6 +125,18 @@ public:
 
     // Where the planes are now.
     [[nodiscard]] std::span<const Plane> GetPlanes() const { return _planes.Get(); }
+
+    // The solids that the colliding particles stay out of: spheres and boxes, which nothing moves but MoveSolid(). As the planes:
+    // put there at once, the particles that are then inside one are taken out of it, not thrown. A particle that goes further than
+    // a solid is thick in a substep goes through it: they are looked for where the particles are, not along their way.
+    void SetSolids(std::span<const Solid> solids);
+
+    // Moves a solid (its index in the ones set) to where target is during the next step, a part in each substep: the particles
+    // it meets get its motion, and the ones that lie on it are carried by it, as much as the friction holds them.
+    void MoveSolid(uint32_t solid, const Solid& target);
+
+    // Where the solids are now.
+    [[nodiscard]] std::span<const Solid> GetSolids() const { return _solids.Get(); }
 
     // A single constraint. Returns its index.
     uint32_t AddDistanceConstraint(DistanceConstraint constraint);
@@ -277,6 +291,9 @@ private:
 
     // The ones the colliding particles stay above.
     MovingPlanes _planes{};
+
+    // The ones they stay out of.
+    MovingSolids _solids{};
 
     // Two particles that may touch during the current step.
     struct ContactPair {

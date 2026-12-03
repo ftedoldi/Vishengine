@@ -186,6 +186,14 @@ void ParticleSolver::MovePlane(const uint32_t plane, const Plane& target) {
     _planes.Move(plane, target);
 }
 
+void ParticleSolver::SetSolids(const std::span<const Solid> solids) {
+    _solids.Set(solids);
+}
+
+void ParticleSolver::MoveSolid(const uint32_t solid, const Solid& target) {
+    _solids.Move(solid, target);
+}
+
 uint32_t ParticleSolver::AddDistanceConstraint(const DistanceConstraint constraint) {
     return AddDistanceConstraints({&constraint, 1}).First;
 }
@@ -202,6 +210,7 @@ void ParticleSolver::Step(const float deltaSeconds) {
     _findContactPairs(deltaSeconds);
     _findSelfPairs(deltaSeconds);
     _planes.BeginStep(deltaSeconds);
+    _solids.BeginStep(deltaSeconds);
 
     const auto substepSeconds{deltaSeconds / static_cast<float>(_settings.Substeps)};
     for (uint32_t substep{0}; substep < _settings.Substeps; ++substep) {
@@ -210,6 +219,7 @@ void ParticleSolver::Step(const float deltaSeconds) {
             _positions[particle] = glm::mix(start, target, progress);
         }
         _planes.Advance(progress);
+        _solids.Advance(progress);
         _integrate(substepSeconds);
         _solveDistanceConstraints(substepSeconds);
         _solveContacts(substepSeconds);
@@ -218,6 +228,7 @@ void ParticleSolver::Step(const float deltaSeconds) {
     }
     _fixedParticleMoves.clear();
     _planes.EndStep();
+    _solids.EndStep();
 }
 
 void ParticleSolver::SetVelocity(const uint32_t particle, const glm::vec3 velocity) {
@@ -241,6 +252,7 @@ void ParticleSolver::Translate(const glm::vec3 offset) {
         position += offset;
     }
     _planes.Translate(offset);
+    _solids.Translate(offset);
 }
 
 float ParticleSolver::GetDistance(const uint32_t first, const uint32_t second) const {
@@ -408,7 +420,19 @@ void ParticleSolver::_findContactPairs(const float deltaSeconds) {
             const auto start{glm::dot(plane.Normal, positionOf(index))};
             return std::min(start, start + glm::dot(plane.Normal, motion)) + plane.Distance < _radii[_searchedParticles[index]] + slack;
         }};
-        if (std::ranges::any_of(_planes.Get(), reachesAPlane) || std::ranges::any_of(_planes.GetTargets(), reachesAPlane)) {
+        // Or a solid, anywhere on its own way?
+        const auto reachesASolid{[&] {
+            const auto solids{_solids.Get()};
+            const auto targets{_solids.GetTargets()};
+            for (auto solid{0uz}; solid < solids.size(); ++solid) {
+                const auto closest{SegmentDistance(positionOf(index), motion, solids[solid].Position, targets[solid].Position - solids[solid].Position)};
+                if (closest < FindReach(solids[solid]) + _radii[_searchedParticles[index]] + slack) {
+                    return true;
+                }
+            }
+            return false;
+        }};
+        if (std::ranges::any_of(_planes.Get(), reachesAPlane) || std::ranges::any_of(_planes.GetTargets(), reachesAPlane) || reachesASolid()) {
             _motionKinds[index] = MotionKind::Stoppable;
             _stoppables.push_back(index);
         }
@@ -709,9 +733,26 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
         _corrections[second] += _inverseMasses[second] * back;
     }
 
-    // Particle against plane: the plane does not give way, so the particle takes all the correction.
+    // Particle against what does not give way, a plane or a solid: the particle takes all the correction.
+    // separation: how far out of it the particle is, which is less than 0. surfaceSpeed: how fast its surface goes along normal where
+    // the particle is. surfaceVelocity: how its surface moves along itself there.
+    const auto pushOut{[&](const uint32_t particle, const glm::vec3 normal, const float separation, const float surfaceSpeed, const glm::vec3 surfaceVelocity) {
+        _touchingContacts.push_back({.First = particle, .Second = StaticSide, .Normal = normal,
+                                     .NormalSpeedBefore = glm::dot(normal, _velocities[particle]) - surfaceSpeed, .StaticSpeed = surfaceSpeed});
+        const auto stopped{std::clamp((allowance + surfaceSpeed * substepSeconds - glm::dot(normal, motionOf(particle))) / -separation, 0.f, 1.f)};
+        _positions[particle] -= separation * normal;
+        _corrections[particle] -= stopped * separation * normal;
+
+        // What it slid along the surface in this substep is taken back.
+        const auto slide{motionOf(particle) - surfaceVelocity * substepSeconds};
+        const auto back{SlideTakenBack(slide - glm::dot(slide, normal) * normal, _settings.Friction * -separation)};
+        _positions[particle] -= back;
+        _corrections[particle] -= back;
+    }};
     const auto planes{_planes.Get()};
     const auto planeSpeeds{_planes.GetSpeeds()};
+    const auto solids{_solids.Get()};
+    const auto solidMotions{_solids.GetMotions()};
     for (const auto particle : _collidingParticles) {
         if (_inverseMasses[particle] == 0.f) {
             continue;
@@ -720,19 +761,16 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
             const auto& [normal, distance]{planes[plane]};
             const auto separation{glm::dot(normal, _positions[particle]) + distance - _radii[particle]};
             if (separation < 0.f) {
-                // A plane that moves: how fast its surface comes, where the particle is.
-                const auto planeSpeed{glm::dot(planeSpeeds[plane].Gradient, _positions[particle]) + planeSpeeds[plane].Offset};
-                _touchingContacts.push_back({.First = particle, .Second = StaticSide, .Normal = normal,
-                                             .NormalSpeedBefore = glm::dot(normal, _velocities[particle]) - planeSpeed, .StaticSpeed = planeSpeed});
-                const auto stopped{std::clamp((allowance + planeSpeed * substepSeconds - glm::dot(normal, motionOf(particle))) / -separation, 0.f, 1.f)};
-                _positions[particle] -= separation * normal;
-                _corrections[particle] -= stopped * separation * normal;
-
-                // What it slid along the plane in this substep is taken back. Along it, a plane does not move.
-                const auto slide{motionOf(particle)};
-                const auto back{SlideTakenBack(slide - glm::dot(slide, normal) * normal, _settings.Friction * -separation)};
-                _positions[particle] -= back;
-                _corrections[particle] -= back;
+                // A plane that moves: how fast its surface comes, where the particle is. Along itself, a plane does not move.
+                pushOut(particle, normal, separation, glm::dot(planeSpeeds[plane].Gradient, _positions[particle]) + planeSpeeds[plane].Offset, glm::vec3{0.f});
+            }
+        }
+        for (auto solid{0uz}; solid < solids.size(); ++solid) {
+            const auto [normal, distance]{FindSurface(solids[solid], _positions[particle])};
+            if (const auto separation{distance - _radii[particle]}; separation < 0.f) {
+                // A solid that moves and turns: how its surface goes where the particle is.
+                const auto surfaceVelocity{solidMotions[solid].Velocity + glm::cross(solidMotions[solid].AngularVelocity, _positions[particle] - solids[solid].Position)};
+                pushOut(particle, normal, separation, glm::dot(normal, surfaceVelocity), surfaceVelocity);
             }
         }
     }

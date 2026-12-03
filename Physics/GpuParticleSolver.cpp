@@ -19,7 +19,7 @@ constexpr GLuint VelocityBinding{1};
 constexpr GLuint CorrectionBinding{2};
 constexpr GLuint ConstraintBinding{3};
 constexpr GLuint FixedMoveBinding{4};
-constexpr GLuint PlaneBinding{5};
+constexpr GLuint ColliderBinding{5};
 constexpr GLuint LinkBinding{6};
 constexpr GLuint HeadBinding{7};
 // In the shaders of the contacts between particles, which have no constraints and no fixed particles to move.
@@ -84,14 +84,14 @@ GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirecto
     static_assert(sizeof(FixedMove) == 32);
     // The buffers of the particles are made when the first ones are added. The others have a place from the start, so that they can
     // be bound when they hold nothing.
-    for (auto* const buffer : {&_constraintBuffer, &_fixedMoveBuffer, &_planeBuffer}) {
+    for (auto* const buffer : {&_constraintBuffer, &_fixedMoveBuffer, &_colliderBuffer}) {
         glCreateBuffers(1, buffer);
         glNamedBufferData(*buffer, sizeof(FixedMove), nullptr, GL_DYNAMIC_DRAW);
     }
 }
 
 GpuParticleSolver::~GpuParticleSolver() {
-    for (const auto buffer : {_positionBuffer, _previousPositionBuffer, _velocityBuffer, _correctionBuffer, _constraintBuffer, _fixedMoveBuffer, _planeBuffer,
+    for (const auto buffer : {_positionBuffer, _previousPositionBuffer, _velocityBuffer, _correctionBuffer, _constraintBuffer, _fixedMoveBuffer, _colliderBuffer,
                               _contactPositionBuffer, _movedBuffer, _linkBuffer, _headBuffer, _regionBuffer}) {
         glDeleteBuffers(1, &buffer);
     }
@@ -243,6 +243,14 @@ void GpuParticleSolver::MovePlane(const uint32_t plane, const Plane& target) {
     _planes.Move(plane, target);
 }
 
+void GpuParticleSolver::SetSolids(const std::span<const Solid> solids) {
+    _solids.Set(solids);
+}
+
+void GpuParticleSolver::MoveSolid(const uint32_t solid, const Solid& target) {
+    _solids.Move(solid, target);
+}
+
 void GpuParticleSolver::SetVelocity(const uint32_t particle, const glm::vec3 velocity) {
     // A fixed particle stays still.
     if (_inverseMasses[particle] > 0.f) {
@@ -262,6 +270,7 @@ void GpuParticleSolver::MoveFixedParticle(const uint32_t particle, const glm::ve
 
 void GpuParticleSolver::Translate(const glm::vec3 offset) {
     _planes.Translate(offset);
+    _solids.Translate(offset);
     for (auto& move : _fixedMoves) {
         move.Start += offset;
         move.Target += offset;
@@ -318,19 +327,29 @@ std::vector<glm::vec3> GpuParticleSolver::ReadVelocities() const {
     return velocities;
 }
 
-void GpuParticleSolver::_uploadPlanes() {
+void GpuParticleSolver::_uploadColliders() {
     const auto planes{_planes.Get()};
-    if (planes.empty()) {
+    const auto solids{_solids.Get()};
+    if (planes.empty() && solids.empty()) {
         return;
     }
+    // The planes and then the solids, as ParticleColliders.glsl reads them.
     const auto speeds{_planes.GetSpeeds()};
-    // Two elements for each: see MovingPlane in ParticleVelocities.glsl.
-    _transfer.resize(planes.size() * 2);
+    const auto motions{_solids.GetMotions()};
+    _transfer.clear();
     for (auto plane{0uz}; plane < planes.size(); ++plane) {
-        _transfer[plane * 2] = glm::vec4{planes[plane].Normal, planes[plane].Distance};
-        _transfer[plane * 2 + 1] = glm::vec4{speeds[plane].Gradient, speeds[plane].Offset};
+        _transfer.emplace_back(planes[plane].Normal, planes[plane].Distance);
+        _transfer.emplace_back(speeds[plane].Gradient, speeds[plane].Offset);
     }
-    Send<glm::vec4>(_planeBuffer, _transfer);
+    for (auto solid{0uz}; solid < solids.size(); ++solid) {
+        const auto& [kind, position, rotation, halfSize]{solids[solid]};
+        _transfer.emplace_back(position, kind == SolidKind::Sphere ? 0.f : 1.f);
+        _transfer.emplace_back(rotation.x, rotation.y, rotation.z, rotation.w);
+        _transfer.emplace_back(halfSize, 0.f);
+        _transfer.emplace_back(motions[solid].Velocity, 0.f);
+        _transfer.emplace_back(motions[solid].AngularVelocity, 0.f);
+    }
+    Send<glm::vec4>(_colliderBuffer, _transfer);
 }
 
 void GpuParticleSolver::_dispatch(const uint32_t count) {
@@ -427,6 +446,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
     // were when the particles come.
     if (particleCount == 0) {
         _planes.EndStep();
+        _solids.EndStep();
         return;
     }
     if (_constraints.Sort() && !_constraints.GetSorted().empty()) {
@@ -438,14 +458,15 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
         Send<FixedMove>(_fixedMoveBuffer, _fixedMoves);
     }
     _planes.BeginStep(deltaSeconds);
-    _uploadPlanes();
+    _solids.BeginStep(deltaSeconds);
+    _uploadColliders();
 
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PositionBinding, _positionBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VelocityBinding, _velocityBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, CorrectionBinding, _correctionBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ConstraintBinding, _constraintBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, FixedMoveBinding, _fixedMoveBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PlaneBinding, _planeBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ColliderBinding, _colliderBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, LinkBinding, _linkBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, HeadBinding, _headBuffer);
 
@@ -467,6 +488,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
         shader.UseProgram();
         shader.SetUniformUint("ParticleCount", particleCount);
         shader.SetUniformUint("PlaneCount", static_cast<uint32_t>(_planes.Get().size()));
+        shader.SetUniformUint("SolidCount", static_cast<uint32_t>(_solids.Get().size()));
         shader.SetUniformFloat("SubstepSeconds", substepSeconds);
         shader.SetUniformFloat("Allowance", ParticleSolver::LeavingSubsteps * gravity * substepSeconds * substepSeconds);
         shader.SetUniformFloat("RestingSpeed", ParticleSolver::RestingSubsteps * gravity * substepSeconds);
@@ -508,8 +530,10 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
             _anchorShader.SetUniformFloat("Progress", progress);
             _dispatch(moveCount);
         }
-        if (_planes.Advance(progress)) {
-            _uploadPlanes();
+        // Both: each puts its own where they are in this substep.
+        const auto havePlanesMoved{_planes.Advance(progress)};
+        if (_solids.Advance(progress) || havePlanesMoved) {
+            _uploadColliders();
         }
 
         _integrateShader.UseProgram();
@@ -541,6 +565,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 
     _planes.EndStep();
+    _solids.EndStep();
     // The fixed particles that moved are where they had to go: the mirror knows it without reading them back.
     for (const auto& move : _fixedMoves) {
         _positions[move.Particle] = move.Target;

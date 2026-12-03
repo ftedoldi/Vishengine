@@ -1743,3 +1743,222 @@ TEST_F(GpuParticleSolverTest, FrictionTakesNothingFromWhatAContactDoesAlongItsNo
     }
     EXPECT_GT(Solver->ReadPositions()[0].y, 0.4f) << "it bounced";
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The solids
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// A sphere of half a meter at the origin.
+constexpr Solid Rock{.Kind = SolidKind::Sphere, .Position = glm::vec3{0.f}, .HalfSize = glm::vec3{0.5f}};
+
+// A box 2 m wide and deep and 1 m high, with its top at height 0.
+constexpr Solid Table{.Kind = SolidKind::Box, .Position = {0.f, -0.5f, 0.f}, .HalfSize = {1.f, 0.5f, 1.f}};
+
+}
+
+// What the particles do with the solids is the same on the two solvers, with the planes alone and with the contacts between
+// particles, which find the solids again to set the speeds.
+class GpuSolids : public GpuParticleSolverTest, public testing::WithParamInterface<bool> {
+protected:
+    // Makes the two solvers again, and when the contacts between particles are wanted adds what makes them be looked for: another
+    // sphere, far away.
+    void Begin(const ParticleSolverSettings settings) {
+        Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        Reference = ParticleSolver{};
+        SetSettings(settings);
+        if (GetParam()) {
+            OnBoth([](auto& solver) { static_cast<void>(AddParticle(solver, {0.f, 300.f, 0.f}, 0.f, 0.1f)); });
+        }
+        First = GetParam() ? 1 : 0;
+    }
+
+    // The first particle added after Begin().
+    uint32_t First{};
+};
+
+INSTANTIATE_TEST_SUITE_P(Contacts, GpuSolids, testing::Bool(), [](const auto& info) { return info.param ? "BetweenParticlesToo" : "WithTheSolidsAlone"; });
+
+TEST_P(GpuSolids, ASphereRestsOnASolid) {
+    if (!HasOpenGL()) { return; }
+    Begin({});
+    auto rock{Rock};
+    rock.Position = {5.f, 0.f, 0.f};
+    OnBoth([&](auto& solver) {
+        solver.SetSolids(std::vector{Table, rock});
+        // On the table, and on the top of the rock, where it does not slide off. One object: they do not touch each other.
+        const std::vector positions{glm::vec3{0.3f, 1.f, -0.4f}, glm::vec3{5.f, 1.5f, 0.f}};
+        static_cast<void>(solver.AddParticles(positions, std::vector<float>(2, 1.f), {.Radius = 0.1f}));
+    });
+    ASSERT_EQ(Solver->CanParticlesTouch(), GetParam());
+    Simulate(2.f);
+    EXPECT_VEC3_NEAR(Solver->ReadPositions()[First], glm::vec3(0.3f, 0.1f, -0.4f), 1e-4f);
+    EXPECT_VEC3_NEAR(Solver->ReadPositions()[First + 1], glm::vec3(5.f, 0.6f, 0.f), 1e-4f);
+    EXPECT_LT(glm::length(Solver->ReadVelocities()[First]), 1e-3f) << "at rest, not jittering";
+    EXPECT_LT(LargestDifference(), 1e-4f);
+}
+
+TEST_P(GpuSolids, ASphereBouncesAndSlidesOnASolidAsOnTheCpu) {
+    if (!HasOpenGL()) { return; }
+    Begin({.Restitution = 0.5f, .Friction = 0.3f});
+    OnBoth([&](auto& solver) {
+        solver.SetSolids(std::vector{Table});
+        solver.SetVelocity(AddParticle(solver, {0.f, 1.f, 0.f}, 1.f, 0.1f), {0.5f, 0.f, 0.2f});
+    });
+    for (int frame{0}; frame < 90; ++frame) {
+        Simulate(Step);
+        ASSERT_LT(LargestDifference(), 1e-4f) << "frame " << frame;
+        ASSERT_LT(LargestVelocityDifference(), 2e-3f) << "frame " << frame;
+    }
+    EXPECT_NEAR(Solver->ReadPositions()[First].y, 0.1f, 0.05f);
+}
+
+TEST_P(GpuSolids, ASphereSlidesOffASolidSphereUnlessTheFrictionHoldsIt) {
+    if (!HasOpenGL()) { return; }
+    // 10 degrees from the top of the rock: a tangent of 0.18.
+    const glm::vec3 start{0.6f * std::sin(glm::radians(10.f)), 0.6f * std::cos(glm::radians(10.f)), 0.f};
+    for (const auto friction : {0.5f, 0.f}) {
+        SCOPED_TRACE(friction);
+        Begin({.Friction = friction});
+        OnBoth([&](auto& solver) {
+            solver.SetSolids(std::vector{Rock});
+            static_cast<void>(AddParticle(solver, start, 1.f, 0.1f));
+        });
+        for (int frame{0}; frame < 60; ++frame) {
+            Simulate(Step);
+            ASSERT_GE(glm::length(Solver->ReadPositions()[First]), 0.6f - 1e-4f) << "frame " << frame << ": in the rock";
+        }
+        // It rolls off faster and faster: what the two round differently grows with it.
+        EXPECT_LT(LargestDifference(), 1e-3f);
+        if (friction > 0.f) {
+            EXPECT_LT(glm::distance(Solver->ReadPositions()[First], start), 1e-3f);
+        } else {
+            EXPECT_LT(Solver->ReadPositions()[First].y, 0.3f) << "it is sliding off";
+        }
+    }
+}
+
+TEST_P(GpuSolids, WhatIsInsideASolidIsTakenOutOfTheNearestSideWithoutBeingThrown) {
+    if (!HasOpenGL()) { return; }
+    Begin({.Gravity = glm::vec3{0.f}});
+    auto rock{Rock};
+    rock.Position = {20.f, 0.f, 0.f};
+    OnBoth([&](auto& solver) {
+        solver.SetSolids(std::vector{Table, rock});
+        // 5 cm under the top, 10 cm from a side, and in the rock, 20 cm over its center.
+        const std::vector positions{glm::vec3{0.2f, -0.05f, 0.3f}, glm::vec3{-0.9f, -0.5f, 0.f}, glm::vec3{20.f, 0.2f, 0.f}};
+        static_cast<void>(solver.AddParticles(positions, std::vector<float>(3, 1.f), {.Radius = 0.1f}));
+    });
+    auto fastest{0.f};
+    for (int frame{0}; frame < 60; ++frame) {
+        Simulate(Step);
+        const auto velocities{Solver->ReadVelocities()};
+        for (auto particle{First}; particle < First + 3; ++particle) {
+            fastest = std::max(fastest, glm::length(velocities[particle]));
+        }
+    }
+    EXPECT_VEC3_NEAR(Solver->ReadPositions()[First], glm::vec3(0.2f, 0.1f, 0.3f), 0.02f);
+    EXPECT_VEC3_NEAR(Solver->ReadPositions()[First + 1], glm::vec3(-1.1f, -0.5f, 0.f), 0.02f);
+    EXPECT_VEC3_NEAR(Solver->ReadPositions()[First + 2], glm::vec3(20.f, 0.6f, 0.f), 0.02f);
+    EXPECT_LT(fastest, 0.5f);
+    EXPECT_LT(LargestDifference(), 1e-4f);
+}
+
+TEST_P(GpuSolids, ASolidThatMovesCarriesWhatLiesOnItAsOnTheCpu) {
+    if (!HasOpenGL()) { return; }
+    Begin({.Friction = 0.5f});
+    OnBoth([&](auto& solver) {
+        solver.SetSolids(std::vector{Table});
+        static_cast<void>(AddParticle(solver, {0.5f, 0.1f, 0.f}, 1.f, 0.1f));
+    });
+    Simulate(0.2f);
+    // Up at 3 m/s, sideways at 1 m/s and turning around the vertical, for half a second: then it stops.
+    auto table{Table};
+    for (int frame{1}; frame <= 60; ++frame) {
+        if (frame <= 30) {
+            table.Position += glm::vec3{1.f, 3.f, 0.f} * Step;
+            table.Rotation = glm::angleAxis(glm::radians(static_cast<float>(frame)), glm::vec3{0.f, 1.f, 0.f});
+            OnBoth([&](auto& solver) { solver.MoveSolid(0, table); });
+        }
+        Simulate(Step);
+        ASSERT_LT(LargestDifference(), 2e-4f) << "frame " << frame;
+        if (frame == 30) {
+            EXPECT_NEAR(Solver->ReadVelocities()[First].y, 3.f, 0.05f) << "it has the speed of what carries it";
+            EXPECT_NEAR(Solver->ReadPositions()[First].y, table.Position.y + 0.6f, 2e-3f);
+            EXPECT_GT(Solver->ReadPositions()[First].x, 0.6f) << "carried sideways";
+            EXPECT_LT(Solver->ReadPositions()[First].z, -0.05f) << "and around";
+        }
+    }
+    EXPECT_GT(Solver->ReadPositions()[First].y, table.Position.y + 0.6f + 0.2f) << "thrown when the table stops";
+    EXPECT_EQ(Solver->GetSolids()[0].Position, table.Position);
+}
+
+TEST_P(GpuSolids, WhatLiesOnABoxThatLeansSlidesDownItsFace) {
+    if (!HasOpenGL()) { return; }
+    // 30 degrees around Z, without friction: along the face, at half the gravity.
+    Begin({});
+    auto ramp{Table};
+    ramp.Rotation = glm::angleAxis(glm::radians(-30.f), glm::vec3{0.f, 0.f, 1.f});
+    const auto up{ramp.Rotation * glm::vec3{0.f, 1.f, 0.f}};
+    const auto start{ramp.Position + up * 0.6f};
+    OnBoth([&](auto& solver) {
+        solver.SetSolids(std::vector{ramp});
+        static_cast<void>(AddParticle(solver, start, 1.f, 0.1f));
+    });
+    Simulate(0.5f);
+    const auto moved{Solver->ReadPositions()[First] - start};
+    EXPECT_NEAR(glm::dot(moved, up), 0.f, 1e-4f) << "on the face";
+    EXPECT_NEAR(glm::length(moved), 0.5f * 0.5f * Gravity * 0.25f, 0.01f);
+    EXPECT_LT(LargestDifference(), 1e-4f);
+}
+
+TEST_F(GpuParticleSolverTest, TranslatingMovesTheSolidsWithTheParticles) {
+    if (!HasOpenGL()) { return; }
+    OnBoth([&](auto& solver) {
+        solver.SetSolids(std::vector{Table});
+        static_cast<void>(AddParticle(solver, {0.f, 0.1f, 0.f}, 1.f, 0.1f));
+    });
+    Simulate(0.5f);
+    OnBoth([](auto& solver) { solver.Translate({3.f, -40.f, 2.f}); });
+    EXPECT_EQ(Solver->GetSolids()[0].Position, glm::vec3(3.f, -40.5f, 2.f));
+    Simulate(0.5f);
+    EXPECT_VEC3_NEAR(Solver->ReadPositions()[0], glm::vec3(3.f, -39.9f, 2.f), 1e-3f);
+    EXPECT_LT(LargestDifference(), 1e-4f);
+}
+
+TEST_F(GpuParticleSolverTest, ASolidThatMovesWhileThereAreNoParticlesIsThereForTheOnesThatCome) {
+    if (!HasOpenGL()) { return; }
+    Solver->SetSolids(std::vector{Table});
+    auto table{Table};
+    table.Position.y = 2.f;
+    Solver->MoveSolid(0, table);
+    Solver->Step(Step);
+    EXPECT_EQ(Solver->GetSolids()[0].Position, table.Position);
+    // On it, where it is, and not thrown by it on its way there.
+    const auto ball{AddParticle(*Solver, {0.f, 2.6f, 0.f}, 1.f, 0.1f)};
+    for (int frame{0}; frame < 30; ++frame) {
+        Solver->Step(Step);
+    }
+    EXPECT_NEAR(Solver->ReadPositions()[ball].y, 2.6f, 1e-3f);
+}
+
+TEST_F(GpuParticleSolverTest, AClothThatFallsOnASolidLiesOnIt) {
+    if (!HasOpenGL()) { return; }
+    // Over a rock of half a meter, on a floor: no particle of the cloth in the rock, and the middle of it on its top.
+    Solver->SetSettings({.Friction = 0.5f});
+    Solver->SetPlanes(std::vector{Plane{.Normal = {0.f, 1.f, 0.f}, .Distance = 0.5f}});
+    Solver->SetSolids(std::vector{Rock});
+    const auto cloth{AddCloth(*Solver, {-1.f, 0.8f, -1.f}, 21, false, 0.02f)};
+    for (int frame{0}; frame < 180; ++frame) {
+        Solver->Step(Step);
+        const auto particles{Solver->ReadPositions().subspan(cloth.First, cloth.Count)};
+        for (auto i{0uz}; i < particles.size(); ++i) {
+            ASSERT_GE(glm::length(particles[i]), 0.52f - 1e-3f) << "frame " << frame << ", particle " << i;
+            ASSERT_GE(particles[i].y, -0.48f - 1e-3f) << "frame " << frame << ", particle " << i;
+        }
+    }
+    const auto particles{Solver->ReadPositions().subspan(cloth.First, cloth.Count)};
+    EXPECT_NEAR(particles[10 * 21 + 10].y, 0.52f, 0.01f) << "the middle, on the top";
+    EXPECT_LT(particles[0].y, 0.f) << "a corner, hanging down";
+}
