@@ -79,6 +79,16 @@ public:
     // Also of the free places.
     [[nodiscard]] std::span<const glm::vec3> ReadPositions();
 
+    // Where they were before the last step, read back as ReadPositions() does: what is drawn is between the two.
+    [[nodiscard]] std::span<const glm::vec3> ReadPreviousPositions();
+
+    // The names of the OpenGL buffers that hold where the particles are, and where they were before the last step: a vec4 for each
+    // (xyz, and its inverse mass). For who draws the particles without bringing them to the CPU. They change when particles are
+    // added: ask again at every frame. 0 before the first particles.
+    [[nodiscard]] GLuint GetPositionBuffer() const { return _positionBuffer; }
+
+    [[nodiscard]] GLuint GetPreviousPositionBuffer() const { return _previousPositionBuffer; }
+
     // Always read back: for the tests.
     [[nodiscard]] std::vector<glm::vec3> ReadVelocities() const;
 
@@ -103,7 +113,7 @@ public:
     // How many compute shaders the last step ran: see the class comment.
     [[nodiscard]] uint32_t GetDispatchCount() const { return _dispatchCount; }
 
-    // How many times the positions were read back from the GPU, each of which waited for it.
+    // How many times positions were read back from the GPU (ReadPositions, ReadPreviousPositions), each of which waited for it.
     [[nodiscard]] uint32_t GetReadCount() const { return _readCount; }
 
 private:
@@ -140,6 +150,9 @@ private:
     // Corrections: how much the constraints moved each in the current substep.
     GLuint _positionBuffer{};
 
+    // The positions before the last step.
+    GLuint _previousPositionBuffer{};
+
     GLuint _velocityBuffer{};
 
     GLuint _correctionBuffer{};
@@ -163,6 +176,11 @@ private:
 
     // Whether a step moved the particles since _positions was read.
     bool _arePositionsStale{false};
+
+    // The same for the positions before the last step.
+    std::vector<glm::vec3> _previousPositions{};
+
+    bool _arePreviousPositionsStale{false};
 
     uint32_t _readCount{0};
 

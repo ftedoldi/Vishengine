@@ -46,7 +46,17 @@ public:
     // coordinates stay. For a mesh that changes shape, e.g. a cloth: sent from the CPU at every change.
     void Update(Handle<MeshAsset> handle, std::span<const glm::vec3> vertices, std::span<const glm::vec3> normals);
 
-    // Another number whenever the bounds of a mesh change (see Update): for what keeps a copy of them, as GpuScene.
+    // For who moves the vertices of a mesh on the GPU, without bringing them to the CPU: the names of the OpenGL buffers with the
+    // positions and the normals of all the meshes, three floats for each vertex, where the ones of a mesh start at its BaseVertex.
+    // They change when a mesh is added: ask again at every frame. Who writes there says where the vertices are now with SetBounds().
+    [[nodiscard]] uint32_t GetPositionBuffer() const { return _positionBuffer; }
+
+    [[nodiscard]] uint32_t GetNormalBuffer() const { return _normalBuffer; }
+
+    // The box that holds the vertices of a mesh, which must exist, when they were moved on the GPU.
+    void SetBounds(Handle<MeshAsset> handle, const Box& bounds);
+
+    // Another number whenever the bounds of a mesh change (see Update, SetBounds): for what keeps a copy of them, as GpuScene.
     [[nodiscard]] uint32_t GetBoundsVersion() const { return _boundsVersion; }
 
     // Null if it has been released. Valid until a mesh is added.

@@ -95,6 +95,13 @@ void MeshStore::Update(const Handle<MeshAsset> handle, const std::span<const glm
     ++_boundsVersion;
 }
 
+void MeshStore::SetBounds(const Handle<MeshAsset> handle, const Box& bounds) {
+    auto* const mesh{_meshes.Get(handle)};
+    assert(mesh);
+    mesh->Bounds = bounds;
+    ++_boundsVersion;
+}
+
 void MeshStore::Release(const Handle<MeshAsset> handle) {
     if (_meshes.RemoveReference(handle)) {
         const auto& mesh{*_meshes.Get(handle)};

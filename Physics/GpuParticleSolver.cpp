@@ -51,7 +51,7 @@ GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirecto
 }
 
 GpuParticleSolver::~GpuParticleSolver() {
-    for (const auto buffer : {_positionBuffer, _velocityBuffer, _correctionBuffer, _constraintBuffer, _fixedMoveBuffer, _planeBuffer}) {
+    for (const auto buffer : {_positionBuffer, _previousPositionBuffer, _velocityBuffer, _correctionBuffer, _constraintBuffer, _fixedMoveBuffer, _planeBuffer}) {
         glDeleteBuffers(1, &buffer);
     }
 }
@@ -59,7 +59,7 @@ GpuParticleSolver::~GpuParticleSolver() {
 void GpuParticleSolver::_growParticles(const uint32_t capacity) {
     const auto oldBytes{static_cast<GLsizeiptr>(_positions.size() * sizeof(glm::vec4))};
     const auto newBytes{static_cast<GLsizeiptr>(capacity * sizeof(glm::vec4))};
-    for (auto* const buffer : {&_positionBuffer, &_velocityBuffer, &_correctionBuffer}) {
+    for (auto* const buffer : {&_positionBuffer, &_previousPositionBuffer, &_velocityBuffer, &_correctionBuffer}) {
         GLuint grown{};
         glCreateBuffers(1, &grown);
         glNamedBufferStorage(grown, newBytes, nullptr, GL_DYNAMIC_STORAGE_BIT);
@@ -72,6 +72,7 @@ void GpuParticleSolver::_growParticles(const uint32_t capacity) {
         *buffer = grown;
     }
     _positions.resize(capacity, glm::vec3{0.f});
+    _previousPositions.resize(capacity, glm::vec3{0.f});
     _inverseMasses.resize(capacity, 0.f);
     _radii.resize(capacity, 0.f);
 }
@@ -82,6 +83,11 @@ void GpuParticleSolver::_uploadParticles(const ParticleRange particles) {
         _transfer[i] = glm::vec4{_positions[particles.First + i], _inverseMasses[particles.First + i]};
     }
     SendParticles(_positionBuffer, particles.First, _transfer);
+    // Nothing before: what is drawn between the two is where they are.
+    SendParticles(_previousPositionBuffer, particles.First, _transfer);
+    if (!_arePreviousPositionsStale) {
+        std::ranges::copy_n(_positions.begin() + particles.First, particles.Count, _previousPositions.begin() + particles.First);
+    }
     for (uint32_t i{0}; i < particles.Count; ++i) {
         _transfer[i] = glm::vec4{0.f, 0.f, 0.f, _radii[particles.First + i]};
     }
@@ -171,6 +177,12 @@ void GpuParticleSolver::Translate(const glm::vec3 offset) {
         _transfer[i] = glm::vec4{_positions[i], _inverseMasses[i]};
     }
     SendParticles(_positionBuffer, 0, _transfer);
+    static_cast<void>(ReadPreviousPositions());
+    for (auto i{0uz}; i < _positions.size(); ++i) {
+        _previousPositions[i] += offset;
+        _transfer[i] = glm::vec4{_previousPositions[i], _inverseMasses[i]};
+    }
+    SendParticles(_previousPositionBuffer, 0, _transfer);
 }
 
 std::span<const glm::vec3> GpuParticleSolver::ReadPositions() {
@@ -182,6 +194,17 @@ std::span<const glm::vec3> GpuParticleSolver::ReadPositions() {
         ++_readCount;
     }
     return _positions;
+}
+
+std::span<const glm::vec3> GpuParticleSolver::ReadPreviousPositions() {
+    if (_arePreviousPositionsStale) {
+        _transfer.resize(_previousPositions.size());
+        glGetNamedBufferSubData(_previousPositionBuffer, 0, static_cast<GLsizeiptr>(_transfer.size() * sizeof(glm::vec4)), _transfer.data());
+        std::ranges::transform(_transfer, _previousPositions.begin(), [](const glm::vec4 positionAndWeight) { return glm::vec3{positionAndWeight}; });
+        _arePreviousPositionsStale = false;
+        ++_readCount;
+    }
+    return _previousPositions;
 }
 
 std::vector<glm::vec3> GpuParticleSolver::ReadVelocities() const {
@@ -219,6 +242,12 @@ void GpuParticleSolver::_dispatch(const uint32_t count) {
 void GpuParticleSolver::Step(const float deltaSeconds) {
     _dispatchCount = 0;
     const auto particleCount{static_cast<uint32_t>(_positions.size())};
+    // Where the particles are before the step, also of one that moves nothing: what is drawn between there and where they are does
+    // not move either.
+    if (particleCount > 0) {
+        glCopyNamedBufferSubData(_positionBuffer, _previousPositionBuffer, 0, 0, static_cast<GLsizeiptr>(particleCount * sizeof(glm::vec4)));
+        _arePreviousPositionsStale = true;
+    }
     if (!(deltaSeconds > 0.f) || _settings.Substeps == 0) {
         return;
     }

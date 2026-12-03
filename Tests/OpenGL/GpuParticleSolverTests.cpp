@@ -660,3 +660,83 @@ TEST_F(GpuParticleSolverTest, TranslatingMovesThePlanesWithTheParticles) {
     EXPECT_VEC3_NEAR(Solver->ReadPositions()[ball], glm::vec3(1.f, 50.1f, 0.f), 1e-3f);
     EXPECT_NEAR(glm::length(Solver->ReadVelocities()[ball]), 0.f, 1e-3f);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Where the particles were before the last step, for who draws them between there and where they are
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(GpuParticleSolverTest, WhereTheParticlesWereBeforeTheLastStepIsKept) {
+    if (!HasOpenGL()) { return; }
+    static_cast<void>(AddRope(*Solver, {0.f, 0.f, 0.f}, 8));
+    // Nothing before: where they are.
+    EXPECT_TRUE(std::ranges::equal(Solver->ReadPreviousPositions(), Solver->ReadPositions()));
+    for (int step{0}; step < 10; ++step) {
+        Solver->Step(Step);
+    }
+    const std::vector<glm::vec3> before{Solver->ReadPositions().begin(), Solver->ReadPositions().end()};
+    Solver->Step(Step);
+    EXPECT_TRUE(std::ranges::equal(Solver->ReadPreviousPositions(), before));
+    EXPECT_LT(Solver->ReadPositions()[8].y, before[8].y) << "and they went on";
+
+    // In buffers of the GPU, for who draws them without reading them back.
+    EXPECT_NE(Solver->GetPositionBuffer(), 0u);
+    EXPECT_NE(Solver->GetPreviousPositionBuffer(), 0u);
+    EXPECT_NE(Solver->GetPositionBuffer(), Solver->GetPreviousPositionBuffer());
+}
+
+TEST_F(GpuParticleSolverTest, AddingParticlesKeepsWhereTheOthersWere) {
+    if (!HasOpenGL()) { return; }
+    // Whether the CPU already knows where the particles were, or they are only on the GPU.
+    for (const auto wereRead : {false, true}) {
+        Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        static_cast<void>(AddRope(*Solver, {0.f, 0.f, 0.f}, 8));
+        for (int step{0}; step < 10; ++step) {
+            Solver->Step(Step);
+        }
+        const std::vector<glm::vec3> before{Solver->ReadPositions().begin(), Solver->ReadPositions().end()};
+        Solver->Step(Step);
+        if (wereRead) {
+            static_cast<void>(Solver->ReadPreviousPositions());
+        }
+
+        const auto places{Solver->GetParticleCount()};
+        const auto cloth{AddCloth(*Solver, {5.f, 0.f, 0.f}, 40, true)};
+        ASSERT_GT(Solver->GetParticleCount(), places) << "the buffers grew";
+        const auto previous{Solver->ReadPreviousPositions()};
+        for (auto i{0uz}; i < 9; ++i) {
+            EXPECT_EQ(previous[i], before[i]) << "particle " << i << (wereRead ? ", read" : ", not read");
+        }
+        // Nothing before for the new ones: where they are.
+        EXPECT_EQ(previous[cloth.First], glm::vec3(5.f, 0.f, 0.f));
+        EXPECT_EQ(previous[cloth.First + cloth.Count - 1], Solver->ReadPositions()[cloth.First + cloth.Count - 1]);
+    }
+}
+
+TEST_F(GpuParticleSolverTest, TranslatingMovesWhereTheParticlesWere) {
+    if (!HasOpenGL()) { return; }
+    static_cast<void>(AddRope(*Solver, {0.f, 0.f, 0.f}, 8));
+    for (int step{0}; step < 10; ++step) {
+        Solver->Step(Step);
+    }
+    const std::vector<glm::vec3> before{Solver->ReadPositions().begin(), Solver->ReadPositions().end()};
+    Solver->Step(Step);
+
+    const glm::vec3 offset{3.f, -40.f, 2.f};
+    Solver->Translate(offset);
+    const auto previous{Solver->ReadPreviousPositions()};
+    for (auto i{0uz}; i < 9; ++i) {
+        EXPECT_EQ(previous[i], before[i] + offset) << "particle " << i;
+    }
+}
+
+TEST_F(GpuParticleSolverTest, AfterAStepThatMovesNothingTheParticlesWereWhereTheyAre) {
+    if (!HasOpenGL()) { return; }
+    static_cast<void>(AddRope(*Solver, {0.f, 0.f, 0.f}, 8));
+    for (int step{0}; step < 10; ++step) {
+        Solver->Step(Step);
+    }
+    // Paused: drawn between where they were and where they are, they would still move with the frames.
+    Solver->SetSettings({.Substeps = 0});
+    Solver->Step(Step);
+    EXPECT_TRUE(std::ranges::equal(Solver->ReadPreviousPositions(), Solver->ReadPositions()));
+}

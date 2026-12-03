@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -52,7 +53,7 @@ protected:
             return;
         }
         Assets = std::make_unique<AssetLibrary>(Registry);
-        System = std::make_unique<ClothMeshSystem>(Assets->Meshes, Assets->Materials);
+        System = std::make_unique<ClothMeshSystem>(Assets->Meshes, Assets->Materials, Paths::GetShadersDirectory());
         Transforms.Init(Registry);
     }
 
@@ -87,11 +88,40 @@ protected:
 
     RawMeshData GeometryOf(const entt::entity cloth) { return Assets->Meshes.Read(Registry.get<ClothMesh>(cloth).Shape); }
 
+    // What the physics would write for a cloth whose particles are in buffers of the GPU, after the ones already there: where they are
+    // and where they were before the last step, relative to Shapes.GpuOrigin.
+    void AddGpuShape(const entt::entity entity, const std::vector<glm::vec3>& positions, const std::vector<glm::vec3>& previousPositions) {
+        if (ParticleBuffers[0] == 0) {
+            glCreateBuffers(2, ParticleBuffers.data());
+        }
+        if (Shapes.GpuShapes.empty()) {
+            GpuParticles = {};
+        }
+        Shapes.GpuShapes.push_back({.Entity = entity, .First = static_cast<uint32_t>(GpuParticles[0].size()), .Count = static_cast<uint32_t>(positions.size())});
+        for (const auto position : positions) {
+            GpuParticles[0].emplace_back(position, 1.f);
+        }
+        for (const auto position : previousPositions) {
+            GpuParticles[1].emplace_back(position, 1.f);
+        }
+        for (const auto buffer : {0uz, 1uz}) {
+            glNamedBufferData(ParticleBuffers[buffer], static_cast<GLsizeiptr>(GpuParticles[buffer].size() * sizeof(glm::vec4)), GpuParticles[buffer].data(), GL_DYNAMIC_DRAW);
+        }
+        Shapes.GpuPositionBuffer = ParticleBuffers[0];
+        Shapes.GpuPreviousPositionBuffer = ParticleBuffers[1];
+    }
+
+    const Box& BoundsOf(const entt::entity cloth) { return Assets->Meshes.Get(Registry.get<ClothMesh>(cloth).Shape)->Bounds; }
+
     entt::registry Registry{};
     ClothShapes& Shapes{Registry.ctx().emplace<ClothShapes>()};
     std::unique_ptr<AssetLibrary> Assets{};
     std::unique_ptr<ClothMeshSystem> System{};
     TransformSystem Transforms{};
+
+    // The buffers of AddGpuShape(), and what they hold: where the particles are, and where they were.
+    std::array<GLuint, 2> ParticleBuffers{};
+    std::array<std::vector<glm::vec4>, 2> GpuParticles{};
 };
 
 }
@@ -375,4 +405,205 @@ TEST_F(ClothMeshSystemTest, DrawsTheClothThatThePhysicsSimulatesOnTheGpu) {
         lowest = std::min(lowest, particles[i].y);
     }
     EXPECT_LT(lowest, transform.Position.y - 0.3f) << "it hangs from its corners: the mesh is no longer the flat grid";
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The cloths whose particles are on the GPU: the vertices are written there
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// A grid of particles that is not flat, row after row, which goes on and waves with the time.
+std::vector<glm::vec3> MakeWavyParticles(const float time, const uint32_t columns = SmallClothColumns, const uint32_t rows = SmallClothRows) {
+    std::vector<glm::vec3> positions{};
+    for (uint32_t row{0}; row < rows; ++row) {
+        for (uint32_t column{0}; column < columns; ++column) {
+            positions.emplace_back(0.5f * static_cast<float>(column) + 0.1f * time, 0.2f * std::sin(static_cast<float>(column + 2 * row) + time),
+                                   0.5f * static_cast<float>(row) - 0.3f * time);
+        }
+    }
+    return positions;
+}
+
+}
+
+TEST_F(ClothMeshSystemTest, TheVerticesOfAClothOnTheGpuAreTheOnesOfTheSameClothOnTheCpu) {
+    // Turned, moved and twice as large: the vertices are in the space of the entity.
+    const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f}), 2.f};
+    const auto onCpu{MakeCloth(transform)};
+    const auto onGpu{MakeCloth(transform)};
+    const auto before{MakeWavyParticles(0.f)};
+    const auto after{MakeWavyParticles(1.f)};
+    // Drawn a quarter of the way from where the particles were to where they are. The GPU is told the two, relative to an origin.
+    const glm::vec3 origin{10.f, -5.f, 3.f};
+    std::vector<glm::vec3> drawn{};
+    std::vector<glm::vec3> relativeBefore{};
+    std::vector<glm::vec3> relativeAfter{};
+    for (auto i{0uz}; i < before.size(); ++i) {
+        drawn.push_back(glm::mix(before[i], after[i], 0.25f));
+        relativeBefore.push_back(before[i] - origin);
+        relativeAfter.push_back(after[i] - origin);
+    }
+    AddShape(onCpu, drawn);
+    AddGpuShape(onGpu, relativeAfter, relativeBefore);
+    Shapes.GpuAlpha = 0.25f;
+    Shapes.GpuOrigin = origin;
+    System->Update(Registry);
+
+    const auto expected{GeometryOf(onCpu)};
+    const auto geometry{GeometryOf(onGpu)};
+    ASSERT_EQ(geometry.Vertices.size(), expected.Vertices.size());
+    for (auto i{0uz}; i < expected.Vertices.size(); ++i) {
+        // Measured: 1e-6 at most.
+        EXPECT_VEC3_NEAR(geometry.Vertices[i], expected.Vertices[i], 1e-5f) << i;
+        EXPECT_VEC3_NEAR(geometry.Normals[i], expected.Normals[i], 1e-4f) << i;
+    }
+    EXPECT_GT(std::abs(expected.Normals[0].x), 0.05f) << "not the flat grid";
+}
+
+TEST_F(ClothMeshSystemTest, ClothsOfAnySizeOnTheGpuAndOnTheCpuAreEachWhereItsParticlesAre) {
+    const auto small{MakeCloth()};
+    const auto onCpu{MakeCloth()};
+    // 130 particles: more than the 64 that a group of the shader moves.
+    const auto large{MakeCloth(Transform{}, {.Size = {1.f, 1.f}, .Segments = {12, 9}})};
+    const auto smallParticles{MakeWavyParticles(0.f)};
+    const auto cpuParticles{MakeWavyParticles(3.f)};
+    const auto largeParticles{MakeWavyParticles(5.f, 13, 10)};
+    AddGpuShape(small, smallParticles, smallParticles);
+    AddShape(onCpu, cpuParticles);
+    AddGpuShape(large, largeParticles, largeParticles);
+    System->Update(Registry);
+
+    const auto isWhereItsParticlesAre{[&](const entt::entity cloth, const std::vector<glm::vec3>& particles) {
+        const auto geometry{GeometryOf(cloth)};
+        ASSERT_EQ(geometry.Vertices.size(), particles.size());
+        for (auto i{0uz}; i < particles.size(); ++i) {
+            EXPECT_VEC3_NEAR(geometry.Vertices[i], particles[i], 1e-6f) << i;
+            EXPECT_NEAR(glm::length(geometry.Normals[i]), 1.f, 1e-5f) << i;
+        }
+    }};
+    isWhereItsParticlesAre(small, smallParticles);
+    isWhereItsParticlesAre(onCpu, cpuParticles);
+    isWhereItsParticlesAre(large, largeParticles);
+}
+
+TEST_F(ClothMeshSystemTest, AClothOnTheGpuFoldedOntoItselfStillHasNormals) {
+    const auto cloth{MakeCloth()};
+    const std::vector<glm::vec3> particles(SmallClothColumns * SmallClothRows, glm::vec3{1.f, 2.f, 3.f});
+    AddGpuShape(cloth, particles, particles);
+    System->Update(Registry);
+    for (const auto normal : GeometryOf(cloth).Normals) {
+        EXPECT_EQ(normal, glm::vec3(0.f, 1.f, 0.f));
+    }
+}
+
+TEST_F(ClothMeshSystemTest, GpuShapesThatAreNotOfAClothAreSkipped) {
+    const auto destroyed{MakeCloth()};
+    Registry.destroy(destroyed);
+    // Its description is no longer the one its particles were made from.
+    const auto changed{MakeCloth()};
+    const auto cloth{MakeCloth()};
+    const auto particles{MakeWavyParticles(0.f)};
+    AddGpuShape(destroyed, particles, particles);
+    AddGpuShape(changed, MakeWavyParticles(0.f, 2, 2), MakeWavyParticles(0.f, 2, 2));
+    AddGpuShape(cloth, particles, particles);
+    System->Update(Registry);
+
+    EXPECT_FALSE(Registry.all_of<ClothMesh>(changed));
+    const auto geometry{GeometryOf(cloth)};
+    for (auto i{0uz}; i < particles.size(); ++i) {
+        EXPECT_VEC3_NEAR(geometry.Vertices[i], particles[i], 1e-6f) << i;
+    }
+}
+
+TEST_F(ClothMeshSystemTest, TheBoxOfAClothOnTheGpuIsReadWhenTheGpuHasMadeIt) {
+    const auto cloth{MakeCloth()};
+    auto particles{MakeWavyParticles(0.f)};
+    // A frame, at the end of which the GPU has done all it was asked.
+    const auto frame{[&] {
+        Shapes.GpuShapes.clear();
+        AddGpuShape(cloth, particles, particles);
+        System->Update(Registry);
+        glFinish();
+    }};
+    frame();
+    const Box expected{particles};
+    // Written, but nothing waited for it: still the box of the flat grid the mesh was made as.
+    const Box flat{BoundsOf(cloth)};
+    EXPECT_EQ(flat.Min.y, 0.f);
+    EXPECT_EQ(flat.Max.y, 0.f);
+    ASSERT_GT(expected.Max.y, 0.1f);
+
+    // Read in the next frame, and enlarged by how much it changed since the flat grid; from the one after, it is where the vertices are.
+    const auto version{Assets->Meshes.GetBoundsVersion()};
+    frame();
+    EXPECT_NE(Assets->Meshes.GetBoundsVersion(), version) << "who keeps a copy of the boxes is told";
+    EXPECT_LE(BoundsOf(cloth).Min.y, expected.Min.y);
+    EXPECT_GE(BoundsOf(cloth).Max.y, expected.Max.y);
+    frame();
+    EXPECT_VEC3_NEAR(BoundsOf(cloth).Min, expected.Min, 1e-6f);
+    EXPECT_VEC3_NEAR(BoundsOf(cloth).Max, expected.Max, 1e-6f);
+    EXPECT_EQ(Registry.get<BoundingBox>(cloth).Box.Min, BoundsOf(cloth).Min);
+    EXPECT_EQ(Registry.get<BoundingBox>(cloth).Box.Max, BoundsOf(cloth).Max);
+
+    // It moves. When its box is read it has moved again: the box is larger by as much, on the sides it goes towards.
+    for (auto& particle : particles) {
+        particle += glm::vec3{0.1f, 0.f, -0.2f};
+    }
+    frame();
+    frame();
+    EXPECT_VEC3_NEAR(BoundsOf(cloth).Min, expected.Min + glm::vec3(0.1f, 0.f, -0.4f), 1e-5f);
+    EXPECT_VEC3_NEAR(BoundsOf(cloth).Max, expected.Max + glm::vec3(0.2f, 0.f, -0.2f), 1e-5f);
+    EXPECT_EQ(Registry.get<BoundingBox>(cloth).Box.Min, BoundsOf(cloth).Min);
+
+    // Still again: the box of where it is.
+    frame();
+    EXPECT_VEC3_NEAR(BoundsOf(cloth).Min, expected.Min + glm::vec3(0.1f, 0.f, -0.2f), 1e-5f);
+    EXPECT_VEC3_NEAR(BoundsOf(cloth).Max, expected.Max + glm::vec3(0.1f, 0.f, -0.2f), 1e-5f);
+}
+
+TEST_F(ClothMeshSystemTest, TheBoxOfAClothOnTheGpuComesWithoutWaitingForIt) {
+    const auto cloth{MakeCloth()};
+    const auto particles{MakeWavyParticles(0.f)};
+    const Box expected{particles};
+    // Nobody waits for the GPU here: the box comes in the frame after the GPU has made it, whichever it is.
+    auto frames{0};
+    const auto isThere{[&] {
+        return Registry.all_of<ClothMesh>(cloth) && glm::distance(BoundsOf(cloth).Min, expected.Min) < 1e-6f &&
+               glm::distance(BoundsOf(cloth).Max, expected.Max) < 1e-6f;
+    }};
+    for (; frames < 10000 && !isThere(); ++frames) {
+        Shapes.GpuShapes.clear();
+        AddGpuShape(cloth, particles, particles);
+        System->Update(Registry);
+    }
+    EXPECT_LT(frames, 10000);
+    // The vertices are written in every frame, also in the ones whose box nobody asked for.
+    const auto geometry{GeometryOf(cloth)};
+    for (auto i{0uz}; i < particles.size(); ++i) {
+        EXPECT_VEC3_NEAR(geometry.Vertices[i], particles[i], 1e-6f) << i;
+    }
+}
+
+TEST_F(ClothMeshSystemTest, TheBoxOfAClothThatIsGoneIsNotGivenToAnother) {
+    const auto gone{MakeCloth()};
+    const auto cloth{MakeCloth()};
+    const auto goneParticles{MakeWavyParticles(0.f)};
+    const auto particles{MakeParticles({10.f, 0.f, 0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.3f, 0.5f})};
+    AddGpuShape(gone, goneParticles, goneParticles);
+    AddGpuShape(cloth, particles, particles);
+    System->Update(Registry);
+    glFinish();
+
+    // While the boxes of the two are awaited.
+    EntityUtils::DestroyHierarchy(Registry, gone);
+    for (int frame{0}; frame < 2; ++frame) {
+        Shapes.GpuShapes.clear();
+        AddGpuShape(cloth, particles, particles);
+        System->Update(Registry);
+        glFinish();
+    }
+    const Box expected{particles};
+    EXPECT_VEC3_NEAR(BoundsOf(cloth).Min, expected.Min, 1e-6f);
+    EXPECT_VEC3_NEAR(BoundsOf(cloth).Max, expected.Max, 1e-6f);
 }

@@ -20,7 +20,8 @@ class GpuParticleSolver;
 // The fixed particles of an object (the end of a rope, the pins of a cloth) are its anchors: they follow its entity.
 // Two solvers. The one on the CPU, which the system keeps, simulates what collides with other particles. The one on the GPU, when the
 // system is given one, simulates the ropes and the cloths, which there touch the planes and no other particle (see GpuParticleSolver):
-// without it they are on the CPU too, and collide with the others.
+// without it they are on the CPU too, and collide with the others. The particles of the GPU stay there: ClothShapes says in which
+// buffers the ones of the cloths are, and they are read back, which waits for the GPU, only to draw the debug lines.
 // A class for the solver, and for the bodies to free: collected when a ParticleBody goes (a registry binding, see RegistryBindings:
 // bookkeeping only), freed in the next update.
 // reads: Rope, Cloth, LooseParticles, PlaneCollider, RelativeTransform, Relationship, FrameTime (resource), PhysicsSettings (resource)
@@ -56,10 +57,6 @@ private:
         // The ones of an object are one after the other.
         std::vector<Anchor> Anchors{};
 
-        // Where the particles were before the last step. What is drawn is between there and where they are (see
-        // FrameTime::FixedStepAlpha), so that the motion is smooth when the frames and the steps do not line up.
-        std::vector<glm::vec3> PreviousPositions{};
-
         // Of the entities destroyed since the last update.
         std::vector<ParticleBody> Destroyed{};
     };
@@ -87,10 +84,11 @@ private:
     void _addBody(entt::registry& registry, entt::entity entity, const Transform& world, std::span<const glm::vec3> positions,
                   std::span<const float> inverseMasses, ParticleCollision collision, std::span<const DistanceConstraint> constraints);
 
+    // solverPositions: the same positions, in the space of the solvers. Returns where the particles are in the solver.
     template<typename Solver>
-    void _addBodyTo(Solver& solver, Bodies& bodies, bool isOnGpu, entt::registry& registry, entt::entity entity, const Transform& world,
-                    std::span<const glm::vec3> positions, std::span<const float> inverseMasses, ParticleCollision collision,
-                    std::span<const DistanceConstraint> constraints);
+    ParticleRange _addBodyTo(Solver& solver, Bodies& bodies, bool isOnGpu, entt::registry& registry, entt::entity entity,
+                             std::span<const glm::vec3> positions, std::span<const glm::vec3> solverPositions, std::span<const float> inverseMasses,
+                             ParticleCollision collision, std::span<const DistanceConstraint> constraints);
 
     // Frees the particles and the constraints of the destroyed entities.
     template<typename Solver>
@@ -103,11 +101,8 @@ private:
     template<typename Solver>
     void _moveAnchors(const entt::registry& registry, Solver& solver, const Bodies& bodies) const;
 
-    // What is drawn of the solver on the GPU, read back from it. Only when there is one.
-    [[nodiscard]] DrawnParticles _readGpuParticles();
-
-    // Where the particles of the cloths are drawn, for who draws them: see ClothShapes.
-    void _writeClothShapes(entt::registry& registry, const DrawnParticles& particles, const DrawnParticles& gpuParticles, float alpha) const;
+    // Where the particles of the cloths are drawn, for who draws them: see ClothShapes. particles: the ones of the solver on the CPU.
+    void _writeClothShapes(entt::registry& registry, const DrawnParticles& particles, float alpha) const;
 
     void _drawDebugLines(entt::registry& registry, const DrawnParticles& particles, const DrawnParticles& gpuParticles, float alpha) const;
 
@@ -117,14 +112,15 @@ private:
 
     Bodies _bodies{};
 
+    // Where the particles of the solver on the CPU were before the last step. What is drawn is between there and where they are (see
+    // FrameTime::FixedStepAlpha), so that the motion is smooth when the frames and the steps do not line up. The solver on the GPU
+    // keeps the ones of its particles there.
+    std::vector<glm::vec3> _previousPositions{};
+
     // Null when the system was not given one.
     GpuParticleSolver* _gpuSolver{};
 
     Bodies _gpuBodies{};
-
-    // The previous positions of the solver on the GPU were not kept in the last update, in which nobody drew its particles: reading
-    // them waits for the GPU.
-    bool _areGpuPreviousPositionsStale{false};
 
     // Where the origin of the solvers is, in the world.
     glm::vec3 _origin{0.f};

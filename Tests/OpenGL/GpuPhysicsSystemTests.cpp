@@ -158,21 +158,40 @@ protected:
         return largest;
     }
 
-    // The same, of the particles of the cloths as they are drawn.
+    // Where the particles of the cloths of a scene are drawn, one cloth after the other. The ones that are on the GPU are read from
+    // the buffers that ClothShapes names.
+    static std::vector<glm::vec3> DrawnClothParticles(const ClothShapes& shapes) {
+        auto positions{shapes.Positions};
+        for (const auto& [_, first, count] : shapes.GpuShapes) {
+            std::vector<glm::vec4> now(count);
+            std::vector<glm::vec4> before(count);
+            const auto offset{static_cast<GLintptr>(first * sizeof(glm::vec4))};
+            const auto size{static_cast<GLsizeiptr>(count * sizeof(glm::vec4))};
+            glGetNamedBufferSubData(shapes.GpuPositionBuffer, offset, size, now.data());
+            glGetNamedBufferSubData(shapes.GpuPreviousPositionBuffer, offset, size, before.data());
+            for (uint32_t i{0}; i < count; ++i) {
+                positions.push_back(glm::mix(glm::vec3{before[i]}, glm::vec3{now[i]}, shapes.GpuAlpha) + shapes.GpuOrigin);
+            }
+        }
+        return positions;
+    }
+
+    // The same as for the lines, of the particles of the cloths as they are drawn.
     float LargestShapeDifference() {
-        const auto& shapes{Gpu.Shapes};
+        const auto positions{DrawnClothParticles(Gpu.Shapes)};
         const auto& expected{Cpu.Shapes};
         EXPECT_FALSE(expected.Positions.empty());
-        EXPECT_EQ(shapes.Shapes.size(), expected.Shapes.size());
-        for (auto i{0uz}; i < std::min(shapes.Shapes.size(), expected.Shapes.size()); ++i) {
-            EXPECT_EQ(shapes.Shapes[i].Entity, expected.Shapes[i].Entity);
-            EXPECT_EQ(shapes.Shapes[i].First, expected.Shapes[i].First);
-            EXPECT_EQ(shapes.Shapes[i].Count, expected.Shapes[i].Count);
+        // The same cloths in the same order: all on the GPU in a scene, all on the CPU in the other.
+        EXPECT_TRUE(Gpu.Shapes.Shapes.empty());
+        EXPECT_EQ(Gpu.Shapes.GpuShapes.size(), expected.Shapes.size());
+        for (auto i{0uz}; i < std::min(Gpu.Shapes.GpuShapes.size(), expected.Shapes.size()); ++i) {
+            EXPECT_EQ(Gpu.Shapes.GpuShapes[i].Entity, expected.Shapes[i].Entity);
+            EXPECT_EQ(Gpu.Shapes.GpuShapes[i].Count, expected.Shapes[i].Count);
         }
-        EXPECT_EQ(shapes.Positions.size(), expected.Positions.size());
+        EXPECT_EQ(positions.size(), expected.Positions.size());
         auto largest{0.f};
-        for (auto i{0uz}; i < std::min(shapes.Positions.size(), expected.Positions.size()); ++i) {
-            const auto difference{glm::distance(shapes.Positions[i], expected.Positions[i])};
+        for (auto i{0uz}; i < std::min(positions.size(), expected.Positions.size()); ++i) {
+            const auto difference{glm::distance(positions[i], expected.Positions[i])};
             largest = difference <= largest ? largest : difference;
         }
         return largest;
@@ -295,7 +314,7 @@ TEST_F(GpuPhysicsSystemTest, TheClothsAreDrawnAsOnTheCpu) {
     auto largest{0.f};
     for (int frame{0}; frame < 30; ++frame) {
         Frame(1, 0.5f);
-        ASSERT_EQ(Gpu.Shapes.Shapes.size(), 2u) << "only the cloths";
+        ASSERT_EQ(Gpu.Shapes.GpuShapes.size(), 2u) << "only the cloths";
         largest = std::max(largest, LargestShapeDifference());
         largest = std::max(largest, LargestLineDifference());
     }
@@ -310,8 +329,9 @@ TEST_F(GpuPhysicsSystemTest, WhatIsDrawnIsBetweenTheLastTwoStepsOfAFrameWithSeve
     Frame(3, 0.25f);
     const auto after{GpuParticlesOf(cloth).front()};
     // Three steps further down, drawn within the last one.
-    EXPECT_LT(Gpu.Shapes.Positions.front().y, glm::mix(before, after, 0.6f).y);
-    EXPECT_GT(Gpu.Shapes.Positions.front().y, after.y);
+    const auto drawn{DrawnClothParticles(Gpu.Shapes).front()};
+    EXPECT_LT(drawn.y, glm::mix(before, after, 0.6f).y);
+    EXPECT_GT(drawn.y, after.y);
     EXPECT_LT(LargestShapeDifference(), Near);
     EXPECT_LT(LargestLineDifference(), Near);
 }
@@ -323,7 +343,7 @@ TEST_F(GpuPhysicsSystemTest, MovingTheOriginMovesNothingOfWhatIsDrawn) {
     Run(10);
     Frame(1, 0.5f);
     const auto lines{Gpu.Debug.Lines};
-    const auto positions{Gpu.Shapes.Positions};
+    const auto positions{DrawnClothParticles(Gpu.Shapes)};
 
     ChangeSettings([](PhysicsSettings& settings) { settings.Origin = {3.f, -40.f, 2.f}; });
     Frame(0, 0.5f);
@@ -331,9 +351,10 @@ TEST_F(GpuPhysicsSystemTest, MovingTheOriginMovesNothingOfWhatIsDrawn) {
     for (auto i{0uz}; i < lines.size(); ++i) {
         EXPECT_VEC3_NEAR(Gpu.Debug.Lines[i].End, lines[i].End, 1e-5f) << "line " << i;
     }
-    ASSERT_EQ(Gpu.Shapes.Positions.size(), positions.size());
+    const auto afterTheMove{DrawnClothParticles(Gpu.Shapes)};
+    ASSERT_EQ(afterTheMove.size(), positions.size());
     for (auto i{0uz}; i < positions.size(); ++i) {
-        EXPECT_VEC3_NEAR(Gpu.Shapes.Positions[i], positions[i], 1e-5f) << "particle " << i;
+        EXPECT_VEC3_NEAR(afterTheMove[i], positions[i], 1e-5f) << "particle " << i;
     }
 
     // And they go on as if nothing happened, 40 m further for the solvers.
@@ -506,66 +527,82 @@ TEST_F(GpuPhysicsSystemTest, AFloorThatMovedBeforeTheFirstClothDoesNotThrowIt) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Reading the particles back, which waits for the GPU
+// The particles stay on the GPU
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(GpuPhysicsSystemTest, TheParticlesAreReadBackOnceInAFrameWithAStep) {
-    MakeCloth(Transform{{0.f, 3.f, 0.f}}, SmallCloth);
+TEST_F(GpuPhysicsSystemTest, TheShapesSayWhereTheParticlesOfTheClothsAreOnTheGpu) {
+    MakeRope({-5.f, 0.f, 0.f});
+    const auto cloth{MakeCloth(Transform{{0.f, 3.f, 0.f}}, SmallCloth)};
+    ChangeSettings([](PhysicsSettings& settings) { settings.Origin = {1.f, 2.f, 3.f}; });
+    Frame(1, 0.25f);
+
+    EXPECT_TRUE(Gpu.Shapes.Shapes.empty());
+    EXPECT_TRUE(Gpu.Shapes.Positions.empty());
+    ASSERT_EQ(Gpu.Shapes.GpuShapes.size(), 1u) << "only the cloths";
+    EXPECT_EQ(Gpu.Shapes.GpuShapes[0].Entity, cloth);
+    EXPECT_EQ(Gpu.Shapes.GpuShapes[0].First, 5u) << "after the rope";
+    EXPECT_EQ(Gpu.Shapes.GpuShapes[0].Count, 81u);
+    EXPECT_NE(Gpu.Shapes.GpuPositionBuffer, 0u);
+    EXPECT_EQ(Gpu.Shapes.GpuPositionBuffer, GpuSolver->GetPositionBuffer());
+    EXPECT_EQ(Gpu.Shapes.GpuPreviousPositionBuffer, GpuSolver->GetPreviousPositionBuffer());
+    EXPECT_EQ(Gpu.Shapes.GpuAlpha, 0.25f);
+    EXPECT_EQ(Gpu.Shapes.GpuOrigin, glm::vec3(1.f, 2.f, 3.f));
+    EXPECT_LT(LargestShapeDifference(), Near);
+
+    // Without a solver on the GPU there is nothing there.
+    EXPECT_TRUE(Cpu.Shapes.GpuShapes.empty());
+    EXPECT_EQ(Cpu.Shapes.GpuPositionBuffer, 0u);
+    EXPECT_EQ(Cpu.Shapes.GpuPreviousPositionBuffer, 0u);
+}
+
+TEST_F(GpuPhysicsSystemTest, TheShapesOfTheClothsAreWrittenFromScratch) {
+    const auto cloth{MakeCloth(Transform{}, SmallCloth)};
+    Frame();
+    Frame();
+    EXPECT_EQ(Gpu.Shapes.GpuShapes.size(), 1u);
+
+    Destroy(cloth);
+    Frame(0);
+    EXPECT_TRUE(Gpu.Shapes.GpuShapes.empty());
+}
+
+TEST_F(GpuPhysicsSystemTest, TheParticlesAreNotReadBackToDrawTheCloths) {
     ChangeSettings([](PhysicsSettings& settings) { settings.DrawDebugLines = false; });
+    MakeRope({0.f, 0.f, 0.f});
+    MakeCloth(Transform{{5.f, 3.f, 0.f}}, SmallCloth);
     Run(10);
-    EXPECT_EQ(GpuSolver->GetReadCount(), 10u) << "for the shapes of the cloths";
+    Frame(3);
+    Frame(0);
+    EXPECT_EQ(GpuSolver->GetReadCount(), 0u);
+    EXPECT_LT(GpuSolver->ReadPositions()[4].y, -0.1f) << "simulated all the same";
+}
+
+TEST_F(GpuPhysicsSystemTest, TheDebugLinesReadTheParticlesBack) {
+    MakeRope({0.f, 0.f, 0.f});
+    Run(10);
+    // In each frame, where they are and where they were before the last step.
+    EXPECT_EQ(GpuSolver->GetReadCount(), 20u);
 
     // Nothing moved: nothing to read.
     Frame(0);
-    EXPECT_EQ(GpuSolver->GetReadCount(), 10u);
+    EXPECT_EQ(GpuSolver->GetReadCount(), 20u);
 
-    // Where they were before the last step, and where they are after it.
+    // However many steps the frame has.
     Frame(3);
-    EXPECT_EQ(GpuSolver->GetReadCount(), 12u);
+    EXPECT_EQ(GpuSolver->GetReadCount(), 22u);
 }
 
-TEST_F(GpuPhysicsSystemTest, WhatNobodyDrawsIsNotReadBack) {
+TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnIsDrawnBetweenTheLastTwoSteps) {
     ChangeSettings([](PhysicsSettings& settings) { settings.DrawDebugLines = false; });
-    // A rope is drawn by the debug lines only.
     MakeRope({0.f, 0.f, 0.f});
-    Run(10);
-    EXPECT_EQ(GpuSolver->GetReadCount(), 0u);
-
-    // A cloth, when there is nobody to tell where it is.
-    Gpu.Registry.ctx().erase<ClothShapes>();
-    Cpu.Registry.ctx().erase<ClothShapes>();
-    MakeCloth(Transform{{5.f, 3.f, 0.f}}, SmallCloth);
-    Run(10);
-    EXPECT_EQ(GpuSolver->GetReadCount(), 0u);
-    EXPECT_LT(GpuSolver->ReadPositions()[4].y, -0.3f) << "simulated all the same";
-}
-
-TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnIsDrawnWhereItIs) {
-    ChangeSettings([](PhysicsSettings& settings) { settings.DrawDebugLines = false; });
-    const auto rope{MakeRope({0.f, 0.f, 0.f})};
     Run(30);
 
-    // Where it was before the last step was not read: not between there and where it is, but where it is.
+    // In a frame without steps too: where the particles were before the last step is kept on the GPU, whoever looks at them.
     ChangeSettings([](PhysicsSettings& settings) { settings.DrawDebugLines = true; });
     Frame(0, 0.5f);
     ASSERT_EQ(Gpu.Debug.Lines.size(), 4u);
-    const auto particles{GpuParticlesOf(rope)};
-    for (auto i{0uz}; i < 4; ++i) {
-        EXPECT_VEC3_NEAR(Gpu.Debug.Lines[i].Start, particles[i], 1e-6f) << "line " << i;
-        EXPECT_VEC3_NEAR(Gpu.Debug.Lines[i].End, particles[i + 1], 1e-6f) << "line " << i;
-    }
-
-    // From the next step, between the last two again.
-    Frame(1, 0.25f);
     EXPECT_LT(LargestLineDifference(), Near);
-}
 
-TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnInAFrameWithAStepIsDrawnBetweenTheLastTwo) {
-    ChangeSettings([](PhysicsSettings& settings) { settings.DrawDebugLines = false; });
-    MakeRope({0.f, 0.f, 0.f});
-    Run(30);
-    ChangeSettings([](PhysicsSettings& settings) { settings.DrawDebugLines = true; });
     Frame(1, 0.25f);
-    ASSERT_EQ(Gpu.Debug.Lines.size(), 4u);
     EXPECT_LT(LargestLineDifference(), Near);
 }
