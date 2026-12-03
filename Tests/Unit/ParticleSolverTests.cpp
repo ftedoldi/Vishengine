@@ -965,3 +965,167 @@ TEST(ParticleSolver, TranslatingMovesThePlanesWithTheParticles) {
     EXPECT_VEC3_NEAR(solver.GetPositions()[ball], glm::vec3(1.f, 50.1f, 0.f), 1e-3f);
     EXPECT_NEAR(glm::length(solver.GetVelocities()[ball]), 0.f, 1e-3f);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The colors of the constraints
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// What the colors are for: no two constraints of a color move the same particle.
+void ExpectThatNoColorMovesAParticleTwice(const ParticleSolver& solver) {
+    const auto constraints{solver.GetDistanceConstraints()};
+    const auto colors{solver.GetConstraintColors()};
+    ASSERT_EQ(constraints.size(), colors.size());
+    // For each particle, the colors of the constraints that move it.
+    std::vector<uint64_t> taken(solver.GetPositions().size(), 0);
+    for (auto i{0uz}; i < constraints.size(); ++i) {
+        // The serial ones may, and the others have none.
+        if (colors[i] >= ParticleSolver::SerialColor) {
+            continue;
+        }
+        for (const auto particle : {constraints[i].First, constraints[i].Second}) {
+            if (solver.GetInverseMasses()[particle] > 0.f) {
+                ASSERT_EQ(taken[particle] & (uint64_t{1} << colors[i]), 0u) << "constraint " << i << ", particle " << particle;
+                taken[particle] |= uint64_t{1} << colors[i];
+            }
+        }
+    }
+}
+
+// A rope of 1 kg that hangs from a fixed particle at position, towards -Y: 10 cm between a particle and the next.
+std::vector<uint32_t> AddChain(ParticleSolver& solver, const glm::vec3 position, const uint32_t segments) {
+    std::vector particles{solver.AddFixedParticle(position)};
+    for (uint32_t i{1}; i <= segments; ++i) {
+        particles.push_back(solver.AddParticle(position - glm::vec3{0.f, 0.1f * static_cast<float>(i), 0.f}, 1.f / static_cast<float>(segments)));
+        solver.AddDistanceConstraint(particles[i - 1], particles[i]);
+    }
+    return particles;
+}
+
+// A square grid of particles linked as the ones of a cloth: along its sides, along the two diagonals of each square, and each with
+// the second next one along the sides. Its first row is fixed.
+ParticleRange AddClothGrid(ParticleSolver& solver, const uint32_t side) {
+    std::vector<glm::vec3> positions{};
+    std::vector<float> inverseMasses{};
+    for (uint32_t row{0}; row < side; ++row) {
+        for (uint32_t column{0}; column < side; ++column) {
+            positions.emplace_back(0.1f * static_cast<float>(column), 0.f, 0.1f * static_cast<float>(row));
+            inverseMasses.push_back(row == 0 ? 0.f : 100.f);
+        }
+    }
+    const auto particles{solver.AddParticles(positions, inverseMasses)};
+    std::vector<DistanceConstraint> constraints{};
+    const auto link{[&](const uint32_t row, const uint32_t column, const uint32_t otherRow, const uint32_t otherColumn) {
+        if (otherRow < side && otherColumn < side) {
+            const auto first{particles.First + row * side + column};
+            const auto second{particles.First + otherRow * side + otherColumn};
+            constraints.push_back({.First = first, .Second = second, .RestLength = glm::distance(positions[first - particles.First], positions[second - particles.First])});
+        }
+    }};
+    for (uint32_t row{0}; row < side; ++row) {
+        for (uint32_t column{0}; column < side; ++column) {
+            link(row, column, row, column + 1);
+            link(row, column, row + 1, column);
+            link(row, column, row + 1, column + 1);
+            link(row, column + 1, row + 1, column);
+            link(row, column, row, column + 2);
+            link(row, column, row + 2, column);
+        }
+    }
+    static_cast<void>(solver.AddDistanceConstraints(constraints));
+    return particles;
+}
+
+}
+
+TEST(ParticleSolver, TheConstraintsOfARopeHaveTwoColors) {
+    ParticleSolver solver{};
+    static_cast<void>(AddChain(solver, glm::vec3{0.f}, 20));
+    // Every other one.
+    EXPECT_EQ(solver.GetConstraintColorCount(), 2u);
+    ExpectThatNoColorMovesAParticleTwice(solver);
+}
+
+TEST(ParticleSolver, TheConstraintsOfAClothHaveFewColors) {
+    ParticleSolver solver{};
+    static_cast<void>(AddClothGrid(solver, 21));
+    ExpectThatNoColorMovesAParticleTwice(solver);
+    // 12 constraints move a particle in the middle of the cloth: there cannot be fewer colors than that.
+    EXPECT_GE(solver.GetConstraintColorCount(), 12u);
+    // Measured: 13, taking for each constraint the first color that is free.
+    EXPECT_LE(solver.GetConstraintColorCount(), 16u);
+}
+
+TEST(ParticleSolver, ConstraintsOfTheSameColorHoldOntoAFixedParticle) {
+    // They do not move it: a thousand ropes that hang from the same point are not a thousand colors.
+    ParticleSolver solver{};
+    const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+    for (int i{1}; i <= 100; ++i) {
+        solver.AddDistanceConstraint(anchor, solver.AddParticle({static_cast<float>(i), 0.f, 0.f}, 1.f));
+    }
+    EXPECT_EQ(solver.GetConstraintColorCount(), 1u);
+    // And the ones that move nothing have none.
+    const auto rod{solver.AddDistanceConstraint(anchor, solver.AddFixedParticle({0.f, 1.f, 0.f}))};
+    EXPECT_EQ(solver.GetConstraintColors()[rod], ParticleSolver::NoColor);
+}
+
+TEST(ParticleSolver, TheConstraintsBeyondTheColorsAreSolvedOneAfterTheOther) {
+    // A hub that 100 rods move, each to a weight a meter from it: 63 colors, and the serial one for the other 37.
+    ParticleSolver solver{WithoutGravity()};
+    const auto hub{solver.AddParticle(glm::vec3{0.f}, 1.f)};
+    std::vector<uint32_t> weights{};
+    for (int i{0}; i < 100; ++i) {
+        const auto angle{2.f * glm::pi<float>() * static_cast<float>(i) / 100.f};
+        weights.push_back(solver.AddParticle({std::cos(angle), std::sin(angle), 0.f}, 0.01f));
+        solver.AddDistanceConstraint(hub, weights.back());
+    }
+    EXPECT_EQ(solver.GetConstraintColorCount(), ParticleSolver::SerialColor + 1u);
+    EXPECT_EQ(std::ranges::count(solver.GetConstraintColors(), ParticleSolver::SerialColor), 37);
+    ExpectThatNoColorMovesAParticleTwice(solver);
+
+    // All of them hold: the hub (1 kg, at 1 m/s) takes the weights (1 kg in all) with it, and they share its momentum.
+    solver.SetVelocity(hub, {0.f, 0.f, 1.f});
+    Simulate(solver, 1.f);
+    auto momentum{solver.GetVelocities()[hub].z};
+    for (const auto weight : weights) {
+        ASSERT_NEAR(solver.GetDistance(hub, weight), 1.f, 1e-3f);
+        ASSERT_GT(solver.GetPositions()[weight].z, 0.05f);
+        momentum += 0.01f * solver.GetVelocities()[weight].z;
+    }
+    EXPECT_NEAR(momentum, 1.f, 1e-3f);
+}
+
+TEST(ParticleSolver, TheColorsOfRemovedConstraintsAreFreeAgain) {
+    ParticleSolver solver{};
+    const auto chain{AddChain(solver, glm::vec3{0.f}, 10)};
+    // The same constraints, removed and added again a hundred times: with their colors still taken, they would get new ones each time.
+    std::vector<DistanceConstraint> constraints{};
+    for (auto i{2uz}; i < chain.size(); ++i) {
+        constraints.push_back({.First = chain[i - 2], .Second = chain[i], .RestLength = 0.2f});
+    }
+    for (int i{0}; i < 100; ++i) {
+        const auto range{solver.AddDistanceConstraints(constraints)};
+        ASSERT_EQ(solver.GetConstraintColorCount(), 4u);
+        ExpectThatNoColorMovesAParticleTwice(solver);
+        solver.RemoveDistanceConstraints(range);
+    }
+    EXPECT_EQ(solver.GetConstraintColorCount(), 2u);
+}
+
+TEST(ParticleSolver, ConstraintsAddedAndRemovedBetweenTwoStepsAreTheOnesThatAreSolved) {
+    ParticleSolver solver{};
+    const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+    const auto weight{solver.AddParticle({0.f, -1.f, 0.f}, 1.f)};
+    Simulate(solver, 0.1f);
+    EXPECT_LT(solver.GetPositions()[weight].y, -1.01f) << "it falls";
+
+    const auto rod{solver.AddDistanceConstraint(anchor, weight)};
+    const auto length{solver.GetDistance(anchor, weight)};
+    Simulate(solver, 0.5f);
+    EXPECT_NEAR(solver.GetDistance(anchor, weight), length, 1e-4f) << "it hangs";
+
+    solver.RemoveDistanceConstraints({rod, 1});
+    Simulate(solver, 0.5f);
+    EXPECT_GT(solver.GetDistance(anchor, weight), length + 0.5f) << "it falls again";
+}

@@ -4,6 +4,7 @@
 #include <glm/geometric.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cassert>
 #include <cmath>
 #include <numeric>
@@ -138,6 +139,7 @@ uint32_t ParticleSolver::_allocateParticles(const uint32_t count) {
     _inverseMasses.resize(capacity, 0.f);
     _radii.resize(capacity, 0.f);
     _groups.resize(capacity, 0);
+    _particleColors.resize(capacity, 0);
     return *_particleRanges.Allocate(count);
 }
 
@@ -146,6 +148,7 @@ uint32_t ParticleSolver::_allocateConstraints(const uint32_t count) {
         return *first;
     }
     _distanceConstraints.resize(GrowFor(_constraintRanges, count), FreeConstraint);
+    _constraintColors.resize(_distanceConstraints.size(), NoColor);
     return *_constraintRanges.Allocate(count);
 }
 
@@ -162,6 +165,7 @@ ParticleRange ParticleSolver::AddParticles(const std::span<const glm::vec3> posi
         _inverseMasses[range.First + i] = inverseMasses[i];
         _radii[range.First + i] = collision.Radius;
         _groups[range.First + i] = group;
+        _particleColors[range.First + i] = 0;
     }
     return range;
 }
@@ -172,6 +176,7 @@ void ParticleSolver::RemoveParticles(const ParticleRange particles) {
         _inverseMasses[i] = 0.f;
         _radii[i] = 0.f;
         _groups[i] = 0;
+        _particleColors[i] = 0;
     }
     _particleRanges.Free(particles.First, particles.Count);
 }
@@ -187,7 +192,9 @@ ConstraintRange ParticleSolver::AddDistanceConstraints(const std::span<const Dis
         assert(constraint.First < _positions.size() && constraint.Second < _positions.size());
         assert(constraint.RestLength >= 0.f && constraint.Compliance >= 0.f);
         _distanceConstraints[range.First + i] = constraint;
+        _constraintColors[range.First + i] = _takeColor(constraint);
     }
+    _areColoredConstraintsStale = true;
     return range;
 }
 
@@ -195,8 +202,66 @@ void ParticleSolver::RemoveDistanceConstraints(const ConstraintRange constraints
     if (constraints.Count == 0) {
         return;
     }
+    for (auto i{constraints.First}; i < constraints.First + constraints.Count; ++i) {
+        // Its color is free again at its particles. Not the serial one, which other constraints may have there. (A fixed particle has
+        // no colors to give back.)
+        if (const auto color{_constraintColors[i]}; color < SerialColor) {
+            _particleColors[_distanceConstraints[i].First] &= ~(uint64_t{1} << color);
+            _particleColors[_distanceConstraints[i].Second] &= ~(uint64_t{1} << color);
+        }
+        _constraintColors[i] = NoColor;
+    }
     std::fill_n(_distanceConstraints.begin() + constraints.First, constraints.Count, FreeConstraint);
     _constraintRanges.Free(constraints.First, constraints.Count);
+    _areColoredConstraintsStale = true;
+}
+
+uint8_t ParticleSolver::_takeColor(const DistanceConstraint& constraint) {
+    const auto movesFirst{_inverseMasses[constraint.First] > 0.f};
+    const auto movesSecond{_inverseMasses[constraint.Second] > 0.f};
+    // Between a particle and itself, or between two fixed ones: nothing to solve.
+    if (constraint.First == constraint.Second || (!movesFirst && !movesSecond)) {
+        return NoColor;
+    }
+    const auto taken{(movesFirst ? _particleColors[constraint.First] : 0) | (movesSecond ? _particleColors[constraint.Second] : 0)};
+    // The first that is free at both: as many as the bits that are set before the first that is not.
+    const auto color{static_cast<uint8_t>(std::min(std::countr_one(taken), int{SerialColor}))};
+    if (movesFirst) {
+        _particleColors[constraint.First] |= uint64_t{1} << color;
+    }
+    if (movesSecond) {
+        _particleColors[constraint.Second] |= uint64_t{1} << color;
+    }
+    return color;
+}
+
+uint32_t ParticleSolver::GetConstraintColorCount() const {
+    uint32_t count{0};
+    for (const auto color : _constraintColors) {
+        if (color != NoColor) {
+            count = std::max(count, color + 1u);
+        }
+    }
+    return count;
+}
+
+void ParticleSolver::_sortConstraintsByColor() {
+    // A counting sort: how many of each color, where each color begins, then each constraint in its place.
+    _colorStarts.fill(0);
+    for (const auto color : _constraintColors) {
+        if (color != NoColor) {
+            ++_colorStarts[color + 1];
+        }
+    }
+    std::partial_sum(_colorStarts.begin(), _colorStarts.end(), _colorStarts.begin());
+    _coloredConstraints.resize(_colorStarts.back());
+    auto next{_colorStarts};
+    for (auto i{0uz}; i < _distanceConstraints.size(); ++i) {
+        if (const auto color{_constraintColors[i]}; color != NoColor) {
+            _coloredConstraints[next[color]++] = _distanceConstraints[i];
+        }
+    }
+    _areColoredConstraintsStale = false;
 }
 
 uint32_t ParticleSolver::AddParticle(const glm::vec3 position, const float mass, const float radius) {
@@ -235,6 +300,9 @@ uint32_t ParticleSolver::AddDistanceConstraint(const uint32_t first, const uint3
 void ParticleSolver::Step(const float deltaSeconds) {
     if (!(deltaSeconds > 0.f) || _settings.Substeps == 0) {
         return;
+    }
+    if (_areColoredConstraintsStale) {
+        _sortConstraintsByColor();
     }
     _findContactPairs(deltaSeconds);
 
@@ -315,15 +383,15 @@ void ParticleSolver::_integrate(const float substepSeconds) {
 void ParticleSolver::_solveDistanceConstraints(const float substepSeconds) {
     // The compliance in units of the substep: the shorter the substep, the stiffer a soft constraint must push to stay as soft.
     const auto substepSquared{substepSeconds * substepSeconds};
-    // One after the other (Gauss-Seidel): a constraint sees the corrections of the previous ones.
-    for (const auto& [first, second, restLength, compliance] : _distanceConstraints) {
-        const auto weightFirst{_inverseMasses[first]};
-        const auto weightSecond{_inverseMasses[second]};
-        const auto weightSum{weightFirst + weightSecond};
+    // One after the other (Gauss-Seidel), color after color: a constraint sees the corrections of the ones of the colors before its
+    // own, and the ones of its color move other particles.
+    for (const auto& [first, second, restLength, compliance] : _coloredConstraints) {
+        // More than 0: the constraints between two fixed particles have no color, and are not here.
+        const auto weightSum{_inverseMasses[first] + _inverseMasses[second]};
         const auto difference{_positions[first] - _positions[second]};
         const auto length{glm::length(difference)};
-        // Two fixed particles (their inverse masses are assigned zeros, so the sum is exact), two in the same place, or a free place.
-        if (weightSum == 0.f || length < SamePlaceDistance) {
+        // In the same place there is no direction to push them along.
+        if (length < SamePlaceDistance) {
             continue;
         }
         // C: how far the constraint is from being satisfied. Its gradient for the first particle is the direction from the second one to

@@ -8,6 +8,7 @@
 
 #include <glm/vec3.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -61,6 +62,10 @@ struct ParticleCollision {
 // Step 3 is usually written (now - before) / substep. Here it is the velocity plus the corrections / substep, which is the same but
 // precise: subtracting two nearly equal positions, and dividing by a substep of a thousandth of a second, would make the rounding of the
 // positions a thousand times larger (measured: the momentum drifted by 0.1% in 3 seconds).
+//
+// The distance constraints are solved by color: each has one, and no two of a color move the same particle (graph coloring), so that
+// none of a color sees the corrections of another of that color. They can then be solved in any order, or all at once, by several
+// threads or on the GPU, with the same result. Color after color is still one after the other, as XPBD wants.
 //
 // It knows nothing about the scene: the particles are not entities, but rows of flat arrays, one for each property, addressed by their
 // index. The loops then read contiguous memory, the arrays can go to the GPU as they are, and the objects of the scene that are made
@@ -150,6 +155,22 @@ public:
     // Also the free places, which hold constraints of a particle with itself, that do nothing.
     [[nodiscard]] std::span<const DistanceConstraint> GetDistanceConstraints() const { return _distanceConstraints; }
 
+    // The color of each distance constraint: no two constraints of a color move the same particle, except the ones of SerialColor.
+    // NoColor for the ones that move nothing (between two fixed particles), and for the free places.
+    [[nodiscard]] std::span<const uint8_t> GetConstraintColors() const { return _constraintColors; }
+
+    // How many colors there are, up to the last one that a constraint has.
+    [[nodiscard]] uint32_t GetConstraintColorCount() const;
+
+    // The color of the constraints that found all the others taken at one of their particles, which more than 63 constraints move:
+    // they are solved one after the other.
+    static constexpr uint8_t SerialColor{63};
+
+    static constexpr uint8_t NoColor{255};
+
+    // 0 for the fixed particles, and for the free places.
+    [[nodiscard]] std::span<const float> GetInverseMasses() const { return _inverseMasses; }
+
     // Places for particles, used and free.
     [[nodiscard]] std::size_t GetParticleCount() const { return _positions.size(); }
 
@@ -166,6 +187,12 @@ private:
     void _integrate(float substepSeconds);
 
     void _solveDistanceConstraints(float substepSeconds);
+
+    // Gives a constraint the first color that no other constraint has at the particles it moves, and takes it there.
+    [[nodiscard]] uint8_t _takeColor(const DistanceConstraint& constraint);
+
+    // Makes _coloredConstraints from the constraints and their colors.
+    void _sortConstraintsByColor();
 
     // The pairs of colliding particles that may touch during a step of deltaSeconds.
     void _findContactPairs(float deltaSeconds);
@@ -337,6 +364,22 @@ private:
 
     // A single array: all the fields of a constraint are always used together.
     std::vector<DistanceConstraint> _distanceConstraints{};
+
+    // For each of them: see GetConstraintColors().
+    std::vector<uint8_t> _constraintColors{};
+
+    // For each particle, the colors of the constraints that move it: a bit for each color. Always 0 for a fixed particle, which no
+    // constraint moves: any number of constraints of a color can hold onto it.
+    std::vector<uint64_t> _particleColors{};
+
+    // The constraints that move something, sorted by color: what a substep solves. Made again, before the next step, when a constraint
+    // is added or removed.
+    std::vector<DistanceConstraint> _coloredConstraints{};
+
+    // Where the constraints of each color begin in _coloredConstraints, and where the ones of the next begin.
+    std::array<uint32_t, SerialColor + 2> _colorStarts{};
+
+    bool _areColoredConstraintsStale{false};
 
     // Which places are used, in the arrays above.
     RangeAllocator _particleRanges{};
