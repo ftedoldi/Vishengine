@@ -1,0 +1,79 @@
+#version 460 core
+
+// The end of a substep when particles can touch each other, for each particle: the contacts that ParticleContacts.glsl pushed it
+// out of set its speed along their normals, the ones with the other particles and then the ones with the planes. All the
+// particles at once, each from what the others were doing before any of this. See GpuParticleSolver.
+
+layout (local_size_x = 64) in;
+
+// What ParticleContacts.glsl left of each particle.
+struct MovedParticle {
+    // xyz: its velocity, with what stopped it in this substep. w: its radius.
+    vec4 Velocity;
+    // xyz: how much the other particles pushed it.
+    vec4 Push;
+    // xyz: the speeds that its contacts with the other particles want along their normals, shared as the contacts are.
+    vec4 Wanted;
+};
+
+// Where the particles were before the contacts pushed them, which is where the contacts are found again. w: inverse mass.
+layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
+// xyz: velocity, the one of the free motion until this shader writes it. w: radius.
+layout (std430, binding = 1) buffer Velocities { vec4 velocities[]; };
+layout (std430, binding = 3) readonly buffer MovedParticles { MovedParticle moved[]; };
+
+// Not from velocities, which the others are writing.
+#define RadiusOf(particle) moved[particle].Velocity.w
+
+#include "ParticlePlanes.glsl"
+#include "ParticleCells.glsl"
+#include "ParticlePairs.glsl"
+
+uniform uint ParticleCount;
+uniform float LargestRadius;
+
+void main() {
+    const uint particle = gl_GlobalInvocationID.x;
+    if (particle >= ParticleCount) {
+        return;
+    }
+    const vec4 positionAndWeight = positions[particle];
+    // A fixed particle: nothing moves it.
+    if (positionAndWeight.w == 0.0) {
+        return;
+    }
+    const MovedParticle own = moved[particle];
+    const float radius = own.Velocity.w;
+    vec3 velocity = own.Velocity.xyz;
+
+    // The contacts with the other particles, if it had any: what each wanted, less what the two are doing.
+    if (links[4 * particle + LinkCrowding + 1 - ReadCrowding] != 0) {
+        velocity += own.Wanted.xyz;
+        const uint group = links[4 * particle + LinkGroup];
+        const float crowding = uintBitsToFloat(links[4 * particle + LinkCrowding + ReadCrowding]);
+        const ivec3 firstCell = CellOf(positionAndWeight.xyz - (radius + LargestRadius));
+        const ivec3 lastCell = CellOf(positionAndWeight.xyz + (radius + LargestRadius));
+        for (int x = firstCell.x; x <= lastCell.x; ++x) {
+            for (int y = firstCell.y; y <= lastCell.y; ++y) {
+                for (int z = firstCell.z; z <= lastCell.z; ++z) {
+                    const ivec3 cell = ivec3(x, y, z);
+                    for (uint other = heads[SlotOf(cell)]; other != NoParticle; other = links[4 * other + LinkNext]) {
+                        Touch touch;
+                        if (FindTouch(particle, positionAndWeight, radius, group, crowding, other, cell, touch)) {
+                            velocity -= touch.Share * dot(touch.Normal, own.Velocity.xyz - moved[other].Velocity.xyz) * touch.Normal;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The planes it touched after the particles pushed it: found again from there, with the velocity of its free motion.
+    vec3 position = positionAndWeight.xyz + own.Push.xyz;
+    vec3 unusedCorrection = vec3(0.0);
+    TouchedPlanes touched;
+    PushOutOfPlanes(position, unusedCorrection, velocities[particle].xyz, radius, touched);
+    SetSpeedsAlongPlanes(velocity, touched);
+
+    velocities[particle].xyz = velocity;
+}

@@ -3,7 +3,10 @@
 #include <glm/geometric.hpp>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cassert>
+#include <utility>
 
 namespace {
 
@@ -17,6 +20,28 @@ constexpr GLuint CorrectionBinding{2};
 constexpr GLuint ConstraintBinding{3};
 constexpr GLuint FixedMoveBinding{4};
 constexpr GLuint PlaneBinding{5};
+constexpr GLuint LinkBinding{6};
+constexpr GLuint HeadBinding{7};
+// In the shaders of the contacts between particles, which have no constraints and no fixed particles to move.
+constexpr GLuint MovedBinding{ConstraintBinding};
+constexpr GLuint ContactPositionBinding{FixedMoveBinding};
+
+// As in ParticleCells.glsl.
+constexpr uint32_t NoParticle{0xFFFFFFFF};
+constexpr uint32_t LinksPerParticle{4};
+
+// Of a MovedParticle of the shaders of the contacts: three vec4.
+constexpr GLsizeiptr MovedParticleBytes{48};
+
+// Of what leaving an overlap with a plane may add to the speed of a particle (ParticleSolver::LeavingSubsteps), how much leaving
+// the ones with the other particles may: what the gravity gives in 4 substeps. A sphere of a pile at rest needs 1, whatever is
+// above it (see ParticleContacts.glsl). Measured on a column of 6 spheres hit at 36 m/s: with a half they come back up at
+// 3.9 m/s, with a quarter at 2.3, with an eighth at 1.2, but a pile of 768 then sinks into itself by a tenth of a sphere.
+constexpr float LeavingShare{0.25f};
+
+// The slots of the grid for each place of a particle: few cells share one. And the fewest there are.
+constexpr uint32_t SlotsPerParticle{2};
+constexpr uint32_t MinSlotCount{64};
 
 // What the shaders read each as.
 static_assert(sizeof(DistanceConstraint) == 16);
@@ -40,7 +65,10 @@ GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirecto
       _anchorShader{shadersDirectory / "ParticleAnchors.glsl"},
       _integrateShader{shadersDirectory / "ParticleIntegrate.glsl"},
       _constraintShader{shadersDirectory / "ParticleConstraints.glsl"},
-      _velocityShader{shadersDirectory / "ParticleVelocities.glsl"} {
+      _velocityShader{shadersDirectory / "ParticleVelocities.glsl"},
+      _gridShader{shadersDirectory / "ParticleGrid.glsl"},
+      _contactShader{shadersDirectory / "ParticleContacts.glsl"},
+      _contactVelocityShader{shadersDirectory / "ParticleContactVelocities.glsl"} {
     static_assert(sizeof(FixedMove) == 32);
     // The buffers of the particles are made when the first ones are added. The others have a place from the start, so that they can
     // be bound when they hold nothing.
@@ -51,7 +79,8 @@ GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirecto
 }
 
 GpuParticleSolver::~GpuParticleSolver() {
-    for (const auto buffer : {_positionBuffer, _previousPositionBuffer, _velocityBuffer, _correctionBuffer, _constraintBuffer, _fixedMoveBuffer, _planeBuffer}) {
+    for (const auto buffer : {_positionBuffer, _previousPositionBuffer, _velocityBuffer, _correctionBuffer, _constraintBuffer, _fixedMoveBuffer, _planeBuffer,
+                              _contactPositionBuffer, _movedBuffer, _linkBuffer, _headBuffer}) {
         glDeleteBuffers(1, &buffer);
     }
 }
@@ -71,10 +100,33 @@ void GpuParticleSolver::_growParticles(const uint32_t capacity) {
         glDeleteBuffers(1, buffer);
         *buffer = grown;
     }
+    // The links too: zeros, which nothing reads of a particle that does not collide.
+    {
+        const auto oldLinkBytes{static_cast<GLsizeiptr>(_positions.size() * LinksPerParticle * sizeof(uint32_t))};
+        const auto newLinkBytes{static_cast<GLsizeiptr>(capacity * LinksPerParticle * sizeof(uint32_t))};
+        GLuint grown{};
+        glCreateBuffers(1, &grown);
+        glNamedBufferStorage(grown, newLinkBytes, nullptr, GL_DYNAMIC_STORAGE_BIT);
+        if (oldLinkBytes > 0) {
+            glCopyNamedBufferSubData(_linkBuffer, grown, 0, 0, oldLinkBytes);
+        }
+        glClearNamedBufferSubData(grown, GL_R32UI, oldLinkBytes, newLinkBytes - oldLinkBytes, GL_RED_INTEGER, GL_UNSIGNED_INT, nullptr);
+        glDeleteBuffers(1, &_linkBuffer);
+        _linkBuffer = grown;
+    }
+    // What the contacts write from scratch in every substep: nothing to keep.
+    _slotCount = std::max(std::bit_ceil(capacity * SlotsPerParticle), MinSlotCount);
+    for (const auto& [buffer, bytes] : {std::pair{&_contactPositionBuffer, newBytes}, std::pair{&_movedBuffer, static_cast<GLsizeiptr>(capacity) * MovedParticleBytes},
+                                       std::pair{&_headBuffer, static_cast<GLsizeiptr>(_slotCount * sizeof(uint32_t))}}) {
+        glDeleteBuffers(1, buffer);
+        glCreateBuffers(1, buffer);
+        glNamedBufferStorage(*buffer, bytes, nullptr, 0);
+    }
     _positions.resize(capacity, glm::vec3{0.f});
     _previousPositions.resize(capacity, glm::vec3{0.f});
     _inverseMasses.resize(capacity, 0.f);
     _radii.resize(capacity, 0.f);
+    _groups.resize(capacity, 0);
 }
 
 void GpuParticleSolver::_uploadParticles(const ParticleRange particles) {
@@ -92,12 +144,17 @@ void GpuParticleSolver::_uploadParticles(const ParticleRange particles) {
         _transfer[i] = glm::vec4{0.f, 0.f, 0.f, _radii[particles.First + i]};
     }
     SendParticles(_velocityBuffer, particles.First, _transfer);
+    // Their group, and nothing of the contacts of who had these places before.
+    _linkTransfer.clear();
+    for (uint32_t i{0}; i < particles.Count; ++i) {
+        _linkTransfer.append_range(std::array{_groups[particles.First + i], NoParticle, 0u, 0u});
+    }
+    glNamedBufferSubData(_linkBuffer, static_cast<GLintptr>(particles.First * LinksPerParticle * sizeof(uint32_t)),
+                         static_cast<GLsizeiptr>(_linkTransfer.size() * sizeof(uint32_t)), _linkTransfer.data());
 }
 
 ParticleRange GpuParticleSolver::AddParticles(const std::span<const glm::vec3> positions, const std::span<const float> inverseMasses, const ParticleCollision collision) {
     assert(positions.size() == inverseMasses.size() && !positions.empty() && collision.Radius >= 0.f);
-    // Not here yet: see the class comment.
-    assert(!collision.WithEachOther);
     const auto count{static_cast<uint32_t>(positions.size())};
     auto first{_particleRanges.Allocate(count)};
     if (!first) {
@@ -105,11 +162,18 @@ ParticleRange GpuParticleSolver::AddParticles(const std::span<const glm::vec3> p
         first = _particleRanges.Allocate(count);
     }
     const ParticleRange range{.First = *first, .Count = count};
+    const auto group{collision.WithEachOther ? 0u : _nextGroup++};
     for (uint32_t i{0}; i < count; ++i) {
         assert(inverseMasses[i] >= 0.f);
         _positions[range.First + i] = positions[i];
         _inverseMasses[range.First + i] = inverseMasses[i];
         _radii[range.First + i] = collision.Radius;
+        _groups[range.First + i] = group;
+    }
+    if (collision.Radius > 0.f) {
+        _looseCollidingCount += collision.WithEachOther ? count : 0;
+        _collidingObjectCount += collision.WithEachOther ? 0 : 1;
+        _largestRadius = std::max(_largestRadius, collision.Radius);
     }
     _constraints.ForgetParticles(range);
     _uploadParticles(range);
@@ -117,9 +181,18 @@ ParticleRange GpuParticleSolver::AddParticles(const std::span<const glm::vec3> p
 }
 
 void GpuParticleSolver::RemoveParticles(const ParticleRange particles) {
+    // An object: its particles collide the same way.
+    if (const auto radius{_radii[particles.First]}; radius > 0.f) {
+        const auto isLoose{_groups[particles.First] == 0};
+        _looseCollidingCount -= isLoose ? particles.Count : 0;
+        _collidingObjectCount -= isLoose ? 0 : 1;
+        // An assigned number, never a computed one.
+        _isLargestRadiusStale = _isLargestRadiusStale || radius == _largestRadius;
+    }
     for (auto i{particles.First}; i < particles.First + particles.Count; ++i) {
         _inverseMasses[i] = 0.f;
         _radii[i] = 0.f;
+        _groups[i] = 0;
     }
     _constraints.ForgetParticles(particles);
     _uploadParticles(particles);
@@ -239,6 +312,44 @@ void GpuParticleSolver::_dispatch(const uint32_t count) {
     ++_dispatchCount;
 }
 
+bool GpuParticleSolver::CanParticlesTouch() const {
+    // Two particles that collide with everything, one of them and an object, or two objects.
+    return _looseCollidingCount + _collidingObjectCount >= 2;
+}
+
+float GpuParticleSolver::_findLargestRadius() {
+    if (_isLargestRadiusStale) {
+        // 0 for the free places.
+        _largestRadius = _radii.empty() ? 0.f : std::ranges::max(_radii);
+        _isLargestRadiusStale = false;
+    }
+    return _largestRadius;
+}
+
+void GpuParticleSolver::_solveContacts(const uint32_t particleCount) {
+    // The grid, from scratch: the particles are not where they were in the substep before.
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    glClearNamedBufferData(_headBuffer, GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT, &NoParticle);
+    _gridShader.UseProgram();
+    _dispatch(particleCount);
+
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, MovedBinding, _movedBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ContactPositionBinding, _contactPositionBuffer);
+    _contactShader.UseProgram();
+    _contactShader.SetUniformUint("ReadCrowding", _readCrowding);
+    _dispatch(particleCount);
+    _contactVelocityShader.UseProgram();
+    _contactVelocityShader.SetUniformUint("ReadCrowding", _readCrowding);
+    _dispatch(particleCount);
+
+    // Where the particles are is what was written, and how crowded the contacts of this substep were is what is read in the next.
+    std::swap(_positionBuffer, _contactPositionBuffer);
+    _readCrowding = 1 - _readCrowding;
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PositionBinding, _positionBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ConstraintBinding, _constraintBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, FixedMoveBinding, _fixedMoveBuffer);
+}
+
 void GpuParticleSolver::Step(const float deltaSeconds) {
     _dispatchCount = 0;
     const auto particleCount{static_cast<uint32_t>(_positions.size())};
@@ -274,10 +385,13 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ConstraintBinding, _constraintBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, FixedMoveBinding, _fixedMoveBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PlaneBinding, _planeBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, LinkBinding, _linkBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, HeadBinding, _headBuffer);
 
     // What is the same in every substep.
     const auto substepSeconds{deltaSeconds / static_cast<float>(_settings.Substeps)};
     const auto gravity{glm::length(_settings.Gravity)};
+    const auto canParticlesTouch{CanParticlesTouch()};
     _anchorShader.UseProgram();
     _anchorShader.SetUniformUint("MoveCount", moveCount);
     _integrateShader.UseProgram();
@@ -287,13 +401,36 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
     _constraintShader.UseProgram();
     _constraintShader.SetUniformFloat("InverseSubstepSquared", 1.f / (substepSeconds * substepSeconds));
     _constraintShader.SetUniformFloat("SamePlaceDistance", ParticleSolver::SamePlaceDistance);
-    _velocityShader.UseProgram();
-    _velocityShader.SetUniformUint("ParticleCount", particleCount);
-    _velocityShader.SetUniformUint("PlaneCount", static_cast<uint32_t>(_planes.Get().size()));
-    _velocityShader.SetUniformFloat("SubstepSeconds", substepSeconds);
-    _velocityShader.SetUniformFloat("Allowance", ParticleSolver::LeavingSubsteps * gravity * substepSeconds * substepSeconds);
-    _velocityShader.SetUniformFloat("RestingSpeed", ParticleSolver::RestingSubsteps * gravity * substepSeconds);
-    _velocityShader.SetUniformFloat("Restitution", _settings.Restitution);
+    // The shaders that end a substep: the one of the planes alone, or the ones of the contacts between particles, with theirs.
+    const auto setContacts{[&](const Shader& shader) {
+        shader.UseProgram();
+        shader.SetUniformUint("ParticleCount", particleCount);
+        shader.SetUniformUint("PlaneCount", static_cast<uint32_t>(_planes.Get().size()));
+        shader.SetUniformFloat("SubstepSeconds", substepSeconds);
+        shader.SetUniformFloat("Allowance", ParticleSolver::LeavingSubsteps * gravity * substepSeconds * substepSeconds);
+        shader.SetUniformFloat("RestingSpeed", ParticleSolver::RestingSubsteps * gravity * substepSeconds);
+        shader.SetUniformFloat("Restitution", _settings.Restitution);
+    }};
+    if (canParticlesTouch) {
+        // A cell as large as two of the largest particles: the ones that touch a particle are in its cell, or in the ones around it.
+        const auto largestRadius{_findLargestRadius()};
+        const auto setGrid{[&](const Shader& shader) {
+            shader.SetUniformFloat("InverseCellSize", 1.f / (2.f * largestRadius));
+            shader.SetUniformUint("SlotMask", _slotCount - 1);
+            shader.SetUniformFloat("LargestRadius", largestRadius);
+            shader.SetUniformFloat("SamePlaceDistance", ParticleSolver::SamePlaceDistance);
+        }};
+        _gridShader.UseProgram();
+        _gridShader.SetUniformUint("ParticleCount", particleCount);
+        setGrid(_gridShader);
+        setContacts(_contactShader);
+        setGrid(_contactShader);
+        _contactShader.SetUniformFloat("LeavingLimit", LeavingShare * ParticleSolver::LeavingSubsteps * gravity * substepSeconds * substepSeconds);
+        setContacts(_contactVelocityShader);
+        setGrid(_contactVelocityShader);
+    } else {
+        setContacts(_velocityShader);
+    }
 
     for (uint32_t substep{0}; substep < _settings.Substeps; ++substep) {
         const auto progress{static_cast<float>(substep + 1) / static_cast<float>(_settings.Substeps)};
@@ -324,8 +461,12 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
             _dispatch(1);
         }
 
-        _velocityShader.UseProgram();
-        _dispatch(particleCount);
+        if (canParticlesTouch) {
+            _solveContacts(particleCount);
+        } else {
+            _velocityShader.UseProgram();
+            _dispatch(particleCount);
+        }
     }
     // What is read back, or sent, after the step sees what it wrote.
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
