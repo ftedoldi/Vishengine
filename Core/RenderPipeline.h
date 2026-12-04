@@ -18,7 +18,7 @@ public:
 
     void Update(entt::registry& registry);
 
-    [[nodiscard]] const GpuScene& GetGpuScene() const { return _context.Scene; }
+    [[nodiscard]] const GpuScene& GetGpuScene() const;
 
 private:
     RenderContext _context;

@@ -21,11 +21,19 @@ ThreadPool::~ThreadPool() {
     }
 }
 
+#pragma region Getters
+
+std::size_t ThreadPool::GetThreadCount() const {
+    return _workers.size() + 1;
+}
+
 std::size_t ThreadPool::GetDefaultThreadCount() {
     // Two hardware threads per core is the common case, and the loops are mostly limited by the memory: the second thread of a
     // core adds little. (0 means unknown.)
     return std::clamp<std::size_t>(std::thread::hardware_concurrency() / 2, 1, 8);
 }
+
+#pragma endregion
 
 void ThreadPool::_run(Job&& job) {
     assert(job.ChunkSize > 0);

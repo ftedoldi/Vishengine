@@ -17,6 +17,8 @@ constexpr const char* ModelPayloadType{"VISHENGINE_MODEL"};
 
 }
 
+#pragma region Drag and drop
+
 void ModelSource(const std::filesystem::path& modelPath) {
     if (!ImGui::BeginDragDropSource()) {
         return;
@@ -41,5 +43,7 @@ std::optional<std::filesystem::path> AcceptModel() {
     }
     return modelPath;
 }
+
+#pragma endregion
 
 }

@@ -12,15 +12,18 @@
 //   ImGuiPath{window}.Int(3).Str("Transform").Str("##value").Id()
 class ImGuiPath {
 public:
-    explicit ImGuiPath(const ImGuiWindow* window) : _id{window ? window->ID : 0} {}
+    explicit ImGuiPath(const ImGuiWindow* window);
 
-    [[nodiscard]] ImGuiPath Str(const char* label) const { return ImGuiPath{ImHashStr(label, 0, _id)}; }
-    [[nodiscard]] ImGuiPath Int(int value) const { return ImGuiPath{ImHashData(&value, sizeof(value), _id)}; }
-    [[nodiscard]] ImGuiPath Ptr(const void* value) const { return ImGuiPath{ImHashData(&value, sizeof(value), _id)}; }
-    [[nodiscard]] ImGuiID Id() const { return _id; }
+    [[nodiscard]] ImGuiPath Str(const char* label) const;
+
+    [[nodiscard]] ImGuiPath Int(int value) const;
+
+    [[nodiscard]] ImGuiPath Ptr(const void* value) const;
+
+    [[nodiscard]] ImGuiID Id() const;
 
 private:
-    explicit ImGuiPath(const ImGuiID id) : _id{id} {}
+    explicit ImGuiPath(ImGuiID id);
 
     ImGuiID _id{};
 };
@@ -30,15 +33,19 @@ private:
 class ImGuiHarness {
 public:
     ImGuiHarness();
+
     ~ImGuiHarness();
 
     ImGuiHarness(const ImGuiHarness&) = delete;
+
     ImGuiHarness& operator=(const ImGuiHarness&) = delete;
 
     // The UI drawn every frame.
-    void SetUI(std::function<void()> drawUI) { _drawUI = std::move(drawUI); }
+    void SetUI(std::function<void()> drawUI);
 
     void Frame(int count = 1);
+
+#pragma region Queries
 
     // The (visible) window with exactly this name, or null.
     [[nodiscard]] static ImGuiWindow* FindWindow(const char* name);
@@ -49,9 +56,14 @@ public:
     // The popup opened last, or null.
     [[nodiscard]] static ImGuiWindow* TopPopup();
 
+#pragma endregion
+
+#pragma region Items
+
     // Activates an item (button, menu item, checkbox...) as if it was chosen with the keyboard.
     void Activate(ImGuiID id);
-    void Activate(const ImGuiPath& path) { Activate(path.Id()); }
+
+    void Activate(const ImGuiPath& path);
 
     // Activates "label" in the popup opened last.
     void ChooseMenuItem(const char* label);
@@ -61,19 +73,29 @@ public:
 
     // Starts editing a text or drag field, replaces its content and presses Enter.
     void EnterText(ImGuiID id, const char* text);
-    void EnterText(const ImGuiPath& path, const char* text) { EnterText(path.Id(), text); }
+
+    void EnterText(const ImGuiPath& path, const char* text);
+
+#pragma endregion
 
     void PressKey(ImGuiKey key);
 
+#pragma region Mouse
+
     void MoveMouse(ImVec2 position);
+
     void Click(ImGuiMouseButton button = ImGuiMouseButton_Left);
+
     void DoubleClick();
 
     // Moves the mouse around window until the item is hovered. Returns false when it cannot be reached.
     bool Hover(ImGuiID id, const ImGuiWindow* window);
-    bool Hover(const ImGuiPath& path, const ImGuiWindow* window) { return Hover(path.Id(), window); }
 
-    [[nodiscard]] const std::string& Clipboard() const { return _clipboard; }
+    bool Hover(const ImGuiPath& path, const ImGuiWindow* window);
+
+#pragma endregion
+
+    [[nodiscard]] const std::string& Clipboard() const;
 
 private:
     std::function<void()> _drawUI{};

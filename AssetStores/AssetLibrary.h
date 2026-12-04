@@ -8,7 +8,7 @@
 
 // Everything the scene is drawn with. It needs an OpenGL context as long as it exists.
 struct AssetLibrary {
-    explicit AssetLibrary(entt::registry& registry) : Materials{registry, Textures}, Meshes{registry} {}
+    explicit AssetLibrary(entt::registry& registry);
 
     TextureStore Textures{};
     MaterialStore Materials;

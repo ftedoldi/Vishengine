@@ -1,5 +1,11 @@
 #include "RenderPasses.h"
 
+#pragma region Targets
+
+bool RenderPasses::IsViewpoint(const entt::registry& registry, const entt::entity entity) {
+    return registry.valid(entity) && registry.all_of<ViewTransform, Projection>(entity);
+}
+
 Frustum RenderPasses::GetCullingFrustum(const entt::registry& registry, const RenderTarget& target) {
     const auto viewpoint{IsViewpoint(registry, target.CullingViewpoint) ? target.CullingViewpoint : target.Viewpoint};
     return FrustumUtils::FromMatrix(registry.get<Projection>(viewpoint).Matrix * registry.get<ViewTransform>(viewpoint).Value.ToMatrix());
@@ -10,3 +16,5 @@ void RenderPasses::CullAndBind(const entt::registry& registry, RenderContext& co
     context.Scene.Cull(view, GetCullingFrustum(registry, target), context.Shaders.Culling);
     context.Scene.BindForDrawing(view);
 }
+
+#pragma endregion

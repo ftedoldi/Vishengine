@@ -109,22 +109,6 @@ void ContentBrowserPanel::OnRender(entt::dispatcher& dispatcher, entt::registry&
     ImGui::End();
 }
 
-const std::vector<std::filesystem::path>& ContentBrowserPanel::_getSubdirectories(const std::filesystem::path& directory) {
-    const auto [it, inserted]{_subdirectoriesCache.try_emplace(Paths::ToUtf8(directory))};
-    if (inserted) {
-        std::error_code error{};
-        for (std::filesystem::directory_iterator entry{directory, std::filesystem::directory_options::skip_permission_denied, error}, end{};
-             !error && entry != end; entry.increment(error)) {
-            std::error_code typeError{};
-            if (entry->is_directory(typeError)) {
-                it->second.push_back(entry->path());
-            }
-        }
-        std::ranges::sort(it->second);
-    }
-    return it->second;
-}
-
 void ContentBrowserPanel::_drawDirectoryTree(const std::filesystem::path& directory) {
     // Copied: the cache may be refreshed while the tree is drawn.
     const auto subdirectories{_getSubdirectories(directory)};
@@ -310,6 +294,22 @@ void ContentBrowserPanel::_drawContents(entt::dispatcher& dispatcher) {
     if (!navigateTarget.empty()) {
         _navigateTo(navigateTarget);
     }
+}
+
+const std::vector<std::filesystem::path>& ContentBrowserPanel::_getSubdirectories(const std::filesystem::path& directory) {
+    const auto [it, inserted]{_subdirectoriesCache.try_emplace(Paths::ToUtf8(directory))};
+    if (inserted) {
+        std::error_code error{};
+        for (std::filesystem::directory_iterator entry{directory, std::filesystem::directory_options::skip_permission_denied, error}, end{};
+             !error && entry != end; entry.increment(error)) {
+            std::error_code typeError{};
+            if (entry->is_directory(typeError)) {
+                it->second.push_back(entry->path());
+            }
+        }
+        std::ranges::sort(it->second);
+    }
+    return it->second;
 }
 
 void ContentBrowserPanel::_navigateTo(const std::filesystem::path& directory) {

@@ -51,13 +51,10 @@ void AppendBoxEdges(const glm::vec3 min,
 
 } // namespace
 
-LineDrawer::Batch::Batch(const LineDrawer* owner,
-                         const Transform& cameraViewTransform,
-                         const glm::mat4& projectionMatrix,
-                         const glm::vec3 color)
-    : _owner{owner}, _cameraViewTransform{cameraViewTransform}, _projectionMatrix{projectionMatrix}, _color{color} {
-    // Reasonable default reservation; AddBox/AddSphere will grow as needed.
-    _vertices.reserve(256);
+LineDrawer::Batch::~Batch() {
+    if (!_flushed) {
+        Flush();
+    }
 }
 
 LineDrawer::Batch::Batch(Batch&& other) noexcept
@@ -68,11 +65,7 @@ LineDrawer::Batch::Batch(Batch&& other) noexcept
       _vertices{std::move(other._vertices)},
       _flushed{std::exchange(other._flushed, true)} {}
 
-LineDrawer::Batch::~Batch() {
-    if (!_flushed) {
-        Flush();
-    }
-}
+#pragma region Batch drawing
 
 void LineDrawer::Batch::AddLine(const glm::vec3 startWorld, const glm::vec3 endWorld) {
     _vertices.push_back(_cameraViewTransform.TransformPosition(startWorld));
@@ -115,6 +108,17 @@ void LineDrawer::Batch::Flush() {
     _vertices.clear();
 }
 
+#pragma endregion
+
+LineDrawer::Batch::Batch(const LineDrawer* owner,
+                         const Transform& cameraViewTransform,
+                         const glm::mat4& projectionMatrix,
+                         const glm::vec3 color)
+    : _owner{owner}, _cameraViewTransform{cameraViewTransform}, _projectionMatrix{projectionMatrix}, _color{color} {
+    // Reasonable default reservation; AddBox/AddSphere will grow as needed.
+    _vertices.reserve(256);
+}
+
 LineDrawer::LineDrawer()
     : _shader{Paths::GetShadersDirectory() / "debug_vertex.glsl", Paths::GetShadersDirectory() / "debug_fragment.glsl"} {
     glGenVertexArrays(1, &_vao);
@@ -130,6 +134,10 @@ LineDrawer::LineDrawer()
 LineDrawer::~LineDrawer() {
     glDeleteBuffers(1, &_vbo);
     glDeleteVertexArrays(1, &_vao);
+}
+
+LineDrawer::Batch LineDrawer::BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, const glm::vec3 color) const {
+    return Batch{this, viewTransform, projectionMatrix, color};
 }
 
 void LineDrawer::_submit(const glm::mat4& projectionMatrix,
@@ -149,8 +157,4 @@ void LineDrawer::_submit(const glm::mat4& projectionMatrix,
 
     glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(viewSpaceVertices.size()));
     glBindVertexArray(0);
-}
-
-LineDrawer::Batch LineDrawer::BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, const glm::vec3 color) const {
-    return Batch{this, viewTransform, projectionMatrix, color};
 }

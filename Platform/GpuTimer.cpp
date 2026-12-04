@@ -10,6 +10,8 @@ GpuTimer::~GpuTimer() {
     glDeleteQueries(static_cast<GLsizei>(QueryCount), _queries.data());
 }
 
+#pragma region Measurement
+
 void GpuTimer::Begin() {
     _collectAvailableResults();
 
@@ -25,6 +27,8 @@ void GpuTimer::End() {
     glEndQuery(GL_TIME_ELAPSED);
     ++_issuedCount;
 }
+
+#pragma endregion
 
 std::optional<float> GpuTimer::GetLatestMilliseconds() const {
     return _latestMilliseconds;

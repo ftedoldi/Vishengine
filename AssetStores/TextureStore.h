@@ -16,21 +16,33 @@ struct aiTexture;
 // Owns the textures: each image is loaded once, whatever uses it and however many times it is imported.
 class TextureStore {
 public:
+#pragma region Loading
+
     // The texture of an image file. The same file gives the same texture, unless it changed in the meantime.
     Handle<Texture> Load(const std::filesystem::path& path);
 
     // The texture of an image that is inside a model file.
     Handle<Texture> LoadEmbedded(const std::filesystem::path& modelPath, std::string_view name, const aiTexture* texture);
 
-    // Null if it has been released.
-    [[nodiscard]] const Texture* Get(const Handle<Texture> handle) const { return _textures.Get(handle); }
+#pragma endregion
 
-    [[nodiscard]] std::size_t GetCount() const { return _textures.GetCount(); }
+#pragma region Getters
+
+    // Null if it has been released.
+    [[nodiscard]] const Texture* Get(Handle<Texture> handle) const;
+
+    [[nodiscard]] std::size_t GetCount() const;
+
+#pragma endregion
+
+#pragma region References
 
     // Called for the materials. A texture is released with its last reference; one that has never been referenced stays.
-    void AddReference(const Handle<Texture> handle) { _textures.AddReference(handle); }
+    void AddReference(Handle<Texture> handle);
 
     void Release(Handle<Texture> handle);
+
+#pragma endregion
 
 private:
     // The texture of the key, loaded with loadTexture() if there is none yet. A failure is logged, and leaves an empty texture.

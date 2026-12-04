@@ -5,6 +5,8 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Core/TransformUtils.h"
 
+#pragma region Cameras
+
 entt::entity CameraFactory::CreateGameCamera(entt::registry& registry, const glm::vec3 worldPosition, const Camera& camera, const float aspectRatio) {
     const auto gameCamera{CreateCamera(registry, worldPosition, camera, aspectRatio)};
     registry.emplace<GameCameraTag>(gameCamera);
@@ -23,3 +25,5 @@ entt::entity CameraFactory::CreateCamera(entt::registry& registry, const glm::ve
 
     return cameraEntity;
 }
+
+#pragma endregion

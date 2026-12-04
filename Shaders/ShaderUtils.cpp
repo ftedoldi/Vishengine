@@ -6,6 +6,8 @@
 
 namespace ShaderUtils {
 
+#pragma region Errors
+
 std::optional<std::string> GetCompileError(const uint32_t shader) {
     GLint isCompiled{GL_FALSE};
     glGetShaderiv(shader, GL_COMPILE_STATUS, &isCompiled);
@@ -36,5 +38,7 @@ std::optional<std::string> GetLinkError(const uint32_t program) {
     log.resize(static_cast<std::size_t>(written));
     return log;
 }
+
+#pragma endregion
 
 }

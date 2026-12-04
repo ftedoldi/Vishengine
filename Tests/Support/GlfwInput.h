@@ -16,10 +16,14 @@ void _glfwInputWindowDamage(GLFWwindow* window);
 
 namespace GlfwInput {
 
-inline void Press(GLFWwindow* const window, const int key) { _glfwInputKey(window, key, 0, GLFW_PRESS, 0); }
-inline void Release(GLFWwindow* const window, const int key) { _glfwInputKey(window, key, 0, GLFW_RELEASE, 0); }
-inline void PressMouse(GLFWwindow* const window, const int button) { _glfwInputMouseClick(window, button, GLFW_PRESS, 0); }
-inline void ReleaseMouse(GLFWwindow* const window, const int button) { _glfwInputMouseClick(window, button, GLFW_RELEASE, 0); }
-inline void Scroll(GLFWwindow* const window, const double yOffset) { _glfwInputScroll(window, 0.0, yOffset); }
+void Press(GLFWwindow* window, int key);
+
+void Release(GLFWwindow* window, int key);
+
+void PressMouse(GLFWwindow* window, int button);
+
+void ReleaseMouse(GLFWwindow* window, int button);
+
+void Scroll(GLFWwindow* window, double yOffset);
 
 }

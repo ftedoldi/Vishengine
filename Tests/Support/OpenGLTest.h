@@ -21,9 +21,7 @@ struct Pixel {
     bool operator==(const Pixel&) const = default;
 };
 
-inline void PrintTo(const Pixel& pixel, std::ostream* const os) {
-    *os << "rgba(" << +pixel.R << ", " << +pixel.G << ", " << +pixel.B << ", " << +pixel.A << ")";
-}
+void PrintTo(const Pixel& pixel, std::ostream* os);
 
 // An image read back from the GPU. Row 0 is the bottom one, as in OpenGL.
 struct PixelImage {
@@ -31,19 +29,26 @@ struct PixelImage {
     int Height{};
     std::vector<Pixel> Pixels{};
 
-    [[nodiscard]] const Pixel& At(const int x, const int y) const { return Pixels.at(static_cast<std::size_t>(y) * Width + x); }
+#pragma region Queries
 
-    [[nodiscard]] const Pixel& Center() const { return At(Width / 2, Height / 2); }
+    [[nodiscard]] const Pixel& At(int x, int y) const;
+
+    [[nodiscard]] const Pixel& Center() const;
 
     template<typename Predicate>
-    [[nodiscard]] int Count(Predicate predicate) const {
-        int count{0};
-        for (const auto& pixel : Pixels) {
-            count += predicate(pixel) ? 1 : 0;
-        }
-        return count;
-    }
+    [[nodiscard]] int Count(Predicate predicate) const;
+
+#pragma endregion
 };
+
+template<typename Predicate>
+int PixelImage::Count(Predicate predicate) const {
+    int count{0};
+    for (const auto& pixel : Pixels) {
+        count += predicate(pixel) ? 1 : 0;
+    }
+    return count;
+}
 
 // Gives every test a fresh OpenGL 4.6 context (of a hidden window), set up like the one of the engine.
 // Any OpenGL error reported during the test makes it fail.
@@ -53,14 +58,21 @@ struct PixelImage {
 class OpenGLTest : public testing::Test {
 protected:
     OpenGLTest();
+
     ~OpenGLTest() override;
+
+#pragma region Setup
 
     // Skips the test when there is no OpenGL 4.6 (fails if VISHENGINE_REQUIRE_OPENGL=1).
     void SetUp() override;
 
     void TearDown() override;
 
-    [[nodiscard]] bool HasOpenGL() const { return Window != nullptr; }
+#pragma endregion
+
+    [[nodiscard]] bool HasOpenGL() const;
+
+#pragma region Textures
 
     // Reads the base level of a 2D texture.
     static PixelImage ReadTexture(uint32_t textureID);
@@ -69,6 +81,8 @@ protected:
 
     // The OpenGL name of a texture (0 when it has not been created).
     static uint32_t TextureID(const Texture& texture);
+
+#pragma endregion
 
     // Null when there is no OpenGL 4.6.
     GLFWwindow* Window{};

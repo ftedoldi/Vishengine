@@ -16,8 +16,11 @@ public:
     ~ScenePassSystem();
 
     ScenePassSystem(const ScenePassSystem&) = delete;
+
     ScenePassSystem& operator=(const ScenePassSystem&) = delete;
+
     ScenePassSystem(ScenePassSystem&&) = delete;
+
     ScenePassSystem& operator=(ScenePassSystem&&) = delete;
 
     void Update(const entt::registry& registry, RenderContext& context) const;

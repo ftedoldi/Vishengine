@@ -13,7 +13,12 @@ struct Handle {
     uint32_t Generation{0};
 
     // Whether it refers to something, that may have been removed.
-    [[nodiscard]] explicit operator bool() const { return Index != NullIndex; }
+    [[nodiscard]] explicit operator bool() const;
 
     auto operator<=>(const Handle&) const = default;
 };
+
+template<typename T>
+Handle<T>::operator bool() const {
+    return Index != NullIndex;
+}

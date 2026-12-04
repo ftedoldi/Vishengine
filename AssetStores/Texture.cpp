@@ -36,6 +36,8 @@ Texture& Texture::operator=(Texture&& other) noexcept {
     return *this;
 }
 
+#pragma region Loading
+
 std::expected<Texture, std::string> Texture::FromFile(const std::filesystem::path& path) {
     const auto describe{[&path](const std::string_view reason) {
         return std::format("Failed to load a texture: {} ({})", Paths::ToUtf8(path), reason);
@@ -52,10 +54,6 @@ std::expected<Texture, std::string> Texture::FromFile(const std::filesystem::pat
     auto texture{_fromTexels(width, height, channelCount, texels)};
     stbi_image_free(texels);
     return std::move(texture).transform_error(describe);
-}
-
-void Texture::BindTexture(const uint32_t textureUnit) const {
-    glBindTextureUnit(textureUnit, _id);
 }
 
 std::expected<Texture, std::string> Texture::FromEmbedded(const aiTexture* const texture) {
@@ -87,6 +85,12 @@ std::expected<Texture, std::string> Texture::FromEmbedded(const aiTexture* const
     auto result{_fromTexels(width, height, channelCount, texels)};
     stbi_image_free(texels);
     return std::move(result).transform_error(describe);
+}
+
+#pragma endregion
+
+void Texture::BindTexture(const uint32_t textureUnit) const {
+    glBindTextureUnit(textureUnit, _id);
 }
 
 std::expected<Texture, std::string> Texture::_fromTexels(const int width, const int height, const int channelCount, const uint8_t* const texels) {

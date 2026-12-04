@@ -22,6 +22,45 @@ std::string MakeFileKey(const std::filesystem::path& path) {
 
 }
 
+#pragma region Loading
+
+Handle<Texture> TextureStore::Load(const std::filesystem::path& path) {
+    return _load(MakeFileKey(path), [&path] { return Texture::FromFile(path); });
+}
+
+Handle<Texture> TextureStore::LoadEmbedded(const std::filesystem::path& modelPath, const std::string_view name, const aiTexture* const texture) {
+    return _load(std::format("{}|{}", MakeFileKey(modelPath), name), [texture] { return Texture::FromEmbedded(texture); });
+}
+
+#pragma endregion
+
+#pragma region Getters
+
+const Texture* TextureStore::Get(const Handle<Texture> handle) const {
+    return _textures.Get(handle);
+}
+
+std::size_t TextureStore::GetCount() const {
+    return _textures.GetCount();
+}
+
+#pragma endregion
+
+#pragma region References
+
+void TextureStore::AddReference(const Handle<Texture> handle) {
+    _textures.AddReference(handle);
+}
+
+void TextureStore::Release(const Handle<Texture> handle) {
+    if (_textures.RemoveReference(handle)) {
+        _textures.Remove(handle);
+        std::erase_if(_handlesByKey, [handle](const auto& entry) { return entry.second == handle; });
+    }
+}
+
+#pragma endregion
+
 template<std::invocable LoadTexture>
 Handle<Texture> TextureStore::_load(std::string key, const LoadTexture& loadTexture) {
     if (const auto it{_handlesByKey.find(key)}; it != _handlesByKey.end()) {
@@ -35,19 +74,4 @@ Handle<Texture> TextureStore::_load(std::string key, const LoadTexture& loadText
     const auto handle{_textures.Add(std::move(texture).value_or(Texture{}))};
     _handlesByKey.emplace(std::move(key), handle);
     return handle;
-}
-
-Handle<Texture> TextureStore::Load(const std::filesystem::path& path) {
-    return _load(MakeFileKey(path), [&path] { return Texture::FromFile(path); });
-}
-
-Handle<Texture> TextureStore::LoadEmbedded(const std::filesystem::path& modelPath, const std::string_view name, const aiTexture* const texture) {
-    return _load(std::format("{}|{}", MakeFileKey(modelPath), name), [texture] { return Texture::FromEmbedded(texture); });
-}
-
-void TextureStore::Release(const Handle<Texture> handle) {
-    if (_textures.RemoveReference(handle)) {
-        _textures.Remove(handle);
-        std::erase_if(_handlesByKey, [handle](const auto& entry) { return entry.second == handle; });
-    }
 }

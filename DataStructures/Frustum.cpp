@@ -28,6 +28,8 @@ Frustum FromMatrix(const glm::mat4& viewProjectionMatrix) {
     }};
 }
 
+#pragma region Culling
+
 bool IntersectsFrustum(const Box& box, const Frustum& frustum) {
     for (uint32_t i{0}; i < 6; i++) {
         glm::vec3 normal{frustum.Planes[i].Normal};
@@ -74,5 +76,7 @@ Intersection ClassifyAABB(const Box& box, const Frustum& frustum) {
     }
     return isPartial ? Intersection::Partial : Intersection::Inside;
 }
+
+#pragma endregion
 
 }

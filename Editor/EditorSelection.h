@@ -7,24 +7,20 @@
 // The editor supports a single selected entity, marked with SelectedTag.
 namespace EditorSelection {
 
-inline void Clear(entt::registry& registry) {
-    registry.clear<SelectedTag>();
-}
+#pragma region Selecting
 
-inline void Select(entt::registry& registry, const entt::entity entity) {
-    Clear(registry);
-    if (registry.valid(entity)) {
-        registry.emplace<SelectedTag>(entity);
-    }
-}
+void Clear(entt::registry& registry);
 
-[[nodiscard]] inline entt::entity GetSelected(const entt::registry& registry) {
-    const auto view{registry.view<SelectedTag>()};
-    return view.empty() ? entt::null : view.front();
-}
+void Select(entt::registry& registry, entt::entity entity);
 
-[[nodiscard]] inline bool IsSelected(const entt::registry& registry, const entt::entity entity) {
-    return registry.all_of<SelectedTag>(entity);
-}
+#pragma endregion
+
+#pragma region Queries
+
+[[nodiscard]] entt::entity GetSelected(const entt::registry& registry);
+
+[[nodiscard]] bool IsSelected(const entt::registry& registry, entt::entity entity);
+
+#pragma endregion
 
 }

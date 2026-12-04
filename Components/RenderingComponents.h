@@ -7,7 +7,6 @@
 #include <bitset>
 #include <cstdint>
 #include <initializer_list>
-#include <utility>
 
 class Framebuffer;
 
@@ -24,17 +23,15 @@ enum class RenderLayer : uint8_t {
 struct RenderLayers {
     std::bitset<32> Bits{};
 
-    [[nodiscard]] static RenderLayers Of(const std::initializer_list<RenderLayer> layers) {
-        RenderLayers result{};
-        for (const auto layer : layers) {
-            result.Add(layer);
-        }
-        return result;
-    }
+    [[nodiscard]] static RenderLayers Of(std::initializer_list<RenderLayer> layers);
 
-    void Add(const RenderLayer layer) { Bits.set(std::to_underlying(layer)); }
+#pragma region Layers
 
-    [[nodiscard]] bool Contains(const RenderLayer layer) const { return Bits.test(std::to_underlying(layer)); }
+    void Add(RenderLayer layer);
+
+    [[nodiscard]] bool Contains(RenderLayer layer) const;
+
+#pragma endregion
 };
 
 // An image of the scene to be drawn in every frame.

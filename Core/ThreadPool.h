@@ -20,13 +20,20 @@ public:
     ~ThreadPool();
 
     ThreadPool(const ThreadPool&) = delete;
+
     ThreadPool& operator=(const ThreadPool&) = delete;
+
     ThreadPool(ThreadPool&&) = delete;
+
     ThreadPool& operator=(ThreadPool&&) = delete;
 
-    [[nodiscard]] std::size_t GetThreadCount() const { return _workers.size() + 1; }
+#pragma region Getters
+
+    [[nodiscard]] std::size_t GetThreadCount() const;
 
     [[nodiscard]] static std::size_t GetDefaultThreadCount();
+
+#pragma endregion
 
     // Splits [0, count) in chunks of chunkSize elements (the last one can be smaller) and calls function(begin, end) for each
     // of them, in any order and from any thread. Returns when they are all done.
@@ -35,14 +42,7 @@ public:
     // The function is called from several threads at once: it is taken, and called, as const.
     template<typename Function>
         requires std::invocable<const Function&, std::size_t, std::size_t>
-    void ParallelFor(const std::size_t count, const std::size_t chunkSize, const Function& function) {
-        _run(Job{.Invoke = [](const void* const context, const std::size_t begin, const std::size_t end) {
-                     (*static_cast<const Function*>(context))(begin, end);
-                 },
-                 .Context = std::addressof(function),
-                 .Count = count,
-                 .ChunkSize = chunkSize});
-    }
+    void ParallelFor(std::size_t count, std::size_t chunkSize, const Function& function);
 
 private:
     struct Job {
@@ -84,3 +84,14 @@ private:
 
     std::atomic<bool> _isBusy{false};
 };
+
+template<typename Function>
+    requires std::invocable<const Function&, std::size_t, std::size_t>
+void ThreadPool::ParallelFor(const std::size_t count, const std::size_t chunkSize, const Function& function) {
+    _run(Job{.Invoke = [](const void* const context, const std::size_t begin, const std::size_t end) {
+                 (*static_cast<const Function*>(context))(begin, end);
+             },
+             .Context = std::addressof(function),
+             .Count = count,
+             .ChunkSize = chunkSize});
+}

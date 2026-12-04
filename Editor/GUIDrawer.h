@@ -26,9 +26,14 @@ public:
     ~GUIDrawer();
 
     GUIDrawer(const GUIDrawer&) = delete;
+
     GUIDrawer& operator=(const GUIDrawer&) = delete;
+
     GUIDrawer(GUIDrawer&&) = delete;
+
     GUIDrawer& operator=(GUIDrawer&&) = delete;
+
+#pragma region Frame
 
     // Step 1: clear the default framebuffer and start a new ImGui frame.
     void BeginFrame();
@@ -38,6 +43,8 @@ public:
 
     // Step 4: submit ImGui draw-lists to OpenGL.
     void Render();
+
+#pragma endregion
 
 private:
     EditorLayer _editorLayer;

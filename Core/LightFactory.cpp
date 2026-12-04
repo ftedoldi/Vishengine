@@ -10,6 +10,8 @@
 
 namespace LightFactory {
 
+#pragma region Lights
+
 void AddPointLight(entt::registry& registry, const entt::entity entity) {
     auto& light{registry.emplace_or_replace<PointLight>(entity)};
     light.Diffuse = glm::vec3{1.f};
@@ -30,5 +32,7 @@ void AddDirectionalLight(entt::registry& registry, const entt::entity entity) {
     static_cast<void>(registry.get_or_emplace<ViewTransform>(entity));
     static_cast<void>(registry.get_or_emplace<Projection>(entity));
 }
+
+#pragma endregion
 
 }

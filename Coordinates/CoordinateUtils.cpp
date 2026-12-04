@@ -10,6 +10,8 @@
 
 namespace CoordUtils {
 
+#pragma region Boxes
+
 Box TransformBox(const Box& box, const Transform& transform) {
     // The extent along each world axis is the sum of the projections of the rotated local axes: much cheaper than
     // transforming the 8 vertices.
@@ -23,6 +25,10 @@ Box TransformBox(const Box& box, const Transform& transform) {
 Box ComputeWorldSpaceBox(const entt::entity entity, const entt::registry& registry) {
     return TransformBox(registry.get<BoundingBox>(entity).Box, registry.get<WorldTransform>(entity).Value);
 }
+
+#pragma endregion
+
+#pragma region Rotations
 
 PitchYaw GetPitchYaw(const glm::quat rotation) {
     const auto forward{glm::normalize(rotation * glm::vec3{0.f, 0.f, -1.f})};
@@ -38,5 +44,7 @@ glm::quat MakeRotation(const PitchYaw& pitchYaw) {
     return glm::normalize(glm::angleAxis(glm::radians(-pitchYaw.Yaw), glm::vec3{0.f, 1.f, 0.f}) *
                           glm::angleAxis(glm::radians(pitchYaw.Pitch), glm::vec3{1.f, 0.f, 0.f}));
 }
+
+#pragma endregion
 
 }
