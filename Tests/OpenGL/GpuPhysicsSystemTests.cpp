@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <format>
 #include <memory>
+#include <random>
 #include <span>
 #include <utility>
 #include <vector>
@@ -1230,3 +1231,140 @@ TEST_F(DISABLED_ClothThroughItself, ItsEntityTakenIntoABoxAndOut) {
     });
 }
 
+// A collider that moves into the cloth, as with the gizmo. Not solved: measured on 2026-12-04, on the GPU and on the CPU, how
+// many times a particle went through a triangle of its cloth.
+//   a box pushed through it and back, at 2, 5 and 10 m/s                0 and 0
+//   at 20 m/s                                                            105 and 16
+//   at 40 m/s                                                            32 and 117
+//   a box brought under it and left there, at 2 to 40 m/s                0 and 0
+//   a box moved around in it by hand, from a place to another: at 3 m/s  0 and 0
+//   at 13 m/s                                                            40 and 11
+//   at 26 m/s                                                            106 and 83
+//   at 52 m/s                                                            303 and 295, and it stays knotted on the GPU
+// A collider that goes faster than the particles of the cloth may (12 m/s with 10 substeps) pushes them further in a substep
+// than they may go, and through the rest of the cloth, which then hangs knotted on the collider. With more substeps they may go
+// faster: moved around at 13 m/s, 6 and 1 times with 25 substeps and 4 and 0 with 50; at 26 m/s, 0 and 13, and 14 and 4; at
+// 52 m/s, 126 and 71, and 122 and 46. Not none: a cloth held by its corners that a box pushes further than it reaches cannot be
+// where both want it, at any speed.
+// Tried and not kept: out of a collider, the limit of how far a particle of the cloth comes in a substep applied only to the
+// part of the overlap that was there when the substep began, and not to what the other particles pushed in. The same numbers.
+
+// As with the gizmo: a box of a meter pushed into the hanging cloth and back, along Z and a little up, then left under it.
+// The parameter: how fast, in meters per second, at the most.
+class DISABLED_ClothThroughItselfPushed : public DISABLED_ClothThroughItself, public testing::WithParamInterface<float> {};
+
+TEST_P(DISABLED_ClothThroughItselfPushed, ABoxPushedIntoIt) {
+    MakeFloor();
+    const auto box{MakeBoxCollider(Transform{{0.2f, 1.2f, -3.f}}, glm::vec3{0.5f})};
+    const auto cloth{MakeCloth(Transform{{0.f, 2.5f, 0.f}}, Cloth{})};
+    const auto speed{GetParam()};
+    const auto name{std::format("box at {:.0f}", speed)};
+    // How deep in the box the particle that is the deepest is, at the most and at the end.
+    auto deepest{0.f};
+    auto deepestAtEnd{0.f};
+    auto insideAtEnd{0};
+    RunScene(name.c_str(), cloth, 480, [&](const int frame) {
+        if (frame > 0) {
+            const auto center{TransformUtils::ComputeWorldTransform(Gpu.Registry, box).Position};
+            insideAtEnd = 0;
+            deepestAtEnd = 0.f;
+            for (const auto particle : GpuParticlesOf(cloth)) {
+                const auto beyond{glm::abs(particle - center) - glm::vec3{0.5f}};
+                const auto depth{-std::max({beyond.x, beyond.y, beyond.z})};
+                if (depth > 0.005f) {
+                    ++insideAtEnd;
+                    deepestAtEnd = std::max(deepestAtEnd, depth);
+                }
+            }
+            deepest = std::max(deepest, deepestAtEnd);
+        }
+        // After looking at where the last step left them: the box is where it was in it.
+        if (frame >= 120 && frame < 360) {
+            const auto seconds{static_cast<float>(frame - 120) / 60.f};
+            // 3 m each way: as many swings a second as give that speed.
+            Move(box, Transform{{0.2f, 1.2f + 0.3f * std::sin(seconds * speed / 3.f), -3.f + 3.f * (1.f - std::cos(seconds * speed / 3.f))}});
+        }
+    });
+    std::printf("%-12s GPU: deepest in the box %.2f m | at the end %d particles in it, the deepest %.2f m\n", name.c_str(), deepest, insideAtEnd, deepestAtEnd);
+}
+
+INSTANTIATE_TEST_SUITE_P(Speeds, DISABLED_ClothThroughItselfPushed, testing::Values(2.f, 5.f, 10.f, 20.f, 40.f));
+
+// The same box brought into the hanging cloth from behind and from below, and left there: the cloth ends up over its edge.
+TEST_P(DISABLED_ClothThroughItselfPushed, ABoxBroughtUnderItAndLeftThere) {
+    MakeFloor();
+    const glm::vec3 from{0.2f, 0.6f, -3.f};
+    const glm::vec3 to{0.2f, 1.6f, -0.3f};
+    const auto box{MakeBoxCollider(Transform{from}, glm::vec3{0.5f})};
+    const auto cloth{MakeCloth(Transform{{0.f, 2.5f, 0.f}}, Cloth{})};
+    const auto speed{GetParam()};
+    const auto name{std::format("left at {:.0f}", speed)};
+    auto deepest{0.f};
+    auto deepestAtEnd{0.f};
+    auto insideAtEnd{0};
+    RunScene(name.c_str(), cloth, 480, [&](const int frame) {
+        if (frame > 0) {
+            const auto center{TransformUtils::ComputeWorldTransform(Gpu.Registry, box).Position};
+            insideAtEnd = 0;
+            deepestAtEnd = 0.f;
+            for (const auto particle : GpuParticlesOf(cloth)) {
+                const auto beyond{glm::abs(particle - center) - glm::vec3{0.5f}};
+                const auto depth{-std::max({beyond.x, beyond.y, beyond.z})};
+                if (depth > 0.005f) {
+                    ++insideAtEnd;
+                    deepestAtEnd = std::max(deepestAtEnd, depth);
+                }
+            }
+            deepest = std::max(deepest, deepestAtEnd);
+        }
+        if (frame >= 120) {
+            const auto travelled{std::min(speed * static_cast<float>(frame - 120) / 60.f / glm::distance(from, to), 1.f)};
+            Move(box, Transform{glm::mix(from, to, travelled)});
+        }
+    });
+    std::printf("%-12s GPU: deepest in the box %.2f m | at the end %d particles in it, the deepest %.2f m\n", name.c_str(), deepest, insideAtEnd, deepestAtEnd);
+}
+
+// As a hand on the gizmo: the box goes from a place to another around and through the hanging cloth, a new one every few frames,
+// for 5 seconds, and is then left where it is. The parameter: how many frames it takes from a place to the next.
+TEST_P(DISABLED_ClothThroughItselfPushed, ABoxMovedAroundInIt) {
+    MakeFloor();
+    const auto box{MakeBoxCollider(Transform{{0.2f, 1.f, -2.f}}, glm::vec3{0.5f})};
+    const auto cloth{MakeCloth(Transform{{0.f, 2.5f, 0.f}}, Cloth{})};
+    const auto frames{std::max(static_cast<int>(60.f / GetParam()), 1)};
+    const auto name{std::format("around /{}", frames)};
+    std::mt19937 random{11};
+    std::uniform_real_distribution<float> side{-1.f, 1.f};
+    glm::vec3 from{0.2f, 1.f, -2.f};
+    auto to{from};
+    auto deepest{0.f};
+    auto deepestAtEnd{0.f};
+    auto insideAtEnd{0};
+    auto fastest{0.f};
+    RunScene(name.c_str(), cloth, 600, [&](const int frame) {
+        if (frame > 0) {
+            const auto center{TransformUtils::ComputeWorldTransform(Gpu.Registry, box).Position};
+            insideAtEnd = 0;
+            deepestAtEnd = 0.f;
+            for (const auto particle : GpuParticlesOf(cloth)) {
+                const auto beyond{glm::abs(particle - center) - glm::vec3{0.5f}};
+                const auto depth{-std::max({beyond.x, beyond.y, beyond.z})};
+                if (depth > 0.005f) {
+                    ++insideAtEnd;
+                    deepestAtEnd = std::max(deepestAtEnd, depth);
+                }
+            }
+            deepest = std::max(deepest, deepestAtEnd);
+        }
+        if (frame >= 120 && frame < 420) {
+            if ((frame - 120) % frames == 0) {
+                from = to;
+                to = {0.8f * side(random), 1.5f + 0.9f * side(random), 1.2f * side(random)};
+                fastest = std::max(fastest, glm::distance(from, to) / (static_cast<float>(frames) / 60.f));
+            }
+            Move(box, Transform{glm::mix(from, to, static_cast<float>((frame - 120) % frames + 1) / static_cast<float>(frames))});
+        }
+    });
+    std::printf("%-12s GPU: up to %.0f m/s | deepest in the box %.2f m | at the end %d particles in it, the deepest %.2f m\n", name.c_str(), fastest, deepest,
+                insideAtEnd, deepestAtEnd);
+}
