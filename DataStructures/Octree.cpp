@@ -137,8 +137,7 @@ void Octree::Init(entt::registry& registry, const int32_t maxDepth) {
     for (const auto entity : boundingBoxView) {
         const auto bounds{CoordUtils::ComputeWorldSpaceBox(entity, registry)};
         if (IsValid(bounds)) {
-            sceneBoundingBox.Min = glm::min(sceneBoundingBox.Min, bounds.Min);
-            sceneBoundingBox.Max = glm::max(sceneBoundingBox.Max, bounds.Max);
+            sceneBoundingBox.Grow(bounds);
             isEmpty = false;
         }
     }

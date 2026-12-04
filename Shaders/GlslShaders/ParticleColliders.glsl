@@ -57,8 +57,13 @@ struct TouchedColliders {
     float SurfaceSpeeds[MaxTouchedColliders];
 };
 
-// Of what the two sides of a contact slid along each other in this substep, what the friction takes back: all of it, or as much
-// as it can hold. slide: along the contact. hold: the friction times how far the contact pushes.
+// Coulomb friction on a contact, applied to positions, as the friction of Macklin et al., "Unified Particle Physics for Real-Time
+// Applications", 2014, with one coefficient for both static and kinetic friction. The same as SlideTakenBack of ParticleSolver.cpp.
+// slide: how far the two sides moved along each other in this substep, only the part along the contact surface.
+// hold: how much of that friction can undo: the friction coefficient times how deep the contact pushed, which stands for the normal force.
+// Returns how much of slide to undo. Within hold, all of it: the sides stick (static friction). Beyond it, hold along the same
+// direction: they keep sliding by the rest (kinetic friction).
+// The comparison is exact: at length == hold both ways give slide. And it divides only when length > hold >= 0.
 vec3 SlideTakenBack(const vec3 slide, const float hold) {
     const float slid = length(slide);
     return slid > hold ? slide * (hold / slid) : slide;

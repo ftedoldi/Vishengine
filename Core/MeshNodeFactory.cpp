@@ -8,8 +8,6 @@
 #include "Components/Transforms/WorldTransform.h"
 #include "TransformUtils.h"
 
-#include <glm/common.hpp>
-
 #include <cassert>
 #include <vector>
 
@@ -24,7 +22,7 @@ void AddMeshes(entt::registry& registry, const entt::entity entity, const MeshSt
     for (const auto& [shape, look] : parts) {
         const auto* const mesh{meshes.Get(shape)};
         assert(mesh);
-        bounds = Box{glm::min(bounds.Min, mesh->Bounds.Min), glm::max(bounds.Max, mesh->Bounds.Max)};
+        bounds.Grow(mesh->Bounds);
 
         // Not part of the hierarchy: the world transform is the one of the node.
         const auto meshEntity{registry.create()};

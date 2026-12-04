@@ -2,6 +2,7 @@
 
 #include "Math/Math.h"
 
+#include "glm/common.hpp"
 #include "glm/vec3.hpp"
 
 #include <algorithm>
@@ -18,9 +19,9 @@ struct Box {
         return Box{center - halfWidth, center + halfWidth};
     }
 
-    // The box with nothing in it, to be grown with min of the Min and max of the Max. It is not a huge box but an inverted one: Min is
-    // the largest float and Max the lowest, so no point is both >= Min and <= Max, and the first box that it is grown with is the result
-    // as it is. Box{} would not do: it holds the origin, and growing it stretches every result to the origin.
+    // The box with nothing in it, to Grow from. It is not a huge box but an inverted one: Min is the largest float and Max the lowest,
+    // so no point is both >= Min and <= Max, and the first box that it is grown with is the result as it is. Box{} would not do: it
+    // holds the origin, and growing it stretches every result to the origin.
     static Box Empty() {
         return Box{glm::vec3{std::numeric_limits<float>::max()}, glm::vec3{std::numeric_limits<float>::lowest()}};
     }
@@ -39,6 +40,12 @@ struct Box {
             Max.y = std::max(Max.y, v.y);
             Max.z = std::max(Max.z, v.z);
         }
+    }
+
+    // The smallest box that holds this one and other.
+    void Grow(const Box& other) {
+        Min = glm::min(Min, other.Min);
+        Max = glm::max(Max, other.Max);
     }
 
     [[nodiscard]] glm::vec3 GetCenter() const {

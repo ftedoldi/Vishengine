@@ -32,16 +32,16 @@ constexpr uint32_t MaxCommonSamples{8};
 // whether something stops it or not.
 constexpr float StillTravelInRadii{0.25f};
 
-// Of what the two sides of a contact slid along each other in a substep, what the friction takes back: all of it, or as much as it
-// can hold. slide: along the contact. hold: the friction times how far the contact pushes.
+// Coulomb friction on a contact, applied to positions, as the friction of Macklin et al., "Unified Particle Physics for Real-Time
+// Applications", 2014, with one coefficient for both static and kinetic friction. The same as SlideTakenBack of ParticleColliders.glsl.
+// slide: how far the two sides moved along each other in this substep, only the part along the contact surface.
+// hold: how much of that friction can undo: the friction coefficient times how deep the contact pushed, which stands for the normal force.
+// Returns how much of slide to undo. Within hold, all of it: the sides stick (static friction). Beyond it, hold along the same
+// direction: they keep sliding by the rest (kinetic friction).
+// The comparison is exact: at length == hold both ways give slide. And it divides only when length > hold >= 0.
 glm::vec3 SlideTakenBack(const glm::vec3 slide, const float hold) {
     const auto length{glm::length(slide)};
     return length > hold ? slide * (hold / length) : slide;
-}
-
-void Grow(Box& box, const Box& other) {
-    box.Min = glm::min(box.Min, other.Min);
-    box.Max = glm::max(box.Max, other.Max);
 }
 
 }
@@ -270,7 +270,7 @@ void ParticleSolver::_chooseSearchedParticles(const float slack) {
             hasGrouped = hasGrouped || group != 0;
         }
         ++_sweptObjects.back().Count;
-        Grow(_sweptObjects.back().Bounds, sweptBoxOf(index));
+        _sweptObjects.back().Bounds.Grow(sweptBoxOf(index));
     }
     _searchedParticles.clear();
     _searchesGrouped.clear();
@@ -286,7 +286,7 @@ void ParticleSolver::_chooseSearchedParticles(const float slack) {
     std::ranges::sort(_objectOrder, {}, [&](const uint32_t object) { return _sweptObjects[object].Bounds.Min.x; });
     const auto meet{[](SweptObject& object, const SweptObject& other) {
         if (object.IsGrouped) {
-            Grow(object.Partners, other.Bounds);
+            object.Partners.Grow(other.Bounds);
             object.MeetsGrouped = object.MeetsGrouped || other.IsGrouped;
         }
     }};
