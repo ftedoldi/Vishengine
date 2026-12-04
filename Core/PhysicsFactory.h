@@ -4,6 +4,7 @@
 #include "Components/Physics/CapsuleCollider.h"
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
+#include "Components/Physics/MeshCollider.h"
 #include "Components/Physics/Rope.h"
 #include "Components/Physics/SphereCollider.h"
 
@@ -35,5 +36,8 @@ void AddBoxCollider(entt::registry& registry, entt::entity entity, const BoxColl
 // Makes entity a capsule that the particles do not go into (see CapsuleCollider), with its transform and a box as large as it to
 // pick it with.
 void AddCapsuleCollider(entt::registry& registry, entt::entity entity, const CapsuleCollider& capsule = {});
+
+// Makes the meshes of entity, a mesh node, surfaces that the particles do not go through (see MeshCollider).
+void AddMeshCollider(entt::registry& registry, entt::entity entity);
 
 }

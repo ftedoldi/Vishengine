@@ -7,6 +7,7 @@
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
+#include "Components/Physics/MeshCollider.h"
 #include "Components/Physics/PlaneCollider.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/RelativeTransform.h"
@@ -398,6 +399,19 @@ void InspectorPanel::_drawColliderComponents(const entt::entity entity, entt::re
             registry.remove<BoxCollider>(entity);
         }
     }
+    if (registry.all_of<MeshCollider>(entity)) {
+        bool removeRequested{false};
+        if (EditorWidgets::BeginComponent("Mesh Collider", Icon::Mesh, EditorTheme::Colors::Physics, &removeRequested)) {
+            ImGui::PushTextWrapPos(0.f);
+            ImGui::TextColored(EditorTheme::Colors::TextMuted,
+                               "The triangles of its meshes, each with two sides: the particles stay on the side they come from. Nothing is inside.");
+            ImGui::PopTextWrapPos();
+            EditorWidgets::EndComponent();
+        }
+        if (removeRequested) {
+            registry.remove<MeshCollider>(entity);
+        }
+    }
     if (registry.all_of<CapsuleCollider>(entity)) {
         bool removeRequested{false};
         if (EditorWidgets::BeginComponent("Capsule Collider", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
@@ -475,6 +489,13 @@ void InspectorPanel::_drawAddComponentButton(const entt::entity entity, entt::re
             hasEntries = true;
             if (ImGui::MenuItem("Capsule Collider")) {
                 PhysicsFactory::AddCapsuleCollider(registry, entity);
+            }
+        }
+        // Of the meshes it has.
+        if (registry.all_of<MeshNode>(entity) && !registry.all_of<MeshCollider>(entity)) {
+            hasEntries = true;
+            if (ImGui::MenuItem("Mesh Collider")) {
+                PhysicsFactory::AddMeshCollider(registry, entity);
             }
         }
         if (!hasEntries) {

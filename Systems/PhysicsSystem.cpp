@@ -3,12 +3,17 @@
 #include "Components/Physics/BoxCollider.h"
 #include "Components/Physics/CapsuleCollider.h"
 #include "Components/Physics/Cloth.h"
+#include "AssetStores/MeshStore.h"
+#include "Components/Mesh.h"
+#include "Components/MeshNode.h"
 #include "Components/Physics/LooseParticles.h"
+#include "Components/Physics/MeshCollider.h"
 #include "Components/Physics/PlaneCollider.h"
 #include "Components/Physics/Rope.h"
 #include "Components/Physics/SphereCollider.h"
 #include "Core/TransformUtils.h"
 #include "Physics/GpuParticleSolver.h"
+#include "Physics/TriangleBvh.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
@@ -62,7 +67,8 @@ bool IsValid(const LooseParticles& particles) {
 
 }
 
-PhysicsSystem::PhysicsSystem(entt::registry& registry, GpuParticleSolver* const gpuSolver) : _registry{registry}, _gpuSolver{gpuSolver} {
+PhysicsSystem::PhysicsSystem(entt::registry& registry, GpuParticleSolver* const gpuSolver, const MeshStore* const meshes)
+    : _registry{registry}, _gpuSolver{gpuSolver}, _meshes{meshes} {
     _registry.on_destroy<ParticleBody>().connect<&PhysicsSystem::_onBodyDestroyed>(this);
     _registry.on_update<Rope>().connect<&PhysicsSystem::_onDescriptionChanged>(this);
     _registry.on_destroy<Rope>().connect<&PhysicsSystem::_onDescriptionChanged>(this);
@@ -419,7 +425,7 @@ void PhysicsSystem::_placeSolids(const entt::registry& registry) {
         const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
         // As large as the entity is: a collider is the shape of what is seen there, unlike the objects made of particles.
         _solids.push_back({.Kind = kind, .Position = world.Position - _origin, .Rotation = world.Rotation, .HalfSize = halfSize * world.Scale});
-        _foundSolidOwners.push_back({entity, kind});
+        _foundSolidOwners.push_back({.Entity = entity, .Kind = kind});
     }};
     for (const auto [entity, sphere, _] : registry.view<const SphereCollider, const RelativeTransform>().each()) {
         add(entity, SolidKind::Sphere, glm::vec3{sphere.Radius});
@@ -429,6 +435,21 @@ void PhysicsSystem::_placeSolids(const entt::registry& registry) {
     }
     for (const auto [entity, capsule, _] : registry.view<const CapsuleCollider, const RelativeTransform>().each()) {
         add(entity, SolidKind::Capsule, {capsule.Radius, capsule.HalfHeight, 0.f});
+    }
+    // A solid for each mesh of a node that has a MeshCollider: its triangles, where the node is and as large as it is.
+    for (const auto [entity, node, _] : registry.view<const MeshCollider, const MeshNode, const RelativeTransform>().each()) {
+        const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
+        for (uint32_t part{0}; part < node.Meshes.size(); ++part) {
+            const auto* const mesh{registry.valid(node.Meshes[part]) ? registry.try_get<const Mesh>(node.Meshes[part]) : nullptr};
+            if (const auto* const shape{mesh ? _findShape(mesh->Value) : nullptr}) {
+                _solids.push_back({.Kind = SolidKind::Mesh,
+                                   .Position = world.Position - _origin,
+                                   .Rotation = world.Rotation,
+                                   .HalfSize = glm::vec3{world.Scale},
+                                   .Shape = shape});
+                _foundSolidOwners.push_back({.Entity = entity, .Kind = SolidKind::Mesh, .Part = part});
+            }
+        }
     }
 
     // As the planes: other colliders than before, and the ones that were there go on from where their solids are.
@@ -451,6 +472,17 @@ void PhysicsSystem::_placeSolids(const entt::registry& registry) {
             _gpuSolver->MoveSolid(solid, _solids[solid]);
         }
     }
+}
+
+const TriangleBvh* PhysicsSystem::_findShape(const Handle<MeshAsset> mesh) {
+    if (const auto found{std::ranges::find(_shapes, mesh, &MeshShape::Mesh)}; found != _shapes.end()) {
+        return found->Triangles.get();
+    }
+    if (!_meshes || !_meshes->Get(mesh)) {
+        return nullptr;
+    }
+    const auto geometry{_meshes->Read(mesh)};
+    return _shapes.emplace_back(mesh, std::make_unique<TriangleBvh>(geometry.Vertices, geometry.Indices)).Triangles.get();
 }
 
 glm::vec3 PhysicsSystem::_findWayOut(const std::span<const glm::vec3> points, const float radius) const {
@@ -604,10 +636,32 @@ void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticl
     }
 
     // The solids, where their entities are: the edges of a box, three circles around a sphere; of a capsule, a circle at each
-    // end of its axis, four lines along it and two half circles over each end.
+    // end of its axis, four lines along it and two half circles over each end; of a mesh, the edges of the box of its triangles.
     for (const auto& [kind, position, rotation, halfSize, shape] : _solids) {
         const auto center{position + _origin};
         const std::array axes{rotation * glm::vec3{1.f, 0.f, 0.f}, rotation * glm::vec3{0.f, 1.f, 0.f}, rotation * glm::vec3{0.f, 0.f, 1.f}};
+        if (kind == SolidKind::Mesh) {
+            // The box of its triangles, in its space: as large as it is, where it is.
+            if (shape) {
+                const auto corner{[&](const glm::vec3 which) {
+                    return center + rotation * (glm::mix(shape->GetLower(), shape->GetUpper(), which) * halfSize.x);
+                }};
+                for (auto axis{0uz}; axis < 3; ++axis) {
+                    // The four edges along this axis.
+                    for (const auto first : {0.f, 1.f}) {
+                        for (const auto second : {0.f, 1.f}) {
+                            glm::vec3 from{0.f};
+                            from[static_cast<glm::length_t>((axis + 1) % 3)] = first;
+                            from[static_cast<glm::length_t>((axis + 2) % 3)] = second;
+                            auto to{from};
+                            to[static_cast<glm::length_t>(axis)] = 1.f;
+                            debugLines->Add(corner(from), corner(to), PlaneColor);
+                        }
+                    }
+                }
+            }
+            continue;
+        }
         if (kind == SolidKind::Capsule) {
             const auto radius{halfSize.x};
             const auto pointAt{[&](const glm::vec3 from, const glm::vec3 first, const glm::vec3 second, const int corner) {

@@ -2227,3 +2227,4 @@ TEST_F(GpuParticleSolverTest, AClothThatFallsOnASolidLiesOnIt) {
     EXPECT_NEAR(particles[10 * 21 + 10].y, 0.52f, 0.01f) << "the middle, on the top";
     EXPECT_LT(particles[0].y, 0.f) << "a corner, hanging down";
 }
+

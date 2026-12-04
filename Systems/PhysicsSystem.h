@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Components/Physics/ParticleBody.h"
+#include "AssetStores/Handle.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Plane.h"
 #include "Physics/MovingSolids.h"
@@ -10,13 +11,17 @@
 #include <glm/vec3.hpp>
 
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <vector>
 
 class GpuParticleSolver;
+class MeshStore;
+class TriangleBvh;
+struct MeshAsset;
 
 // Simulates the objects made of particles (Rope, Cloth, LooseParticles) in the fixed steps of FrameTime, against the planes of the
-// PlaneColliders and the solids of the SphereColliders, BoxColliders and CapsuleColliders: the particles are not entities, the objects are, and their
+// PlaneColliders and the solids of the SphereColliders, BoxColliders, CapsuleColliders and MeshColliders: the particles are not entities, the objects are, and their
 // ParticleBody says where their particles are. It runs before TransformSystem, so it reads where the entities are with
 // TransformUtils::ComputeWorldTransform().
 // The fixed particles of an object (the end of a rope, the pins of a cloth) are its anchors: they follow its entity.
@@ -29,13 +34,15 @@ class GpuParticleSolver;
 // An object is made from its description once. When the description is replaced (PhysicsFactory, registry.replace() or patch(),
 // not by writing into the component, which nothing sees), it is made again from the new one, as it is made the first time: where
 // its entity is, at rest. When the description is removed, its particles go. Both in the next update, from other bindings.
-// reads: Rope, Cloth, LooseParticles, PlaneCollider, SphereCollider, BoxCollider, CapsuleCollider, RelativeTransform, Relationship,
+// reads: Rope, Cloth, LooseParticles, PlaneCollider, SphereCollider, BoxCollider, CapsuleCollider, MeshCollider, MeshNode, Mesh, RelativeTransform, Relationship,
 //        FrameTime (resource), PhysicsSettings (resource)
 // writes: ParticleBody, ClothShapes (resource), DebugLines (resource), ParticleLines (resource)
 class PhysicsSystem {
 public:
     // gpuSolver: may be null. It must outlive the system, and only the system adds to it.
-    explicit PhysicsSystem(entt::registry& registry, GpuParticleSolver* gpuSolver = nullptr);
+    // meshes: where the triangles of the MeshColliders are read from; may be null, and they then stop nothing. It must outlive
+    // the system.
+    explicit PhysicsSystem(entt::registry& registry, GpuParticleSolver* gpuSolver = nullptr, const MeshStore* meshes = nullptr);
 
     ~PhysicsSystem();
 
@@ -178,6 +185,22 @@ private:
     // Null when the system was not given one.
     GpuParticleSolver* _gpuSolver{};
 
+    // Null when the system was not given one.
+    const MeshStore* _meshes{};
+
+    // The triangles of a mesh that a MeshCollider uses, or null when the mesh is not there: read from the store and put in a tree
+    // the first time, which waits for the GPU, and kept.
+    [[nodiscard]] const TriangleBvh* _findShape(Handle<MeshAsset> mesh);
+
+    // The trees of the meshes of the MeshColliders. Each at an address that does not change, which the solvers keep; never
+    // removed: a mesh that is gone leaves its tree here.
+    struct MeshShape {
+        Handle<MeshAsset> Mesh{};
+        std::unique_ptr<TriangleBvh> Triangles{};
+    };
+
+    std::vector<MeshShape> _shapes{};
+
     Bodies _gpuBodies{};
 
     // Where the origin of the solvers is, in the world.
@@ -193,10 +216,12 @@ private:
 
     std::vector<Plane> _planeStarts{};
 
-    // A solid of the solvers: the collider of an entity, which may have one of each kind.
+    // A solid of the solvers: the collider of an entity, which may have one of each kind. Part: which of the meshes of its entity,
+    // for a MeshCollider.
     struct SolidOwner {
         entt::entity Entity{entt::null};
         SolidKind Kind{};
+        uint32_t Part{};
 
         [[nodiscard]] bool operator==(const SolidOwner&) const = default;
     };
