@@ -270,7 +270,10 @@ void GpuParticleSolver::MoveFixedParticle(const uint32_t particle, const glm::ve
 }
 
 void GpuParticleSolver::CarryParticles(const ParticleRange particles, const glm::vec3 pivot, const glm::quat rotation, const glm::vec3 translation) {
-    assert(_fixedMoves.empty());
+    // The fixed ones among them are moved from where they are carried to: none is already on its way.
+    assert(std::ranges::none_of(_fixedMoves, [&](const FixedMove& move) {
+        return move.Particle >= particles.First && move.Particle < particles.First + particles.Count;
+    }));
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PositionBinding, _positionBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VelocityBinding, _velocityBuffer);
     _carryShader.UseProgram();

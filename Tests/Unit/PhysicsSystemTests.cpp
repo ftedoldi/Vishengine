@@ -487,6 +487,130 @@ TEST_F(PhysicsSystemTest, MovingTheOriginDoesNotCarryTheCloths) {
     EXPECT_LT(FurthestFrom(ParticlesOf(cloth), expected), 0.1f);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The anchors of an object whose entity is in a collider
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// 2 cm thick, held by the two ends of its first row: particles 0 and 8, half a meter on each side of its entity.
+constexpr Cloth ThickCloth{.Size = {1.f, 1.f}, .Segments = {8, 8}, .Mass = 0.5f, .Radius = 0.02f};
+
+}
+
+TEST_F(PhysicsSystemTest, TheAnchorsOfAClothStopAtTheFloorThatItsEntityGoesUnder) {
+    MakeFloor();
+    const auto cloth{MakeCloth(Transform{{0.f, 1.f, 0.f}}, ThickCloth)};
+    Run(10);
+    // Down, a little in each frame, to a meter under the floor.
+    for (int frame{1}; frame <= 40; ++frame) {
+        TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.3f, 1.f - 0.05f * static_cast<float>(frame), 0.f}});
+        Run(1);
+        for (const auto particle : ParticlesOf(cloth)) {
+            ASSERT_GT(particle.y, 0.019f) << "frame " << frame << ": nothing of it is under the floor";
+        }
+    }
+    // On the floor, over where the entity is, as far from each other as they are.
+    EXPECT_VEC3_NEAR(ParticlesOf(cloth)[0], glm::vec3(-0.2f, 0.02f, 0.f), 1e-5f);
+    EXPECT_VEC3_NEAR(ParticlesOf(cloth)[8], glm::vec3(0.8f, 0.02f, 0.f), 1e-5f);
+    // Back up: at its entity again.
+    for (int frame{1}; frame <= 40; ++frame) {
+        TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.3f, -1.f + 0.05f * static_cast<float>(frame), 0.f}});
+        Run(1);
+    }
+    EXPECT_VEC3_NEAR(ParticlesOf(cloth)[0], glm::vec3(-0.2f, 1.f, 0.f), 1e-5f);
+    EXPECT_VEC3_NEAR(ParticlesOf(cloth)[8], glm::vec3(0.8f, 1.f, 0.f), 1e-5f);
+}
+
+TEST_F(PhysicsSystemTest, AClothWhoseEntityJumpsFarUnderAFloorIsCarriedAsFarAsTheFloor) {
+    MakeFloor();
+    ASSERT_TRUE(ThickCloth.CollidesWithItself);
+    const auto cloth{MakeCloth(Transform{{0.f, 1.5f, 0.f}}, ThickCloth)};
+    Run(60);
+    // 5 m under the floor, all at once: carried with its entity as far as its anchors go, which is the floor. Carried all the
+    // way and pulled back up by its anchors, it would be 5 m under it.
+    TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.f, -5.f, 0.f}});
+    Run(1);
+    EXPECT_VEC3_NEAR(ParticlesOf(cloth)[0], glm::vec3(-0.5f, 0.02f, 0.f), 1e-5f);
+    for (const auto particle : ParticlesOf(cloth)) {
+        // As long as it is, under its anchors, at the most.
+        ASSERT_GT(particle.y, -1.1f);
+    }
+}
+
+TEST_F(PhysicsSystemTest, TheAnchorsOfAnObjectAreTakenOutOfAColliderByTheSame) {
+    MakeFloor();
+    // Tilted one way and the other, a little over the floor: one end of its first row 15 cm under it, the other 35 cm over it.
+    // The first of its anchors is the lower one, and then the second.
+    for (const auto degrees : {30.f, -30.f}) {
+        SCOPED_TRACE(degrees);
+        const Transform tilted{{degrees, 0.1f, 0.f}, glm::angleAxis(glm::radians(degrees), glm::vec3{0.f, 0.f, 1.f})};
+        const auto cloth{MakeCloth(tilted, ThickCloth)};
+        Run(2);
+        const auto first{tilted.Position + tilted.Rotation * glm::vec3{-0.5f, 0.f, 0.f}};
+        const auto second{tilted.Position + tilted.Rotation * glm::vec3{0.5f, 0.f, 0.f}};
+        const auto lowest{std::min(first.y, second.y)};
+        ASSERT_NEAR(lowest, -0.15f, 1e-5f);
+        // The lower one on the floor, and the other as much higher as it is.
+        const glm::vec3 up{0.f, 0.02f - lowest, 0.f};
+        EXPECT_VEC3_NEAR(ParticlesOf(cloth)[0], first + up, 1e-5f);
+        EXPECT_VEC3_NEAR(ParticlesOf(cloth)[8], second + up, 1e-5f);
+    }
+}
+
+TEST_F(PhysicsSystemTest, TheAnchorsOfWhatDoesNotCollideGoUnderAFloor) {
+    MakeFloor();
+    ASSERT_EQ(SmallCloth.Radius, 0.f);
+    const auto cloth{MakeCloth(Transform{{0.f, 1.f, 0.f}}, SmallCloth)};
+    const auto rope{MakeRope({3.f, 1.f, 0.f})};
+    Run(2);
+    TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.f, -1.f, 0.f}});
+    TransformUtils::SetRelativeTransform(Registry, rope, Transform{{3.f, -1.f, 0.f}});
+    Run(1);
+    EXPECT_VEC3_NEAR(ParticlesOf(cloth)[0], glm::vec3(-0.5f, -1.f, 0.f), 1e-5f);
+    EXPECT_VEC3_NEAR(ParticlesOf(rope)[0], glm::vec3(3.f, -1.f, 0.f), 1e-5f);
+}
+
+TEST_F(PhysicsSystemTest, TheAnchorOfARopeThatCollidesStopsAtAFloor) {
+    MakeFloor();
+    const auto rope{MakeRope({0.f, 1.f, 0.f}, {.Length = 2.f, .Segments = 4, .Mass = 1.f, .Radius = 0.05f})};
+    Run(2);
+    TransformUtils::SetRelativeTransform(Registry, rope, Transform{{0.f, -1.f, 0.f}});
+    Run(1);
+    EXPECT_VEC3_NEAR(ParticlesOf(rope)[0], glm::vec3(0.f, 0.05f, 0.f), 1e-5f);
+}
+
+TEST_F(PhysicsSystemTest, TheAnchorsOfAClothAreTakenOutOfABoxAndOfASphere) {
+    // In a box, 10 cm under its top: out of the top, which is the nearest side.
+    MakeBoxCollider(Transform{{0.f, 0.f, 0.f}}, glm::vec3{1.f});
+    const auto inBox{MakeCloth(Transform{{0.f, 0.9f, 0.f}}, ThickCloth)};
+    // In a sphere of a meter, off its center: out of it, each at least as far from its surface as the cloth is thick.
+    MakeSphereCollider(Transform{{10.f, 0.f, 0.f}}, 1.f);
+    const auto inSphere{MakeCloth(Transform{{10.2f, 0.5f, 0.f}}, ThickCloth)};
+    Run(2);
+    EXPECT_VEC3_NEAR(ParticlesOf(inBox)[0], glm::vec3(-0.5f, 1.02f, 0.f), 1e-5f);
+    EXPECT_VEC3_NEAR(ParticlesOf(inBox)[8], glm::vec3(0.5f, 1.02f, 0.f), 1e-5f);
+    const glm::vec3 center{10.f, 0.f, 0.f};
+    EXPECT_GT(glm::distance(ParticlesOf(inSphere)[0], center), 1.02f - 1e-4f);
+    EXPECT_GT(glm::distance(ParticlesOf(inSphere)[8], center), 1.02f - 1e-4f);
+    EXPECT_NEAR(glm::distance(ParticlesOf(inSphere)[0], ParticlesOf(inSphere)[8]), 1.f, 1e-5f) << "as far from each other as they are";
+}
+
+TEST_F(PhysicsSystemTest, AFloorThatRisesOverTheAnchorsOfAClothTakesThemUp) {
+    const auto floor{MakeFloor(Transform{{0.f, -1.f, 0.f}})};
+    const auto cloth{MakeCloth(Transform{{0.f, 0.5f, 0.f}}, ThickCloth)};
+    Run(5);
+    for (int frame{1}; frame <= 40; ++frame) {
+        TransformUtils::SetRelativeTransform(Registry, floor, Transform{{0.f, -1.f + 0.05f * static_cast<float>(frame), 0.f}});
+        Run(1);
+    }
+    // The floor is a meter up, half a meter over the entity of the cloth.
+    EXPECT_VEC3_NEAR(ParticlesOf(cloth)[0], glm::vec3(-0.5f, 1.02f, 0.f), 1e-5f);
+    for (const auto particle : ParticlesOf(cloth)) {
+        ASSERT_GT(particle.y, 1.019f);
+    }
+}
+
 TEST_F(PhysicsSystemTest, WhatTakesThePlaceOfAClothThatWasCarriedIsNot) {
     const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, SmallCloth)};
     Run(10);

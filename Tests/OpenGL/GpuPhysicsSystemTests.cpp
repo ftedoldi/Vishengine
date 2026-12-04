@@ -458,6 +458,31 @@ TEST_F(GpuPhysicsSystemTest, AClothKeptOutOfItselfGoesWithItsEntityThatJumpsAsOn
     EXPECT_LT(LargestShapeDifference(), Near);
 }
 
+TEST_F(GpuPhysicsSystemTest, TheAnchorsOfAClothStopAtTheFloorThatItsEntityGoesUnderAsOnTheCpu) {
+    MakeFloor();
+    // Thick, so that the floor stops it, and going through itself: nothing here is solved differently by the two solvers.
+    auto thick{SmallCloth};
+    thick.Radius = 0.02f;
+    const auto cloth{MakeCloth(Transform{{0.f, 1.f, 0.f}}, thick)};
+    Run(5);
+    // A meter under the floor and back, a little in each frame.
+    for (int frame{1}; frame <= 20; ++frame) {
+        Move(cloth, Transform{{0.2f, 1.f - 0.1f * static_cast<float>(frame), 0.f}});
+        Frame();
+    }
+    EXPECT_VEC3_NEAR(GpuParticlesOf(cloth)[0], glm::vec3(-0.3f, 0.02f, 0.f), 1e-5f);
+    EXPECT_VEC3_NEAR(GpuParticlesOf(cloth)[8], glm::vec3(0.7f, 0.02f, 0.f), 1e-5f);
+    EXPECT_LT(LargestShapeDifference(), 1e-3f);
+    for (int frame{1}; frame <= 20; ++frame) {
+        Move(cloth, Transform{{0.2f, -1.f + 0.1f * static_cast<float>(frame), 0.f}});
+        Frame();
+    }
+    EXPECT_VEC3_NEAR(GpuParticlesOf(cloth)[0], glm::vec3(-0.3f, 1.f, 0.f), 1e-5f);
+    // Dragged over the floor, which holds it with its friction, and lifted from it: what the two round differently grows
+    // (measured: 5 mm).
+    EXPECT_LT(LargestShapeDifference(), 0.02f);
+}
+
 TEST_F(GpuPhysicsSystemTest, AClothCarriedUnderAFloorComesOutOfItWithoutFallingIntoItself) {
     MakeFloor();
     // As Cloth makes it by default, hanging 2.5 m over the floor: 21 by 21 particles, kept 10 cm apart.
@@ -823,7 +848,10 @@ TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnIsDrawnBetweenTheLastTwoSteps) {
 // ---------------------------------------------------------------------------------------------------------------------
 //
 // Measured on 2026-12-04 (Release), the default cloth (21 x 21 particles, 10 cm apart, 10 substeps), on the GPU and on the CPU:
-// how many times a particle went through a triangle of its cloth. Now: none, in every scene, on both.
+// how many times a particle went through a triangle of its cloth. Now: none, in every scene, on both; but 4 and 5 when its
+// entity is taken under the floor and back and 2 and 2 into a box, with no two particles closer than 0.8 of how far they are
+// kept, which is too far for one to be through a square of the others: counted by this measure, which takes a triangle to move
+// without turning.
 // Before, when nothing limited how fast a particle of the cloth goes:
 //   let go upright over the floor         0 and 0 times
 //   let go over a sphere                  0 and 0
@@ -843,6 +871,10 @@ TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnIsDrawnBetweenTheLastTwoSteps) {
 //   the floor 80 and 426 times, carried under the floor and taken out of it in one substep, all of it on the same line. With the
 //   anchors left a half of what the particles may do instead of a quarter, dragged 0 to 8 times; with all of it, 1 to 11;
 // - out of a collider it is in, it comes as fast as it may go and no faster (PushOut() of ParticleColliders.glsl). With it: none.
+// And a fourth, found by the user with the gizmo: its entity taken slowly a meter under the floor and back, 237 and 231 times,
+// and it stayed knotted; into a box and out of its side, 27 and 74. Its anchors went where its entity was, through the floor
+// that stopped the rest of it, and pulled all of it to one place.
+// - its anchors do not go into a collider (PhysicsSystem::_moveAnchors). With it: the 4 and 5, and 2 and 2, above.
 
 namespace {
 
@@ -1032,5 +1064,29 @@ TEST_F(DISABLED_ClothThroughItself, ItsEntityPutOnTheFloorAtOnce) {
         if (frame == 240) {
             Move(cloth, Transform{{0.f, 2.5f, 0.f}});
         }
+    });
+}
+
+// As with the gizmo: its entity taken under the floor, slowly, kept there and brought back up.
+TEST_F(DISABLED_ClothThroughItself, ItsEntityTakenUnderTheFloorAndBack) {
+    MakeFloor();
+    const auto cloth{MakeCloth(Transform{{0.f, 2.5f, 0.f}}, Cloth{})};
+    RunScene("under, back", cloth, 600, [&](const int frame) {
+        // 1.5 m/s down to a meter under the floor, a second there, and back.
+        const auto down{std::clamp(static_cast<float>(frame - 120) / 140.f, 0.f, 1.f)};
+        const auto up{std::clamp(static_cast<float>(frame - 320) / 140.f, 0.f, 1.f)};
+        Move(cloth, Transform{{0.3f * (down - up), 2.5f - 3.5f * (down - up), 0.f}});
+    });
+}
+
+// The same into a box, from above, and out of its side.
+TEST_F(DISABLED_ClothThroughItself, ItsEntityTakenIntoABoxAndOut) {
+    MakeFloor();
+    MakeBoxCollider(Transform{{0.f, 0.5f, 0.f}}, {1.5f, 0.5f, 1.5f});
+    const auto cloth{MakeCloth(Transform{{0.f, 3.f, 0.f}}, Cloth{})};
+    RunScene("into a box", cloth, 600, [&](const int frame) {
+        const auto down{std::clamp(static_cast<float>(frame - 120) / 140.f, 0.f, 1.f)};
+        const auto out{std::clamp(static_cast<float>(frame - 320) / 140.f, 0.f, 1.f)};
+        Move(cloth, Transform{{3.f * out, 3.f - 2.5f * down + 2.f * out, 0.f}});
     });
 }

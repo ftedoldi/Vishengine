@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
 
 namespace {
@@ -40,6 +41,11 @@ constexpr int SphereCircleSides{24};
 // How far the anchors of an object that is kept out of itself pull it in a step, of how far its particles may go in it
 // (ParticleSolver::SelfTravelShare, in every substep): the rest of what its entity did carries it as a whole.
 constexpr float HeldTravelShare{0.25f};
+
+// How many times the anchors of an object are taken out of each collider, when the way out of one may lead into another; and
+// how far in they may be left, in meters, which is rounding.
+constexpr int WayOutRounds{4};
+constexpr float WayOutSlack{1e-6f};
 
 bool IsValid(const Rope& rope) { return rope.Segments > 0 && rope.Length > 0.f && rope.Mass > 0.f && rope.Radius >= 0.f; }
 
@@ -111,16 +117,15 @@ void PhysicsSystem::Update(entt::registry& registry) {
 
     const auto steps{frameTime ? frameTime->FixedSteps : 0u};
     for (uint32_t step{0}; step < steps; ++step) {
-        // Before what is drawn remembers where the particles were: what is carried is not seen on its way.
-        _carryHeld(registry, _solver, _bodies, settings.Substeps);
+        // Before what is drawn remembers where the particles were: what is carried is not seen on its way. (The anchors only
+        // move during the step.)
+        _moveAnchors(registry, _solver, _bodies, settings.Substeps);
         if (step + 1 == steps) {
             std::ranges::copy(_solver.GetPositions(), _previousPositions.begin());
         }
-        _moveAnchors(registry, _solver, _bodies);
         _solver.Step(frameTime->FixedStepSeconds);
         if (_gpuSolver) {
-            _carryHeld(registry, *_gpuSolver, _gpuBodies, settings.Substeps);
-            _moveAnchors(registry, *_gpuSolver, _gpuBodies);
+            _moveAnchors(registry, *_gpuSolver, _gpuBodies, settings.Substeps);
             _gpuSolver->Step(frameTime->FixedStepSeconds);
         }
     }
@@ -328,7 +333,7 @@ ParticleRange PhysicsSystem::_addBodyTo(Solver& solver, Bodies& bodies, const bo
     for (uint32_t i{0}; i < particles.Count; ++i) {
         // An assigned 0, never a computed one.
         if (inverseMasses[i] == 0.f) {
-            bodies.Anchors.push_back({.Entity = entity, .Particle = particles.First + i, .LocalPosition = positions[i]});
+            bodies.Anchors.push_back({.Entity = entity, .Particle = particles.First + i, .LocalPosition = positions[i], .Radius = collision.Radius});
             reach = std::max(reach, glm::length(positions[i]));
             hasAnchors = true;
         }
@@ -422,51 +427,93 @@ void PhysicsSystem::_placeSolids(const entt::registry& registry) {
     }
 }
 
-template<typename Solver>
-void PhysicsSystem::_carryHeld(const entt::registry& registry, Solver& solver, Bodies& bodies, const uint32_t substeps) const {
-    for (auto& held : bodies.Held) {
-        if (!registry.valid(held.Entity) || !registry.all_of<RelativeTransform>(held.Entity)) {
-            continue;
+glm::vec3 PhysicsSystem::_findWayOut(const std::span<const glm::vec3> points, const float radius) const {
+    glm::vec3 wayOut{0.f};
+    // Out of one, they may be in another: a few times.
+    for (int round{0}; round < WayOutRounds; ++round) {
+        auto wasInside{false};
+        for (const auto& [normal, distance] : _planes) {
+            auto deepest{0.f};
+            for (const auto point : points) {
+                deepest = std::min(deepest, glm::dot(normal, point + wayOut) + distance - radius);
+            }
+            if (deepest < -WayOutSlack) {
+                wayOut -= deepest * normal;
+                wasInside = true;
+            }
         }
-        const auto world{TransformUtils::ComputeWorldTransform(registry, held.Entity)};
-        const auto position{world.Position - _origin};
-        const auto moved{position - held.Position};
-        // What turns the entity from how it was to how it is, the short way around.
-        auto turned{glm::normalize(world.Rotation * glm::conjugate(held.Rotation))};
-        if (turned.w < 0.f) {
-            turned = -turned;
+        for (const auto& solid : _solids) {
+            // The way out of the one that is the deepest in it.
+            auto deepest{0.f};
+            glm::vec3 way{0.f};
+            for (const auto point : points) {
+                const auto [normal, distance]{FindSurface(solid, point + wayOut)};
+                if (distance - radius < deepest) {
+                    deepest = distance - radius;
+                    way = normal;
+                }
+            }
+            if (deepest < -WayOutSlack) {
+                wayOut -= deepest * way;
+                wasInside = true;
+            }
         }
-        // How far the anchor that goes the furthest goes, at the most: with the entity, and around it.
-        const auto furthest{glm::length(moved) + 2.f * glm::length(glm::vec3{turned.x, turned.y, turned.z}) * held.Reach};
-        const auto followed{HeldTravelShare * ParticleSolver::SelfTravelShare * held.SelfDistance * static_cast<float>(substeps)};
-        if (furthest > followed) {
-            // The first part of what the entity did, as a whole; the anchors do the rest, which is what can be followed.
-            const auto carried{1.f - followed / furthest};
-            solver.CarryParticles(held.Particles, held.Position, glm::slerp(glm::quat{0.f, 0.f, 0.f, 1.f}, turned, carried), moved * carried);
+        if (!wasInside) {
+            break;
         }
-        held.Position = position;
-        held.Rotation = world.Rotation;
     }
+    return wayOut;
 }
 
 template<typename Solver>
-void PhysicsSystem::_moveAnchors(const entt::registry& registry, Solver& solver, const Bodies& bodies) const {
-    // The anchors of an object are one after the other: where its entity is, is computed once.
-    entt::entity entity{entt::null};
-    auto isPlaced{false};
-    Transform world{};
-    for (const auto& anchor : bodies.Anchors) {
-        if (anchor.Entity != entity) {
-            entity = anchor.Entity;
-            isPlaced = registry.valid(entity) && registry.all_of<RelativeTransform>(entity);
-            if (isPlaced) {
-                world = TransformUtils::ComputeWorldTransform(registry, entity);
+void PhysicsSystem::_moveAnchors(const entt::registry& registry, Solver& solver, Bodies& bodies, const uint32_t substeps) {
+    // The anchors of an object are one after the other, and the objects that are held are in the order of their anchors.
+    auto held{bodies.Held.begin()};
+    for (auto first{0uz}; first < bodies.Anchors.size();) {
+        const auto entity{bodies.Anchors[first].Entity};
+        auto last{first};
+        while (last < bodies.Anchors.size() && bodies.Anchors[last].Entity == entity) {
+            ++last;
+        }
+        const auto isHeld{held != bodies.Held.end() && held->Entity == entity};
+        if (registry.valid(entity) && registry.all_of<RelativeTransform>(entity)) {
+            const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
+            _anchorTargets.clear();
+            for (auto anchor{first}; anchor < last; ++anchor) {
+                _anchorTargets.push_back(world.Position + world.Rotation * bodies.Anchors[anchor].LocalPosition - _origin);
+            }
+            // Where its entity is, or as near as its anchors can be without being in a collider: all moved by the same.
+            const auto radius{bodies.Anchors[first].Radius};
+            const auto wayOut{radius > 0.f ? _findWayOut(_anchorTargets, radius) : glm::vec3{0.f}};
+            if (isHeld) {
+                const auto position{world.Position - _origin + wayOut};
+                const auto moved{position - held->Position};
+                // What turns the entity from how it was to how it is, the short way around.
+                auto turned{glm::normalize(world.Rotation * glm::conjugate(held->Rotation))};
+                if (turned.w < 0.f) {
+                    turned = -turned;
+                }
+                // How far the anchor that goes the furthest goes, at the most: with the entity, and around it.
+                const auto furthest{glm::length(moved) + 2.f * glm::length(glm::vec3{turned.x, turned.y, turned.z}) * held->Reach};
+                const auto followed{HeldTravelShare * ParticleSolver::SelfTravelShare * held->SelfDistance * static_cast<float>(substeps)};
+                if (furthest > followed) {
+                    // The first part of what the entity did, as a whole; the anchors do the rest, which is what can be followed.
+                    const auto carried{1.f - followed / furthest};
+                    solver.CarryParticles(held->Particles, held->Position, glm::slerp(glm::quat{0.f, 0.f, 0.f, 1.f}, turned, carried), moved * carried);
+                }
+                held->Position = position;
+                held->Rotation = world.Rotation;
+            }
+            for (auto anchor{first}; anchor < last; ++anchor) {
+                solver.MoveFixedParticle(bodies.Anchors[anchor].Particle, _anchorTargets[anchor - first] + wayOut);
             }
         }
-        if (isPlaced) {
-            solver.MoveFixedParticle(anchor.Particle, world.Position + world.Rotation * anchor.LocalPosition - _origin);
+        if (isHeld) {
+            ++held;
         }
+        first = last;
     }
+    assert(held == bodies.Held.end());
 }
 
 void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticles& particles, const DrawnParticles& gpuParticles, const float alpha) const {
