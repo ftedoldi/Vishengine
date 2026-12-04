@@ -208,7 +208,7 @@ void ParticleSolver::Step(const float deltaSeconds) {
     }
     _constraints.Sort();
     _findContactPairs(deltaSeconds);
-    _findSelfPairs(deltaSeconds);
+    _findSelfPairs();
     _planes.BeginStep(deltaSeconds);
     _solids.BeginStep(deltaSeconds);
 
@@ -238,6 +238,13 @@ void ParticleSolver::SetVelocity(const uint32_t particle, const glm::vec3 veloci
     }
 }
 
+void ParticleSolver::CarryParticles(const ParticleRange particles, const glm::vec3 pivot, const glm::quat rotation, const glm::vec3 translation) {
+    for (auto i{particles.First}; i < particles.First + particles.Count; ++i) {
+        _positions[i] = pivot + rotation * (_positions[i] - pivot) + translation;
+        _velocities[i] = rotation * _velocities[i];
+    }
+}
+
 void ParticleSolver::MoveFixedParticle(const uint32_t particle, const glm::vec3 position) {
     assert(_inverseMasses[particle] == 0.f);
     _fixedParticleMoves.push_back({.Particle = particle, .Start = _positions[particle], .Target = position});
@@ -264,6 +271,13 @@ void ParticleSolver::_integrate(const float substepSeconds) {
         _corrections[i] = glm::vec3{0.f};
         if (_inverseMasses[i] > 0.f) {
             _velocities[i] += _settings.Gravity * substepSeconds;
+            // No further than a part of how thick its object is: see SelfTravelShare.
+            if (const auto selfDistance{_selfDistances[i]}; selfDistance > 0.f) {
+                const auto limit{SelfTravelShare * selfDistance / substepSeconds};
+                if (const auto speed{glm::length(_velocities[i])}; speed > limit) {
+                    _velocities[i] *= limit / speed;
+                }
+            }
             _positions[i] += _velocities[i] * substepSeconds;
         }
     }
@@ -648,33 +662,16 @@ void ParticleSolver::_findContactPairs(const float deltaSeconds) {
     _contactPairs.insert(_contactPairs.end(), _stoppedPairs.begin(), repeated.begin());
 }
 
-void ParticleSolver::_findSelfPairs(const float deltaSeconds) {
-    const auto slack{glm::length(_settings.Gravity) * deltaSeconds * deltaSeconds};
+void ParticleSolver::_findSelfPairs() {
     for (const auto [first, count] : _selfObjects) {
-        // How far each particle goes in the step: straight at its velocity, or where it is put, for a fixed one that is moved.
         _selfParticles.resize(count);
         std::ranges::iota(_selfParticles, first);
-        _selfMotions.resize(count);
-        glm::vec3 common{0.f};
-        for (uint32_t i{0}; i < count; ++i) {
-            _selfMotions[i] = _velocities[first + i] * deltaSeconds;
-        }
-        for (const auto& [particle, start, target] : _fixedParticleMoves) {
-            if (particle >= first && particle < first + count) {
-                _selfMotions[particle - first] = target - start;
-            }
-        }
-        for (const auto motion : _selfMotions) {
-            common += motion / static_cast<float>(count);
-        }
-        // Two of them get closer by what each does that the object as a whole does not: for a cloth that falls, or is carried,
-        // next to nothing.
-        auto furthest{0.f};
-        for (const auto motion : _selfMotions) {
-            furthest = std::max(furthest, glm::distance(motion, common));
-        }
+        // The ones that may touch during the step are the ones that are near when it begins: each goes no further than
+        // SelfTravelShare of how far they are kept in a substep. As Mueller does (see SelfTravelShare), who takes the pairs closer
+        // than what a particle travels in a step; here that is added to how far they are kept, so that the pairs that touch are
+        // found with any number of substeps.
         const auto selfDistance{_selfDistances[first]};
-        const auto reach{selfDistance + 2.f * furthest + 2.f * slack};
+        const auto reach{selfDistance * (1.f + SelfTravelShare * static_cast<float>(_settings.Substeps))};
         _selfHash.Build(_positions, _selfParticles, reach);
         for (uint32_t i{0}; i < count; ++i) {
             const auto particle{first + i};
@@ -684,10 +681,8 @@ void ParticleSolver::_findSelfPairs(const float deltaSeconds) {
                     return;
                 }
                 // Not the ones that are that close in the object at rest: next to each other on a thread, which holds them.
-                // The others, each anywhere on its way, seen by who moves as the object does: either may be stopped.
                 if (glm::distance(_restPositions[particle], _restPositions[other]) > selfDistance * NextToEachOther &&
-                    SegmentDistance(_positions[particle], _selfMotions[i] - common, _positions[other], _selfMotions[other - first] - common) <=
-                            selfDistance + 2.f * slack) {
+                    glm::distance(_positions[particle], _positions[other]) <= reach) {
                     _contactPairs.push_back({.First = particle, .Second = other, .Distance = selfDistance});
                 }
             });
@@ -740,7 +735,13 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
         _touchingContacts.push_back({.First = particle, .Second = StaticSide, .Normal = normal,
                                      .NormalSpeedBefore = glm::dot(normal, _velocities[particle]) - surfaceSpeed, .StaticSpeed = surfaceSpeed});
         const auto stopped{std::clamp((allowance + surfaceSpeed * substepSeconds - glm::dot(normal, motionOf(particle))) / -separation, 0.f, 1.f)};
-        _positions[particle] -= separation * normal;
+        // Out of the part of the overlap that was already there, all the way: but a particle of an object that is kept out of
+        // itself by no more than it may travel in a substep (see SelfTravelShare). As the largest speed at which an overlap is
+        // left in Macklin et al., "Small Steps in Physics Simulation", 2019, eq. 10.
+        const auto selfDistance{_selfDistances[particle]};
+        const auto alreadyThere{-separation * (1.f - stopped)};
+        const auto left{selfDistance > 0.f ? std::min(alreadyThere, SelfTravelShare * selfDistance) : alreadyThere};
+        _positions[particle] += (-separation * stopped + left) * normal;
         _corrections[particle] -= stopped * separation * normal;
 
         // What it slid along the surface in this substep is taken back.

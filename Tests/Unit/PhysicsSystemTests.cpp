@@ -362,12 +362,144 @@ TEST_F(PhysicsSystemTest, AClothThatFallsInAHeapStaysOutOfItselfUnlessItIsToldNo
 }
 
 TEST_F(PhysicsSystemTest, TheParticlesOfAClothAreKeptAsFarAsTheShorterSideOfItsSquares) {
-    // Squares of 2 cm by 20: kept 2 cm apart, no two particles of the cloth as it is made are near enough to be checked. Kept 20
-    // apart, the ones at the two ends of a diagonal, 20.1 cm from each other, would be.
+    // Squares of 2 cm by 20: kept 2 cm apart, the particles of the cloth as it is made that are near enough to be checked (6 cm,
+    // with what they travel in a step) are the ones of a row that are 4 and 6 cm apart, 17 pairs in each of the 10 rows that are
+    // not fixed. Kept 20 cm apart, the ones of the other rows would be too: thousands of pairs.
     const auto cloth{MakeCloth(Transform{}, {.Size = {0.2f, 2.f}, .Segments = {10, 10}, .Pins = ClothPins::Edge})};
     Run(1);
     ASSERT_TRUE(Registry.all_of<ParticleBody>(cloth));
-    EXPECT_EQ(System.GetSolver().GetContactPairCount(), 0u);
+    EXPECT_GT(System.GetSolver().GetContactPairCount(), 0u);
+    EXPECT_LE(System.GetSolver().GetContactPairCount(), 170u);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What the entity of a cloth does faster than the cloth can follow
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// How far the particle that is the furthest from where it is expected is from there.
+float FurthestFrom(const std::span<const glm::vec3> particles, const std::span<const glm::vec3> expected) {
+    auto furthest{0.f};
+    for (auto i{0uz}; i < particles.size(); ++i) {
+        furthest = std::max(furthest, glm::distance(particles[i], expected[i]));
+    }
+    return furthest;
+}
+
+// Where the particles would be, had they moved as a whole with their entity from one place to the other.
+std::vector<glm::vec3> Carried(const std::span<const glm::vec3> particles, const Transform& from, const Transform& to) {
+    std::vector<glm::vec3> carried{};
+    for (const auto particle : particles) {
+        carried.push_back(to.Position + to.Rotation * (glm::conjugate(from.Rotation) * (particle - from.Position)));
+    }
+    return carried;
+}
+
+}
+
+// In these, a cloth and its twin, 5 m from it: the same cloth, which does the same, and whose entity stays where it is. They are
+// let go flat, and still swing when the entity of the first one moves.
+const Transform ClothPlace{{0.f, 2.f, 0.f}};
+const Transform TwinPlace{{0.f, 2.f, 5.f}};
+
+TEST_F(PhysicsSystemTest, AClothKeptOutOfItselfGoesWithItsEntityThatJumpsAsItIs) {
+    ASSERT_TRUE(SmallCloth.CollidesWithItself);
+    const auto cloth{MakeCloth(ClothPlace, SmallCloth)};
+    const auto twin{MakeCloth(TwinPlace, SmallCloth)};
+    Run(60);
+    ASSERT_LT(FurthestFrom(ParticlesOf(cloth), Carried(ParticlesOf(twin), TwinPlace, ClothPlace)), 0.01f);
+    // Somewhere else, turned around: all at once.
+    const Transform after{{3.f, 1.f, -2.f}, glm::angleAxis(glm::radians(120.f), glm::vec3{0.f, 1.f, 0.f})};
+    TransformUtils::SetRelativeTransform(Registry, cloth, after);
+    Run(1);
+    // As its twin is, there: but for what its pins pull it by in a step, 6.25 cm at the most (threads of 12.5 cm, 10 substeps).
+    EXPECT_LT(FurthestFrom(ParticlesOf(cloth), Carried(ParticlesOf(twin), TwinPlace, after)), 0.07f);
+    EXPECT_VEC3_NEAR(ParticlesOf(cloth)[0], after.Position + after.Rotation * glm::vec3(-0.5f, 0.f, 0.f), 1e-5f) << "its pin is at its entity";
+    // Nothing threw it: as fast as its twin, but for the pull of its pins, which is 3.75 m/s (6.25 cm in a step).
+    const auto velocities{System.GetSolver().GetVelocities()};
+    const auto first{Registry.get<ParticleBody>(cloth).Particles.First};
+    const auto firstOfTwin{Registry.get<ParticleBody>(twin).Particles.First};
+    for (uint32_t i{0}; i < SmallClothColumns * SmallClothColumns; ++i) {
+        ASSERT_LT(glm::length(velocities[first + i]), glm::length(velocities[firstOfTwin + i]) + 4.f) << "particle " << i;
+    }
+}
+
+TEST_F(PhysicsSystemTest, AClothThatGoesThroughItselfIsPulledByItsPinsWhenItsEntityJumps) {
+    auto through{SmallCloth};
+    through.CollidesWithItself = false;
+    const auto cloth{MakeCloth(ClothPlace, through)};
+    const auto twin{MakeCloth(TwinPlace, through)};
+    Run(60);
+    const Transform after{{3.f, 1.f, -2.f}, glm::angleAxis(glm::radians(120.f), glm::vec3{0.f, 1.f, 0.f})};
+    TransformUtils::SetRelativeTransform(Registry, cloth, after);
+    Run(1);
+    // Nothing limits how fast its particles go: jerked there by its threads, and not as it was.
+    EXPECT_GT(FurthestFrom(ParticlesOf(cloth), Carried(ParticlesOf(twin), TwinPlace, after)), 0.5f);
+}
+
+TEST_F(PhysicsSystemTest, AClothIsPulledByItsPinsByWhatItsEntityDoesSlowly) {
+    const auto cloth{MakeCloth(ClothPlace, SmallCloth)};
+    const auto twin{MakeCloth(TwinPlace, SmallCloth)};
+    Run(60);
+    // How far the middle of its free edge, the furthest from its pins, is from where the one of its twin is, along X.
+    const auto ahead{[&] { return ParticlesOf(cloth)[76].x - ParticlesOf(twin)[76].x; }};
+    // 5 cm in a step, 3 m/s: what its pins may pull it by is a little more, 6.25 cm.
+    TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.05f, 2.f, 0.f}});
+    Run(1);
+    EXPECT_NEAR(ParticlesOf(cloth)[0].x, -0.45f, 1e-5f) << "its pin went";
+    EXPECT_LT(std::abs(ahead()), 0.01f) << "its other edge has not felt it yet";
+    // Faster, 30 cm in a step: 6.25 are pulled, the rest carries all of it.
+    TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.35f, 2.f, 0.f}});
+    Run(1);
+    EXPECT_NEAR(ParticlesOf(cloth)[0].x, -0.15f, 1e-5f);
+    EXPECT_NEAR(ahead(), 0.3f - 0.0625f, 0.01f);
+}
+
+TEST_F(PhysicsSystemTest, AClothGoesWithItsEntityThatWasMovedWhileNoStepWasMade) {
+    const auto cloth{MakeCloth(ClothPlace, SmallCloth)};
+    const auto twin{MakeCloth(TwinPlace, SmallCloth)};
+    Run(60);
+    const std::vector<glm::vec3> before(ParticlesOf(cloth).begin(), ParticlesOf(cloth).end());
+    // As in the editor, while the simulation is paused: a little in each frame, far in the end.
+    Transform after{ClothPlace};
+    for (int frame{1}; frame <= 20; ++frame) {
+        after = Transform{{0.2f * static_cast<float>(frame), 2.f, 0.f}};
+        TransformUtils::SetRelativeTransform(Registry, cloth, after);
+        static_cast<void>(Frame(0));
+    }
+    EXPECT_LT(FurthestFrom(ParticlesOf(cloth), before), 1e-6f) << "nothing moves without a step";
+    Run(1);
+    EXPECT_LT(FurthestFrom(ParticlesOf(cloth), Carried(ParticlesOf(twin), TwinPlace, after)), 0.07f);
+}
+
+TEST_F(PhysicsSystemTest, MovingTheOriginDoesNotCarryTheCloths) {
+    const auto cloth{MakeCloth(ClothPlace, SmallCloth)};
+    Run(60);
+    const std::vector<glm::vec3> before(ParticlesOf(cloth).begin(), ParticlesOf(cloth).end());
+    Settings.Origin = {30.f, -10.f, 20.f};
+    Run(1);
+    // In the space of the solver, which moved; and what it does in a step.
+    std::vector<glm::vec3> expected{};
+    for (const auto particle : before) {
+        expected.push_back(particle - Settings.Origin);
+    }
+    EXPECT_LT(FurthestFrom(ParticlesOf(cloth), expected), 0.1f);
+}
+
+TEST_F(PhysicsSystemTest, WhatTakesThePlaceOfAClothThatWasCarriedIsNot) {
+    const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, SmallCloth)};
+    Run(10);
+    const auto particles{Registry.get<ParticleBody>(cloth).Particles};
+    Registry.destroy(cloth);
+    // The same places, for a cloth that goes through itself, and whose entity is where the other one was not.
+    auto through{SmallCloth};
+    through.CollidesWithItself = false;
+    const auto other{MakeCloth(Transform{{50.f, 2.f, 0.f}}, through)};
+    Run(1);
+    ASSERT_EQ(Registry.get<ParticleBody>(other).Particles.First, particles.First);
+    EXPECT_NEAR(ParticlesOf(other).back().x, 50.5f, 0.01f) << "where it was made";
+    EXPECT_NEAR(ParticlesOf(other).back().y, 2.f, 0.01f);
 }
 
 TEST_F(PhysicsSystemTest, AClothThatIsMovedFastOverAFloorLooksForNoPairs) {

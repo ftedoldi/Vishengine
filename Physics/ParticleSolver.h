@@ -9,6 +9,7 @@
 #include "Physics/ParticleRange.h"
 #include "Physics/SpatialHash.h"
 
+#include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 
 #include <cstddef>
@@ -44,6 +45,8 @@ struct ParticleCollision {
     // is at rest (where they are when they are added) are kept this far from each other all the same. The others, which are next
     // to each other in it, are left to what links them. A cloth that does not go through itself: its threads are not there, only
     // its particles, so this is as long as a thread, or a particle goes through the square that four others make.
+    // These particles go no faster than ParticleSolver::SelfTravelShare of this in a substep: 12 m/s for 10 cm and 10 substeps
+    // in a step of 1/60 s, and the more the substeps the faster.
     // 0: they all go through each other.
     float SelfDistance{0.f};
 };
@@ -79,11 +82,17 @@ struct ParticleCollision {
 // each is going, from a SpatialHash. In the substeps only those pairs are checked, and pushed apart if they overlap.
 // Only the particles that have something to touch are searched: the ones of an object that does not collide with itself, as a cloth,
 // only where another object is, and never among themselves. The ones of an object that is kept out of itself (SelfDistance) are
-// looked for on their own, among the ones of that object: the pairs that get that close going as they are at the beginning of the
-// step, each anywhere on its way. What holds the particles of an object together turns them during the step, so some pairs are
-// missed until the step after: measured on a cloth of 121 particles that hangs by two corners and folds onto the floor, two of
-// them get within 0.16 of the distance they are kept at, for a moment, while it falls (0.56 on the GPU, which looks for the
-// contacts in every substep), and are at it when the cloth lies (0.80 on the GPU, which is softer: see GpuParticleSolver).
+// looked for on their own, among the ones of that object: the pairs that are near when the step begins, within what a particle
+// may travel in it. They may travel little: nothing looks for what a particle of such an object meets on its way in a substep,
+// and two that are across each other stay so, so they are kept from going far enough to get there. In three ways, as M. Mueller
+// does in Ten Minute Physics 15 for the first, and as "Small Steps in Physics Simulation" (Macklin et al., 2019, eq. 10) for the
+// third: their velocity is cut when a substep begins (SelfTravelShare); what holds the object carries it as a whole when it goes
+// faster than they can follow (CarryParticles(), which PhysicsSystem calls); and out of a collider they are in they come at that
+// speed, not at once. What the constraints and the other particles move them by in a substep is not limited.
+// Measured on a cloth of 121 particles that hangs by two corners and folds onto the floor: two of them get within 0.89 of the
+// distance they are kept at, for a moment, while it falls (0.65 on the GPU, which is softer: see GpuParticleSolver), and are at
+// it when the cloth lies, on both. Before the velocities were cut, with the pairs looked for where each particle was going:
+// 0.16, what holds the particles of an object together turning them during the step.
 // The particles next to each other in the object are not kept apart this way, but left to what links them: kept apart too, at the
 // distance they are at rest, the folds of that cloth never came to rest (between 0.6 and 0.96 of the distance), the contacts
 // undoing what the constraints did, and a step cost twice as much.
@@ -153,6 +162,13 @@ public:
     // velocity. E.g. the point a rope hangs from, when the object it hangs from moves.
     void MoveFixedParticle(uint32_t particle, glm::vec3 position);
 
+    // Moves the particles as a whole: turned by rotation around pivot, then moved by translation, and their velocities turned
+    // with them. Not a motion: nothing is pushed, pulled or met on the way, and the particles keep the shape and the velocities
+    // they had, seen by who is carried with them. For an object whose entity jumps, or goes faster than the object can follow: as
+    // the teleport of the cloths of NvCloth and of Unreal ("transform positions and velocities and thus keep the simulation
+    // state, just translate it to a new pose").
+    void CarryParticles(ParticleRange particles, glm::vec3 pivot, glm::quat rotation, glm::vec3 translation);
+
     // Puts a particle at position at once: a teleport. What a fixed particle moved this way holds is jerked there in the first substep, and
     // stopped: it gets none of the motion.
     void SetPosition(uint32_t particle, glm::vec3 position);
@@ -212,6 +228,14 @@ public:
     // its threads.
     static constexpr float NextToEachOther{1.001f};
 
+    // How far a particle of an object that is kept out of itself goes in a substep at the most, of the distance it is kept at:
+    // its velocity is cut to that, when the substep begins. Nothing looks for what a particle meets on its way in a substep: one
+    // that went further than the object is thick would be on the other side of it before anything pushed it back, and what is
+    // across stays across. From M. Mueller, Ten Minute Physics 15, "Self-collisions"
+    // (matthias-research.github.io/pages/tenMinutePhysics/15-selfCollision.html): maxVelocity = 0.2 * thickness / dt.
+    // What the constraints and the contacts move a particle by in a substep is not limited, only what it does with it afterwards.
+    static constexpr float SelfTravelShare{0.2f};
+
     // 0 for the fixed particles, and for the free places.
     [[nodiscard]] std::span<const float> GetInverseMasses() const { return _inverseMasses; }
 
@@ -237,8 +261,8 @@ private:
     // to _searchedParticles and theirs. slack: how much further than its motion says a particle may go.
     void _chooseSearchedParticles(float slack);
 
-    // Adds the pairs of particles of the same object that may get closer than its SelfDistance during a step of deltaSeconds.
-    void _findSelfPairs(float deltaSeconds);
+    // Adds the pairs of particles of the same object that may get closer than its SelfDistance during a step.
+    void _findSelfPairs();
 
     // Also remembers the contacts that touched, for _solveContactVelocities().
     void _solveContacts(float substepSeconds);
@@ -401,12 +425,10 @@ private:
 
     SpatialHash _groupedHash{};
 
-    // Of the particles of an object that is kept out of itself, with them and how far each goes in the step.
+    // Of the particles of an object that is kept out of itself, with them.
     SpatialHash _selfHash{};
 
     std::vector<uint32_t> _selfParticles{};
-
-    std::vector<glm::vec3> _selfMotions{};
 
     // The distance constraints, and the color of each.
     ColoredConstraints _constraints{};

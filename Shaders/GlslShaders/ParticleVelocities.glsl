@@ -33,7 +33,8 @@ void main() {
     vec3 correction = corrections[particle].xyz;
 
     TouchedColliders touched;
-    PushOutOfColliders(position, correction, velocity, velocityAndRadius.w, touched);
+    // No particle here is of an object that is kept out of itself: out of an overlap that was there, all the way.
+    PushOutOfColliders(position, correction, velocity, velocityAndRadius.w, 1e30, touched);
     velocity += correction / SubstepSeconds;
     SetSpeedsAlongColliders(velocity, touched);
 

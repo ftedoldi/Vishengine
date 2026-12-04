@@ -73,7 +73,7 @@ void main() {
     vec3 position = positionAndWeight.xyz + own.Push.xyz;
     vec3 correction = own.Correction.xyz;
     TouchedColliders touched;
-    PushOutOfColliders(position, correction, velocities[particle].xyz, radius, touched);
+    PushOutOfColliders(position, correction, velocities[particle].xyz, radius, LeavingTravelOf(particle), touched);
     SetSpeedsAlongColliders(velocity, touched);
 
     velocities[particle].xyz = velocity;

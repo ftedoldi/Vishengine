@@ -10,6 +10,7 @@
 #include "Shaders/Shader.h"
 
 #include <glad/gl.h>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -100,6 +101,14 @@ public:
     // Once for each particle before a step.
     void MoveFixedParticle(uint32_t particle, glm::vec3 position);
 
+    // Moves the particles as a whole: turned by rotation around pivot, then moved by translation, and their velocities turned
+    // with them. Not a motion: nothing is pushed, pulled or met on the way, and the particles keep the shape and the velocities
+    // they had, seen by who is carried with them. For an object whose entity jumps, or goes faster than the object can follow: as
+    // the teleport of the cloths of NvCloth and of Unreal ("transform positions and velocities and thus keep the simulation
+    // state, just translate it to a new pose").
+    // Before MoveFixedParticle() for the fixed ones among them, in a step.
+    void CarryParticles(ParticleRange particles, glm::vec3 pivot, glm::quat rotation, glm::vec3 translation);
+
     // Moves all the particles and the planes by offset, e.g. when the origin of the solver changes: nothing moves for them.
     void Translate(glm::vec3 offset);
 
@@ -183,6 +192,8 @@ private:
     void _findLargestSizes();
 
     ParticleSolverSettings _settings{};
+
+    Shader _carryShader;
 
     Shader _anchorShader;
 

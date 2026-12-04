@@ -21,6 +21,10 @@ const uint LinkRest = 4;
 // when the object is at rest. 0: it goes through them all.
 const uint LinkSelfDistance = 7;
 
+// How far a particle of an object that is kept out of itself goes in a substep at the most, of the distance it is kept at: see
+// ParticleSolver::SelfTravelShare.
+const float SelfTravelShare = 0.2;
+
 layout (std430, binding = 6) buffer Links { uint links[]; };
 // The first particle of each slot, or NoParticle.
 layout (std430, binding = 7) buffer Heads { uint heads[]; };
@@ -38,6 +42,13 @@ bool Searches(const uint particle, const float radius) {
     const uint groupAndBit = links[LinksPerParticle * particle + LinkGroup];
     const bool collides = radius > 0.0 || links[LinksPerParticle * particle + LinkSelfDistance] != 0u;
     return collides && (groupAndBit == 0u || (groupAndBit & SearchesBit) != 0u);
+}
+
+// How far a particle is taken out of an overlap with a collider that was already there, in a substep: all the way, but for one
+// of an object that is kept out of itself, which goes no further than it may travel.
+float LeavingTravelOf(const uint particle) {
+    const float selfDistance = uintBitsToFloat(links[LinksPerParticle * particle + LinkSelfDistance]);
+    return selfDistance > 0.0 ? SelfTravelShare * selfDistance : 1e30;
 }
 
 ivec3 CellOf(const vec3 position) {

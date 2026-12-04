@@ -78,9 +78,10 @@ vec4 FindSurface(const uint solid, const vec3 point) {
 
 // A collider pushes a particle out of it.
 // separation: how far out of it the particle is, which is less than 0. surfaceSpeed: how fast its surface goes along normal where
-// the particle is. surfaceVelocity: how its surface moves along itself there.
-void PushOut(const vec3 normal, const float separation, const float surfaceSpeed, const vec3 surfaceVelocity, inout vec3 position, inout vec3 correction,
-             const vec3 velocity, inout TouchedColliders touched) {
+// the particle is. surfaceVelocity: how its surface moves along itself there. leavingTravel: how far out of an overlap that was
+// already there the particle is taken in a substep, at the most.
+void PushOut(const vec3 normal, const float separation, const float surfaceSpeed, const vec3 surfaceVelocity, const float leavingTravel, inout vec3 position,
+             inout vec3 correction, const vec3 velocity, inout TouchedColliders touched) {
     if (touched.Count < MaxTouchedColliders) {
         touched.Normals[touched.Count] = normal;
         touched.SpeedsBefore[touched.Count] = dot(normal, velocity) - surfaceSpeed;
@@ -88,9 +89,10 @@ void PushOut(const vec3 normal, const float separation, const float surfaceSpeed
         ++touched.Count;
     }
     // The part of the overlap that the particle made in this substep, by its motion, is stopped. The rest was already there: it
-    // only moves the particle out.
+    // only moves the particle out, and by no more than leavingTravel (as the largest speed at which an overlap is left in
+    // Macklin et al., "Small Steps in Physics Simulation", 2019, eq. 10: the overlap that was there is left at that speed).
     const float stopped = clamp((Allowance + surfaceSpeed * SubstepSeconds - dot(normal, velocity * SubstepSeconds + correction)) / -separation, 0.0, 1.0);
-    position -= separation * normal;
+    position += (-separation * stopped + min(-separation * (1.0 - stopped), leavingTravel)) * normal;
     correction -= stopped * separation * normal;
 
     // What it slid along the surface in this substep is taken back.
@@ -102,8 +104,10 @@ void PushOut(const vec3 normal, const float separation, const float surfaceSpeed
 
 // The planes and then the solids push a particle out of them, one after the other.
 // position: where it is, and where it is put. correction: how much its motion was changed in this substep, to which what stops
-// it here is added. velocity: the one of its free motion. radius: 0 for a particle that does not collide.
-void PushOutOfColliders(inout vec3 position, inout vec3 correction, const vec3 velocity, const float radius, out TouchedColliders touched) {
+// it here is added. velocity: the one of its free motion. radius: 0 for a particle that does not collide. leavingTravel: see
+// PushOut().
+void PushOutOfColliders(inout vec3 position, inout vec3 correction, const vec3 velocity, const float radius, const float leavingTravel,
+                        out TouchedColliders touched) {
     touched.Count = 0;
     if (radius <= 0.0) {
         return;
@@ -114,7 +118,7 @@ void PushOutOfColliders(inout vec3 position, inout vec3 correction, const vec3 v
         if (separation < 0.0) {
             // A plane that moves: how fast its surface comes, where the particle is. Along itself, a plane does not move.
             const vec4 speed = colliders[PlaneSize * plane + 1];
-            PushOut(normalAndDistance.xyz, separation, dot(speed.xyz, position) + speed.w, vec3(0.0), position, correction, velocity, touched);
+            PushOut(normalAndDistance.xyz, separation, dot(speed.xyz, position) + speed.w, vec3(0.0), leavingTravel, position, correction, velocity, touched);
         }
     }
     for (uint index = 0; index < SolidCount; ++index) {
@@ -124,7 +128,8 @@ void PushOutOfColliders(inout vec3 position, inout vec3 correction, const vec3 v
         if (separation < 0.0) {
             // A solid that moves and turns: how its surface goes where the particle is.
             const vec3 surfaceVelocity = colliders[solid + 3].xyz + cross(colliders[solid + 4].xyz, position - colliders[solid].xyz);
-            PushOut(normalAndDistance.xyz, separation, dot(normalAndDistance.xyz, surfaceVelocity), surfaceVelocity, position, correction, velocity, touched);
+            PushOut(normalAndDistance.xyz, separation, dot(normalAndDistance.xyz, surfaceVelocity), surfaceVelocity, leavingTravel, position, correction, velocity,
+                    touched);
         }
     }
 }

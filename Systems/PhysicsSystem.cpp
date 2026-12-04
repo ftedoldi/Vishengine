@@ -37,6 +37,10 @@ constexpr int PlaneGridHalfLines{5};
 // The sides of the circles drawn around a sphere.
 constexpr int SphereCircleSides{24};
 
+// How far the anchors of an object that is kept out of itself pull it in a step, of how far its particles may go in it
+// (ParticleSolver::SelfTravelShare, in every substep): the rest of what its entity did carries it as a whole.
+constexpr float HeldTravelShare{0.25f};
+
 bool IsValid(const Rope& rope) { return rope.Segments > 0 && rope.Length > 0.f && rope.Mass > 0.f && rope.Radius >= 0.f; }
 
 bool IsValid(const Cloth& cloth) {
@@ -86,6 +90,11 @@ void PhysicsSystem::Update(entt::registry& registry) {
         for (auto& position : _previousPositions) {
             position += offset;
         }
+        for (auto* const bodies : {&_bodies, &_gpuBodies}) {
+            for (auto& held : bodies->Held) {
+                held.Position += offset;
+            }
+        }
         _origin = settings.Origin;
     }
 
@@ -102,12 +111,15 @@ void PhysicsSystem::Update(entt::registry& registry) {
 
     const auto steps{frameTime ? frameTime->FixedSteps : 0u};
     for (uint32_t step{0}; step < steps; ++step) {
+        // Before what is drawn remembers where the particles were: what is carried is not seen on its way.
+        _carryHeld(registry, _solver, _bodies, settings.Substeps);
         if (step + 1 == steps) {
             std::ranges::copy(_solver.GetPositions(), _previousPositions.begin());
         }
         _moveAnchors(registry, _solver, _bodies);
         _solver.Step(frameTime->FixedStepSeconds);
         if (_gpuSolver) {
+            _carryHeld(registry, *_gpuSolver, _gpuBodies, settings.Substeps);
             _moveAnchors(registry, *_gpuSolver, _gpuBodies);
             _gpuSolver->Step(frameTime->FixedStepSeconds);
         }
@@ -140,6 +152,7 @@ void PhysicsSystem::_freeDestroyed(Solver& solver, Bodies& bodies) {
         std::erase_if(bodies.Anchors, [&](const Anchor& anchor) {
             return anchor.Particle >= particles.First && anchor.Particle < particles.First + particles.Count;
         });
+        std::erase_if(bodies.Held, [&](const HeldBody& held) { return held.Particles.First == particles.First; });
     }
     bodies.Destroyed.clear();
 }
@@ -295,10 +308,10 @@ void PhysicsSystem::_addBody(entt::registry& registry, const entt::entity entity
 
     // All in the same solver: the particles of one do not touch the ones of the other.
     if (_gpuSolver) {
-        static_cast<void>(_addBodyTo(*_gpuSolver, _gpuBodies, true, registry, entity, positions, solverPositions, inverseMasses, collision, constraints));
+        static_cast<void>(_addBodyTo(*_gpuSolver, _gpuBodies, true, registry, entity, world, positions, solverPositions, inverseMasses, collision, constraints));
         return;
     }
-    const auto particles{_addBodyTo(_solver, _bodies, false, registry, entity, positions, solverPositions, inverseMasses, collision, constraints)};
+    const auto particles{_addBodyTo(_solver, _bodies, false, registry, entity, world, positions, solverPositions, inverseMasses, collision, constraints)};
     // Nothing before: it is drawn where it is.
     _previousPositions.resize(_solver.GetParticleCount());
     std::ranges::copy(solverPositions, _previousPositions.begin() + particles.First);
@@ -306,15 +319,27 @@ void PhysicsSystem::_addBody(entt::registry& registry, const entt::entity entity
 
 template<typename Solver>
 ParticleRange PhysicsSystem::_addBodyTo(Solver& solver, Bodies& bodies, const bool isOnGpu, entt::registry& registry, const entt::entity entity,
-                                        const std::span<const glm::vec3> positions, const std::span<const glm::vec3> solverPositions,
+                                        const Transform& world, const std::span<const glm::vec3> positions, const std::span<const glm::vec3> solverPositions,
                                         const std::span<const float> inverseMasses, const ParticleCollision collision,
                                         const std::span<const DistanceConstraint> constraints) {
     const auto particles{solver.AddParticles(solverPositions, inverseMasses, collision)};
+    auto reach{0.f};
+    auto hasAnchors{false};
     for (uint32_t i{0}; i < particles.Count; ++i) {
         // An assigned 0, never a computed one.
         if (inverseMasses[i] == 0.f) {
             bodies.Anchors.push_back({.Entity = entity, .Particle = particles.First + i, .LocalPosition = positions[i]});
+            reach = std::max(reach, glm::length(positions[i]));
+            hasAnchors = true;
         }
+    }
+    if (hasAnchors && collision.SelfDistance > 0.f) {
+        bodies.Held.push_back({.Entity = entity,
+                               .Particles = particles,
+                               .SelfDistance = collision.SelfDistance,
+                               .Reach = reach,
+                               .Position = world.Position - _origin,
+                               .Rotation = world.Rotation});
     }
 
     std::vector<DistanceConstraint> solverConstraints(constraints.begin(), constraints.end());
@@ -394,6 +419,33 @@ void PhysicsSystem::_placeSolids(const entt::registry& registry) {
         if (_gpuSolver) {
             _gpuSolver->MoveSolid(solid, _solids[solid]);
         }
+    }
+}
+
+template<typename Solver>
+void PhysicsSystem::_carryHeld(const entt::registry& registry, Solver& solver, Bodies& bodies, const uint32_t substeps) const {
+    for (auto& held : bodies.Held) {
+        if (!registry.valid(held.Entity) || !registry.all_of<RelativeTransform>(held.Entity)) {
+            continue;
+        }
+        const auto world{TransformUtils::ComputeWorldTransform(registry, held.Entity)};
+        const auto position{world.Position - _origin};
+        const auto moved{position - held.Position};
+        // What turns the entity from how it was to how it is, the short way around.
+        auto turned{glm::normalize(world.Rotation * glm::conjugate(held.Rotation))};
+        if (turned.w < 0.f) {
+            turned = -turned;
+        }
+        // How far the anchor that goes the furthest goes, at the most: with the entity, and around it.
+        const auto furthest{glm::length(moved) + 2.f * glm::length(glm::vec3{turned.x, turned.y, turned.z}) * held.Reach};
+        const auto followed{HeldTravelShare * ParticleSolver::SelfTravelShare * held.SelfDistance * static_cast<float>(substeps)};
+        if (furthest > followed) {
+            // The first part of what the entity did, as a whole; the anchors do the rest, which is what can be followed.
+            const auto carried{1.f - followed / furthest};
+            solver.CarryParticles(held.Particles, held.Position, glm::slerp(glm::quat{0.f, 0.f, 0.f, 1.f}, turned, carried), moved * carried);
+        }
+        held.Position = position;
+        held.Rotation = world.Rotation;
     }
 }
 

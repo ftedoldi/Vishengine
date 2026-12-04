@@ -55,10 +55,29 @@ private:
         glm::vec3 LocalPosition{};
     };
 
+    // An object that is kept out of itself (ParticleCollision::SelfDistance) and has anchors. Its particles go no faster than
+    // ParticleSolver::SelfTravelShare allows, so they cannot follow anchors that go faster: pulled by them all the same, the object
+    // goes through itself, and stays knotted. What its entity does beyond what they can follow carries the object as a whole
+    // instead (see _carryHeld).
+    struct HeldBody {
+        entt::entity Entity{entt::null};
+        ParticleRange Particles{};
+        float SelfDistance{};
+
+        // How far from its entity its furthest anchor is.
+        float Reach{};
+
+        // Where its entity was in the last step, in the space of the solvers.
+        glm::vec3 Position{};
+        glm::quat Rotation{};
+    };
+
     // What the system remembers of the objects of one of its solvers.
     struct Bodies {
         // The ones of an object are one after the other.
         std::vector<Anchor> Anchors{};
+
+        std::vector<HeldBody> Held{};
 
         // Of the entities destroyed since the last update.
         std::vector<ParticleBody> Destroyed{};
@@ -88,7 +107,7 @@ private:
 
     // solverPositions: the same positions, in the space of the solvers. Returns where the particles are in the solver.
     template<typename Solver>
-    ParticleRange _addBodyTo(Solver& solver, Bodies& bodies, bool isOnGpu, entt::registry& registry, entt::entity entity,
+    ParticleRange _addBodyTo(Solver& solver, Bodies& bodies, bool isOnGpu, entt::registry& registry, entt::entity entity, const Transform& world,
                              std::span<const glm::vec3> positions, std::span<const glm::vec3> solverPositions, std::span<const float> inverseMasses,
                              ParticleCollision collision, std::span<const DistanceConstraint> constraints);
 
@@ -101,6 +120,15 @@ private:
 
     // The same for the spheres and the boxes, which also carry what lies on them.
     void _placeSolids(const entt::registry& registry);
+
+    // Before _moveAnchors(), in a step. The objects that are kept out of themselves are carried as a whole by what their
+    // entities did since the last step, beyond what their particles can follow: their anchors are then left with that to do. An
+    // entity that jumps (moved while the simulation is paused, or all at once) takes its object with it, as it is; one that is
+    // dragged fast leaves it the pull of a slower drag. As the cloths of the engines do, with a different measure: NvCloth and
+    // Unreal let the cloth feel a share of the motion of its frame (inertia scale, velocity scale) and none of what is beyond a
+    // threshold (teleport); here the limit is what the particles are allowed to do.
+    template<typename Solver>
+    void _carryHeld(const entt::registry& registry, Solver& solver, Bodies& bodies, uint32_t substeps) const;
 
     // The anchors go where their entities are.
     template<typename Solver>

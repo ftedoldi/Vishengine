@@ -397,6 +397,33 @@ TEST_F(GpuParticleSolverTest, ARopeWhoseEndIsMovedAroundMovesAsOnTheCpu) {
     EXPECT_LT(LargestDifference(), 1e-4f);
 }
 
+TEST_F(GpuParticleSolverTest, ParticlesThatAreCarriedMoveAsAWholeWithTheirVelocitiesAsOnTheCpu) {
+    if (!HasOpenGL()) { return; }
+    SetSettings({.Gravity = glm::vec3{0.f}});
+    // Two ropes: the second one is carried, a quarter of a turn around Z about its fixed end and then 3 m along Z.
+    const auto turn{glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f})};
+    OnBoth([&](auto& solver) {
+        static_cast<void>(AddRope(solver, glm::vec3{0.f}, 4));
+        const auto carried{AddRope(solver, {0.f, 0.f, 1.f}, 4)};
+        solver.SetVelocity(carried.First + 4, {1.f, 0.f, 0.f});
+        solver.SetVelocity(2, {1.f, 0.f, 0.f});
+        solver.CarryParticles(carried, {0.f, 0.f, 1.f}, turn, {0.f, 0.f, 3.f});
+    });
+    EXPECT_VEC3_NEAR(Solver->ReadPositions()[5], glm::vec3(0.f, 0.f, 4.f), 1e-6f);
+    EXPECT_LT(LargestDifference(), 1e-6f);
+    EXPECT_VEC3_NEAR(Solver->ReadVelocities()[9], glm::vec3(0.f, 1.f, 0.f), 1e-6f) << "turned with it";
+    EXPECT_VEC3_NEAR(Solver->ReadVelocities()[2], glm::vec3(1.f, 0.f, 0.f), 1e-6f) << "of the other rope";
+    // Its fixed end is moved from where it was carried to, and the rest follows as on the CPU.
+    for (int frame{1}; frame <= 30; ++frame) {
+        OnBoth([&](auto& solver) {
+            solver.MoveFixedParticle(5, {0.f, 0.01f * static_cast<float>(frame), 4.f});
+            solver.Step(Step);
+        });
+    }
+    EXPECT_VEC3_NEAR(Solver->ReadPositions()[5], glm::vec3(0.f, 0.3f, 4.f), 1e-6f);
+    EXPECT_LT(LargestDifference(), 1e-4f);
+}
+
 TEST_F(GpuParticleSolverTest, AFixedParticleThatStaysWhereItIsRunsNoShader) {
     if (!HasOpenGL()) { return; }
     static_cast<void>(AddRope(*Solver, {1.f, 2.f, 3.f}, 4));
@@ -1467,6 +1494,53 @@ TEST_F(GpuParticleSolverTest, AnObjectKeptOutOfItselfTouchesTheOthersAtItsRadius
     EXPECT_LT(Solver->ReadPositions()[falling].y, -2.f);
 }
 
+TEST_F(GpuParticleSolverTest, AParticleOfAnObjectKeptOutOfItselfGoesNoFurtherThanAPartOfThatInASubstepAsOnTheCpu) {
+    if (!HasOpenGL()) { return; }
+    // Far from each other: nothing touches. One too fast, one slow enough, and one that is not kept out of anything; then they fall.
+    OnBoth([](auto& solver) {
+        const std::vector positions{glm::vec3{0.f}, glm::vec3{0.f, 50.f, 0.f}};
+        const auto object{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.SelfDistance = 0.1f})};
+        const auto free{solver.AddParticles(std::vector{glm::vec3{0.f, -50.f, 0.f}}, std::vector{1.f})};
+        solver.SetVelocity(object.First, {60.f, 0.f, 80.f});
+        solver.SetVelocity(object.First + 1, {3.f, 0.f, 4.f});
+        solver.SetVelocity(free.First, {60.f, 0.f, 80.f});
+    });
+    Simulate(Step);
+    const auto limit{ParticleSolver::SelfTravelShare * 0.1f * 10.f};
+    // The gravity of a step moves it by 1.5 mm.
+    EXPECT_NEAR(glm::length(Solver->ReadPositions()[0]), limit, 2e-3f);
+    EXPECT_GT(glm::distance(Solver->ReadPositions()[2], glm::vec3(0.f, -50.f, 0.f)), 1.6f) << "not kept out of anything";
+    EXPECT_LT(LargestDifference(), 1e-4f);
+    Simulate(3.f);
+    EXPECT_NEAR(glm::length(Solver->ReadVelocities()[1]), limit / Step, 1e-2f) << "what falls stops getting faster";
+    EXPECT_LT(Solver->ReadVelocities()[2].y, -25.f);
+    EXPECT_LT(LargestDifference(), 1e-2f);
+}
+
+TEST_F(GpuParticleSolverTest, WhatIsKeptOutOfItselfLeavesWhatItIsInAsFastAsItMayGoAsOnTheCpu) {
+    if (!HasOpenGL()) { return; }
+    SetSettings({.Gravity = glm::vec3{0.f}});
+    // A meter under a floor that is put on them, and one in a box: of an object that is kept out of itself, far from each other.
+    // And one that is not, under the floor.
+    OnBoth([](auto& solver) {
+        const std::vector positions{glm::vec3{0.f, -1.f, 0.f}, glm::vec3{50.f, 1.f, 0.f}};
+        static_cast<void>(solver.AddParticles(positions, std::vector<float>(2, 1.f), {.Radius = 0.02f, .SelfDistance = 0.1f}));
+        static_cast<void>(solver.AddParticles(std::vector{glm::vec3{20.f, -1.f, 0.f}}, std::vector{1.f}, {.Radius = 0.02f, .WithEachOther = true}));
+        solver.SetPlanes(std::vector{Floor});
+        solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Box, .Position = {50.f, 1.2f, 0.f}, .HalfSize = glm::vec3{1.f}}});
+    });
+    Simulate(Step);
+    // 2 cm in each of the 10 substeps: a fifth of how far they are kept. The other one, all the way.
+    EXPECT_NEAR(Solver->ReadPositions()[0].y, -0.8f, 1e-5f);
+    EXPECT_NEAR(Solver->ReadPositions()[1].y, 0.8f, 1e-5f) << "out of the bottom of the box, which is the nearest side";
+    EXPECT_NEAR(Solver->ReadPositions()[2].y, 0.02f, 1e-6f);
+    EXPECT_LT(LargestDifference(), 1e-5f);
+    Simulate(6.f * Step);
+    EXPECT_NEAR(Solver->ReadPositions()[0].y, 0.02f, 1e-5f);
+    EXPECT_LT(glm::length(Solver->ReadVelocities()[0]), 1e-3f) << "taken out, not thrown";
+    EXPECT_LT(LargestDifference(), 1e-5f);
+}
+
 TEST_F(GpuParticleSolverTest, WhatTakesThePlaceOfAnObjectKeptOutOfItselfIsNot) {
     if (!HasOpenGL()) { return; }
     SetSettings(WithoutGravity);
@@ -1540,12 +1614,12 @@ TEST_F(GpuParticleSolverTest, AClothThatIsKeptOutOfItselfDoesNotFallIntoItself) 
         least = std::min(least, closest(Solver->ReadPositions()));
         leastOnTheCpu = std::min(leastOnTheCpu, closest(Reference.GetPositions()));
     }
-    // Measured: 0.56 at the least while it falls, and 0.63 or 0.80 when it lies, as its folds happen to fall: softer than on the
-    // CPU, where it lies at 1.00. But there it gets to 0.16 for a moment while it falls: the pairs are looked for once in a step,
-    // where the particles are going, and what holds a cloth together turns them.
-    EXPECT_GT(least, 0.3f);
-    EXPECT_GT(closest(Solver->ReadPositions()), 0.5f);
-    EXPECT_GT(leastOnTheCpu, 0.05f);
+    // Measured: 0.65 at the least while it falls and 1.00 when it lies, and on the CPU 0.89 and 1.00. Softer than on the CPU
+    // while it falls: all the particles are pushed at once there. (Before its particles were kept from going further than a
+    // part of that distance in a substep: 0.56, and 0.63 or 0.80 when it lay; on the CPU 0.16 while it fell.)
+    EXPECT_GT(least, 0.5f);
+    EXPECT_GT(closest(Solver->ReadPositions()), 0.9f);
+    EXPECT_GT(leastOnTheCpu, 0.8f);
     EXPECT_GT(closest(Reference.GetPositions()), 0.9f);
 }
 

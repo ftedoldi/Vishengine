@@ -116,7 +116,7 @@ void main() {
     const vec3 correctionBeforeTheColliders = correction;
     if (isFree) {
         TouchedColliders touched;
-        PushOutOfColliders(position, correction, velocity, radius, touched);
+        PushOutOfColliders(position, correction, velocity, radius, LeavingTravelOf(particle), touched);
         velocity += correction / SubstepSeconds;
     }
     newPositions[particle] = vec4(position, positionAndWeight.w);

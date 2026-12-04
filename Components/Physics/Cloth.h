@@ -45,5 +45,9 @@ struct Cloth {
     // squares, which is much more than it is thick (a particle that came closer would go through the square that four others make,
     // where there is nothing: only the particles collide). Without it the cloth goes through itself, and costs less: with it all its
     // particles look around them in every substep.
+    // A cloth that is across itself stays so, so it is kept from getting there: its particles go no faster than a fifth of the
+    // shorter side of its squares in a substep (12 m/s with squares of 10 cm and 10 substeps: it falls no faster), and what its
+    // entity does faster than a quarter of that carries the cloth as a whole, as it is, instead of pulling it by its pins. An
+    // entity that jumps takes its cloth with it.
     bool CollidesWithItself{true};
 };

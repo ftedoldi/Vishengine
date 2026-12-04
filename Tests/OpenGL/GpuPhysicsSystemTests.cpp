@@ -437,6 +437,70 @@ TEST_F(GpuPhysicsSystemTest, WhatIsDestroyedLeavesTheOthersWhereTheyAre) {
     EXPECT_LT(LargestShapeDifference(), Near);
 }
 
+TEST_F(GpuPhysicsSystemTest, AClothKeptOutOfItselfGoesWithItsEntityThatJumpsAsOnTheCpu) {
+    // Kept out of itself: its particles touch each other, which the two solvers do in different ways, when they do. Hanging and
+    // carried, they do not.
+    auto kept{SmallCloth};
+    kept.CollidesWithItself = true;
+    const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, kept)};
+    Run(10);
+    ASSERT_LT(LargestShapeDifference(), Near);
+    const auto lowest{GpuParticlesOf(cloth).back()};
+    // Somewhere else, turned around, all at once; and then dragged fast.
+    Move(cloth, Transform{{3.f, 1.f, -2.f}, glm::angleAxis(glm::radians(120.f), glm::vec3{0.f, 1.f, 0.f})});
+    Frame();
+    EXPECT_LT(LargestShapeDifference(), Near);
+    EXPECT_GT(glm::distance(GpuParticlesOf(cloth).back(), lowest), 3.f) << "all of it went";
+    for (int frame{1}; frame <= 5; ++frame) {
+        Move(cloth, Transform{{3.f + 0.3f * static_cast<float>(frame), 1.f, -2.f}, glm::angleAxis(glm::radians(120.f), glm::vec3{0.f, 1.f, 0.f})});
+        Frame();
+    }
+    EXPECT_LT(LargestShapeDifference(), Near);
+}
+
+TEST_F(GpuPhysicsSystemTest, AClothCarriedUnderAFloorComesOutOfItWithoutFallingIntoItself) {
+    MakeFloor();
+    // As Cloth makes it by default, hanging 2.5 m over the floor: 21 by 21 particles, kept 10 cm apart.
+    const auto cloth{MakeCloth(Transform{{0.f, 2.5f, 0.f}}, Cloth{})};
+    Run(60);
+    // Its entity put near the floor all at once, as moved while the simulation is paused: the cloth goes with it as it hangs,
+    // most of it under the floor.
+    Move(cloth, Transform{{0.f, 0.3f, 1.f}});
+    // Of how far its particles are kept, how far the two that are the closest are: of the ones that are not next to each other
+    // on a thread.
+    const auto closest{[](const std::span<const glm::vec3> particles) {
+        auto least{1.f};
+        for (uint32_t i{0}; i < particles.size(); ++i) {
+            for (auto j{i + 1}; j < particles.size(); ++j) {
+                const auto apart{glm::abs(glm::ivec2{i % 21, i / 21} - glm::ivec2{j % 21, j / 21})};
+                if (apart.x + apart.y > 1) {
+                    least = std::min(least, glm::distance(particles[i], particles[j]) / 0.1f);
+                }
+            }
+        }
+        return least;
+    }};
+    auto least{1.f};
+    auto leastOnTheCpu{1.f};
+    auto lowest{0.f};
+    for (int frame{0}; frame < 90; ++frame) {
+        Frame();
+        least = std::min(least, closest(GpuParticlesOf(cloth)));
+        leastOnTheCpu = std::min(leastOnTheCpu, closest(std::span{Cpu.Shapes.Positions}.first(21 * 21)));
+        if (frame == 0) {
+            lowest = std::ranges::min(GpuParticlesOf(cloth), {}, &glm::vec3::y).y;
+        }
+    }
+    EXPECT_LT(lowest, -0.5f) << "under the floor after the first step: it comes out a little at a time";
+    // Measured: 0.74 and 0.76. Taken out of the floor all at once, all of it on the floor in a substep: 0.40 and 0.05, and it
+    // went through itself 80 and 426 times (see the measure at the end of this file).
+    EXPECT_GT(least, 0.6f);
+    EXPECT_GT(leastOnTheCpu, 0.6f);
+    for (const auto particle : GpuParticlesOf(cloth)) {
+        ASSERT_GT(particle.y, 0.019f) << "out of the floor in the end";
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The spheres and the boxes
 // ---------------------------------------------------------------------------------------------------------------------
@@ -759,23 +823,26 @@ TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnIsDrawnBetweenTheLastTwoSteps) {
 // ---------------------------------------------------------------------------------------------------------------------
 //
 // Measured on 2026-12-04 (Release), the default cloth (21 x 21 particles, 10 cm apart, 10 substeps), on the GPU and on the CPU:
-// how many times a particle went through a triangle of its cloth, and at the end how many pairs of particles are closer than 0.9
-// of how far they are kept. On the GPU the numbers change from a run to the next (864 or 1111, 35 or 27 or 0 pairs).
-//   let go upright over the floor         0 and 0 times          0 and 0 pairs
-//   let go over a sphere                  0 and 0                0 and 0
-//   a ball pushed through it              0 and 0                0 and 0
-//   dragged at 6 m/s at the most          0 and 0                0 and 0
-//   dragged at 12 m/s                     7 and 15               0 and 0
-//   dragged at 24 m/s                     102 and 146            0 and 0
-//   dragged at 48 m/s                     19227 and 25310        0 and 3 (203 on the GPU in another run)
-//   its entity moved all at once          864 and 1700           35 and 4: it stays knotted
-//   its entity put on the floor at once   99 and 204             0 and 0
-// So it stays out of itself until what holds it goes faster than about 10 m/s, or jumps: nothing limits how fast a particle goes,
-// and one that goes further than the cloth is thick in a substep is on the other side before anything pushes it back. What is
-// across stays across: two particles are kept apart, on whichever side of each other they are.
-// Tried the same day and not kept: no particle of the cloth faster than a fifth of how far they are kept in a substep (Mueller,
-// Ten Minute Physics 15), and what holds it no faster than half of that. Nothing stays knotted then (0 pairs in every scene), and
-// moved all at once it goes through itself 4 times instead of 1111, but dragged at 12 m/s 63 times instead of 7.
+// how many times a particle went through a triangle of its cloth. Now: none, in every scene, on both.
+// Before, when nothing limited how fast a particle of the cloth goes:
+//   let go upright over the floor         0 and 0 times
+//   let go over a sphere                  0 and 0
+//   a ball pushed through it              0 and 0
+//   dragged at 6 m/s at the most          0 and 0
+//   dragged at 12 m/s                     7 and 15
+//   dragged at 24 m/s                     102 and 146
+//   dragged at 48 m/s                     19227 and 25310, and it stayed knotted
+//   its entity moved all at once          864 and 1700, and it stayed knotted
+//   its entity put on the floor at once   99 and 204
+// What was across stayed across: two particles are kept apart, on whichever side of each other they are. So it is kept from
+// getting there, in three ways, each of which these scenes needed:
+// - its particles go no further than a fifth of how far they are kept in a substep (ParticleSolver::SelfTravelShare). Alone:
+//   moved all at once 190 and 162 times, still knotted, and dragged 54 to 353 times, because its anchors still went as fast as
+//   its entity, and pulled it by its threads;
+// - what its entity does beyond a quarter of that carries it as a whole (PhysicsSystem::_carryHeld). With it: none, but put on
+//   the floor 80 and 426 times, carried under the floor and taken out of it in one substep, all of it on the same line. With the
+//   anchors left a half of what the particles may do instead of a quarter, dragged 0 to 8 times; with all of it, 1 to 11;
+// - out of a collider it is in, it comes as fast as it may go and no faster (PushOut() of ParticleColliders.glsl). With it: none.
 
 namespace {
 

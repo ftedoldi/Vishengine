@@ -1204,13 +1204,17 @@ TEST(ParticleSolver, ALayerOfAnObjectThatIsKeptOutOfItselfLiesOnAnotherOne) {
 }
 
 TEST(ParticleSolver, AnObjectKeptOutOfItselfThatIsCarriedHasNoMorePairsToCheck) {
-    // Only the pairs that may get closer than the distance: in two layers that are 50 cm apart, none of a particle of one and a
-    // particle of the other, however fast both go. Nor two of a layer: the ones next to each other go through each other, the
-    // others are further than the distance and do not come closer.
+    // Only the pairs that are near when the step begins, within what the particles travel in it: in two layers that are 50 cm
+    // apart, none of a particle of one and a particle of the other, however fast both are told to go. And of two of a layer, not
+    // the ones next to each other, which go through each other.
     ParticleSolver still{WithoutGravity()};
     static_cast<void>(AddTwoLayers(still, 0.f, 0.5f, 4, {.SelfDistance = 0.1f}));
     still.Step(Step);
-    EXPECT_EQ(still.GetContactPairCount(), 0u);
+    const auto pairsWhenStill{still.GetContactPairCount()};
+    // In a layer of 4 by 4, 10 cm apart, the pairs within 30 cm that are not next to each other: 54 of the 120, less the 24 next
+    // to each other... counted: 37 in each layer, of which the fixed one has none (nothing moves two fixed particles).
+    EXPECT_GT(pairsWhenStill, 0u);
+    EXPECT_LE(pairsWhenStill, 120u) << "none between the layers, which would be 256 more";
 
     ParticleSolver solver{WithoutGravity()};
     const auto layers{AddTwoLayers(solver, 0.f, 0.5f, 4, {.SelfDistance = 0.1f})};
@@ -1221,7 +1225,7 @@ TEST(ParticleSolver, AnObjectKeptOutOfItselfThatIsCarriedHasNoMorePairsToCheck) 
         solver.MoveFixedParticle(i, solver.GetPositions()[i] + glm::vec3{2.f, 0.f, 0.f});
     }
     solver.Step(Step);
-    EXPECT_EQ(solver.GetContactPairCount(), 0u);
+    EXPECT_EQ(solver.GetContactPairCount(), pairsWhenStill);
 
     // And each particle with the one over it, at the least, when a layer is carried into the other: 15 cm apart, further than
     // they are kept, until the lower one goes up by 20 in a step.
@@ -1244,6 +1248,84 @@ TEST(ParticleSolver, AnObjectKeptOutOfItselfTouchesTheOthersAtItsRadius) {
     const auto ball{solver.AddParticle({0.f, 0.5f, 0.f}, 1.f, 0.1f)};
     Simulate(solver, 1.f);
     EXPECT_NEAR(solver.GetDistance(object.First, ball), 0.12f, 1e-3f);
+}
+
+TEST(ParticleSolver, AParticleOfAnObjectKeptOutOfItselfGoesNoFurtherThanAPartOfThatInASubstep) {
+    ParticleSolver solver{WithoutGravity()};
+    // Far from each other: nothing touches. Kept 10 cm apart: 2 cm in a substep, 20 cm in a step of 10, which is 12 m/s.
+    const std::vector positions{glm::vec3{0.f}, glm::vec3{0.f, 50.f, 0.f}};
+    const auto object{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.SelfDistance = 0.1f})};
+    const auto free{solver.AddParticle({0.f, -50.f, 0.f}, 1.f)};
+    const glm::vec3 fast{60.f, 0.f, 80.f};
+    solver.SetVelocity(object.First, fast);
+    solver.SetVelocity(object.First + 1, {3.f, 0.f, 4.f});
+    solver.SetVelocity(free, fast);
+    solver.Step(Step);
+    const auto limit{ParticleSolver::SelfTravelShare * 0.1f * 10.f};
+    EXPECT_VEC3_NEAR(solver.GetPositions()[object.First], glm::normalize(fast) * limit, 1e-5f) << "the same way, slower";
+    EXPECT_VEC3_NEAR(solver.GetVelocities()[object.First], glm::normalize(fast) * limit / Step, 1e-3f) << "and it stays slower";
+    EXPECT_VEC3_NEAR(solver.GetPositions()[object.First + 1], glm::vec3(0.f, 50.f, 0.f) + glm::vec3(3.f, 0.f, 4.f) * Step, 1e-5f) << "slow enough";
+    EXPECT_VEC3_NEAR(solver.GetPositions()[free], glm::vec3(0.f, -50.f, 0.f) + fast * Step, 1e-4f) << "not kept out of anything";
+}
+
+TEST(ParticleSolver, TheMoreTheSubstepsTheFasterAParticleOfAnObjectKeptOutOfItselfGoes) {
+    ParticleSolver solver{WithoutGravity(20)};
+    const std::vector positions{glm::vec3{0.f}, glm::vec3{0.f, 50.f, 0.f}};
+    const auto object{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.SelfDistance = 0.1f})};
+    solver.SetVelocity(object.First, {100.f, 0.f, 0.f});
+    solver.Step(Step);
+    EXPECT_NEAR(solver.GetPositions()[object.First].x, ParticleSolver::SelfTravelShare * 0.1f * 20.f, 1e-5f);
+}
+
+TEST(ParticleSolver, WhatFallsAndIsKeptOutOfItselfStopsGettingFaster) {
+    ParticleSolver solver{};
+    const std::vector positions{glm::vec3{0.f}, glm::vec3{50.f, 0.f, 0.f}};
+    const auto object{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.SelfDistance = 0.1f})};
+    // 3 s: 29 m/s, were it free.
+    Simulate(solver, 3.f);
+    EXPECT_NEAR(solver.GetVelocities()[object.First].y, -ParticleSolver::SelfTravelShare * 0.1f * 10.f / Step, 1e-3f);
+}
+
+TEST(ParticleSolver, ParticlesThatAreCarriedMoveAsAWholeWithTheirVelocities) {
+    ParticleSolver solver{WithoutGravity()};
+    const std::vector positions{glm::vec3{1.f, 0.f, 0.f}, glm::vec3{1.f, 1.f, 0.f}, glm::vec3{2.f, 0.f, 0.f}};
+    const auto object{solver.AddParticles(positions, std::vector<float>{0.f, 1.f, 1.f})};
+    const auto other{solver.AddParticle({5.f, 5.f, 5.f}, 1.f)};
+    solver.SetVelocity(object.First + 1, {1.f, 0.f, 0.f});
+    solver.SetVelocity(other, {1.f, 0.f, 0.f});
+    // A quarter of a turn around Z, about the first one, and then 3 m along Z.
+    const auto turn{glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f})};
+    solver.CarryParticles(object, {1.f, 0.f, 0.f}, turn, {0.f, 0.f, 3.f});
+    EXPECT_VEC3_NEAR(solver.GetPositions()[object.First], glm::vec3(1.f, 0.f, 3.f), 1e-6f);
+    EXPECT_VEC3_NEAR(solver.GetPositions()[object.First + 1], glm::vec3(0.f, 0.f, 3.f), 1e-6f);
+    EXPECT_VEC3_NEAR(solver.GetPositions()[object.First + 2], glm::vec3(1.f, 1.f, 3.f), 1e-6f);
+    EXPECT_VEC3_NEAR(solver.GetVelocities()[object.First + 1], glm::vec3(0.f, 1.f, 0.f), 1e-6f) << "turned with it";
+    EXPECT_EQ(solver.GetPositions()[other], glm::vec3(5.f, 5.f, 5.f));
+    EXPECT_EQ(solver.GetVelocities()[other], glm::vec3(1.f, 0.f, 0.f));
+    // Not a motion: they go on from there as they were going, and the still one is still.
+    solver.Step(Step);
+    EXPECT_VEC3_NEAR(solver.GetPositions()[object.First + 1], glm::vec3(0.f, Step, 3.f), 1e-6f);
+    EXPECT_VEC3_NEAR(solver.GetPositions()[object.First + 2], glm::vec3(1.f, 1.f, 3.f), 1e-6f);
+    EXPECT_VEC3_NEAR(solver.GetVelocities()[object.First + 2], glm::vec3(0.f), 1e-6f);
+}
+
+TEST(ParticleSolver, WhatIsKeptOutOfItselfLeavesAFloorItIsUnderAsFastAsItMayGo) {
+    ParticleSolver solver{WithoutGravity()};
+    // A meter under a floor that is put on them: two of an object that is kept out of itself, far from each other, and one that
+    // is not.
+    const std::vector positions{glm::vec3{0.f, -1.f, 0.f}, glm::vec3{50.f, -1.f, 0.f}};
+    const auto object{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.Radius = 0.02f, .SelfDistance = 0.1f})};
+    const auto ball{solver.AddParticle({20.f, -1.f, 0.f}, 1.f, 0.02f)};
+    solver.SetPlanes(std::vector{Floor});
+    solver.Step(Step);
+    // 2 cm in each of the 10 substeps: a fifth of how far they are kept. The other one, all the way.
+    EXPECT_NEAR(solver.GetPositions()[object.First].y, -0.8f, 1e-5f);
+    EXPECT_NEAR(solver.GetPositions()[object.First + 1].y, -0.8f, 1e-5f);
+    EXPECT_NEAR(solver.GetPositions()[ball].y, 0.02f, 1e-6f);
+    // Out in another 4 steps and a substep, and still: taken out, not thrown.
+    Simulate(solver, 6.f * Step);
+    EXPECT_NEAR(solver.GetPositions()[object.First].y, 0.02f, 1e-5f);
+    EXPECT_LT(glm::length(solver.GetVelocities()[object.First]), 1e-3f);
 }
 
 TEST(ParticleSolver, WhatTakesThePlaceOfAnObjectKeptOutOfItselfIsNot) {

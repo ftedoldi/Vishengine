@@ -73,6 +73,7 @@ void SendParticles(const GLuint buffer, const uint32_t first, const std::span<co
 
 GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirectory, const ParticleSolverSettings settings)
     : _settings{settings},
+      _carryShader{shadersDirectory / "ParticleCarry.glsl"},
       _anchorShader{shadersDirectory / "ParticleAnchors.glsl"},
       _integrateShader{shadersDirectory / "ParticleIntegrate.glsl"},
       _constraintShader{shadersDirectory / "ParticleConstraints.glsl"},
@@ -266,6 +267,28 @@ void GpuParticleSolver::MoveFixedParticle(const uint32_t particle, const glm::ve
     if (position != _positions[particle]) {
         _fixedMoves.push_back({.Start = _positions[particle], .Particle = particle, .Target = position});
     }
+}
+
+void GpuParticleSolver::CarryParticles(const ParticleRange particles, const glm::vec3 pivot, const glm::quat rotation, const glm::vec3 translation) {
+    assert(_fixedMoves.empty());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PositionBinding, _positionBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VelocityBinding, _velocityBuffer);
+    _carryShader.UseProgram();
+    _carryShader.SetUniformUint("FirstParticle", particles.First);
+    _carryShader.SetUniformUint("ParticleCount", particles.Count);
+    _carryShader.SetUniformVec3("Pivot", pivot);
+    _carryShader.SetUniformQuat("Rotation", rotation);
+    _carryShader.SetUniformVec3("Translation", translation);
+    _dispatch(particles.Count);
+    // What is read back, or sent, afterwards sees what it wrote.
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    // The fixed ones are known here without reading them back: where they are moved from.
+    for (auto i{particles.First}; i < particles.First + particles.Count; ++i) {
+        if (_inverseMasses[i] == 0.f) {
+            _positions[i] = pivot + rotation * (_positions[i] - pivot) + translation;
+        }
+    }
+    _arePositionsStale = true;
 }
 
 void GpuParticleSolver::Translate(const glm::vec3 offset) {
@@ -506,6 +529,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
             shader.SetUniformFloat("LargestRadius", largestRadius);
             shader.SetUniformFloat("SamePlaceDistance", ParticleSolver::SamePlaceDistance);
             static_assert(ParticleSolver::NextToEachOther == 1.001f, "as in ParticlePairs.glsl");
+            static_assert(ParticleSolver::SelfTravelShare == 0.2f, "as in ParticleCells.glsl");
         }};
         _gridShader.UseProgram();
         _gridShader.SetUniformUint("ParticleCount", particleCount);
