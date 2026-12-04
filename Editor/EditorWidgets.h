@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -58,6 +59,13 @@ void EndPropertyTable();
 // min = max = 0 means no limits.
 bool FloatProperty(const char* label, float& value, float speed = 0.05f, float min = 0.f, float max = 0.f,
                    const char* format = "%.3f");
+
+bool UintProperty(const char* label, uint32_t& value, uint32_t min, uint32_t max);
+
+bool BoolProperty(const char* label, bool& value);
+
+// A choice among names: choice is the index of the chosen one.
+bool ChoiceProperty(const char* label, int& choice, std::span<const char* const> names);
 
 // Three drag fields colored like the axes; clicking an axis label resets that component to resetValue.
 bool Vec3Property(const char* label, glm::vec3& value, float resetValue = 0.f, float speed = 0.05f,

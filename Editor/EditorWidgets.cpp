@@ -314,6 +314,30 @@ bool FloatProperty(const char* const label, float& value, const float speed, con
     return changed;
 }
 
+bool UintProperty(const char* const label, uint32_t& value, const uint32_t min, const uint32_t max) {
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+    const bool changed{ImGui::DragScalar("##value", ImGuiDataType_U32, &value, 0.1f, &min, &max, "%u", ImGuiSliderFlags_AlwaysClamp)};
+    ImGui::PopID();
+    return changed;
+}
+
+bool BoolProperty(const char* const label, bool& value) {
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+    const bool changed{ImGui::Checkbox("##value", &value)};
+    ImGui::PopID();
+    return changed;
+}
+
+bool ChoiceProperty(const char* const label, int& choice, const std::span<const char* const> names) {
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+    const bool changed{ImGui::Combo("##value", &choice, names.data(), static_cast<int>(names.size()))};
+    ImGui::PopID();
+    return changed;
+}
+
 bool Vec3Property(const char* const label, glm::vec3& value, const float resetValue, const float speed,
                   const char* const format) {
     ImGui::PushID(label);

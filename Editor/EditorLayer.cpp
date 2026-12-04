@@ -133,9 +133,27 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
         ImGui::Separator();
         auto& debugDrawSettings{registry.ctx().emplace<DebugDrawSettings>()};
         ImGui::MenuItem("Show Picking Ray", nullptr, &debugDrawSettings.ShowPickingRay);
-        if (auto* const physicsSettings{registry.ctx().find<PhysicsSettings>()}) {
-            ImGui::MenuItem("Physics Debug Lines", nullptr, &physicsSettings->DrawDebugLines);
-        }
+        ImGui::EndMenu();
+    }
+
+    // How the physics simulates: read by it at every frame.
+    if (auto* const physicsSettings{registry.ctx().find<PhysicsSettings>()}; physicsSettings && ImGui::BeginMenu("Physics")) {
+        ImGui::MenuItem("Debug Lines", nullptr, &physicsSettings->DrawDebugLines);
+        ImGui::SetItemTooltip("A line along each constraint, a cross on each particle that collides, the colliders");
+        ImGui::Separator();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
+        ImGui::DragFloat3("Gravity", &physicsSettings->Gravity.x, 0.05f, -100.f, 100.f, "%.2f");
+        constexpr uint32_t fewestSubsteps{1};
+        constexpr uint32_t mostSubsteps{100};
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
+        ImGui::DragScalar("Substeps", ImGuiDataType_U32, &physicsSettings->Substeps, 0.1f, &fewestSubsteps, &mostSubsteps, "%u", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("In how many parts a step is divided: more is stiffer and more accurate, and costs as much more");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
+        ImGui::SliderFloat("Friction", &physicsSettings->Friction, 0.f, 2.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("How hard a contact holds what slides along it: 0 is ice, 0.5 wood on wood, 1 rubber");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
+        ImGui::SliderFloat("Restitution", &physicsSettings->Restitution, 0.f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("How much of the speed of an impact a contact gives back: 0 does not bounce");
         ImGui::EndMenu();
     }
 
