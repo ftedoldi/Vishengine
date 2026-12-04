@@ -30,10 +30,12 @@ constexpr uint32_t MaxCommonSamples{8};
 // whether something stops it or not.
 constexpr float StillTravelInRadii{0.25f};
 
-// The closest that two points get, each anywhere on its segment: from its start, along its motion.
+// The closest that two points get, each anywhere on its segment: from its start, along its motion. Each point on its own, not at the
+// same time: of two paths, not of two particles (that is TouchGoingStraight).
+// Ericson, Real-Time Collision Detection, 5.1.9 (ClosestPtSegmentSegment). His tests against zero are exact here as in his parallel
+// case: they only keep a division by zero out, and at zero both answers are good. A segment that rounding left almost a point and is
+// taken as a segment gives its own closest point, one that is taken as a point is wrong by its length, which is almost nothing.
 float SegmentDistance(const glm::vec3 startA, const glm::vec3 motionA, const glm::vec3 startB, const glm::vec3 motionB) {
-    // A segment shorter than a micrometer is a point.
-    constexpr float pointLengthSquared{1e-12f};
     const auto between{startA - startB};
     const auto lengthSquaredA{glm::dot(motionA, motionA)};
     const auto lengthSquaredB{glm::dot(motionB, motionB)};
@@ -42,20 +44,22 @@ float SegmentDistance(const glm::vec3 startA, const glm::vec3 motionA, const glm
     // Where the closest points are, from 0 at the start of each segment to 1 at its end.
     auto partA{0.f};
     auto partB{0.f};
-    if (lengthSquaredA <= pointLengthSquared && lengthSquaredB <= pointLengthSquared) {
+    if (lengthSquaredA == 0.f && lengthSquaredB == 0.f) {
         return glm::length(between);
     }
-    if (lengthSquaredA <= pointLengthSquared) {
+    if (lengthSquaredA == 0.f) {
         partB = std::clamp(alongB / lengthSquaredB, 0.f, 1.f);
-    } else if (lengthSquaredB <= pointLengthSquared) {
+    } else if (lengthSquaredB == 0.f) {
         partA = std::clamp(-alongA / lengthSquaredA, 0.f, 1.f);
     } else {
         // The closest points of the two lines, then of the segments: the one that is beyond an end goes back to it, and the other one
         // goes where it is closest to that end.
         const auto together{glm::dot(motionA, motionB)};
         const auto denominator{lengthSquaredA * lengthSquaredB - together * together};
-        // Nearly parallel: any point of the first will do, the second follows.
-        if (denominator > 1e-6f * lengthSquaredA * lengthSquaredB) {
+        // Parallel: any point of the first will do, the second follows. So nearly parallel that rounding is all of the denominator, the
+        // point of the first may be off, but along such lines the distance barely changes: the error is less than the length of the
+        // first times the sine of their angle, which there is rounding too.
+        if (denominator > 0.f) {
             partA = std::clamp((together * alongB - alongA * lengthSquaredB) / denominator, 0.f, 1.f);
         }
         partB = (together * partA + alongB) / lengthSquaredB;
