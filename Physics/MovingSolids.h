@@ -21,6 +21,8 @@ public:
         glm::vec3 AngularVelocity{0.f};
     };
 
+#pragma region Placement
+
     // Puts them there at once: the particles that are then inside a solid are taken out of it, not thrown.
     void Set(std::span<const Solid> solids);
 
@@ -31,6 +33,10 @@ public:
     // Moves them all by offset, e.g. when the origin of the solver changes.
     void Translate(glm::vec3 offset);
 
+#pragma endregion
+
+#pragma region Steps
+
     // A step of deltaSeconds begins, from where the solids are.
     void BeginStep(float deltaSeconds);
 
@@ -40,14 +46,20 @@ public:
     // The solids are where they had to go.
     void EndStep();
 
+#pragma endregion
+
+#pragma region Getters
+
     // Where they are now: during a step, in its current substep.
-    [[nodiscard]] std::span<const Solid> Get() const { return _solids; }
+    [[nodiscard]] std::span<const Solid> Get() const;
 
     // Where they are when the step ends.
-    [[nodiscard]] std::span<const Solid> GetTargets() const { return _targets; }
+    [[nodiscard]] std::span<const Solid> GetTargets() const;
 
     // Of each, during the current step.
-    [[nodiscard]] std::span<const Motion> GetMotions() const { return _motions; }
+    [[nodiscard]] std::span<const Motion> GetMotions() const;
+
+#pragma endregion
 
 private:
     std::vector<Solid> _solids{};

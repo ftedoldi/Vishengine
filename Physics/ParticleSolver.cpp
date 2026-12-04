@@ -52,22 +52,7 @@ glm::vec3 SlideTakenBack(const glm::vec3 slide, const float hold) {
 
 ParticleSolver::ParticleSolver(const ParticleSolverSettings settings) : _settings{settings} {}
 
-uint32_t ParticleSolver::_allocateParticles(const uint32_t count) {
-    if (const auto first{_particleRanges.Allocate(count)}) {
-        return *first;
-    }
-    const auto capacity{_particleRanges.GrowToFit(count)};
-    // The new places: still, fixed particles.
-    _positions.resize(capacity, glm::vec3{0.f});
-    _velocities.resize(capacity, glm::vec3{0.f});
-    _corrections.resize(capacity, glm::vec3{0.f});
-    _inverseMasses.resize(capacity, 0.f);
-    _radii.resize(capacity, 0.f);
-    _groups.resize(capacity, 0);
-    _restPositions.resize(capacity, glm::vec3{0.f});
-    _selfDistances.resize(capacity, 0.f);
-    return *_particleRanges.Allocate(count);
-}
+#pragma region Particles
 
 ParticleRange ParticleSolver::AddParticles(const std::span<const glm::vec3> positions, const std::span<const float> inverseMasses, const ParticleCollision collision) {
     assert(positions.size() == inverseMasses.size() && !positions.empty() && collision.Radius >= 0.f && collision.SelfDistance >= 0.f);
@@ -106,14 +91,6 @@ void ParticleSolver::RemoveParticles(const ParticleRange particles) {
     _particleRanges.Free(particles.First, particles.Count);
 }
 
-ConstraintRange ParticleSolver::AddDistanceConstraints(const std::span<const DistanceConstraint> constraints) {
-    return _constraints.Add(constraints, _inverseMasses);
-}
-
-void ParticleSolver::RemoveDistanceConstraints(const ConstraintRange constraints) {
-    _constraints.Remove(constraints);
-}
-
 uint32_t ParticleSolver::AddParticle(const glm::vec3 position, const float mass, const float radius) {
     assert(mass > 0.f);
     const auto inverseMass{1.f / mass};
@@ -124,6 +101,30 @@ uint32_t ParticleSolver::AddFixedParticle(const glm::vec3 position, const float 
     constexpr float inverseMass{0.f};
     return AddParticles({&position, 1}, {&inverseMass, 1}, {.Radius = radius, .WithEachOther = true}).First;
 }
+
+#pragma endregion
+
+#pragma region Constraints
+
+ConstraintRange ParticleSolver::AddDistanceConstraints(const std::span<const DistanceConstraint> constraints) {
+    return _constraints.Add(constraints, _inverseMasses);
+}
+
+void ParticleSolver::RemoveDistanceConstraints(const ConstraintRange constraints) {
+    _constraints.Remove(constraints);
+}
+
+uint32_t ParticleSolver::AddDistanceConstraint(const DistanceConstraint constraint) {
+    return AddDistanceConstraints({&constraint, 1}).First;
+}
+
+uint32_t ParticleSolver::AddDistanceConstraint(const uint32_t first, const uint32_t second, const float compliance) {
+    return AddDistanceConstraint({.First = first, .Second = second, .RestLength = GetDistance(first, second), .Compliance = compliance});
+}
+
+#pragma endregion
+
+#pragma region Colliders
 
 void ParticleSolver::SetPlanes(const std::span<const Plane> planes) {
     _planes.Set(planes);
@@ -141,13 +142,7 @@ void ParticleSolver::MoveSolid(const uint32_t solid, const Solid& target) {
     _solids.Move(solid, target);
 }
 
-uint32_t ParticleSolver::AddDistanceConstraint(const DistanceConstraint constraint) {
-    return AddDistanceConstraints({&constraint, 1}).First;
-}
-
-uint32_t ParticleSolver::AddDistanceConstraint(const uint32_t first, const uint32_t second, const float compliance) {
-    return AddDistanceConstraint({.First = first, .Second = second, .RestLength = GetDistance(first, second), .Compliance = compliance});
-}
+#pragma endregion
 
 void ParticleSolver::Step(const float deltaSeconds) {
     if (!(deltaSeconds > 0.f) || _settings.Substeps == 0) {
@@ -178,6 +173,8 @@ void ParticleSolver::Step(const float deltaSeconds) {
     _solids.EndStep();
 }
 
+#pragma region Moving particles
+
 void ParticleSolver::SetVelocity(const uint32_t particle, const glm::vec3 velocity) {
     // A fixed particle stays still.
     if (_inverseMasses[particle] > 0.f) {
@@ -185,16 +182,16 @@ void ParticleSolver::SetVelocity(const uint32_t particle, const glm::vec3 veloci
     }
 }
 
+void ParticleSolver::MoveFixedParticle(const uint32_t particle, const glm::vec3 position) {
+    assert(_inverseMasses[particle] == 0.f);
+    _fixedParticleMoves.push_back({.Particle = particle, .Start = _positions[particle], .Target = position});
+}
+
 void ParticleSolver::CarryParticles(const ParticleRange particles, const glm::vec3 pivot, const glm::quat rotation, const glm::vec3 translation) {
     for (auto i{particles.First}; i < particles.First + particles.Count; ++i) {
         _positions[i] = pivot + rotation * (_positions[i] - pivot) + translation;
         _velocities[i] = rotation * _velocities[i];
     }
-}
-
-void ParticleSolver::MoveFixedParticle(const uint32_t particle, const glm::vec3 position) {
-    assert(_inverseMasses[particle] == 0.f);
-    _fixedParticleMoves.push_back({.Particle = particle, .Start = _positions[particle], .Target = position});
 }
 
 void ParticleSolver::SetPosition(const uint32_t particle, const glm::vec3 position) {
@@ -209,8 +206,87 @@ void ParticleSolver::Translate(const glm::vec3 offset) {
     _solids.Translate(offset);
 }
 
+#pragma endregion
+
+#pragma region Getters
+
+std::span<const Plane> ParticleSolver::GetPlanes() const {
+    return _planes.Get();
+}
+
+std::span<const Solid> ParticleSolver::GetSolids() const {
+    return _solids.Get();
+}
+
 float ParticleSolver::GetDistance(const uint32_t first, const uint32_t second) const {
     return glm::distance(_positions[first], _positions[second]);
+}
+
+std::span<const glm::vec3> ParticleSolver::GetPositions() const {
+    return _positions;
+}
+
+std::span<const glm::vec3> ParticleSolver::GetVelocities() const {
+    return _velocities;
+}
+
+std::span<const float> ParticleSolver::GetRadii() const {
+    return _radii;
+}
+
+std::size_t ParticleSolver::GetContactPairCount() const {
+    return _contactPairs.size();
+}
+
+std::size_t ParticleSolver::GetSearchedParticleCount() const {
+    return _searchedParticles.size();
+}
+
+std::span<const DistanceConstraint> ParticleSolver::GetDistanceConstraints() const {
+    return _constraints.Get();
+}
+
+std::span<const uint8_t> ParticleSolver::GetConstraintColors() const {
+    return _constraints.GetColors();
+}
+
+uint32_t ParticleSolver::GetConstraintColorCount() const {
+    return _constraints.GetColorCount();
+}
+
+std::span<const float> ParticleSolver::GetInverseMasses() const {
+    return _inverseMasses;
+}
+
+std::size_t ParticleSolver::GetParticleCount() const {
+    return _positions.size();
+}
+
+const ParticleSolverSettings& ParticleSolver::GetSettings() const {
+    return _settings;
+}
+
+#pragma endregion
+
+void ParticleSolver::SetSettings(const ParticleSolverSettings settings) {
+    _settings = settings;
+}
+
+uint32_t ParticleSolver::_allocateParticles(const uint32_t count) {
+    if (const auto first{_particleRanges.Allocate(count)}) {
+        return *first;
+    }
+    const auto capacity{_particleRanges.GrowToFit(count)};
+    // The new places: still, fixed particles.
+    _positions.resize(capacity, glm::vec3{0.f});
+    _velocities.resize(capacity, glm::vec3{0.f});
+    _corrections.resize(capacity, glm::vec3{0.f});
+    _inverseMasses.resize(capacity, 0.f);
+    _radii.resize(capacity, 0.f);
+    _groups.resize(capacity, 0);
+    _restPositions.resize(capacity, glm::vec3{0.f});
+    _selfDistances.resize(capacity, 0.f);
+    return *_particleRanges.Allocate(count);
 }
 
 void ParticleSolver::_integrate(const float substepSeconds) {
@@ -253,71 +329,130 @@ void ParticleSolver::_solveDistanceConstraints(const float substepSeconds) {
     }
 }
 
-void ParticleSolver::_chooseSearchedParticles(const float slack) {
-    // Where a particle may be during the step, and touch another one.
-    const auto sweptBoxOf{[&](const uint32_t index) {
-        const auto particle{_collidingParticles[index]};
-        const auto start{_positions[particle]};
-        const auto end{start + _stepMotions[index]};
-        const glm::vec3 margin{_radii[particle] + slack};
-        return Box{glm::min(start, end) - margin, glm::max(start, end) + margin};
-    }};
+void ParticleSolver::_solveContacts(const float substepSeconds) {
+    _touchingContacts.clear();
+    // How far a particle went in this substep by its motion: its velocity, and what the constraints added to it. Not what took it out
+    // of an overlap, which is not counted in _corrections.
+    const auto motionOf{[&](const uint32_t particle) { return _velocities[particle] * substepSeconds + _corrections[particle]; }};
+    // And what leaving an overlap may add to it.
+    const auto allowance{VE::Particle::LeavingSubsteps * glm::length(_settings.Gravity) * substepSeconds * substepSeconds};
 
-    // The objects: the particles that were added together are next to each other, and have the group of their object. The ones that
-    // collide with everything have none: those that are next to each other count as one object here.
-    _sweptObjects.clear();
-    auto hasGrouped{false};
-    for (uint32_t index{0}; index < _collidingParticles.size(); ++index) {
-        const auto group{_groups[_collidingParticles[index]]};
-        if (index == 0 || group != _groups[_collidingParticles[index - 1]]) {
-            _sweptObjects.push_back({.Bounds = Box::Empty(), .Partners = Box::Empty(), .First = index, .Count = 0, .IsGrouped = group != 0});
-            hasGrouped = hasGrouped || group != 0;
+    // Particle against particle: a distance constraint that only pushes, when they are closer than their radii. The velocities are still
+    // the ones of the free motion: what they were doing before the contact.
+    for (const auto [first, second, distance] : _contactPairs) {
+        const auto difference{_positions[first] - _positions[second]};
+        const auto length{glm::length(difference)};
+        const auto minimum{distance > 0.f ? distance : _radii[first] + _radii[second]};
+        if (length >= minimum) {
+            continue;
         }
-        ++_sweptObjects.back().Count;
-        _sweptObjects.back().Bounds.Grow(sweptBoxOf(index));
-    }
-    _searchedParticles.clear();
-    _searchesGrouped.clear();
-    if (!hasGrouped) {
-        _searchedParticles = _collidingParticles;
-        _searchesGrouped.assign(_collidingParticles.size(), 0);
-        return;
+        const auto normal{length < VE::Particle::SamePlaceDistance ? SamePlaceDirection : difference / length};
+        _touchingContacts.push_back({.First = first, .Second = second, .Normal = normal,
+                                     .NormalSpeedBefore = glm::dot(normal, _velocities[first] - _velocities[second])});
+        const auto depth{minimum - length};
+        const auto push{depth / (_inverseMasses[first] + _inverseMasses[second]) * normal};
+        _positions[first] += _inverseMasses[first] * push;
+        _positions[second] -= _inverseMasses[second] * push;
+        // The part of the overlap that they made in this substep, by coming closer, is stopped: a motion. The rest was already there.
+        const auto stopped{std::clamp((allowance - glm::dot(normal, motionOf(first) - motionOf(second))) / depth, 0.f, 1.f)};
+        _corrections[first] += stopped * _inverseMasses[first] * push;
+        _corrections[second] -= stopped * _inverseMasses[second] * push;
+
+        // What the two slid along each other in this substep is taken back, shared as the push is: a motion too.
+        const auto slide{motionOf(first) - motionOf(second)};
+        const auto back{SlideTakenBack(slide - glm::dot(slide, normal) * normal, _settings.Friction * depth) / (_inverseMasses[first] + _inverseMasses[second])};
+        _positions[first] -= _inverseMasses[first] * back;
+        _positions[second] += _inverseMasses[second] * back;
+        _corrections[first] -= _inverseMasses[first] * back;
+        _corrections[second] += _inverseMasses[second] * back;
     }
 
-    // Which objects are near which: sorted by where they begin along X, each is compared only with the ones that begin before it ends.
-    _objectOrder.resize(_sweptObjects.size());
-    std::ranges::iota(_objectOrder, 0u);
-    std::ranges::sort(_objectOrder, {}, [&](const uint32_t object) { return _sweptObjects[object].Bounds.Min.x; });
-    const auto meet{[](SweptObject& object, const SweptObject& other) {
-        if (object.IsGrouped) {
-            object.Partners.Grow(other.Bounds);
-            object.MeetsGrouped = object.MeetsGrouped || other.IsGrouped;
-        }
+    // Particle against what does not give way, a plane or a solid: the particle takes all the correction.
+    // separation: how far out of it the particle is, which is less than 0. surfaceSpeed: how fast its surface goes along normal where
+    // the particle is. surfaceVelocity: how its surface moves along itself there.
+    const auto pushOut{[&](const uint32_t particle, const glm::vec3 normal, const float separation, const float surfaceSpeed, const glm::vec3 surfaceVelocity) {
+        _touchingContacts.push_back({.First = particle, .Second = StaticSide, .Normal = normal,
+                                     .NormalSpeedBefore = glm::dot(normal, _velocities[particle]) - surfaceSpeed, .StaticSpeed = surfaceSpeed});
+        const auto stopped{std::clamp((allowance + surfaceSpeed * substepSeconds - glm::dot(normal, motionOf(particle))) / -separation, 0.f, 1.f)};
+        // Out of the part of the overlap that was already there, all the way: but a particle of an object that is kept out of
+        // itself by no more than it may travel in a substep (see SelfTravelShare). As the largest speed at which an overlap is
+        // left in Macklin et al., "Small Steps in Physics Simulation", 2019, eq. 10.
+        const auto selfDistance{_selfDistances[particle]};
+        const auto alreadyThere{-separation * (1.f - stopped)};
+        const auto left{selfDistance > 0.f ? std::min(alreadyThere, VE::Particle::SelfTravelShare * selfDistance) : alreadyThere};
+        _positions[particle] += (-separation * stopped + left) * normal;
+        _corrections[particle] -= stopped * separation * normal;
+
+        // What it slid along the surface in this substep is taken back.
+        const auto slide{motionOf(particle) - surfaceVelocity * substepSeconds};
+        const auto back{SlideTakenBack(slide - glm::dot(slide, normal) * normal, _settings.Friction * -separation)};
+        _positions[particle] -= back;
+        _corrections[particle] -= back;
     }};
-    for (auto a{0uz}; a < _objectOrder.size(); ++a) {
-        auto& first{_sweptObjects[_objectOrder[a]]};
-        for (auto b{a + 1}; b < _objectOrder.size() && _sweptObjects[_objectOrder[b]].Bounds.Min.x <= first.Bounds.Max.x; ++b) {
-            auto& second{_sweptObjects[_objectOrder[b]]};
-            if ((first.IsGrouped || second.IsGrouped) && first.Bounds.Intersect(second.Bounds)) {
-                meet(first, second);
-                meet(second, first);
+    const auto planes{_planes.Get()};
+    const auto planeSpeeds{_planes.GetSpeeds()};
+    const auto solids{_solids.Get()};
+    const auto solidMotions{_solids.GetMotions()};
+    for (const auto particle : _collidingParticles) {
+        if (_inverseMasses[particle] == 0.f) {
+            continue;
+        }
+        for (auto plane{0uz}; plane < planes.size(); ++plane) {
+            const auto& [normal, distance]{planes[plane]};
+            const auto separation{glm::dot(normal, _positions[particle]) + distance - _radii[particle]};
+            if (separation < 0.f) {
+                // A plane that moves: how fast its surface comes, where the particle is. Along itself, a plane does not move.
+                pushOut(particle, normal, separation, glm::dot(planeSpeeds[plane].Gradient, _positions[particle]) + planeSpeeds[plane].Offset, glm::vec3{0.f});
+            }
+        }
+        for (auto solid{0uz}; solid < solids.size(); ++solid) {
+            // A solid that moves and turns: how its surface goes where the particle is.
+            const auto surfaceVelocity{solidMotions[solid].Velocity + glm::cross(solidMotions[solid].AngularVelocity, _positions[particle] - solids[solid].Position)};
+            // How the particle moved in this substep, as the solid saw it: what tells the sides of a mesh.
+            const auto [normal, distance]{FindSurface(solids[solid], _positions[particle], motionOf(particle) - surfaceVelocity * substepSeconds, _radii[particle])};
+            if (const auto separation{distance - _radii[particle]}; separation < 0.f) {
+                pushOut(particle, normal, separation, glm::dot(normal, surfaceVelocity), surfaceVelocity);
             }
         }
     }
+}
 
-    // The particles that collide with everything are all searched: they have each other. The ones of an object, only where another
-    // object is. Their motions are packed along with them.
-    for (const auto& object : _sweptObjects) {
-        for (auto index{object.First}; index < object.First + object.Count; ++index) {
-            if (object.IsGrouped && !sweptBoxOf(index).Intersect(object.Partners)) {
-                continue;
-            }
-            _stepMotions[_searchedParticles.size()] = _stepMotions[index];
-            _searchedParticles.push_back(_collidingParticles[index]);
-            _searchesGrouped.push_back(object.MeetsGrouped ? 1 : 0);
+void ParticleSolver::_solveContactVelocities(const float substepSeconds) {
+    // Slower impacts do not bounce: what the gravity adds in a couple of substeps. Otherwise a particle at rest on the floor, which the
+    // gravity pushes into it at every substep, would bounce up by a little every time.
+    const auto restingSpeed{VE::Particle::RestingSubsteps * glm::length(_settings.Gravity) * substepSeconds};
+    for (const auto& [first, second, normal, normalSpeedBefore, staticSpeed] : _touchingContacts) {
+        const auto isStatic{second == StaticSide};
+        const auto weightFirst{_inverseMasses[first]};
+        const auto weightSecond{isStatic ? 0.f : _inverseMasses[second]};
+        // Of the first seen from the second: from the surface of the plane, when it moves.
+        const auto normalSpeed{glm::dot(normal, _velocities[first] - (isStatic ? glm::vec3{0.f} : _velocities[second])) - staticSpeed};
+        // Coming closer: they bounce back by the restitution. Already going apart: they go on as they were, the push does not add to it.
+        const auto isImpact{normalSpeedBefore < -restingSpeed};
+        const auto wantedSpeed{isImpact ? -_settings.Restitution * normalSpeedBefore : std::max(normalSpeedBefore, 0.f)};
+        // Shared as the corrections are, by the inverse masses: the momentum does not change.
+        const auto change{(wantedSpeed - normalSpeed) / (weightFirst + weightSecond) * normal};
+        _velocities[first] += weightFirst * change;
+        if (!isStatic) {
+            _velocities[second] -= weightSecond * change;
         }
     }
-    _stepMotions.resize(_searchedParticles.size());
+}
+
+void ParticleSolver::_push(const uint32_t first, const uint32_t second, const glm::vec3 direction, const float deltaLambda) {
+    const auto correctionFirst{_inverseMasses[first] * deltaLambda * direction};
+    const auto correctionSecond{-_inverseMasses[second] * deltaLambda * direction};
+    _positions[first] += correctionFirst;
+    _positions[second] += correctionSecond;
+    _corrections[first] += correctionFirst;
+    _corrections[second] += correctionSecond;
+}
+
+void ParticleSolver::_updateVelocities(const float substepSeconds) {
+    const auto inverseSubstep{1.f / substepSeconds};
+    for (auto i{0uz}; i < _positions.size(); ++i) {
+        _velocities[i] += _corrections[i] * inverseSubstep;
+    }
 }
 
 void ParticleSolver::_findContactPairs(const float deltaSeconds) {
@@ -616,6 +751,73 @@ void ParticleSolver::_findContactPairs(const float deltaSeconds) {
     _contactPairs.insert(_contactPairs.end(), _stoppedPairs.begin(), repeated.begin());
 }
 
+void ParticleSolver::_chooseSearchedParticles(const float slack) {
+    // Where a particle may be during the step, and touch another one.
+    const auto sweptBoxOf{[&](const uint32_t index) {
+        const auto particle{_collidingParticles[index]};
+        const auto start{_positions[particle]};
+        const auto end{start + _stepMotions[index]};
+        const glm::vec3 margin{_radii[particle] + slack};
+        return Box{glm::min(start, end) - margin, glm::max(start, end) + margin};
+    }};
+
+    // The objects: the particles that were added together are next to each other, and have the group of their object. The ones that
+    // collide with everything have none: those that are next to each other count as one object here.
+    _sweptObjects.clear();
+    auto hasGrouped{false};
+    for (uint32_t index{0}; index < _collidingParticles.size(); ++index) {
+        const auto group{_groups[_collidingParticles[index]]};
+        if (index == 0 || group != _groups[_collidingParticles[index - 1]]) {
+            _sweptObjects.push_back({.Bounds = Box::Empty(), .Partners = Box::Empty(), .First = index, .Count = 0, .IsGrouped = group != 0});
+            hasGrouped = hasGrouped || group != 0;
+        }
+        ++_sweptObjects.back().Count;
+        _sweptObjects.back().Bounds.Grow(sweptBoxOf(index));
+    }
+    _searchedParticles.clear();
+    _searchesGrouped.clear();
+    if (!hasGrouped) {
+        _searchedParticles = _collidingParticles;
+        _searchesGrouped.assign(_collidingParticles.size(), 0);
+        return;
+    }
+
+    // Which objects are near which: sorted by where they begin along X, each is compared only with the ones that begin before it ends.
+    _objectOrder.resize(_sweptObjects.size());
+    std::ranges::iota(_objectOrder, 0u);
+    std::ranges::sort(_objectOrder, {}, [&](const uint32_t object) { return _sweptObjects[object].Bounds.Min.x; });
+    const auto meet{[](SweptObject& object, const SweptObject& other) {
+        if (object.IsGrouped) {
+            object.Partners.Grow(other.Bounds);
+            object.MeetsGrouped = object.MeetsGrouped || other.IsGrouped;
+        }
+    }};
+    for (auto a{0uz}; a < _objectOrder.size(); ++a) {
+        auto& first{_sweptObjects[_objectOrder[a]]};
+        for (auto b{a + 1}; b < _objectOrder.size() && _sweptObjects[_objectOrder[b]].Bounds.Min.x <= first.Bounds.Max.x; ++b) {
+            auto& second{_sweptObjects[_objectOrder[b]]};
+            if ((first.IsGrouped || second.IsGrouped) && first.Bounds.Intersect(second.Bounds)) {
+                meet(first, second);
+                meet(second, first);
+            }
+        }
+    }
+
+    // The particles that collide with everything are all searched: they have each other. The ones of an object, only where another
+    // object is. Their motions are packed along with them.
+    for (const auto& object : _sweptObjects) {
+        for (auto index{object.First}; index < object.First + object.Count; ++index) {
+            if (object.IsGrouped && !sweptBoxOf(index).Intersect(object.Partners)) {
+                continue;
+            }
+            _stepMotions[_searchedParticles.size()] = _stepMotions[index];
+            _searchedParticles.push_back(_collidingParticles[index]);
+            _searchesGrouped.push_back(object.MeetsGrouped ? 1 : 0);
+        }
+    }
+    _stepMotions.resize(_searchedParticles.size());
+}
+
 void ParticleSolver::_findSelfPairs() {
     for (const auto [first, count] : _selfObjects) {
         _selfParticles.resize(count);
@@ -641,131 +843,5 @@ void ParticleSolver::_findSelfPairs() {
                 }
             });
         }
-    }
-}
-
-void ParticleSolver::_solveContacts(const float substepSeconds) {
-    _touchingContacts.clear();
-    // How far a particle went in this substep by its motion: its velocity, and what the constraints added to it. Not what took it out
-    // of an overlap, which is not counted in _corrections.
-    const auto motionOf{[&](const uint32_t particle) { return _velocities[particle] * substepSeconds + _corrections[particle]; }};
-    // And what leaving an overlap may add to it.
-    const auto allowance{VE::Particle::LeavingSubsteps * glm::length(_settings.Gravity) * substepSeconds * substepSeconds};
-
-    // Particle against particle: a distance constraint that only pushes, when they are closer than their radii. The velocities are still
-    // the ones of the free motion: what they were doing before the contact.
-    for (const auto [first, second, distance] : _contactPairs) {
-        const auto difference{_positions[first] - _positions[second]};
-        const auto length{glm::length(difference)};
-        const auto minimum{distance > 0.f ? distance : _radii[first] + _radii[second]};
-        if (length >= minimum) {
-            continue;
-        }
-        const auto normal{length < VE::Particle::SamePlaceDistance ? SamePlaceDirection : difference / length};
-        _touchingContacts.push_back({.First = first, .Second = second, .Normal = normal,
-                                     .NormalSpeedBefore = glm::dot(normal, _velocities[first] - _velocities[second])});
-        const auto depth{minimum - length};
-        const auto push{depth / (_inverseMasses[first] + _inverseMasses[second]) * normal};
-        _positions[first] += _inverseMasses[first] * push;
-        _positions[second] -= _inverseMasses[second] * push;
-        // The part of the overlap that they made in this substep, by coming closer, is stopped: a motion. The rest was already there.
-        const auto stopped{std::clamp((allowance - glm::dot(normal, motionOf(first) - motionOf(second))) / depth, 0.f, 1.f)};
-        _corrections[first] += stopped * _inverseMasses[first] * push;
-        _corrections[second] -= stopped * _inverseMasses[second] * push;
-
-        // What the two slid along each other in this substep is taken back, shared as the push is: a motion too.
-        const auto slide{motionOf(first) - motionOf(second)};
-        const auto back{SlideTakenBack(slide - glm::dot(slide, normal) * normal, _settings.Friction * depth) / (_inverseMasses[first] + _inverseMasses[second])};
-        _positions[first] -= _inverseMasses[first] * back;
-        _positions[second] += _inverseMasses[second] * back;
-        _corrections[first] -= _inverseMasses[first] * back;
-        _corrections[second] += _inverseMasses[second] * back;
-    }
-
-    // Particle against what does not give way, a plane or a solid: the particle takes all the correction.
-    // separation: how far out of it the particle is, which is less than 0. surfaceSpeed: how fast its surface goes along normal where
-    // the particle is. surfaceVelocity: how its surface moves along itself there.
-    const auto pushOut{[&](const uint32_t particle, const glm::vec3 normal, const float separation, const float surfaceSpeed, const glm::vec3 surfaceVelocity) {
-        _touchingContacts.push_back({.First = particle, .Second = StaticSide, .Normal = normal,
-                                     .NormalSpeedBefore = glm::dot(normal, _velocities[particle]) - surfaceSpeed, .StaticSpeed = surfaceSpeed});
-        const auto stopped{std::clamp((allowance + surfaceSpeed * substepSeconds - glm::dot(normal, motionOf(particle))) / -separation, 0.f, 1.f)};
-        // Out of the part of the overlap that was already there, all the way: but a particle of an object that is kept out of
-        // itself by no more than it may travel in a substep (see SelfTravelShare). As the largest speed at which an overlap is
-        // left in Macklin et al., "Small Steps in Physics Simulation", 2019, eq. 10.
-        const auto selfDistance{_selfDistances[particle]};
-        const auto alreadyThere{-separation * (1.f - stopped)};
-        const auto left{selfDistance > 0.f ? std::min(alreadyThere, VE::Particle::SelfTravelShare * selfDistance) : alreadyThere};
-        _positions[particle] += (-separation * stopped + left) * normal;
-        _corrections[particle] -= stopped * separation * normal;
-
-        // What it slid along the surface in this substep is taken back.
-        const auto slide{motionOf(particle) - surfaceVelocity * substepSeconds};
-        const auto back{SlideTakenBack(slide - glm::dot(slide, normal) * normal, _settings.Friction * -separation)};
-        _positions[particle] -= back;
-        _corrections[particle] -= back;
-    }};
-    const auto planes{_planes.Get()};
-    const auto planeSpeeds{_planes.GetSpeeds()};
-    const auto solids{_solids.Get()};
-    const auto solidMotions{_solids.GetMotions()};
-    for (const auto particle : _collidingParticles) {
-        if (_inverseMasses[particle] == 0.f) {
-            continue;
-        }
-        for (auto plane{0uz}; plane < planes.size(); ++plane) {
-            const auto& [normal, distance]{planes[plane]};
-            const auto separation{glm::dot(normal, _positions[particle]) + distance - _radii[particle]};
-            if (separation < 0.f) {
-                // A plane that moves: how fast its surface comes, where the particle is. Along itself, a plane does not move.
-                pushOut(particle, normal, separation, glm::dot(planeSpeeds[plane].Gradient, _positions[particle]) + planeSpeeds[plane].Offset, glm::vec3{0.f});
-            }
-        }
-        for (auto solid{0uz}; solid < solids.size(); ++solid) {
-            // A solid that moves and turns: how its surface goes where the particle is.
-            const auto surfaceVelocity{solidMotions[solid].Velocity + glm::cross(solidMotions[solid].AngularVelocity, _positions[particle] - solids[solid].Position)};
-            // How the particle moved in this substep, as the solid saw it: what tells the sides of a mesh.
-            const auto [normal, distance]{FindSurface(solids[solid], _positions[particle], motionOf(particle) - surfaceVelocity * substepSeconds, _radii[particle])};
-            if (const auto separation{distance - _radii[particle]}; separation < 0.f) {
-                pushOut(particle, normal, separation, glm::dot(normal, surfaceVelocity), surfaceVelocity);
-            }
-        }
-    }
-}
-
-void ParticleSolver::_solveContactVelocities(const float substepSeconds) {
-    // Slower impacts do not bounce: what the gravity adds in a couple of substeps. Otherwise a particle at rest on the floor, which the
-    // gravity pushes into it at every substep, would bounce up by a little every time.
-    const auto restingSpeed{VE::Particle::RestingSubsteps * glm::length(_settings.Gravity) * substepSeconds};
-    for (const auto& [first, second, normal, normalSpeedBefore, staticSpeed] : _touchingContacts) {
-        const auto isStatic{second == StaticSide};
-        const auto weightFirst{_inverseMasses[first]};
-        const auto weightSecond{isStatic ? 0.f : _inverseMasses[second]};
-        // Of the first seen from the second: from the surface of the plane, when it moves.
-        const auto normalSpeed{glm::dot(normal, _velocities[first] - (isStatic ? glm::vec3{0.f} : _velocities[second])) - staticSpeed};
-        // Coming closer: they bounce back by the restitution. Already going apart: they go on as they were, the push does not add to it.
-        const auto isImpact{normalSpeedBefore < -restingSpeed};
-        const auto wantedSpeed{isImpact ? -_settings.Restitution * normalSpeedBefore : std::max(normalSpeedBefore, 0.f)};
-        // Shared as the corrections are, by the inverse masses: the momentum does not change.
-        const auto change{(wantedSpeed - normalSpeed) / (weightFirst + weightSecond) * normal};
-        _velocities[first] += weightFirst * change;
-        if (!isStatic) {
-            _velocities[second] -= weightSecond * change;
-        }
-    }
-}
-
-void ParticleSolver::_push(const uint32_t first, const uint32_t second, const glm::vec3 direction, const float deltaLambda) {
-    const auto correctionFirst{_inverseMasses[first] * deltaLambda * direction};
-    const auto correctionSecond{-_inverseMasses[second] * deltaLambda * direction};
-    _positions[first] += correctionFirst;
-    _positions[second] += correctionSecond;
-    _corrections[first] += correctionFirst;
-    _corrections[second] += correctionSecond;
-}
-
-void ParticleSolver::_updateVelocities(const float substepSeconds) {
-    const auto inverseSubstep{1.f / substepSeconds};
-    for (auto i{0uz}; i < _positions.size(); ++i) {
-        _velocities[i] += _corrections[i] * inverseSubstep;
     }
 }

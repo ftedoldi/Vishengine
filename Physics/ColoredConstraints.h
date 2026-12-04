@@ -35,6 +35,8 @@ public:
 
     static constexpr uint8_t NoColor{255};
 
+#pragma region Constraints
+
     // inverseMasses: of all the particles of the solver. A fixed particle (0) is moved by no constraint, so it takes no color: any
     // number of constraints of a color can hold onto it.
     [[nodiscard]] ConstraintRange Add(std::span<const DistanceConstraint> constraints, std::span<const float> inverseMasses);
@@ -44,23 +46,29 @@ public:
     // Particles that were added, or removed: no constraint moves them.
     void ForgetParticles(ParticleRange particles);
 
-    // Also the free places, which hold constraints of a particle with itself, that do nothing.
-    [[nodiscard]] std::span<const DistanceConstraint> Get() const { return _constraints; }
-
-    // The color of each: NoColor for the ones that move nothing (between two fixed particles), and for the free places.
-    [[nodiscard]] std::span<const uint8_t> GetColors() const { return _colors; }
-
-    // How many colors there are, up to the last one that a constraint has.
-    [[nodiscard]] uint32_t GetColorCount() const;
+#pragma endregion
 
     // Sorts the constraints by color again, if any was added or removed since the last time. Returns whether it did.
     bool Sort();
 
+#pragma region Getters
+
+    // Also the free places, which hold constraints of a particle with itself, that do nothing.
+    [[nodiscard]] std::span<const DistanceConstraint> Get() const;
+
+    // The color of each: NoColor for the ones that move nothing (between two fixed particles), and for the free places.
+    [[nodiscard]] std::span<const uint8_t> GetColors() const;
+
+    // How many colors there are, up to the last one that a constraint has.
+    [[nodiscard]] uint32_t GetColorCount() const;
+
     // The constraints that move something, sorted by color: what a substep solves. As the last Sort() left them.
-    [[nodiscard]] std::span<const DistanceConstraint> GetSorted() const { return _sorted; }
+    [[nodiscard]] std::span<const DistanceConstraint> GetSorted() const;
 
     // Where the constraints of each color begin in GetSorted(), and where the ones of the next begin.
-    [[nodiscard]] std::span<const uint32_t, SerialColor + 2> GetColorStarts() const { return _colorStarts; }
+    [[nodiscard]] std::span<const uint32_t, SerialColor + 2> GetColorStarts() const;
+
+#pragma endregion
 
 private:
     // Gives a constraint the first color that no other constraint has at the particles it moves, and takes it there.

@@ -13,6 +13,8 @@
 
 namespace MeshNodeFactory {
 
+#pragma region Meshes
+
 void AddMeshes(entt::registry& registry, const entt::entity entity, const MeshStore& meshes, const std::span<const MeshPart> parts) {
     assert(!parts.empty() && !registry.all_of<MeshNode>(entity));
 
@@ -53,5 +55,7 @@ void RemoveMeshes(entt::registry& registry, const entt::entity entity) {
         }
     }
 }
+
+#pragma endregion
 
 }

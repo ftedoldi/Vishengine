@@ -47,11 +47,15 @@ struct Fonts {
 
 [[nodiscard]] const Fonts& GetFonts();
 
+#pragma region Setup
+
 // Loads the editor fonts. Must be called once after ImGui::CreateContext(). Falls back to ImGui's built-in font when
 // the font files cannot be found.
 void LoadFonts();
 
 // Applies the editor style; dpiScale is the monitor content scale (1 = 96 DPI).
 void Apply(float dpiScale);
+
+#pragma endregion
 
 }

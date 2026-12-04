@@ -30,6 +30,8 @@ const Fonts& GetFonts() {
     return g_fonts;
 }
 
+#pragma region Setup
+
 void LoadFonts() {
     const auto fontsDirectory{Paths::GetFontsDirectory()};
 
@@ -178,5 +180,7 @@ void Apply(const float dpiScale) {
         style.FontScaleDpi = dpiScale;
     }
 }
+
+#pragma endregion
 
 }

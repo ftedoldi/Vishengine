@@ -26,10 +26,13 @@ public:
     Engine();
 
     Engine(const Engine&) = delete;
+
     Engine& operator=(const Engine&) = delete;
 
     // Calls frame until the window is closed; also while the window is being resized.
     void Run(std::move_only_function<void()> frame);
+
+#pragma region Scene
 
     // Loads the model at modelPath, falling back to the bundled default scene when it is empty or fails to load, and adds the
     // default lights.
@@ -40,6 +43,10 @@ public:
 
     // Adds a framebuffer with the size of the window, and a color texture.
     Handle<Framebuffer> AddViewportFramebuffer();
+
+#pragma endregion
+
+#pragma region Frame phases
 
     // ---- The phases of a frame. Each lists its systems in order, and why.
 
@@ -54,25 +61,29 @@ public:
     // Destroys the dead entities and shows the frame.
     void EndFrame();
 
-    // ----
+#pragma endregion
 
-    [[nodiscard]] entt::registry& GetRegistry() { return _registry; }
+#pragma region Getters
+
+    [[nodiscard]] entt::registry& GetRegistry();
 
     // What the scene is drawn with, e.g. to make objects from code with MeshShapes and MeshNodeFactory.
-    [[nodiscard]] AssetLibrary& GetAssets() { return _assets; }
+    [[nodiscard]] AssetLibrary& GetAssets();
 
     // For the systems of the application that split their work among threads.
-    [[nodiscard]] ThreadPool& GetThreadPool() { return _threadPool; }
+    [[nodiscard]] ThreadPool& GetThreadPool();
 
     // For what is outside of the systems, e.g. the window and the editor.
-    [[nodiscard]] entt::dispatcher& GetDispatcher() const { return _dispatcher; }
+    [[nodiscard]] entt::dispatcher& GetDispatcher() const;
 
-    [[nodiscard]] const Window& GetWindow() const { return _window; }
+    [[nodiscard]] const Window& GetWindow() const;
 
-    [[nodiscard]] const FramebufferStore& GetFramebuffers() const { return _framebuffers; }
+    [[nodiscard]] const FramebufferStore& GetFramebuffers() const;
 
     // Where the application draws its main view.
-    [[nodiscard]] Handle<Framebuffer> GetMainFramebuffer() const { return _mainFramebuffer; }
+    [[nodiscard]] Handle<Framebuffer> GetMainFramebuffer() const;
+
+#pragma endregion
 
 private:
     // Creates the singletons of the scene, in the registry context, and the registry bindings.

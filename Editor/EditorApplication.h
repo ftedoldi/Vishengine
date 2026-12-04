@@ -15,6 +15,7 @@ public:
     explicit EditorApplication(const std::filesystem::path& modelPath = {});
 
     EditorApplication(const EditorApplication&) = delete;
+
     EditorApplication& operator=(const EditorApplication&) = delete;
 
     // Runs the main loop until the window is closed.

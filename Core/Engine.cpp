@@ -45,57 +45,6 @@ Engine::Engine()
     _initResources();
 }
 
-void Engine::_initResources() {
-    auto& context{_registry.ctx()};
-    context.emplace<FrameTime>();
-    context.emplace<SimulationSettings>();
-    context.emplace<PhysicsSettings>();
-    context.emplace<DisplaySettings>();
-    context.emplace<InputState>();
-    context.emplace<ViewportSizes>();
-    context.emplace<TransformChanges>();
-    context.emplace<DebugLines>();
-    context.emplace<ParticleLines>();
-    context.emplace<ClothShapes>();
-    context.emplace<MeshPicking>();
-}
-
-Handle<Framebuffer> Engine::AddViewportFramebuffer() {
-    FramebufferSpec spec{};
-    spec.Width = _window.GetWidth();
-    spec.Height = _window.GetHeight();
-    spec.ColorAttachments.push_back(AttachmentSpec{
-        .Format = AttachmentFormat::RGB8,
-        .Storage = AttachmentStorage::Texture});
-    spec.DepthAttachment = AttachmentSpec{
-        .Format = AttachmentFormat::Depth24Stencil8,
-        .Storage = AttachmentStorage::Renderbuffer};
-    return _framebuffers.Add(std::make_unique<Framebuffer>(std::move(spec)));
-}
-
-void Engine::LoadScene(const std::filesystem::path& modelPath) {
-    const std::filesystem::path defaultScenePath{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf"};
-
-    bool isSceneLoaded{false};
-    if (!modelPath.empty()) {
-        isSceneLoaded = ImportModel(modelPath);
-        if (!isSceneLoaded) {
-            Log::Warning("Falling back to the default scene: {}", Paths::ToUtf8(defaultScenePath));
-        }
-    }
-    if (!isSceneLoaded && !ImportModel(defaultScenePath)) {
-        Log::Error("Could not load the default scene, starting with an empty scene.");
-    }
-    _transformSystem.Init(_registry);
-    _addDefaultLights();
-}
-
-bool Engine::ImportModel(const std::filesystem::path& modelPath) {
-    // New entities are picked up by the systems: TransformSystem (dirty flag), and in the editor SpatialSystem (new bounding boxes).
-    ModelLoader modelLoader{_registry, _assets};
-    return modelLoader.ImportModel(modelPath);
-}
-
 void Engine::Run(std::move_only_function<void()> frame) {
     const auto renderFrame{[this, &frame] {
         if (_isRenderingFrame || _window.IsMinimized()) {
@@ -123,6 +72,48 @@ void Engine::Run(std::move_only_function<void()> frame) {
 
     _window.SetRefreshCallback({});
 }
+
+#pragma region Scene
+
+void Engine::LoadScene(const std::filesystem::path& modelPath) {
+    const std::filesystem::path defaultScenePath{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf"};
+
+    bool isSceneLoaded{false};
+    if (!modelPath.empty()) {
+        isSceneLoaded = ImportModel(modelPath);
+        if (!isSceneLoaded) {
+            Log::Warning("Falling back to the default scene: {}", Paths::ToUtf8(defaultScenePath));
+        }
+    }
+    if (!isSceneLoaded && !ImportModel(defaultScenePath)) {
+        Log::Error("Could not load the default scene, starting with an empty scene.");
+    }
+    _transformSystem.Init(_registry);
+    _addDefaultLights();
+}
+
+bool Engine::ImportModel(const std::filesystem::path& modelPath) {
+    // New entities are picked up by the systems: TransformSystem (dirty flag), and in the editor SpatialSystem (new bounding boxes).
+    ModelLoader modelLoader{_registry, _assets};
+    return modelLoader.ImportModel(modelPath);
+}
+
+Handle<Framebuffer> Engine::AddViewportFramebuffer() {
+    FramebufferSpec spec{};
+    spec.Width = _window.GetWidth();
+    spec.Height = _window.GetHeight();
+    spec.ColorAttachments.push_back(AttachmentSpec{
+        .Format = AttachmentFormat::RGB8,
+        .Storage = AttachmentStorage::Texture});
+    spec.DepthAttachment = AttachmentSpec{
+        .Format = AttachmentFormat::Depth24Stencil8,
+        .Storage = AttachmentStorage::Renderbuffer};
+    return _framebuffers.Add(std::make_unique<Framebuffer>(std::move(spec)));
+}
+
+#pragma endregion
+
+#pragma region Frame phases
 
 void Engine::BeginFrame() {
     // Before the events: the ones of the mouse buttons and of the wheel are added to it.
@@ -159,12 +150,53 @@ void Engine::EndFrame() {
     { PROFILE_SCOPE("SwapBuffers"); _window.Update(); }
 }
 
-void Engine::_onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent) {
-    _registry.ctx().get<InputState>().MouseButtonEvents.push_back(mousePressedEvent);
+#pragma endregion
+
+#pragma region Getters
+
+entt::registry& Engine::GetRegistry() {
+    return _registry;
 }
 
-void Engine::_onMouseScrolled(const WindowsEvents::MouseScrolledEvent& mouseScrolledEvent) {
-    _registry.ctx().get<InputState>().ScrollDelta += mouseScrolledEvent.YOffset;
+AssetLibrary& Engine::GetAssets() {
+    return _assets;
+}
+
+ThreadPool& Engine::GetThreadPool() {
+    return _threadPool;
+}
+
+entt::dispatcher& Engine::GetDispatcher() const {
+    return _dispatcher;
+}
+
+const Window& Engine::GetWindow() const {
+    return _window;
+}
+
+const FramebufferStore& Engine::GetFramebuffers() const {
+    return _framebuffers;
+}
+
+Handle<Framebuffer> Engine::GetMainFramebuffer() const {
+    return _mainFramebuffer;
+}
+
+#pragma endregion
+
+void Engine::_initResources() {
+    auto& context{_registry.ctx()};
+    context.emplace<FrameTime>();
+    context.emplace<SimulationSettings>();
+    context.emplace<PhysicsSettings>();
+    context.emplace<DisplaySettings>();
+    context.emplace<InputState>();
+    context.emplace<ViewportSizes>();
+    context.emplace<TransformChanges>();
+    context.emplace<DebugLines>();
+    context.emplace<ParticleLines>();
+    context.emplace<ClothShapes>();
+    context.emplace<MeshPicking>();
 }
 
 void Engine::_addDefaultLights() {
@@ -195,4 +227,12 @@ void Engine::_addDefaultLights() {
     shadowSpec.ResizableWithViewport = false;
     const auto shadowMap{_framebuffers.Add(std::make_unique<Framebuffer>(std::move(shadowSpec)))};
     RenderTargetFactory::CreateShadowMap(_registry, dirLightEntity, shadowMap);
+}
+
+void Engine::_onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent) {
+    _registry.ctx().get<InputState>().MouseButtonEvents.push_back(mousePressedEvent);
+}
+
+void Engine::_onMouseScrolled(const WindowsEvents::MouseScrolledEvent& mouseScrolledEvent) {
+    _registry.ctx().get<InputState>().ScrollDelta += mouseScrolledEvent.YOffset;
 }

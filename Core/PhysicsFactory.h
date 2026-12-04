@@ -14,6 +14,8 @@
 // update. Called for an entity that already is that object, it gives it another description: PhysicsSystem then makes it again.
 namespace PhysicsFactory {
 
+#pragma region Particle objects
+
 // Makes entity a rope that hangs from it (see Rope), with its transform and a small box to pick it with.
 void AddRope(entt::registry& registry, entt::entity entity, const Rope& rope = {});
 
@@ -22,6 +24,10 @@ void AddCloth(entt::registry& registry, entt::entity entity, const Cloth& cloth 
 
 // Makes entity a block of loose particles around it (see LooseParticles), with its transform and a small box to pick it with.
 void AddLooseParticles(entt::registry& registry, entt::entity entity, const LooseParticles& particles = {});
+
+#pragma endregion
+
+#pragma region Colliders
 
 // Makes entity a plane that the particles do not go through (see PlaneCollider), with its transform.
 void AddPlaneCollider(entt::registry& registry, entt::entity entity);
@@ -39,5 +45,7 @@ void AddCapsuleCollider(entt::registry& registry, entt::entity entity, const Cap
 
 // Makes the meshes of entity, a mesh node, surfaces that the particles do not go through (see MeshCollider).
 void AddMeshCollider(entt::registry& registry, entt::entity entity);
+
+#pragma endregion
 
 }

@@ -26,6 +26,8 @@ void SetRelativeTransform(entt::registry& registry, const entt::entity entity, c
     registry.emplace_or_replace<TransformDirtyFlag>(entity);
 }
 
+#pragma region World transforms
+
 Transform ComputeWorldTransform(const entt::registry& registry, const entt::entity entity) {
     auto worldTransform{registry.get<const RelativeTransform>(entity).Value};
     const auto* relationship{registry.try_get<const Relationship>(entity)};
@@ -50,5 +52,7 @@ void SetWorldTransform(entt::registry& registry, const entt::entity entity, cons
     }
     SetRelativeTransform(registry, entity, worldTransform);
 }
+
+#pragma endregion
 
 }

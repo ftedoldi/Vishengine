@@ -18,9 +18,13 @@ class TransformSystem {
 public:
     explicit TransformSystem(ThreadPool* threadPool = nullptr);
 
+#pragma region Update
+
     void Init(entt::registry& registry);
 
     void Update(entt::registry& registry);
+
+#pragma endregion
 
 private:
     // What a chunk of a parallel loop produces: the registry signals are left to the calling thread.

@@ -101,6 +101,19 @@ std::optional<ClothMeshSystem::DrawnCloth> ClothMeshSystem::_findMesh(entt::regi
     return DrawnCloth{.Shape = clothMesh->Shape, .BaseVertex = mesh->BaseVertex, .Columns = columns};
 }
 
+void ClothMeshSystem::_makeMesh(entt::registry& registry, const entt::entity entity, const Cloth& cloth) {
+    const auto shape{_meshes.Add(MeshShapes::MakeGrid(cloth.Size * 0.5f, cloth.Segments))};
+    MeshNodeFactory::AddMeshes(registry, entity, _meshes, std::array{MeshNodeFactory::MeshPart{.Shape = shape, .Look = _materials.FindOrAdd(ClothLook)}});
+    // Its vertices are the flat grid, until they are moved.
+    registry.emplace<ClothMesh>(entity, shape, _meshes.Get(shape)->Bounds);
+}
+
+void ClothMeshSystem::_removeMesh(entt::registry& registry, const entt::entity entity) {
+    // Its mesh entity goes, and with it the mesh, which nothing else uses.
+    MeshNodeFactory::RemoveMeshes(registry, entity);
+    registry.remove<ClothMesh>(entity);
+}
+
 void ClothMeshSystem::_moveOnGpu(entt::registry& registry, const ClothShapes& shapes) {
     // Before the vertices of this frame are written: the boxes are the ones of the cloths of an earlier frame.
     _takeBounds(registry);
@@ -139,17 +152,4 @@ void ClothMeshSystem::_takeBounds(entt::registry& registry) {
         // What the editor selects and frames it by.
         registry.emplace_or_replace<BoundingBox>(entity, enlarged);
     }
-}
-
-void ClothMeshSystem::_removeMesh(entt::registry& registry, const entt::entity entity) {
-    // Its mesh entity goes, and with it the mesh, which nothing else uses.
-    MeshNodeFactory::RemoveMeshes(registry, entity);
-    registry.remove<ClothMesh>(entity);
-}
-
-void ClothMeshSystem::_makeMesh(entt::registry& registry, const entt::entity entity, const Cloth& cloth) {
-    const auto shape{_meshes.Add(MeshShapes::MakeGrid(cloth.Size * 0.5f, cloth.Segments))};
-    MeshNodeFactory::AddMeshes(registry, entity, _meshes, std::array{MeshNodeFactory::MeshPart{.Shape = shape, .Look = _materials.FindOrAdd(ClothLook)}});
-    // Its vertices are the flat grid, until they are moved.
-    registry.emplace<ClothMesh>(entity, shape, _meshes.Get(shape)->Bounds);
 }

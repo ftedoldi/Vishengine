@@ -13,6 +13,8 @@ const Box PickingBox{glm::vec3{-0.1f}, glm::vec3{0.1f}};
 
 namespace PhysicsFactory {
 
+#pragma region Particle objects
+
 void AddRope(entt::registry& registry, const entt::entity entity, const Rope& rope) {
     registry.emplace_or_replace<Rope>(entity, rope);
     static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, PickingBox));
@@ -31,6 +33,10 @@ void AddLooseParticles(entt::registry& registry, const entt::entity entity, cons
     TransformUtils::AddTransform(registry, entity);
 }
 
+#pragma endregion
+
+#pragma region Colliders
+
 void AddPlaneCollider(entt::registry& registry, const entt::entity entity) {
     static_cast<void>(registry.get_or_emplace<PlaneCollider>(entity));
     TransformUtils::AddTransform(registry, entity);
@@ -48,16 +54,18 @@ void AddBoxCollider(entt::registry& registry, const entt::entity entity, const B
     TransformUtils::AddTransform(registry, entity);
 }
 
-void AddMeshCollider(entt::registry& registry, const entt::entity entity) {
-    static_cast<void>(registry.get_or_emplace<MeshCollider>(entity));
-    TransformUtils::AddTransform(registry, entity);
-}
-
 void AddCapsuleCollider(entt::registry& registry, const entt::entity entity, const CapsuleCollider& capsule) {
     registry.emplace_or_replace<CapsuleCollider>(entity, capsule);
     const glm::vec3 halfSize{capsule.Radius, capsule.HalfHeight + capsule.Radius, capsule.Radius};
     static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, Box{-halfSize, halfSize}));
     TransformUtils::AddTransform(registry, entity);
 }
+
+void AddMeshCollider(entt::registry& registry, const entt::entity entity) {
+    static_cast<void>(registry.get_or_emplace<MeshCollider>(entity));
+    TransformUtils::AddTransform(registry, entity);
+}
+
+#pragma endregion
 
 }

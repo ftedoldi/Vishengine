@@ -12,6 +12,8 @@ constexpr DistanceConstraint FreeConstraint{};
 
 }
 
+#pragma region Constraints
+
 ConstraintRange ColoredConstraints::Add(const std::span<const DistanceConstraint> constraints, const std::span<const float> inverseMasses) {
     if (constraints.empty()) {
         return {};
@@ -64,34 +66,7 @@ void ColoredConstraints::ForgetParticles(const ParticleRange particles) {
     }
 }
 
-uint8_t ColoredConstraints::_takeColor(const DistanceConstraint& constraint, const std::span<const float> inverseMasses) {
-    const auto movesFirst{inverseMasses[constraint.First] > 0.f};
-    const auto movesSecond{inverseMasses[constraint.Second] > 0.f};
-    // Between a particle and itself, or between two fixed ones: nothing to solve.
-    if (constraint.First == constraint.Second || (!movesFirst && !movesSecond)) {
-        return NoColor;
-    }
-    const auto taken{(movesFirst ? _particleColors[constraint.First] : 0) | (movesSecond ? _particleColors[constraint.Second] : 0)};
-    // The first that is free at both: as many as the bits that are set before the first that is not.
-    const auto color{static_cast<uint8_t>(std::min(std::countr_one(taken), int{SerialColor}))};
-    if (movesFirst) {
-        _particleColors[constraint.First] |= uint64_t{1} << color;
-    }
-    if (movesSecond) {
-        _particleColors[constraint.Second] |= uint64_t{1} << color;
-    }
-    return color;
-}
-
-uint32_t ColoredConstraints::GetColorCount() const {
-    uint32_t count{0};
-    for (const auto color : _colors) {
-        if (color != NoColor) {
-            count = std::max(count, color + 1u);
-        }
-    }
-    return count;
-}
+#pragma endregion
 
 bool ColoredConstraints::Sort() {
     if (!_isSortedStale) {
@@ -114,4 +89,53 @@ bool ColoredConstraints::Sort() {
     }
     _isSortedStale = false;
     return true;
+}
+
+#pragma region Getters
+
+std::span<const DistanceConstraint> ColoredConstraints::Get() const {
+    return _constraints;
+}
+
+std::span<const uint8_t> ColoredConstraints::GetColors() const {
+    return _colors;
+}
+
+uint32_t ColoredConstraints::GetColorCount() const {
+    uint32_t count{0};
+    for (const auto color : _colors) {
+        if (color != NoColor) {
+            count = std::max(count, color + 1u);
+        }
+    }
+    return count;
+}
+
+std::span<const DistanceConstraint> ColoredConstraints::GetSorted() const {
+    return _sorted;
+}
+
+std::span<const uint32_t, ColoredConstraints::SerialColor + 2> ColoredConstraints::GetColorStarts() const {
+    return _colorStarts;
+}
+
+#pragma endregion
+
+uint8_t ColoredConstraints::_takeColor(const DistanceConstraint& constraint, const std::span<const float> inverseMasses) {
+    const auto movesFirst{inverseMasses[constraint.First] > 0.f};
+    const auto movesSecond{inverseMasses[constraint.Second] > 0.f};
+    // Between a particle and itself, or between two fixed ones: nothing to solve.
+    if (constraint.First == constraint.Second || (!movesFirst && !movesSecond)) {
+        return NoColor;
+    }
+    const auto taken{(movesFirst ? _particleColors[constraint.First] : 0) | (movesSecond ? _particleColors[constraint.Second] : 0)};
+    // The first that is free at both: as many as the bits that are set before the first that is not.
+    const auto color{static_cast<uint8_t>(std::min(std::countr_one(taken), int{SerialColor}))};
+    if (movesFirst) {
+        _particleColors[constraint.First] |= uint64_t{1} << color;
+    }
+    if (movesSecond) {
+        _particleColors[constraint.Second] |= uint64_t{1} << color;
+    }
+    return color;
 }

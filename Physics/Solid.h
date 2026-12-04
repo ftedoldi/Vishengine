@@ -47,6 +47,8 @@ struct SolidSurface {
     float Distance{};
 };
 
+#pragma region Shape queries
+
 // A mesh is a surface without an inside: what tells the two sides of it is where the point comes from. motion: how the point
 // moved to get where it is, seen from the solid. The surface is then the plane through the point of the mesh that was the nearest
 // to where the point was, facing it: a point that went through a triangle with that motion is behind that plane, and is taken
@@ -58,3 +60,5 @@ struct SolidSurface {
 
 // How far from its center a solid reaches, at the most.
 [[nodiscard]] float FindReach(const Solid& solid);
+
+#pragma endregion

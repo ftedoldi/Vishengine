@@ -74,9 +74,14 @@ public:
     ~GpuParticleSolver();
 
     GpuParticleSolver(const GpuParticleSolver&) = delete("owns OpenGL buffers");
+
     GpuParticleSolver& operator=(const GpuParticleSolver&) = delete("owns OpenGL buffers");
+
     GpuParticleSolver(GpuParticleSolver&&) = delete("owns OpenGL buffers");
+
     GpuParticleSolver& operator=(GpuParticleSolver&&) = delete("owns OpenGL buffers");
+
+#pragma region Particles
 
     // Adds contiguous particles: an object. inverseMasses: 1 / mass in kilograms, or 0 for a fixed particle.
     [[nodiscard]] ParticleRange AddParticles(std::span<const glm::vec3> positions, std::span<const float> inverseMasses, ParticleCollision collision = {});
@@ -85,27 +90,35 @@ public:
     // particles: what AddParticles() returned, the whole object.
     void RemoveParticles(ParticleRange particles);
 
+#pragma endregion
+
+#pragma region Constraints
+
     // The particles must exist.
     [[nodiscard]] ConstraintRange AddDistanceConstraints(std::span<const DistanceConstraint> constraints);
 
     void RemoveDistanceConstraints(ConstraintRange constraints);
+
+#pragma endregion
+
+#pragma region Colliders
 
     // As the ones of ParticleSolver.
     void SetPlanes(std::span<const Plane> planes);
 
     void MovePlane(uint32_t plane, const Plane& target);
 
-    [[nodiscard]] std::span<const Plane> GetPlanes() const { return _planes.Get(); }
-
     // As the ones of ParticleSolver.
     void SetSolids(std::span<const Solid> solids);
 
     void MoveSolid(uint32_t solid, const Solid& target);
 
-    [[nodiscard]] std::span<const Solid> GetSolids() const { return _solids.Get(); }
+#pragma endregion
 
     // Advances the simulation by deltaSeconds. It does not wait for the GPU.
     void Step(float deltaSeconds);
+
+#pragma region Moving particles
 
     void SetVelocity(uint32_t particle, glm::vec3 velocity);
 
@@ -124,6 +137,10 @@ public:
     // Moves all the particles and the planes by offset, e.g. when the origin of the solver changes: nothing moves for them.
     void Translate(glm::vec3 offset);
 
+#pragma endregion
+
+#pragma region Reading back
+
     // Where the particles are, read back from the GPU if a step moved them since the last time: it waits for the GPU to get there.
     // Also of the free places.
     [[nodiscard]] std::span<const glm::vec3> ReadPositions();
@@ -131,54 +148,64 @@ public:
     // Where they were before the last step, read back as ReadPositions() does: what is drawn is between the two.
     [[nodiscard]] std::span<const glm::vec3> ReadPreviousPositions();
 
-    // The names of the OpenGL buffers that hold where the particles are, and where they were before the last step: a vec4 for each
-    // (xyz, and its inverse mass). For who draws the particles without bringing them to the CPU. They change when particles are
-    // added, and at any step: ask again at every frame. 0 before the first particles.
-    [[nodiscard]] GLuint GetPositionBuffer() const { return _positionBuffer; }
-
-    [[nodiscard]] GLuint GetPreviousPositionBuffer() const { return _previousPositionBuffer; }
-
-    // The name of the OpenGL buffer that holds the velocity of each particle, and in w its radius: for who draws the ones that
-    // collide. As the two above.
-    [[nodiscard]] GLuint GetVelocityBuffer() const { return _velocityBuffer; }
-
-    // The name of an OpenGL buffer that holds all the distance constraints, as GetDistanceConstraints(): for who draws them. Sent
-    // now, if they changed since the last time it was asked for.
-    [[nodiscard]] GLuint GetDrawnConstraintBuffer();
-
     // Always read back: for the tests.
     [[nodiscard]] std::vector<glm::vec3> ReadVelocities() const;
-
-    // 0 for the particles that the planes do not stop, and for the free places.
-    [[nodiscard]] std::span<const float> GetRadii() const { return _radii; }
-
-    // 0 for the fixed particles, and for the free places.
-    [[nodiscard]] std::span<const float> GetInverseMasses() const { return _inverseMasses; }
-
-    // Also the free places, which hold constraints of a particle with itself, that do nothing.
-    [[nodiscard]] std::span<const DistanceConstraint> GetDistanceConstraints() const { return _constraints.Get(); }
-
-    [[nodiscard]] uint32_t GetConstraintColorCount() const { return _constraints.GetColorCount(); }
-
-    // Places for particles, used and free.
-    [[nodiscard]] std::size_t GetParticleCount() const { return _positions.size(); }
-
-    [[nodiscard]] const ParticleSolverSettings& GetSettings() const { return _settings; }
-
-    void SetSettings(const ParticleSolverSettings settings) { _settings = settings; }
-
-    // How many compute shaders the last step ran: see the class comment.
-    [[nodiscard]] uint32_t GetDispatchCount() const { return _dispatchCount; }
-
-    // Whether any two particles can touch each other: the steps then look for the contacts between particles.
-    [[nodiscard]] bool CanParticlesTouch() const;
 
     // How many particles the last step looked for the contacts of: the ones that collide with everything, and the ones of the
     // objects that had something else to touch. Always read back: for the tests.
     [[nodiscard]] uint32_t ReadSearchedParticleCount() const;
 
+#pragma endregion
+
+#pragma region Getters
+
+    [[nodiscard]] std::span<const Plane> GetPlanes() const;
+
+    [[nodiscard]] std::span<const Solid> GetSolids() const;
+
+    // The names of the OpenGL buffers that hold where the particles are, and where they were before the last step: a vec4 for each
+    // (xyz, and its inverse mass). For who draws the particles without bringing them to the CPU. They change when particles are
+    // added, and at any step: ask again at every frame. 0 before the first particles.
+    [[nodiscard]] GLuint GetPositionBuffer() const;
+
+    [[nodiscard]] GLuint GetPreviousPositionBuffer() const;
+
+    // The name of the OpenGL buffer that holds the velocity of each particle, and in w its radius: for who draws the ones that
+    // collide. As the two above.
+    [[nodiscard]] GLuint GetVelocityBuffer() const;
+
+    // The name of an OpenGL buffer that holds all the distance constraints, as GetDistanceConstraints(): for who draws them. Sent
+    // now, if they changed since the last time it was asked for.
+    [[nodiscard]] GLuint GetDrawnConstraintBuffer();
+
+    // 0 for the particles that the planes do not stop, and for the free places.
+    [[nodiscard]] std::span<const float> GetRadii() const;
+
+    // 0 for the fixed particles, and for the free places.
+    [[nodiscard]] std::span<const float> GetInverseMasses() const;
+
+    // Also the free places, which hold constraints of a particle with itself, that do nothing.
+    [[nodiscard]] std::span<const DistanceConstraint> GetDistanceConstraints() const;
+
+    [[nodiscard]] uint32_t GetConstraintColorCount() const;
+
+    // Places for particles, used and free.
+    [[nodiscard]] std::size_t GetParticleCount() const;
+
+    [[nodiscard]] const ParticleSolverSettings& GetSettings() const;
+
+    // How many compute shaders the last step ran: see the class comment.
+    [[nodiscard]] uint32_t GetDispatchCount() const;
+
+    // Whether any two particles can touch each other: the steps then look for the contacts between particles.
+    [[nodiscard]] bool CanParticlesTouch() const;
+
     // How many times positions were read back from the GPU (ReadPositions, ReadPreviousPositions), each of which waited for it.
-    [[nodiscard]] uint32_t GetReadCount() const { return _readCount; }
+    [[nodiscard]] uint32_t GetReadCount() const;
+
+#pragma endregion
+
+    void SetSettings(ParticleSolverSettings settings);
 
 private:
     // A fixed particle on its way during the next step, as ParticleAnchors.glsl reads it.

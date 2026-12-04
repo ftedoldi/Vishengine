@@ -12,6 +12,8 @@
 // The texture coordinates have their origin at the top left, like the ones of the loaded models.
 namespace MeshShapes {
 
+#pragma region Shapes
+
 // Flat faces: 4 vertices for each of them, so that each has its own normal.
 [[nodiscard]] RawMeshData MakeBox(glm::vec3 halfExtents);
 
@@ -25,5 +27,7 @@ namespace MeshShapes {
 // bend, e.g. a cloth. The vertices are row after row along Z, each row along X: vertex (column, row) is row * (segments.x + 1) + column.
 // The texture coordinates go from 0 to 1 along X and along Z.
 [[nodiscard]] RawMeshData MakeGrid(glm::vec2 halfSize, glm::uvec2 segments);
+
+#pragma endregion
 
 }

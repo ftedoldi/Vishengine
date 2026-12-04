@@ -83,20 +83,19 @@ Shader::~Shader() {
     DeleteProgram();
 }
 
+#pragma region Program
+
+void Shader::UseProgram() const {
+    glUseProgram(_programID);
+}
+
 void Shader::DeleteProgram() const {
     glDeleteProgram(_programID);
 }
 
-GLint Shader::_uniformLocation(const std::string_view name) const {
-    if (const auto it{_locationCache.find(name)}; it != _locationCache.end()) {
-        return it->second;
-    }
-    // Only the first time: OpenGL wants a name that ends with a zero, and the cache keeps it.
-    std::string ownedName{name};
-    const GLint location{glGetUniformLocation(_programID, ownedName.c_str())};
-    _locationCache.emplace(std::move(ownedName), location);
-    return location;
-}
+#pragma endregion
+
+#pragma region Uniforms
 
 void Shader::SetUniformVec3(const std::string_view uniformName, const float x, const float y, const float z) const {
     glUniform3f(_uniformLocation(uniformName), x, y, z);
@@ -142,8 +141,21 @@ void Shader::SetBool(const std::string_view uniformName, const bool value) const
     glUniform1i(_uniformLocation(uniformName), value);
 }
 
-void Shader::UseProgram() const {
-    glUseProgram(_programID);
+#pragma endregion
+
+uint64_t Shader::UniformNameHash::operator()(const std::string_view name) const noexcept {
+    return ankerl::unordered_dense::hash<std::string_view>{}(name);
+}
+
+GLint Shader::_uniformLocation(const std::string_view name) const {
+    if (const auto it{_locationCache.find(name)}; it != _locationCache.end()) {
+        return it->second;
+    }
+    // Only the first time: OpenGL wants a name that ends with a zero, and the cache keeps it.
+    std::string ownedName{name};
+    const GLint location{glGetUniformLocation(_programID, ownedName.c_str())};
+    _locationCache.emplace(std::move(ownedName), location);
+    return location;
 }
 
 void Shader::_link(const std::initializer_list<std::pair<GLenum, std::filesystem::path>> stages) {

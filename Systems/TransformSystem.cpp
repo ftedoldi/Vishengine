@@ -36,6 +36,54 @@ bool HasDirtyAncestor(const entt::entity entity, const View& dirtyView, const Re
 
 TransformSystem::TransformSystem(ThreadPool* const threadPool) : _threadPool{threadPool} {}
 
+#pragma region Update
+
+void TransformSystem::Init(entt::registry& registry) {
+    _updatedEntities.clear();
+    const auto relationshipEntitiesView{registry.view<const RelativeTransform, const Relationship, const WorldTransform>()};
+    for (const auto entity : relationshipEntitiesView) {
+        if (relationshipEntitiesView.get<const Relationship>(entity).Parent == entt::null) {
+            _updatedEntities.push_back(entity);
+        }
+    }
+    _propagate(registry);
+
+    const auto viewEntitiesView{registry.view<const WorldTransform, ViewTransform>(entt::exclude<DirectionalLight>)};
+    viewEntitiesView.each([](const WorldTransform& worldTransform, ViewTransform& viewTransform) {
+        viewTransform.Value = worldTransform.Value.Invert();
+    });
+}
+
+void TransformSystem::Update(entt::registry& registry) {
+    // Propagate only from the top-most dirty entities: each subtree is visited exactly once.
+    // A view and not an owning group: the group would reorder the transforms every time a flag is set or cleared.
+    const auto dirtyView{registry.view<const TransformDirtyFlag, const RelativeTransform, const WorldTransform, const Relationship>()};
+    const auto& dirtyFlags{registry.storage<TransformDirtyFlag>()};
+    const auto& relationships{registry.storage<Relationship>()};
+    _updatedEntities.clear();
+    _forEachChunk(dirtyFlags.size(), [&](const std::size_t begin, const std::size_t end, ChunkOutput& output) {
+        for (auto i{begin}; i < end; ++i) {
+            const auto entity{dirtyFlags.data()[i]};
+            if (dirtyView.contains(entity) && !HasDirtyAncestor(entity, dirtyView, relationships)) {
+                output.Entities.push_back(entity);
+            }
+        }
+    });
+    _propagate(registry);
+    registry.ctx().emplace<TransformChanges>().Entities = _updatedEntities;
+
+    // Keep ViewTransform in sync with WorldTransform for the viewpoints whose transform changed. The one of the directional lights
+    // is somewhere else, see DirectionalLightSystem.
+    const auto viewTransformView{registry.view<const WorldTransform, ViewTransform, const TransformDirtyFlag>(entt::exclude<DirectionalLight>)};
+    viewTransformView.each([](const WorldTransform& worldTransform, ViewTransform& viewTransform) {
+        viewTransform.Value = worldTransform.Value.Invert();
+    });
+
+    registry.clear<TransformDirtyFlag>();
+}
+
+#pragma endregion
+
 template<typename Function>
     requires std::invocable<const Function&, std::size_t, std::size_t, TransformSystem::ChunkOutput&>
 void TransformSystem::_forEachChunk(const std::size_t count, const Function& function) {
@@ -109,48 +157,4 @@ void TransformSystem::_propagate(entt::registry& registry) {
         }
         output.ChangedMeshes.clear();
     }
-}
-
-void TransformSystem::Init(entt::registry& registry) {
-    _updatedEntities.clear();
-    const auto relationshipEntitiesView{registry.view<const RelativeTransform, const Relationship, const WorldTransform>()};
-    for (const auto entity : relationshipEntitiesView) {
-        if (relationshipEntitiesView.get<const Relationship>(entity).Parent == entt::null) {
-            _updatedEntities.push_back(entity);
-        }
-    }
-    _propagate(registry);
-
-    const auto viewEntitiesView{registry.view<const WorldTransform, ViewTransform>(entt::exclude<DirectionalLight>)};
-    viewEntitiesView.each([](const WorldTransform& worldTransform, ViewTransform& viewTransform) {
-        viewTransform.Value = worldTransform.Value.Invert();
-    });
-}
-
-void TransformSystem::Update(entt::registry& registry) {
-    // Propagate only from the top-most dirty entities: each subtree is visited exactly once.
-    // A view and not an owning group: the group would reorder the transforms every time a flag is set or cleared.
-    const auto dirtyView{registry.view<const TransformDirtyFlag, const RelativeTransform, const WorldTransform, const Relationship>()};
-    const auto& dirtyFlags{registry.storage<TransformDirtyFlag>()};
-    const auto& relationships{registry.storage<Relationship>()};
-    _updatedEntities.clear();
-    _forEachChunk(dirtyFlags.size(), [&](const std::size_t begin, const std::size_t end, ChunkOutput& output) {
-        for (auto i{begin}; i < end; ++i) {
-            const auto entity{dirtyFlags.data()[i]};
-            if (dirtyView.contains(entity) && !HasDirtyAncestor(entity, dirtyView, relationships)) {
-                output.Entities.push_back(entity);
-            }
-        }
-    });
-    _propagate(registry);
-    registry.ctx().emplace<TransformChanges>().Entities = _updatedEntities;
-
-    // Keep ViewTransform in sync with WorldTransform for the viewpoints whose transform changed. The one of the directional lights
-    // is somewhere else, see DirectionalLightSystem.
-    const auto viewTransformView{registry.view<const WorldTransform, ViewTransform, const TransformDirtyFlag>(entt::exclude<DirectionalLight>)};
-    viewTransformView.each([](const WorldTransform& worldTransform, ViewTransform& viewTransform) {
-        viewTransform.Value = worldTransform.Value.Invert();
-    });
-
-    registry.clear<TransformDirtyFlag>();
 }

@@ -36,9 +36,14 @@ public:
     ~MeshStore();
 
     MeshStore(const MeshStore&) = delete;
+
     MeshStore& operator=(const MeshStore&) = delete;
+
     MeshStore(MeshStore&&) = delete;
+
     MeshStore& operator=(MeshStore&&) = delete;
+
+#pragma region Meshes
 
     Handle<MeshAsset> Add(RawMeshData&& rawMeshData);
 
@@ -46,39 +51,49 @@ public:
     // coordinates stay. For a mesh that changes shape, e.g. a cloth: sent from the CPU at every change.
     void Update(Handle<MeshAsset> handle, std::span<const glm::vec3> vertices, std::span<const glm::vec3> normals);
 
+    // Reads the geometry of a mesh, that must exist, back from the GPU. Slow: it waits for the GPU.
+    [[nodiscard]] RawMeshData Read(Handle<MeshAsset> handle) const;
+
+#pragma endregion
+
+#pragma region Getters
+
+    // Null if it has been released. Valid until a mesh is added.
+    [[nodiscard]] const MeshAsset* Get(Handle<MeshAsset> handle) const;
+
+    [[nodiscard]] std::size_t GetCount() const;
+
     // For who moves the vertices of a mesh on the GPU, without bringing them to the CPU: the names of the OpenGL buffers with the
     // positions and the normals of all the meshes, three floats for each vertex, where the ones of a mesh start at its BaseVertex.
     // They change when a mesh is added: ask again at every frame. Who writes there says where the vertices are now with SetBounds().
-    [[nodiscard]] uint32_t GetPositionBuffer() const { return _positionBuffer; }
+    [[nodiscard]] uint32_t GetPositionBuffer() const;
 
-    [[nodiscard]] uint32_t GetNormalBuffer() const { return _normalBuffer; }
+    [[nodiscard]] uint32_t GetNormalBuffer() const;
+
+    // Another number whenever the bounds of a mesh change (see Update, SetBounds): for what keeps a copy of them, as GpuScene.
+    [[nodiscard]] uint32_t GetBoundsVersion() const;
+
+    // The vertex array with the buffers of all the meshes (0 until the first mesh is created).
+    // Attributes: 0 position, 1 texture coordinates, 2 normal.
+    [[nodiscard]] uint32_t GetVertexArray() const;
+
+    [[nodiscard]] const RangeAllocator& GetVertexRanges() const;
+
+    [[nodiscard]] const RangeAllocator& GetIndexRanges() const;
+
+#pragma endregion
 
     // The box that holds the vertices of a mesh, which must exist, when they were moved on the GPU.
     void SetBounds(Handle<MeshAsset> handle, const Box& bounds);
 
-    // Another number whenever the bounds of a mesh change (see Update, SetBounds): for what keeps a copy of them, as GpuScene.
-    [[nodiscard]] uint32_t GetBoundsVersion() const { return _boundsVersion; }
-
-    // Null if it has been released. Valid until a mesh is added.
-    [[nodiscard]] const MeshAsset* Get(const Handle<MeshAsset> handle) const { return _meshes.Get(handle); }
-
-    [[nodiscard]] std::size_t GetCount() const { return _meshes.GetCount(); }
+#pragma region References
 
     // Called for the Mesh components, and by HeldMesh.
-    void AddReference(const Handle<MeshAsset> handle) { _meshes.AddReference(handle); }
+    void AddReference(Handle<MeshAsset> handle);
 
     void Release(Handle<MeshAsset> handle);
 
-    // The vertex array with the buffers of all the meshes (0 until the first mesh is created).
-    // Attributes: 0 position, 1 texture coordinates, 2 normal.
-    [[nodiscard]] uint32_t GetVertexArray() const { return _vertexArray; }
-
-    // Reads the geometry of a mesh, that must exist, back from the GPU. Slow: it waits for the GPU.
-    [[nodiscard]] RawMeshData Read(Handle<MeshAsset> handle) const;
-
-    [[nodiscard]] const RangeAllocator& GetVertexRanges() const { return _vertexRanges; }
-
-    [[nodiscard]] const RangeAllocator& GetIndexRanges() const { return _indexRanges; }
+#pragma endregion
 
 private:
     // Allocate a range, growing the buffers when there is no space left.

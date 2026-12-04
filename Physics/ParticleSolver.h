@@ -106,6 +106,8 @@ class ParticleSolver {
 public:
     explicit ParticleSolver(ParticleSolverSettings settings = {});
 
+#pragma region Particles
+
     // Adds contiguous particles: an object. inverseMasses: 1 / mass in kilograms, or 0 for a fixed particle, which does not move unless it is
     // moved with SetPosition() or MoveFixedParticle().
     [[nodiscard]] ParticleRange AddParticles(std::span<const glm::vec3> positions, std::span<const float> inverseMasses, ParticleCollision collision = {});
@@ -113,16 +115,30 @@ public:
     // The particles become fixed and still, and their place is given to the next ones. Remove their constraints first.
     void RemoveParticles(ParticleRange particles);
 
-    // The particles must exist.
-    [[nodiscard]] ConstraintRange AddDistanceConstraints(std::span<const DistanceConstraint> constraints);
-
-    void RemoveDistanceConstraints(ConstraintRange constraints);
-
     // A single particle. mass: in kilograms, more than 0. radius: of its sphere, 0 if it does not collide. Returns its index.
     [[nodiscard]] uint32_t AddParticle(glm::vec3 position, float mass, float radius = 0.f);
 
     // A particle that does not move, as if its mass was infinite: e.g. the point a rope hangs from.
     [[nodiscard]] uint32_t AddFixedParticle(glm::vec3 position, float radius = 0.f);
+
+#pragma endregion
+
+#pragma region Constraints
+
+    // The particles must exist.
+    [[nodiscard]] ConstraintRange AddDistanceConstraints(std::span<const DistanceConstraint> constraints);
+
+    void RemoveDistanceConstraints(ConstraintRange constraints);
+
+    // A single constraint. Returns its index.
+    uint32_t AddDistanceConstraint(DistanceConstraint constraint);
+
+    // Keeps two particles at the distance they are now.
+    uint32_t AddDistanceConstraint(uint32_t first, uint32_t second, float compliance = 0.f);
+
+#pragma endregion
+
+#pragma region Colliders
 
     // The planes that the colliding particles stay above, on the side their normals point to: dot(Normal, position) + Distance >= radius.
     // Put there at once: the particles that are then under a plane are taken out of it, not thrown.
@@ -131,9 +147,6 @@ public:
     // Moves a plane (its index in the ones set) to target during the next step, a part in each substep: the particles it meets get its
     // motion, as from a floor that rises under them. Turned by more than a right angle, it is put there at once.
     void MovePlane(uint32_t plane, const Plane& target);
-
-    // Where the planes are now.
-    [[nodiscard]] std::span<const Plane> GetPlanes() const { return _planes.Get(); }
 
     // The solids that the colliding particles stay out of: spheres and boxes, which nothing moves but MoveSolid(). As the planes:
     // put there at once, the particles that are then inside one are taken out of it, not thrown. A particle that goes further than
@@ -144,17 +157,12 @@ public:
     // it meets get its motion, and the ones that lie on it are carried by it, as much as the friction holds them.
     void MoveSolid(uint32_t solid, const Solid& target);
 
-    // Where the solids are now.
-    [[nodiscard]] std::span<const Solid> GetSolids() const { return _solids.Get(); }
-
-    // A single constraint. Returns its index.
-    uint32_t AddDistanceConstraint(DistanceConstraint constraint);
-
-    // Keeps two particles at the distance they are now.
-    uint32_t AddDistanceConstraint(uint32_t first, uint32_t second, float compliance = 0.f);
+#pragma endregion
 
     // Advances the simulation by deltaSeconds, e.g. a fixed step of FrameTime.
     void Step(float deltaSeconds);
+
+#pragma region Moving particles
 
     void SetVelocity(uint32_t particle, glm::vec3 velocity);
 
@@ -176,42 +184,54 @@ public:
     // Moves all the particles and the planes by offset, e.g. when the origin of the solver changes: nothing moves for them.
     void Translate(glm::vec3 offset);
 
+#pragma endregion
+
+#pragma region Getters
+
+    // Where the planes are now.
+    [[nodiscard]] std::span<const Plane> GetPlanes() const;
+
+    // Where the solids are now.
+    [[nodiscard]] std::span<const Solid> GetSolids() const;
+
     [[nodiscard]] float GetDistance(uint32_t first, uint32_t second) const;
 
     // Also of the free places, which hold still, fixed particles.
-    [[nodiscard]] std::span<const glm::vec3> GetPositions() const { return _positions; }
+    [[nodiscard]] std::span<const glm::vec3> GetPositions() const;
 
-    [[nodiscard]] std::span<const glm::vec3> GetVelocities() const { return _velocities; }
+    [[nodiscard]] std::span<const glm::vec3> GetVelocities() const;
 
     // 0 for the particles that do not collide, and for the free places.
-    [[nodiscard]] std::span<const float> GetRadii() const { return _radii; }
+    [[nodiscard]] std::span<const float> GetRadii() const;
 
     // The pairs of particles that the last step checked for contacts.
-    [[nodiscard]] std::size_t GetContactPairCount() const { return _contactPairs.size(); }
+    [[nodiscard]] std::size_t GetContactPairCount() const;
 
     // The particles that the last step looked for pairs among: the ones that had something to touch.
-    [[nodiscard]] std::size_t GetSearchedParticleCount() const { return _searchedParticles.size(); }
+    [[nodiscard]] std::size_t GetSearchedParticleCount() const;
 
     // Also the free places, which hold constraints of a particle with itself, that do nothing.
-    [[nodiscard]] std::span<const DistanceConstraint> GetDistanceConstraints() const { return _constraints.Get(); }
+    [[nodiscard]] std::span<const DistanceConstraint> GetDistanceConstraints() const;
 
     // The color of each distance constraint: no two constraints of a color move the same particle, except the ones of
     // ColoredConstraints::SerialColor. ColoredConstraints::NoColor for the ones that move nothing (between two fixed particles), and
     // for the free places.
-    [[nodiscard]] std::span<const uint8_t> GetConstraintColors() const { return _constraints.GetColors(); }
+    [[nodiscard]] std::span<const uint8_t> GetConstraintColors() const;
 
     // How many colors there are, up to the last one that a constraint has.
-    [[nodiscard]] uint32_t GetConstraintColorCount() const { return _constraints.GetColorCount(); }
+    [[nodiscard]] uint32_t GetConstraintColorCount() const;
 
     // 0 for the fixed particles, and for the free places.
-    [[nodiscard]] std::span<const float> GetInverseMasses() const { return _inverseMasses; }
+    [[nodiscard]] std::span<const float> GetInverseMasses() const;
 
     // Places for particles, used and free.
-    [[nodiscard]] std::size_t GetParticleCount() const { return _positions.size(); }
+    [[nodiscard]] std::size_t GetParticleCount() const;
 
-    [[nodiscard]] const ParticleSolverSettings& GetSettings() const { return _settings; }
+    [[nodiscard]] const ParticleSolverSettings& GetSettings() const;
 
-    void SetSettings(const ParticleSolverSettings settings) { _settings = settings; }
+#pragma endregion
+
+    void SetSettings(ParticleSolverSettings settings);
 
 private:
     // The arrays grow when there is no place left.
@@ -220,16 +240,6 @@ private:
     void _integrate(float substepSeconds);
 
     void _solveDistanceConstraints(float substepSeconds);
-
-    // The pairs of colliding particles that may touch during a step of deltaSeconds.
-    void _findContactPairs(float deltaSeconds);
-
-    // Which of the colliding particles may touch another one in the step: from _collidingParticles and their motions in _stepMotions,
-    // to _searchedParticles and theirs. slack: how much further than its motion says a particle may go.
-    void _chooseSearchedParticles(float slack);
-
-    // Adds the pairs of particles of the same object that may get closer than its SelfDistance during a step.
-    void _findSelfPairs();
 
     // Also remembers the contacts that touched, for _solveContactVelocities().
     void _solveContacts(float substepSeconds);
@@ -240,6 +250,16 @@ private:
     void _push(uint32_t first, uint32_t second, glm::vec3 direction, float deltaLambda);
 
     void _updateVelocities(float substepSeconds);
+
+    // The pairs of colliding particles that may touch during a step of deltaSeconds.
+    void _findContactPairs(float deltaSeconds);
+
+    // Which of the colliding particles may touch another one in the step: from _collidingParticles and their motions in _stepMotions,
+    // to _searchedParticles and theirs. slack: how much further than its motion says a particle may go.
+    void _chooseSearchedParticles(float slack);
+
+    // Adds the pairs of particles of the same object that may get closer than its SelfDistance during a step.
+    void _findSelfPairs();
 
     // A fixed particle on its way during the current step (see MoveFixedParticle).
     struct FixedParticleMove {

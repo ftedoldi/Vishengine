@@ -18,8 +18,11 @@ public:
     ~ParticleLineDrawer();
 
     ParticleLineDrawer(const ParticleLineDrawer&) = delete("owns an OpenGL vertex array");
+
     ParticleLineDrawer& operator=(const ParticleLineDrawer&) = delete("owns an OpenGL vertex array");
+
     ParticleLineDrawer(ParticleLineDrawer&&) = delete("owns an OpenGL vertex array");
+
     ParticleLineDrawer& operator=(ParticleLineDrawer&&) = delete("owns an OpenGL vertex array");
 
     // As seen with the given view and projection. It binds the buffers of the lines where its shader reads them: who had others

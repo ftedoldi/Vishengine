@@ -16,6 +16,8 @@ Plane PlaneBetween(const Plane& a, const Plane& b, const float part) {
 
 }
 
+#pragma region Placement
+
 void MovingPlanes::Set(const std::span<const Plane> planes) {
     _planes.assign(planes.begin(), planes.end());
     _targets = _planes;
@@ -37,6 +39,10 @@ void MovingPlanes::Translate(const glm::vec3 offset) {
         }
     }
 }
+
+#pragma endregion
+
+#pragma region Steps
 
 void MovingPlanes::BeginStep(const float deltaSeconds) {
     _starts = _planes;
@@ -66,3 +72,21 @@ bool MovingPlanes::Advance(const float progress) {
 void MovingPlanes::EndStep() {
     _planes = _targets;
 }
+
+#pragma endregion
+
+#pragma region Getters
+
+std::span<const Plane> MovingPlanes::Get() const {
+    return _planes;
+}
+
+std::span<const Plane> MovingPlanes::GetTargets() const {
+    return _targets;
+}
+
+std::span<const MovingPlanes::Speed> MovingPlanes::GetSpeeds() const {
+    return _speeds;
+}
+
+#pragma endregion

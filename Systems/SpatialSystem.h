@@ -18,11 +18,15 @@ public:
     // Null: everything runs in the calling thread.
     explicit SpatialSystem(ThreadPool* threadPool = nullptr);
 
+#pragma region Update
+
     // Creates the octree, if needed, and inserts the whole scene. The world transforms must be up to date, and
     // RegistryBindings::ConnectOctree() called.
     static void Init(entt::registry& registry);
 
     void Update(entt::registry& registry);
+
+#pragma endregion
 
 private:
     ThreadPool* _threadPool{};

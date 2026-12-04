@@ -34,15 +34,20 @@ public:
     ~GpuScene();
 
     GpuScene(const GpuScene&) = delete;
+
     GpuScene& operator=(const GpuScene&) = delete;
+
     GpuScene(GpuScene&&) = delete;
+
     GpuScene& operator=(GpuScene&&) = delete;
+
+#pragma region Frame
 
     // Sends the changes since the last call to the GPU. Must be called once per frame, before culling.
     void Update();
 
     // A view that has not been used yet since the last Update(). They are numbered from 0.
-    [[nodiscard]] std::size_t AcquireView() { return _acquiredViewCount++; }
+    [[nodiscard]] std::size_t AcquireView();
 
     // Fills the draw commands of a view (any number, starting from 0) with the instances inside frustum.
     void Cull(std::size_t view, const Frustum& frustum, const Shader& cullingShader);
@@ -57,18 +62,24 @@ public:
     // the materials. A draw call for the one-sided ones and one for the others, as the batches are in that order.
     void DrawAllCommands() const;
 
+#pragma endregion
+
+#pragma region Getters
+
     // The ones with a two-sided material are last, as they were when the commands were made.
-    [[nodiscard]] const std::vector<Batch>& GetBatches() const { return _batches; }
+    [[nodiscard]] const std::vector<Batch>& GetBatches() const;
 
-    [[nodiscard]] uint32_t GetCommandCount() const { return static_cast<uint32_t>(_commands.size()); }
+    [[nodiscard]] uint32_t GetCommandCount() const;
 
-    [[nodiscard]] uint32_t GetInstanceCount() const { return static_cast<uint32_t>(_instances.size()); }
+    [[nodiscard]] uint32_t GetInstanceCount() const;
 
     // The entity of an instance, by its index on the GPU. Valid until the scene changes.
-    [[nodiscard]] entt::entity GetInstanceEntity(const uint32_t index) const { return _instanceEntities[index]; }
+    [[nodiscard]] entt::entity GetInstanceEntity(uint32_t index) const;
 
     // Number of instances sent to the GPU by the last Update().
-    [[nodiscard]] uint32_t GetUploadedInstanceCount() const { return _uploadedInstanceCount; }
+    [[nodiscard]] uint32_t GetUploadedInstanceCount() const;
+
+#pragma endregion
 
     // The entities that passed the last culling of a view. Slow (it waits for the GPU): for tests and debugging.
     [[nodiscard]] std::vector<entt::entity> ReadVisibleEntities(std::size_t view) const;
@@ -131,6 +142,8 @@ private:
         uint32_t InstanceCount{0};
     };
 
+#pragma region Registry signals
+
     void _onComponentConstructed(entt::registry& registry, entt::entity entity);
 
     void _onComponentDestroyed(entt::registry& registry, entt::entity entity);
@@ -139,6 +152,10 @@ private:
 
     // Its mesh or its material changed.
     void _onDrawableUpdated(entt::registry& registry, entt::entity entity);
+
+#pragma endregion
+
+#pragma region Instances and drawables
 
     [[nodiscard]] uint32_t _findSlot(entt::entity entity) const;
 
@@ -153,6 +170,10 @@ private:
 
     void _removeFromDrawable(uint32_t drawableID);
 
+#pragma endregion
+
+#pragma region Uploads
+
     void _updateInstances();
 
     // Rebuilds the draw commands and the batches: needed when the drawables, or their instance counts, change.
@@ -160,6 +181,8 @@ private:
 
     // Only the bounds of the drawables, where the meshes are now: needed when a mesh changes shape, which a cloth does at every frame.
     void _updateBounds();
+
+#pragma endregion
 
     entt::registry& _registry;
 

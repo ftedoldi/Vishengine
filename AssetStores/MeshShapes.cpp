@@ -29,6 +29,8 @@ void AddFace(RawMeshData& mesh, const glm::vec3 normal, const glm::vec3 right, c
 
 namespace MeshShapes {
 
+#pragma region Shapes
+
 RawMeshData MakeBox(const glm::vec3 halfExtents) {
     RawMeshData mesh{};
     AddFace(mesh, {1.f, 0.f, 0.f}, {0.f, 0.f, -1.f}, {0.f, 1.f, 0.f}, halfExtents);
@@ -113,5 +115,7 @@ RawMeshData MakeGrid(const glm::vec2 halfSize, const glm::uvec2 segments) {
     }
     return mesh;
 }
+
+#pragma endregion
 
 }

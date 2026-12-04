@@ -17,6 +17,8 @@ class MaterialStore {
 public:
     MaterialStore(entt::registry& registry, TextureStore& textures);
 
+#pragma region Materials
+
     Handle<MaterialAsset> Add(const MaterialAsset& material);
 
     // The same as Add(), unless there is already an identical material.
@@ -25,15 +27,25 @@ public:
     // Changes a material, for all the entities that use it.
     void Update(Handle<MaterialAsset> handle, const MaterialAsset& material);
 
-    // Null if it has been released. Valid until a material is added.
-    [[nodiscard]] const MaterialAsset* Get(const Handle<MaterialAsset> handle) const { return _materials.Get(handle); }
+#pragma endregion
 
-    [[nodiscard]] std::size_t GetCount() const { return _materials.GetCount(); }
+#pragma region Getters
+
+    // Null if it has been released. Valid until a material is added.
+    [[nodiscard]] const MaterialAsset* Get(Handle<MaterialAsset> handle) const;
+
+    [[nodiscard]] std::size_t GetCount() const;
+
+#pragma endregion
+
+#pragma region References
 
     // Called for the Material components, and by HeldMaterial.
-    void AddReference(const Handle<MaterialAsset> handle) { _materials.AddReference(handle); }
+    void AddReference(Handle<MaterialAsset> handle);
 
     void Release(Handle<MaterialAsset> handle);
+
+#pragma endregion
 
 private:
     void _addTextureReferences(const MaterialAsset& material);

@@ -61,6 +61,8 @@ MeshStore::~MeshStore() {
     }
 }
 
+#pragma region Meshes
+
 Handle<MeshAsset> MeshStore::Add(RawMeshData&& rawMeshData) {
     const auto& vertices{rawMeshData.Vertices};
     const auto& textureCoords{rawMeshData.TextureCoords};
@@ -95,22 +97,6 @@ void MeshStore::Update(const Handle<MeshAsset> handle, const std::span<const glm
     ++_boundsVersion;
 }
 
-void MeshStore::SetBounds(const Handle<MeshAsset> handle, const Box& bounds) {
-    auto* const mesh{_meshes.Get(handle)};
-    assert(mesh);
-    mesh->Bounds = bounds;
-    ++_boundsVersion;
-}
-
-void MeshStore::Release(const Handle<MeshAsset> handle) {
-    if (_meshes.RemoveReference(handle)) {
-        const auto& mesh{*_meshes.Get(handle)};
-        _vertexRanges.Free(mesh.BaseVertex, mesh.VertexCount);
-        _indexRanges.Free(mesh.FirstIndex, mesh.IndexCount);
-        _meshes.Remove(handle);
-    }
-}
-
 RawMeshData MeshStore::Read(const Handle<MeshAsset> handle) const {
     assert(_meshes.Get(handle));
     const auto& mesh{*_meshes.Get(handle)};
@@ -125,6 +111,68 @@ RawMeshData MeshStore::Read(const Handle<MeshAsset> handle) const {
     Download(_indexBuffer, mesh.FirstIndex, std::span{rawMeshData.Indices});
     return rawMeshData;
 }
+
+#pragma endregion
+
+#pragma region Getters
+
+const MeshAsset* MeshStore::Get(const Handle<MeshAsset> handle) const {
+    return _meshes.Get(handle);
+}
+
+std::size_t MeshStore::GetCount() const {
+    return _meshes.GetCount();
+}
+
+uint32_t MeshStore::GetPositionBuffer() const {
+    return _positionBuffer;
+}
+
+uint32_t MeshStore::GetNormalBuffer() const {
+    return _normalBuffer;
+}
+
+uint32_t MeshStore::GetBoundsVersion() const {
+    return _boundsVersion;
+}
+
+uint32_t MeshStore::GetVertexArray() const {
+    return _vertexArray;
+}
+
+const RangeAllocator& MeshStore::GetVertexRanges() const {
+    return _vertexRanges;
+}
+
+const RangeAllocator& MeshStore::GetIndexRanges() const {
+    return _indexRanges;
+}
+
+#pragma endregion
+
+void MeshStore::SetBounds(const Handle<MeshAsset> handle, const Box& bounds) {
+    auto* const mesh{_meshes.Get(handle)};
+    assert(mesh);
+    mesh->Bounds = bounds;
+    ++_boundsVersion;
+}
+
+#pragma region References
+
+void MeshStore::AddReference(const Handle<MeshAsset> handle) {
+    _meshes.AddReference(handle);
+}
+
+void MeshStore::Release(const Handle<MeshAsset> handle) {
+    if (_meshes.RemoveReference(handle)) {
+        const auto& mesh{*_meshes.Get(handle)};
+        _vertexRanges.Free(mesh.BaseVertex, mesh.VertexCount);
+        _indexRanges.Free(mesh.FirstIndex, mesh.IndexCount);
+        _meshes.Remove(handle);
+    }
+}
+
+#pragma endregion
 
 uint32_t MeshStore::_allocateVertices(const uint32_t count) {
     if (const auto offset{_vertexRanges.Allocate(count)}) {

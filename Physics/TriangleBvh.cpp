@@ -172,3 +172,27 @@ std::optional<TriangleBvh::Closest> TriangleBvh::FindClosest(const glm::vec3 poi
     }
     return closest;
 }
+
+#pragma region Getters
+
+std::span<const TriangleBvh::Node> TriangleBvh::GetNodes() const {
+    return _nodes;
+}
+
+std::span<const glm::vec4> TriangleBvh::GetVertices() const {
+    return _vertices;
+}
+
+uint32_t TriangleBvh::GetTriangleCount() const {
+    return static_cast<uint32_t>(_vertices.size() / 3);
+}
+
+glm::vec3 TriangleBvh::GetLower() const {
+    return _nodes.empty() ? glm::vec3{0.f} : _nodes.front().Lower;
+}
+
+glm::vec3 TriangleBvh::GetUpper() const {
+    return _nodes.empty() ? glm::vec3{0.f} : _nodes.front().Upper;
+}
+
+#pragma endregion

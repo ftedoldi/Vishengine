@@ -21,6 +21,8 @@ constexpr std::size_t ChunkSize{1024};
 
 SpatialSystem::SpatialSystem(ThreadPool* const threadPool) : _threadPool{threadPool} {}
 
+#pragma region Update
+
 void SpatialSystem::Init(entt::registry& registry) {
     // The smallest cells are about 1/1000 of the scene.
     constexpr int32_t maxDepth{10};
@@ -62,3 +64,5 @@ void SpatialSystem::Update(entt::registry& registry) {
     }
     candidates.clear();
 }
+
+#pragma endregion

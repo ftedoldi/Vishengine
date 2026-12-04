@@ -14,6 +14,8 @@ constexpr glm::vec3 WayOutOfACenter{0.f, 1.f, 0.f};
 
 }
 
+#pragma region Shape queries
+
 SolidSurface FindSurface(const Solid& solid, const glm::vec3 point, const glm::vec3 motion, const float reach) {
     if (solid.Kind == SolidKind::Mesh) {
         constexpr SolidSurface nothingNear{.Normal = WayOutOfACenter, .Distance = std::numeric_limits<float>::max()};
@@ -80,3 +82,5 @@ float FindReach(const Solid& solid) {
     }
     std::unreachable();
 }
+
+#pragma endregion

@@ -24,6 +24,8 @@ glm::vec3 TurnBetween(const glm::quat from, const glm::quat to) {
 
 }
 
+#pragma region Placement
+
 void MovingSolids::Set(const std::span<const Solid> solids) {
     _solids.assign(solids.begin(), solids.end());
     _targets = _solids;
@@ -45,6 +47,10 @@ void MovingSolids::Translate(const glm::vec3 offset) {
         }
     }
 }
+
+#pragma endregion
+
+#pragma region Steps
 
 void MovingSolids::BeginStep(const float deltaSeconds) {
     _starts = _solids;
@@ -73,3 +79,21 @@ void MovingSolids::EndStep() {
     _solids = _targets;
     _motions.assign(_solids.size(), {});
 }
+
+#pragma endregion
+
+#pragma region Getters
+
+std::span<const Solid> MovingSolids::Get() const {
+    return _solids;
+}
+
+std::span<const Solid> MovingSolids::GetTargets() const {
+    return _targets;
+}
+
+std::span<const MovingSolids::Motion> MovingSolids::GetMotions() const {
+    return _motions;
+}
+
+#pragma endregion

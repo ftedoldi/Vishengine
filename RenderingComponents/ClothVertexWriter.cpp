@@ -49,6 +49,8 @@ ClothVertexWriter::~ClothVertexWriter() {
     }
 }
 
+#pragma region Writing
+
 void ClothVertexWriter::Write(const std::span<const Cloth> cloths, const std::span<const entt::entity> owners, const Particles& particles,
                               const Vertices& vertices) {
     assert(owners.size() == cloths.size());
@@ -117,3 +119,5 @@ std::span<const ClothVertexWriter::ClothBounds> ClothVertexWriter::TakeBounds() 
     }
     return _bounds;
 }
+
+#pragma endregion

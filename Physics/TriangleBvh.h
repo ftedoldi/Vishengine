@@ -48,18 +48,22 @@ public:
     // Nothing when the mesh has no triangle nearer than maxDistance.
     [[nodiscard]] std::optional<Closest> FindClosest(glm::vec3 point, float maxDistance) const;
 
+#pragma region Getters
+
     // The first one is the root. None for a mesh without triangles.
-    [[nodiscard]] std::span<const Node> GetNodes() const { return _nodes; }
+    [[nodiscard]] std::span<const Node> GetNodes() const;
 
     // Three for each triangle, in the order of the leaves: xyz, and a w that nothing reads.
-    [[nodiscard]] std::span<const glm::vec4> GetVertices() const { return _vertices; }
+    [[nodiscard]] std::span<const glm::vec4> GetVertices() const;
 
-    [[nodiscard]] uint32_t GetTriangleCount() const { return static_cast<uint32_t>(_vertices.size() / 3); }
+    [[nodiscard]] uint32_t GetTriangleCount() const;
 
     // The box of all its triangles.
-    [[nodiscard]] glm::vec3 GetLower() const { return _nodes.empty() ? glm::vec3{0.f} : _nodes.front().Lower; }
+    [[nodiscard]] glm::vec3 GetLower() const;
 
-    [[nodiscard]] glm::vec3 GetUpper() const { return _nodes.empty() ? glm::vec3{0.f} : _nodes.front().Upper; }
+    [[nodiscard]] glm::vec3 GetUpper() const;
+
+#pragma endregion
 
 private:
     std::vector<Node> _nodes{};

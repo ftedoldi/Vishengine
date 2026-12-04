@@ -48,12 +48,6 @@ void GLAPIENTRY MessageCallback(const GLenum source, const GLenum type, const GL
 
 }
 
-Window::~Window() {
-    _eventDispatcher.sink<ApplicationEvents::ExitRequestedEvent>().disconnect(this);
-    glfwDestroyWindow(_window);
-    glfwTerminate();
-}
-
 Window::Window(entt::dispatcher& eventDispatcher, int width, int height, const std::string& windowName) : _eventDispatcher{eventDispatcher} {
     if (!glfwInit()) {
         throw std::runtime_error("Failed to initialize GLFW");
@@ -134,6 +128,14 @@ Window::Window(entt::dispatcher& eventDispatcher, int width, int height, const s
     _eventDispatcher.sink<ApplicationEvents::ExitRequestedEvent>().connect<&Window::_onExitRequested>(this);
 }
 
+Window::~Window() {
+    _eventDispatcher.sink<ApplicationEvents::ExitRequestedEvent>().disconnect(this);
+    glfwDestroyWindow(_window);
+    glfwTerminate();
+}
+
+#pragma region Queries
+
 bool Window::ShouldWindowClose() const {
     return glfwWindowShouldClose(_window);
 }
@@ -142,9 +144,13 @@ bool Window::IsMinimized() const {
     return glfwGetWindowAttrib(_window, GLFW_ICONIFIED) == GLFW_TRUE || _width <= 0 || _height <= 0;
 }
 
+#pragma endregion
+
 void Window::Update() const {
     glfwSwapBuffers(_window);
 }
+
+#pragma region Setters
 
 void Window::SetVSync(const bool isOn) {
     if (isOn != _isVSyncOn) {
@@ -161,6 +167,14 @@ void Window::SetHeight(const int32_t height) {
     _height = height;
 }
 
+void Window::SetRefreshCallback(std::move_only_function<void()> refreshCallback) {
+    _refreshCallback = std::move(refreshCallback);
+}
+
+#pragma endregion
+
+#pragma region Getters
+
 int32_t Window::GetWidth() const {
     return _width;
 }
@@ -173,9 +187,7 @@ GLFWwindow* Window::GetGLFWWindow() const {
     return _window;
 }
 
-void Window::SetRefreshCallback(std::move_only_function<void()> refreshCallback) {
-    _refreshCallback = std::move(refreshCallback);
-}
+#pragma endregion
 
 void Window::_setFramebufferSizeCallback() const {
     const auto framebufferSizeCallback{[](GLFWwindow* window, const int width, const int height) {

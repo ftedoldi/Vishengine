@@ -53,11 +53,48 @@ void DrawCube(ImDrawList* const drawList, const ImVec2 c, const float h, const I
     drawList->AddLine(middle, bottom, color, thickness);
 }
 
+// Starts a property row: label in the first column, then moves to the value column with a full-width next item.
+void BeginPropertyRow(const char* const label) {
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(EditorTheme::Colors::TextMuted, "%s", label);
+    ImGui::TableNextColumn();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+}
+
+bool AxisDrag(const char* const id, const char* const axisLabel, const ImVec4 axisColor, float& value,
+              const float resetValue, const float speed, const char* const format, const float width) {
+    bool changed{false};
+    const float buttonWidth{ImGui::GetFrameHeight() * 0.85f};
+
+    ImGui::PushID(id);
+    ImGui::PushStyleColor(ImGuiCol_Button, axisColor);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4{axisColor.x * 1.15f, axisColor.y * 1.15f, axisColor.z * 1.15f, 1.f});
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, axisColor);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.f);
+    if (ImGui::Button(axisLabel, ImVec2{buttonWidth, 0.f})) {
+        value = resetValue;
+        changed = true;
+    }
+    ImGui::SetItemTooltip("Reset to %g", static_cast<double>(resetValue));
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(3);
+
+    ImGui::SameLine(0.f, 0.f);
+    ImGui::SetNextItemWidth(std::max(1.f, width - buttonWidth));
+    changed |= ImGui::DragFloat("##value", &value, speed, 0.f, 0.f, format);
+    ImGui::PopID();
+    return changed;
+}
+
 }
 
 ImU32 ToU32(const ImVec4 color) {
     return ImGui::ColorConvertFloat4ToU32(color);
 }
+
+#pragma region Icons
 
 void DrawIcon(ImDrawList* const drawList, const Icon icon, const ImVec2 center, const float size, const ImU32 color) {
     const float h{size * 0.5f};
@@ -248,6 +285,10 @@ bool IconButton(const char* const id, const Icon icon, const char* const tooltip
     return pressed && !isDisabled;
 }
 
+#pragma endregion
+
+#pragma region Properties
+
 bool BeginPropertyTable(const char* const id) {
     constexpr ImGuiTableFlags flags{ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_PadOuterX};
     if (!ImGui::BeginTable(id, 2, flags)) {
@@ -261,45 +302,6 @@ bool BeginPropertyTable(const char* const id) {
 
 void EndPropertyTable() {
     ImGui::EndTable();
-}
-
-namespace {
-
-// Starts a property row: label in the first column, then moves to the value column with a full-width next item.
-void BeginPropertyRow(const char* const label) {
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(EditorTheme::Colors::TextMuted, "%s", label);
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(-FLT_MIN);
-}
-
-bool AxisDrag(const char* const id, const char* const axisLabel, const ImVec4 axisColor, float& value,
-              const float resetValue, const float speed, const char* const format, const float width) {
-    bool changed{false};
-    const float buttonWidth{ImGui::GetFrameHeight() * 0.85f};
-
-    ImGui::PushID(id);
-    ImGui::PushStyleColor(ImGuiCol_Button, axisColor);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4{axisColor.x * 1.15f, axisColor.y * 1.15f, axisColor.z * 1.15f, 1.f});
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, axisColor);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.f);
-    if (ImGui::Button(axisLabel, ImVec2{buttonWidth, 0.f})) {
-        value = resetValue;
-        changed = true;
-    }
-    ImGui::SetItemTooltip("Reset to %g", static_cast<double>(resetValue));
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor(3);
-
-    ImGui::SameLine(0.f, 0.f);
-    ImGui::SetNextItemWidth(std::max(1.f, width - buttonWidth));
-    changed |= ImGui::DragFloat("##value", &value, speed, 0.f, 0.f, format);
-    ImGui::PopID();
-    return changed;
-}
-
 }
 
 bool FloatProperty(const char* const label, float& value, const float speed, const float min, const float max,
@@ -391,6 +393,8 @@ void ReadOnlyProperty(const char* const label, const char* const value) {
     ImGui::TextUnformatted(value);
 }
 
+#pragma endregion
+
 bool BeginComponent(const char* const label, const Icon icon, const ImVec4 iconColor, bool* const removeRequested) {
     constexpr ImGuiTreeNodeFlags flags{ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed |
                                        ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap |
@@ -444,6 +448,8 @@ void EndComponent() {
     ImGui::TreePop();
 }
 
+#pragma region Other widgets
+
 bool SearchField(const char* const id, const std::span<char> buffer, const char* const hint, const float width) {
     ImGui::PushID(id);
     const float iconAreaWidth{ImGui::GetFrameHeight()};
@@ -486,6 +492,8 @@ void EmptyState(const char* const text) {
     ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
 }
+
+#pragma endregion
 
 bool ContainsIgnoreCase(const std::string_view haystack, const std::string_view needle) {
     if (needle.empty()) {

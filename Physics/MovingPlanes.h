@@ -21,6 +21,8 @@ public:
         float Offset{};
     };
 
+#pragma region Placement
+
     // Puts them there at once: the particles that are then under a plane are taken out of it, not thrown.
     void Set(std::span<const Plane> planes);
 
@@ -31,6 +33,10 @@ public:
     // Moves them all by offset, e.g. when the origin of the solver changes.
     void Translate(glm::vec3 offset);
 
+#pragma endregion
+
+#pragma region Steps
+
     // A step of deltaSeconds begins, from where the planes are.
     void BeginStep(float deltaSeconds);
 
@@ -40,14 +46,20 @@ public:
     // The planes are where they had to go.
     void EndStep();
 
+#pragma endregion
+
+#pragma region Getters
+
     // Where they are now: during a step, in its current substep.
-    [[nodiscard]] std::span<const Plane> Get() const { return _planes; }
+    [[nodiscard]] std::span<const Plane> Get() const;
 
     // Where they are when the step ends.
-    [[nodiscard]] std::span<const Plane> GetTargets() const { return _targets; }
+    [[nodiscard]] std::span<const Plane> GetTargets() const;
 
     // Of each, during the current step.
-    [[nodiscard]] std::span<const Speed> GetSpeeds() const { return _speeds; }
+    [[nodiscard]] std::span<const Speed> GetSpeeds() const;
+
+#pragma endregion
 
 private:
     std::vector<Plane> _planes{};

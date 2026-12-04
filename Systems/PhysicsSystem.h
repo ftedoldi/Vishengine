@@ -50,14 +50,17 @@ public:
     ~PhysicsSystem();
 
     PhysicsSystem(const PhysicsSystem&) = delete("connected to the signals of the registry by its address");
+
     PhysicsSystem& operator=(const PhysicsSystem&) = delete("connected to the signals of the registry by its address");
+
     PhysicsSystem(PhysicsSystem&&) = delete("connected to the signals of the registry by its address");
+
     PhysicsSystem& operator=(PhysicsSystem&&) = delete("connected to the signals of the registry by its address");
 
     void Update(entt::registry& registry);
 
     // The one on the CPU, which has nothing when the system was given the one on the GPU. Read only: for the tests and the tools.
-    [[nodiscard]] const ParticleSolver& GetSolver() const { return _solver; }
+    [[nodiscard]] const ParticleSolver& GetSolver() const;
 
 private:
     // A fixed particle of an object, which follows its entity: where it is in the space of the entity, without its scale. Written when
@@ -122,10 +125,16 @@ private:
         std::span<const DistanceConstraint> Constraints{};
     };
 
+#pragma region Registry signals
+
     void _onBodyDestroyed(entt::registry& registry, entt::entity entity);
 
     // A Rope, a Cloth or LooseParticles was replaced, or removed: remembered until the next update.
     void _onDescriptionChanged(entt::registry& registry, entt::entity entity);
+
+#pragma endregion
+
+#pragma region Bodies
 
     void _makeRopes(entt::registry& registry);
 
@@ -149,11 +158,23 @@ private:
     template<typename Solver>
     void _freeDestroyed(Solver& solver, Bodies& bodies);
 
+#pragma endregion
+
+#pragma region Colliders
+
     // The planes go where their entities are, during the next step: what they meet on the way gets their motion.
     void _placePlanes(const entt::registry& registry);
 
     // The same for the spheres and the boxes, which also carry what lies on them.
     void _placeSolids(const entt::registry& registry);
+
+    // The triangles of a mesh that a MeshCollider uses, or null when the mesh is not there: read from the store and put in a tree
+    // the first time, which waits for the GPU, and kept.
+    [[nodiscard]] const TriangleBvh* _findShape(Handle<MeshAsset> mesh);
+
+#pragma endregion
+
+#pragma region Steps
 
     // Before a step: the anchors go where their entities are, during it.
     // But not into a collider, for an object that collides: its anchors are fixed particles, which nothing stops, while the rest
@@ -186,6 +207,10 @@ private:
     // or of a solid: as they are when this step ends.
     [[nodiscard]] glm::vec3 _findWayOut(std::span<const glm::vec3> points, float radius) const;
 
+#pragma endregion
+
+#pragma region Drawing
+
     // Where the particles of the cloths are drawn, for who draws them: see ClothShapes. particles: the ones of the solver on the CPU.
     void _writeClothShapes(entt::registry& registry, const DrawnParticles& particles, float alpha) const;
 
@@ -195,6 +220,8 @@ private:
     // Where who draws the lines of the particles of the solver on the GPU finds them: see ParticleLines. Nothing to draw, when
     // they are not wanted.
     void _writeParticleLines(entt::registry& registry, bool areDrawn, float alpha) const;
+
+#pragma endregion
 
     entt::registry& _registry;
 
@@ -215,10 +242,6 @@ private:
 
     // Null when the system was not given one.
     const MeshStore* _meshes{};
-
-    // The triangles of a mesh that a MeshCollider uses, or null when the mesh is not there: read from the store and put in a tree
-    // the first time, which waits for the GPU, and kept.
-    [[nodiscard]] const TriangleBvh* _findShape(Handle<MeshAsset> mesh);
 
     // The trees of the meshes of the MeshColliders. Each at an address that does not change, which the solvers keep; never
     // removed: a mesh that is gone leaves its tree here.

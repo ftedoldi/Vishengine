@@ -17,6 +17,8 @@ namespace TransformUtils {
 // An entity that already has a transform keeps it, and its parent.
 void AddTransform(entt::registry& registry, entt::entity entity, const Transform& relativeTransform = Transform{}, entt::entity parent = entt::null);
 
+#pragma region Relative transforms
+
 // The entity must have a transform.
 void SetRelativeTransform(entt::registry& registry, entt::entity entity, const Transform& relativeTransform);
 
@@ -37,6 +39,10 @@ void SetRelativeTransforms(entt::registry& registry, const Entities& entities, c
     }
 }
 
+#pragma endregion
+
+#pragma region World transforms
+
 // The world transform of an entity, also when its WorldTransform is not up to date yet (TransformSystem has not run since it, or one of
 // its ancestors, changed): cumulated from the relative transforms of the entity and of its ancestors. For a few entities: it walks up the
 // hierarchy, where reading WorldTransform does not.
@@ -44,5 +50,7 @@ void SetRelativeTransforms(entt::registry& registry, const Entities& entities, c
 
 // Changes the relative transform so that the entity ends up at worldTransform, as long as its parent does not move.
 void SetWorldTransform(entt::registry& registry, entt::entity entity, const Transform& worldTransform);
+
+#pragma endregion
 
 }

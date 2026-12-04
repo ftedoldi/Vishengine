@@ -102,6 +102,17 @@ void DrawRowIcon(const float iconLeft, const float rowTop, const float rowHeight
                             iconSize, EditorWidgets::ToU32(color));
 }
 
+template<typename... Components>
+void ConnectAll(entt::registry& registry, HierarchyPanel* const panel, auto connect) {
+    (connect(registry.template on_construct<Components>(), panel), ...);
+    (connect(registry.template on_update<Components>(), panel), ...);
+    (connect(registry.template on_destroy<Components>(), panel), ...);
+}
+
+}
+
+HierarchyPanel::~HierarchyPanel() {
+    _stopObserving();
 }
 
 void HierarchyPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
@@ -161,6 +172,8 @@ void HierarchyPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
 
     ImGui::End();
 }
+
+#pragma region Private drawing
 
 void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
     ImGui::TextDisabled("Create");
@@ -364,36 +377,9 @@ void HierarchyPanel::_drawEntityContextMenu(const entt::entity entity, entt::reg
     }
 }
 
-void HierarchyPanel::_revealSelection(const entt::entity selected, const entt::registry& registry) {
-    _scrollToSelection = selected != entt::null;
-    if (selected == entt::null || !registry.valid(selected)) {
-        return;
-    }
+#pragma endregion
 
-    // Expanded only once, so the user can still collapse them afterwards.
-    const auto* relationship{registry.try_get<Relationship>(selected)};
-    while (relationship && relationship->Parent != entt::null && registry.valid(relationship->Parent)) {
-        if (_expandedEntities.insert(relationship->Parent).second) {
-            _areRowsDirty = true;
-        }
-        relationship = registry.try_get<Relationship>(relationship->Parent);
-    }
-}
-
-namespace {
-
-template<typename... Components>
-void ConnectAll(entt::registry& registry, HierarchyPanel* const panel, auto connect) {
-    (connect(registry.template on_construct<Components>(), panel), ...);
-    (connect(registry.template on_update<Components>(), panel), ...);
-    (connect(registry.template on_destroy<Components>(), panel), ...);
-}
-
-}
-
-HierarchyPanel::~HierarchyPanel() {
-    _stopObserving();
-}
+#pragma region Scene observation
 
 void HierarchyPanel::_observe(entt::registry& registry) {
     if (_observedRegistry == &registry) {
@@ -415,6 +401,14 @@ void HierarchyPanel::_stopObserving() {
         _observedRegistry = nullptr;
     }
 }
+
+void HierarchyPanel::_onSceneChanged() {
+    _isSceneDirty = true;
+}
+
+#pragma endregion
+
+#pragma region Private updates
 
 void HierarchyPanel::_updateEntities(const entt::registry& registry) {
     if (!_isSceneDirty) {
@@ -465,3 +459,21 @@ void HierarchyPanel::_updateSearchResults(const entt::registry& registry) {
         return EditorWidgets::ContainsIgnoreCase(GetDisplayName(registry, entity), _search.data());
     });
 }
+
+void HierarchyPanel::_revealSelection(const entt::entity selected, const entt::registry& registry) {
+    _scrollToSelection = selected != entt::null;
+    if (selected == entt::null || !registry.valid(selected)) {
+        return;
+    }
+
+    // Expanded only once, so the user can still collapse them afterwards.
+    const auto* relationship{registry.try_get<Relationship>(selected)};
+    while (relationship && relationship->Parent != entt::null && registry.valid(relationship->Parent)) {
+        if (_expandedEntities.insert(relationship->Parent).second) {
+            _areRowsDirty = true;
+        }
+        relationship = registry.try_get<Relationship>(relationship->Parent);
+    }
+}
+
+#pragma endregion

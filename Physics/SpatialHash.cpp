@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <numeric>
 
 void SpatialHash::Build(const std::span<const glm::vec3> positions, const std::span<const uint32_t> points, const float cellSize) {
@@ -21,6 +22,11 @@ void SpatialHash::Build(const std::span<const glm::vec3> positions, const std::s
     for (const auto point : points) {
         _entries[_nextEntries[_slotOf(_cellOf(positions[point]))]++] = point;
     }
+}
+
+glm::ivec3 SpatialHash::_cellOf(const glm::vec3 position) const {
+    return {static_cast<int32_t>(std::floor(position.x * _inverseCellSize)), static_cast<int32_t>(std::floor(position.y * _inverseCellSize)),
+            static_cast<int32_t>(std::floor(position.z * _inverseCellSize))};
 }
 
 uint32_t SpatialHash::_slotOf(const glm::ivec3 cell) const {

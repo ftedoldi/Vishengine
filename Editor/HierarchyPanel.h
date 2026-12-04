@@ -24,13 +24,18 @@ public:
     ~HierarchyPanel() override;
 
     HierarchyPanel(const HierarchyPanel&) = delete;
+
     HierarchyPanel& operator=(const HierarchyPanel&) = delete;
+
     HierarchyPanel(HierarchyPanel&&) = delete;
+
     HierarchyPanel& operator=(HierarchyPanel&&) = delete;
 
     void OnRender(entt::dispatcher& dispatcher, entt::registry& registry) override;
 
 private:
+#pragma region Private drawing
+
     void _drawCreateMenuItems(entt::registry& registry);
 
     void _drawTree(entt::registry& registry);
@@ -42,13 +47,21 @@ private:
 
     void _drawEntityContextMenu(entt::entity entity, entt::registry& registry);
 
+#pragma endregion
+
+#pragma region Scene observation
+
     // Connected to the components that decide what is shown. The relationships and names of existing entities must be
     // changed with registry.patch() to be noticed.
     void _observe(entt::registry& registry);
 
     void _stopObserving();
 
-    void _onSceneChanged() { _isSceneDirty = true; }
+    void _onSceneChanged();
+
+#pragma endregion
+
+#pragma region Private updates
 
     // Rebuilds what depends on the scene, if it changed.
     void _updateEntities(const entt::registry& registry);
@@ -61,6 +74,8 @@ private:
 
     // Called when the selection changed: the ancestors of the new selection are expanded once.
     void _revealSelection(entt::entity selected, const entt::registry& registry);
+
+#pragma endregion
 
     entt::entity _lastSelected{entt::null};
 

@@ -7,6 +7,12 @@
 
 namespace Math {
 
+#pragma region Distances
+
+float FindDistanceToSegment(const glm::vec3 point, const glm::vec3 from, const glm::vec3 to) {
+    return std::sqrt(FindSquaredDistanceToSegment(point, from, to - from));
+}
+
 float FindSquaredDistanceToSegment(const glm::vec3 point, const glm::vec3 start, const glm::vec3 motion) {
     const auto lengthSquared{glm::dot(motion, motion)};
     // The test against zero is exact: it only keeps a division by zero out. A segment that rounding left almost a point gives its own
@@ -16,10 +22,6 @@ float FindSquaredDistanceToSegment(const glm::vec3 point, const glm::vec3 start,
     const auto share{lengthSquared > 0.f ? std::clamp(glm::dot(point - start, motion) / lengthSquared, 0.f, 1.f) : 0.f};
     const auto away{start + motion * share - point};
     return glm::dot(away, away);
-}
-
-float FindDistanceToSegment(const glm::vec3 point, const glm::vec3 from, const glm::vec3 to) {
-    return std::sqrt(FindSquaredDistanceToSegment(point, from, to - from));
 }
 
 // Ericson, Real-Time Collision Detection, 5.1.9 (ClosestPtSegmentSegment). His tests against zero are exact here as in his parallel
@@ -64,5 +66,7 @@ float FindDistanceBetweenSegments(const glm::vec3 startA, const glm::vec3 motion
     }
     return glm::length(between + motionA * partA - motionB * partB);
 }
+
+#pragma endregion
 
 }

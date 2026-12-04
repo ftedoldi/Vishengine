@@ -99,15 +99,6 @@ PhysicsSystem::~PhysicsSystem() {
     _registry.on_destroy<LooseParticles>().disconnect(this);
 }
 
-void PhysicsSystem::_onDescriptionChanged(entt::registry&, const entt::entity entity) {
-    _changed.push_back(entity);
-}
-
-void PhysicsSystem::_onBodyDestroyed(entt::registry& registry, const entt::entity entity) {
-    const auto& body{registry.get<const ParticleBody>(entity)};
-    (body.IsOnGpu ? _gpuBodies : _bodies).Destroyed.push_back(body);
-}
-
 void PhysicsSystem::Update(entt::registry& registry) {
     const auto* const frameTime{registry.ctx().find<const FrameTime>()};
     const auto* const foundSettings{registry.ctx().find<const PhysicsSettings>()};
@@ -191,47 +182,24 @@ void PhysicsSystem::Update(entt::registry& registry) {
     _writeParticleLines(registry, settings.DrawDebugLines, alpha);
 }
 
-template<typename Solver>
-void PhysicsSystem::_freeDestroyed(Solver& solver, Bodies& bodies) {
-    for (const auto& body : bodies.Destroyed) {
-        const auto particles{body.Particles};
-        solver.RemoveDistanceConstraints(body.Constraints);
-        solver.RemoveParticles(particles);
-        // Before their places are given to the particles of another object, which nothing holds.
-        std::erase_if(bodies.Anchors, [&](const Anchor& anchor) {
-            return anchor.Particle >= particles.First && anchor.Particle < particles.First + particles.Count;
-        });
-        std::erase_if(bodies.Held, [&](const HeldBody& held) { return held.Particles.First == particles.First; });
-        std::erase_if(bodies.Free, [&](const FreeBody& free) { return free.FirstParticle == particles.First; });
-    }
-    bodies.Destroyed.clear();
+const ParticleSolver& PhysicsSystem::GetSolver() const {
+    return _solver;
 }
 
-void PhysicsSystem::_writeClothShapes(entt::registry& registry, const DrawnParticles& particles, const float alpha) const {
-    auto* const shapes{registry.ctx().find<ClothShapes>()};
-    if (!shapes) {
-        return;
-    }
-    shapes->Shapes.clear();
-    shapes->Positions.clear();
-    shapes->GpuShapes.clear();
-    shapes->GpuPositionBuffer = _gpuSolver ? _gpuSolver->GetPositionBuffer() : 0;
-    shapes->GpuPreviousPositionBuffer = _gpuSolver ? _gpuSolver->GetPreviousPositionBuffer() : 0;
-    shapes->GpuAlpha = alpha;
-    shapes->GpuOrigin = _origin;
-    registry.view<const Cloth, const ParticleBody>().each([&](const entt::entity entity, const Cloth&, const ParticleBody& body) {
-        const auto [first, count]{body.Particles};
-        // The particles of the GPU stay there: who draws them is told where.
-        if (body.IsOnGpu) {
-            shapes->GpuShapes.push_back({.Entity = entity, .First = first, .Count = count});
-            return;
-        }
-        shapes->Shapes.push_back({.Entity = entity, .First = static_cast<uint32_t>(shapes->Positions.size()), .Count = count});
-        for (auto i{first}; i < first + count; ++i) {
-            shapes->Positions.push_back(glm::mix(particles.PreviousPositions[i], particles.Positions[i], alpha) + _origin);
-        }
-    });
+#pragma region Registry signals
+
+void PhysicsSystem::_onBodyDestroyed(entt::registry& registry, const entt::entity entity) {
+    const auto& body{registry.get<const ParticleBody>(entity)};
+    (body.IsOnGpu ? _gpuBodies : _bodies).Destroyed.push_back(body);
 }
+
+void PhysicsSystem::_onDescriptionChanged(entt::registry&, const entt::entity entity) {
+    _changed.push_back(entity);
+}
+
+#pragma endregion
+
+#pragma region Bodies
 
 void PhysicsSystem::_makeRopes(entt::registry& registry) {
     for (const auto entity : registry.view<const Rope>(entt::exclude<ParticleBody>)) {
@@ -407,6 +375,26 @@ ParticleRange PhysicsSystem::_addBodyTo(Solver& solver, Bodies& bodies, const bo
     return particles;
 }
 
+template<typename Solver>
+void PhysicsSystem::_freeDestroyed(Solver& solver, Bodies& bodies) {
+    for (const auto& body : bodies.Destroyed) {
+        const auto particles{body.Particles};
+        solver.RemoveDistanceConstraints(body.Constraints);
+        solver.RemoveParticles(particles);
+        // Before their places are given to the particles of another object, which nothing holds.
+        std::erase_if(bodies.Anchors, [&](const Anchor& anchor) {
+            return anchor.Particle >= particles.First && anchor.Particle < particles.First + particles.Count;
+        });
+        std::erase_if(bodies.Held, [&](const HeldBody& held) { return held.Particles.First == particles.First; });
+        std::erase_if(bodies.Free, [&](const FreeBody& free) { return free.FirstParticle == particles.First; });
+    }
+    bodies.Destroyed.clear();
+}
+
+#pragma endregion
+
+#pragma region Colliders
+
 void PhysicsSystem::_placePlanes(const entt::registry& registry) {
     _planes.clear();
     _foundPlaneEntities.clear();
@@ -505,6 +493,61 @@ const TriangleBvh* PhysicsSystem::_findShape(const Handle<MeshAsset> mesh) {
     }
     const auto geometry{_meshes->Read(mesh)};
     return _shapes.emplace_back(mesh, std::make_unique<TriangleBvh>(geometry.Vertices, geometry.Indices)).Triangles.get();
+}
+
+#pragma endregion
+
+#pragma region Steps
+
+template<typename Solver>
+void PhysicsSystem::_moveAnchors(const entt::registry& registry, Solver& solver, Bodies& bodies, const uint32_t substeps) {
+    // The anchors of an object are one after the other, and the objects that are held are in the order of their anchors.
+    auto held{bodies.Held.begin()};
+    for (auto first{0uz}; first < bodies.Anchors.size();) {
+        const auto entity{bodies.Anchors[first].Entity};
+        auto last{first};
+        while (last < bodies.Anchors.size() && bodies.Anchors[last].Entity == entity) {
+            ++last;
+        }
+        const auto isHeld{held != bodies.Held.end() && held->Entity == entity};
+        if (registry.valid(entity) && registry.all_of<RelativeTransform>(entity)) {
+            const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
+            _anchorTargets.clear();
+            for (auto anchor{first}; anchor < last; ++anchor) {
+                _anchorTargets.push_back(world.Position + world.Rotation * bodies.Anchors[anchor].LocalPosition - _origin);
+            }
+            // Where its entity is, or as near as its anchors can be without being in a collider: all moved by the same.
+            const auto radius{bodies.Anchors[first].Radius};
+            const auto wayOut{radius > 0.f ? _findWayOut(_anchorTargets, radius) : glm::vec3{0.f}};
+            if (isHeld) {
+                const auto position{world.Position - _origin + wayOut};
+                const auto moved{position - held->Position};
+                // What turns the entity from how it was to how it is, the short way around.
+                auto turned{glm::normalize(world.Rotation * glm::conjugate(held->Rotation))};
+                if (turned.w < 0.f) {
+                    turned = -turned;
+                }
+                // How far the anchor that goes the furthest goes, at the most: with the entity, and around it.
+                const auto furthest{glm::length(moved) + 2.f * glm::length(glm::vec3{turned.x, turned.y, turned.z}) * held->Reach};
+                const auto followed{HeldTravelShare * VE::Particle::SelfTravelShare * held->SelfDistance * static_cast<float>(substeps)};
+                if (furthest > followed) {
+                    // The first part of what the entity did, as a whole; the anchors do the rest, which is what can be followed.
+                    const auto carried{1.f - followed / furthest};
+                    solver.CarryParticles(held->Particles, held->Position, glm::slerp(glm::quat{0.f, 0.f, 0.f, 1.f}, turned, carried), moved * carried);
+                }
+                held->Position = position;
+                held->Rotation = world.Rotation;
+            }
+            for (auto anchor{first}; anchor < last; ++anchor) {
+                solver.MoveFixedParticle(bodies.Anchors[anchor].Particle, _anchorTargets[anchor - first] + wayOut);
+            }
+        }
+        if (isHeld) {
+            ++held;
+        }
+        first = last;
+    }
+    assert(held == bodies.Held.end());
 }
 
 uint32_t PhysicsSystem::_findSubsteps(const entt::registry& registry, const PhysicsSettings& settings) {
@@ -617,78 +660,34 @@ glm::vec3 PhysicsSystem::_findWayOut(const std::span<const glm::vec3> points, co
     return wayOut;
 }
 
-template<typename Solver>
-void PhysicsSystem::_moveAnchors(const entt::registry& registry, Solver& solver, Bodies& bodies, const uint32_t substeps) {
-    // The anchors of an object are one after the other, and the objects that are held are in the order of their anchors.
-    auto held{bodies.Held.begin()};
-    for (auto first{0uz}; first < bodies.Anchors.size();) {
-        const auto entity{bodies.Anchors[first].Entity};
-        auto last{first};
-        while (last < bodies.Anchors.size() && bodies.Anchors[last].Entity == entity) {
-            ++last;
-        }
-        const auto isHeld{held != bodies.Held.end() && held->Entity == entity};
-        if (registry.valid(entity) && registry.all_of<RelativeTransform>(entity)) {
-            const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
-            _anchorTargets.clear();
-            for (auto anchor{first}; anchor < last; ++anchor) {
-                _anchorTargets.push_back(world.Position + world.Rotation * bodies.Anchors[anchor].LocalPosition - _origin);
-            }
-            // Where its entity is, or as near as its anchors can be without being in a collider: all moved by the same.
-            const auto radius{bodies.Anchors[first].Radius};
-            const auto wayOut{radius > 0.f ? _findWayOut(_anchorTargets, radius) : glm::vec3{0.f}};
-            if (isHeld) {
-                const auto position{world.Position - _origin + wayOut};
-                const auto moved{position - held->Position};
-                // What turns the entity from how it was to how it is, the short way around.
-                auto turned{glm::normalize(world.Rotation * glm::conjugate(held->Rotation))};
-                if (turned.w < 0.f) {
-                    turned = -turned;
-                }
-                // How far the anchor that goes the furthest goes, at the most: with the entity, and around it.
-                const auto furthest{glm::length(moved) + 2.f * glm::length(glm::vec3{turned.x, turned.y, turned.z}) * held->Reach};
-                const auto followed{HeldTravelShare * VE::Particle::SelfTravelShare * held->SelfDistance * static_cast<float>(substeps)};
-                if (furthest > followed) {
-                    // The first part of what the entity did, as a whole; the anchors do the rest, which is what can be followed.
-                    const auto carried{1.f - followed / furthest};
-                    solver.CarryParticles(held->Particles, held->Position, glm::slerp(glm::quat{0.f, 0.f, 0.f, 1.f}, turned, carried), moved * carried);
-                }
-                held->Position = position;
-                held->Rotation = world.Rotation;
-            }
-            for (auto anchor{first}; anchor < last; ++anchor) {
-                solver.MoveFixedParticle(bodies.Anchors[anchor].Particle, _anchorTargets[anchor - first] + wayOut);
-            }
-        }
-        if (isHeld) {
-            ++held;
-        }
-        first = last;
-    }
-    assert(held == bodies.Held.end());
-}
+#pragma endregion
 
-void PhysicsSystem::_writeParticleLines(entt::registry& registry, const bool areDrawn, const float alpha) const {
-    auto* const lines{registry.ctx().find<ParticleLines>()};
-    if (!lines) {
+#pragma region Drawing
+
+void PhysicsSystem::_writeClothShapes(entt::registry& registry, const DrawnParticles& particles, const float alpha) const {
+    auto* const shapes{registry.ctx().find<ClothShapes>()};
+    if (!shapes) {
         return;
     }
-    *lines = {};
-    if (!areDrawn || !_gpuSolver || _gpuSolver->GetParticleCount() == 0) {
-        return;
-    }
-    // All the particles and the constraints of the solver: the free places hold particles that do not collide, and constraints of
-    // a particle with itself, which are lines of no length.
-    *lines = {.PositionBuffer = _gpuSolver->GetPositionBuffer(),
-              .PreviousPositionBuffer = _gpuSolver->GetPreviousPositionBuffer(),
-              .RadiusBuffer = _gpuSolver->GetVelocityBuffer(),
-              .ConstraintBuffer = _gpuSolver->GetDrawnConstraintBuffer(),
-              .ParticleCount = static_cast<uint32_t>(_gpuSolver->GetParticleCount()),
-              .ConstraintCount = static_cast<uint32_t>(_gpuSolver->GetDistanceConstraints().size()),
-              .Alpha = alpha,
-              .Origin = _origin,
-              .ConstraintColor = ConstraintColor,
-              .ParticleColor = ParticleColor};
+    shapes->Shapes.clear();
+    shapes->Positions.clear();
+    shapes->GpuShapes.clear();
+    shapes->GpuPositionBuffer = _gpuSolver ? _gpuSolver->GetPositionBuffer() : 0;
+    shapes->GpuPreviousPositionBuffer = _gpuSolver ? _gpuSolver->GetPreviousPositionBuffer() : 0;
+    shapes->GpuAlpha = alpha;
+    shapes->GpuOrigin = _origin;
+    registry.view<const Cloth, const ParticleBody>().each([&](const entt::entity entity, const Cloth&, const ParticleBody& body) {
+        const auto [first, count]{body.Particles};
+        // The particles of the GPU stay there: who draws them is told where.
+        if (body.IsOnGpu) {
+            shapes->GpuShapes.push_back({.Entity = entity, .First = first, .Count = count});
+            return;
+        }
+        shapes->Shapes.push_back({.Entity = entity, .First = static_cast<uint32_t>(shapes->Positions.size()), .Count = count});
+        for (auto i{first}; i < first + count; ++i) {
+            shapes->Positions.push_back(glm::mix(particles.PreviousPositions[i], particles.Positions[i], alpha) + _origin);
+        }
+    });
 }
 
 void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticles& drawn, const float alpha) const {
@@ -805,3 +804,28 @@ void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticl
         }
     }
 }
+
+void PhysicsSystem::_writeParticleLines(entt::registry& registry, const bool areDrawn, const float alpha) const {
+    auto* const lines{registry.ctx().find<ParticleLines>()};
+    if (!lines) {
+        return;
+    }
+    *lines = {};
+    if (!areDrawn || !_gpuSolver || _gpuSolver->GetParticleCount() == 0) {
+        return;
+    }
+    // All the particles and the constraints of the solver: the free places hold particles that do not collide, and constraints of
+    // a particle with itself, which are lines of no length.
+    *lines = {.PositionBuffer = _gpuSolver->GetPositionBuffer(),
+              .PreviousPositionBuffer = _gpuSolver->GetPreviousPositionBuffer(),
+              .RadiusBuffer = _gpuSolver->GetVelocityBuffer(),
+              .ConstraintBuffer = _gpuSolver->GetDrawnConstraintBuffer(),
+              .ParticleCount = static_cast<uint32_t>(_gpuSolver->GetParticleCount()),
+              .ConstraintCount = static_cast<uint32_t>(_gpuSolver->GetDistanceConstraints().size()),
+              .Alpha = alpha,
+              .Origin = _origin,
+              .ConstraintColor = ConstraintColor,
+              .ParticleColor = ParticleColor};
+}
+
+#pragma endregion

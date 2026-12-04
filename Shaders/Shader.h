@@ -25,13 +25,22 @@ public:
     ~Shader();
 
     Shader(const Shader&) = delete;
+
     Shader& operator=(const Shader&) = delete;
+
     Shader(Shader&&) = delete;
+
     Shader& operator=(Shader&&) = delete;
+
+#pragma region Program
 
     void UseProgram() const;
 
     void DeleteProgram() const;
+
+#pragma endregion
+
+#pragma region Uniforms
 
     void SetUniformVec3(std::string_view uniformName, float x, float y, float z) const;
 
@@ -55,25 +64,25 @@ public:
 
     void SetBool(std::string_view uniformName, bool value) const;
 
+#pragma endregion
+
 private:
     // Searches the cache with a view: a name written as a literal does not become a std::string at every call.
     struct UniformNameHash {
         using is_transparent = void;
         using is_avalanching = void;
 
-        [[nodiscard]] uint64_t operator()(const std::string_view name) const noexcept {
-            return ankerl::unordered_dense::hash<std::string_view>{}(name);
-        }
+        [[nodiscard]] uint64_t operator()(std::string_view name) const noexcept;
     };
 
     [[nodiscard]] GLint _uniformLocation(std::string_view name) const;
 
-    uint32_t _programID{0};
-
-    mutable ankerl::unordered_dense::map<std::string, GLint, UniformNameHash, std::equal_to<>> _locationCache{};
-
     // Compiles the stages (type, and the file with the code) and links them. Throws if a file is missing, or if it does not
     // compile or link: the message says which file, and what the driver said.
     void _link(std::initializer_list<std::pair<GLenum, std::filesystem::path>> stages);
+
+    uint32_t _programID{0};
+
+    mutable ankerl::unordered_dense::map<std::string, GLint, UniformNameHash, std::equal_to<>> _locationCache{};
 };
 

@@ -119,13 +119,11 @@ void RemoveEntry(OC::Node* const node, const uint32_t index, Locations& location
 
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Public functions
-// ---------------------------------------------------------------------------------------------------------------------
-
 Box OC::GetLooseBounds(const Node& node) {
     return Box::FromCenterHalfWidth(node.Center, glm::vec3{node.HalfWidth * LooseFactor});
 }
+
+#pragma region Entities
 
 void Octree::Init(entt::registry& registry, const int32_t maxDepth) {
     _nodes.clear();
@@ -197,6 +195,10 @@ void Octree::Remove(const entt::entity entity, entt::registry& registry) {
     _shrink();
 }
 
+#pragma endregion
+
+#pragma region Queries
+
 std::optional<RaycastHit> Octree::Raycast(const Ray& ray, const entt::registry& registry) const {
     return Raycast(ray, registry, [](entt::entity) { return true; });
 }
@@ -209,6 +211,10 @@ std::vector<entt::entity> Octree::QueryFrustum(const Frustum& frustum) const {
     return result;
 }
 
+#pragma endregion
+
+#pragma region Getters
+
 const OC::Node* Octree::GetRootNode() const {
     return _rootNode;
 }
@@ -217,9 +223,9 @@ std::size_t Octree::GetNodeCount() const {
     return _nodes.size() - _freeNodes.size();
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Entries
-// ---------------------------------------------------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region Entries
 
 template<typename Locations>
 void Octree::_updateEntry(const entt::entity entity, const Box& bounds, Locations& locations) {
@@ -285,9 +291,9 @@ void Octree::_insertBelow(OC::Node* node, const entt::entity entity, const Box& 
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Nodes
-// ---------------------------------------------------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region Nodes
 
 template<typename Locations>
 void Octree::_split(OC::Node* const node, Locations& locations) {
@@ -448,3 +454,5 @@ void Octree::_deleteNode(OC::Node* const node) {
     node->Entries = std::move(entries);
     _freeNodes.push_back(node);
 }
+
+#pragma endregion

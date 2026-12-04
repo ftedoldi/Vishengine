@@ -64,9 +64,14 @@ public:
     ~ClothVertexWriter();
 
     ClothVertexWriter(const ClothVertexWriter&) = delete("owns OpenGL buffers");
+
     ClothVertexWriter& operator=(const ClothVertexWriter&) = delete("owns OpenGL buffers");
+
     ClothVertexWriter(ClothVertexWriter&&) = delete("owns OpenGL buffers");
+
     ClothVertexWriter& operator=(ClothVertexWriter&&) = delete("owns OpenGL buffers");
+
+#pragma region Writing
 
     // Writes the vertices and the normals of the cloths. It does not wait for the GPU.
     // owners: whose each cloth is, which comes back with its box.
@@ -76,6 +81,8 @@ public:
     // none until then, and none once they have been taken. Not of every Write(): the calls made while some boxes are still to come
     // ask for none, so the boxes may be some frames old. It does not wait for the GPU. Valid until the next call.
     [[nodiscard]] std::span<const ClothBounds> TakeBounds();
+
+#pragma endregion
 
 private:
     Shader _shader;

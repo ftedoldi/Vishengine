@@ -19,16 +19,25 @@ public:
     ~Window();
 
     Window(const Window&) = delete;
+
     Window& operator=(const Window&) = delete;
+
     Window(Window&&) = delete;
+
     Window& operator=(Window&&) = delete;
+
+#pragma region Queries
 
     [[nodiscard]] bool ShouldWindowClose() const;
 
     // True while the window is minimized: there is nothing to draw.
     [[nodiscard]] bool IsMinimized() const;
 
+#pragma endregion
+
     void Update() const;
+
+#pragma region Setters
 
     // Whether Update() waits for the display, see DisplaySettings. It does when the window is made.
     void SetVSync(bool isOn);
@@ -37,15 +46,21 @@ public:
 
     void SetHeight(int32_t height);
 
+    // Called when the window contents must be redrawn outside of the main loop, e.g. while the user drags the window
+    // border on Windows (the event loop is blocked during the resize, so without this the content would freeze).
+    void SetRefreshCallback(std::move_only_function<void()> refreshCallback);
+
+#pragma endregion
+
+#pragma region Getters
+
     [[nodiscard]] int32_t GetWidth() const;
 
     [[nodiscard]] int32_t GetHeight() const;
 
     [[nodiscard]] GLFWwindow* GetGLFWWindow() const;
 
-    // Called when the window contents must be redrawn outside of the main loop, e.g. while the user drags the window
-    // border on Windows (the event loop is blocked during the resize, so without this the content would freeze).
-    void SetRefreshCallback(std::move_only_function<void()> refreshCallback);
+#pragma endregion
 
 private:
     void _setFramebufferSizeCallback() const;
