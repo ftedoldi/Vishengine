@@ -12,6 +12,7 @@
 #include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
+#include "Resources/ParticleLines.h"
 #include "Resources/PhysicsSettings.h"
 
 #include <glm/common.hpp>
@@ -163,14 +164,9 @@ void PhysicsSystem::Update(entt::registry& registry) {
                                    .Constraints = _solver.GetDistanceConstraints()};
     _writeClothShapes(registry, particles, alpha);
     if (settings.DrawDebugLines) {
-        // The lines are drawn from the CPU: the particles of the GPU are read back for them, which waits for it.
-        const auto gpuParticles{_gpuSolver ? DrawnParticles{.Positions = _gpuSolver->ReadPositions(),
-                                                            .PreviousPositions = _gpuSolver->ReadPreviousPositions(),
-                                                            .Radii = _gpuSolver->GetRadii(),
-                                                            .Constraints = _gpuSolver->GetDistanceConstraints()}
-                                           : DrawnParticles{}};
-        _drawDebugLines(registry, particles, gpuParticles, alpha);
+        _drawDebugLines(registry, particles, alpha);
     }
+    _writeParticleLines(registry, settings.DrawDebugLines, alpha);
 }
 
 template<typename Solver>
@@ -546,13 +542,39 @@ void PhysicsSystem::_moveAnchors(const entt::registry& registry, Solver& solver,
     assert(held == bodies.Held.end());
 }
 
-void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticles& particles, const DrawnParticles& gpuParticles, const float alpha) const {
+void PhysicsSystem::_writeParticleLines(entt::registry& registry, const bool areDrawn, const float alpha) const {
+    auto* const lines{registry.ctx().find<ParticleLines>()};
+    if (!lines) {
+        return;
+    }
+    *lines = {};
+    if (!areDrawn || !_gpuSolver || _gpuSolver->GetParticleCount() == 0) {
+        return;
+    }
+    // All the particles and the constraints of the solver: the free places hold particles that do not collide, and constraints of
+    // a particle with itself, which are lines of no length.
+    *lines = {.PositionBuffer = _gpuSolver->GetPositionBuffer(),
+              .PreviousPositionBuffer = _gpuSolver->GetPreviousPositionBuffer(),
+              .RadiusBuffer = _gpuSolver->GetVelocityBuffer(),
+              .ConstraintBuffer = _gpuSolver->GetDrawnConstraintBuffer(),
+              .ParticleCount = static_cast<uint32_t>(_gpuSolver->GetParticleCount()),
+              .ConstraintCount = static_cast<uint32_t>(_gpuSolver->GetDistanceConstraints().size()),
+              .Alpha = alpha,
+              .Origin = _origin,
+              .ConstraintColor = ConstraintColor,
+              .ParticleColor = ParticleColor};
+}
+
+void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticles& drawn, const float alpha) const {
     auto* const debugLines{registry.ctx().find<DebugLines>()};
     if (!debugLines) {
         return;
     }
     registry.view<const ParticleBody>().each([&](const ParticleBody& body) {
-        const auto& drawn{body.IsOnGpu ? gpuParticles : particles};
+        // The ones of the GPU are drawn there: see _writeParticleLines().
+        if (body.IsOnGpu) {
+            return;
+        }
         const auto drawnAt{[&](const uint32_t particle) { return glm::mix(drawn.PreviousPositions[particle], drawn.Positions[particle], alpha) + _origin; }};
         for (auto i{body.Constraints.First}; i < body.Constraints.First + body.Constraints.Count; ++i) {
             debugLines->Add(drawnAt(drawn.Constraints[i].First), drawnAt(drawn.Constraints[i].Second), ConstraintColor);

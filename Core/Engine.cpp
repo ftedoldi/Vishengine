@@ -15,6 +15,7 @@
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
 #include "Resources/MeshPicking.h"
+#include "Resources/ParticleLines.h"
 #include "Resources/PhysicsSettings.h"
 #include "Resources/SimulationSettings.h"
 #include "Resources/TransformChanges.h"
@@ -54,6 +55,7 @@ void Engine::_initResources() {
     context.emplace<ViewportSizes>();
     context.emplace<TransformChanges>();
     context.emplace<DebugLines>();
+    context.emplace<ParticleLines>();
     context.emplace<ClothShapes>();
     context.emplace<MeshPicking>();
 }
@@ -132,7 +134,7 @@ void Engine::BeginFrame() {
 
 void Engine::Simulate() {
     // First: the simulated objects move, then the transforms follow them. reads: FrameTime, PhysicsSettings.
-    // writes: ParticleBody, ClothShapes, DebugLines
+    // writes: ParticleBody, ClothShapes, DebugLines, ParticleLines
     { PROFILE_SCOPE("Physics");           _physicsSystem.Update(_registry); }
     // After Physics: where the particles of the cloths are. Before Transform: a mesh made now is placed with its node in this frame.
     // reads: ClothShapes. writes: ClothMesh, the mesh nodes of the cloths, BoundingBox

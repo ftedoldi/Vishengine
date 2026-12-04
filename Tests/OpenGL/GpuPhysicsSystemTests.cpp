@@ -16,6 +16,7 @@
 #include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
+#include "Resources/ParticleLines.h"
 #include "Resources/PhysicsSettings.h"
 #include "Systems/PhysicsSystem.h"
 
@@ -53,6 +54,7 @@ struct World {
     entt::registry Registry{};
     PhysicsSettings& Settings{Registry.ctx().emplace<PhysicsSettings>(PhysicsSettings{.DrawDebugLines = true})};
     DebugLines& Debug{Registry.ctx().emplace<DebugLines>()};
+    ParticleLines& Lines{Registry.ctx().emplace<ParticleLines>()};
     ClothShapes& Shapes{Registry.ctx().emplace<ClothShapes>()};
 
     // After the registry it is connected to: destroyed before.
@@ -167,9 +169,45 @@ protected:
         }
     }
 
+    // The lines of the scene on the GPU. The ones of its particles are drawn there, from its buffers (see ParticleLines): they
+    // are read from those here, object after object as the system writes the ones of the particles that are on the CPU. Then the
+    // ones the system writes itself, of the planes and of the solids.
+    std::vector<DebugLines::Line> GpuLines() {
+        std::vector<DebugLines::Line> lines{};
+        const auto& drawn{Gpu.Lines};
+        if (drawn.ParticleCount > 0) {
+            std::vector<glm::vec4> now(drawn.ParticleCount);
+            std::vector<glm::vec4> before(drawn.ParticleCount);
+            std::vector<glm::vec4> radii(drawn.ParticleCount);
+            const auto size{static_cast<GLsizeiptr>(drawn.ParticleCount * sizeof(glm::vec4))};
+            glGetNamedBufferSubData(drawn.PositionBuffer, 0, size, now.data());
+            glGetNamedBufferSubData(drawn.PreviousPositionBuffer, 0, size, before.data());
+            glGetNamedBufferSubData(drawn.RadiusBuffer, 0, size, radii.data());
+            std::vector<DistanceConstraint> constraints(drawn.ConstraintCount);
+            if (drawn.ConstraintCount > 0) {
+                glGetNamedBufferSubData(drawn.ConstraintBuffer, 0, static_cast<GLsizeiptr>(constraints.size() * sizeof(DistanceConstraint)), constraints.data());
+            }
+            const auto drawnAt{[&](const uint32_t particle) { return glm::mix(glm::vec3{before[particle]}, glm::vec3{now[particle]}, drawn.Alpha) + drawn.Origin; }};
+            Gpu.Registry.view<const ParticleBody>().each([&](const ParticleBody& body) {
+                for (auto i{body.Constraints.First}; i < body.Constraints.First + body.Constraints.Count; ++i) {
+                    lines.push_back({drawnAt(constraints[i].First), drawnAt(constraints[i].Second), drawn.ConstraintColor, 0.f});
+                }
+                for (auto i{body.Particles.First}; i < body.Particles.First + body.Particles.Count; ++i) {
+                    if (const auto radius{radii[i].w}; radius > 0.f) {
+                        for (const auto axis : {glm::vec3{1.f, 0.f, 0.f}, glm::vec3{0.f, 1.f, 0.f}, glm::vec3{0.f, 0.f, 1.f}}) {
+                            lines.push_back({drawnAt(i) - axis * radius, drawnAt(i) + axis * radius, drawn.ParticleColor, 0.f});
+                        }
+                    }
+                }
+            });
+        }
+        lines.append_range(Gpu.Debug.Lines);
+        return lines;
+    }
+
     // How far the line of the scene on the GPU that is the furthest from the one of the scene on the CPU is from it.
     float LargestLineDifference() {
-        const auto& lines{Gpu.Debug.Lines};
+        const auto lines{GpuLines()};
         const auto& expected{Cpu.Debug.Lines};
         EXPECT_FALSE(expected.empty());
         EXPECT_EQ(lines.size(), expected.size());
@@ -306,7 +344,7 @@ TEST_F(GpuPhysicsSystemTest, ARopeSwingsAsOnTheCpu) {
     for (int frame{0}; frame < 60; ++frame) {
         // Drawn a quarter of the way between the last two steps.
         Frame(1, 0.25f);
-        ASSERT_EQ(Gpu.Debug.Lines.size(), 8u);
+        ASSERT_EQ(GpuLines().size(), 8u);
         largest = std::max(largest, LargestLineDifference());
         lowest = std::min(lowest, GpuParticlesOf(rope).back().y);
     }
@@ -323,7 +361,7 @@ TEST_F(GpuPhysicsSystemTest, ARopeHangsFromItsEntityWhereverItGoes) {
         const glm::vec3 position{0.f, 5.f * static_cast<float>(i) / 60.f, 0.f};
         Move(rope, Transform{position});
         Frame();
-        EXPECT_VEC3_NEAR(Gpu.Debug.Lines.front().Start, position, 1e-5f) << "frame " << i;
+        EXPECT_VEC3_NEAR(GpuLines().front().Start, position, 1e-5f) << "frame " << i;
         largest = std::max(largest, LargestLineDifference());
     }
     Run(60);
@@ -369,14 +407,15 @@ TEST_F(GpuPhysicsSystemTest, MovingTheOriginMovesNothingOfWhatIsDrawn) {
     MakeCloth(Transform{{0.f, 3.f, 0.f}}, SmallCloth);
     Run(10);
     Frame(1, 0.5f);
-    const auto lines{Gpu.Debug.Lines};
+    const auto lines{GpuLines()};
     const auto positions{DrawnClothParticles(Gpu.Shapes)};
 
     ChangeSettings([](PhysicsSettings& settings) { settings.Origin = {3.f, -40.f, 2.f}; });
     Frame(0, 0.5f);
-    ASSERT_EQ(Gpu.Debug.Lines.size(), lines.size());
+    const auto linesAfterTheMove{GpuLines()};
+    ASSERT_EQ(linesAfterTheMove.size(), lines.size());
     for (auto i{0uz}; i < lines.size(); ++i) {
-        EXPECT_VEC3_NEAR(Gpu.Debug.Lines[i].End, lines[i].End, 1e-5f) << "line " << i;
+        EXPECT_VEC3_NEAR(linesAfterTheMove[i].End, lines[i].End, 1e-5f) << "line " << i;
     }
     const auto afterTheMove{DrawnClothParticles(Gpu.Shapes)};
     ASSERT_EQ(afterTheMove.size(), positions.size());
@@ -408,8 +447,8 @@ TEST_F(GpuPhysicsSystemTest, ADestroyedRopeGivesItsPlacesOnTheGpuToTheNextOne) {
     Frame();
     EXPECT_EQ(GpuRangeOf(second).First, particles.First);
     EXPECT_EQ(GpuSolver->GetParticleCount(), places);
-    ASSERT_EQ(Gpu.Debug.Lines.size(), 4u) << "only the lines of the new one";
-    EXPECT_VEC3_NEAR(Gpu.Debug.Lines.front().Start, glm::vec3(10.f, 0.f, 0.f), 1e-5f);
+    ASSERT_EQ(GpuLines().size(), 4u) << "only the lines of the new one";
+    EXPECT_VEC3_NEAR(GpuLines().front().Start, glm::vec3(10.f, 0.f, 0.f), 1e-5f);
     EXPECT_LT(LargestLineDifference(), Near);
 }
 
@@ -871,19 +910,60 @@ TEST_F(GpuPhysicsSystemTest, TheParticlesAreNotReadBackToDrawTheCloths) {
     EXPECT_LT(GpuSolver->ReadPositions()[4].y, -0.1f) << "simulated all the same";
 }
 
-TEST_F(GpuPhysicsSystemTest, TheDebugLinesReadTheParticlesBack) {
-    MakeRope({0.f, 0.f, 0.f});
+TEST_F(GpuPhysicsSystemTest, TheDebugLinesAreDrawnWhereTheParticlesAreWithoutReadingThemBack) {
+    const auto rope{MakeRope({0.f, 0.f, 0.f}, {.Length = 2.f, .Segments = 4, .Mass = 1.f, .Radius = 0.05f})};
+    MakeFloor(Transform{{0.f, -5.f, 0.f}});
     Run(10);
-    // In each frame, where they are and where they were before the last step.
-    EXPECT_EQ(GpuSolver->GetReadCount(), 20u);
+    Frame(3, 0.25f);
+    EXPECT_EQ(GpuSolver->GetReadCount(), 0u);
+    // The lines of the floor are written here, as the ones of the scene on the CPU. The ones of the particles are not.
+    EXPECT_EQ(Gpu.Debug.Lines.size(), 22u);
+    EXPECT_EQ(Cpu.Debug.Lines.size(), 22u + 4u + 5u * 3u);
+    // Who draws them is told where they are: all the particles and the constraints of the solver, in its buffers.
+    EXPECT_EQ(Gpu.Lines.PositionBuffer, GpuSolver->GetPositionBuffer());
+    EXPECT_EQ(Gpu.Lines.PreviousPositionBuffer, GpuSolver->GetPreviousPositionBuffer());
+    EXPECT_EQ(Gpu.Lines.RadiusBuffer, GpuSolver->GetVelocityBuffer());
+    EXPECT_NE(Gpu.Lines.ConstraintBuffer, 0u);
+    EXPECT_EQ(Gpu.Lines.ParticleCount, GpuSolver->GetParticleCount());
+    EXPECT_EQ(Gpu.Lines.ConstraintCount, GpuSolver->GetDistanceConstraints().size());
+    EXPECT_EQ(Gpu.Lines.Alpha, 0.25f);
+    // The scene on the CPU has nothing there.
+    EXPECT_EQ(Cpu.Lines.ParticleCount, 0u);
+    EXPECT_EQ(Cpu.Lines.ConstraintCount, 0u);
+    // A line along each segment and a cross on each particle, where the ones of the CPU are.
+    EXPECT_EQ(GpuLines().size(), Cpu.Debug.Lines.size());
+    EXPECT_LT(LargestLineDifference(), Near);
+    EXPECT_GT(GpuRangeOf(rope).Count, 0u);
+}
 
-    // Nothing moved: nothing to read.
-    Frame(0);
-    EXPECT_EQ(GpuSolver->GetReadCount(), 20u);
+TEST_F(GpuPhysicsSystemTest, NothingIsDrawnOfTheParticlesWhenTheLinesAreNotWanted) {
+    MakeRope({0.f, 0.f, 0.f});
+    Run(2);
+    ASSERT_GT(Gpu.Lines.ConstraintCount, 0u);
+    ChangeSettings([](PhysicsSettings& settings) { settings.DrawDebugLines = false; });
+    Frame();
+    EXPECT_EQ(Gpu.Lines.ParticleCount, 0u);
+    EXPECT_EQ(Gpu.Lines.ConstraintCount, 0u);
+}
 
-    // However many steps the frame has.
-    Frame(3);
-    EXPECT_EQ(GpuSolver->GetReadCount(), 22u);
+TEST_F(GpuPhysicsSystemTest, TheConstraintsThatAreDrawnAreTheOnesOfNow) {
+    // Its first row is held: the constraints between two fixed particles move nothing, and are drawn all the same.
+    auto held{SmallCloth};
+    held.Pins = ClothPins::Edge;
+    const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, held)};
+    Run(2);
+    const auto drawn{GpuLines().size()};
+    EXPECT_EQ(drawn, Cpu.Debug.Lines.size());
+    EXPECT_LT(LargestLineDifference(), Near);
+    // Another object, and one less: the lines follow.
+    MakeRope({5.f, 0.f, 0.f});
+    Frame();
+    EXPECT_EQ(GpuLines().size(), drawn + 4);
+    EXPECT_LT(LargestLineDifference(), Near);
+    Destroy(cloth);
+    Frame();
+    EXPECT_EQ(GpuLines().size(), 4u);
+    EXPECT_LT(LargestLineDifference(), Near);
 }
 
 TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnIsDrawnBetweenTheLastTwoSteps) {
@@ -894,7 +974,7 @@ TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnIsDrawnBetweenTheLastTwoSteps) {
     // In a frame without steps too: where the particles were before the last step is kept on the GPU, whoever looks at them.
     ChangeSettings([](PhysicsSettings& settings) { settings.DrawDebugLines = true; });
     Frame(0, 0.5f);
-    ASSERT_EQ(Gpu.Debug.Lines.size(), 4u);
+    ASSERT_EQ(GpuLines().size(), 4u);
     EXPECT_LT(LargestLineDifference(), Near);
 
     Frame(1, 0.25f);
@@ -1149,3 +1229,4 @@ TEST_F(DISABLED_ClothThroughItself, ItsEntityTakenIntoABoxAndOut) {
         Move(cloth, Transform{{3.f * out, 3.f - 2.5f * down + 2.f * out, 0.f}});
     });
 }
+

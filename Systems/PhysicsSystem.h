@@ -22,8 +22,8 @@ class GpuParticleSolver;
 // The fixed particles of an object (the end of a rope, the pins of a cloth) are its anchors: they follow its entity.
 // One of two solvers, which do the same with the same objects: the one on the GPU, when the system is given one, or else the one
 // on the CPU, which the system keeps. All the objects are in the same one, so that the particles of any of them touch the ones of
-// the others. The particles of the GPU stay there: ClothShapes says in which buffers the ones of the cloths are, and they are
-// read back, which waits for the GPU, only to draw the debug lines.
+// the others. The particles of the GPU stay there: ClothShapes says in which buffers the ones of the cloths are, and
+// ParticleLines in which ones their debug lines are drawn from. Nothing is read back.
 // A class for the solver, and for the bodies to free: collected when a ParticleBody goes (a registry binding, see RegistryBindings:
 // bookkeeping only), freed in the next update.
 // An object is made from its description once. When the description is replaced (PhysicsFactory, registry.replace() or patch(),
@@ -31,7 +31,7 @@ class GpuParticleSolver;
 // its entity is, at rest. When the description is removed, its particles go. Both in the next update, from other bindings.
 // reads: Rope, Cloth, LooseParticles, PlaneCollider, SphereCollider, BoxCollider, CapsuleCollider, RelativeTransform, Relationship,
 //        FrameTime (resource), PhysicsSettings (resource)
-// writes: ParticleBody, ClothShapes (resource), DebugLines (resource)
+// writes: ParticleBody, ClothShapes (resource), DebugLines (resource), ParticleLines (resource)
 class PhysicsSystem {
 public:
     // gpuSolver: may be null. It must outlive the system, and only the system adds to it.
@@ -154,7 +154,12 @@ private:
     // Where the particles of the cloths are drawn, for who draws them: see ClothShapes. particles: the ones of the solver on the CPU.
     void _writeClothShapes(entt::registry& registry, const DrawnParticles& particles, float alpha) const;
 
-    void _drawDebugLines(entt::registry& registry, const DrawnParticles& particles, const DrawnParticles& gpuParticles, float alpha) const;
+    // The lines of the particles of the solver on the CPU, of the planes and of the solids.
+    void _drawDebugLines(entt::registry& registry, const DrawnParticles& particles, float alpha) const;
+
+    // Where who draws the lines of the particles of the solver on the GPU finds them: see ParticleLines. Nothing to draw, when
+    // they are not wanted.
+    void _writeParticleLines(entt::registry& registry, bool areDrawn, float alpha) const;
 
     entt::registry& _registry;
 

@@ -92,7 +92,8 @@ GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirecto
 }
 
 GpuParticleSolver::~GpuParticleSolver() {
-    for (const auto buffer : {_positionBuffer, _previousPositionBuffer, _velocityBuffer, _correctionBuffer, _constraintBuffer, _fixedMoveBuffer, _colliderBuffer,
+    for (const auto buffer : {_positionBuffer, _previousPositionBuffer, _velocityBuffer, _correctionBuffer, _constraintBuffer, _drawnConstraintBuffer,
+                              _fixedMoveBuffer, _colliderBuffer,
                               _contactPositionBuffer, _movedBuffer, _linkBuffer, _headBuffer, _regionBuffer}) {
         glDeleteBuffers(1, &buffer);
     }
@@ -229,11 +230,24 @@ void GpuParticleSolver::RemoveParticles(const ParticleRange particles) {
 }
 
 ConstraintRange GpuParticleSolver::AddDistanceConstraints(const std::span<const DistanceConstraint> constraints) {
+    _areDrawnConstraintsStale = true;
     return _constraints.Add(constraints, _inverseMasses);
 }
 
 void GpuParticleSolver::RemoveDistanceConstraints(const ConstraintRange constraints) {
+    _areDrawnConstraintsStale = true;
     _constraints.Remove(constraints);
+}
+
+GLuint GpuParticleSolver::GetDrawnConstraintBuffer() {
+    if (_areDrawnConstraintsStale) {
+        if (_drawnConstraintBuffer == 0) {
+            glCreateBuffers(1, &_drawnConstraintBuffer);
+        }
+        Send(_drawnConstraintBuffer, _constraints.Get());
+        _areDrawnConstraintsStale = false;
+    }
+    return _drawnConstraintBuffer;
 }
 
 void GpuParticleSolver::SetPlanes(const std::span<const Plane> planes) {

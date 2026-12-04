@@ -136,6 +136,14 @@ public:
 
     [[nodiscard]] GLuint GetPreviousPositionBuffer() const { return _previousPositionBuffer; }
 
+    // The name of the OpenGL buffer that holds the velocity of each particle, and in w its radius: for who draws the ones that
+    // collide. As the two above.
+    [[nodiscard]] GLuint GetVelocityBuffer() const { return _velocityBuffer; }
+
+    // The name of an OpenGL buffer that holds all the distance constraints, as GetDistanceConstraints(): for who draws them. Sent
+    // now, if they changed since the last time it was asked for.
+    [[nodiscard]] GLuint GetDrawnConstraintBuffer();
+
     // Always read back: for the tests.
     [[nodiscard]] std::vector<glm::vec3> ReadVelocities() const;
 
@@ -254,6 +262,11 @@ private:
 
     // The constraints sorted by color, sent again when any is added or removed.
     GLuint _constraintBuffer{};
+
+    // All the constraints, in their places, for who draws them: the buffer above has the ones that move something, sorted by color.
+    GLuint _drawnConstraintBuffer{};
+
+    bool _areDrawnConstraintsStale{true};
 
     // The fixed particles to move in the next step.
     GLuint _fixedMoveBuffer{};

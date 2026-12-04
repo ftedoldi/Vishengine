@@ -1,14 +1,15 @@
 #pragma once
 
 #include "RenderingComponents/LineDrawer.h"
+#include "RenderingComponents/ParticleLineDrawer.h"
 #include "RenderingComponents/RenderContext.h"
 
 #include <entt/entt.hpp>
 
-// Draws the debug lines, and removes the ones that have lasted long enough; and the bounding boxes, colored by whether they are in the
-// frustum of the culling viewpoint.
-// A class because of its line drawer, on the GPU.
-// reads: RenderTarget, ViewTransform, Projection, BoundingBox, WorldTransform, FrameTime (resource)
+// Draws the debug lines, and removes the ones that have lasted long enough; the lines of the particles that are on the GPU, from
+// there; and the bounding boxes, colored by whether they are in the frustum of the culling viewpoint.
+// A class because of its line drawers, on the GPU.
+// reads: RenderTarget, ViewTransform, Projection, BoundingBox, WorldTransform, FrameTime (resource), ParticleLines (resource)
 // writes: Framebuffer (GPU), DebugLines (resource)
 class DebugPassSystem {
 public:
@@ -16,4 +17,6 @@ public:
 
 private:
     LineDrawer _lineDrawer{};
+
+    ParticleLineDrawer _particleLineDrawer{};
 };
