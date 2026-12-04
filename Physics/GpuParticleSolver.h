@@ -39,8 +39,14 @@
 // in the step, where they are going (ParticleRegions.glsl). The others, as the ones of a cloth with nothing near it, are not put
 // in the grid and look for nothing: measured, 1000 cloths of 441 particles that lie apart take 5.2 ms, 12.5 when all of their
 // particles look, and 3.4 when the cloths do not collide at all.
-// Measured, spheres in a pile: 64,000 take 8 ms a step, against 131 on the CPU; 1000 take 2.2, against 1.4. Half a million
-// take 243 ms: four times as long for each, not understood.
+// Measured, spheres in a pile: 64,000 take 8 ms a step, against 131 on the CPU; 1000 take 2.2, against 1.4.
+// Measured again on 2026-12-04, a block of spheres let go a little apart, which falls into a heap, at its slowest: 64,000 take
+// 3.3 ms (51 ns each), 512,000 take 42 (81 ns), a million 156 (156 ns). Each costs more when they are many, up to three times:
+// not the four of half a million measured before (243 ms), on a pile that is not written down. Of a step of half a million,
+// making the grid is a twentieth, the contacts six tenths, and their velocities three: both look into 27 cells for each
+// particle. Finding the slots of the cells by wrapping them around instead of hashing them, so that cells that are near are
+// near in memory, is slower (49 ms for 42), as the heap is larger than what wraps. Not tried: the grid sorted by cell with the
+// particles in that order, and a list of the particles near each, made once in a step (Green, Hoetzlein, Flex, Mueller).
 // They are not solved as on the CPU, one after the other, each from what the ones before it left (Gauss-Seidel): here every
 // particle is pushed at once, from where the others were before any was (Jacobi), which is what many invocations can do without
 // waiting for each other. A particle between several others would then be pushed by each as if it was the only one, and go too

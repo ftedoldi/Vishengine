@@ -42,6 +42,17 @@ const float SeveralTouchesCrowding = 1.5;
 // deepest: the many that barely touch, as the particles next to each other in a cloth that is kept out of itself, count for
 // nothing, and do not make the one that matters push less (measured on a cloth that hangs and folds on the floor: counted
 // each as one, its particles stayed at 0.44 of the distance they are kept at, of 0.96 on the CPU).
+// It is the averaging of Macklin et al., "Unified Particle Physics for Real-Time Applications", 2014, eq. 13 (what pushes a
+// particle is divided by how many contacts it has), with two differences, each measured against it on 2026-12-04:
+// - there each particle divides by its own count, so the two of a contact are moved by different shares, and the momentum is
+//   not kept (said of it by M. Mueller, Ten Minute Physics 16). Measured on 300 spheres that fall into each other with nothing
+//   else: their momentum changed by 12 kg m/s of 76 in a second. Here the two share the larger of their two numbers, and it is
+//   kept to 1e-4;
+// - a contact counts for its depth and for where it pushes, not for one. Counting each for one, shared the same way, passes
+//   every test too, but a cloth that is carried under a floor then goes through itself as it comes out (3 to 36 times in
+//   *ClothThroughItself*, none with this).
+// The factor of that equation above 1 pushes two spheres that touch only each other further than they overlap: 1.5 broke nine
+// tests.
 // normals, depths: of its first contacts. touchedCount: how many it has.
 float FindCrowding(const vec3 normals[MaxCrowdingTouches], const float depths[MaxCrowdingTouches], const uint touchedCount) {
     const uint kept = min(touchedCount, MaxCrowdingTouches);
