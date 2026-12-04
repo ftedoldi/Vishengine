@@ -47,6 +47,10 @@
 // particle. Finding the slots of the cells by wrapping them around instead of hashing them, so that cells that are near are
 // near in memory, is slower (49 ms for 42), as the heap is larger than what wraps. Not tried: the grid sorted by cell with the
 // particles in that order, and a list of the particles near each, made once in a step (Green, Hoetzlein, Flex, Mueller).
+// Since then the shader of the velocities goes through the particles that the one of the contacts found, which lists them
+// (ParticleMoved.glsl), instead of looking into the cells again: 64,000 take 2.6 ms and 512,000 take 33, a fifth less. A million
+// take as long as before: in a heap that tall the spheres at the bottom are pressed into more than the 16 that are listed, and
+// are looked for again (134 ms when they are not, which is wrong).
 // They are not solved as on the CPU, one after the other, each from what the ones before it left (Gauss-Seidel): here every
 // particle is pushed at once, from where the others were before any was (Jacobi), which is what many invocations can do without
 // waiting for each other. A particle between several others would then be pushed by each as if it was the only one, and go too

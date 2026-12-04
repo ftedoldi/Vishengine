@@ -6,17 +6,7 @@
 
 layout (local_size_x = 64) in;
 
-// What ParticleContacts.glsl left of each particle.
-struct MovedParticle {
-    // xyz: its velocity, with what stopped it in this substep. w: its radius.
-    vec4 Velocity;
-    // xyz: how much the other particles moved it.
-    vec4 Push;
-    // xyz: the speeds that its contacts with the other particles want along their normals, shared as the contacts are.
-    vec4 Wanted;
-    // xyz: how much its motion was changed in this substep, by the constraints and by the other particles: before the colliders.
-    vec4 Correction;
-};
+#include "ParticleMoved.glsl"
 
 // Where the particles were before the contacts pushed them, which is where the contacts are found again. w: inverse mass.
 layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
@@ -43,24 +33,39 @@ void main() {
     if (positionAndWeight.w == 0.0) {
         return;
     }
-    const MovedParticle own = moved[particle];
-    const float radius = own.Velocity.w;
-    vec3 velocity = own.Velocity.xyz;
+    // Field by field: of the list, only the places that hold something are read.
+    const vec4 ownVelocity = moved[particle].Velocity;
+    const vec4 ownPush = moved[particle].Push;
+    const float radius = ownVelocity.w;
+    vec3 velocity = ownVelocity.xyz;
 
     // The contacts with the other particles, if it had any: what each wanted, less what the two are doing.
-    if (links[LinksPerParticle * particle + LinkCrowding + 1 - ReadCrowding] != 0) {
-        velocity += own.Wanted.xyz;
+    const uint touchedCount = uint(ownPush.w);
+    if (touchedCount != 0) {
+        velocity += moved[particle].Wanted.xyz;
         const Searcher searcher = MakeSearcher(particle, positionAndWeight, radius);
-        const ivec3 firstCell = CellOf(positionAndWeight.xyz - searcher.Reach);
-        const ivec3 lastCell = CellOf(positionAndWeight.xyz + searcher.Reach);
-        for (int x = firstCell.x; x <= lastCell.x; ++x) {
-            for (int y = firstCell.y; y <= lastCell.y; ++y) {
-                for (int z = firstCell.z; z <= lastCell.z; ++z) {
-                    const ivec3 cell = ivec3(x, y, z);
-                    for (uint other = heads[SlotOf(cell)]; other != NoParticle; other = links[LinksPerParticle * other + LinkNext]) {
-                        Touch touch;
-                        if (FindTouch(searcher, other, cell, touch)) {
-                            velocity -= touch.Share * dot(touch.Normal, own.Velocity.xyz - moved[other].Velocity.xyz) * touch.Normal;
+        if (touchedCount <= MaxListedTouches) {
+            // The ones the first shader found, in the same order: the same contacts, since nothing moved in between.
+            for (uint index = 0; index < touchedCount; ++index) {
+                const uint other = moved[particle].Touched[index];
+                Touch touch;
+                if (FindTouchOf(searcher, other, positions[other], touch)) {
+                    velocity -= touch.Share * dot(touch.Normal, ownVelocity.xyz - moved[other].Velocity.xyz) * touch.Normal;
+                }
+            }
+        } else {
+            // More than are listed: looked for again, around it.
+            const ivec3 firstCell = CellOf(positionAndWeight.xyz - searcher.Reach);
+            const ivec3 lastCell = CellOf(positionAndWeight.xyz + searcher.Reach);
+            for (int x = firstCell.x; x <= lastCell.x; ++x) {
+                for (int y = firstCell.y; y <= lastCell.y; ++y) {
+                    for (int z = firstCell.z; z <= lastCell.z; ++z) {
+                        const ivec3 cell = ivec3(x, y, z);
+                        for (uint other = heads[SlotOf(cell)]; other != NoParticle; other = links[LinksPerParticle * other + LinkNext]) {
+                            Touch touch;
+                            if (FindTouch(searcher, other, cell, touch)) {
+                                velocity -= touch.Share * dot(touch.Normal, ownVelocity.xyz - moved[other].Velocity.xyz) * touch.Normal;
+                            }
                         }
                     }
                 }
@@ -70,8 +75,8 @@ void main() {
 
     // The planes and the solids it touched after the particles pushed it: found again from there, as the first shader found
     // them, with the velocity of its free motion.
-    vec3 position = positionAndWeight.xyz + own.Push.xyz;
-    vec3 correction = own.Correction.xyz;
+    vec3 position = positionAndWeight.xyz + ownPush.xyz;
+    vec3 correction = moved[particle].Correction.xyz;
     TouchedColliders touched;
     PushOutOfColliders(position, correction, velocities[particle].xyz, radius, LeavingTravelOf(particle), touched);
     SetSpeedsAlongColliders(velocity, touched);

@@ -7,17 +7,7 @@
 
 layout (local_size_x = 64) in;
 
-// What this shader leaves of a particle to the one that runs after it.
-struct MovedParticle {
-    // xyz: its velocity, with what stopped it in this substep. w: its radius.
-    vec4 Velocity;
-    // xyz: how much the other particles moved it.
-    vec4 Push;
-    // xyz: the speeds that its contacts with the other particles want along their normals, shared as the contacts are.
-    vec4 Wanted;
-    // xyz: how much its motion was changed in this substep, by the constraints and by the other particles: before the colliders.
-    vec4 Correction;
-};
+#include "ParticleMoved.glsl"
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
 layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
@@ -81,6 +71,9 @@ void main() {
                             normals[touchedCount] = touch.Normal;
                             depths[touchedCount] = touch.Depth;
                         }
+                        if (touchedCount < MaxListedTouches) {
+                            moved[particle].Touched[touchedCount] = other;
+                        }
                         ++touchedCount;
                         // A distance constraint that only pushes.
                         const vec3 pushed = touch.Share * touch.Depth * touch.Normal;
@@ -120,5 +113,9 @@ void main() {
         velocity += correction / SubstepSeconds;
     }
     newPositions[particle] = vec4(position, positionAndWeight.w);
-    moved[particle] = MovedParticle(vec4(velocity, radius), vec4(push, 0.0), vec4(wanted, 0.0), vec4(correctionBeforeTheColliders, 0.0));
+    // Field by field: the places of the list that hold nothing are not written, nor read.
+    moved[particle].Velocity = vec4(velocity, radius);
+    moved[particle].Push = vec4(push, float(touchedCount));
+    moved[particle].Wanted = vec4(wanted, 0.0);
+    moved[particle].Correction = vec4(correctionBeforeTheColliders, 0.0);
 }

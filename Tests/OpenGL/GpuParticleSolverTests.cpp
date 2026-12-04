@@ -1179,6 +1179,57 @@ TEST_F(GpuParticleSolverTest, TheContactsOfManyParticlesAtOnceDoNotChangeTheMome
     EXPECT_GT(ClosestTwo(*Solver, cloud), 0.15f) << "they did touch, and are out of each other";
 }
 
+// How many spheres a large one is hit by at once, in the test below: as many as the particles that a particle lists for the
+// shader that sets the velocities (MaxListedTouches of ParticleMoved.glsl), one more, for which that shader looks for them again,
+// and many more.
+class GpuManyTouches : public GpuParticleSolverTest, public testing::WithParamInterface<uint32_t> {};
+
+TEST_P(GpuManyTouches, ASphereHitByManyAtOnceIsPushedByAllOfThemAndTheMomentumIsKept) {
+    if (!HasOpenGL()) { return; }
+    // They bounce, and go on pushing: what sets the speeds along the contacts, which is what goes through the particles that
+    // were touched again, then has the most to do.
+    SetSettings({.Gravity = glm::vec3{0.f}, .Restitution = 0.5f});
+    // A light sphere of half a meter, and small heavy ones all over its upper half, half a centimeter from it and far from each
+    // other, that come at it together at 2 m/s: they touch it in the same substep, the second (3.3 mm in each).
+    const auto count{GetParam()};
+    constexpr auto smallMass{20.f};
+    const auto large{Solver->AddParticles(std::vector{glm::vec3{0.f}}, std::vector{1.f}, {.Radius = 0.5f, .WithEachOther = true})};
+    std::vector<glm::vec3> directions{};
+    for (uint32_t i{0}; i < count; ++i) {
+        const auto height{1.f - (static_cast<float>(i) + 0.5f) / static_cast<float>(count)};
+        const auto angle{2.39996f * static_cast<float>(i)};
+        const auto around{std::sqrt(1.f - height * height)};
+        directions.emplace_back(around * std::cos(angle), height, around * std::sin(angle));
+    }
+    std::vector<glm::vec3> positions{};
+    for (const auto direction : directions) {
+        positions.push_back(direction * 0.555f);
+    }
+    const auto small{Solver->AddParticles(positions, std::vector<float>(count, 1.f / smallMass), {.Radius = 0.05f, .WithEachOther = true})};
+    glm::vec3 momentum{0.f};
+    for (uint32_t i{0}; i < count; ++i) {
+        Solver->SetVelocity(small.First + i, -2.f * directions[i]);
+        momentum -= smallMass * 2.f * directions[i];
+    }
+    for (int frame{0}; frame < 3; ++frame) {
+        Solver->Step(Step);
+    }
+    const auto velocities{Solver->ReadVelocities()};
+    glm::vec3 momentumAfter{velocities[large.First]};
+    for (uint32_t i{0}; i < count; ++i) {
+        momentumAfter += smallMass * velocities[small.First + i];
+    }
+    // 320 to 800 kg m/s, downwards. What each small sphere loses the large one gets: were one of its contacts left out when its
+    // speeds are set, or counted twice, the two would not match (measured without the ones beyond the list: 28 kg m/s more).
+    EXPECT_VEC3_NEAR(momentumAfter, momentum, 1e-2f);
+    // Where it goes is not checked: hit by 16 it goes down at 6.6 m/s, but hit by 40 it is thrown up at 112, each pushing it in
+    // the substep they meet it as if it was the only one (see FindCrowding() of ParticlePairs.glsl: how crowded its contacts
+    // are is known from the substep before, when it had none).
+    EXPECT_GT(glm::length(velocities[large.First]), 1.f) << "it was hit";
+}
+
+INSTANTIATE_TEST_SUITE_P(Counts, GpuManyTouches, testing::Values(16u, 17u, 40u));
+
 TEST_F(GpuParticleSolverTest, EachContactIsFoundOnceWhateverTheSlotsOfTheCellsAround) {
     if (!HasOpenGL()) { return; }
     // Pairs of spheres that overlap, each pair far from the others, anywhere: the cells around some of them share a slot, and

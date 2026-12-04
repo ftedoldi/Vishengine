@@ -108,17 +108,8 @@ Searcher MakeSearcher(const uint particle, const vec4 positionAndWeight, const f
     return searcher;
 }
 
-// Whether a particle touches another one, found in the list of the slot of cell.
-bool FindTouch(const Searcher searcher, const uint other, const ivec3 cell, out Touch touch) {
-    if (other == searcher.Particle) {
-        return false;
-    }
-    const vec4 otherPositionAndWeight = positions[other];
-    // A slot has the particles of several cells, and several of the cells that are looked into may have the same slot: only the
-    // particles of this cell, so that each is found once.
-    if (CellOf(otherPositionAndWeight.xyz) != cell) {
-        return false;
-    }
+// Whether a particle touches another one.
+bool FindTouchOf(const Searcher searcher, const uint other, const vec4 otherPositionAndWeight, out Touch touch) {
     float minimum;
     if (searcher.Group != 0 && (links[LinksPerParticle * other + LinkGroup] & GroupMask) == searcher.Group) {
         // Two of the same object: they go through each other, unless the object is kept out of itself and they are further than
@@ -142,4 +133,18 @@ bool FindTouch(const Searcher searcher, const uint other, const ivec3 cell, out 
     const float mostCrowded = max(max(searcher.Crowding, uintBitsToFloat(links[LinksPerParticle * other + LinkCrowding + ReadCrowding])), 1.0);
     touch.Share = searcher.PositionAndWeight.w / (searcher.PositionAndWeight.w + otherPositionAndWeight.w) / mostCrowded;
     return true;
+}
+
+// Whether a particle touches another one, found in the list of the slot of cell.
+bool FindTouch(const Searcher searcher, const uint other, const ivec3 cell, out Touch touch) {
+    if (other == searcher.Particle) {
+        return false;
+    }
+    const vec4 otherPositionAndWeight = positions[other];
+    // A slot has the particles of several cells, and several of the cells that are looked into may have the same slot: only the
+    // particles of this cell, so that each is found once.
+    if (CellOf(otherPositionAndWeight.xyz) != cell) {
+        return false;
+    }
+    return FindTouchOf(searcher, other, otherPositionAndWeight, touch);
 }

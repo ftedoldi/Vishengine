@@ -41,8 +41,8 @@ constexpr uint32_t SearchesBit{0x80000000};
 constexpr float MinRegionSize{1.f};
 constexpr float RegionSizeInRadii{2.f};
 
-// Of a MovedParticle of the shaders of the contacts: four vec4.
-constexpr GLsizeiptr MovedParticleBytes{64};
+// Of a MovedParticle of the shaders of the contacts (ParticleMoved.glsl): four vec4, and the 16 particles it touched.
+constexpr GLsizeiptr MovedParticleBytes{4 * 16 + 16 * 4};
 
 // Of what leaving an overlap with a plane may add to the speed of a particle (ParticleSolver::LeavingSubsteps), how much leaving
 // the ones with the other particles may: what the gravity gives in 4 substeps. A sphere of a pile at rest needs 1, whatever is
