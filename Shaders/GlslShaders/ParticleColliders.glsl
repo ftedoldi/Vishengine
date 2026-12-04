@@ -7,8 +7,9 @@
 // A plane: xyz its normal and w its distance (a particle stays where dot(normal, position) + distance >= radius), then how fast
 // its surface goes along its normal where a position is: dot(xyz, position) + w.
 // A solid: xyz its center and w its kind (see Sphere, Box and Capsule); its rotation, a quaternion (x, y, z, w); xyz half its
-// sides, or its radius in x, and for a capsule half the length of its axis in y; xyz the velocity of its center; xyz the axis it
-// turns around, as long as the angle it turns by in a second.
+// sides, or its radius in x, and for a capsule half the length of its axis in y, and for a mesh how many times larger than its
+// triangles say it is in x and the root of its tree in y; xyz the velocity of its center; xyz the axis it turns around, as long as
+// the angle it turns by in a second.
 layout (std430, binding = 5) readonly buffer Colliders { vec4 colliders[]; };
 
 const uint PlaneSize = 2;
@@ -17,6 +18,20 @@ const uint SolidSize = 5;
 const float Sphere = 0.0;
 const float Box = 1.0;
 const float Capsule = 2.0;
+const float Mesh = 3.0;
+
+// The trees of the triangles of the meshes, one after the other, as TriangleBvh keeps them: two texels for each node (xyz the
+// lower corner of its box, w First; xyz the upper one, w Count) and three for each triangle, its corners. In buffer textures: the
+// shaders of the contacts between particles have no place for another storage buffer. The nodes and the triangles are numbered
+// from the first of all the meshes.
+uniform samplerBuffer MeshNodes;
+uniform samplerBuffer MeshVertices;
+
+// How deep the search of a tree goes: as TriangleBvh::StackSize.
+const int MeshStackSize = 32;
+
+// The largest number: how far a mesh with nothing near is.
+const float NothingNear = 3.402823466e38;
 
 uniform uint PlaneCount;
 uniform uint SolidCount;
@@ -53,9 +68,124 @@ vec3 Rotate(const vec4 rotation, const vec3 vector) {
     return vector + 2.0 * cross(rotation.xyz, cross(rotation.xyz, vector) + rotation.w * vector);
 }
 
+// The point of triangle abc that is the nearest to point: the same steps as FindClosestPointOnTriangle() of TriangleBvh.cpp.
+vec3 ClosestPointOnTriangle(const vec3 point, const vec3 a, const vec3 b, const vec3 c) {
+    const vec3 ab = b - a;
+    const vec3 ac = c - a;
+    const vec3 ap = point - a;
+    const float d1 = dot(ab, ap);
+    const float d2 = dot(ac, ap);
+    if (d1 <= 0.0 && d2 <= 0.0) {
+        return a;
+    }
+    const vec3 bp = point - b;
+    const float d3 = dot(ab, bp);
+    const float d4 = dot(ac, bp);
+    if (d3 >= 0.0 && d4 <= d3) {
+        return b;
+    }
+    const float vc = d1 * d4 - d3 * d2;
+    if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) {
+        return a + ab * (d1 / (d1 - d3));
+    }
+    const vec3 cp = point - c;
+    const float d5 = dot(ab, cp);
+    const float d6 = dot(ac, cp);
+    if (d6 >= 0.0 && d5 <= d6) {
+        return c;
+    }
+    const float vb = d5 * d2 - d1 * d6;
+    if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) {
+        return a + ac * (d2 / (d2 - d6));
+    }
+    const float va = d3 * d6 - d5 * d4;
+    if (va <= 0.0 && d4 - d3 >= 0.0 && d5 - d6 >= 0.0) {
+        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+    }
+    const float denominator = 1.0 / (va + vb + vc);
+    return a + ab * (vb * denominator) + ac * (vc * denominator);
+}
+
+// How far from a box a point is, squared: 0 inside it.
+float SquaredDistanceToBox(const vec3 point, const vec3 lower, const vec3 upper) {
+    const vec3 outside = max(max(lower - point, point - upper), 0.0);
+    return dot(outside, outside);
+}
+
+// The point of a mesh that is the nearest to a point, in the space of the mesh, as TriangleBvh::FindClosest(): whether it has one
+// nearer than maxDistance, where, and the normal of the triangle it is on. root: the first node of its tree.
+bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance, out vec3 closest, out vec3 triangleNormal) {
+    float nearestSquared = maxDistance * maxDistance;
+    bool isFound = false;
+    int stack[MeshStackSize];
+    int stackSize = 0;
+    stack[stackSize++] = root;
+    while (stackSize > 0) {
+        const int index = stack[--stackSize];
+        const vec4 lowerAndFirst = texelFetch(MeshNodes, 2 * index);
+        const vec4 upperAndCount = texelFetch(MeshNodes, 2 * index + 1);
+        if (SquaredDistanceToBox(point, lowerAndFirst.xyz, upperAndCount.xyz) >= nearestSquared) {
+            continue;
+        }
+        if (upperAndCount.w > 0.0) {
+            const int first = int(lowerAndFirst.w);
+            for (int triangle = first; triangle < first + int(upperAndCount.w); ++triangle) {
+                const vec3 a = texelFetch(MeshVertices, 3 * triangle).xyz;
+                const vec3 b = texelFetch(MeshVertices, 3 * triangle + 1).xyz;
+                const vec3 c = texelFetch(MeshVertices, 3 * triangle + 2).xyz;
+                const vec3 onTriangle = ClosestPointOnTriangle(point, a, b, c);
+                const vec3 offset = point - onTriangle;
+                const float squared = dot(offset, offset);
+                if (squared < nearestSquared) {
+                    nearestSquared = squared;
+                    closest = onTriangle;
+                    triangleNormal = normalize(cross(b - a, c - a));
+                    isFound = true;
+                }
+            }
+            continue;
+        }
+        // The nearer child last, so that it is searched first: the other one is then often skipped.
+        const int left = index + 1;
+        const int right = int(lowerAndFirst.w);
+        const float leftSquared = SquaredDistanceToBox(point, texelFetch(MeshNodes, 2 * left).xyz, texelFetch(MeshNodes, 2 * left + 1).xyz);
+        const float rightSquared = SquaredDistanceToBox(point, texelFetch(MeshNodes, 2 * right).xyz, texelFetch(MeshNodes, 2 * right + 1).xyz);
+        if (stackSize + 2 > MeshStackSize) {
+            continue;
+        }
+        if (leftSquared < rightSquared) {
+            stack[stackSize++] = right;
+            stack[stackSize++] = left;
+        } else {
+            stack[stackSize++] = left;
+            stack[stackSize++] = right;
+        }
+    }
+    return isFound;
+}
+
 // Where a point is with respect to the surface of a solid, as FindSurface() of Solid.cpp: the way out of it, and how far from
-// the surface the point is, which is negative inside.
-vec4 FindSurface(const uint solid, const vec3 point) {
+// the surface the point is, which is negative inside. For a mesh, which has no inside: the plane through the point of the mesh
+// that was the nearest to where the point was before motion, facing it; reach: how near it is looked for beyond that motion.
+vec4 FindSurface(const uint solid, const vec3 point, const vec3 motion, const float reach) {
+    if (colliders[solid].w == Mesh) {
+        const vec4 rotation = colliders[solid + 1];
+        const float scale = colliders[solid + 2].x;
+        // Where it was, in the space of the mesh.
+        const vec3 before = point - motion;
+        const vec3 local = Rotate(vec4(-rotation.xyz, rotation.w), before - colliders[solid].xyz) / scale;
+        vec3 closest;
+        vec3 triangleNormal;
+        if (!FindClosestOnMesh(int(colliders[solid + 2].y), local, (length(motion) + reach) / scale, closest, triangleNormal)) {
+            return vec4(0.0, 1.0, 0.0, NothingNear);
+        }
+        const vec3 onTheMesh = colliders[solid].xyz + Rotate(rotation, closest * scale);
+        const vec3 away = before - onTheMesh;
+        const float distanceAway = length(away);
+        // It was on the surface: no side to tell, so the one its triangle faces.
+        const vec3 normal = distanceAway > 0.0 ? away / distanceAway : Rotate(rotation, triangleNormal);
+        return vec4(normal, dot(normal, point - onTheMesh));
+    }
     const vec3 fromCenter = point - colliders[solid].xyz;
     if (colliders[solid].w == Sphere) {
         const float distanceFromCenter = length(fromCenter);
@@ -133,11 +263,12 @@ void PushOutOfColliders(inout vec3 position, inout vec3 correction, const vec3 v
     }
     for (uint index = 0; index < SolidCount; ++index) {
         const uint solid = PlaneSize * PlaneCount + SolidSize * index;
-        const vec4 normalAndDistance = FindSurface(solid, position);
+        // A solid that moves and turns: how its surface goes where the particle is.
+        const vec3 surfaceVelocity = colliders[solid + 3].xyz + cross(colliders[solid + 4].xyz, position - colliders[solid].xyz);
+        // How the particle moved in this substep, as the solid saw it: what tells the sides of a mesh.
+        const vec4 normalAndDistance = FindSurface(solid, position, velocity * SubstepSeconds + correction - surfaceVelocity * SubstepSeconds, radius);
         const float separation = normalAndDistance.w - radius;
         if (separation < 0.0) {
-            // A solid that moves and turns: how its surface goes where the particle is.
-            const vec3 surfaceVelocity = colliders[solid + 3].xyz + cross(colliders[solid + 4].xyz, position - colliders[solid].xyz);
             PushOut(normalAndDistance.xyz, separation, dot(normalAndDistance.xyz, surfaceVelocity), surfaceVelocity, leavingTravel, position, correction, velocity,
                     touched);
         }

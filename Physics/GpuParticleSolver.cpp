@@ -1,11 +1,14 @@
 #include "GpuParticleSolver.h"
 
+#include "Physics/TriangleBvh.h"
+
 #include <glm/geometric.hpp>
 
 #include <algorithm>
 #include <array>
 #include <bit>
 #include <cassert>
+#include <limits>
 #include <utility>
 
 namespace {
@@ -27,6 +30,10 @@ constexpr GLuint MovedBinding{ConstraintBinding};
 constexpr GLuint ContactPositionBinding{FixedMoveBinding};
 // In the shader of the regions, the same.
 constexpr GLuint RegionBinding{ConstraintBinding};
+
+// The texture units of the trees of the meshes.
+constexpr GLuint MeshNodeUnit{0};
+constexpr GLuint MeshVertexUnit{1};
 
 // As in ParticleCells.glsl.
 constexpr uint32_t NoParticle{0xFFFFFFFF};
@@ -93,9 +100,12 @@ GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirecto
 
 GpuParticleSolver::~GpuParticleSolver() {
     for (const auto buffer : {_positionBuffer, _previousPositionBuffer, _velocityBuffer, _correctionBuffer, _constraintBuffer, _drawnConstraintBuffer,
-                              _fixedMoveBuffer, _colliderBuffer,
+                              _fixedMoveBuffer, _colliderBuffer, _meshNodeBuffer, _meshVertexBuffer,
                               _contactPositionBuffer, _movedBuffer, _linkBuffer, _headBuffer, _regionBuffer}) {
         glDeleteBuffers(1, &buffer);
+    }
+    for (const auto texture : {_meshNodeTexture, _meshVertexTexture}) {
+        glDeleteTextures(1, &texture);
     }
 }
 
@@ -367,6 +377,41 @@ std::vector<glm::vec3> GpuParticleSolver::ReadVelocities() const {
     return velocities;
 }
 
+uint32_t GpuParticleSolver::_findMeshRoot(const TriangleBvh& shape) {
+    if (const auto found{std::ranges::find(_meshRoots, &shape, &std::pair<const TriangleBvh*, uint32_t>::first)}; found != _meshRoots.end()) {
+        return found->second;
+    }
+    // After the ones that are there: its nodes and its triangles are numbered from the first of all.
+    const auto firstNode{static_cast<uint32_t>(_meshNodes.size() / 2)};
+    const auto firstTriangle{static_cast<float>(_meshVertices.size() / 3)};
+    for (const auto& node : shape.GetNodes()) {
+        const auto isLeaf{node.Count > 0.f};
+        _meshNodes.emplace_back(node.Lower, node.First + (isLeaf ? firstTriangle : static_cast<float>(firstNode)));
+        _meshNodes.emplace_back(node.Upper, node.Count);
+    }
+    _meshVertices.append_range(shape.GetVertices());
+    // A mesh without triangles: so that its root is a node, a leaf too far for anything to be near it, with a triangle that is
+    // never looked at.
+    if (shape.GetNodes().empty()) {
+        constexpr glm::vec3 nowhere{std::numeric_limits<float>::max()};
+        _meshNodes.emplace_back(nowhere, firstTriangle);
+        _meshNodes.emplace_back(nowhere, 1.f);
+        _meshVertices.insert(_meshVertices.end(), 3, glm::vec4{0.f});
+    }
+    if (_meshNodeBuffer == 0) {
+        glCreateBuffers(1, &_meshNodeBuffer);
+        glCreateBuffers(1, &_meshVertexBuffer);
+        glCreateTextures(GL_TEXTURE_BUFFER, 1, &_meshNodeTexture);
+        glCreateTextures(GL_TEXTURE_BUFFER, 1, &_meshVertexTexture);
+    }
+    Send<glm::vec4>(_meshNodeBuffer, _meshNodes);
+    Send<glm::vec4>(_meshVertexBuffer, _meshVertices);
+    glTextureBuffer(_meshNodeTexture, GL_RGBA32F, _meshNodeBuffer);
+    glTextureBuffer(_meshVertexTexture, GL_RGBA32F, _meshVertexBuffer);
+    _meshRoots.emplace_back(&shape, firstNode);
+    return firstNode;
+}
+
 void GpuParticleSolver::_uploadColliders() {
     const auto planes{_planes.Get()};
     const auto solids{_solids.Get()};
@@ -382,11 +427,17 @@ void GpuParticleSolver::_uploadColliders() {
         _transfer.emplace_back(speeds[plane].Gradient, speeds[plane].Offset);
     }
     for (auto solid{0uz}; solid < solids.size(); ++solid) {
-        const auto& [kind, position, rotation, halfSize]{solids[solid]};
+        const auto& [kind, position, rotation, halfSize, shape]{solids[solid]};
         // Its kind as the number the shaders know it by.
         _transfer.emplace_back(position, static_cast<float>(std::to_underlying(kind)));
         _transfer.emplace_back(rotation.x, rotation.y, rotation.z, rotation.w);
-        _transfer.emplace_back(halfSize, 0.f);
+        if (kind == SolidKind::Mesh) {
+            // How large it is, and where its tree begins: a mesh without a shape is one without triangles, which stops nothing.
+            static const TriangleBvh noTriangles{};
+            _transfer.emplace_back(halfSize.x, static_cast<float>(_findMeshRoot(shape ? *shape : noTriangles)), 0.f, 0.f);
+        } else {
+            _transfer.emplace_back(halfSize, 0.f);
+        }
         _transfer.emplace_back(motions[solid].Velocity, 0.f);
         _transfer.emplace_back(motions[solid].AngularVelocity, 0.f);
     }
@@ -510,6 +561,11 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ColliderBinding, _colliderBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, LinkBinding, _linkBuffer);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, HeadBinding, _headBuffer);
+    // The trees of the meshes, when a solid is one: sent by _uploadColliders() above.
+    if (_meshNodeTexture != 0) {
+        glBindTextureUnit(MeshNodeUnit, _meshNodeTexture);
+        glBindTextureUnit(MeshVertexUnit, _meshVertexTexture);
+    }
 
     // What is the same in every substep.
     const auto substepSeconds{deltaSeconds / static_cast<float>(_settings.Substeps)};
@@ -535,6 +591,8 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
         shader.SetUniformFloat("RestingSpeed", ParticleSolver::RestingSubsteps * gravity * substepSeconds);
         shader.SetUniformFloat("Restitution", _settings.Restitution);
         shader.SetUniformFloat("Friction", _settings.Friction);
+        shader.SetUniformInt("MeshNodes", MeshNodeUnit);
+        shader.SetUniformInt("MeshVertices", MeshVertexUnit);
     }};
     if (canParticlesTouch) {
         // A cell as large as the furthest that two particles touch: two of the largest, or two of an object that is kept out of

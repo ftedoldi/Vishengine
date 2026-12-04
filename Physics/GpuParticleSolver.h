@@ -11,6 +11,8 @@
 
 #include <glad/gl.h>
 #include <glm/gtc/quaternion.hpp>
+
+#include <utility>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -196,6 +198,9 @@ private:
     // Sends where the planes and the solids are in the current substep, and how they move.
     void _uploadColliders();
 
+    // The first node of the tree of a mesh among the ones of all the meshes, on the GPU: sent there the first time it is asked for.
+    [[nodiscard]] uint32_t _findMeshRoot(const TriangleBvh& shape);
+
     // Runs the compute shader in use on count elements.
     void _dispatch(uint32_t count);
 
@@ -273,6 +278,24 @@ private:
 
     // Where the planes and the solids are in the current substep, and how they move: see ParticleColliders.glsl.
     GLuint _colliderBuffer{};
+
+    // The trees of the meshes of the solids, one after the other, as the shaders read them (ParticleColliders.glsl): the nodes, two
+    // vec4 each, and the corners of the triangles, with the buffers and the buffer textures they are in. A mesh stays there once
+    // it is sent: until the solver goes.
+    std::vector<glm::vec4> _meshNodes{};
+
+    std::vector<glm::vec4> _meshVertices{};
+
+    GLuint _meshNodeBuffer{};
+
+    GLuint _meshVertexBuffer{};
+
+    GLuint _meshNodeTexture{};
+
+    GLuint _meshVertexTexture{};
+
+    // Where the tree of each mesh that was sent begins.
+    std::vector<std::pair<const TriangleBvh*, uint32_t>> _meshRoots{};
 
     // What the CPU knows of the particles. The positions of the fixed ones are always where they are; of the others, where they were
     // when they were last read back.

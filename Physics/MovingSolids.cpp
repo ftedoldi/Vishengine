@@ -35,6 +35,7 @@ void MovingSolids::Move(const uint32_t solid, const Solid& target) {
     _targets[solid] = target;
     _solids[solid].Kind = target.Kind;
     _solids[solid].HalfSize = target.HalfSize;
+    _solids[solid].Shape = target.Shape;
 }
 
 void MovingSolids::Translate(const glm::vec3 offset) {

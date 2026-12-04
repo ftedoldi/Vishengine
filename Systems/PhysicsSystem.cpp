@@ -605,7 +605,7 @@ void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticl
 
     // The solids, where their entities are: the edges of a box, three circles around a sphere; of a capsule, a circle at each
     // end of its axis, four lines along it and two half circles over each end.
-    for (const auto& [kind, position, rotation, halfSize] : _solids) {
+    for (const auto& [kind, position, rotation, halfSize, shape] : _solids) {
         const auto center{position + _origin};
         const std::array axes{rotation * glm::vec3{1.f, 0.f, 0.f}, rotation * glm::vec3{0.f, 1.f, 0.f}, rotation * glm::vec3{0.f, 0.f, 1.f}};
         if (kind == SolidKind::Capsule) {

@@ -6,6 +6,7 @@
 
 #include "Physics/GpuParticleSolver.h"
 #include "Physics/ParticleSolver.h"
+#include "Physics/TriangleBvh.h"
 #include "Platform/Paths.h"
 
 #include <gmock/gmock.h>
@@ -1945,6 +1946,122 @@ TEST_P(GpuSolids, ASphereRestsOnACapsuleAndIsTakenOutOfIt) {
     EXPECT_VEC3_NEAR(Solver->ReadPositions()[First + 2], glm::vec3(0.2f, 0.6f, 0.f), 1e-4f) << "out of its top";
     EXPECT_LT(Solver->ReadPositions()[First + 3].y, -5.f) << "past it";
     EXPECT_LT(LargestDifference(), 1e-4f);
+}
+
+namespace {
+
+// A square of 2 m in the plane of X and Z, around the origin: the two triangles of a mesh.
+TriangleBvh MakeSquareMesh() {
+    const std::vector vertices{glm::vec3{-1.f, 0.f, -1.f}, glm::vec3{1.f, 0.f, -1.f}, glm::vec3{1.f, 0.f, 1.f}, glm::vec3{-1.f, 0.f, 1.f}};
+    const std::vector<uint32_t> indices{0, 2, 1, 0, 3, 2};
+    return TriangleBvh{vertices, indices};
+}
+
+// A sheet of 10 by 10 squares of half a meter with low hills, from the origin: 200 triangles, a tree several levels deep.
+TriangleBvh MakeHillsMesh() {
+    constexpr uint32_t side{10};
+    std::vector<glm::vec3> vertices{};
+    std::vector<uint32_t> indices{};
+    for (uint32_t z{0}; z <= side; ++z) {
+        for (uint32_t x{0}; x <= side; ++x) {
+            vertices.emplace_back(0.5f * static_cast<float>(x), 0.15f * (std::sin(static_cast<float>(x) * 0.9f) + std::cos(static_cast<float>(z) * 0.7f)),
+                                  0.5f * static_cast<float>(z));
+        }
+    }
+    for (uint32_t z{0}; z < side; ++z) {
+        for (uint32_t x{0}; x < side; ++x) {
+            const auto corner{z * (side + 1) + x};
+            indices.insert(indices.end(), {corner, corner + side + 1, corner + 1, corner + 1, corner + side + 1, corner + side + 2});
+        }
+    }
+    return TriangleBvh{vertices, indices};
+}
+
+}
+
+TEST_P(GpuSolids, ASphereRestsOnAMeshAndFallsPastItsEdge) {
+    if (!HasOpenGL()) { return; }
+    Begin({});
+    const auto square{MakeSquareMesh()};
+    OnBoth([&](auto& solver) {
+        solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = {0.f, 1.f, 0.f}, .HalfSize = glm::vec3{1.f}, .Shape = &square}});
+        const std::vector positions{glm::vec3{0.3f, 2.f, -0.4f}, glm::vec3{1.5f, 2.f, 0.f}};
+        static_cast<void>(solver.AddParticles(positions, std::vector<float>(2, 1.f), {.Radius = 0.1f}));
+    });
+    Simulate(3.f);
+    EXPECT_VEC3_NEAR(Solver->ReadPositions()[First], glm::vec3(0.3f, 1.1f, -0.4f), 1e-4f);
+    EXPECT_LT(glm::length(Solver->ReadVelocities()[First]), 1e-3f) << "at rest, not jittering";
+    EXPECT_LT(Solver->ReadPositions()[First + 1].y, -5.f) << "past its edge";
+    EXPECT_LT(LargestDifference(), 1e-4f);
+}
+
+TEST_P(GpuSolids, AMeshHasTwoSidesAndWhatGoesThroughATriangleIsTakenBack) {
+    if (!HasOpenGL()) { return; }
+    Begin(WithoutGravity);
+    const auto square{MakeSquareMesh()};
+    OnBoth([&](auto& solver) {
+        solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .HalfSize = glm::vec3{1.f}, .Shape = &square}});
+        // From above and from below at 3 m/s, and one of 2 cm at 60 m/s: 10 cm in a substep, from one side to beyond the other.
+        const std::vector positions{glm::vec3{0.2f, 1.f, 0.f}, glm::vec3{-0.2f, -1.f, 0.f}};
+        const auto slow{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.Radius = 0.1f})};
+        solver.SetVelocity(slow.First, {0.f, -3.f, 0.f});
+        solver.SetVelocity(slow.First + 1, {0.f, 3.f, 0.f});
+        const auto fast{solver.AddParticles(std::vector{glm::vec3{0.6f, 0.5f, 0.5f}}, std::vector{1.f}, {.Radius = 0.01f})};
+        solver.SetVelocity(fast.First, {0.f, -60.f, 0.f});
+    });
+    for (int frame{0}; frame < 60; ++frame) {
+        Simulate(Step);
+        ASSERT_GT(Solver->ReadPositions()[First + 2].y, 0.f) << "frame " << frame;
+    }
+    EXPECT_NEAR(Solver->ReadPositions()[First].y, 0.1f, 1e-4f);
+    EXPECT_NEAR(Solver->ReadPositions()[First + 1].y, -0.1f, 1e-4f);
+    EXPECT_NEAR(Solver->ReadPositions()[First + 2].y, 0.01f, 1e-4f);
+    EXPECT_LT(LargestDifference(), 1e-4f);
+}
+
+TEST_P(GpuSolids, MeshesAreWhereTheirSolidsAreAsLargeAsTheySayAndCarryWhatLiesOnThem) {
+    if (!HasOpenGL()) { return; }
+    Begin({.Friction = 0.5f});
+    const auto square{MakeSquareMesh()};
+    const auto hills{MakeHillsMesh()};
+    // The square twice as large, tilted and away; the same square as a lift; and the hills, far from both.
+    const auto tilt{glm::angleAxis(glm::radians(20.f), glm::vec3{0.f, 0.f, 1.f})};
+    const Solid slope{.Kind = SolidKind::Mesh, .Position = {10.f, 0.f, 0.f}, .Rotation = tilt, .HalfSize = glm::vec3{2.f}, .Shape = &square};
+    Solid lift{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .HalfSize = glm::vec3{1.f}, .Shape = &square};
+    const Solid ground{.Kind = SolidKind::Mesh, .Position = {-20.f, 0.f, 0.f}, .HalfSize = glm::vec3{1.f}, .Shape = &hills};
+    OnBoth([&](auto& solver) {
+        solver.SetSolids(std::vector{slope, lift, ground});
+        std::vector positions{glm::vec3{10.f, 0.f, 0.f} + tilt * glm::vec3{1.5f, 0.3f, 0.f}, glm::vec3{0.f, 0.1f, 0.f}};
+        // And a ball over each square of the hills.
+        for (int x{0}; x < 10; ++x) {
+            for (int z{0}; z < 10; ++z) {
+                positions.emplace_back(-20.f + 0.25f + 0.5f * static_cast<float>(x), 1.f, 0.25f + 0.5f * static_cast<float>(z));
+            }
+        }
+        static_cast<void>(solver.AddParticles(positions, std::vector<float>(positions.size(), 1.f), {.Radius = 0.1f}));
+    });
+    for (int frame{1}; frame <= 45; ++frame) {
+        lift.Position = glm::vec3{1.f, 1.f, 0.f} * (Step * static_cast<float>(frame));
+        OnBoth([&](auto& solver) {
+            solver.MoveSolid(1, lift);
+            solver.Step(Step);
+        });
+    }
+    const auto positions{Solver->ReadPositions()};
+    // On the slope, a radius from its plane; on the lift, where it went.
+    EXPECT_NEAR((glm::conjugate(tilt) * (positions[First] - glm::vec3{10.f, 0.f, 0.f})).y, 0.1f, 1e-3f);
+    EXPECT_NEAR(positions[First + 1].y, 0.85f, 5e-3f);
+    EXPECT_NEAR(positions[First + 1].x, 0.75f, 0.05f) << "held by the friction";
+    // On the hills, none under them: each a radius from the surface, or more.
+    for (uint32_t i{0}; i < 100; ++i) {
+        const auto ball{positions[First + 2 + i] + glm::vec3{20.f, 0.f, 0.f}};
+        const auto nearest{hills.FindClosest(ball, 10.f)};
+        ASSERT_TRUE(nearest);
+        ASSERT_GT(nearest->Distance, 0.1f - 2e-3f) << "ball " << i;
+        ASSERT_GT(ball.y, nearest->Point.y) << "ball " << i << " is over them";
+    }
+    // Rolling down the hills, what the two round differently grows.
+    EXPECT_LT(LargestDifference(), 2e-3f);
 }
 
 TEST_P(GpuSolids, ASphereBouncesAndSlidesOnASolidAsOnTheCpu) {

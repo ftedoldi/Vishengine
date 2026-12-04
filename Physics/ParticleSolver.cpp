@@ -767,10 +767,11 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
             }
         }
         for (auto solid{0uz}; solid < solids.size(); ++solid) {
-            const auto [normal, distance]{FindSurface(solids[solid], _positions[particle])};
+            // A solid that moves and turns: how its surface goes where the particle is.
+            const auto surfaceVelocity{solidMotions[solid].Velocity + glm::cross(solidMotions[solid].AngularVelocity, _positions[particle] - solids[solid].Position)};
+            // How the particle moved in this substep, as the solid saw it: what tells the sides of a mesh.
+            const auto [normal, distance]{FindSurface(solids[solid], _positions[particle], motionOf(particle) - surfaceVelocity * substepSeconds, _radii[particle])};
             if (const auto separation{distance - _radii[particle]}; separation < 0.f) {
-                // A solid that moves and turns: how its surface goes where the particle is.
-                const auto surfaceVelocity{solidMotions[solid].Velocity + glm::cross(solidMotions[solid].AngularVelocity, _positions[particle] - solids[solid].Position)};
                 pushOut(particle, normal, separation, glm::dot(normal, surfaceVelocity), surfaceVelocity);
             }
         }

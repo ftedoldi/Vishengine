@@ -1,5 +1,7 @@
 #include "Solid.h"
 
+#include "Physics/TriangleBvh.h"
+
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 
@@ -12,7 +14,26 @@ constexpr glm::vec3 WayOutOfACenter{0.f, 1.f, 0.f};
 
 }
 
-SolidSurface FindSurface(const Solid& solid, const glm::vec3 point) {
+SolidSurface FindSurface(const Solid& solid, const glm::vec3 point, const glm::vec3 motion, const float reach) {
+    if (solid.Kind == SolidKind::Mesh) {
+        constexpr SolidSurface nothingNear{.Normal = WayOutOfACenter, .Distance = std::numeric_limits<float>::max()};
+        const auto scale{solid.HalfSize.x};
+        if (!solid.Shape || !(scale > 0.f)) {
+            return nothingNear;
+        }
+        // Where it was, in the space of the mesh.
+        const auto before{point - motion};
+        const auto found{solid.Shape->FindClosest(glm::conjugate(solid.Rotation) * (before - solid.Position) / scale, (glm::length(motion) + reach) / scale)};
+        if (!found) {
+            return nothingNear;
+        }
+        const auto onTheMesh{solid.Position + solid.Rotation * (found->Point * scale)};
+        const auto away{before - onTheMesh};
+        const auto distance{glm::length(away)};
+        // It was on the surface: no side to tell, so the one its triangle faces.
+        const auto normal{distance > 0.f ? away / distance : solid.Rotation * found->Normal};
+        return {.Normal = normal, .Distance = glm::dot(normal, point - onTheMesh)};
+    }
     const auto fromCenter{point - solid.Position};
     if (solid.Kind == SolidKind::Sphere) {
         const auto distance{glm::length(fromCenter)};
@@ -53,6 +74,9 @@ float FindReach(const Solid& solid) {
             return glm::length(solid.HalfSize);
         case SolidKind::Capsule:
             return solid.HalfSize.x + solid.HalfSize.y;
+        case SolidKind::Mesh:
+            // The corner of the box of its triangles that is the furthest.
+            return solid.Shape ? solid.HalfSize.x * glm::length(glm::max(glm::abs(solid.Shape->GetLower()), glm::abs(solid.Shape->GetUpper()))) : 0.f;
     }
     std::unreachable();
 }
