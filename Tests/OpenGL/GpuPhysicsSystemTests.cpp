@@ -23,8 +23,13 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <format>
 #include <memory>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -746,4 +751,219 @@ TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnIsDrawnBetweenTheLastTwoSteps) {
 
     Frame(1, 0.25f);
     EXPECT_LT(LargestLineDifference(), Near);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// How often a cloth goes through itself: a measure, not a test. Disabled: run it with
+// --gtest_also_run_disabled_tests --gtest_filter=*ClothThroughItself*
+// ---------------------------------------------------------------------------------------------------------------------
+//
+// Measured on 2026-12-04 (Release), the default cloth (21 x 21 particles, 10 cm apart, 10 substeps), on the GPU and on the CPU:
+// how many times a particle went through a triangle of its cloth, and at the end how many pairs of particles are closer than 0.9
+// of how far they are kept. On the GPU the numbers change from a run to the next (864 or 1111, 35 or 27 or 0 pairs).
+//   let go upright over the floor         0 and 0 times          0 and 0 pairs
+//   let go over a sphere                  0 and 0                0 and 0
+//   a ball pushed through it              0 and 0                0 and 0
+//   dragged at 6 m/s at the most          0 and 0                0 and 0
+//   dragged at 12 m/s                     7 and 15               0 and 0
+//   dragged at 24 m/s                     102 and 146            0 and 0
+//   dragged at 48 m/s                     19227 and 25310        0 and 3 (203 on the GPU in another run)
+//   its entity moved all at once          864 and 1700           35 and 4: it stays knotted
+//   its entity put on the floor at once   99 and 204             0 and 0
+// So it stays out of itself until what holds it goes faster than about 10 m/s, or jumps: nothing limits how fast a particle goes,
+// and one that goes further than the cloth is thick in a substep is on the other side before anything pushes it back. What is
+// across stays across: two particles are kept apart, on whichever side of each other they are.
+// Tried the same day and not kept: no particle of the cloth faster than a fifth of how far they are kept in a substep (Mueller,
+// Ten Minute Physics 15), and what holds it no faster than half of that. Nothing stays knotted then (0 pairs in every scene), and
+// moved all at once it goes through itself 4 times instead of 1111, but dragged at 12 m/s 63 times instead of 7.
+
+namespace {
+
+struct ThroughItself {
+    // How many times a particle went through a triangle of the cloth.
+    int Crossings{};
+
+    // Of how far two particles are kept, how far the two closest ones were, at the least.
+    float Least{1.f};
+
+    // When the scene ends: the same, how many pairs are closer than 0.9 of it, and how fast the particles go on average.
+    float LeastAtEnd{1.f};
+    int CloseAtEnd{};
+    float SpeedAtEnd{};
+};
+
+// The particles along a side of the default cloth, and how far apart they are kept.
+constexpr int ClothSide{21};
+constexpr float KeptApart{0.1f};
+
+// Whether the segment goes through the triangle.
+bool Crosses(const glm::vec3 from, const glm::vec3 to, const glm::vec3 a, const glm::vec3 b, const glm::vec3 c) {
+    const auto normal{glm::cross(b - a, c - a)};
+    const auto before{glm::dot(from - a, normal)};
+    const auto after{glm::dot(to - a, normal)};
+    if (before * after >= 0.f) {
+        return false;
+    }
+    const auto point{from + (to - from) * (before / (before - after))};
+    const auto isInside{[&](const glm::vec3 p, const glm::vec3 q) { return glm::dot(glm::cross(q - p, point - p), normal) >= 0.f; }};
+    return isInside(a, b) && isInside(b, c) && isInside(c, a);
+}
+
+// before, now: where the particles of the cloth were a step ago, and are.
+void Measure(ThroughItself& measure, const std::span<const glm::vec3> before, const std::span<const glm::vec3> now, const bool isEnd) {
+    const auto at{[](const int column, const int row) { return row * ClothSide + column; }};
+    for (int row{0}; row + 1 < ClothSide; ++row) {
+        for (int column{0}; column + 1 < ClothSide; ++column) {
+            const std::array corners{at(column, row), at(column + 1, row), at(column, row + 1), at(column + 1, row + 1)};
+            for (const auto& triangle : {std::array{corners[0], corners[1], corners[3]}, std::array{corners[0], corners[3], corners[2]}}) {
+                const auto a{now[triangle[0]]};
+                const auto b{now[triangle[1]]};
+                const auto c{now[triangle[2]]};
+                // The particle as the triangle saw it move: the triangle moved too (not how it turned).
+                const auto moved{(a + b + c - before[triangle[0]] - before[triangle[1]] - before[triangle[2]]) / 3.f};
+                for (int particle{0}; particle < ClothSide * ClothSide; ++particle) {
+                    // Not its own triangles, nor the ones next to them, whose plane it is in.
+                    const auto particleColumn{particle % ClothSide};
+                    const auto particleRow{particle / ClothSide};
+                    if (particleColumn >= column - 1 && particleColumn <= column + 2 && particleRow >= row - 1 && particleRow <= row + 2) {
+                        continue;
+                    }
+                    measure.Crossings += Crosses(before[particle] + moved, now[particle], a, b, c) ? 1 : 0;
+                }
+            }
+        }
+    }
+    auto least{1.f};
+    auto close{0};
+    for (int i{0}; i < ClothSide * ClothSide; ++i) {
+        for (auto j{i + 1}; j < ClothSide * ClothSide; ++j) {
+            // Not the ones next to each other on a thread, which are kept by it.
+            const auto apart{glm::abs(glm::ivec2{i % ClothSide, i / ClothSide} - glm::ivec2{j % ClothSide, j / ClothSide})};
+            if (apart.x + apart.y > 1) {
+                const auto ratio{glm::distance(now[i], now[j]) / KeptApart};
+                least = std::min(least, ratio);
+                close += ratio < 0.9f ? 1 : 0;
+            }
+        }
+    }
+    measure.Least = std::min(measure.Least, least);
+    if (isEnd) {
+        measure.LeastAtEnd = least;
+        measure.CloseAtEnd = close;
+        auto speed{0.f};
+        for (int i{0}; i < ClothSide * ClothSide; ++i) {
+            speed += glm::distance(now[i], before[i]) / Step;
+        }
+        measure.SpeedAtEnd = speed / static_cast<float>(ClothSide * ClothSide);
+    }
+}
+
+class DISABLED_ClothThroughItself : public GpuPhysicsSystemTest {
+protected:
+    // Runs the two scenes, in which the cloth is the only one, and prints what it did in each. change: what happens before each
+    // frame, given its number.
+    template<typename Change>
+    void RunScene(const char* const name, const entt::entity cloth, const int frames, const Change& change) {
+        if (!HasOpenGL()) {
+            return;
+        }
+        ThroughItself gpu{};
+        ThroughItself cpu{};
+        std::vector<glm::vec3> gpuBefore{};
+        std::vector<glm::vec3> cpuBefore{};
+        for (int frame{0}; frame < frames; ++frame) {
+            change(frame);
+            Frame();
+            const auto gpuParticles{GpuParticlesOf(cloth)};
+            const std::vector<glm::vec3> gpuNow(gpuParticles.begin(), gpuParticles.end());
+            const std::vector<glm::vec3> cpuNow(Cpu.Shapes.Positions.begin(), Cpu.Shapes.Positions.begin() + ClothSide * ClothSide);
+            if (frame > 0) {
+                Measure(gpu, gpuBefore, gpuNow, frame + 1 == frames);
+                Measure(cpu, cpuBefore, cpuNow, frame + 1 == frames);
+            }
+            gpuBefore = gpuNow;
+            cpuBefore = cpuNow;
+        }
+        for (const auto& [solver, measure] : {std::pair{"GPU", gpu}, std::pair{"CPU", cpu}}) {
+            std::printf("%-12s %s: through itself %5d times | closest %.2f | at the end: closest %.2f, %4d pairs closer than 0.9, %.4f m/s\n", name, solver,
+                        measure.Crossings, measure.Least, measure.LeastAtEnd, measure.CloseAtEnd, measure.SpeedAtEnd);
+        }
+    }
+};
+
+class DISABLED_ClothThroughItselfDragged : public DISABLED_ClothThroughItself, public testing::WithParamInterface<float> {};
+
+}
+
+TEST_F(DISABLED_ClothThroughItself, LetGoUpright) {
+    MakeFloor();
+    const auto cloth{MakeCloth(Transform{{0.f, 2.3f, 0.f}, glm::angleAxis(glm::radians(85.f), glm::vec3{1.f, 0.f, 0.f})}, Cloth{.Pins = ClothPins::None})};
+    RunScene("upright", cloth, 360, [](int) {});
+}
+
+TEST_F(DISABLED_ClothThroughItself, LetGoOverASphere) {
+    MakeFloor();
+    MakeSphereCollider(Transform{{0.f, 0.6f, 1.f}}, 0.5f);
+    const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, Cloth{.Pins = ClothPins::None})};
+    RunScene("on a sphere", cloth, 360, [](int) {});
+}
+
+TEST_F(DISABLED_ClothThroughItself, ABallPushedThroughIt) {
+    MakeFloor();
+    const auto ball{MakeSphereCollider(Transform{{0.f, 1.5f, -3.f}}, 0.4f)};
+    const auto cloth{MakeCloth(Transform{{0.f, 2.5f, 0.f}}, Cloth{})};
+    RunScene("ball", cloth, 480, [&](const int frame) {
+        if (frame >= 120 && frame < 360) {
+            const auto seconds{static_cast<float>(frame - 120) / 60.f};
+            Move(ball, Transform{{0.f, 1.5f, 3.f * std::sin(seconds * 3.f)}});
+        }
+    });
+}
+
+// Hangs, then its entity goes back and forth 1.5 m along Z while it turns, as with the gizmo, then it is left alone. The
+// parameter: how fast, in radians per second: the entity goes 1.5 times that, in meters per second, at the most.
+TEST_P(DISABLED_ClothThroughItselfDragged, Dragged) {
+    MakeFloor();
+    const auto cloth{MakeCloth(Transform{{0.f, 2.5f, 0.f}}, Cloth{})};
+    const auto rate{GetParam()};
+    const auto name{std::format("dragged x{:.0f}", rate)};
+    RunScene(name.c_str(), cloth, 480, [&](const int frame) {
+        if (frame >= 120 && frame < 300) {
+            const auto seconds{static_cast<float>(frame - 120) / 60.f};
+            Move(cloth, Transform{{0.f, 2.5f, 1.5f * std::sin(seconds * rate)}, glm::angleAxis(seconds * rate * 0.5f, glm::vec3{0.f, 1.f, 0.f})});
+        }
+    });
+}
+
+INSTANTIATE_TEST_SUITE_P(Speeds, DISABLED_ClothThroughItselfDragged, testing::Values(4.f, 8.f, 16.f, 32.f));
+
+// As an entity that is moved while the simulation is paused, or with a jerk of the mouse.
+TEST_F(DISABLED_ClothThroughItself, ItsEntityMovedAllAtOnce) {
+    MakeFloor();
+    const auto cloth{MakeCloth(Transform{{0.f, 2.5f, 0.f}}, Cloth{})};
+    RunScene("moved", cloth, 480, [&](const int frame) {
+        if (frame == 120) {
+            Move(cloth, Transform{{0.f, 2.5f, 3.f}});
+        }
+        if (frame == 180) {
+            Move(cloth, Transform{{2.f, 1.5f, 0.f}, glm::angleAxis(2.f, glm::vec3{0.f, 1.f, 0.f})});
+        }
+        if (frame == 240) {
+            Move(cloth, Transform{{0.f, 2.5f, 0.f}});
+        }
+    });
+}
+
+// The cloth piles up under what holds it, and is pulled out of the pile.
+TEST_F(DISABLED_ClothThroughItself, ItsEntityPutOnTheFloorAtOnce) {
+    MakeFloor();
+    const auto cloth{MakeCloth(Transform{{0.f, 2.5f, 0.f}}, Cloth{})};
+    RunScene("to the floor", cloth, 480, [&](const int frame) {
+        if (frame == 120) {
+            Move(cloth, Transform{{0.f, 0.3f, 1.f}});
+        }
+        if (frame == 240) {
+            Move(cloth, Transform{{0.f, 2.5f, 0.f}});
+        }
+    });
 }
