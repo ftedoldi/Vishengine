@@ -269,6 +269,10 @@ void InspectorPanel::_drawRopeComponent(const entt::entity entity, entt::registr
             ImGui::SetItemTooltip("Kept out of itself where it coils: it is then as thick as its segments are long there, and no faster than a fifth of a segment in a substep");
             EditorWidgets::EndPropertyTable();
         }
+        if (ImGui::Button("Make again")) {
+            changed = true;
+        }
+        ImGui::SetItemTooltip("At rest where its entity is, as when it was made: for one that is knotted, which nothing unties");
         EditorWidgets::EndComponent();
         if (changed) {
             PhysicsFactory::AddRope(registry, entity, rope);
@@ -319,6 +323,10 @@ void InspectorPanel::_drawClothComponent(const entt::entity entity, entt::regist
             ImGui::SetItemTooltip("How easily it folds");
             EditorWidgets::EndPropertyTable();
         }
+        if (ImGui::Button("Make again")) {
+            changed = true;
+        }
+        ImGui::SetItemTooltip("At rest where its entity is, as when it was made: for one that is knotted, which nothing unties");
         EditorWidgets::EndComponent();
         if (changed) {
             PhysicsFactory::AddCloth(registry, entity, cloth);
@@ -346,6 +354,10 @@ void InspectorPanel::_drawLooseParticlesComponent(const entt::entity entity, ent
             changed |= EditorWidgets::FloatProperty("Mass of each", particles.Mass, 0.001f, 0.0001f, 10000.f, "%.4f kg");
             EditorWidgets::EndPropertyTable();
         }
+        if (ImGui::Button("Make again")) {
+            changed = true;
+        }
+        ImGui::SetItemTooltip("At rest where its entity is, as when it was made: for one that is knotted, which nothing unties");
         EditorWidgets::EndComponent();
         if (changed) {
             PhysicsFactory::AddLooseParticles(registry, entity, particles);
