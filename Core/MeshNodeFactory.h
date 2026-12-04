@@ -27,4 +27,8 @@ struct MeshPart {
 // The entity must not be a mesh node yet.
 void AddMeshes(entt::registry& registry, entt::entity entity, const MeshStore& meshes, std::span<const MeshPart> parts);
 
+// Takes the meshes of a node away: its mesh entities are destroyed, and it is no longer a mesh node. It keeps its transform, its
+// box and its place in the hierarchy. Nothing happens to an entity that is not a mesh node.
+void RemoveMeshes(entt::registry& registry, entt::entity entity);
+
 }

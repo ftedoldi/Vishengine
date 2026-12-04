@@ -26,6 +26,9 @@ class GpuParticleSolver;
 // read back, which waits for the GPU, only to draw the debug lines.
 // A class for the solver, and for the bodies to free: collected when a ParticleBody goes (a registry binding, see RegistryBindings:
 // bookkeeping only), freed in the next update.
+// An object is made from its description once. When the description is replaced (PhysicsFactory, registry.replace() or patch(),
+// not by writing into the component, which nothing sees), it is made again from the new one, as it is made the first time: where
+// its entity is, at rest. When the description is removed, its particles go. Both in the next update, from other bindings.
 // reads: Rope, Cloth, LooseParticles, PlaneCollider, SphereCollider, BoxCollider, RelativeTransform, Relationship,
 //        FrameTime (resource), PhysicsSettings (resource)
 // writes: ParticleBody, ClothShapes (resource), DebugLines (resource)
@@ -98,6 +101,9 @@ private:
 
     void _onBodyDestroyed(entt::registry& registry, entt::entity entity);
 
+    // A Rope, a Cloth or LooseParticles was replaced, or removed: remembered until the next update.
+    void _onDescriptionChanged(entt::registry& registry, entt::entity entity);
+
     void _makeRopes(entt::registry& registry);
 
     void _makeCloths(entt::registry& registry);
@@ -151,6 +157,9 @@ private:
     void _drawDebugLines(entt::registry& registry, const DrawnParticles& particles, const DrawnParticles& gpuParticles, float alpha) const;
 
     entt::registry& _registry;
+
+    // The entities whose description changed, or went, since the last update.
+    std::vector<entt::entity> _changed{};
 
     ParticleSolver _solver{};
 

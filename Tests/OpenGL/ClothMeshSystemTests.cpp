@@ -321,6 +321,50 @@ TEST_F(ClothMeshSystemTest, AClothWhoseDescriptionChangesKeepsItsMeshAsItWas) {
     EXPECT_EQ(Assets->Meshes.GetCount(), 1u);
 }
 
+TEST_F(ClothMeshSystemTest, AClothThatIsMadeAgainWithOtherSquaresGetsAnotherMesh) {
+    const auto cloth{MakeCloth()};
+    AddShape(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
+    System->Update(Registry);
+    ASSERT_EQ(GeometryOf(cloth).Vertices.size(), 15u);
+    const auto meshBefore{MeshEntityOf(cloth)};
+
+    // Another description, and the particles that the physics makes from it: 3 by 3.
+    PhysicsFactory::AddCloth(Registry, cloth, {.Size = {1.f, 1.f}, .Segments = {2, 2}});
+    const auto particles{MakeParticles(glm::vec3{9.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}, 3, 3)};
+    Shapes = {};
+    AddShape(cloth, particles);
+    System->Update(Registry);
+    EXPECT_EQ(GeometryOf(cloth).Vertices, particles);
+    EXPECT_FALSE(Registry.valid(meshBefore));
+    EXPECT_EQ(Registry.get<MeshNode>(cloth).Meshes.size(), 1u);
+    EXPECT_EQ(Assets->Meshes.GetCount(), 1u) << "the mesh it had is released";
+
+    // As large, with the same squares: the same mesh.
+    const auto mesh{MeshEntityOf(cloth)};
+    PhysicsFactory::AddCloth(Registry, cloth, {.Size = {4.f, 4.f}, .Segments = {2, 2}});
+    System->Update(Registry);
+    EXPECT_EQ(MeshEntityOf(cloth), mesh);
+}
+
+TEST_F(ClothMeshSystemTest, TheMeshOfAClothGoesWithItsDescription) {
+    const auto cloth{MakeCloth()};
+    const auto other{MakeCloth()};
+    const auto particles{MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f})};
+    AddShape(cloth, particles);
+    AddShape(other, particles);
+    System->Update(Registry);
+    ASSERT_EQ(Assets->Meshes.GetCount(), 2u);
+    const auto mesh{MeshEntityOf(cloth)};
+
+    Registry.remove<Cloth>(cloth);
+    System->Update(Registry);
+    EXPECT_FALSE((Registry.any_of<MeshNode, ClothMesh>(cloth)));
+    EXPECT_FALSE(Registry.valid(mesh));
+    EXPECT_TRUE(Registry.valid(cloth)) << "its entity stays";
+    EXPECT_EQ(Assets->Meshes.GetCount(), 1u);
+    EXPECT_EQ(GeometryOf(other).Vertices, particles);
+}
+
 TEST_F(ClothMeshSystemTest, WithoutShapesNothingHappens) {
     const auto cloth{MakeCloth()};
     System->Update(Registry);

@@ -3,7 +3,8 @@
 #include <cstdint>
 
 // A rope that hangs from its entity: a chain of particles linked by distance constraints, the first one fixed where the entity is. It is
-// made straight, along the X axis of the entity, by PhysicsSystem; changing this component afterwards does nothing.
+// made straight, along the X axis of the entity, by PhysicsSystem, and made again when this component is replaced (with PhysicsFactory,
+// or registry.replace()): writing into it afterwards does nothing.
 struct Rope {
     float Length{2.f};
 

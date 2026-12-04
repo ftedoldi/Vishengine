@@ -9,7 +9,7 @@
 #include <entt/entt.hpp>
 
 // The only place that knows which components a simulated object is made of. PhysicsSystem makes the particles of an object in its next
-// update.
+// update. Called for an entity that already is that object, it gives it another description: PhysicsSystem then makes it again.
 namespace PhysicsFactory {
 
 // Makes entity a rope that hangs from it (see Rope), with its transform and a small box to pick it with.

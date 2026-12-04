@@ -62,10 +62,26 @@ bool IsValid(const LooseParticles& particles) {
 
 PhysicsSystem::PhysicsSystem(entt::registry& registry, GpuParticleSolver* const gpuSolver) : _registry{registry}, _gpuSolver{gpuSolver} {
     _registry.on_destroy<ParticleBody>().connect<&PhysicsSystem::_onBodyDestroyed>(this);
+    _registry.on_update<Rope>().connect<&PhysicsSystem::_onDescriptionChanged>(this);
+    _registry.on_destroy<Rope>().connect<&PhysicsSystem::_onDescriptionChanged>(this);
+    _registry.on_update<Cloth>().connect<&PhysicsSystem::_onDescriptionChanged>(this);
+    _registry.on_destroy<Cloth>().connect<&PhysicsSystem::_onDescriptionChanged>(this);
+    _registry.on_update<LooseParticles>().connect<&PhysicsSystem::_onDescriptionChanged>(this);
+    _registry.on_destroy<LooseParticles>().connect<&PhysicsSystem::_onDescriptionChanged>(this);
 }
 
 PhysicsSystem::~PhysicsSystem() {
     _registry.on_destroy<ParticleBody>().disconnect(this);
+    _registry.on_update<Rope>().disconnect(this);
+    _registry.on_destroy<Rope>().disconnect(this);
+    _registry.on_update<Cloth>().disconnect(this);
+    _registry.on_destroy<Cloth>().disconnect(this);
+    _registry.on_update<LooseParticles>().disconnect(this);
+    _registry.on_destroy<LooseParticles>().disconnect(this);
+}
+
+void PhysicsSystem::_onDescriptionChanged(entt::registry&, const entt::entity entity) {
+    _changed.push_back(entity);
 }
 
 void PhysicsSystem::_onBodyDestroyed(entt::registry& registry, const entt::entity entity) {
@@ -103,6 +119,15 @@ void PhysicsSystem::Update(entt::registry& registry) {
         }
         _origin = settings.Origin;
     }
+
+    // The objects whose description changed, or went: their particles are no longer what it says. Without its body an object
+    // is made again below, if it still has a description.
+    for (const auto entity : _changed) {
+        if (registry.valid(entity)) {
+            registry.remove<ParticleBody>(entity);
+        }
+    }
+    _changed.clear();
 
     _freeDestroyed(_solver, _bodies);
     if (_gpuSolver) {

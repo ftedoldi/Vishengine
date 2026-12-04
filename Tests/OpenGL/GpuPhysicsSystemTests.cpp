@@ -458,6 +458,32 @@ TEST_F(GpuPhysicsSystemTest, AClothKeptOutOfItselfGoesWithItsEntityThatJumpsAsOn
     EXPECT_LT(LargestShapeDifference(), Near);
 }
 
+TEST_F(GpuPhysicsSystemTest, AClothIsMadeAgainWhenItsDescriptionIsReplacedAsOnTheCpu) {
+    const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, SmallCloth)};
+    const auto rope{MakeRope({3.f, 2.f, 0.f})};
+    Run(10);
+    // 81 particles and the 5 of the rope.
+    ASSERT_EQ(GpuSolver->GetParticleCount(), 86u);
+    // Larger, with fewer squares, in both scenes; and the rope goes.
+    auto other{SmallCloth};
+    other.Size = {2.f, 3.f};
+    other.Segments = {4, 6};
+    for (auto* const world : {&Gpu, &Cpu}) {
+        PhysicsFactory::AddCloth(world->Registry, cloth, other);
+        world->Registry.remove<Rope>(rope);
+    }
+    Run(10);
+    EXPECT_EQ(GpuRangeOf(cloth).Count, 35u);
+    EXPECT_FALSE(Gpu.Registry.all_of<ParticleBody>(rope));
+    EXPECT_LT(LargestShapeDifference(), Near);
+    EXPECT_LT(LargestLineDifference(), Near);
+    // The places of the two on the GPU are free: the cloth and the next rope are in them, and no more were made.
+    const auto next{MakeRope({6.f, 2.f, 0.f})};
+    Frame();
+    EXPECT_LE(GpuRangeOf(next).First + GpuRangeOf(next).Count, 86u);
+    EXPECT_EQ(GpuSolver->GetParticleCount(), 86u);
+}
+
 TEST_F(GpuPhysicsSystemTest, TheAnchorsOfAClothStopAtTheFloorThatItsEntityGoesUnderAsOnTheCpu) {
     MakeFloor();
     // Thick, so that the floor stops it, and going through itself: nothing here is solved differently by the two solvers.

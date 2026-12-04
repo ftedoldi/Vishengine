@@ -25,6 +25,7 @@ struct MeshAsset;
 // After PhysicsSystem, which writes ClothShapes. Before TransformSystem, which places a new mesh with its node in the same frame: so
 // it reads where the entities are with TransformUtils::ComputeWorldTransform().
 // A cloth on an entity that already has meshes is not drawn: a node has its meshes from a single place.
+// The mesh of a cloth goes when its Cloth does, and is made again when the physics makes the cloth again with other squares.
 // A class for the stores it is given, for who writes the vertices on the GPU, and for its scratch memory.
 // reads: Cloth, ClothShapes (resource)
 // writes: ClothMesh, MeshNode, MeshOwner, Mesh, Material, WorldTransform, BoundingBox, RelativeTransform, TransformDirtyFlag,
@@ -51,6 +52,9 @@ private:
 
     void _makeMesh(entt::registry& registry, entt::entity entity, const Cloth& cloth);
 
+    // Of a cloth that is no longer one, or that was made again with other squares.
+    void _removeMesh(entt::registry& registry, entt::entity entity);
+
     // The cloths whose particles are on the GPU.
     void _moveOnGpu(entt::registry& registry, const ClothShapes& shapes);
 
@@ -72,4 +76,7 @@ private:
     std::vector<ClothVertexWriter::Cloth> _gpuCloths{};
 
     std::vector<entt::entity> _gpuEntities{};
+
+    // The entities whose mesh is to be removed, in this frame.
+    std::vector<entt::entity> _gone{};
 };

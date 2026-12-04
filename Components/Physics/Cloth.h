@@ -15,7 +15,8 @@ enum class ClothPins : uint8_t {
 };
 
 // A cloth held by its entity: a grid of particles linked by distance constraints. PhysicsSystem makes it flat, in the plane of the X and Z
-// axes of the entity: an edge along X, centered on the entity, and from there towards Z. Changing this component afterwards does nothing.
+// axes of the entity: an edge along X, centered on the entity, and from there towards Z. It is made again when this component is
+// replaced (with PhysicsFactory, or registry.replace()): writing into it afterwards does nothing.
 struct Cloth {
     // In meters: of the edge along X, and from it along Z.
     glm::vec2 Size{2.f, 2.f};

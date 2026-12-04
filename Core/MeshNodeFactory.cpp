@@ -42,4 +42,19 @@ void AddMeshes(entt::registry& registry, const entt::entity entity, const MeshSt
     TransformUtils::AddTransform(registry, entity);
 }
 
+void RemoveMeshes(entt::registry& registry, const entt::entity entity) {
+    const auto* const node{registry.try_get<const MeshNode>(entity)};
+    if (!node) {
+        return;
+    }
+    // A copy: the node goes with the last of them.
+    const auto meshEntities{node->Meshes};
+    registry.remove<MeshNode>(entity);
+    for (const auto meshEntity : meshEntities) {
+        if (registry.valid(meshEntity)) {
+            registry.destroy(meshEntity);
+        }
+    }
+}
+
 }

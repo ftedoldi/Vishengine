@@ -50,6 +50,11 @@ void ClothMeshSystem::Update(entt::registry& registry) {
     if (!shapes) {
         return;
     }
+    // The meshes of the cloths that are no longer cloths go with them.
+    _gone.assign_range(registry.view<const ClothMesh>(entt::exclude<Cloth>));
+    for (const auto entity : _gone) {
+        _removeMesh(registry, entity);
+    }
     for (const auto& [entity, first, count] : shapes->Shapes) {
         const auto drawn{_findMesh(registry, entity, count)};
         if (!drawn) {
@@ -78,6 +83,12 @@ std::optional<ClothMeshSystem::DrawnCloth> ClothMeshSystem::_findMesh(entt::regi
     // Its description may have changed since the physics made its particles: they are no longer the vertices of that grid.
     if (!cloth || columns * (cloth->Segments.y + 1) != particleCount) {
         return std::nullopt;
+    }
+    // A mesh made for another grid: the cloth was made again with other squares, and gets another.
+    if (const auto* const made{registry.try_get<const ClothMesh>(entity)}) {
+        if (const auto* const madeMesh{_meshes.Get(made->Shape)}; !madeMesh || madeMesh->VertexCount != particleCount) {
+            _removeMesh(registry, entity);
+        }
     }
     if (!registry.any_of<ClothMesh, MeshNode>(entity)) {
         _makeMesh(registry, entity, *cloth);
@@ -128,6 +139,12 @@ void ClothMeshSystem::_takeBounds(entt::registry& registry) {
         // What the editor selects and frames it by.
         registry.emplace_or_replace<BoundingBox>(entity, enlarged);
     }
+}
+
+void ClothMeshSystem::_removeMesh(entt::registry& registry, const entt::entity entity) {
+    // Its mesh entity goes, and with it the mesh, which nothing else uses.
+    MeshNodeFactory::RemoveMeshes(registry, entity);
+    registry.remove<ClothMesh>(entity);
 }
 
 void ClothMeshSystem::_makeMesh(entt::registry& registry, const entt::entity entity, const Cloth& cloth) {

@@ -373,6 +373,99 @@ TEST_F(PhysicsSystemTest, TheParticlesOfAClothAreKeptAsFarAsTheShorterSideOfItsS
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// An object whose description changes, or goes
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(PhysicsSystemTest, AClothIsMadeAgainWhenItsDescriptionIsReplaced) {
+    const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, SmallCloth)};
+    Run(30);
+    const auto before{Registry.get<ParticleBody>(cloth)};
+    ASSERT_EQ(before.Particles.Count, 81u);
+    ASSERT_LT(ParticlesOf(cloth).back().y, 1.9f) << "it has fallen from where it was made";
+
+    // Larger, with fewer squares: as a new cloth, there.
+    PhysicsFactory::AddCloth(Registry, cloth, {.Size = {2.f, 3.f}, .Segments = {4, 6}, .Pins = ClothPins::Edge});
+    Run(1);
+    const auto body{Registry.get<ParticleBody>(cloth)};
+    EXPECT_EQ(body.Particles.Count, 35u);
+    EXPECT_VEC3_NEAR(ParticlesOf(cloth)[0], glm::vec3(-1.f, 2.f, 0.f), 1e-5f);
+    EXPECT_VEC3_NEAR(ParticlesOf(cloth)[4], glm::vec3(1.f, 2.f, 0.f), 1e-5f);
+    // Flat, 3 m from its entity along Z, but for what it fell in a step.
+    EXPECT_VEC3_NEAR(ParticlesOf(cloth).back(), glm::vec3(1.f, 2.f, 3.f), 0.01f);
+    // The places of the one it was are free: it took the first of them, and the next object takes others.
+    EXPECT_EQ(body.Particles.First, before.Particles.First);
+    const auto rope{MakeRope({5.f, 0.f, 0.f})};
+    Run(1);
+    EXPECT_EQ(Registry.get<ParticleBody>(rope).Particles.First, before.Particles.First + 35);
+}
+
+TEST_F(PhysicsSystemTest, ARopeAndLooseParticlesAreMadeAgainWhenTheirDescriptionIsReplaced) {
+    const auto rope{MakeRope({0.f, 2.f, 0.f})};
+    const auto loose{MakeLooseParticles({5.f, 2.f, 0.f})};
+    Run(5);
+    ASSERT_EQ(ParticlesOf(rope).size(), 5u);
+    ASSERT_EQ(ParticlesOf(loose).size(), 27u);
+    // Replaced in the registry, in either way: both are seen.
+    Registry.replace<Rope>(rope, Rope{.Length = 1.f, .Segments = 10, .Mass = 1.f, .Radius = 0.f});
+    Registry.patch<LooseParticles>(loose, [](LooseParticles& particles) { particles.Counts = {2, 1, 1}; });
+    Run(1);
+    EXPECT_EQ(ParticlesOf(rope).size(), 11u);
+    EXPECT_NEAR(ParticlesOf(rope).back().x, 1.f, 0.01f) << "straight along X, from its entity";
+    EXPECT_EQ(ParticlesOf(loose).size(), 2u);
+}
+
+TEST_F(PhysicsSystemTest, WritingIntoADescriptionDoesNothing) {
+    const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, SmallCloth)};
+    Run(5);
+    // Nothing sees it: the registry is not told.
+    Registry.get<Cloth>(cloth).Segments = {2, 2};
+    Run(5);
+    EXPECT_EQ(Registry.get<ParticleBody>(cloth).Particles.Count, 81u);
+}
+
+TEST_F(PhysicsSystemTest, AnObjectWhoseDescriptionIsRemovedGoes) {
+    const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, SmallCloth)};
+    const auto rope{MakeRope({5.f, 2.f, 0.f})};
+    Run(5);
+    const auto particles{Registry.get<ParticleBody>(cloth).Particles};
+    Registry.remove<Cloth>(cloth);
+    const auto& lines{Frame(1)};
+    EXPECT_FALSE(Registry.all_of<ParticleBody>(cloth));
+    EXPECT_TRUE(Registry.all_of<ParticleBody>(rope));
+    // Only the 4 segments of the rope are drawn.
+    EXPECT_EQ(lines.size(), 4u);
+    // Its entity is still there, and moving it moves nothing; its places go to the next object.
+    TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{9.f, 9.f, 9.f}});
+    const auto other{MakeLooseParticles({0.f, 5.f, 0.f})};
+    Run(2);
+    EXPECT_EQ(Registry.get<ParticleBody>(other).Particles.First, particles.First);
+    EXPECT_NEAR(ParticlesOf(other)[0].y, 5.f, 0.5f);
+}
+
+TEST_F(PhysicsSystemTest, AClothThatIsCarriedIsMadeAgainAndForgotten) {
+    // Kept out of itself and held: what remembers where its entity was goes with its particles, and comes back with the new ones.
+    ASSERT_TRUE(SmallCloth.CollidesWithItself);
+    const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, SmallCloth)};
+    Run(5);
+    auto through{SmallCloth};
+    through.CollidesWithItself = false;
+    PhysicsFactory::AddCloth(Registry, cloth, through);
+    Run(1);
+    // Jerked by its pins, not carried: see AClothThatGoesThroughItselfIsPulledByItsPinsWhenItsEntityJumps.
+    const auto lowest{ParticlesOf(cloth).back()};
+    TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.f, 2.f, 30.f}});
+    Run(1);
+    EXPECT_LT(glm::distance(ParticlesOf(cloth).back(), lowest), 25.f);
+    // And kept out of itself again: carried.
+    PhysicsFactory::AddCloth(Registry, cloth, SmallCloth);
+    Run(1);
+    const auto made{ParticlesOf(cloth).back()};
+    TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.f, 2.f, 60.f}});
+    Run(1);
+    EXPECT_NEAR(ParticlesOf(cloth).back().z - made.z, 30.f, 0.1f);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // What the entity of a cloth does faster than the cloth can follow
 // ---------------------------------------------------------------------------------------------------------------------
 
