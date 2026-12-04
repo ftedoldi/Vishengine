@@ -149,6 +149,9 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
         ImGui::DragScalar("Substeps", ImGuiDataType_U32, &physicsSettings->Substeps, 0.1f, &fewestSubsteps, &mostSubsteps, "%u", ImGuiSliderFlags_AlwaysClamp);
         ImGui::SetItemTooltip("In how many parts a step is divided: more is stiffer and more accurate, and costs as much more");
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
+        ImGui::DragScalar("Max Substeps", ImGuiDataType_U32, &physicsSettings->MaxSubsteps, 0.1f, &fewestSubsteps, &mostSubsteps, "%u", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("Up to how many in a step where a collider goes faster than a cloth that collides with itself can follow. No more than Substeps: never");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
         ImGui::SliderFloat("Friction", &physicsSettings->Friction, 0.f, 2.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
         ImGui::SetItemTooltip("How hard a contact holds what slides along it: 0 is ice, 0.5 wood on wood, 1 rubber");
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);

@@ -819,6 +819,213 @@ TEST_F(PhysicsSystemTest, AClothThatCannotBeMadeIsLeftAlone) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// The substeps of a step in which a collider goes faster than an object can follow
+// ---------------------------------------------------------------------------------------------------------------------
+
+// In these, a cloth that is kept out of itself, of particles 12.5 cm from each other: they go 2.5 cm in a substep at the most,
+// which is 25 cm in a step of the usual 10 substeps. It hangs 2 m up, by two corners: its particles are within 1.2 m of there.
+
+namespace {
+
+const Transform HangingPlace{{0.f, 2.f, 0.f}};
+
+}
+
+TEST_F(PhysicsSystemTest, AStepInWhichAColliderGoesFurtherThanAClothMayHasTheSubstepsInWhichItDoesNot) {
+    MakeCloth(HangingPlace, SmallCloth);
+    const auto box{MakeBoxCollider(Transform{{0.f, 1.f, -1.f}})};
+    const auto substeps{[&] { return System.GetSolver().GetSettings().Substeps; }};
+    Run(2);
+    EXPECT_EQ(substeps(), 10u);
+
+    // 20 cm in a step: no further than the cloth may.
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, -0.8f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 10u);
+    // 26 cm: 10.4 times what the cloth does in a substep.
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, -0.54f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 11u);
+    // 48 cm: 19.2 times.
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, -0.06f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 20u);
+    // The step after, in which the box is where it went: the usual ones.
+    Run(1);
+    EXPECT_EQ(substeps(), 10u);
+}
+
+TEST_F(PhysicsSystemTest, AStepHasNoMoreSubstepsThanTheMostOfTheSettings) {
+    MakeCloth(HangingPlace, SmallCloth);
+    const auto box{MakeBoxCollider(Transform{{0.f, 1.f, -1.f}})};
+    const auto substeps{[&] { return System.GetSolver().GetSettings().Substeps; }};
+    Run(1);
+    ASSERT_EQ(Settings.MaxSubsteps, 30u);
+    // 2 m in a step: 80 substeps would do.
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, 1.f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 30u);
+
+    Settings.MaxSubsteps = 12;
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, -1.f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 12u);
+
+    // No more than the usual ones, or fewer: every step has the usual ones.
+    for (const auto most : {10u, 3u, 0u}) {
+        Settings.MaxSubsteps = most;
+        TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, most == 3u ? -1.f : 1.f}});
+        Run(1);
+        EXPECT_EQ(substeps(), 10u) << "the most: " << most;
+    }
+}
+
+TEST_F(PhysicsSystemTest, OnlyTheCollidersThatComeNearAnObjectAddSubsteps) {
+    const auto cloth{MakeCloth(HangingPlace, SmallCloth)};
+    const auto box{MakeBoxCollider(Transform{{20.f, 1.f, 0.f}})};
+    const auto substeps{[&] { return System.GetSolver().GetSettings().Substeps; }};
+    Run(1);
+    // 2 m in a step, 20 m from the cloth.
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{20.f, 1.f, 2.f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 10u);
+    // From there to as far on the other side: by the cloth, on its way.
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{-20.f, 1.f, 0.5f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 30u);
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{-20.f, 1.f, 2.5f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 10u);
+
+    // Where the entity of the cloth is going counts too: it jumps next to the box, which goes 48 cm in that step.
+    TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{-20.f, 2.f, 2.f}});
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{-20.f, 1.f, 2.02f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 20u);
+    // And where it was no longer does.
+    const auto other{MakeBoxCollider(Transform{{0.f, 1.f, 0.f}})};
+    Run(1);
+    TransformUtils::SetRelativeTransform(Registry, other, Transform{{0.f, 1.f, 2.f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 10u);
+}
+
+TEST_F(PhysicsSystemTest, AFastColliderAddsNoSubstepsForWhatIsNotKeptOutOfItself) {
+    auto through{SmallCloth};
+    through.CollidesWithItself = false;
+    MakeCloth(HangingPlace, through);
+    MakeRope({0.f, 2.f, 0.5f});
+    MakeLooseParticles({0.f, 3.f, 0.f});
+    const auto box{MakeBoxCollider(Transform{{0.f, 1.f, -1.f}})};
+    const auto substeps{[&] { return System.GetSolver().GetSettings().Substeps; }};
+    Run(1);
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, 1.f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 10u);
+
+    // A rope that is kept out of itself, of particles 50 cm from each other: they go a meter in a step. 1.25 m is 12.5 times
+    // what they do in a substep.
+    MakeRope({0.f, 2.f, -0.5f}, {.Length = 2.f, .Segments = 4, .Mass = 1.f, .Radius = 0.f, .CollidesWithItself = true});
+    Run(1);
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, 0.f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 10u) << "a meter: no further than the rope may";
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, 1.25f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 13u);
+}
+
+TEST_F(PhysicsSystemTest, TheObjectWhoseParticlesGoTheLeastFarSaysHowManySubsteps) {
+    MakeRope({0.f, 2.f, -0.5f}, {.Length = 2.f, .Segments = 4, .Mass = 1.f, .Radius = 0.f, .CollidesWithItself = true});
+    const auto cloth{MakeCloth(HangingPlace, SmallCloth)};
+    const auto box{MakeBoxCollider(Transform{{0.f, 1.f, -1.f}})};
+    const auto substeps{[&] { return System.GetSolver().GetSettings().Substeps; }};
+    Run(1);
+    // 48 cm: 4.8 times what the rope does in a substep, 19.2 times what the cloth does.
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, -0.52f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 20u);
+
+    // Until the cloth goes.
+    Registry.destroy(cloth);
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, -0.04f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 10u);
+}
+
+TEST_F(PhysicsSystemTest, EveryColliderAddsSubstepsForAnObjectThatNothingHolds) {
+    // It falls, and nothing says where it is: the ones of the GPU are not read back.
+    auto loose{SmallCloth};
+    loose.Pins = ClothPins::None;
+    const auto cloth{MakeCloth(HangingPlace, loose)};
+    const auto box{MakeBoxCollider(Transform{{500.f, 1.f, 0.f}})};
+    const auto floor{MakeFloor(Transform{{0.f, -50.f, 0.f}})};
+    const auto substeps{[&] { return System.GetSolver().GetSettings().Substeps; }};
+    Run(1);
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{500.f, 1.f, 0.48f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 20u);
+    // A plane, by how far it goes along its normal: 30 cm is 12 times.
+    TransformUtils::SetRelativeTransform(Registry, floor, Transform{{0.f, -49.7f, 0.f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 12u);
+
+    // Until it goes.
+    Registry.destroy(cloth);
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{500.f, 1.f, 0.f}});
+    TransformUtils::SetRelativeTransform(Registry, floor, Transform{{0.f, -50.f, 0.f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 10u);
+}
+
+TEST_F(PhysicsSystemTest, AColliderThatTurnsGoesAsFarAsItsFurthestPointDoes) {
+    MakeCloth(HangingPlace, SmallCloth);
+    // Its corners are 0.866 m from its center.
+    const auto box{MakeBoxCollider(Transform{{0.f, 1.f, -1.f}})};
+    const auto ball{MakeSphereCollider(Transform{{0.f, 1.f, 1.5f}})};
+    const auto substeps{[&] { return System.GetSolver().GetSettings().Substeps; }};
+    Run(1);
+    // By 30 degrees: 0.5236 * 0.866 = 45.3 cm, 18.1 times what the cloth does in a substep.
+    const auto turned{glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f})};
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, -1.f}, turned});
+    Run(1);
+    EXPECT_EQ(substeps(), 19u);
+    // With how far its center goes: 10 cm more, 22.1 times.
+    TransformUtils::SetRelativeTransform(Registry, box, Transform{{0.f, 1.f, -0.9f}, glm::quat{0.f, 0.f, 0.f, 1.f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 23u);
+
+    // A sphere that turns pushes nothing: only how far it goes counts.
+    TransformUtils::SetRelativeTransform(Registry, ball, Transform{{0.f, 1.f, 1.5f}, turned});
+    Run(1);
+    EXPECT_EQ(substeps(), 10u);
+    TransformUtils::SetRelativeTransform(Registry, ball, Transform{{0.f, 1.26f, 1.5f}, glm::quat{0.f, 0.f, 0.f, 1.f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 11u);
+}
+
+TEST_F(PhysicsSystemTest, APlaneGoesAsFarAsItDoesWhereTheObjectIs) {
+    MakeCloth(HangingPlace, SmallCloth);
+    const auto floor{MakeFloor()};
+    const auto substeps{[&] { return System.GetSolver().GetSettings().Substeps; }};
+    Run(1);
+    // Up by 30 cm: 12 times what the cloth does in a substep.
+    TransformUtils::SetRelativeTransform(Registry, floor, Transform{{0.f, 0.3f, 0.f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 12u);
+    // Along itself: nowhere.
+    TransformUtils::SetRelativeTransform(Registry, floor, Transform{{5.f, 0.3f, 3.f}});
+    Run(1);
+    EXPECT_EQ(substeps(), 10u);
+    // Turned by 4 degrees around a point that is 3 m from the cloth across the turn: 21 cm where the cloth hangs, which the
+    // cloth may do, and 18 more where it may reach.
+    TransformUtils::SetRelativeTransform(Registry, floor, Transform{{5.f, 0.3f, 3.f}, glm::angleAxis(glm::radians(4.f), glm::vec3{1.f, 0.f, 0.f})});
+    Run(1);
+    EXPECT_GT(substeps(), 10u);
+    EXPECT_LT(substeps(), 30u);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Contacts
 // ---------------------------------------------------------------------------------------------------------------------
 

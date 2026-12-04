@@ -54,6 +54,24 @@ constexpr float HeldTravelShare{0.25f};
 constexpr int WayOutRounds{4};
 constexpr float WayOutSlack{1e-6f};
 
+// How much further from its anchors than at rest a particle of an object may be: what links them goes around, and gives a little.
+constexpr float HeldStretch{1.25f};
+
+// The angle that a rotation turns by, in radians: the short way around.
+float FindAngle(const glm::quat from, const glm::quat to) {
+    const auto turn{to * glm::conjugate(from)};
+    return 2.f * std::asin(std::min(glm::length(glm::vec3{turn.x, turn.y, turn.z}), 1.f));
+}
+
+// How far from a segment a point is.
+float FindDistanceToSegment(const glm::vec3 point, const glm::vec3 from, const glm::vec3 to) {
+    const auto along{to - from};
+    const auto squared{glm::dot(along, along)};
+    // An assigned 0, or one that rounding made: a point.
+    const auto share{squared > 0.f ? glm::clamp(glm::dot(point - from, along) / squared, 0.f, 1.f) : 0.f};
+    return glm::distance(point, from + along * share);
+}
+
 bool IsValid(const Rope& rope) { return rope.Segments > 0 && rope.Length > 0.f && rope.Mass > 0.f && rope.Radius >= 0.f; }
 
 bool IsValid(const Cloth& cloth) {
@@ -101,10 +119,10 @@ void PhysicsSystem::Update(entt::registry& registry) {
     const auto* const frameTime{registry.ctx().find<const FrameTime>()};
     const auto* const foundSettings{registry.ctx().find<const PhysicsSettings>()};
     const auto settings{foundSettings ? *foundSettings : PhysicsSettings{}};
-    const ParticleSolverSettings solverSettings{.Gravity = settings.Gravity,
-                                                .Substeps = settings.Substeps,
-                                                .Restitution = settings.Restitution,
-                                                .Friction = settings.Friction};
+    ParticleSolverSettings solverSettings{.Gravity = settings.Gravity,
+                                          .Substeps = settings.Substeps,
+                                          .Restitution = settings.Restitution,
+                                          .Friction = settings.Friction};
     _solver.SetSettings(solverSettings);
     if (_gpuSolver) {
         _gpuSolver->SetSettings(solverSettings);
@@ -150,15 +168,20 @@ void PhysicsSystem::Update(entt::registry& registry) {
 
     const auto steps{frameTime ? frameTime->FixedSteps : 0u};
     for (uint32_t step{0}; step < steps; ++step) {
+        // As many substeps as this step needs: the colliders go all their way in the first one of an update. Before that
+        // step of the solver on the CPU, which says where they are.
+        solverSettings.Substeps = _findSubsteps(registry, settings);
+        _solver.SetSettings(solverSettings);
         // Before what is drawn remembers where the particles were: what is carried is not seen on its way. (The anchors only
         // move during the step.)
-        _moveAnchors(registry, _solver, _bodies, settings.Substeps);
+        _moveAnchors(registry, _solver, _bodies, solverSettings.Substeps);
         if (step + 1 == steps) {
             std::ranges::copy(_solver.GetPositions(), _previousPositions.begin());
         }
         _solver.Step(frameTime->FixedStepSeconds);
         if (_gpuSolver) {
-            _moveAnchors(registry, *_gpuSolver, _gpuBodies, settings.Substeps);
+            _gpuSolver->SetSettings(solverSettings);
+            _moveAnchors(registry, *_gpuSolver, _gpuBodies, solverSettings.Substeps);
             _gpuSolver->Step(frameTime->FixedStepSeconds);
         }
     }
@@ -186,6 +209,7 @@ void PhysicsSystem::_freeDestroyed(Solver& solver, Bodies& bodies) {
             return anchor.Particle >= particles.First && anchor.Particle < particles.First + particles.Count;
         });
         std::erase_if(bodies.Held, [&](const HeldBody& held) { return held.Particles.First == particles.First; });
+        std::erase_if(bodies.Free, [&](const FreeBody& free) { return free.FirstParticle == particles.First; });
     }
     bodies.Destroyed.clear();
 }
@@ -358,8 +382,10 @@ ParticleRange PhysicsSystem::_addBodyTo(Solver& solver, Bodies& bodies, const bo
                                         const std::span<const DistanceConstraint> constraints) {
     const auto particles{solver.AddParticles(solverPositions, inverseMasses, collision)};
     auto reach{0.f};
+    auto extent{0.f};
     auto hasAnchors{false};
     for (uint32_t i{0}; i < particles.Count; ++i) {
+        extent = std::max(extent, glm::length(positions[i]));
         // An assigned 0, never a computed one.
         if (inverseMasses[i] == 0.f) {
             bodies.Anchors.push_back({.Entity = entity, .Particle = particles.First + i, .LocalPosition = positions[i], .Radius = collision.Radius});
@@ -372,8 +398,11 @@ ParticleRange PhysicsSystem::_addBodyTo(Solver& solver, Bodies& bodies, const bo
                                .Particles = particles,
                                .SelfDistance = collision.SelfDistance,
                                .Reach = reach,
+                               .Extent = extent,
                                .Position = world.Position - _origin,
                                .Rotation = world.Rotation});
+    } else if (collision.SelfDistance > 0.f) {
+        bodies.Free.push_back({.FirstParticle = particles.First, .SelfDistance = collision.SelfDistance});
     }
 
     std::vector<DistanceConstraint> solverConstraints(constraints.begin(), constraints.end());
@@ -483,6 +512,78 @@ const TriangleBvh* PhysicsSystem::_findShape(const Handle<MeshAsset> mesh) {
     }
     const auto geometry{_meshes->Read(mesh)};
     return _shapes.emplace_back(mesh, std::make_unique<TriangleBvh>(geometry.Vertices, geometry.Indices)).Triangles.get();
+}
+
+uint32_t PhysicsSystem::_findSubsteps(const entt::registry& registry, const PhysicsSettings& settings) {
+    const auto hasBodies{!_bodies.Held.empty() || !_bodies.Free.empty() || !_gpuBodies.Held.empty() || !_gpuBodies.Free.empty()};
+    if (settings.MaxSubsteps <= settings.Substeps || !hasBodies) {
+        return settings.Substeps;
+    }
+    // Where the colliders are, and where they are when the step ends: the ones of the two solvers are the same.
+    const auto planesNow{_solver.GetPlanes()};
+    const auto solidsNow{_solver.GetSolids()};
+    assert(planesNow.size() == _planes.size() && solidsNow.size() == _solids.size());
+
+    // The ones that move in this step: few of many, and each object looks at them all.
+    _movedPlanes.clear();
+    for (auto plane{0uz}; plane < _planes.size(); ++plane) {
+        // Assigned places: a collider that is still is exactly where it was put.
+        if (planesNow[plane].Normal != _planes[plane].Normal || planesNow[plane].Distance != _planes[plane].Distance) {
+            _movedPlanes.push_back({.From = planesNow[plane], .To = _planes[plane]});
+        }
+    }
+    _movedSolids.clear();
+    for (auto solid{0uz}; solid < _solids.size(); ++solid) {
+        const auto& from{solidsNow[solid]};
+        const auto& to{_solids[solid]};
+        if (from.Position != to.Position || from.Rotation != to.Rotation) {
+            // Its center, and its furthest point around it: but a sphere that turns pushes nothing.
+            const auto reach{FindReach(to)};
+            const auto turned{to.Kind == SolidKind::Sphere ? 0.f : FindAngle(from.Rotation, to.Rotation) * reach};
+            _movedSolids.push_back({.From = from.Position,
+                                    .To = to.Position,
+                                    .Reach = reach,
+                                    .Travel = glm::distance(from.Position, to.Position) + turned});
+        }
+    }
+    if (_movedPlanes.empty() && _movedSolids.empty()) {
+        return settings.Substeps;
+    }
+
+    // How far the colliders go in the step where an object may be, at the most: within radius of center, or anywhere.
+    const auto findTravel{[&](const glm::vec3* const center, const float radius) {
+        auto travel{0.f};
+        for (const auto& [from, to] : _movedPlanes) {
+            // How much further from it a point gets: the center, and the rest by how the plane turns. For an object that may be
+            // anywhere, the point of the plane that is the nearest to the origin of the solvers.
+            const auto point{center ? *center : -from.Distance * from.Normal};
+            const auto turned{center ? radius * glm::distance(from.Normal, to.Normal) : 0.f};
+            travel = std::max(travel, std::abs(glm::dot(to.Normal, point) + to.Distance - glm::dot(from.Normal, point) - from.Distance) + turned);
+        }
+        for (const auto& solid : _movedSolids) {
+            if (!center || FindDistanceToSegment(*center, solid.From, solid.To) <= radius + solid.Reach) {
+                travel = std::max(travel, solid.Travel);
+            }
+        }
+        return travel;
+    }};
+
+    // In how many substeps the fastest collider goes no further than the particles of each object may.
+    auto substeps{static_cast<float>(settings.Substeps)};
+    for (const auto* const bodies : {&_bodies, &_gpuBodies}) {
+        for (const auto& held : bodies->Held) {
+            // Where its entity was, and all around where it is going: as far as its particles get from it, as large as they are.
+            auto radius{held.Reach + HeldStretch * (held.Extent + held.Reach) + held.SelfDistance};
+            if (registry.valid(held.Entity) && registry.all_of<RelativeTransform>(held.Entity)) {
+                radius += glm::distance(TransformUtils::ComputeWorldTransform(registry, held.Entity).Position - _origin, held.Position);
+            }
+            substeps = std::max(substeps, findTravel(&held.Position, radius) / (ParticleSolver::SelfTravelShare * held.SelfDistance));
+        }
+        for (const auto& free : bodies->Free) {
+            substeps = std::max(substeps, findTravel(nullptr, 0.f) / (ParticleSolver::SelfTravelShare * free.SelfDistance));
+        }
+    }
+    return static_cast<uint32_t>(std::min(std::ceil(substeps), static_cast<float>(settings.MaxSubsteps)));
 }
 
 glm::vec3 PhysicsSystem::_findWayOut(const std::span<const glm::vec3> points, const float radius) const {

@@ -19,12 +19,15 @@ class GpuParticleSolver;
 class MeshStore;
 class TriangleBvh;
 struct MeshAsset;
+struct PhysicsSettings;
 
 // Simulates the objects made of particles (Rope, Cloth, LooseParticles) in the fixed steps of FrameTime, against the planes of the
 // PlaneColliders and the solids of the SphereColliders, BoxColliders, CapsuleColliders and MeshColliders: the particles are not entities, the objects are, and their
 // ParticleBody says where their particles are. It runs before TransformSystem, so it reads where the entities are with
 // TransformUtils::ComputeWorldTransform().
 // The fixed particles of an object (the end of a rope, the pins of a cloth) are its anchors: they follow its entity.
+// A step is divided into the substeps of PhysicsSettings, or into more when a collider goes faster than an object that is kept
+// out of itself can follow: see _findSubsteps().
 // One of two solvers, which do the same with the same objects: the one on the GPU, when the system is given one, or else the one
 // on the CPU, which the system keeps. All the objects are in the same one, so that the particles of any of them touch the ones of
 // the others. The particles of the GPU stay there: ClothShapes says in which buffers the ones of the cloths are, and
@@ -80,9 +83,18 @@ private:
         // How far from its entity its furthest anchor is.
         float Reach{};
 
+        // How far from its entity its furthest particle is, when it is at rest.
+        float Extent{};
+
         // Where its entity was in the last step, in the space of the solvers: or as near as its anchors could be.
         glm::vec3 Position{};
         glm::quat Rotation{};
+    };
+
+    // An object that is kept out of itself and has no anchors.
+    struct FreeBody {
+        uint32_t FirstParticle{};
+        float SelfDistance{};
     };
 
     // What the system remembers of the objects of one of its solvers.
@@ -93,6 +105,10 @@ private:
         // In the order of their anchors.
 
         std::vector<HeldBody> Held{};
+
+        // The objects that are kept out of themselves and have no anchors: nothing says where they are, the ones of the GPU are
+        // not read back.
+        std::vector<FreeBody> Free{};
 
         // Of the entities destroyed since the last update.
         std::vector<ParticleBody> Destroyed{};
@@ -153,6 +169,18 @@ private:
     // is what the particles are allowed to do.
     template<typename Solver>
     void _moveAnchors(const entt::registry& registry, Solver& solver, Bodies& bodies, uint32_t substeps);
+
+    // In how many substeps the next step is divided: the ones of the settings, or more when a collider goes further in it than
+    // the particles of an object that is kept out of itself may, which go no further than ParticleSolver::SelfTravelShare of
+    // their SelfDistance in a substep. Such a collider pushes them further than that, through the rest of their object, which
+    // stays knotted on it (measured: see ClothThroughItselfPushed in GpuPhysicsSystemTests). With enough substeps that it goes
+    // no further than they may in each, they get out of its way; up to PhysicsSettings::MaxSubsteps, beyond which it is
+    // faster than what is paid for.
+    // Only the colliders that come near the object count, where it may be: within what it is long of its entity, for the ones
+    // with anchors. The others may be anywhere: every collider counts.
+    // How far the collider goes, not how far from the object: a collider that moves with the entity of an object that is carried
+    // (see _moveAnchors) counts as much as one that comes at it.
+    [[nodiscard]] uint32_t _findSubsteps(const entt::registry& registry, const PhysicsSettings& settings);
 
     // How far to move points, in the space of the solvers, so that none of them is nearer than radius to the inside of a plane
     // or of a solid: as they are when this step ends.
@@ -234,6 +262,26 @@ private:
     std::vector<SolidOwner> _foundSolidOwners{};
 
     std::vector<Solid> _solidStarts{};
+
+    // The colliders that move in a step, while its substeps are counted: see _findSubsteps().
+    struct MovedPlane {
+        Plane From{};
+        Plane To{};
+    };
+
+    struct MovedSolid {
+        // Of its center.
+        glm::vec3 From{};
+        glm::vec3 To{};
+
+        // How far from its center it reaches, and how far its furthest point goes in the step.
+        float Reach{};
+        float Travel{};
+    };
+
+    std::vector<MovedPlane> _movedPlanes{};
+
+    std::vector<MovedSolid> _movedSolids{};
 
     // Where the anchors of an object are going, while they are moved.
     std::vector<glm::vec3> _anchorTargets{};

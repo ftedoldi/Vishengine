@@ -334,6 +334,28 @@ TEST_F(GpuPhysicsSystemTest, TheSettingsGoToTheSolverOnTheGpu) {
     EXPECT_EQ(GpuSolver->GetSettings().Friction, 0.25f);
 }
 
+TEST_F(GpuPhysicsSystemTest, TheSubstepsOfAStepWithAFastColliderGoToTheSolverOnTheGpu) {
+    if (!HasOpenGL()) { return; }
+    // Kept out of itself, of particles 12.5 cm from each other: they go 2.5 cm in a substep at the most.
+    auto kept{SmallCloth};
+    kept.CollidesWithItself = true;
+    MakeCloth(Transform{{0.f, 2.f, 0.f}}, kept);
+    const auto box{MakeBoxCollider(Transform{{0.f, 1.f, -1.f}}, glm::vec3{0.5f})};
+    Frame();
+    EXPECT_EQ(GpuSolver->GetSettings().Substeps, 10u);
+
+    // 48 cm in a step: 19.2 times that.
+    Move(box, Transform{{0.f, 1.f, -0.52f}});
+    Frame();
+    EXPECT_EQ(GpuSolver->GetSettings().Substeps, 20u);
+    EXPECT_EQ(Cpu.System->GetSolver().GetSettings().Substeps, 20u);
+    // The solver on the CPU of the scene on the GPU, which has no particles, moves the same colliders the same way.
+    EXPECT_EQ(Gpu.System->GetSolver().GetSettings().Substeps, 20u);
+
+    Frame();
+    EXPECT_EQ(GpuSolver->GetSettings().Substeps, 10u);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The motion, and what is drawn of it
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1231,8 +1253,8 @@ TEST_F(DISABLED_ClothThroughItself, ItsEntityTakenIntoABoxAndOut) {
     });
 }
 
-// A collider that moves into the cloth, as with the gizmo. Not solved: measured on 2026-12-04, on the GPU and on the CPU, how
-// many times a particle went through a triangle of its cloth.
+// A collider that moves into the cloth, as with the gizmo. Measured on 2026-12-04, on the GPU and on the CPU, how many times a
+// particle went through a triangle of its cloth, with 10 substeps in every step:
 //   a box pushed through it and back, at 2, 5 and 10 m/s                0 and 0
 //   at 20 m/s                                                            105 and 16
 //   at 40 m/s                                                            32 and 117
@@ -1246,6 +1268,14 @@ TEST_F(DISABLED_ClothThroughItself, ItsEntityTakenIntoABoxAndOut) {
 // faster: moved around at 13 m/s, 6 and 1 times with 25 substeps and 4 and 0 with 50; at 26 m/s, 0 and 13, and 14 and 4; at
 // 52 m/s, 126 and 71, and 122 and 46. Not none: a cloth held by its corners that a box pushes further than it reaches cannot be
 // where both want it, at any speed.
+// So a step in which a collider goes further than they may has more substeps since then: as many as it takes, up to 30
+// (PhysicsSystem::_findSubsteps(), PhysicsSettings::MaxSubsteps). Measured the same day with that: pushed through at 20 m/s,
+// 0 and 0 (0 or 1 on the GPU, which differs from a run to the next); at 40 m/s, 9 to 14 and 1. Moved around by hand, the
+// average of six other walks (the seeds 1 to 6 in place of 11), before and since: at 13 m/s, 3 and 1, then 0 and 2; at 26 m/s,
+// 24 and 22, then 6 and 9; at 52 m/s, which would take 44 substeps, 256 and 218, then 30 and 45 (with up to 60: 32 and 15).
+// The walk of seed 11 at 13 m/s is as before, about 45 and 21: not looked into.
+// Tried and not kept: 2, 3 and 4 times the substeps that the collider needs. Nothing that could be told from what differs
+// between two runs.
 // Tried and not kept: out of a collider, the limit of how far a particle of the cloth comes in a substep applied only to the
 // part of the overlap that was there when the substep began, and not to what the other particles pushed in. The same numbers.
 
