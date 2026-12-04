@@ -395,6 +395,18 @@ TEST_F(ModelLoaderTest, MaterialsWithoutTexturesUseTheirColor) {
     EXPECT_FALSE(material.TextureNormal);
 }
 
+TEST_F(ModelLoaderTest, AMaterialIsSeenFromBothSidesWhenTheModelSaysSo) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Sheet", "mesh": 0}, {"name": "Wall", "mesh": 1})",
+                        .RootNodes = "0, 1",
+                        .Meshes = {{0}, {1}},
+                        .Materials = R"({"pbrMetallicRoughness": {"baseColorFactor": [0.25, 0.5, 0.75, 1]}, "doubleSided": true},
+                                         {"pbrMetallicRoughness": {"baseColorFactor": [0.25, 0.5, 0.75, 1]}})"}));
+    EXPECT_TRUE(MaterialOf("Sheet").IsTwoSided);
+    EXPECT_FALSE(MaterialOf("Wall").IsTwoSided) << "only its front, when the model says nothing";
+    // The same but for their sides: two materials.
+    EXPECT_EQ(Assets->Materials.GetCount(), 2u);
+}
+
 TEST_F(ModelLoaderTest, MaterialsWithoutNormalMapHaveNoNormalTexture) {
     ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})",
                         .Materials = TexturedMaterial,

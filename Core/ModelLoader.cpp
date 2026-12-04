@@ -171,7 +171,11 @@ Handle<MaterialAsset> ModelLoader::_loadMaterial(const aiScene* const scene, con
 
     const auto textureNormal{_loadTexture(scene, aiMaterial, aiTextureType_NORMALS)};
 
-    const auto material{_assets.Materials.FindOrAdd({textureDiffuse, textureSpecular, textureNormal, diffuseColor, specularColor})};
+    // What the model says of its sides: doubleSided in glTF. Without it, only the front of its triangles is drawn.
+    auto twoSided{0};
+    const auto isTwoSided{aiMaterial->Get(AI_MATKEY_TWOSIDED, twoSided) == AI_SUCCESS && twoSided != 0};
+
+    const auto material{_assets.Materials.FindOrAdd({textureDiffuse, textureSpecular, textureNormal, diffuseColor, specularColor, isTwoSided})};
     _loadedMaterials.emplace(assimpMaterialIndex, material);
     return material;
 }
