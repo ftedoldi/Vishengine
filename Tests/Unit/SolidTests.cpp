@@ -86,6 +86,51 @@ TEST(Solid, ABoxThatIsTurnedHasItsFacesTurnedWithIt) {
     EXPECT_NEAR(inside.Distance, -0.1f, 1e-6f);
 }
 
+TEST(Solid, TheSurfaceOfACapsuleIsItsRadiusFromItsAxis) {
+    // Half a meter thick around an axis of 2 m along Y, from (1, 1, 3) to (1, 3, 3).
+    constexpr Solid pill{.Kind = SolidKind::Capsule, .Position = {1.f, 2.f, 3.f}, .HalfSize = {0.5f, 1.f, 0.f}};
+
+    // Beside it: away from its axis.
+    const auto beside{FindSurface(pill, {3.f, 2.4f, 3.f})};
+    EXPECT_VEC3_NEAR(beside.Normal, glm::vec3(1.f, 0.f, 0.f), 1e-6f);
+    EXPECT_NEAR(beside.Distance, 1.5f, 1e-6f);
+
+    // Beyond an end, over it and to its side: away from the end of its axis, which is the center of a half sphere.
+    const auto over{FindSurface(pill, {1.f, 4.5f, 3.f})};
+    EXPECT_VEC3_NEAR(over.Normal, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
+    EXPECT_NEAR(over.Distance, 1.f, 1e-6f);
+    const auto underToTheSide{FindSurface(pill, {1.f, 0.f, 4.f})};
+    EXPECT_VEC3_NEAR(underToTheSide.Normal, glm::normalize(glm::vec3(0.f, -1.f, 1.f)), 1e-6f);
+    EXPECT_NEAR(underToTheSide.Distance, std::sqrt(2.f) - 0.5f, 1e-6f);
+
+    // Inside: out across its axis, and from its axis along its X.
+    const auto inside{FindSurface(pill, {1.f, 2.5f, 2.8f})};
+    EXPECT_VEC3_NEAR(inside.Normal, glm::vec3(0.f, 0.f, -1.f), 1e-6f);
+    EXPECT_NEAR(inside.Distance, -0.3f, 1e-6f);
+    const auto onItsAxis{FindSurface(pill, {1.f, 1.5f, 3.f})};
+    EXPECT_EQ(onItsAxis.Normal, glm::vec3(1.f, 0.f, 0.f));
+    EXPECT_EQ(onItsAxis.Distance, -0.5f);
+
+    EXPECT_EQ(FindReach(pill), 1.5f);
+}
+
+TEST(Solid, ACapsuleThatIsTurnedHasItsAxisTurnedWithIt) {
+    // A quarter of a turn around Z: its axis is along X, from (0, 2, 3) to (2, 2, 3).
+    const Solid lying{.Kind = SolidKind::Capsule,
+                      .Position = {1.f, 2.f, 3.f},
+                      .Rotation = glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f}),
+                      .HalfSize = {0.5f, 1.f, 0.f}};
+    const auto over{FindSurface(lying, {1.7f, 4.f, 3.f})};
+    EXPECT_VEC3_NEAR(over.Normal, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
+    EXPECT_NEAR(over.Distance, 1.5f, 1e-6f);
+    const auto beyondItsEnd{FindSurface(lying, {3.5f, 2.f, 3.f})};
+    EXPECT_VEC3_NEAR(beyondItsEnd.Normal, glm::vec3(1.f, 0.f, 0.f), 1e-6f);
+    EXPECT_NEAR(beyondItsEnd.Distance, 1.f, 1e-6f);
+    // On its axis: out along what its X became.
+    const auto onItsAxis{FindSurface(lying, {1.5f, 2.f, 3.f})};
+    EXPECT_VEC3_NEAR(onItsAxis.Normal, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
+}
+
 TEST(MovingSolids, ASolidThatIsSetIsThereAtOnce) {
     MovingSolids solids{};
     solids.Set(std::vector{UnitSphere, Slab});

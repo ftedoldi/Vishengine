@@ -48,4 +48,11 @@ void AddBoxCollider(entt::registry& registry, const entt::entity entity, const B
     TransformUtils::AddTransform(registry, entity);
 }
 
+void AddCapsuleCollider(entt::registry& registry, const entt::entity entity, const CapsuleCollider& capsule) {
+    registry.emplace_or_replace<CapsuleCollider>(entity, capsule);
+    const glm::vec3 halfSize{capsule.Radius, capsule.HalfHeight + capsule.Radius, capsule.Radius};
+    static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, Box{-halfSize, halfSize}));
+    TransformUtils::AddTransform(registry, entity);
+}
+
 }

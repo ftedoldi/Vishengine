@@ -369,7 +369,8 @@ void GpuParticleSolver::_uploadColliders() {
     }
     for (auto solid{0uz}; solid < solids.size(); ++solid) {
         const auto& [kind, position, rotation, halfSize]{solids[solid]};
-        _transfer.emplace_back(position, kind == SolidKind::Sphere ? 0.f : 1.f);
+        // Its kind as the number the shaders know it by.
+        _transfer.emplace_back(position, static_cast<float>(std::to_underlying(kind)));
         _transfer.emplace_back(rotation.x, rotation.y, rotation.z, rotation.w);
         _transfer.emplace_back(halfSize, 0.f);
         _transfer.emplace_back(motions[solid].Velocity, 0.f);

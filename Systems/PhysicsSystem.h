@@ -16,7 +16,7 @@
 class GpuParticleSolver;
 
 // Simulates the objects made of particles (Rope, Cloth, LooseParticles) in the fixed steps of FrameTime, against the planes of the
-// PlaneColliders and the solids of the SphereColliders and BoxColliders: the particles are not entities, the objects are, and their
+// PlaneColliders and the solids of the SphereColliders, BoxColliders and CapsuleColliders: the particles are not entities, the objects are, and their
 // ParticleBody says where their particles are. It runs before TransformSystem, so it reads where the entities are with
 // TransformUtils::ComputeWorldTransform().
 // The fixed particles of an object (the end of a rope, the pins of a cloth) are its anchors: they follow its entity.
@@ -29,7 +29,7 @@ class GpuParticleSolver;
 // An object is made from its description once. When the description is replaced (PhysicsFactory, registry.replace() or patch(),
 // not by writing into the component, which nothing sees), it is made again from the new one, as it is made the first time: where
 // its entity is, at rest. When the description is removed, its particles go. Both in the next update, from other bindings.
-// reads: Rope, Cloth, LooseParticles, PlaneCollider, SphereCollider, BoxCollider, RelativeTransform, Relationship,
+// reads: Rope, Cloth, LooseParticles, PlaneCollider, SphereCollider, BoxCollider, CapsuleCollider, RelativeTransform, Relationship,
 //        FrameTime (resource), PhysicsSettings (resource)
 // writes: ParticleBody, ClothShapes (resource), DebugLines (resource)
 class PhysicsSystem {

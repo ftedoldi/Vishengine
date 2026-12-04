@@ -221,6 +221,9 @@ void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
     if (ImGui::MenuItem("Physics Box")) {
         PhysicsFactory::AddBoxCollider(registry, makeObject("Physics Box", inFrontOfTheCamera({0.f, -0.5f, -6.f})));
     }
+    if (ImGui::MenuItem("Physics Capsule")) {
+        PhysicsFactory::AddCapsuleCollider(registry, makeObject("Physics Capsule", inFrontOfTheCamera({0.f, -0.5f, -6.f})));
+    }
 }
 
 void HierarchyPanel::_drawTree(entt::registry& registry) {

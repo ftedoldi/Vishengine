@@ -6,14 +6,17 @@
 // contacts between particles have no place for another one.
 // A plane: xyz its normal and w its distance (a particle stays where dot(normal, position) + distance >= radius), then how fast
 // its surface goes along its normal where a position is: dot(xyz, position) + w.
-// A solid: xyz its center and w its kind (see Sphere and Box); its rotation, a quaternion (x, y, z, w); xyz half its sides, or its
-// radius in x; xyz the velocity of its center; xyz the axis it turns around, as long as the angle it turns by in a second.
+// A solid: xyz its center and w its kind (see Sphere, Box and Capsule); its rotation, a quaternion (x, y, z, w); xyz half its
+// sides, or its radius in x, and for a capsule half the length of its axis in y; xyz the velocity of its center; xyz the axis it
+// turns around, as long as the angle it turns by in a second.
 layout (std430, binding = 5) readonly buffer Colliders { vec4 colliders[]; };
 
 const uint PlaneSize = 2;
 const uint SolidSize = 5;
+// As SolidKind.
 const float Sphere = 0.0;
 const float Box = 1.0;
+const float Capsule = 2.0;
 
 uniform uint PlaneCount;
 uniform uint SolidCount;
@@ -58,9 +61,16 @@ vec4 FindSurface(const uint solid, const vec3 point) {
         const float distanceFromCenter = length(fromCenter);
         return vec4(distanceFromCenter > 0.0 ? fromCenter / distanceFromCenter : vec3(0.0, 1.0, 0.0), distanceFromCenter - colliders[solid + 2].x);
     }
-    // In the space of the box, where its sides are along the axes.
+    // In the space of the solid, where its sides are along the axes.
     const vec4 rotation = colliders[solid + 1];
     const vec3 local = Rotate(vec4(-rotation.xyz, rotation.w), fromCenter);
+    if (colliders[solid].w == Capsule) {
+        // From the point of its axis that is the nearest: a sphere around it.
+        const float halfLength = colliders[solid + 2].y;
+        const vec3 fromAxis = local - vec3(0.0, clamp(local.y, -halfLength, halfLength), 0.0);
+        const float distanceFromAxis = length(fromAxis);
+        return vec4(Rotate(rotation, distanceFromAxis > 0.0 ? fromAxis / distanceFromAxis : vec3(1.0, 0.0, 0.0)), distanceFromAxis - colliders[solid + 2].x);
+    }
     // How far beyond each pair of faces the point is: negative between the two.
     const vec3 beyond = abs(local) - colliders[solid + 2].xyz;
     const vec3 outside = max(beyond, 0.0);

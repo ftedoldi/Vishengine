@@ -984,6 +984,46 @@ TEST_F(PhysicsSystemTest, WhatFallsOnASphereOrOnABoxLiesOnIt) {
     EXPECT_LT(ParticlesOf(besideTheBox)[0].y, -5.f) << "past it";
 }
 
+TEST_F(PhysicsSystemTest, WhatFallsOnACapsuleLiesOnIt) {
+    // Lying along X, and twice as large as it says: half a meter thick around an axis of 2 m.
+    const auto capsule{Registry.create()};
+    TransformUtils::AddTransform(Registry, capsule, Transform{{0.f, 0.f, 0.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f}), 2.f});
+    PhysicsFactory::AddCapsuleCollider(Registry, capsule, {.Radius = 0.25f, .HalfHeight = 0.5f});
+    // Over its middle, over the end of its axis, and beyond its round end.
+    const auto onIt{MakeBall({0.7f, 1.f, 0.f})};
+    const auto onItsEnd{MakeBall({-1.f, 1.f, 0.f})};
+    const auto past{MakeBall({1.7f, 1.f, 0.f})};
+    Run(120);
+    EXPECT_VEC3_NEAR(ParticlesOf(onIt)[0], glm::vec3(0.7f, 0.6f, 0.f), 1e-3f);
+    EXPECT_VEC3_NEAR(ParticlesOf(onItsEnd)[0], glm::vec3(-1.f, 0.6f, 0.f), 1e-3f);
+    EXPECT_LT(ParticlesOf(past)[0].y, -5.f) << "past it";
+}
+
+TEST_F(PhysicsSystemTest, TheLinesOfACapsuleAreOnIt) {
+    const Transform placed{{3.f, 1.f, -2.f}, glm::angleAxis(glm::radians(40.f), glm::normalize(glm::vec3{1.f, 0.f, 1.f})), 2.f};
+    const auto capsule{Registry.create()};
+    TransformUtils::AddTransform(Registry, capsule, placed);
+    PhysicsFactory::AddCapsuleCollider(Registry, capsule, {.Radius = 0.25f, .HalfHeight = 0.5f});
+    const auto& lines{Frame(1)};
+    // A circle at each end of its axis, two half circles over each end, and four lines along it.
+    ASSERT_EQ(lines.size(), 2u * (24u + 2u * 12u) + 4u);
+    const Solid solid{.Kind = SolidKind::Capsule, .Position = placed.Position, .Rotation = placed.Rotation, .HalfSize = {0.5f, 1.f, 0.f}};
+    for (const auto& line : lines) {
+        ASSERT_NEAR(FindSurface(solid, line.Start).Distance, 0.f, 1e-4f);
+        ASSERT_NEAR(FindSurface(solid, line.End).Distance, 0.f, 1e-4f);
+    }
+    // All of it: as far as its ends, and around it.
+    auto highest{-1.f};
+    auto lowest{1.f};
+    const auto axis{placed.Rotation * glm::vec3{0.f, 1.f, 0.f}};
+    for (const auto& line : lines) {
+        highest = std::max(highest, glm::dot(line.Start - placed.Position, axis));
+        lowest = std::min(lowest, glm::dot(line.Start - placed.Position, axis));
+    }
+    EXPECT_NEAR(highest, 1.5f, 1e-4f);
+    EXPECT_NEAR(lowest, -1.5f, 1e-4f);
+}
+
 TEST_F(PhysicsSystemTest, AScaledSphereIsAsLargeAsItsEntityMakesIt) {
     MakeSphereCollider(Transform{{0.f, 0.f, 0.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 3.f}, 0.5f);
     const auto ball{MakeBall({0.f, 3.f, 0.f})};

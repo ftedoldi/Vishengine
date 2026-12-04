@@ -398,6 +398,22 @@ void InspectorPanel::_drawColliderComponents(const entt::entity entity, entt::re
             registry.remove<BoxCollider>(entity);
         }
     }
+    if (registry.all_of<CapsuleCollider>(entity)) {
+        bool removeRequested{false};
+        if (EditorWidgets::BeginComponent("Capsule Collider", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
+            auto& capsule{registry.get<CapsuleCollider>(entity)};
+            if (EditorWidgets::BeginPropertyTable("CapsuleColliderProperties")) {
+                EditorWidgets::FloatProperty("Radius", capsule.Radius, 0.01f, 0.001f, 1000.f, "%.3f");
+                EditorWidgets::FloatProperty("Half height", capsule.HalfHeight, 0.01f, 0.f, 1000.f, "%.3f");
+                ImGui::SetItemTooltip("Half the length of its axis, along the Y of its entity, between the centers of its round ends");
+                EditorWidgets::EndPropertyTable();
+            }
+            EditorWidgets::EndComponent();
+        }
+        if (removeRequested) {
+            registry.remove<CapsuleCollider>(entity);
+        }
+    }
 }
 
 void InspectorPanel::_drawAddComponentButton(const entt::entity entity, entt::registry& registry) const {
@@ -453,6 +469,12 @@ void InspectorPanel::_drawAddComponentButton(const entt::entity entity, entt::re
             hasEntries = true;
             if (ImGui::MenuItem("Box Collider")) {
                 PhysicsFactory::AddBoxCollider(registry, entity);
+            }
+        }
+        if (!registry.all_of<CapsuleCollider>(entity)) {
+            hasEntries = true;
+            if (ImGui::MenuItem("Capsule Collider")) {
+                PhysicsFactory::AddCapsuleCollider(registry, entity);
             }
         }
         if (!hasEntries) {

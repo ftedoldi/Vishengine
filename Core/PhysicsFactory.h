@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Components/Physics/BoxCollider.h"
+#include "Components/Physics/CapsuleCollider.h"
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/Rope.h"
@@ -30,5 +31,9 @@ void AddSphereCollider(entt::registry& registry, entt::entity entity, const Sphe
 
 // Makes entity a box that the particles do not go into (see BoxCollider), with its transform and itself to pick it with.
 void AddBoxCollider(entt::registry& registry, entt::entity entity, const BoxCollider& box = {});
+
+// Makes entity a capsule that the particles do not go into (see CapsuleCollider), with its transform and a box as large as it to
+// pick it with.
+void AddCapsuleCollider(entt::registry& registry, entt::entity entity, const CapsuleCollider& capsule = {});
 
 }

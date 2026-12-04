@@ -3,6 +3,8 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 
+#include <utility>
+
 namespace {
 
 // From the center of a sphere every way out is as short: up, where a floor leaves room.
@@ -18,8 +20,15 @@ SolidSurface FindSurface(const Solid& solid, const glm::vec3 point) {
         return {.Normal = distance > 0.f ? fromCenter / distance : WayOutOfACenter, .Distance = distance - solid.HalfSize.x};
     }
 
-    // In the space of the box, where its sides are along the axes.
+    // In the space of the solid, where its sides are along the axes.
     const auto local{glm::conjugate(solid.Rotation) * fromCenter};
+    if (solid.Kind == SolidKind::Capsule) {
+        // From the point of its axis that is the nearest: a sphere around it.
+        const auto fromAxis{local - glm::vec3{0.f, glm::clamp(local.y, -solid.HalfSize.y, solid.HalfSize.y), 0.f}};
+        const auto distance{glm::length(fromAxis)};
+        // On its axis every way out across it is as short: along its X.
+        return {.Normal = solid.Rotation * (distance > 0.f ? fromAxis / distance : glm::vec3{1.f, 0.f, 0.f}), .Distance = distance - solid.HalfSize.x};
+    }
     // How far beyond each pair of faces the point is: negative between the two.
     const auto beyond{glm::abs(local) - solid.HalfSize};
     const auto outside{glm::max(beyond, 0.f)};
@@ -37,5 +46,13 @@ SolidSurface FindSurface(const Solid& solid, const glm::vec3 point) {
 }
 
 float FindReach(const Solid& solid) {
-    return solid.Kind == SolidKind::Sphere ? solid.HalfSize.x : glm::length(solid.HalfSize);
+    switch (solid.Kind) {
+        case SolidKind::Sphere:
+            return solid.HalfSize.x;
+        case SolidKind::Box:
+            return glm::length(solid.HalfSize);
+        case SolidKind::Capsule:
+            return solid.HalfSize.x + solid.HalfSize.y;
+    }
+    std::unreachable();
 }

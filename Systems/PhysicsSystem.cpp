@@ -1,6 +1,7 @@
 #include "PhysicsSystem.h"
 
 #include "Components/Physics/BoxCollider.h"
+#include "Components/Physics/CapsuleCollider.h"
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/PlaneCollider.h"
@@ -430,6 +431,9 @@ void PhysicsSystem::_placeSolids(const entt::registry& registry) {
     for (const auto [entity, box, _] : registry.view<const BoxCollider, const RelativeTransform>().each()) {
         add(entity, SolidKind::Box, box.HalfSize);
     }
+    for (const auto [entity, capsule, _] : registry.view<const CapsuleCollider, const RelativeTransform>().each()) {
+        add(entity, SolidKind::Capsule, {capsule.Radius, capsule.HalfHeight, 0.f});
+    }
 
     // As the planes: other colliders than before, and the ones that were there go on from where their solids are.
     if (_foundSolidOwners != _solidOwners) {
@@ -577,10 +581,34 @@ void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticl
         }
     }
 
-    // The solids, where their entities are: the edges of a box, three circles around a sphere.
+    // The solids, where their entities are: the edges of a box, three circles around a sphere; of a capsule, a circle at each
+    // end of its axis, four lines along it and two half circles over each end.
     for (const auto& [kind, position, rotation, halfSize] : _solids) {
         const auto center{position + _origin};
         const std::array axes{rotation * glm::vec3{1.f, 0.f, 0.f}, rotation * glm::vec3{0.f, 1.f, 0.f}, rotation * glm::vec3{0.f, 0.f, 1.f}};
+        if (kind == SolidKind::Capsule) {
+            const auto radius{halfSize.x};
+            const auto pointAt{[&](const glm::vec3 from, const glm::vec3 first, const glm::vec3 second, const int corner) {
+                const auto angle{glm::two_pi<float>() * static_cast<float>(corner) / static_cast<float>(SphereCircleSides)};
+                return from + radius * (std::cos(angle) * first + std::sin(angle) * second);
+            }};
+            for (const auto end : {-1.f, 1.f}) {
+                const auto endCenter{center + axes[1] * (end * halfSize.y)};
+                for (int side{0}; side < SphereCircleSides; ++side) {
+                    debugLines->Add(pointAt(endCenter, axes[0], axes[2], side), pointAt(endCenter, axes[0], axes[2], side + 1), PlaneColor);
+                }
+                // Half a circle over the end, across its X and across its Z.
+                for (const auto across : {axes[0], axes[2]}) {
+                    for (int side{0}; side < SphereCircleSides / 2; ++side) {
+                        debugLines->Add(pointAt(endCenter, across, axes[1] * end, side), pointAt(endCenter, across, axes[1] * end, side + 1), PlaneColor);
+                    }
+                }
+            }
+            for (const auto side : {axes[0], -axes[0], axes[2], -axes[2]}) {
+                debugLines->Add(center + side * radius - axes[1] * halfSize.y, center + side * radius + axes[1] * halfSize.y, PlaneColor);
+            }
+            continue;
+        }
         for (auto axis{0uz}; axis < 3; ++axis) {
             const auto first{axes[(axis + 1) % 3]};
             const auto second{axes[(axis + 2) % 3]};

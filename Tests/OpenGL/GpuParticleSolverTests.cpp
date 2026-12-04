@@ -1924,6 +1924,29 @@ TEST_P(GpuSolids, ASphereRestsOnASolid) {
     EXPECT_LT(LargestDifference(), 1e-4f);
 }
 
+TEST_P(GpuSolids, ASphereRestsOnACapsuleAndIsTakenOutOfIt) {
+    if (!HasOpenGL()) { return; }
+    Begin({});
+    // Half a meter thick around an axis of 2 m along X, which a quarter of a turn around Z makes of its Y.
+    const Solid lying{.Kind = SolidKind::Capsule,
+                      .Position = glm::vec3{0.f},
+                      .Rotation = glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f}),
+                      .HalfSize = {0.5f, 1.f, 0.f}};
+    OnBoth([&](auto& solver) {
+        solver.SetSolids(std::vector{lying});
+        // Over its middle, over the end of its axis, in it near its top, and beyond its round end. One object: they do not touch
+        // each other.
+        const std::vector positions{glm::vec3{0.6f, 1.5f, 0.f}, glm::vec3{-1.f, 1.5f, 0.f}, glm::vec3{0.2f, 0.3f, 0.f}, glm::vec3{1.8f, 1.5f, 0.f}};
+        static_cast<void>(solver.AddParticles(positions, std::vector<float>(4, 1.f), {.Radius = 0.1f}));
+    });
+    Simulate(2.f);
+    EXPECT_VEC3_NEAR(Solver->ReadPositions()[First], glm::vec3(0.6f, 0.6f, 0.f), 1e-4f);
+    EXPECT_VEC3_NEAR(Solver->ReadPositions()[First + 1], glm::vec3(-1.f, 0.6f, 0.f), 1e-4f);
+    EXPECT_VEC3_NEAR(Solver->ReadPositions()[First + 2], glm::vec3(0.2f, 0.6f, 0.f), 1e-4f) << "out of its top";
+    EXPECT_LT(Solver->ReadPositions()[First + 3].y, -5.f) << "past it";
+    EXPECT_LT(LargestDifference(), 1e-4f);
+}
+
 TEST_P(GpuSolids, ASphereBouncesAndSlidesOnASolidAsOnTheCpu) {
     if (!HasOpenGL()) { return; }
     Begin({.Restitution = 0.5f, .Friction = 0.3f});
