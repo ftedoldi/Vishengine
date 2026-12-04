@@ -264,6 +264,8 @@ void InspectorPanel::_drawRopeComponent(const entt::entity entity, entt::registr
             ImGui::SetItemTooltip("How much each segment stretches: 0 does not");
             changed |= EditorWidgets::FloatProperty("Radius", rope.Radius, 0.001f, 0.f, 10.f, "%.3f m");
             ImGui::SetItemTooltip("Half its thickness. 0: it goes through everything");
+            changed |= EditorWidgets::BoolProperty("Collides with itself", rope.CollidesWithItself);
+            ImGui::SetItemTooltip("Kept out of itself where it coils: it is then as thick as its segments are long there, and no faster than a fifth of a segment in a substep");
             EditorWidgets::EndPropertyTable();
         }
         EditorWidgets::EndComponent();

@@ -458,6 +458,38 @@ TEST_F(GpuPhysicsSystemTest, AClothKeptOutOfItselfGoesWithItsEntityThatJumpsAsOn
     EXPECT_LT(LargestShapeDifference(), Near);
 }
 
+TEST_F(GpuPhysicsSystemTest, ARopeThatCollidesWithItselfDoesNotFallIntoItself) {
+    MakeFloor();
+    // Made downwards from 30 cm over the floor, 2 m long: most of it is under the floor, comes out of it where it is, and heaps
+    // up there on itself.
+    const auto down{glm::angleAxis(glm::radians(-90.f), glm::vec3{0.f, 0.f, 1.f})};
+    const auto rope{InBoth([&](entt::registry& registry) {
+        const auto entity{registry.create()};
+        TransformUtils::AddTransform(registry, entity, Transform{{0.f, 0.3f, 0.f}, down});
+        PhysicsFactory::AddRope(registry, entity, {.Length = 2.f, .Segments = 20, .Mass = 0.5f, .Radius = 0.02f, .CollidesWithItself = true});
+        return entity;
+    })};
+    // Of the length of a segment, how far the two particles that are the closest are: of the ones that no segment links.
+    const auto closest{[&] {
+        const auto particles{GpuParticlesOf(rope)};
+        auto least{1.f};
+        for (auto i{0uz}; i < particles.size(); ++i) {
+            for (auto j{i + 2}; j < particles.size(); ++j) {
+                least = std::min(least, glm::distance(particles[i], particles[j]) / 0.1f);
+            }
+        }
+        return least;
+    }};
+    auto least{1.f};
+    for (int frame{0}; frame < 240; ++frame) {
+        Frame();
+        least = std::min(least, closest());
+    }
+    std::printf("GPUROPE least %.2f end %.2f\n", least, closest());
+    EXPECT_GT(least, 0.5f);
+    EXPECT_GT(closest(), 0.9f);
+}
+
 TEST_F(GpuPhysicsSystemTest, AClothIsMadeAgainWhenItsDescriptionIsReplacedAsOnTheCpu) {
     const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, SmallCloth)};
     const auto rope{MakeRope({3.f, 2.f, 0.f})};

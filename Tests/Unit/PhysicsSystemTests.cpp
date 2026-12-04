@@ -372,6 +372,44 @@ TEST_F(PhysicsSystemTest, TheParticlesOfAClothAreKeptAsFarAsTheShorterSideOfItsS
     EXPECT_LE(System.GetSolver().GetContactPairCount(), 170u);
 }
 
+TEST_F(PhysicsSystemTest, ARopeThatCollidesWithItselfDoesNotFallIntoItself) {
+    MakeFloor();
+    // Made downwards from 30 cm over the floor, 2 m long: most of it is under the floor, comes out of it where it is, and heaps
+    // up there on itself.
+    const Rope long_{.Length = 2.f, .Segments = 20, .Mass = 0.5f, .Radius = 0.02f, .CollidesWithItself = true};
+    auto through{long_};
+    through.CollidesWithItself = false;
+    const auto down{glm::angleAxis(glm::radians(-90.f), glm::vec3{0.f, 0.f, 1.f})};
+    const auto rope{Registry.create()};
+    TransformUtils::AddTransform(Registry, rope, Transform{{0.f, 0.3f, 0.f}, down});
+    PhysicsFactory::AddRope(Registry, rope, long_);
+    const auto other{Registry.create()};
+    TransformUtils::AddTransform(Registry, other, Transform{{0.f, 0.3f, 5.f}, down});
+    PhysicsFactory::AddRope(Registry, other, through);
+    // Of the length of a segment, how far the two particles that are the closest are: of the ones that no segment links.
+    const auto closest{[&](const entt::entity entity) {
+        const auto particles{ParticlesOf(entity)};
+        auto least{1.f};
+        for (auto i{0uz}; i < particles.size(); ++i) {
+            for (auto j{i + 2}; j < particles.size(); ++j) {
+                least = std::min(least, glm::distance(particles[i], particles[j]) / 0.1f);
+            }
+        }
+        return least;
+    }};
+    auto least{1.f};
+    auto leastOfTheOther{1.f};
+    for (int frame{0}; frame < 240; ++frame) {
+        Run(1);
+        least = std::min(least, closest(rope));
+        leastOfTheOther = std::min(leastOfTheOther, closest(other));
+    }
+    // Measured: 0.79 at the least, and 0.98 when it lies; the other one is all in one place.
+    EXPECT_GT(least, 0.6f);
+    EXPECT_GT(closest(rope), 0.9f);
+    EXPECT_LT(leastOfTheOther, 0.1f) << "the one that goes through itself does";
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // An object whose description changes, or goes
 // ---------------------------------------------------------------------------------------------------------------------

@@ -232,9 +232,10 @@ void PhysicsSystem::_makeRopes(entt::registry& registry) {
                 _bodyConstraints.push_back({.First = i - 1, .Second = i, .RestLength = segmentLength, .Compliance = rope.Compliance});
             }
         }
-        // Its own segments overlap where they meet: they do not collide with each other.
+        // Its own segments overlap where they meet: its particles do not collide with each other as spheres of its thickness.
+        // They are kept as far from each other as a segment is long, when it is told to stay out of itself.
         _addBody(registry, entity, TransformUtils::ComputeWorldTransform(registry, entity), _bodyPositions, _bodyInverseMasses,
-                 {.Radius = rope.Radius, .WithEachOther = false}, _bodyConstraints);
+                 {.Radius = rope.Radius, .WithEachOther = false, .SelfDistance = rope.CollidesWithItself ? segmentLength : 0.f}, _bodyConstraints);
     }
 }
 

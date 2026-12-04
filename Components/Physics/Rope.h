@@ -18,4 +18,11 @@ struct Rope {
 
     // Half its thickness: how far from the floor, or from other things, it lies. 0: it goes through everything.
     float Radius{0.02f};
+
+    // Whether it is kept out of itself where it coils and crosses: its particles then stay as far from each other as a segment is
+    // long, which is more than it is thick (only the particles collide: closer than that, one would go between two others). As a
+    // Cloth that collides with itself: its particles then go no faster than a fifth of a segment in a substep (12 m/s with
+    // segments of 10 cm and 10 substeps), so the end of a rope that whips is slower than it would be, and what its entity does
+    // faster than a quarter of that carries the rope as a whole.
+    bool CollidesWithItself{false};
 };
