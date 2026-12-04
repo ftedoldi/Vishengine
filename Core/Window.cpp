@@ -146,6 +146,13 @@ void Window::Update() const {
     glfwSwapBuffers(_window);
 }
 
+void Window::SetVSync(const bool isOn) {
+    if (isOn != _isVSyncOn) {
+        glfwSwapInterval(isOn ? 1 : 0);
+        _isVSyncOn = isOn;
+    }
+}
+
 void Window::SetWidth(const int32_t width) {
     _width = width;
 }

@@ -11,6 +11,7 @@
 #include "Editor/Systems/PickRequestSystem.h"
 #include "Editor/Systems/PickSelectionSystem.h"
 #include "Platform/Paths.h"
+#include "Resources/DisplaySettings.h"
 #include "Resources/PhysicsSettings.h"
 #include "Resources/SimulationSettings.h"
 #include "ScopedTimer.h"
@@ -33,6 +34,9 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     registry.ctx().get<SimulationSettings>().IsPaused = true;
     // The particles are only drawn with debug lines, for now.
     registry.ctx().get<PhysicsSettings>().DrawDebugLines = true;
+    // The times of the profiler are the real ones: with it, who waits for the GPU first also waits for the display. It can be put
+    // back from the profiler.
+    registry.ctx().get<DisplaySettings>().VSync = false;
     // Only the editor queries the octree: to pick the lights, which have no mesh.
     RegistryBindings::ConnectOctree(registry);
     SpatialSystem::Init(registry);

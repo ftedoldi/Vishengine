@@ -11,6 +11,7 @@
 #include "RenderTargetFactory.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
+#include "Resources/DisplaySettings.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
 #include "Resources/MeshPicking.h"
@@ -48,6 +49,7 @@ void Engine::_initResources() {
     context.emplace<FrameTime>();
     context.emplace<SimulationSettings>();
     context.emplace<PhysicsSettings>();
+    context.emplace<DisplaySettings>();
     context.emplace<InputState>();
     context.emplace<ViewportSizes>();
     context.emplace<TransformChanges>();
@@ -150,6 +152,8 @@ void Engine::Render() {
 void Engine::EndFrame() {
     // After every system: none of them has an entity disappear while it uses it.
     { PROFILE_SCOPE("Cleanup"); DestroyDeadSystem::Update(_registry); }
+    // reads: DisplaySettings
+    _window.SetVSync(_registry.ctx().get<DisplaySettings>().VSync);
     { PROFILE_SCOPE("SwapBuffers"); _window.Update(); }
 }
 

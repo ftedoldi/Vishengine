@@ -30,6 +30,9 @@ public:
 
     void Update() const;
 
+    // Whether Update() waits for the display, see DisplaySettings. It does when the window is made.
+    void SetVSync(bool isOn);
+
     void SetWidth(int32_t width);
 
     void SetHeight(int32_t height);
@@ -62,4 +65,6 @@ private:
     int32_t _width{};
 
     int32_t _height{};
+
+    bool _isVSyncOn{true};
 };
