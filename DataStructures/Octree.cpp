@@ -13,7 +13,6 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <limits>
 
 namespace {
 
@@ -132,7 +131,7 @@ void Octree::Init(entt::registry& registry, const int32_t maxDepth) {
     _nodes.clear();
     _freeNodes.clear();
 
-    Box sceneBoundingBox{glm::vec3{std::numeric_limits<float>::max()}, glm::vec3{std::numeric_limits<float>::lowest()}};
+    auto sceneBoundingBox{Box::Empty()};
     const auto boundingBoxView{registry.view<BoundingBox, WorldTransform>()};
     bool isEmpty{true};
     for (const auto entity : boundingBoxView) {

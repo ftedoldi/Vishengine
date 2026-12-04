@@ -91,11 +91,6 @@ glm::vec3 SlideTakenBack(const glm::vec3 slide, const float hold) {
     return length > hold ? slide * (hold / length) : slide;
 }
 
-// A box with nothing in it, to be grown.
-Box EmptyBox() {
-    return Box{std::span<const glm::vec3>{}};
-}
-
 void Grow(Box& box, const Box& other) {
     box.Min = glm::min(box.Min, other.Min);
     box.Max = glm::max(box.Max, other.Max);
@@ -323,7 +318,7 @@ void ParticleSolver::_chooseSearchedParticles(const float slack) {
     for (uint32_t index{0}; index < _collidingParticles.size(); ++index) {
         const auto group{_groups[_collidingParticles[index]]};
         if (index == 0 || group != _groups[_collidingParticles[index - 1]]) {
-            _sweptObjects.push_back({.Bounds = EmptyBox(), .Partners = EmptyBox(), .First = index, .Count = 0, .IsGrouped = group != 0});
+            _sweptObjects.push_back({.Bounds = Box::Empty(), .Partners = Box::Empty(), .First = index, .Count = 0, .IsGrouped = group != 0});
             hasGrouped = hasGrouped || group != 0;
         }
         ++_sweptObjects.back().Count;

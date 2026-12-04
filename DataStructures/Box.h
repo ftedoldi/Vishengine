@@ -18,18 +18,18 @@ struct Box {
         return Box{center - halfWidth, center + halfWidth};
     }
 
+    // The box with nothing in it, to be grown with min of the Min and max of the Max. It is not a huge box but an inverted one: Min is
+    // the largest float and Max the lowest, so no point is both >= Min and <= Max, and the first box that it is grown with is the result
+    // as it is. Box{} would not do: it holds the origin, and growing it stretches every result to the origin.
+    static Box Empty() {
+        return Box{glm::vec3{std::numeric_limits<float>::max()}, glm::vec3{std::numeric_limits<float>::lowest()}};
+    }
+
     Box() = default;
 
     Box(const glm::vec3 min, const glm::vec3 max) : Min{min}, Max{max} {}
 
-    explicit Box(const std::span<const glm::vec3> vertices) {
-        Min = { std::numeric_limits<float>::max(),
-            std::numeric_limits<float>::max(),
-            std::numeric_limits<float>::max() };
-        Max = { std::numeric_limits<float>::lowest(),
-                    std::numeric_limits<float>::lowest(),
-                    std::numeric_limits<float>::lowest() };
-
+    explicit Box(const std::span<const glm::vec3> vertices) : Box{Empty()} {
         for (const auto v : vertices) {
             Min.x = std::min(Min.x, v.x);
             Min.y = std::min(Min.y, v.y);
