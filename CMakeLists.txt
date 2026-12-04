@@ -102,6 +102,7 @@ file(GLOB PROJECT_SOURCES CONFIGURE_DEPENDS
         Components/Transforms/*.cpp
         Systems/*.cpp
         Events/*.cpp
+        Math/*.cpp
         DataStructures/*.cpp
         RenderingComponents/*.cpp
         Coordinates/*.cpp

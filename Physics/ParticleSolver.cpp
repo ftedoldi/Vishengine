@@ -1,5 +1,7 @@
 #include "ParticleSolver.h"
 
+#include "Math/Geometry.h"
+
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 
@@ -29,64 +31,6 @@ constexpr uint32_t MaxCommonSamples{8};
 // A particle that goes less far than this in a step, in radii of the largest particle, is still: what runs into it finds it where it is,
 // whether something stops it or not.
 constexpr float StillTravelInRadii{0.25f};
-
-// The closest that two points get, each anywhere on its segment: from its start, along its motion. Each point on its own, not at the
-// same time: of two paths, not of two particles (that is TouchGoingStraight).
-// Ericson, Real-Time Collision Detection, 5.1.9 (ClosestPtSegmentSegment). His tests against zero are exact here as in his parallel
-// case: they only keep a division by zero out, and at zero both answers are good. A segment that rounding left almost a point and is
-// taken as a segment gives its own closest point, one that is taken as a point is wrong by its length, which is almost nothing.
-float SegmentDistance(const glm::vec3 startA, const glm::vec3 motionA, const glm::vec3 startB, const glm::vec3 motionB) {
-    const auto between{startA - startB};
-    const auto lengthSquaredA{glm::dot(motionA, motionA)};
-    const auto lengthSquaredB{glm::dot(motionB, motionB)};
-    const auto alongA{glm::dot(motionA, between)};
-    const auto alongB{glm::dot(motionB, between)};
-    // Where the closest points are, from 0 at the start of each segment to 1 at its end.
-    auto partA{0.f};
-    auto partB{0.f};
-    if (lengthSquaredA == 0.f && lengthSquaredB == 0.f) {
-        return glm::length(between);
-    }
-    if (lengthSquaredA == 0.f) {
-        partB = std::clamp(alongB / lengthSquaredB, 0.f, 1.f);
-    } else if (lengthSquaredB == 0.f) {
-        partA = std::clamp(-alongA / lengthSquaredA, 0.f, 1.f);
-    } else {
-        // The closest points of the two lines, then of the segments: the one that is beyond an end goes back to it, and the other one
-        // goes where it is closest to that end.
-        const auto together{glm::dot(motionA, motionB)};
-        const auto denominator{lengthSquaredA * lengthSquaredB - together * together};
-        // Parallel: any point of the first will do, the second follows. So nearly parallel that rounding is all of the denominator, the
-        // point of the first may be off, but along such lines the distance barely changes: the error is less than the length of the
-        // first times the sine of their angle, which there is rounding too.
-        if (denominator > 0.f) {
-            partA = std::clamp((together * alongB - alongA * lengthSquaredB) / denominator, 0.f, 1.f);
-        }
-        partB = (together * partA + alongB) / lengthSquaredB;
-        if (partB < 0.f) {
-            partB = 0.f;
-            partA = std::clamp(-alongA / lengthSquaredA, 0.f, 1.f);
-        } else if (partB > 1.f) {
-            partB = 1.f;
-            partA = std::clamp((together - alongA) / lengthSquaredA, 0.f, 1.f);
-        }
-    }
-    return glm::length(between + motionA * partA - motionB * partB);
-}
-
-// Do two points get within touching of each other during a step in which both go straight? difference is from the second to the first
-// when it begins, motion is how far the first goes seen from the second.
-bool TouchGoingStraight(const glm::vec3 difference, const glm::vec3 motion, const float touching) {
-    const auto touchingSquared{touching * touching};
-    const auto approach{-glm::dot(difference, motion)};
-    // Going apart, or together: they are the closest when the step begins.
-    if (approach <= 0.f) {
-        return glm::dot(difference, difference) <= touchingSquared;
-    }
-    // Where they are the closest: on the way, or when the step ends.
-    const auto closest{difference + std::min(approach / glm::dot(motion, motion), 1.f) * motion};
-    return glm::dot(closest, closest) <= touchingSquared;
-}
 
 // Of what the two sides of a contact slid along each other in a substep, what the friction takes back: all of it, or as much as it
 // can hold. slide: along the contact. hold: the friction times how far the contact pushes.
@@ -438,7 +382,7 @@ void ParticleSolver::_findContactPairs(const float deltaSeconds) {
             const auto solids{_solids.Get()};
             const auto targets{_solids.GetTargets()};
             for (auto solid{0uz}; solid < solids.size(); ++solid) {
-                const auto closest{SegmentDistance(positionOf(index), motion, solids[solid].Position, targets[solid].Position - solids[solid].Position)};
+                const auto closest{Math::FindDistanceBetweenSegments(positionOf(index), motion, solids[solid].Position, targets[solid].Position - solids[solid].Position)};
                 if (closest < FindReach(solids[solid]) + _radii[_searchedParticles[index]] + slack) {
                     return true;
                 }
@@ -529,10 +473,15 @@ void ParticleSolver::_findContactPairs(const float deltaSeconds) {
     const auto touchingDistance{[&](const uint32_t firstIndex, const uint32_t secondIndex) {
         return _radii[_searchedParticles[firstIndex]] + _radii[_searchedParticles[secondIndex]] + 2.f * slack;
     }};
-    // Do the two touch during the step, each going straight? What one does seen from the other is a segment too.
+    // Do the two touch during the step, each going straight? Seen from the second, the first goes along a segment: does it pass within
+    // touching of it? In coordinates around the second, not of the world: far from the origin the difference of two near positions is
+    // exact, a position plus a motion is not.
+    // The comparison is exact because touching has the slack in it (what the gravity adds in the step, millimeters): a pair that
+    // rounding takes in or leaves out at the threshold is still that far from touching.
     const auto touchGoingStraight{[&](const uint32_t firstIndex, const uint32_t secondIndex) {
-        return TouchGoingStraight(positionOf(firstIndex) - positionOf(secondIndex), _stepMotions[firstIndex] - _stepMotions[secondIndex],
-                                  touchingDistance(firstIndex, secondIndex));
+        const auto touching{touchingDistance(firstIndex, secondIndex)};
+        return Math::FindSquaredDistanceToSegment(glm::vec3{0.f}, positionOf(firstIndex) - positionOf(secondIndex),
+                                                  _stepMotions[firstIndex] - _stepMotions[secondIndex]) <= touching * touching;
     }};
     const auto makeStoppable{[&](const uint32_t index) {
         if (_motionKinds[index] == MotionKind::Fast && _inverseMasses[_searchedParticles[index]] > 0.f) {
@@ -561,9 +510,11 @@ void ParticleSolver::_findContactPairs(const float deltaSeconds) {
             const auto difference{firstPosition - positionOf(secondIndex)};
             const auto motion{firstMotion - _stepMotions[secondIndex]};
             // Most of the ones around a particle are too far for this motion to bring them together: the square of (touching + the
-            // length of the motion) is at most twice the sum of the two squares.
-            if (glm::dot(difference, difference) > 2.f * (touching * touching + glm::dot(motion, motion)) ||
-                !TouchGoingStraight(difference, motion, touching) || !canCollide(firstIndex, secondIndex)) {
+            // length of the motion) is at most twice the sum of the two squares. Then the test of touchGoingStraight, with what is
+            // already here.
+            const auto touchingSquared{touching * touching};
+            if (glm::dot(difference, difference) > 2.f * (touchingSquared + glm::dot(motion, motion)) ||
+                Math::FindSquaredDistanceToSegment(glm::vec3{0.f}, difference, motion) > touchingSquared || !canCollide(firstIndex, secondIndex)) {
                 return;
             }
             _contactPairs.push_back({.First = _searchedParticles[firstIndex], .Second = _searchedParticles[secondIndex]});
@@ -619,7 +570,7 @@ void ParticleSolver::_findContactPairs(const float deltaSeconds) {
             if (!canCollide(firstIndex, secondIndex)) {
                 return;
             }
-            const auto closest{SegmentDistance(positionOf(firstIndex), _stepMotions[firstIndex], positionOf(secondIndex), _stepMotions[secondIndex])};
+            const auto closest{Math::FindDistanceBetweenSegments(positionOf(firstIndex), _stepMotions[firstIndex], positionOf(secondIndex), _stepMotions[secondIndex])};
             if (closest > touchingDistance(firstIndex, secondIndex)) {
                 return;
             }

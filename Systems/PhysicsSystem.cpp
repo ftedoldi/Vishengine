@@ -12,6 +12,7 @@
 #include "Components/Physics/Rope.h"
 #include "Components/Physics/SphereCollider.h"
 #include "Core/TransformUtils.h"
+#include "Math/Geometry.h"
 #include "Physics/GpuParticleSolver.h"
 #include "Physics/TriangleBvh.h"
 #include "Resources/ClothShapes.h"
@@ -61,15 +62,6 @@ constexpr float HeldStretch{1.25f};
 float FindAngle(const glm::quat from, const glm::quat to) {
     const auto turn{to * glm::conjugate(from)};
     return 2.f * std::asin(std::min(glm::length(glm::vec3{turn.x, turn.y, turn.z}), 1.f));
-}
-
-// How far from a segment a point is.
-float FindDistanceToSegment(const glm::vec3 point, const glm::vec3 from, const glm::vec3 to) {
-    const auto along{to - from};
-    const auto squared{glm::dot(along, along)};
-    // An assigned 0, or one that rounding made: a point.
-    const auto share{squared > 0.f ? glm::clamp(glm::dot(point - from, along) / squared, 0.f, 1.f) : 0.f};
-    return glm::distance(point, from + along * share);
 }
 
 bool IsValid(const Rope& rope) { return rope.Segments > 0 && rope.Length > 0.f && rope.Mass > 0.f && rope.Radius >= 0.f; }
@@ -561,7 +553,7 @@ uint32_t PhysicsSystem::_findSubsteps(const entt::registry& registry, const Phys
             travel = std::max(travel, std::abs(glm::dot(to.Normal, point) + to.Distance - glm::dot(from.Normal, point) - from.Distance) + turned);
         }
         for (const auto& solid : _movedSolids) {
-            if (!center || FindDistanceToSegment(*center, solid.From, solid.To) <= radius + solid.Reach) {
+            if (!center || Math::FindDistanceToSegment(*center, solid.From, solid.To) <= radius + solid.Reach) {
                 travel = std::max(travel, solid.Travel);
             }
         }
