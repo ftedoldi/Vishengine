@@ -1026,7 +1026,7 @@ TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnIsDrawnBetweenTheLastTwoSteps) {
 //   its entity put on the floor at once   99 and 204
 // What was across stayed across: two particles are kept apart, on whichever side of each other they are. So it is kept from
 // getting there, in three ways, each of which these scenes needed:
-// - its particles go no further than a fifth of how far they are kept in a substep (ParticleSolver::SelfTravelShare). Alone:
+// - its particles go no further than a fifth of how far they are kept in a substep (VE::Particle::SelfTravelShare). Alone:
 //   moved all at once 190 and 162 times, still knotted, and dragged 54 to 353 times, because its anchors still went as fast as
 //   its entity, and pulled it by its threads;
 // - what its entity does beyond a quarter of that carries it as a whole (PhysicsSystem::_carryHeld). With it: none, but put on

@@ -6,6 +6,9 @@
 
 namespace {
 
+// Oldest entries are dropped beyond this limit.
+constexpr std::size_t MaxEntries{5000};
+
 struct LogStorage {
     std::mutex Mutex{};
     std::deque<LogEntry> Entries{};

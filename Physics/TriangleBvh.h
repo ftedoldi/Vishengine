@@ -40,9 +40,6 @@ public:
     // The triangles that a leaf has at the most.
     static constexpr uint32_t LeafSize{4};
 
-    // How deep the search goes: a tree of 2^32 leaves split in halves. Deeper nodes are not searched.
-    static constexpr uint32_t StackSize{32};
-
     TriangleBvh() = default;
 
     // indices: three for each triangle, of its vertices. The triangles without an area are left out.

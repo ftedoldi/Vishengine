@@ -71,8 +71,4 @@ public:
     };
 
     [[nodiscard]] static EntriesView GetEntries();
-
-private:
-    // Oldest entries are dropped beyond this limit.
-    static constexpr std::size_t MaxEntries{5000};
 };

@@ -45,7 +45,7 @@ struct ParticleCollision {
     // is at rest (where they are when they are added) are kept this far from each other all the same. The others, which are next
     // to each other in it, are left to what links them. A cloth that does not go through itself: its threads are not there, only
     // its particles, so this is as long as a thread, or a particle goes through the square that four others make.
-    // These particles go no faster than ParticleSolver::SelfTravelShare of this in a substep: 12 m/s for 10 cm and 10 substeps
+    // These particles go no faster than VE::Particle::SelfTravelShare of this in a substep: 12 m/s for 10 cm and 10 substeps
     // in a step of 1/60 s, and the more the substeps the faster.
     // 0: they all go through each other.
     float SelfDistance{0.f};
@@ -86,9 +86,9 @@ struct ParticleCollision {
 // may travel in it. They may travel little: nothing looks for what a particle of such an object meets on its way in a substep,
 // and two that are across each other stay so, so they are kept from going far enough to get there. In three ways, as M. Mueller
 // does in Ten Minute Physics 15 for the first, and as "Small Steps in Physics Simulation" (Macklin et al., 2019, eq. 10) for the
-// third: their velocity is cut when a substep begins (SelfTravelShare); what holds the object carries it as a whole when it goes
-// faster than they can follow (CarryParticles(), which PhysicsSystem calls); and out of a collider they are in they come at that
-// speed, not at once. What the constraints and the other particles move them by in a substep is not limited.
+// third: their velocity is cut when a substep begins (VE::Particle::SelfTravelShare); what holds the object carries it as a
+// whole when it goes faster than they can follow (CarryParticles(), which PhysicsSystem calls); and out of a collider they are in
+// they come at that speed, not at once. What the constraints and the other particles move them by in a substep is not limited.
 // Measured on a cloth of 121 particles that hangs by two corners and folds onto the floor: two of them get within 0.89 of the
 // distance they are kept at, for a moment, while it falls (0.65 on the GPU, which is softer: see GpuParticleSolver), and are at
 // it when the cloth lies, on both. Before the velocities were cut, with the pairs looked for where each particle was going:
@@ -195,46 +195,13 @@ public:
     // Also the free places, which hold constraints of a particle with itself, that do nothing.
     [[nodiscard]] std::span<const DistanceConstraint> GetDistanceConstraints() const { return _constraints.Get(); }
 
-    // The color of each distance constraint: no two constraints of a color move the same particle, except the ones of SerialColor.
-    // NoColor for the ones that move nothing (between two fixed particles), and for the free places.
+    // The color of each distance constraint: no two constraints of a color move the same particle, except the ones of
+    // ColoredConstraints::SerialColor. ColoredConstraints::NoColor for the ones that move nothing (between two fixed particles), and
+    // for the free places.
     [[nodiscard]] std::span<const uint8_t> GetConstraintColors() const { return _constraints.GetColors(); }
 
     // How many colors there are, up to the last one that a constraint has.
     [[nodiscard]] uint32_t GetConstraintColorCount() const { return _constraints.GetColorCount(); }
-
-    // The color of the constraints that found all the others taken at one of their particles, which more than 63 constraints move:
-    // they are solved one after the other.
-    static constexpr uint8_t SerialColor{ColoredConstraints::SerialColor};
-
-    static constexpr uint8_t NoColor{ColoredConstraints::NoColor};
-
-    // Two particles closer than this are in the same place: there is no direction to push them apart along. Far below any rest length,
-    // above the lengths whose direction is only rounding.
-    static constexpr float SamePlaceDistance{1e-9f};
-
-    // Leaving an overlap that was already there may add as much speed as the gravity gives in these many substeps: 0.26 m/s with 10
-    // substeps. Some of it is needed: the spheres of a pile at rest overlap a little, the more the taller the pile, because each contact
-    // is solved once in a substep, and what holds them up is the push out of that overlap. Measured on a column of 20 spheres: with none
-    // it sinks into itself by 43 cm, with 16 by 7 mm. More is not: with 60 the spheres of that column, hit at 35 m/s, come back up
-    // at 1.8 m/s, with 250 at 14 m/s, and with no limit they never stop.
-    static constexpr float LeavingSubsteps{16.f};
-
-    // Impacts slower than what the gravity adds in these many substeps do not bounce. Otherwise a particle at rest on the floor, which
-    // the gravity pushes into it at every substep, would bounce up by a little every time.
-    static constexpr float RestingSubsteps{2.f};
-
-    // Two particles of an object that is kept out of itself go through each other when they are no further than this at rest, in
-    // the distance they are kept at: the ones at that distance and the ones a rounding beyond it, as the particles of a cloth along
-    // its threads.
-    static constexpr float NextToEachOther{1.001f};
-
-    // How far a particle of an object that is kept out of itself goes in a substep at the most, of the distance it is kept at:
-    // its velocity is cut to that, when the substep begins. Nothing looks for what a particle meets on its way in a substep: one
-    // that went further than the object is thick would be on the other side of it before anything pushed it back, and what is
-    // across stays across. From M. Mueller, Ten Minute Physics 15, "Self-collisions"
-    // (matthias-research.github.io/pages/tenMinutePhysics/15-selfCollision.html): maxVelocity = 0.2 * thickness / dt.
-    // What the constraints and the contacts move a particle by in a substep is not limited, only what it does with it afterwards.
-    static constexpr float SelfTravelShare{0.2f};
 
     // 0 for the fixed particles, and for the free places.
     [[nodiscard]] std::span<const float> GetInverseMasses() const { return _inverseMasses; }
@@ -332,7 +299,7 @@ private:
     // A contact that pushed in the current substep.
     struct TouchingContact {
         uint32_t First{};
-        // StaticSide for a plane.
+        // StaticSide (in ParticleSolver.cpp) for a plane or a solid.
         uint32_t Second{};
         // From the second to the first.
         glm::vec3 Normal{};
@@ -341,8 +308,6 @@ private:
         // How fast the static side goes along the normal: a plane that moves.
         float StaticSpeed{};
     };
-
-    static constexpr uint32_t StaticSide{0xFFFFFFFF};
 
     std::vector<TouchingContact> _touchingContacts{};
 

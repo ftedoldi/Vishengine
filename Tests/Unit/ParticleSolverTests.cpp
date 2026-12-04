@@ -3,6 +3,7 @@
 #include "Support/GlmTesting.h"
 
 #include "Physics/ParticleSolver.h"
+#include "Physics/ParticleConstants.h"
 #include "Physics/TriangleBvh.h"
 
 #include <glm/ext/scalar_constants.hpp>
@@ -982,7 +983,7 @@ void ExpectThatNoColorMovesAParticleTwice(const ParticleSolver& solver) {
     std::vector<uint64_t> taken(solver.GetPositions().size(), 0);
     for (auto i{0uz}; i < constraints.size(); ++i) {
         // The serial ones may, and the others have none.
-        if (colors[i] >= ParticleSolver::SerialColor) {
+        if (colors[i] >= ColoredConstraints::SerialColor) {
             continue;
         }
         for (const auto particle : {constraints[i].First, constraints[i].Second}) {
@@ -1068,7 +1069,7 @@ TEST(ParticleSolver, ConstraintsOfTheSameColorHoldOntoAFixedParticle) {
     EXPECT_EQ(solver.GetConstraintColorCount(), 1u);
     // And the ones that move nothing have none.
     const auto rod{solver.AddDistanceConstraint(anchor, solver.AddFixedParticle({0.f, 1.f, 0.f}))};
-    EXPECT_EQ(solver.GetConstraintColors()[rod], ParticleSolver::NoColor);
+    EXPECT_EQ(solver.GetConstraintColors()[rod], ColoredConstraints::NoColor);
 }
 
 TEST(ParticleSolver, TheConstraintsBeyondTheColorsAreSolvedOneAfterTheOther) {
@@ -1081,8 +1082,8 @@ TEST(ParticleSolver, TheConstraintsBeyondTheColorsAreSolvedOneAfterTheOther) {
         weights.push_back(solver.AddParticle({std::cos(angle), std::sin(angle), 0.f}, 0.01f));
         solver.AddDistanceConstraint(hub, weights.back());
     }
-    EXPECT_EQ(solver.GetConstraintColorCount(), ParticleSolver::SerialColor + 1u);
-    EXPECT_EQ(std::ranges::count(solver.GetConstraintColors(), ParticleSolver::SerialColor), 37);
+    EXPECT_EQ(solver.GetConstraintColorCount(), ColoredConstraints::SerialColor + 1u);
+    EXPECT_EQ(std::ranges::count(solver.GetConstraintColors(), ColoredConstraints::SerialColor), 37);
     ExpectThatNoColorMovesAParticleTwice(solver);
 
     // All of them hold: the hub (1 kg, at 1 m/s) takes the weights (1 kg in all) with it, and they share its momentum.
@@ -1262,7 +1263,7 @@ TEST(ParticleSolver, AParticleOfAnObjectKeptOutOfItselfGoesNoFurtherThanAPartOfT
     solver.SetVelocity(object.First + 1, {3.f, 0.f, 4.f});
     solver.SetVelocity(free, fast);
     solver.Step(Step);
-    const auto limit{ParticleSolver::SelfTravelShare * 0.1f * 10.f};
+    const auto limit{VE::Particle::SelfTravelShare * 0.1f * 10.f};
     EXPECT_VEC3_NEAR(solver.GetPositions()[object.First], glm::normalize(fast) * limit, 1e-5f) << "the same way, slower";
     EXPECT_VEC3_NEAR(solver.GetVelocities()[object.First], glm::normalize(fast) * limit / Step, 1e-3f) << "and it stays slower";
     EXPECT_VEC3_NEAR(solver.GetPositions()[object.First + 1], glm::vec3(0.f, 50.f, 0.f) + glm::vec3(3.f, 0.f, 4.f) * Step, 1e-5f) << "slow enough";
@@ -1275,7 +1276,7 @@ TEST(ParticleSolver, TheMoreTheSubstepsTheFasterAParticleOfAnObjectKeptOutOfItse
     const auto object{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.SelfDistance = 0.1f})};
     solver.SetVelocity(object.First, {100.f, 0.f, 0.f});
     solver.Step(Step);
-    EXPECT_NEAR(solver.GetPositions()[object.First].x, ParticleSolver::SelfTravelShare * 0.1f * 20.f, 1e-5f);
+    EXPECT_NEAR(solver.GetPositions()[object.First].x, VE::Particle::SelfTravelShare * 0.1f * 20.f, 1e-5f);
 }
 
 TEST(ParticleSolver, WhatFallsAndIsKeptOutOfItselfStopsGettingFaster) {
@@ -1284,7 +1285,7 @@ TEST(ParticleSolver, WhatFallsAndIsKeptOutOfItselfStopsGettingFaster) {
     const auto object{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.SelfDistance = 0.1f})};
     // 3 s: 29 m/s, were it free.
     Simulate(solver, 3.f);
-    EXPECT_NEAR(solver.GetVelocities()[object.First].y, -ParticleSolver::SelfTravelShare * 0.1f * 10.f / Step, 1e-3f);
+    EXPECT_NEAR(solver.GetVelocities()[object.First].y, -VE::Particle::SelfTravelShare * 0.1f * 10.f / Step, 1e-3f);
 }
 
 TEST(ParticleSolver, ParticlesThatAreCarriedMoveAsAWholeWithTheirVelocities) {

@@ -72,7 +72,7 @@ private:
     };
 
     // An object that is kept out of itself (ParticleCollision::SelfDistance) and has anchors. Its particles go no faster than
-    // ParticleSolver::SelfTravelShare allows, so they cannot follow anchors that go faster: pulled by them all the same, the object
+    // VE::Particle::SelfTravelShare allows, so they cannot follow anchors that go faster: pulled by them all the same, the object
     // goes through itself, and stays knotted. What its entity does beyond what they can follow carries the object as a whole
     // instead (see _moveAnchors).
     struct HeldBody {
@@ -171,7 +171,7 @@ private:
     void _moveAnchors(const entt::registry& registry, Solver& solver, Bodies& bodies, uint32_t substeps);
 
     // In how many substeps the next step is divided: the ones of the settings, or more when a collider goes further in it than
-    // the particles of an object that is kept out of itself may, which go no further than ParticleSolver::SelfTravelShare of
+    // the particles of an object that is kept out of itself may, which go no further than VE::Particle::SelfTravelShare of
     // their SelfDistance in a substep. Such a collider pushes them further than that, through the rest of their object, which
     // stays knotted on it (measured: see ClothThroughItselfPushed in GpuPhysicsSystemTests). With enough substeps that it goes
     // no further than they may in each, they get out of its way; up to PhysicsSettings::MaxSubsteps, beyond which it is

@@ -6,6 +6,7 @@
 
 #include "Physics/GpuParticleSolver.h"
 #include "Physics/ParticleSolver.h"
+#include "Physics/ParticleConstants.h"
 #include "Physics/TriangleBvh.h"
 #include "Platform/Paths.h"
 
@@ -1558,7 +1559,7 @@ TEST_F(GpuParticleSolverTest, AParticleOfAnObjectKeptOutOfItselfGoesNoFurtherTha
         solver.SetVelocity(free.First, {60.f, 0.f, 80.f});
     });
     Simulate(Step);
-    const auto limit{ParticleSolver::SelfTravelShare * 0.1f * 10.f};
+    const auto limit{VE::Particle::SelfTravelShare * 0.1f * 10.f};
     // The gravity of a step moves it by 1.5 mm.
     EXPECT_NEAR(glm::length(Solver->ReadPositions()[0]), limit, 2e-3f);
     EXPECT_GT(glm::distance(Solver->ReadPositions()[2], glm::vec3(0.f, -50.f, 0.f)), 1.6f) << "not kept out of anything";
@@ -1652,7 +1653,7 @@ TEST_F(GpuParticleSolverTest, AClothThatIsKeptOutOfItselfDoesNotFallIntoItself) 
         auto least{1.f};
         for (uint32_t i{0}; i < side * side; ++i) {
             for (auto j{i + 1}; j < side * side; ++j) {
-                if (glm::distance(positions[i], positions[j]) > 0.1f * ParticleSolver::NextToEachOther) {
+                if (glm::distance(positions[i], positions[j]) > 0.1f * VE::Particle::NextToEachOther) {
                     least = std::min(least, glm::distance(where[i], where[j]) / 0.1f);
                 }
             }

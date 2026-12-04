@@ -1,5 +1,6 @@
 #include "GpuParticleSolver.h"
 
+#include "Physics/ParticleConstants.h"
 #include "Physics/TriangleBvh.h"
 
 #include <glm/geometric.hpp>
@@ -51,7 +52,7 @@ constexpr float RegionSizeInRadii{2.f};
 // Of a MovedParticle of the shaders of the contacts (ParticleMoved.glsl): four vec4, and the 16 particles it touched.
 constexpr GLsizeiptr MovedParticleBytes{4 * 16 + 16 * 4};
 
-// Of what leaving an overlap with a plane may add to the speed of a particle (ParticleSolver::LeavingSubsteps), how much leaving
+// Of what leaving an overlap with a plane may add to the speed of a particle (VE::Particle::LeavingSubsteps), how much leaving
 // the ones with the other particles may: what the gravity gives in 4 substeps. A sphere of a pile at rest needs 1, whatever is
 // above it (see ParticleContacts.glsl). Measured on a column of 6 spheres hit at 36 m/s: with a half they come back up at
 // 3.9 m/s, with a quarter at 2.3, with an eighth at 1.2, but a pile of 768 then sinks into itself by a tenth of a sphere.
@@ -579,7 +580,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
     _integrateShader.SetUniformFloat("SubstepSeconds", substepSeconds);
     _constraintShader.UseProgram();
     _constraintShader.SetUniformFloat("InverseSubstepSquared", 1.f / (substepSeconds * substepSeconds));
-    _constraintShader.SetUniformFloat("SamePlaceDistance", ParticleSolver::SamePlaceDistance);
+    _constraintShader.SetUniformFloat("SamePlaceDistance", VE::Particle::SamePlaceDistance);
     // The shaders that end a substep: the one of the planes alone, or the ones of the contacts between particles, with theirs.
     const auto setContacts{[&](const Shader& shader) {
         shader.UseProgram();
@@ -587,8 +588,8 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
         shader.SetUniformUint("PlaneCount", static_cast<uint32_t>(_planes.Get().size()));
         shader.SetUniformUint("SolidCount", static_cast<uint32_t>(_solids.Get().size()));
         shader.SetUniformFloat("SubstepSeconds", substepSeconds);
-        shader.SetUniformFloat("Allowance", ParticleSolver::LeavingSubsteps * gravity * substepSeconds * substepSeconds);
-        shader.SetUniformFloat("RestingSpeed", ParticleSolver::RestingSubsteps * gravity * substepSeconds);
+        shader.SetUniformFloat("Allowance", VE::Particle::LeavingSubsteps * gravity * substepSeconds * substepSeconds);
+        shader.SetUniformFloat("RestingSpeed", VE::Particle::RestingSubsteps * gravity * substepSeconds);
         shader.SetUniformFloat("Restitution", _settings.Restitution);
         shader.SetUniformFloat("Friction", _settings.Friction);
         shader.SetUniformInt("MeshNodes", MeshNodeUnit);
@@ -603,16 +604,16 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
             shader.SetUniformFloat("InverseCellSize", 1.f / std::max(2.f * largestRadius, _largestSelfDistance));
             shader.SetUniformUint("SlotMask", _slotCount - 1);
             shader.SetUniformFloat("LargestRadius", largestRadius);
-            shader.SetUniformFloat("SamePlaceDistance", ParticleSolver::SamePlaceDistance);
-            static_assert(ParticleSolver::NextToEachOther == 1.001f, "as in ParticlePairs.glsl");
-            static_assert(ParticleSolver::SelfTravelShare == 0.2f, "as in ParticleCells.glsl");
+            shader.SetUniformFloat("SamePlaceDistance", VE::Particle::SamePlaceDistance);
+            static_assert(VE::Particle::NextToEachOther == 1.001f, "as in ParticlePairs.glsl");
+            static_assert(VE::Particle::SelfTravelShare == 0.2f, "as in ParticleCells.glsl");
         }};
         _gridShader.UseProgram();
         _gridShader.SetUniformUint("ParticleCount", particleCount);
         setGrid(_gridShader);
         setContacts(_contactShader);
         setGrid(_contactShader);
-        _contactShader.SetUniformFloat("LeavingLimit", LeavingShare * ParticleSolver::LeavingSubsteps * gravity * substepSeconds * substepSeconds);
+        _contactShader.SetUniformFloat("LeavingLimit", LeavingShare * VE::Particle::LeavingSubsteps * gravity * substepSeconds * substepSeconds);
         setContacts(_contactVelocityShader);
         setGrid(_contactVelocityShader);
         // The particles that collide with everything always look: only the ones of the objects are to be told apart.

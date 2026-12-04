@@ -81,6 +81,7 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
 - Suffixes that say what a thing is: `...System`, `...Factory`, `...Utils`, `...Store`, `...Tag`, `...Settings`.
 - `#pragma once`. A header includes what it uses and compiles alone (SF.11); it forward-declares what it only names through a handle, a pointer or a reference (`class Framebuffer;`).
 - Includes: the own header, then the project, then the libraries, then the standard library.
+- A named namespace is `VE::` (VishEngine) and a very short name of what it holds: `VE::Particle` for the constants of the particles (`Physics/ParticleConstants.h`). The namespaces written before this rule (`Math`, `CoordUtils`, `TransformUtils`, the systems and factories...) are not renamed yet.
 - Helpers of a single `.cpp` go in an unnamed namespace, not `static`.
 - `using namespace` never in a header, and in a `.cpp` only inside the function that needs it (`std::chrono_literals`) (SF.7).
 - Macros only for what the language cannot do: `PROFILE_SCOPE` needs `__LINE__`. A constant is `constexpr`, a variant is an `enum class` (Enum.1).
@@ -93,7 +94,7 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
 - Every member has a default initializer, also `{}` (ES.20, C.48): an aggregate is never half initialized, and `T{}` is always a valid value.
 - `const` unless it changes (ES.25, Con.1): locals, by-value parameters in the definition (not in the declaration, where it means nothing), `const auto* const` for a pointer that neither moves nor writes.
 - Member functions are `const` unless they change the object (Con.2). `mutable` only for a cache that does not change what the object means (`Shader::_locationCache`).
-- What is known at compile time is `constexpr`, with a name (Con.5, ES.45): in the unnamed namespace of the `.cpp`, or `static constexpr` in the class. A number in the middle of the code needs a name or a comment; 0, 1 and what the line itself explains do not.
+- What is known at compile time is `constexpr`, with a name (Con.5, ES.45): in the unnamed namespace of the `.cpp` when only that file uses it; when more files do (the other solver, a shader that is given it, a system, the tests), in a header of its own under a namespace (`VE::Particle` in `Physics/ParticleConstants.h`), not as `static constexpr` members of a class: they are not its interface and only fill it. A `static constexpr` stays in a class only when it is part of what the class is: the values it gives back (`ColoredConstraints::NoColor`), a limit of its own that its tests check (`TriangleBvh::LeafSize`, `FrameClock::MaxStepsPerFrame`), or a private one that the inline code of its header needs (`SpatialHash::MaxCellsPerAxis`). A number in the middle of the code needs a name or a comment; 0, 1 and what the line itself explains do not.
 - A value that needs several statements to compute, and never changes afterwards, comes from a lambda called on the spot (ES.28).
 - Aggregates with several fields are built with designated initializers: `Job{.Invoke = ..., .Count = count}`.
 

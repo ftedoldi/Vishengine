@@ -9,6 +9,10 @@
 
 namespace {
 
+// How deep the search goes: a tree of 2^32 leaves split in halves. Deeper nodes are not searched. The same as MeshStackSize of
+// ParticleColliders.glsl.
+constexpr uint32_t StackSize{32};
+
 struct Triangle {
     std::array<glm::vec3, 3> Corners{};
     glm::vec3 Center{};

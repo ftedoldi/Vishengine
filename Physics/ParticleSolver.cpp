@@ -1,6 +1,7 @@
 #include "ParticleSolver.h"
 
 #include "Math/Geometry.h"
+#include "Physics/ParticleConstants.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -15,6 +16,9 @@ namespace {
 // Two spheres in the same place must still be taken apart, along any direction: a plane that is put over a pile leaves the spheres of
 // each of its columns at the same point. Up, which is where a floor leaves room.
 constexpr glm::vec3 SamePlaceDirection{0.f, 1.f, 0.f};
+
+// The second particle of a contact with what does not give way, a plane or a solid: a particle that is never there.
+constexpr uint32_t StaticSide{0xFFFFFFFF};
 
 // How far apart the points of the path of a fast particle are put in the SpatialHash, in radii of the largest particle. Closer: more
 // points for each fast particle. Further: larger cells, and every particle finds more of the ones it will not touch.
@@ -216,7 +220,7 @@ void ParticleSolver::_integrate(const float substepSeconds) {
             _velocities[i] += _settings.Gravity * substepSeconds;
             // No further than a part of how thick its object is: see SelfTravelShare.
             if (const auto selfDistance{_selfDistances[i]}; selfDistance > 0.f) {
-                const auto limit{SelfTravelShare * selfDistance / substepSeconds};
+                const auto limit{VE::Particle::SelfTravelShare * selfDistance / substepSeconds};
                 if (const auto speed{glm::length(_velocities[i])}; speed > limit) {
                     _velocities[i] *= limit / speed;
                 }
@@ -237,7 +241,7 @@ void ParticleSolver::_solveDistanceConstraints(const float substepSeconds) {
         const auto difference{_positions[first] - _positions[second]};
         const auto length{glm::length(difference)};
         // In the same place there is no direction to push them along.
-        if (length < SamePlaceDistance) {
+        if (length < VE::Particle::SamePlaceDistance) {
             continue;
         }
         // C: how far the constraint is from being satisfied. Its gradient for the first particle is the direction from the second one to
@@ -621,7 +625,7 @@ void ParticleSolver::_findSelfPairs() {
         // than what a particle travels in a step; here that is added to how far they are kept, so that the pairs that touch are
         // found with any number of substeps.
         const auto selfDistance{_selfDistances[first]};
-        const auto reach{selfDistance * (1.f + SelfTravelShare * static_cast<float>(_settings.Substeps))};
+        const auto reach{selfDistance * (1.f + VE::Particle::SelfTravelShare * static_cast<float>(_settings.Substeps))};
         _selfHash.Build(_positions, _selfParticles, reach);
         for (uint32_t i{0}; i < count; ++i) {
             const auto particle{first + i};
@@ -631,7 +635,7 @@ void ParticleSolver::_findSelfPairs() {
                     return;
                 }
                 // Not the ones that are that close in the object at rest: next to each other on a thread, which holds them.
-                if (glm::distance(_restPositions[particle], _restPositions[other]) > selfDistance * NextToEachOther &&
+                if (glm::distance(_restPositions[particle], _restPositions[other]) > selfDistance * VE::Particle::NextToEachOther &&
                     glm::distance(_positions[particle], _positions[other]) <= reach) {
                     _contactPairs.push_back({.First = particle, .Second = other, .Distance = selfDistance});
                 }
@@ -646,7 +650,7 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
     // of an overlap, which is not counted in _corrections.
     const auto motionOf{[&](const uint32_t particle) { return _velocities[particle] * substepSeconds + _corrections[particle]; }};
     // And what leaving an overlap may add to it.
-    const auto allowance{LeavingSubsteps * glm::length(_settings.Gravity) * substepSeconds * substepSeconds};
+    const auto allowance{VE::Particle::LeavingSubsteps * glm::length(_settings.Gravity) * substepSeconds * substepSeconds};
 
     // Particle against particle: a distance constraint that only pushes, when they are closer than their radii. The velocities are still
     // the ones of the free motion: what they were doing before the contact.
@@ -657,7 +661,7 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
         if (length >= minimum) {
             continue;
         }
-        const auto normal{length < SamePlaceDistance ? SamePlaceDirection : difference / length};
+        const auto normal{length < VE::Particle::SamePlaceDistance ? SamePlaceDirection : difference / length};
         _touchingContacts.push_back({.First = first, .Second = second, .Normal = normal,
                                      .NormalSpeedBefore = glm::dot(normal, _velocities[first] - _velocities[second])});
         const auto depth{minimum - length};
@@ -690,7 +694,7 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
         // left in Macklin et al., "Small Steps in Physics Simulation", 2019, eq. 10.
         const auto selfDistance{_selfDistances[particle]};
         const auto alreadyThere{-separation * (1.f - stopped)};
-        const auto left{selfDistance > 0.f ? std::min(alreadyThere, SelfTravelShare * selfDistance) : alreadyThere};
+        const auto left{selfDistance > 0.f ? std::min(alreadyThere, VE::Particle::SelfTravelShare * selfDistance) : alreadyThere};
         _positions[particle] += (-separation * stopped + left) * normal;
         _corrections[particle] -= stopped * separation * normal;
 
@@ -731,7 +735,7 @@ void ParticleSolver::_solveContacts(const float substepSeconds) {
 void ParticleSolver::_solveContactVelocities(const float substepSeconds) {
     // Slower impacts do not bounce: what the gravity adds in a couple of substeps. Otherwise a particle at rest on the floor, which the
     // gravity pushes into it at every substep, would bounce up by a little every time.
-    const auto restingSpeed{RestingSubsteps * glm::length(_settings.Gravity) * substepSeconds};
+    const auto restingSpeed{VE::Particle::RestingSubsteps * glm::length(_settings.Gravity) * substepSeconds};
     for (const auto& [first, second, normal, normalSpeedBefore, staticSpeed] : _touchingContacts) {
         const auto isStatic{second == StaticSide};
         const auto weightFirst{_inverseMasses[first]};

@@ -14,6 +14,7 @@
 #include "Core/TransformUtils.h"
 #include "Math/Geometry.h"
 #include "Physics/GpuParticleSolver.h"
+#include "Physics/ParticleConstants.h"
 #include "Physics/TriangleBvh.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
@@ -47,7 +48,7 @@ constexpr int PlaneGridHalfLines{5};
 constexpr int SphereCircleSides{24};
 
 // How far the anchors of an object that is kept out of itself pull it in a step, of how far its particles may go in it
-// (ParticleSolver::SelfTravelShare, in every substep): the rest of what its entity did carries it as a whole.
+// (VE::Particle::SelfTravelShare, in every substep): the rest of what its entity did carries it as a whole.
 constexpr float HeldTravelShare{0.25f};
 
 // How many times the anchors of an object are taken out of each collider, when the way out of one may lead into another; and
@@ -569,10 +570,10 @@ uint32_t PhysicsSystem::_findSubsteps(const entt::registry& registry, const Phys
             if (registry.valid(held.Entity) && registry.all_of<RelativeTransform>(held.Entity)) {
                 radius += glm::distance(TransformUtils::ComputeWorldTransform(registry, held.Entity).Position - _origin, held.Position);
             }
-            substeps = std::max(substeps, findTravel(&held.Position, radius) / (ParticleSolver::SelfTravelShare * held.SelfDistance));
+            substeps = std::max(substeps, findTravel(&held.Position, radius) / (VE::Particle::SelfTravelShare * held.SelfDistance));
         }
         for (const auto& free : bodies->Free) {
-            substeps = std::max(substeps, findTravel(nullptr, 0.f) / (ParticleSolver::SelfTravelShare * free.SelfDistance));
+            substeps = std::max(substeps, findTravel(nullptr, 0.f) / (VE::Particle::SelfTravelShare * free.SelfDistance));
         }
     }
     return static_cast<uint32_t>(std::min(std::ceil(substeps), static_cast<float>(settings.MaxSubsteps)));
@@ -646,7 +647,7 @@ void PhysicsSystem::_moveAnchors(const entt::registry& registry, Solver& solver,
                 }
                 // How far the anchor that goes the furthest goes, at the most: with the entity, and around it.
                 const auto furthest{glm::length(moved) + 2.f * glm::length(glm::vec3{turned.x, turned.y, turned.z}) * held->Reach};
-                const auto followed{HeldTravelShare * ParticleSolver::SelfTravelShare * held->SelfDistance * static_cast<float>(substeps)};
+                const auto followed{HeldTravelShare * VE::Particle::SelfTravelShare * held->SelfDistance * static_cast<float>(substeps)};
                 if (furthest > followed) {
                     // The first part of what the entity did, as a whole; the anchors do the rest, which is what can be followed.
                     const auto carried{1.f - followed / furthest};

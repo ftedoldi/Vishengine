@@ -27,7 +27,7 @@ const float Mesh = 3.0;
 uniform samplerBuffer MeshNodes;
 uniform samplerBuffer MeshVertices;
 
-// How deep the search of a tree goes: as TriangleBvh::StackSize.
+// How deep the search of a tree goes: as StackSize of TriangleBvh.cpp.
 const int MeshStackSize = 32;
 
 // The largest number: how far a mesh with nothing near is.

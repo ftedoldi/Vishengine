@@ -22,7 +22,7 @@ const uint LinkRest = 4;
 const uint LinkSelfDistance = 7;
 
 // How far a particle of an object that is kept out of itself goes in a substep at the most, of the distance it is kept at: see
-// ParticleSolver::SelfTravelShare.
+// VE::Particle::SelfTravelShare.
 const float SelfTravelShare = 0.2;
 
 layout (std430, binding = 6) buffer Links { uint links[]; };
