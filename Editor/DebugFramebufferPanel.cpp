@@ -15,31 +15,7 @@ DebugFramebufferPanel::DebugFramebufferPanel(const FramebufferStore* const frame
     IsVisible = false;
 }
 
-void DebugFramebufferPanel::Update(entt::registry& registry) {
-    if (!IsVisible && _debugViewEntity != entt::null) {
-        if (registry.valid(_debugViewEntity)) {
-            registry.emplace_or_replace<DeadTag>(_debugViewEntity);
-        }
-        _debugViewEntity = entt::null;
-    }
-}
-
-void DebugFramebufferPanel::_createDebugCamera(entt::registry& registry) {
-    // A camera looking at the scene from outside, rendering into its own framebuffer: the scene meshes first, then
-    // the culling debug boxes on top.
-    _debugViewEntity = CameraFactory::CreateGameCamera(registry, glm::vec3{0.f, 0.f, 30.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f);
-
-    auto& renderTarget{registry.emplace<RenderTarget>(_debugViewEntity)};
-    renderTarget.Output = _viewport;
-    renderTarget.Viewpoint = _debugViewEntity;
-    // Show what the editor camera culls.
-    const auto editorCameras{registry.view<const Camera, const EditorCameraTag>()};
-    if (editorCameras.begin() != editorCameras.end()) {
-        renderTarget.CullingViewpoint = *editorCameras.begin();
-    }
-
-    renderTarget.Layers = RenderLayers::Of({RenderLayer::SceneMeshes, RenderLayer::DebugFrustumIntersections});
-}
+#pragma region Frame
 
 void DebugFramebufferPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
     if (_debugViewEntity == entt::null || !registry.valid(_debugViewEntity)) {
@@ -85,4 +61,32 @@ void DebugFramebufferPanel::OnRender(entt::dispatcher&, entt::registry& registry
     }
 
     ImGui::End();
+}
+
+void DebugFramebufferPanel::Update(entt::registry& registry) {
+    if (!IsVisible && _debugViewEntity != entt::null) {
+        if (registry.valid(_debugViewEntity)) {
+            registry.emplace_or_replace<DeadTag>(_debugViewEntity);
+        }
+        _debugViewEntity = entt::null;
+    }
+}
+
+#pragma endregion
+
+void DebugFramebufferPanel::_createDebugCamera(entt::registry& registry) {
+    // A camera looking at the scene from outside, rendering into its own framebuffer: the scene meshes first, then
+    // the culling debug boxes on top.
+    _debugViewEntity = CameraFactory::CreateGameCamera(registry, glm::vec3{0.f, 0.f, 30.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f);
+
+    auto& renderTarget{registry.emplace<RenderTarget>(_debugViewEntity)};
+    renderTarget.Output = _viewport;
+    renderTarget.Viewpoint = _debugViewEntity;
+    // Show what the editor camera culls.
+    const auto editorCameras{registry.view<const Camera, const EditorCameraTag>()};
+    if (editorCameras.begin() != editorCameras.end()) {
+        renderTarget.CullingViewpoint = *editorCameras.begin();
+    }
+
+    renderTarget.Layers = RenderLayers::Of({RenderLayer::SceneMeshes, RenderLayer::DebugFrustumIntersections});
 }

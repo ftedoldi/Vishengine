@@ -13,10 +13,14 @@ class DebugFramebufferPanel final : public IPanel {
 public:
     DebugFramebufferPanel(const FramebufferStore* framebuffers, Handle<Framebuffer> viewport);
 
+#pragma region Frame
+
     void OnRender(entt::dispatcher& dispatcher, entt::registry& registry) override;
 
     // Releases the debug camera when the panel is hidden. Called every frame, whether the panel is visible or not.
     void Update(entt::registry& registry);
+
+#pragma endregion
 
 private:
     void _createDebugCamera(entt::registry& registry);

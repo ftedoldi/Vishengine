@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#pragma region Framebuffers
+
 Handle<Framebuffer> FramebufferStore::Add(std::unique_ptr<Framebuffer> framebuffer) {
     return _framebuffers.Add(std::move(framebuffer));
 }
@@ -16,3 +18,5 @@ void FramebufferStore::Resize(const Handle<Framebuffer> handle, const int32_t wi
         (*framebuffer)->Resize(width, height);
     }
 }
+
+#pragma endregion

@@ -18,6 +18,22 @@ bool IsOpenGLRequired() {
 
 }
 
+void PrintTo(const Pixel& pixel, std::ostream* const os) {
+    *os << "rgba(" << +pixel.R << ", " << +pixel.G << ", " << +pixel.B << ", " << +pixel.A << ")";
+}
+
+#pragma region Queries
+
+const Pixel& PixelImage::At(const int x, const int y) const {
+    return Pixels.at(static_cast<std::size_t>(y) * Width + x);
+}
+
+const Pixel& PixelImage::Center() const {
+    return At(Width / 2, Height / 2);
+}
+
+#pragma endregion
+
 OpenGLTest::OpenGLTest() {
     if (!glfwInit()) {
         return;
@@ -59,6 +75,8 @@ OpenGLTest::~OpenGLTest() {
     glfwTerminate();
 }
 
+#pragma region Setup
+
 void OpenGLTest::SetUp() {
     if (!Window) {
         if (IsOpenGLRequired()) {
@@ -74,6 +92,14 @@ void OpenGLTest::TearDown() {
         EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
     }
 }
+
+#pragma endregion
+
+bool OpenGLTest::HasOpenGL() const {
+    return Window != nullptr;
+}
+
+#pragma region Textures
 
 PixelImage OpenGLTest::ReadTexture(const uint32_t textureID) {
     PixelImage image{};
@@ -102,3 +128,5 @@ uint32_t OpenGLTest::TextureID(const Texture& texture) {
     glBindTextureUnit(unit, 0);
     return static_cast<uint32_t>(textureID);
 }
+
+#pragma endregion

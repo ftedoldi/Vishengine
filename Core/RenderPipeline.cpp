@@ -31,3 +31,7 @@ void RenderPipeline::Update(entt::registry& registry) {
         Profiler::Record("Renderer (GPU)", *gpuMilliseconds);
     }
 }
+
+const GpuScene& RenderPipeline::GetGpuScene() const {
+    return _context.Scene;
+}

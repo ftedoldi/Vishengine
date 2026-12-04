@@ -58,18 +58,29 @@ public:
     ~Framebuffer();
 
     Framebuffer(const Framebuffer&) = delete;
+
     Framebuffer& operator=(const Framebuffer&) = delete;
+
     Framebuffer(Framebuffer&&) = delete;
+
     Framebuffer& operator=(Framebuffer&&) = delete;
+
+#pragma region Binding
 
     // Binds it for drawing, and clears it.
     void Bind() const;
 
     void BindWithoutClearing() const;
 
+#pragma endregion
+
+#pragma region Getters
+
     [[nodiscard]] uint32_t GetColorAttachmentID(size_t index = 0) const;
 
     [[nodiscard]] uint32_t GetDepthAttachmentID() const;
+
+#pragma endregion
 
     void Resize(int32_t width, int32_t height);
 

@@ -16,10 +16,10 @@
 // They read: RenderTarget, ViewTransform, Projection.
 namespace RenderPasses {
 
+#pragma region Targets
+
 // The viewpoint (e.g. a light) may have been deleted, or have lost its components.
-[[nodiscard]] inline bool IsViewpoint(const entt::registry& registry, const entt::entity entity) {
-    return registry.valid(entity) && registry.all_of<ViewTransform, Projection>(entity);
-}
+[[nodiscard]] bool IsViewpoint(const entt::registry& registry, entt::entity entity);
 
 // Binds the framebuffer of every target with the layer, and calls draw(target entity, target, view transform, projection matrix).
 template<typename Draw>
@@ -39,5 +39,7 @@ void ForEach(const entt::registry& registry, const RenderContext& context, const
 
 // Culls the scene, on the GPU, for a target, and binds the result for drawing.
 void CullAndBind(const entt::registry& registry, RenderContext& context, const RenderTarget& target);
+
+#pragma endregion
 
 }

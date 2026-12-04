@@ -22,8 +22,12 @@ public:
         Batch(Batch&& other) noexcept;
 
         Batch(const Batch&) = delete;
+
         Batch& operator=(const Batch&) = delete;
+
         Batch& operator=(Batch&&) = delete("it would drop the lines not drawn yet: make a new batch");
+
+#pragma region Batch drawing
 
         void AddLine(glm::vec3 startWorld, glm::vec3 endWorld);
 
@@ -34,8 +38,11 @@ public:
         // Manually flush before destruction (rarely needed).
         void Flush();
 
+#pragma endregion
+
     private:
         friend class LineDrawer;
+
         Batch(const LineDrawer* owner, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, glm::vec3 color);
 
         const LineDrawer* _owner{};
@@ -56,8 +63,11 @@ public:
     ~LineDrawer();
 
     LineDrawer(const LineDrawer&) = delete;
+
     LineDrawer& operator=(const LineDrawer&) = delete;
+
     LineDrawer(LineDrawer&&) = delete;
+
     LineDrawer& operator=(LineDrawer&&) = delete;
 
     // Start a batched draw, as seen with the given view and projection.

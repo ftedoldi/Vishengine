@@ -5,6 +5,8 @@
 // The only places that know which components a light is made of.
 namespace LightFactory {
 
+#pragma region Lights
+
 // Adds a white PointLight to entity, together with its transform, its place in the hierarchy and the box to pick it with.
 void AddPointLight(entt::registry& registry, entt::entity entity);
 
@@ -12,5 +14,7 @@ void AddPointLight(entt::registry& registry, entt::entity entity);
 // place in the hierarchy and the components of its shadow viewpoint (ViewTransform and Projection).
 // An entity without a transform points down and away from the default camera, at a 60 degree angle.
 void AddDirectionalLight(entt::registry& registry, entt::entity entity);
+
+#pragma endregion
 
 }

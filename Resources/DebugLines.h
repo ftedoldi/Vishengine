@@ -17,7 +17,5 @@ struct DebugLines {
     std::vector<Line> Lines{};
 
     // Drawn at least once: with a duration of 0, for a single frame.
-    void Add(const glm::vec3 start, const glm::vec3 end, const glm::vec3 color, const float durationSeconds = 0.f) {
-        Lines.push_back({start, end, color, durationSeconds});
-    }
+    void Add(glm::vec3 start, glm::vec3 end, glm::vec3 color, float durationSeconds = 0.f);
 };

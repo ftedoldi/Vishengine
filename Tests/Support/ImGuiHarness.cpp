@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -23,6 +24,26 @@ void AcknowledgeTextures() {
 }
 
 }
+
+ImGuiPath::ImGuiPath(const ImGuiWindow* const window) : _id{window ? window->ID : 0} {}
+
+ImGuiPath ImGuiPath::Str(const char* const label) const {
+    return ImGuiPath{ImHashStr(label, 0, _id)};
+}
+
+ImGuiPath ImGuiPath::Int(const int value) const {
+    return ImGuiPath{ImHashData(&value, sizeof(value), _id)};
+}
+
+ImGuiPath ImGuiPath::Ptr(const void* const value) const {
+    return ImGuiPath{ImHashData(&value, sizeof(value), _id)};
+}
+
+ImGuiID ImGuiPath::Id() const {
+    return _id;
+}
+
+ImGuiPath::ImGuiPath(const ImGuiID id) : _id{id} {}
 
 ImGuiHarness::ImGuiHarness() {
     ImGui::CreateContext();
@@ -56,6 +77,10 @@ ImGuiHarness::~ImGuiHarness() {
     ImGui::DestroyContext();
 }
 
+void ImGuiHarness::SetUI(std::function<void()> drawUI) {
+    _drawUI = std::move(drawUI);
+}
+
 void ImGuiHarness::Frame(const int count) {
     for (int i{0}; i < count; ++i) {
         ImGui::NewFrame();
@@ -67,6 +92,8 @@ void ImGuiHarness::Frame(const int count) {
         AcknowledgeTextures();
     }
 }
+
+#pragma region Queries
 
 ImGuiWindow* ImGuiHarness::FindWindow(const char* const name) {
     auto* const window{ImGui::FindWindowByName(name)};
@@ -87,10 +114,18 @@ ImGuiWindow* ImGuiHarness::TopPopup() {
     return stack.empty() ? nullptr : stack.back().Window;
 }
 
+#pragma endregion
+
+#pragma region Items
+
 void ImGuiHarness::Activate(const ImGuiID id) {
     ImGui::ActivateItemByID(id);
     // Activated in the first frame; popups opened by the item appear in the following ones.
     Frame(3);
+}
+
+void ImGuiHarness::Activate(const ImGuiPath& path) {
+    Activate(path.Id());
 }
 
 void ImGuiHarness::ChooseMenuItem(const char* const label) {
@@ -123,12 +158,20 @@ void ImGuiHarness::EnterText(const ImGuiID id, const char* const text) {
     Frame();
 }
 
+void ImGuiHarness::EnterText(const ImGuiPath& path, const char* const text) {
+    EnterText(path.Id(), text);
+}
+
+#pragma endregion
+
 void ImGuiHarness::PressKey(const ImGuiKey key) {
     ImGui::GetIO().AddKeyEvent(key, true);
     Frame();
     ImGui::GetIO().AddKeyEvent(key, false);
     Frame();
 }
+
+#pragma region Mouse
 
 void ImGuiHarness::MoveMouse(const ImVec2 position) {
     ImGui::GetIO().AddMousePosEvent(position.x, position.y);
@@ -184,4 +227,14 @@ bool ImGuiHarness::Hover(const ImGuiID id, const ImGuiWindow* const window) {
         }
     }
     return false;
+}
+
+bool ImGuiHarness::Hover(const ImGuiPath& path, const ImGuiWindow* const window) {
+    return Hover(path.Id(), window);
+}
+
+#pragma endregion
+
+const std::string& ImGuiHarness::Clipboard() const {
+    return _clipboard;
 }

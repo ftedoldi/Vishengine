@@ -15,6 +15,8 @@ constexpr float Tolerance{1.e-5f};
     return tolerance * std::max({1.f, std::abs(first), std::abs(second)});
 }
 
+#pragma region Comparisons
+
 // For what was computed. An exact comparison stays right for a value that is assigned and never computed (a 0 that means
 // "none"), where both answers are equally good at the threshold, and where accepting a little more would be wrong.
 [[nodiscard]] constexpr bool IsNearlyEqual(const float first, const float second, const float tolerance = Tolerance) {
@@ -39,5 +41,7 @@ constexpr float Tolerance{1.e-5f};
 [[nodiscard]] constexpr bool IsLesserOrEqual(const float first, const float second, const float tolerance = Tolerance) {
     return first <= second || IsNearlyEqual(first, second, tolerance);
 }
+
+#pragma endregion
 
 }

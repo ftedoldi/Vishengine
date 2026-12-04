@@ -27,11 +27,11 @@ private:
 
     void _drawDirectoryTree(const std::filesystem::path& directory);
 
-    const std::vector<std::filesystem::path>& _getSubdirectories(const std::filesystem::path& directory);
-
     void _drawNavigationBar();
 
     void _drawContents(entt::dispatcher& dispatcher);
+
+    const std::vector<std::filesystem::path>& _getSubdirectories(const std::filesystem::path& directory);
 
     void _navigateTo(const std::filesystem::path& directory);
 

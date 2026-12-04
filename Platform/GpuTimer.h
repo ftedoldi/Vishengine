@@ -16,13 +16,20 @@ public:
     ~GpuTimer();
 
     GpuTimer(const GpuTimer&) = delete;
+
     GpuTimer& operator=(const GpuTimer&) = delete;
+
     GpuTimer(GpuTimer&&) = delete;
+
     GpuTimer& operator=(GpuTimer&&) = delete;
+
+#pragma region Measurement
 
     void Begin();
 
     void End();
+
+#pragma endregion
 
     // The most recent result the GPU has made available, in milliseconds.
     [[nodiscard]] std::optional<float> GetLatestMilliseconds() const;

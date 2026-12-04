@@ -69,11 +69,7 @@ Framebuffer::~Framebuffer() {
     _destroyAttachments();
 }
 
-void Framebuffer::BindWithoutClearing() const {
-    glViewport(_spec.ViewportX, _spec.ViewportY, _spec.Width, _spec.Height);
-    glBindFramebuffer(GL_FRAMEBUFFER, _framebuffer);
-    glEnable(GL_DEPTH_TEST);
-}
+#pragma region Binding
 
 void Framebuffer::Bind() const {
     BindWithoutClearing();
@@ -91,6 +87,16 @@ void Framebuffer::Bind() const {
     }
 }
 
+void Framebuffer::BindWithoutClearing() const {
+    glViewport(_spec.ViewportX, _spec.ViewportY, _spec.Width, _spec.Height);
+    glBindFramebuffer(GL_FRAMEBUFFER, _framebuffer);
+    glEnable(GL_DEPTH_TEST);
+}
+
+#pragma endregion
+
+#pragma region Getters
+
 uint32_t Framebuffer::GetColorAttachmentID(const size_t index) const {
     assert(index < _colorAttachments.size());
     return _colorAttachments[index];
@@ -99,6 +105,8 @@ uint32_t Framebuffer::GetColorAttachmentID(const size_t index) const {
 uint32_t Framebuffer::GetDepthAttachmentID() const {
     return _depthAttachment;
 }
+
+#pragma endregion
 
 void Framebuffer::Resize(const int32_t width, const int32_t height) {
     if (!_spec.ResizableWithViewport) return;

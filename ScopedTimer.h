@@ -1,22 +1,20 @@
 #pragma once
 
-#include "Platform/Profiler.h"
-
 #include <chrono>
 
 // Measures the CPU time of a scope and records it in the Profiler (visible in the editor's Profiler panel).
 class ScopedTimer {
 public:
-    explicit ScopedTimer(const char* name) : _name{name}, _start{std::chrono::steady_clock::now()} {}
+    explicit ScopedTimer(const char* name);
 
-    ~ScopedTimer() {
-        const std::chrono::duration<float, std::milli> elapsed{std::chrono::steady_clock::now() - _start};
-        Profiler::Record(_name, elapsed.count());
-    }
+    ~ScopedTimer();
 
     ScopedTimer(const ScopedTimer&) = delete;
+
     ScopedTimer& operator=(const ScopedTimer&) = delete;
+
     ScopedTimer(ScopedTimer&&) = delete;
+
     ScopedTimer& operator=(ScopedTimer&&) = delete;
 
 private:

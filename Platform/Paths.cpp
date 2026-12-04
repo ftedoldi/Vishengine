@@ -18,6 +18,8 @@
 
 namespace Paths {
 
+#pragma region Directories
+
 std::filesystem::path GetExecutableDirectory() {
 #if defined(_WIN32)
     std::wstring buffer(MAX_PATH, L'\0');
@@ -78,6 +80,10 @@ std::filesystem::path GetFontsDirectory() {
     return std::filesystem::path{PROJECT_SOURCE_DIR} / "Libs" / "imgui" / "misc" / "fonts";
 }
 
+#pragma endregion
+
+#pragma region Conversions
+
 std::string ToUtf8(const std::filesystem::path& path) {
     try {
         const auto text{path.u8string()};
@@ -95,5 +101,7 @@ std::string ToUtf8(const std::filesystem::path& path) {
 std::filesystem::path FromUtf8(const std::string_view text) {
     return std::filesystem::path{std::u8string{text.begin(), text.end()}};
 }
+
+#pragma endregion
 
 }

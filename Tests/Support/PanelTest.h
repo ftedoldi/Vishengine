@@ -11,21 +11,9 @@
 // Draws one editor panel in a window covering most of the (virtual) screen.
 class PanelTest : public testing::Test {
 protected:
-    PanelTest() {
-        EditorTheme::LoadFonts();
-        EditorTheme::Apply(1.f);
-    }
+    PanelTest();
 
-    void Show(IPanel& panel) {
-        Gui.SetUI([this, &panel] {
-            if (panel.IsVisible) {
-                ImGui::SetNextWindowPos(ImVec2{0.f, 0.f});
-                ImGui::SetNextWindowSize(ImVec2{900.f, 400.f});
-                panel.OnRender(Dispatcher, Registry);
-            }
-        });
-        Gui.Frame(3);
-    }
+    void Show(IPanel& panel);
 
     // Declared first: they outlive the panels of the derived fixtures.
     ImGuiHarness Gui{};
