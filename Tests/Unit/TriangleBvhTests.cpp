@@ -3,6 +3,7 @@
 
 #include "Support/GlmTesting.h"
 
+#include "Physics/Colliders/ColliderConstants.h"
 #include "Physics/Colliders/TriangleBvh.h"
 
 #include <glm/geometric.hpp>
@@ -137,7 +138,7 @@ TEST(TriangleBvh, TheLeavesHaveAFewTrianglesEachAndAllOfThemOnce) {
     uint32_t triangles{0};
     for (const auto& node : tree.GetNodes()) {
         if (node.Count > 0.f) {
-            EXPECT_LE(node.Count, static_cast<float>(TriangleBvh::LeafSize));
+            EXPECT_LE(node.Count, static_cast<float>(VE::Collider::BvhLeafSize));
             // In order: the leaves share the triangles out without gaps.
             EXPECT_EQ(node.First, static_cast<float>(triangles));
             triangles += static_cast<uint32_t>(node.Count);

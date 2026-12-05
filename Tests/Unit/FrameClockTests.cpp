@@ -1,4 +1,5 @@
 #include "Core/FrameClock.h"
+#include "Core/FrameConstants.h"
 
 #include <gtest/gtest.h>
 
@@ -83,13 +84,13 @@ TEST_F(FrameClockTest, TheSameTimeIsTheSameStepsWhateverTheFrameRate) {
 TEST_F(FrameClockTest, ALongFrameCountsAsAQuarterOfASecond) {
     static_cast<void>(Frame(0.0));
     const auto frame{Frame(5.0)};
-    EXPECT_FLOAT_EQ(frame.DeltaSeconds, static_cast<float>(FrameClock::MaxDeltaSeconds));
+    EXPECT_FLOAT_EQ(frame.DeltaSeconds, static_cast<float>(VE::Frame::MaxDeltaSeconds));
 }
 
 TEST_F(FrameClockTest, ASimulationThatCannotKeepUpSlowsDown) {
     static_cast<void>(Frame(0.0));
     // 15 steps would be needed.
-    EXPECT_EQ(Frame(0.25).FixedSteps, FrameClock::MaxStepsPerFrame);
+    EXPECT_EQ(Frame(0.25).FixedSteps, VE::Frame::MaxStepsPerFrame);
     // The missing ones are not asked for later.
     EXPECT_EQ(Frame(Step).FixedSteps, 1u);
 }

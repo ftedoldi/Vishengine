@@ -1,6 +1,7 @@
 #include "TriangleBvh.h"
 
 #include "Math/Geometry.h"
+#include "Physics/Colliders/ColliderConstants.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -36,7 +37,7 @@ void BuildNodes(std::vector<BvhNode>& nodes, std::vector<Triangle>& triangles, c
     }
     const auto node{nodes.size()};
     nodes.push_back({.Lower = lower, .First = static_cast<float>(first), .Upper = upper, .Count = static_cast<float>(count)});
-    if (count <= TriangleBvh::LeafSize) {
+    if (count <= VE::Collider::BvhLeafSize) {
         return;
     }
     // In halves, by where their centers are along the longest side of the box of the centers.

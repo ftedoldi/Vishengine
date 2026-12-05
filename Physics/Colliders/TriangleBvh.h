@@ -33,9 +33,6 @@ struct SurfacePoint {
 // ParticleColliders.glsl reads it. See Docs/Physics.md.
 class TriangleBvh {
 public:
-    // The triangles that a leaf has at the most.
-    static constexpr uint32_t LeafSize{4};
-
     TriangleBvh() = default;
 
     // indices: three for each triangle, of its vertices. The triangles without an area are left out.

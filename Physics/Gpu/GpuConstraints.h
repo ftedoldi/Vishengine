@@ -25,8 +25,8 @@ public:
 
     void Remove(ConstraintRange constraints);
 
-    // Particles that were added or removed: no constraint moves them.
-    void ForgetParticles(ParticleRange particles);
+    // The particles were added or removed: their places take every color again.
+    void FreeParticleColors(ParticleRange particles);
 
 #pragma endregion
 

@@ -51,7 +51,7 @@ ParticleRange GpuParticleSolver::AddParticles(const std::span<const glm::vec3> p
     const auto group{collision.WithEachOther ? 0u : _nextGroup++};
     _particles.Add(range, positions, inverseMasses, collision.Radius, group, collision.SelfDistance);
     _contacts.OnAdded(collision, count);
-    _constraints.ForgetParticles(range);
+    _constraints.FreeParticleColors(range);
     return range;
 }
 
@@ -62,7 +62,7 @@ void GpuParticleSolver::RemoveParticles(const ParticleRange particles) {
                                       .SelfDistance = _particles.GetSelfDistances()[particles.First]};
     _contacts.OnRemoved(collision, particles.Count);
     _particles.Remove(particles);
-    _constraints.ForgetParticles(particles);
+    _constraints.FreeParticleColors(particles);
     _particleRanges.Free(particles.First, particles.Count);
 }
 

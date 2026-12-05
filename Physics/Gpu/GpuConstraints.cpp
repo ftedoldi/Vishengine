@@ -25,8 +25,8 @@ void GpuConstraints::Remove(const ConstraintRange constraints) {
     _constraints.Remove(constraints);
 }
 
-void GpuConstraints::ForgetParticles(const ParticleRange particles) {
-    _constraints.ForgetParticles(particles);
+void GpuConstraints::FreeParticleColors(const ParticleRange particles) {
+    _constraints.FreeParticleColors(particles);
 }
 
 #pragma endregion
@@ -34,8 +34,8 @@ void GpuConstraints::ForgetParticles(const ParticleRange particles) {
 #pragma region Steps
 
 void GpuConstraints::Upload() {
-    if (_constraints.Sort() && !_constraints.GetSorted().empty()) {
-        VE::GpuParticle::Send(_sortedBuffer.GetId(), _constraints.GetSorted());
+    if (const auto sorted{_constraints.SortByColor()}; sorted.WasSortedNow && !sorted.Constraints.empty()) {
+        VE::GpuParticle::Send(_sortedBuffer.GetId(), sorted.Constraints);
     }
 }
 
@@ -44,10 +44,10 @@ void GpuConstraints::Bind() const {
 }
 
 uint32_t GpuConstraints::Solve() {
-    const auto colorStarts{_constraints.GetColorStarts()};
+    const auto colorStarts{_constraints.SortByColor().ColorStarts};
     uint32_t dispatchCount{0};
     _shader.UseProgram();
-    for (uint32_t color{0}; color < ColoredConstraints::SerialColor; ++color) {
+    for (uint32_t color{0}; color < VE::Constraint::SerialColor; ++color) {
         if (const auto count{colorStarts[color + 1] - colorStarts[color]}; count > 0) {
             _shader.SetUniformUint("FirstConstraint", colorStarts[color]);
             _shader.SetUniformUint("ConstraintCount", count);
@@ -56,7 +56,7 @@ uint32_t GpuConstraints::Solve() {
         }
     }
     // The ones of the serial color share particles: one after the other.
-    for (auto constraint{colorStarts[ColoredConstraints::SerialColor]}; constraint < colorStarts[ColoredConstraints::SerialColor + 1]; ++constraint) {
+    for (auto constraint{colorStarts[VE::Constraint::SerialColor]}; constraint < colorStarts[VE::Constraint::SerialColor + 1]; ++constraint) {
         _shader.SetUniformUint("FirstConstraint", constraint);
         _shader.SetUniformUint("ConstraintCount", 1);
         VE::GpuParticle::Dispatch(1);

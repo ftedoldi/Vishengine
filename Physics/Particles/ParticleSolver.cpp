@@ -32,7 +32,7 @@ ParticleRange ParticleSolver::AddParticles(const std::span<const glm::vec3> posi
     if (collision.SelfDistance > 0.f) {
         _selfObjects.push_back(range);
     }
-    _constraints.ForgetParticles(range);
+    _constraints.FreeParticleColors(range);
     return range;
 }
 
@@ -45,7 +45,7 @@ void ParticleSolver::RemoveParticles(const ParticleRange particles) {
         _particles.SelfDistances[i] = 0.f;
     }
     std::erase_if(_selfObjects, [&](const ParticleRange object) { return object.First == particles.First; });
-    _constraints.ForgetParticles(particles);
+    _constraints.FreeParticleColors(particles);
     _particleRanges.Free(particles.First, particles.Count);
 }
 
@@ -106,7 +106,6 @@ void ParticleSolver::Step(const float deltaSeconds) {
     if (!(deltaSeconds > 0.f) || _settings.Substeps == 0) {
         return;
     }
-    _constraints.Sort();
     _contactFinder.Find(_particles, _fixedParticleMoves, _selfObjects, _planes, _solids, _settings, deltaSeconds);
     _planes.BeginStep(deltaSeconds);
     _solids.BeginStep(deltaSeconds);
@@ -257,7 +256,7 @@ void ParticleSolver::_integrate(const float substepSeconds) {
 void ParticleSolver::_solveDistanceConstraints(const float substepSeconds) {
     const auto substepSquared{substepSeconds * substepSeconds};
     // Gauss-Seidel, color after color.
-    for (const auto& [first, second, restLength, compliance] : _constraints.GetSorted()) {
+    for (const auto& [first, second, restLength, compliance] : _constraints.SortByColor().Constraints) {
         // More than 0: two fixed particles have no color.
         const auto weightSum{_particles.InverseMasses[first] + _particles.InverseMasses[second]};
         const auto difference{_particles.Positions[first] - _particles.Positions[second]};

@@ -3,9 +3,16 @@
 #include <algorithm>
 #include <bit>
 #include <cassert>
+#include <limits>
 #include <numeric>
 
 namespace {
+
+using VE::Constraint::NoColor;
+using VE::Constraint::SerialColor;
+
+// A bit for each color in the masks of the particles.
+static_assert(VE::Constraint::ColorCount == std::numeric_limits<uint64_t>::digits);
 
 // A free place for a constraint: between a particle and itself, it has no direction to push along, and does nothing.
 constexpr DistanceConstraint FreeConstraint{};
@@ -26,8 +33,8 @@ ConstraintRange ColoredConstraints::Add(const std::span<const DistanceConstraint
         first = _ranges.Allocate(count);
     }
     // The particles added since the last time have no colors.
-    if (_particleColors.size() < inverseMasses.size()) {
-        _particleColors.resize(inverseMasses.size(), 0);
+    if (_takenColors.size() < inverseMasses.size()) {
+        _takenColors.resize(inverseMasses.size(), 0);
     }
     for (uint32_t i{0}; i < count; ++i) {
         const auto& constraint{constraints[i]};
@@ -48,8 +55,8 @@ void ColoredConstraints::Remove(const ConstraintRange constraints) {
         // Its color is free again at its particles. Not the serial one, which other constraints may have there. (A fixed particle has
         // no colors to give back.)
         if (const auto color{_colors[i]}; color < SerialColor) {
-            _particleColors[_constraints[i].First] &= ~(uint64_t{1} << color);
-            _particleColors[_constraints[i].Second] &= ~(uint64_t{1} << color);
+            _takenColors[_constraints[i].First] &= ~(uint64_t{1} << color);
+            _takenColors[_constraints[i].Second] &= ~(uint64_t{1} << color);
         }
         _colors[i] = NoColor;
     }
@@ -58,19 +65,17 @@ void ColoredConstraints::Remove(const ConstraintRange constraints) {
     _isSortedStale = true;
 }
 
-void ColoredConstraints::ForgetParticles(const ParticleRange particles) {
-    // The ones that no constraint was ever added after have none to forget.
-    const auto end{std::min<std::size_t>(particles.First + particles.Count, _particleColors.size())};
+void ColoredConstraints::FreeParticleColors(const ParticleRange particles) {
+    // The ones that no constraint was ever added after have none to free.
+    const auto end{std::min<std::size_t>(particles.First + particles.Count, _takenColors.size())};
     for (std::size_t i{particles.First}; i < end; ++i) {
-        _particleColors[i] = 0;
+        _takenColors[i] = 0;
     }
 }
 
-#pragma endregion
-
-bool ColoredConstraints::Sort() {
+ConstraintsByColor ColoredConstraints::SortByColor() {
     if (!_isSortedStale) {
-        return false;
+        return {.Constraints = _sorted, .ColorStarts = _colorStarts, .WasSortedNow = false};
     }
     // A counting sort: how many of each color, where each color begins, then each constraint in its place.
     _colorStarts.fill(0);
@@ -88,8 +93,10 @@ bool ColoredConstraints::Sort() {
         }
     }
     _isSortedStale = false;
-    return true;
+    return {.Constraints = _sorted, .ColorStarts = _colorStarts, .WasSortedNow = true};
 }
+
+#pragma endregion
 
 #pragma region Getters
 
@@ -111,14 +118,6 @@ uint32_t ColoredConstraints::GetColorCount() const {
     return count;
 }
 
-std::span<const DistanceConstraint> ColoredConstraints::GetSorted() const {
-    return _sorted;
-}
-
-std::span<const uint32_t, ColoredConstraints::SerialColor + 2> ColoredConstraints::GetColorStarts() const {
-    return _colorStarts;
-}
-
 #pragma endregion
 
 uint8_t ColoredConstraints::_takeColor(const DistanceConstraint& constraint, const std::span<const float> inverseMasses) {
@@ -128,14 +127,14 @@ uint8_t ColoredConstraints::_takeColor(const DistanceConstraint& constraint, con
     if (constraint.First == constraint.Second || (!movesFirst && !movesSecond)) {
         return NoColor;
     }
-    const auto taken{(movesFirst ? _particleColors[constraint.First] : 0) | (movesSecond ? _particleColors[constraint.Second] : 0)};
+    const auto taken{(movesFirst ? _takenColors[constraint.First] : 0) | (movesSecond ? _takenColors[constraint.Second] : 0)};
     // The first that is free at both: as many as the bits that are set before the first that is not.
     const auto color{static_cast<uint8_t>(std::min(std::countr_one(taken), int{SerialColor}))};
     if (movesFirst) {
-        _particleColors[constraint.First] |= uint64_t{1} << color;
+        _takenColors[constraint.First] |= uint64_t{1} << color;
     }
     if (movesSecond) {
-        _particleColors[constraint.Second] |= uint64_t{1} << color;
+        _takenColors[constraint.Second] |= uint64_t{1} << color;
     }
     return color;
 }

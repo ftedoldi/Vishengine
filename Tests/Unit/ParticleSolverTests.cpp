@@ -2,6 +2,7 @@
 
 #include "Support/GlmTesting.h"
 
+#include "Physics/Constraints/ConstraintConstants.h"
 #include "Physics/Particles/ParticleSolver.h"
 #include "Physics/Particles/ParticleConstants.h"
 #include "Physics/Colliders/TriangleBvh.h"
@@ -983,7 +984,7 @@ void ExpectThatNoColorMovesAParticleTwice(const ParticleSolver& solver) {
     std::vector<uint64_t> taken(solver.GetPositions().size(), 0);
     for (auto i{0uz}; i < constraints.size(); ++i) {
         // The serial ones may, and the others have none.
-        if (colors[i] >= ColoredConstraints::SerialColor) {
+        if (colors[i] >= VE::Constraint::SerialColor) {
             continue;
         }
         for (const auto particle : {constraints[i].First, constraints[i].Second}) {
@@ -1069,7 +1070,7 @@ TEST(ParticleSolver, ConstraintsOfTheSameColorHoldOntoAFixedParticle) {
     EXPECT_EQ(solver.GetConstraintColorCount(), 1u);
     // And the ones that move nothing have none.
     const auto rod{solver.AddDistanceConstraint(anchor, solver.AddFixedParticle({0.f, 1.f, 0.f}))};
-    EXPECT_EQ(solver.GetConstraintColors()[rod], ColoredConstraints::NoColor);
+    EXPECT_EQ(solver.GetConstraintColors()[rod], VE::Constraint::NoColor);
 }
 
 TEST(ParticleSolver, TheConstraintsBeyondTheColorsAreSolvedOneAfterTheOther) {
@@ -1082,8 +1083,8 @@ TEST(ParticleSolver, TheConstraintsBeyondTheColorsAreSolvedOneAfterTheOther) {
         weights.push_back(solver.AddParticle({std::cos(angle), std::sin(angle), 0.f}, 0.01f));
         solver.AddDistanceConstraint(hub, weights.back());
     }
-    EXPECT_EQ(solver.GetConstraintColorCount(), ColoredConstraints::SerialColor + 1u);
-    EXPECT_EQ(std::ranges::count(solver.GetConstraintColors(), ColoredConstraints::SerialColor), 37);
+    EXPECT_EQ(solver.GetConstraintColorCount(), VE::Constraint::SerialColor + 1u);
+    EXPECT_EQ(std::ranges::count(solver.GetConstraintColors(), VE::Constraint::SerialColor), 37);
     ExpectThatNoColorMovesAParticleTwice(solver);
 
     // All of them hold: the hub (1 kg, at 1 m/s) takes the weights (1 kg in all) with it, and they share its momentum.
