@@ -4,6 +4,7 @@
 #include "AssetStores/MeshStore.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
+#include "Platform/GlBuffer.h"
 #include "Shaders/Shader.h"
 
 #include <entt/entt.hpp>
@@ -120,10 +121,10 @@ private:
     static_assert(sizeof(DrawCommand) == 20, "DrawCommand must be the five integers of glMultiDrawElementsIndirect");
 
     struct View {
-        uint32_t CommandBuffer{};
+        GlBuffer CommandBuffer{GlBuffer::Create()};
         std::size_t CommandCapacity{};
         // Indices of the visible instances, grouped by drawable.
-        uint32_t VisibleInstanceBuffer{};
+        GlBuffer VisibleInstanceBuffer{GlBuffer::Create()};
         std::size_t VisibleInstanceCapacity{};
     };
 
@@ -218,12 +219,12 @@ private:
 
     std::vector<Batch> _batches{};
 
-    uint32_t _instanceBuffer{};
+    GlBuffer _instanceBuffer{GlBuffer::Create()};
     std::size_t _instanceCapacity{0};
 
-    uint32_t _drawableInfoBuffer{};
+    GlBuffer _drawableInfoBuffer{GlBuffer::Create()};
 
-    uint32_t _commandTemplateBuffer{};
+    GlBuffer _commandTemplateBuffer{GlBuffer::Create()};
 
     std::vector<View> _views{};
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DataStructures/Box.h"
+#include "Platform/GlBuffer.h"
 #include "Shaders/Shader.h"
 
 #include <glad/gl.h>
@@ -63,13 +64,13 @@ public:
 
     ~ClothVertexWriter();
 
-    ClothVertexWriter(const ClothVertexWriter&) = delete("owns OpenGL buffers");
+    ClothVertexWriter(const ClothVertexWriter&) = delete("owns an OpenGL fence");
 
-    ClothVertexWriter& operator=(const ClothVertexWriter&) = delete("owns OpenGL buffers");
+    ClothVertexWriter& operator=(const ClothVertexWriter&) = delete("owns an OpenGL fence");
 
-    ClothVertexWriter(ClothVertexWriter&&) = delete("owns OpenGL buffers");
+    ClothVertexWriter(ClothVertexWriter&&) = delete("owns an OpenGL fence");
 
-    ClothVertexWriter& operator=(ClothVertexWriter&&) = delete("owns OpenGL buffers");
+    ClothVertexWriter& operator=(ClothVertexWriter&&) = delete("owns an OpenGL fence");
 
 #pragma region Writing
 
@@ -88,14 +89,14 @@ private:
     Shader _shader;
 
     // The cloths of the last Write().
-    GLuint _clothBuffer{};
+    GlBuffer _clothBuffer{GlBuffer::Create()};
 
     // What the shader finds of the boxes that are awaited: see Bounds in the shader.
-    GLuint _boundsBuffer{};
+    GlBuffer _boundsBuffer{GlBuffer::Create()};
 
     // What it writes while the boxes of an earlier call are awaited, which nobody reads: reading a buffer waits for everything that
     // writes it, also what was asked after the boxes that are wanted.
-    GLuint _unreadBoundsBuffer{};
+    GlBuffer _unreadBoundsBuffer{GlBuffer::Create()};
 
     // Signalled when the GPU has made the boxes that are awaited. Null when none are.
     GLsync _boundsSync{};

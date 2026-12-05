@@ -16,14 +16,12 @@ constexpr uint32_t NormalBinding{2};
 constexpr uint32_t InitialVertexCapacity{1u << 16};
 constexpr uint32_t InitialIndexCapacity{1u << 18};
 
-// Returns a larger buffer with the same contents, and deletes buffer.
-[[nodiscard]] uint32_t GrowBuffer(const uint32_t buffer, const std::size_t oldSizeBytes, const std::size_t newSizeBytes) {
-    uint32_t newBuffer{};
-    glCreateBuffers(1, &newBuffer);
-    glNamedBufferStorage(newBuffer, static_cast<GLsizeiptr>(newSizeBytes), nullptr, GL_DYNAMIC_STORAGE_BIT);
-    if (buffer != 0) {
-        glCopyNamedBufferSubData(buffer, newBuffer, 0, 0, static_cast<GLsizeiptr>(oldSizeBytes));
-        glDeleteBuffers(1, &buffer);
+// A larger buffer with the same contents.
+[[nodiscard]] GlBuffer GrowBuffer(const GlBuffer& buffer, const std::size_t oldSizeBytes, const std::size_t newSizeBytes) {
+    auto newBuffer{GlBuffer::Create()};
+    glNamedBufferStorage(newBuffer.GetId(), static_cast<GLsizeiptr>(newSizeBytes), nullptr, GL_DYNAMIC_STORAGE_BIT);
+    if (buffer.GetId() != 0) {
+        glCopyNamedBufferSubData(buffer.GetId(), newBuffer.GetId(), 0, 0, static_cast<GLsizeiptr>(oldSizeBytes));
     }
     return newBuffer;
 }
@@ -35,16 +33,16 @@ uint32_t GetGrownCapacity(const uint32_t capacity, const uint32_t initialCapacit
 // Elements: a vector, a span, an array.
 template<std::ranges::contiguous_range Elements>
     requires std::ranges::sized_range<Elements>
-void Upload(const uint32_t buffer, const uint32_t firstElement, const Elements& elements) {
+void Upload(const GlBuffer& buffer, const uint32_t firstElement, const Elements& elements) {
     constexpr auto elementSize{sizeof(std::ranges::range_value_t<Elements>)};
-    glNamedBufferSubData(buffer, static_cast<GLintptr>(firstElement * elementSize), static_cast<GLsizeiptr>(std::ranges::size(elements) * elementSize),
+    glNamedBufferSubData(buffer.GetId(), static_cast<GLintptr>(firstElement * elementSize), static_cast<GLsizeiptr>(std::ranges::size(elements) * elementSize),
                          std::ranges::data(elements));
 }
 
 // Fills elements, which already has the size to read.
 template<typename T>
-void Download(const uint32_t buffer, const uint32_t firstElement, const std::span<T> elements) {
-    glGetNamedBufferSubData(buffer, static_cast<GLintptr>(firstElement * sizeof(T)), static_cast<GLsizeiptr>(elements.size_bytes()), elements.data());
+void Download(const GlBuffer& buffer, const uint32_t firstElement, const std::span<T> elements) {
+    glGetNamedBufferSubData(buffer.GetId(), static_cast<GLintptr>(firstElement * sizeof(T)), static_cast<GLsizeiptr>(elements.size_bytes()), elements.data());
 }
 
 }
@@ -54,10 +52,6 @@ MeshStore::MeshStore(entt::registry& registry) : _references{registry, *this} {}
 MeshStore::~MeshStore() {
     if (_vertexArray != 0) {
         glDeleteVertexArrays(1, &_vertexArray);
-        glDeleteBuffers(1, &_positionBuffer);
-        glDeleteBuffers(1, &_textureCoordBuffer);
-        glDeleteBuffers(1, &_normalBuffer);
-        glDeleteBuffers(1, &_indexBuffer);
     }
 }
 
@@ -125,11 +119,11 @@ std::size_t MeshStore::GetCount() const {
 }
 
 uint32_t MeshStore::GetPositionBuffer() const {
-    return _positionBuffer;
+    return _positionBuffer.GetId();
 }
 
 uint32_t MeshStore::GetNormalBuffer() const {
-    return _normalBuffer;
+    return _normalBuffer.GetId();
 }
 
 uint32_t MeshStore::GetBoundsVersion() const {
@@ -187,9 +181,9 @@ uint32_t MeshStore::_allocateVertices(const uint32_t count) {
     _vertexRanges.Grow(static_cast<uint32_t>(newCapacity));
 
     _createVertexArray();
-    glVertexArrayVertexBuffer(_vertexArray, PositionBinding, _positionBuffer, 0, sizeof(glm::vec3));
-    glVertexArrayVertexBuffer(_vertexArray, TextureCoordBinding, _textureCoordBuffer, 0, sizeof(glm::vec2));
-    glVertexArrayVertexBuffer(_vertexArray, NormalBinding, _normalBuffer, 0, sizeof(glm::vec3));
+    glVertexArrayVertexBuffer(_vertexArray, PositionBinding, _positionBuffer.GetId(), 0, sizeof(glm::vec3));
+    glVertexArrayVertexBuffer(_vertexArray, TextureCoordBinding, _textureCoordBuffer.GetId(), 0, sizeof(glm::vec2));
+    glVertexArrayVertexBuffer(_vertexArray, NormalBinding, _normalBuffer.GetId(), 0, sizeof(glm::vec3));
     return *_vertexRanges.Allocate(count);
 }
 
@@ -204,7 +198,7 @@ uint32_t MeshStore::_allocateIndices(const uint32_t count) {
     _indexRanges.Grow(static_cast<uint32_t>(newCapacity));
 
     _createVertexArray();
-    glVertexArrayElementBuffer(_vertexArray, _indexBuffer);
+    glVertexArrayElementBuffer(_vertexArray, _indexBuffer.GetId());
     return *_indexRanges.Allocate(count);
 }
 

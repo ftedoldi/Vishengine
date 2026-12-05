@@ -122,17 +122,15 @@ LineDrawer::Batch::Batch(const LineDrawer* owner,
 LineDrawer::LineDrawer()
     : _shader{Paths::GetShadersDirectory() / "debug_vertex.glsl", Paths::GetShadersDirectory() / "debug_fragment.glsl"} {
     glGenVertexArrays(1, &_vao);
-    glGenBuffers(1, &_vbo);
 
     glBindVertexArray(_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, _vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, _vbo.GetId());
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), nullptr);
     glBindVertexArray(0);
 }
 
 LineDrawer::~LineDrawer() {
-    glDeleteBuffers(1, &_vbo);
     glDeleteVertexArrays(1, &_vao);
 }
 
@@ -149,7 +147,7 @@ void LineDrawer::_submit(const glm::mat4& projectionMatrix,
     _shader.SetUniformVec3("DebugColor", color.r, color.g, color.b);
 
     glBindVertexArray(_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, _vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, _vbo.GetId());
     glBufferData(GL_ARRAY_BUFFER,
                  static_cast<GLsizeiptr>(viewSpaceVertices.size() * sizeof(glm::vec3)),
                  viewSpaceVertices.data(),

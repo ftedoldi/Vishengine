@@ -1,4 +1,4 @@
-// Framebuffers, meshes, textures, GPU timers and lines.
+// Framebuffers, buffers, meshes, textures, GPU timers and lines.
 
 #include "Support/GlmTesting.h"
 #include "Support/LogTesting.h"
@@ -15,6 +15,7 @@
 #include "AssetStores/TextureStore.h"
 #include "AssetStores/Texture.h"
 #include "Platform/Framebuffer.h"
+#include "Platform/GlBuffer.h"
 #include "Platform/GpuTimer.h"
 #include "Physics/Constraints/ColoredConstraints.h"
 #include "RenderingComponents/LineDrawer.h"
@@ -398,6 +399,41 @@ TEST_F(MeshStoreTest, ReleasesTheBuffersWhenDestroyed) {
     Meshes.reset();
     EXPECT_EQ(glIsVertexArray(vertexArray), GL_FALSE);
     EXPECT_EQ(glIsBuffer(static_cast<GLuint>(indexBuffer)), GL_FALSE);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// GlBuffer
+// ---------------------------------------------------------------------------------------------------------------------
+
+class GlBufferTest : public OpenGLTest {};
+
+TEST_F(GlBufferTest, MadeByDefaultItHoldsNone) {
+    EXPECT_EQ(GlBuffer{}.GetId(), 0u);
+}
+
+TEST_F(GlBufferTest, IsDeletedWithItsOwner) {
+    uint32_t id{};
+    {
+        const auto buffer{GlBuffer::Create()};
+        id = buffer.GetId();
+        EXPECT_EQ(glIsBuffer(id), GL_TRUE);
+    }
+    EXPECT_EQ(glIsBuffer(id), GL_FALSE);
+}
+
+TEST_F(GlBufferTest, MoveTransfersTheOwnership) {
+    auto source{GlBuffer::Create()};
+    const auto id{source.GetId()};
+    GlBuffer moved{std::move(source)};
+    EXPECT_EQ(moved.GetId(), id);
+    EXPECT_EQ(source.GetId(), 0u);
+
+    auto target{GlBuffer::Create()};
+    const auto replacedId{target.GetId()};
+    target = std::move(moved);
+    EXPECT_EQ(target.GetId(), id);
+    EXPECT_EQ(glIsBuffer(id), GL_TRUE);
+    EXPECT_EQ(glIsBuffer(replacedId), GL_FALSE) << "the replaced buffer must be deleted";
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

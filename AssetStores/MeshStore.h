@@ -5,6 +5,7 @@
 #include "Components/Mesh.h"
 #include "DataStructures/RangeAllocator.h"
 #include "MeshAsset.h"
+#include "Platform/GlBuffer.h"
 #include "SlotMap.h"
 
 #include "glm/vec2.hpp"
@@ -107,13 +108,13 @@ private:
 
     uint32_t _vertexArray{0};
 
-    uint32_t _positionBuffer{0};
+    GlBuffer _positionBuffer{};
 
-    uint32_t _textureCoordBuffer{0};
+    GlBuffer _textureCoordBuffer{};
 
-    uint32_t _normalBuffer{0};
+    GlBuffer _normalBuffer{};
 
-    uint32_t _indexBuffer{0};
+    GlBuffer _indexBuffer{};
 
     RangeAllocator _vertexRanges{};
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Coordinates/Transform.h"
+#include "Platform/GlBuffer.h"
 #include "Shaders/Shader.h"
 
 #include <glm/glm.hpp>
@@ -80,5 +81,5 @@ private:
 
     uint32_t _vao{0};
 
-    uint32_t _vbo{0};
+    GlBuffer _vbo{GlBuffer::Create()};
 };

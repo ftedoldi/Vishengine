@@ -34,18 +34,11 @@ float FromSortable(const uint32_t sortable) {
 
 }
 
-ClothVertexWriter::ClothVertexWriter(const std::filesystem::path& shadersDirectory) : _shader{shadersDirectory / "ClothVertices.glsl"} {
-    for (auto* const buffer : {&_clothBuffer, &_boundsBuffer, &_unreadBoundsBuffer}) {
-        glCreateBuffers(1, buffer);
-    }
-}
+ClothVertexWriter::ClothVertexWriter(const std::filesystem::path& shadersDirectory) : _shader{shadersDirectory / "ClothVertices.glsl"} {}
 
 ClothVertexWriter::~ClothVertexWriter() {
     if (_boundsSync) {
         glDeleteSync(_boundsSync);
-    }
-    for (const auto buffer : {_clothBuffer, _boundsBuffer, _unreadBoundsBuffer}) {
-        glDeleteBuffers(1, &buffer);
     }
 }
 
@@ -57,7 +50,7 @@ void ClothVertexWriter::Write(const std::span<const Cloth> cloths, const std::sp
     if (cloths.empty()) {
         return;
     }
-    glNamedBufferData(_clothBuffer, static_cast<GLsizeiptr>(cloths.size_bytes()), cloths.data(), GL_DYNAMIC_DRAW);
+    glNamedBufferData(_clothBuffer.GetId(), static_cast<GLsizeiptr>(cloths.size_bytes()), cloths.data(), GL_DYNAMIC_DRAW);
 
     // Every vertex makes the box of its cloth smaller than the largest and larger than the smallest: it starts inside out.
     _sortableBounds.resize(cloths.size() * NumbersInABox);
@@ -66,12 +59,12 @@ void ClothVertexWriter::Write(const std::span<const Cloth> cloths, const std::sp
         std::ranges::fill_n(_sortableBounds.begin() + cloth * NumbersInABox + 3, 3, 0u);
     }
     const auto areBoundsAwaited{_boundsSync != nullptr};
-    const auto boundsBuffer{areBoundsAwaited ? _unreadBoundsBuffer : _boundsBuffer};
+    const auto boundsBuffer{areBoundsAwaited ? _unreadBoundsBuffer.GetId() : _boundsBuffer.GetId()};
     glNamedBufferData(boundsBuffer, static_cast<GLsizeiptr>(_sortableBounds.size() * sizeof(uint32_t)), _sortableBounds.data(), GL_DYNAMIC_READ);
 
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PositionBinding, particles.Positions);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PreviousPositionBinding, particles.PreviousPositions);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ClothBinding, _clothBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ClothBinding, _clothBuffer.GetId());
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VertexBinding, vertices.Positions);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, NormalBinding, vertices.Normals);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BoundsBinding, boundsBuffer);
@@ -110,7 +103,7 @@ std::span<const ClothVertexWriter::ClothBounds> ClothVertexWriter::TakeBounds() 
     _boundsSync = nullptr;
 
     _sortableBounds.resize(_awaitedOwners.size() * NumbersInABox);
-    glGetNamedBufferSubData(_boundsBuffer, 0, static_cast<GLsizeiptr>(_sortableBounds.size() * sizeof(uint32_t)), _sortableBounds.data());
+    glGetNamedBufferSubData(_boundsBuffer.GetId(), 0, static_cast<GLsizeiptr>(_sortableBounds.size() * sizeof(uint32_t)), _sortableBounds.data());
     for (auto cloth{0uz}; cloth < _awaitedOwners.size(); ++cloth) {
         const auto* const numbers{_sortableBounds.data() + cloth * NumbersInABox};
         _bounds.push_back({.Owner = _awaitedOwners[cloth],
