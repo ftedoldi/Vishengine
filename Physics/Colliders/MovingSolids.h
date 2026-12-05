@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Physics/KinematicColliders.h"
-#include "Physics/Solid.h"
+#include "Physics/Colliders/KinematicColliders.h"
+#include "Physics/Colliders/Solid.h"
 
 #include <glm/vec3.hpp>
 

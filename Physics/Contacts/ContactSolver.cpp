@@ -1,7 +1,7 @@
 #include "ContactSolver.h"
 
-#include "Physics/ParticleConstants.h"
-#include "Physics/Solid.h"
+#include "Physics/Colliders/Solid.h"
+#include "Physics/Particles/ParticleConstants.h"
 
 #include <glm/geometric.hpp>
 

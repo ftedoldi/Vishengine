@@ -2,14 +2,14 @@
 
 #include "DataStructures/Plane.h"
 #include "DataStructures/RangeAllocator.h"
-#include "Physics/ColoredConstraints.h"
-#include "Physics/ContactFinder.h"
-#include "Physics/ContactSolver.h"
-#include "Physics/MovingPlanes.h"
-#include "Physics/MovingSolids.h"
-#include "Physics/ParticleArrays.h"
-#include "Physics/ParticleRange.h"
-#include "Physics/ParticleSolverSettings.h"
+#include "Physics/Colliders/MovingPlanes.h"
+#include "Physics/Colliders/MovingSolids.h"
+#include "Physics/Constraints/ColoredConstraints.h"
+#include "Physics/Contacts/ContactFinder.h"
+#include "Physics/Contacts/ContactSolver.h"
+#include "Physics/Particles/ParticleArrays.h"
+#include "Physics/Particles/ParticleRange.h"
+#include "Physics/Particles/ParticleSolverSettings.h"
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>

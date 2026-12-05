@@ -4,7 +4,7 @@
 #include "Events/WindowEvents.h"
 #include "FrameClock.h"
 #include "InputManager.h"
-#include "Physics/GpuParticleSolver.h"
+#include "Physics/Gpu/GpuParticleSolver.h"
 #include "RenderPipeline.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"

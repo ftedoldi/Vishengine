@@ -1,6 +1,6 @@
 #include "Solid.h"
 
-#include "Physics/TriangleBvh.h"
+#include "Physics/Colliders/TriangleBvh.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>

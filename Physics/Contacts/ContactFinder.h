@@ -1,13 +1,13 @@
 #pragma once
 
 #include "DataStructures/Box.h"
-#include "Physics/ContactPair.h"
-#include "Physics/MovingPlanes.h"
-#include "Physics/MovingSolids.h"
-#include "Physics/ParticleArrays.h"
-#include "Physics/ParticleRange.h"
-#include "Physics/ParticleSolverSettings.h"
-#include "Physics/SpatialHash.h"
+#include "DataStructures/SpatialHash.h"
+#include "Physics/Colliders/MovingPlanes.h"
+#include "Physics/Colliders/MovingSolids.h"
+#include "Physics/Contacts/ContactPair.h"
+#include "Physics/Particles/ParticleArrays.h"
+#include "Physics/Particles/ParticleRange.h"
+#include "Physics/Particles/ParticleSolverSettings.h"
 
 #include <glm/vec3.hpp>
 

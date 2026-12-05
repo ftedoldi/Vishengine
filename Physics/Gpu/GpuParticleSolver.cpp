@@ -1,7 +1,7 @@
 #include "GpuParticleSolver.h"
 
-#include "Physics/ParticleConstants.h"
-#include "Physics/TriangleBvh.h"
+#include "Physics/Colliders/TriangleBvh.h"
+#include "Physics/Particles/ParticleConstants.h"
 
 #include <glm/geometric.hpp>
 

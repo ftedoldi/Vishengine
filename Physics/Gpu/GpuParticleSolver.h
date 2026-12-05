@@ -2,11 +2,11 @@
 
 #include "DataStructures/Plane.h"
 #include "DataStructures/RangeAllocator.h"
-#include "Physics/ColoredConstraints.h"
-#include "Physics/MovingPlanes.h"
-#include "Physics/MovingSolids.h"
-#include "Physics/ParticleRange.h"
-#include "Physics/ParticleSolver.h"
+#include "Physics/Colliders/MovingPlanes.h"
+#include "Physics/Colliders/MovingSolids.h"
+#include "Physics/Constraints/ColoredConstraints.h"
+#include "Physics/Particles/ParticleRange.h"
+#include "Physics/Particles/ParticleSolver.h"
 #include "Shaders/Shader.h"
 
 #include <glad/gl.h>

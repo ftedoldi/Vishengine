@@ -2,8 +2,8 @@
 
 #include "Support/GlmTesting.h"
 
-#include "Physics/MovingSolids.h"
-#include "Physics/Solid.h"
+#include "Physics/Colliders/MovingSolids.h"
+#include "Physics/Colliders/Solid.h"
 
 #include <glm/gtc/quaternion.hpp>
 #include <gtest/gtest.h>

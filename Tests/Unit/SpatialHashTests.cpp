@@ -1,4 +1,4 @@
-#include "Physics/SpatialHash.h"
+#include "DataStructures/SpatialHash.h"
 
 #include <glm/geometric.hpp>
 #include <gmock/gmock.h>

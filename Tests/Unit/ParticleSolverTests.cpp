@@ -2,9 +2,9 @@
 
 #include "Support/GlmTesting.h"
 
-#include "Physics/ParticleSolver.h"
-#include "Physics/ParticleConstants.h"
-#include "Physics/TriangleBvh.h"
+#include "Physics/Particles/ParticleSolver.h"
+#include "Physics/Particles/ParticleConstants.h"
+#include "Physics/Colliders/TriangleBvh.h"
 
 #include <glm/ext/scalar_constants.hpp>
 #include <glm/geometric.hpp>

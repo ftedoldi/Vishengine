@@ -16,7 +16,7 @@
 #include "AssetStores/Texture.h"
 #include "Platform/Framebuffer.h"
 #include "Platform/GpuTimer.h"
-#include "Physics/ColoredConstraints.h"
+#include "Physics/Constraints/ColoredConstraints.h"
 #include "RenderingComponents/LineDrawer.h"
 #include "RenderingComponents/ParticleLineDrawer.h"
 #include "Resources/ParticleLines.h"

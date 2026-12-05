@@ -4,8 +4,8 @@
 #include "AssetStores/Handle.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Plane.h"
-#include "Physics/MovingSolids.h"
-#include "Physics/ParticleSolver.h"
+#include "Physics/Colliders/MovingSolids.h"
+#include "Physics/Particles/ParticleSolver.h"
 
 #include <entt/entt.hpp>
 #include <glm/vec3.hpp>

@@ -3,7 +3,7 @@
 
 #include "Support/GlmTesting.h"
 
-#include "Physics/TriangleBvh.h"
+#include "Physics/Colliders/TriangleBvh.h"
 
 #include <glm/geometric.hpp>
 #include <gtest/gtest.h>

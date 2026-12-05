@@ -1,7 +1,7 @@
 #pragma once
 
 #include "DataStructures/Plane.h"
-#include "Physics/KinematicColliders.h"
+#include "Physics/Colliders/KinematicColliders.h"
 
 #include <glm/vec3.hpp>
 

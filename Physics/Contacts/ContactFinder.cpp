@@ -1,8 +1,8 @@
 #include "ContactFinder.h"
 
 #include "Math/Geometry.h"
-#include "Physics/ParticleConstants.h"
-#include "Physics/Solid.h"
+#include "Physics/Colliders/Solid.h"
+#include "Physics/Particles/ParticleConstants.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>

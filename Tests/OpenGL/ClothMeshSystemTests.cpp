@@ -18,7 +18,7 @@
 #include "Core/MeshNodeFactory.h"
 #include "Core/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
-#include "Physics/GpuParticleSolver.h"
+#include "Physics/Gpu/GpuParticleSolver.h"
 #include "Platform/Paths.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/FrameTime.h"

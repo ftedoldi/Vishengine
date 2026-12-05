@@ -4,10 +4,10 @@
 #include "Support/LogTesting.h"
 #include "Support/OpenGLTest.h"
 
-#include "Physics/GpuParticleSolver.h"
-#include "Physics/ParticleSolver.h"
-#include "Physics/ParticleConstants.h"
-#include "Physics/TriangleBvh.h"
+#include "Physics/Gpu/GpuParticleSolver.h"
+#include "Physics/Particles/ParticleSolver.h"
+#include "Physics/Particles/ParticleConstants.h"
+#include "Physics/Colliders/TriangleBvh.h"
 #include "Platform/Paths.h"
 
 #include <gmock/gmock.h>

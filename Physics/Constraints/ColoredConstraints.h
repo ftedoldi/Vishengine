@@ -1,7 +1,7 @@
 #pragma once
 
 #include "DataStructures/RangeAllocator.h"
-#include "Physics/ParticleRange.h"
+#include "Physics/Particles/ParticleRange.h"
 
 #include <array>
 #include <cstdint>

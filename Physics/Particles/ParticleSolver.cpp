@@ -1,6 +1,6 @@
 #include "ParticleSolver.h"
 
-#include "Physics/ParticleConstants.h"
+#include "Physics/Particles/ParticleConstants.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>

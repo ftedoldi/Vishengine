@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Physics/ParticleRange.h"
+#include "Physics/Particles/ParticleRange.h"
 
 // Where the particles and the constraints of an entity are in a solver of PhysicsSystem, which adds this component when it makes them,
 // and frees them when it goes.
