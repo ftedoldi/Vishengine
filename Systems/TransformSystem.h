@@ -11,24 +11,27 @@
 class ThreadPool;
 
 // Computes the world transforms. With a thread pool, large updates are split among its threads.
-// reads: RelativeTransform, Relationship, MeshNode, BoundingBox, DirectionalLight
-// writes: WorldTransform (patched, for the mesh entities), WorldBoundingBox, ViewTransform (not of the directional lights),
-//         TransformChanges (resource), TransformDirtyFlag (cleared)
+// reads: RelativeTransform, Relationship, MeshNode, DirectionalLight
+// writes: WorldTransform (patched, for the mesh entities), ViewTransform (not of the directional lights), TransformChanges (resource),
+//         TransformDirtyFlag (cleared)
 class TransformSystem {
 public:
     explicit TransformSystem(ThreadPool* threadPool = nullptr);
+
+#pragma region Update
 
     void Init(entt::registry& registry);
 
     void Update(entt::registry& registry);
 
+#pragma endregion
+
 private:
-    // What a chunk of a parallel loop produces: the registry signals and the new components are left to the calling thread.
+    // What a chunk of a parallel loop produces: the registry signals are left to the calling thread.
     struct ChunkOutput {
         // The next entities to update.
         std::vector<entt::entity> Entities{};
         std::vector<entt::entity> ChangedMeshes{};
-        std::vector<entt::entity> WithoutWorldBoundingBox{};
     };
 
     // Calls function(begin, end, chunk output) for chunks of [0, count), then moves the Entities of the chunks, in order, to

@@ -2,10 +2,14 @@
 
 #include "AssetStores/AssetLibrary.h"
 #include "Events/WindowEvents.h"
+#include "FrameClock.h"
 #include "InputManager.h"
+#include "Physics/GpuParticleSolver.h"
 #include "RenderPipeline.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
+#include "Systems/ClothMeshSystem.h"
+#include "Systems/PhysicsSystem.h"
 #include "Systems/TransformSystem.h"
 #include "ThreadPool.h"
 #include "Window.h"
@@ -22,10 +26,13 @@ public:
     Engine();
 
     Engine(const Engine&) = delete;
+
     Engine& operator=(const Engine&) = delete;
 
     // Calls frame until the window is closed; also while the window is being resized.
     void Run(std::move_only_function<void()> frame);
+
+#pragma region Scene
 
     // Loads the model at modelPath, falling back to the bundled default scene when it is empty or fails to load, and adds the
     // default lights.
@@ -37,9 +44,14 @@ public:
     // Adds a framebuffer with the size of the window, and a color texture.
     Handle<Framebuffer> AddViewportFramebuffer();
 
+#pragma endregion
+
+#pragma region Frame phases
+
     // ---- The phases of a frame. Each lists its systems in order, and why.
 
     // What happened outside of the systems since the last frame becomes data: events, time, input. It may create entities.
+    // The time: FrameTime, with the steps that the simulation makes in this frame, as SimulationSettings say.
     void BeginFrame();
 
     void Simulate();
@@ -49,19 +61,29 @@ public:
     // Destroys the dead entities and shows the frame.
     void EndFrame();
 
-    // ----
+#pragma endregion
 
-    [[nodiscard]] entt::registry& GetRegistry() { return _registry; }
+#pragma region Getters
+
+    [[nodiscard]] entt::registry& GetRegistry();
+
+    // What the scene is drawn with, e.g. to make objects from code with MeshShapes and MeshNodeFactory.
+    [[nodiscard]] AssetLibrary& GetAssets();
+
+    // For the systems of the application that split their work among threads.
+    [[nodiscard]] ThreadPool& GetThreadPool();
 
     // For what is outside of the systems, e.g. the window and the editor.
-    [[nodiscard]] entt::dispatcher& GetDispatcher() const { return _dispatcher; }
+    [[nodiscard]] entt::dispatcher& GetDispatcher() const;
 
-    [[nodiscard]] const Window& GetWindow() const { return _window; }
+    [[nodiscard]] const Window& GetWindow() const;
 
-    [[nodiscard]] const FramebufferStore& GetFramebuffers() const { return _framebuffers; }
+    [[nodiscard]] const FramebufferStore& GetFramebuffers() const;
 
     // Where the application draws its main view.
-    [[nodiscard]] Handle<Framebuffer> GetMainFramebuffer() const { return _mainFramebuffer; }
+    [[nodiscard]] Handle<Framebuffer> GetMainFramebuffer() const;
+
+#pragma endregion
 
 private:
     // Creates the singletons of the scene, in the registry context, and the registry bindings.
@@ -89,6 +111,8 @@ private:
 
     ThreadPool _threadPool{};
 
+    FrameClock _clock{};
+
     AssetLibrary _assets;
 
     RenderShaders _shaders;
@@ -102,4 +126,11 @@ private:
     InputManager _inputManager;
 
     TransformSystem _transformSystem;
+
+    // Before the system that adds to it.
+    GpuParticleSolver _gpuParticleSolver;
+
+    PhysicsSystem _physicsSystem;
+
+    ClothMeshSystem _clothMeshSystem;
 };

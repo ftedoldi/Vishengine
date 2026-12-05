@@ -1,6 +1,7 @@
 #include "ToolbarPanel.h"
 
 #include "EditorWidgets.h"
+#include "Resources/SimulationSettings.h"
 
 #include "imgui.h"
 
@@ -25,7 +26,7 @@ float ToolbarPanel::GetHeight() {
     return ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y;
 }
 
-void ToolbarPanel::Draw() {
+void ToolbarPanel::Draw(entt::registry& registry) {
     using EditorWidgets::Icon;
     using EditorWidgets::IconButton;
 
@@ -58,16 +59,31 @@ void ToolbarPanel::Draw() {
     ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("%s   Hold Ctrl to snap", isWorld ? "World" : "Local");
 
-    // Play controls, centered. Play mode does not exist yet: they are shown disabled rather than doing nothing.
+    // Play controls, centered.
     const float buttonSize{ImGui::GetFrameHeight()};
-    const float playControlsWidth{buttonSize * 3.f + ImGui::GetStyle().ItemSpacing.x * 2.f};
+    const float playControlsWidth{buttonSize * 4.f + ImGui::GetStyle().ItemSpacing.x * 3.f};
     ImGui::SameLine((ImGui::GetWindowWidth() - playControlsWidth) * 0.5f);
+    auto* const simulation{registry.ctx().find<SimulationSettings>()};
+    ImGui::BeginDisabled(!simulation);
+    const bool isPaused{!simulation || simulation->IsPaused};
+    if (IconButton("##Play", Icon::Play, "Run the simulation", !isPaused)) {
+        simulation->IsPaused = false;
+    }
+    ImGui::SameLine();
+    if (IconButton("##Pause", Icon::Pause, "Pause the simulation", simulation && isPaused)) {
+        simulation->IsPaused = true;
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!isPaused);
+    if (IconButton("##Step", Icon::Step, "One step of the simulation (while paused)")) {
+        ++simulation->PendingSteps;
+    }
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    // Without a copy of the scene taken at Play, there is nothing to go back to.
     ImGui::BeginDisabled();
-    IconButton("##Play", Icon::Play, "Play mode is not available yet");
-    ImGui::SameLine();
-    IconButton("##Pause", Icon::Pause, "Play mode is not available yet");
-    ImGui::SameLine();
-    IconButton("##Stop", Icon::Stop, "Play mode is not available yet");
+    IconButton("##Stop", Icon::Stop, "Going back to the scene as it was before Play is not available yet");
     ImGui::EndDisabled();
 
     ImGui::PopStyleVar();

@@ -4,7 +4,6 @@
 #include "Components/BoundingBox.h"
 #include "Components/OctreeLocation.h"
 #include "Components/Transforms/WorldTransform.h"
-#include "Components/WorldBoundingBox.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Frustum.h"
 
@@ -14,7 +13,6 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <limits>
 
 namespace {
 
@@ -63,11 +61,6 @@ int GetOctant(const OC::Node& node, const glm::vec3 position) {
 glm::vec3 GetOctantCenter(const OC::Node& node, const int octant) {
     const float offset{node.HalfWidth * 0.5f};
     return node.Center + glm::vec3{(octant & 1) ? offset : -offset, (octant & 2) ? offset : -offset, (octant & 4) ? offset : -offset};
-}
-
-Box GetBounds(const entt::entity entity, entt::registry& registry) {
-    const auto* const worldBoundingBox{registry.try_get<WorldBoundingBox>(entity)};
-    return worldBoundingBox ? worldBoundingBox->Box : CoordUtils::ComputeWorldSpaceBox(entity, registry);
 }
 
 void CollectAll(const OC::Node& node, std::vector<entt::entity>& result) {
@@ -126,26 +119,23 @@ void RemoveEntry(OC::Node* const node, const uint32_t index, Locations& location
 
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Public functions
-// ---------------------------------------------------------------------------------------------------------------------
-
 Box OC::GetLooseBounds(const Node& node) {
     return Box::FromCenterHalfWidth(node.Center, glm::vec3{node.HalfWidth * LooseFactor});
 }
+
+#pragma region Entities
 
 void Octree::Init(entt::registry& registry, const int32_t maxDepth) {
     _nodes.clear();
     _freeNodes.clear();
 
-    Box sceneBoundingBox{glm::vec3{std::numeric_limits<float>::max()}, glm::vec3{std::numeric_limits<float>::lowest()}};
+    auto sceneBoundingBox{Box::Empty()};
     const auto boundingBoxView{registry.view<BoundingBox, WorldTransform>()};
     bool isEmpty{true};
     for (const auto entity : boundingBoxView) {
         const auto bounds{CoordUtils::ComputeWorldSpaceBox(entity, registry)};
         if (IsValid(bounds)) {
-            sceneBoundingBox.Min = glm::min(sceneBoundingBox.Min, bounds.Min);
-            sceneBoundingBox.Max = glm::max(sceneBoundingBox.Max, bounds.Max);
+            sceneBoundingBox.Grow(bounds);
             isEmpty = false;
         }
     }
@@ -173,19 +163,19 @@ void Octree::Init(entt::registry& registry, const int32_t maxDepth) {
 void Octree::Insert(const entt::entity entity, entt::registry& registry) {
     assert(_rootNode);
     registry.emplace<OctreeLocation>(entity);
-    _insert(entity, GetBounds(entity, registry), registry.storage<OctreeLocation>());
+    _insert(entity, CoordUtils::ComputeWorldSpaceBox(entity, registry), registry.storage<OctreeLocation>());
 }
 
 void Octree::Update(const entt::entity entity, entt::registry& registry) {
-    _updateEntry(entity, GetBounds(entity, registry), registry.storage<OctreeLocation>());
+    _updateEntry(entity, CoordUtils::ComputeWorldSpaceBox(entity, registry), registry.storage<OctreeLocation>());
 }
 
-void Octree::Update(const std::span<const entt::entity> entities, entt::registry& registry) {
+void Octree::Update(const std::span<const entt::entity> entities, const std::span<const Box> bounds, entt::registry& registry) {
+    assert(bounds.size() == entities.size());
     auto& locations{registry.storage<OctreeLocation>()};
-    const auto& worldBoundingBoxes{registry.storage<WorldBoundingBox>()};
-    for (const auto entity : entities) {
-        if (locations.contains(entity)) {
-            _updateEntry(entity, worldBoundingBoxes.contains(entity) ? worldBoundingBoxes.get(entity).Box : CoordUtils::ComputeWorldSpaceBox(entity, registry), locations);
+    for (std::size_t i{0}; i < entities.size(); ++i) {
+        if (locations.contains(entities[i])) {
+            _updateEntry(entities[i], bounds[i], locations);
         }
     }
 }
@@ -205,6 +195,10 @@ void Octree::Remove(const entt::entity entity, entt::registry& registry) {
     _shrink();
 }
 
+#pragma endregion
+
+#pragma region Queries
+
 std::optional<RaycastHit> Octree::Raycast(const Ray& ray, const entt::registry& registry) const {
     return Raycast(ray, registry, [](entt::entity) { return true; });
 }
@@ -217,6 +211,10 @@ std::vector<entt::entity> Octree::QueryFrustum(const Frustum& frustum) const {
     return result;
 }
 
+#pragma endregion
+
+#pragma region Getters
+
 const OC::Node* Octree::GetRootNode() const {
     return _rootNode;
 }
@@ -225,9 +223,9 @@ std::size_t Octree::GetNodeCount() const {
     return _nodes.size() - _freeNodes.size();
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Entries
-// ---------------------------------------------------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region Entries
 
 template<typename Locations>
 void Octree::_updateEntry(const entt::entity entity, const Box& bounds, Locations& locations) {
@@ -293,9 +291,9 @@ void Octree::_insertBelow(OC::Node* node, const entt::entity entity, const Box& 
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Nodes
-// ---------------------------------------------------------------------------------------------------------------------
+#pragma endregion
+
+#pragma region Nodes
 
 template<typename Locations>
 void Octree::_split(OC::Node* const node, Locations& locations) {
@@ -456,3 +454,5 @@ void Octree::_deleteNode(OC::Node* const node) {
     node->Entries = std::move(entries);
     _freeNodes.push_back(node);
 }
+
+#pragma endregion

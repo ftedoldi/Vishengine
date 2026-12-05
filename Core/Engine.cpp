@@ -8,20 +8,22 @@
 #include "ModelLoader.h"
 #include "Platform/Framebuffer.h"
 #include "Platform/Paths.h"
-#include "Platform/Time.h"
-#include "RegistryBindings.h"
 #include "RenderTargetFactory.h"
+#include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
+#include "Resources/DisplaySettings.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
 #include "Resources/MeshPicking.h"
+#include "Resources/ParticleLines.h"
+#include "Resources/PhysicsSettings.h"
+#include "Resources/SimulationSettings.h"
 #include "Resources/TransformChanges.h"
 #include "Resources/ViewportSizes.h"
 #include "ScopedTimer.h"
 #include "Systems/CameraProjectionSystem.h"
 #include "Systems/DestroyDeadSystem.h"
 #include "Systems/DirectionalLightSystem.h"
-#include "Systems/SpatialSystem.h"
 #include "TransformUtils.h"
 
 #include <memory>
@@ -34,58 +36,13 @@ Engine::Engine()
       _mainFramebuffer{AddViewportFramebuffer()},
       _renderPipeline{_registry, _assets, _shaders, _framebuffers},
       _inputManager{_window.GetGLFWWindow()},
-      _transformSystem{&_threadPool} {
+      _transformSystem{&_threadPool},
+      _gpuParticleSolver{Paths::GetShadersDirectory()},
+      _physicsSystem{_registry, &_gpuParticleSolver, &_assets.Meshes},
+      _clothMeshSystem{_assets.Meshes, _assets.Materials, Paths::GetShadersDirectory()} {
     _dispatcher.sink<WindowsEvents::MousePressedEvent>().connect<&Engine::_onMousePressed>(this);
     _dispatcher.sink<WindowsEvents::MouseScrolledEvent>().connect<&Engine::_onMouseScrolled>(this);
     _initResources();
-}
-
-void Engine::_initResources() {
-    auto& context{_registry.ctx()};
-    context.emplace<FrameTime>();
-    context.emplace<InputState>();
-    context.emplace<ViewportSizes>();
-    context.emplace<TransformChanges>();
-    context.emplace<DebugLines>();
-    context.emplace<MeshPicking>();
-    RegistryBindings::ConnectOctree(_registry);
-}
-
-Handle<Framebuffer> Engine::AddViewportFramebuffer() {
-    FramebufferSpec spec{};
-    spec.Width = _window.GetWidth();
-    spec.Height = _window.GetHeight();
-    spec.ColorAttachments.push_back(AttachmentSpec{
-        .Format = AttachmentFormat::RGB8,
-        .Storage = AttachmentStorage::Texture});
-    spec.DepthAttachment = AttachmentSpec{
-        .Format = AttachmentFormat::Depth24Stencil8,
-        .Storage = AttachmentStorage::Renderbuffer};
-    return _framebuffers.Add(std::make_unique<Framebuffer>(std::move(spec)));
-}
-
-void Engine::LoadScene(const std::filesystem::path& modelPath) {
-    const std::filesystem::path defaultScenePath{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf"};
-
-    bool isSceneLoaded{false};
-    if (!modelPath.empty()) {
-        isSceneLoaded = ImportModel(modelPath);
-        if (!isSceneLoaded) {
-            Log::Warning("Falling back to the default scene: {}", Paths::ToUtf8(defaultScenePath));
-        }
-    }
-    if (!isSceneLoaded && !ImportModel(defaultScenePath)) {
-        Log::Error("Could not load the default scene, starting with an empty scene.");
-    }
-    _transformSystem.Init(_registry);
-    SpatialSystem::Init(_registry);
-    _addDefaultLights();
-}
-
-bool Engine::ImportModel(const std::filesystem::path& modelPath) {
-    // New entities are picked up by the systems: TransformSystem (dirty flag) and SpatialSystem (new bounding boxes).
-    ModelLoader modelLoader{_registry, _assets};
-    return modelLoader.ImportModel(modelPath);
 }
 
 void Engine::Run(std::move_only_function<void()> frame) {
@@ -116,23 +73,69 @@ void Engine::Run(std::move_only_function<void()> frame) {
     _window.SetRefreshCallback({});
 }
 
+#pragma region Scene
+
+void Engine::LoadScene(const std::filesystem::path& modelPath) {
+    const std::filesystem::path defaultScenePath{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf"};
+
+    bool isSceneLoaded{false};
+    if (!modelPath.empty()) {
+        isSceneLoaded = ImportModel(modelPath);
+        if (!isSceneLoaded) {
+            Log::Warning("Falling back to the default scene: {}", Paths::ToUtf8(defaultScenePath));
+        }
+    }
+    if (!isSceneLoaded && !ImportModel(defaultScenePath)) {
+        Log::Error("Could not load the default scene, starting with an empty scene.");
+    }
+    _transformSystem.Init(_registry);
+    _addDefaultLights();
+}
+
+bool Engine::ImportModel(const std::filesystem::path& modelPath) {
+    // New entities are picked up by the systems: TransformSystem (dirty flag), and in the editor SpatialSystem (new bounding boxes).
+    ModelLoader modelLoader{_registry, _assets};
+    return modelLoader.ImportModel(modelPath);
+}
+
+Handle<Framebuffer> Engine::AddViewportFramebuffer() {
+    FramebufferSpec spec{};
+    spec.Width = _window.GetWidth();
+    spec.Height = _window.GetHeight();
+    spec.ColorAttachments.push_back(AttachmentSpec{
+        .Format = AttachmentFormat::RGB8,
+        .Storage = AttachmentStorage::Texture});
+    spec.DepthAttachment = AttachmentSpec{
+        .Format = AttachmentFormat::Depth24Stencil8,
+        .Storage = AttachmentStorage::Renderbuffer};
+    return _framebuffers.Add(std::make_unique<Framebuffer>(std::move(spec)));
+}
+
+#pragma endregion
+
+#pragma region Frame phases
+
 void Engine::BeginFrame() {
     // Before the events: the ones of the mouse buttons and of the wheel are added to it.
     _registry.ctx().get<InputState>() = _inputManager.Update();
     _dispatcher.update();
-    Time::UpdateDeltaTime();
-    _registry.ctx().get<FrameTime>().DeltaSeconds = Time::GetDeltaTime();
+    auto& context{_registry.ctx()};
+    context.get<FrameTime>() = _clock.Tick(glfwGetTime(), context.get<SimulationSettings>());
 }
 
 void Engine::Simulate() {
+    // First: the simulated objects move, then the transforms follow them. reads: FrameTime, PhysicsSettings.
+    // writes: ParticleBody, ClothShapes, DebugLines, ParticleLines
+    { PROFILE_SCOPE("Physics");           _physicsSystem.Update(_registry); }
+    // After Physics: where the particles of the cloths are. Before Transform: a mesh made now is placed with its node in this frame.
+    // reads: ClothShapes. writes: ClothMesh, the mesh nodes of the cloths, BoundingBox
+    { PROFILE_SCOPE("Cloth meshes");      _clothMeshSystem.Update(_registry); }
     // writes: WorldTransform, ViewTransform, TransformChanges
     { PROFILE_SCOPE("Transform");         _transformSystem.Update(_registry); }
     // After Transform: WorldTransform of the camera and of the lights. writes: ViewTransform and Projection of the lights
     { PROFILE_SCOPE("Directional Light"); DirectionalLightSystem::Update(_registry); }
     // writes: Projection of the cameras
     { PROFILE_SCOPE("Projection");        CameraProjectionSystem::Update(_registry); }
-    // After Transform: TransformChanges, WorldTransform, WorldBoundingBox. writes: OctreeLocation, Octree
-    { PROFILE_SCOPE("Spatial");           SpatialSystem::Update(_registry); }
 }
 
 void Engine::Render() {
@@ -142,15 +145,58 @@ void Engine::Render() {
 void Engine::EndFrame() {
     // After every system: none of them has an entity disappear while it uses it.
     { PROFILE_SCOPE("Cleanup"); DestroyDeadSystem::Update(_registry); }
+    // reads: DisplaySettings
+    _window.SetVSync(_registry.ctx().get<DisplaySettings>().VSync);
     { PROFILE_SCOPE("SwapBuffers"); _window.Update(); }
 }
 
-void Engine::_onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent) {
-    _registry.ctx().get<InputState>().MouseButtonEvents.push_back(mousePressedEvent);
+#pragma endregion
+
+#pragma region Getters
+
+entt::registry& Engine::GetRegistry() {
+    return _registry;
 }
 
-void Engine::_onMouseScrolled(const WindowsEvents::MouseScrolledEvent& mouseScrolledEvent) {
-    _registry.ctx().get<InputState>().ScrollDelta += mouseScrolledEvent.YOffset;
+AssetLibrary& Engine::GetAssets() {
+    return _assets;
+}
+
+ThreadPool& Engine::GetThreadPool() {
+    return _threadPool;
+}
+
+entt::dispatcher& Engine::GetDispatcher() const {
+    return _dispatcher;
+}
+
+const Window& Engine::GetWindow() const {
+    return _window;
+}
+
+const FramebufferStore& Engine::GetFramebuffers() const {
+    return _framebuffers;
+}
+
+Handle<Framebuffer> Engine::GetMainFramebuffer() const {
+    return _mainFramebuffer;
+}
+
+#pragma endregion
+
+void Engine::_initResources() {
+    auto& context{_registry.ctx()};
+    context.emplace<FrameTime>();
+    context.emplace<SimulationSettings>();
+    context.emplace<PhysicsSettings>();
+    context.emplace<DisplaySettings>();
+    context.emplace<InputState>();
+    context.emplace<ViewportSizes>();
+    context.emplace<TransformChanges>();
+    context.emplace<DebugLines>();
+    context.emplace<ParticleLines>();
+    context.emplace<ClothShapes>();
+    context.emplace<MeshPicking>();
 }
 
 void Engine::_addDefaultLights() {
@@ -181,4 +227,12 @@ void Engine::_addDefaultLights() {
     shadowSpec.ResizableWithViewport = false;
     const auto shadowMap{_framebuffers.Add(std::make_unique<Framebuffer>(std::move(shadowSpec)))};
     RenderTargetFactory::CreateShadowMap(_registry, dirLightEntity, shadowMap);
+}
+
+void Engine::_onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent) {
+    _registry.ctx().get<InputState>().MouseButtonEvents.push_back(mousePressedEvent);
+}
+
+void Engine::_onMouseScrolled(const WindowsEvents::MouseScrolledEvent& mouseScrolledEvent) {
+    _registry.ctx().get<InputState>().ScrollDelta += mouseScrolledEvent.YOffset;
 }

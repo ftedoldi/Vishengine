@@ -31,6 +31,7 @@ namespace Colors {
     inline constexpr ImVec4 Mesh{0.45f, 0.70f, 1.00f, 1.00f};
     inline constexpr ImVec4 Light{1.00f, 0.80f, 0.35f, 1.00f};
     inline constexpr ImVec4 Camera{0.70f, 0.55f, 0.95f, 1.00f};
+    inline constexpr ImVec4 Physics{1.00f, 0.60f, 0.10f, 1.00f};
     inline constexpr ImVec4 Folder{0.93f, 0.70f, 0.35f, 1.00f};
     inline constexpr ImVec4 File{0.62f, 0.65f, 0.72f, 1.00f};
 }
@@ -46,11 +47,15 @@ struct Fonts {
 
 [[nodiscard]] const Fonts& GetFonts();
 
+#pragma region Setup
+
 // Loads the editor fonts. Must be called once after ImGui::CreateContext(). Falls back to ImGui's built-in font when
 // the font files cannot be found.
 void LoadFonts();
 
 // Applies the editor style; dpiScale is the monitor content scale (1 = 96 DPI).
 void Apply(float dpiScale);
+
+#pragma endregion
 
 }

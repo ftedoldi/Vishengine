@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,6 +25,7 @@ enum class Icon {
     Image,
     Play,
     Pause,
+    Step,
     Stop,
     Translate,
     Rotate,
@@ -41,6 +43,8 @@ enum class Icon {
 
 [[nodiscard]] ImU32 ToU32(ImVec4 color);
 
+#pragma region Icons
+
 // Draws icon centered at center, fitting a size x size square.
 void DrawIcon(ImDrawList* drawList, Icon icon, ImVec2 center, float size, ImU32 color);
 
@@ -50,13 +54,25 @@ void InlineIcon(Icon icon, ImVec4 color);
 // A square, frame-height button showing an icon. Selected buttons are highlighted with the accent color.
 bool IconButton(const char* id, Icon icon, const char* tooltip, bool selected = false);
 
+#pragma endregion
+
+#pragma region Properties
+
 // Two-column "label | value" layout used by the inspector. Every *Property call adds a row.
 bool BeginPropertyTable(const char* id);
+
 void EndPropertyTable();
 
 // min = max = 0 means no limits.
 bool FloatProperty(const char* label, float& value, float speed = 0.05f, float min = 0.f, float max = 0.f,
                    const char* format = "%.3f");
+
+bool UintProperty(const char* label, uint32_t& value, uint32_t min, uint32_t max);
+
+bool BoolProperty(const char* label, bool& value);
+
+// A choice among names: choice is the index of the chosen one.
+bool ChoiceProperty(const char* label, int& choice, std::span<const char* const> names);
 
 // Three drag fields colored like the axes; clicking an axis label resets that component to resetValue.
 bool Vec3Property(const char* label, glm::vec3& value, float resetValue = 0.f, float speed = 0.05f,
@@ -68,10 +84,15 @@ bool TextProperty(const char* label, std::string& text);
 
 void ReadOnlyProperty(const char* label, const char* value);
 
+#pragma endregion
+
 // A framed, collapsible component section with an icon. When removeRequested is not null, a "..." menu offers to
 // remove the component. Call EndComponent() only when it returned true.
 bool BeginComponent(const char* label, Icon icon, ImVec4 iconColor, bool* removeRequested = nullptr);
+
 void EndComponent();
+
+#pragma region Other widgets
 
 // A text field with a search icon and a clear button; returns true when the text changed.
 // width is the total width (field + clear button); 0 fills the available width.
@@ -79,6 +100,8 @@ bool SearchField(const char* id, std::span<char> buffer, const char* hint = "Sea
 
 // Muted text centered in the remaining content region, for empty panels.
 void EmptyState(const char* text);
+
+#pragma endregion
 
 // Case-insensitive substring match; an empty needle matches everything.
 [[nodiscard]] bool ContainsIgnoreCase(std::string_view haystack, std::string_view needle);

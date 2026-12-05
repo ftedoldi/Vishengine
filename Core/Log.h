@@ -31,39 +31,39 @@ struct LogEntry {
 // Thread-safe: OpenGL debug messages may be reported from driver threads.
 class Log {
 public:
+#pragma region Writing
+
     static void Write(LogLevel level, std::string_view message);
 
     template<typename... Args>
-    static void Info(std::format_string<Args...> format, Args&&... args) {
-        Write(LogLevel::Info, std::format(format, std::forward<Args>(args)...));
-    }
+    static void Info(std::format_string<Args...> format, Args&&... args);
 
     template<typename... Args>
-    static void Warning(std::format_string<Args...> format, Args&&... args) {
-        Write(LogLevel::Warning, std::format(format, std::forward<Args>(args)...));
-    }
+    static void Warning(std::format_string<Args...> format, Args&&... args);
 
     template<typename... Args>
-    static void Error(std::format_string<Args...> format, Args&&... args) {
-        Write(LogLevel::Error, std::format(format, std::forward<Args>(args)...));
-    }
+    static void Error(std::format_string<Args...> format, Args&&... args);
 
     static void Clear();
+
+#pragma endregion
 
     // Locked, read-only access to the stored entries. Keep the view alive only for as long as needed.
     class EntriesView {
     public:
-        [[nodiscard]] const std::deque<LogEntry>& Entries() const { return _entries; }
+#pragma region EntriesView getters
+
+        [[nodiscard]] const std::deque<LogEntry>& Entries() const;
 
         // Incremented every time an entry is added or updated: lets the console detect new messages.
-        [[nodiscard]] uint64_t Revision() const { return _revision; }
+        [[nodiscard]] uint64_t Revision() const;
+
+#pragma endregion
 
     private:
         friend class Log;
 
-        // Members are initialized in declaration order, so the revision is read once the lock is held.
-        EntriesView(std::mutex& mutex, const std::deque<LogEntry>& entries, const uint64_t& revision)
-            : _lock{mutex}, _entries{entries}, _revision{revision} {}
+        EntriesView(std::mutex& mutex, const std::deque<LogEntry>& entries, const uint64_t& revision);
 
         std::lock_guard<std::mutex> _lock;
         const std::deque<LogEntry>& _entries;
@@ -71,8 +71,23 @@ public:
     };
 
     [[nodiscard]] static EntriesView GetEntries();
-
-private:
-    // Oldest entries are dropped beyond this limit.
-    static constexpr std::size_t MaxEntries{5000};
 };
+
+#pragma region Writing
+
+template<typename... Args>
+void Log::Info(std::format_string<Args...> format, Args&&... args) {
+    Write(LogLevel::Info, std::format(format, std::forward<Args>(args)...));
+}
+
+template<typename... Args>
+void Log::Warning(std::format_string<Args...> format, Args&&... args) {
+    Write(LogLevel::Warning, std::format(format, std::forward<Args>(args)...));
+}
+
+template<typename... Args>
+void Log::Error(std::format_string<Args...> format, Args&&... args) {
+    Write(LogLevel::Error, std::format(format, std::forward<Args>(args)...));
+}
+
+#pragma endregion

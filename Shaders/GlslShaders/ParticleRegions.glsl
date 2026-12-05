@@ -1,0 +1,62 @@
+#version 460 core
+
+// Once in a step: which particles of the objects have something to touch. Run twice: mark the regions, then look at them.
+// See Docs/Physics.md.
+
+layout (local_size_x = 64) in;
+
+#include "ParticleStep.glsl"
+
+// xyz: position. w: inverse mass, 0 for a fixed particle.
+layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
+// xyz: velocity. w: radius, 0 for a particle that does not collide.
+layout (std430, binding = 1) readonly buffer Velocities { vec4 velocities[]; };
+// For each slot: the smallest and the largest group that marked it. The largest number and 0 before any does.
+layout (std430, binding = 3) buffer Regions { uint regions[]; };
+
+#include "ParticleCells.glsl"
+
+// The first run, or the second.
+uniform bool IsMarking;
+
+// Along each axis, at most. Beyond them a particle is looked for around where it is.
+const float MaxRegionsReached = 1.5;
+
+void main() {
+    const uint particle = gl_GlobalInvocationID.x;
+    if (particle >= ParticleCount) {
+        return;
+    }
+    const vec4 velocityAndRadius = velocities[particle];
+    if (velocityAndRadius.w <= 0.0) {
+        return;
+    }
+    const uint group = links[LinksPerParticle * particle + LinkGroup] & GroupMask;
+    if (!IsMarking && group == 0) {
+        return;
+    }
+    // Where it may be during the step, and its radius beyond.
+    const float reach = min(velocityAndRadius.w + length(velocityAndRadius.xyz) * StepSeconds + StepSlack, MaxRegionsReached / InverseRegionSize);
+    const vec3 position = positions[particle].xyz;
+    const ivec3 firstRegion = ivec3(floor((position - reach) * InverseRegionSize));
+    const ivec3 lastRegion = ivec3(floor((position + reach) * InverseRegionSize));
+    bool isNearOthers = false;
+    for (int x = firstRegion.x; x <= lastRegion.x; ++x) {
+        for (int y = firstRegion.y; y <= lastRegion.y; ++y) {
+            for (int z = firstRegion.z; z <= lastRegion.z; ++z) {
+                const uint slot = SlotOf(ivec3(x, y, z));
+                if (IsMarking) {
+                    atomicMin(regions[2 * slot], group);
+                    atomicMax(regions[2 * slot + 1], group);
+                } else {
+                    // Another group, or no group. Two regions may share a slot.
+                    isNearOthers = isNearOthers || regions[2 * slot] != group || regions[2 * slot + 1] != group;
+                }
+            }
+        }
+    }
+    if (!IsMarking) {
+        const bool isKeptOutOfItsObject = links[LinksPerParticle * particle + LinkSelfDistance] != 0u;
+        links[LinksPerParticle * particle + LinkGroup] = group | (isNearOthers || isKeptOutOfItsObject ? SearchesBit : 0u);
+    }
+}

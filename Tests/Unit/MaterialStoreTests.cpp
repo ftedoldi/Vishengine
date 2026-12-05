@@ -102,3 +102,47 @@ TEST_F(MaterialStoreTest, StopsListeningToTheRegistryWhenDestroyed) {
     Materials.reset();
     EXPECT_NO_FATAL_FAILURE(Registry.destroy(entity));
 }
+
+TEST_F(MaterialStoreTest, AHeldMaterialOutlivesTheEntitiesThatUseIt) {
+    const HeldMaterial held{*Materials, Materials->Add(Red)};
+    Registry.destroy(MakeEntity(held.Get()));
+    ASSERT_NE(Materials->Get(held.Get()), nullptr);
+    // Still usable for the next ones.
+    Registry.destroy(MakeEntity(held.Get()));
+    EXPECT_NE(Materials->Get(held.Get()), nullptr);
+}
+
+TEST_F(MaterialStoreTest, AHeldMaterialIsReleasedWithItsHolder) {
+    Handle<MaterialAsset> red{};
+    {
+        const HeldMaterial held{*Materials, Materials->Add(Red)};
+        red = held.Get();
+    }
+    EXPECT_EQ(Materials->Get(red), nullptr) << "not kept as one that has never been used";
+}
+
+TEST_F(MaterialStoreTest, AHeldMaterialStaysWhileEntitiesUseIt) {
+    Handle<MaterialAsset> red{};
+    entt::entity entity{};
+    {
+        const HeldMaterial held{*Materials, Materials->Add(Red)};
+        red = held.Get();
+        entity = MakeEntity(red);
+    }
+    EXPECT_NE(Materials->Get(red), nullptr);
+    Registry.destroy(entity);
+    EXPECT_EQ(Materials->Get(red), nullptr);
+}
+
+TEST_F(MaterialStoreTest, AHolderCanBeMoved) {
+    HeldMaterial first{*Materials, Materials->Add(Red)};
+    const auto red{first.Get()};
+    HeldMaterial second{std::move(first)};
+    EXPECT_FALSE(first.Get());
+    EXPECT_EQ(second.Get(), red);
+    HeldMaterial third{};
+    third = std::move(second);
+    EXPECT_NE(Materials->Get(red), nullptr) << "a single reference, moved";
+    third = HeldMaterial{};
+    EXPECT_EQ(Materials->Get(red), nullptr);
+}

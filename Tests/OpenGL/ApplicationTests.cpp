@@ -6,11 +6,15 @@
 #include "Support/TempDirectory.h"
 #include "Support/TestAssets.h"
 
+#include "Components/OctreeLocation.h"
 #include "Core/Game.h"
 #include "Editor/EditorApplication.h"
 #include "Platform/Paths.h"
+#include "DataStructures/Octree.h"
 #include "Platform/Profiler.h"
+#include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
+#include "Resources/SimulationSettings.h"
 
 #include "imgui.h"
 
@@ -102,7 +106,7 @@ TEST_F(ApplicationTest, EverySystemRunsEachFrame) {
         EditorApplication editor{};
         Run(editor);
     }
-    for (const auto* const scope : {"Pick Request", "EditorCam", "Transform", "Directional Light", "Projection", "Spatial", "Cleanup", "GPU scene update", "GUI Begin", "Renderer", "Picking", "GUI Draw", "GUI Render",
+    for (const auto* const scope : {"Pick Request", "EditorCam", "Physics", "Cloth meshes", "Transform", "Directional Light", "Projection", "Spatial", "Cleanup", "GPU scene update", "GUI Begin", "Renderer", "Picking", "GUI Draw", "GUI Render",
                                     "SwapBuffers", "Scene pass (CPU)", "Shadow pass (CPU)", "Debug pass (CPU)", "Renderer (GPU)"}) {
         const auto& entries{Profiler::GetEntries()};
         EXPECT_NE(std::ranges::find(entries, scope, &Profiler::Entry::Name), entries.end()) << scope;
@@ -191,6 +195,35 @@ TEST_F(ApplicationTest, TheWheelIsSummedForOneFrame) {
     EXPECT_FLOAT_EQ(input.ScrollDelta, 3.5f);
     engine.BeginFrame();
     EXPECT_FLOAT_EQ(input.ScrollDelta, 0.f);
+}
+
+TEST_F(ApplicationTest, TheSimulationAdvancesInFixedSteps) {
+    Engine engine{};
+    auto& context{engine.GetRegistry().ctx()};
+    const auto& frameTime{context.get<const FrameTime>()};
+    glfwSetTime(100.0);
+    engine.BeginFrame();
+    // 3.6 steps: not on the edge of 3, the timer of GLFW is not exact.
+    glfwSetTime(100.06);
+    engine.BeginFrame();
+    EXPECT_NEAR(frameTime.DeltaSeconds, 0.06f, 1e-3f);
+    EXPECT_EQ(frameTime.FixedSteps, 3u);
+
+    context.get<SimulationSettings>().IsPaused = true;
+    glfwSetTime(100.11);
+    engine.BeginFrame();
+    EXPECT_EQ(frameTime.FixedSteps, 0u);
+    EXPECT_NEAR(frameTime.DeltaSeconds, 0.05f, 1e-3f) << "the real time goes on";
+}
+
+TEST_F(ApplicationTest, TheEngineAloneKeepsNoOctree) {
+    Engine engine{};
+    engine.LoadScene({});
+    engine.BeginFrame();
+    engine.Simulate();
+    const auto& registry{engine.GetRegistry()};
+    EXPECT_EQ(registry.ctx().find<Octree>(), nullptr) << "only the editor queries it";
+    EXPECT_TRUE(registry.view<OctreeLocation>().empty());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

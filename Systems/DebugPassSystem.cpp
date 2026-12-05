@@ -8,6 +8,7 @@
 #include "RenderingComponents/RenderPasses.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
+#include "Resources/ParticleLines.h"
 
 #include <optional>
 #include <vector>
@@ -25,22 +26,33 @@ void DebugPassSystem::Update(entt::registry& registry, const RenderContext& cont
     });
 
     auto* const debugLines{registry.ctx().find<DebugLines>()};
-    if (!debugLines || debugLines->Lines.empty()) {
+    const auto* const particleLines{registry.ctx().find<const ParticleLines>()};
+    const auto hasLines{debugLines && !debugLines->Lines.empty()};
+    const auto hasParticleLines{particleLines && (particleLines->ParticleCount > 0 || particleLines->ConstraintCount > 0)};
+    if (!hasLines && !hasParticleLines) {
         return;
     }
     RenderPasses::ForEach(registry, context, RenderLayer::DebugLines, [&](entt::entity, const RenderTarget&, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
-        // A draw call for each run of lines with the same color.
-        std::optional<LineDrawer::Batch> batch{};
-        glm::vec3 batchColor{};
-        for (const auto& line : debugLines->Lines) {
-            if (!batch || line.Color != batchColor) {
-                batch.reset();
-                batch.emplace(_lineDrawer.BeginBatch(viewTransform, projectionMatrix, line.Color));
-                batchColor = line.Color;
+        if (hasLines) {
+            // A draw call for each run of lines with the same color.
+            std::optional<LineDrawer::Batch> batch{};
+            glm::vec3 batchColor{};
+            for (const auto& line : debugLines->Lines) {
+                if (!batch || line.Color != batchColor) {
+                    batch.reset();
+                    batch.emplace(_lineDrawer.BeginBatch(viewTransform, projectionMatrix, line.Color));
+                    batchColor = line.Color;
+                }
+                batch->AddLine(line.Start, line.End);
             }
-            batch->AddLine(line.Start, line.End);
+        }
+        if (hasParticleLines) {
+            _particleLineDrawer.Draw(*particleLines, viewTransform, projectionMatrix);
         }
     });
+    if (!debugLines) {
+        return;
+    }
 
     // After drawing them: every line is seen, however short it lasts.
     const auto* const frameTime{registry.ctx().find<const FrameTime>()};

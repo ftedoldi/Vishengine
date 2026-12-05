@@ -5,6 +5,7 @@
 #include "Events/ApplicationEvents.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/Resources/DebugDrawSettings.h"
+#include "Resources/PhysicsSettings.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -71,7 +72,7 @@ void EditorLayer::OnRender(entt::dispatcher& dispatcher, entt::registry& registr
     scenePanelState.IsGizmoActive = false;
 
     _drawMenuBar(dispatcher, registry);
-    _drawDockSpace();
+    _drawDockSpace(registry);
 
     // Panels are closed from their tab (and reopened from the View menu): hide the extra close button of dock nodes.
     ImGuiWindowClass panelClass{};
@@ -135,6 +136,30 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
         ImGui::EndMenu();
     }
 
+    // How the physics simulates: read by it at every frame.
+    if (auto* const physicsSettings{registry.ctx().find<PhysicsSettings>()}; physicsSettings && ImGui::BeginMenu("Physics")) {
+        ImGui::MenuItem("Debug Lines", nullptr, &physicsSettings->DrawDebugLines);
+        ImGui::SetItemTooltip("A line along each constraint, a cross on each particle that collides, the colliders");
+        ImGui::Separator();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
+        ImGui::DragFloat3("Gravity", &physicsSettings->Gravity.x, 0.05f, -100.f, 100.f, "%.2f");
+        constexpr uint32_t fewestSubsteps{1};
+        constexpr uint32_t mostSubsteps{100};
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
+        ImGui::DragScalar("Substeps", ImGuiDataType_U32, &physicsSettings->Substeps, 0.1f, &fewestSubsteps, &mostSubsteps, "%u", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("In how many parts a step is divided: more is stiffer and more accurate, and costs as much more");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
+        ImGui::DragScalar("Max Substeps", ImGuiDataType_U32, &physicsSettings->MaxSubsteps, 0.1f, &fewestSubsteps, &mostSubsteps, "%u", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("Up to how many in a step where a collider goes faster than a cloth that collides with itself can follow. No more than Substeps: never");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
+        ImGui::SliderFloat("Friction", &physicsSettings->Friction, 0.f, 2.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("How hard a contact holds what slides along it: 0 is ice, 0.5 wood on wood, 1 rubber");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
+        ImGui::SliderFloat("Restitution", &physicsSettings->Restitution, 0.f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("How much of the speed of an impact a contact gives back: 0 does not bounce");
+        ImGui::EndMenu();
+    }
+
     if (ImGui::BeginMenu("Help")) {
         ImGui::MenuItem("Controls", nullptr, &_showControls);
         ImGui::Separator();
@@ -147,7 +172,7 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
     ImGui::EndMainMenuBar();
 }
 
-void EditorLayer::_drawDockSpace() {
+void EditorLayer::_drawDockSpace(entt::registry& registry) {
     // A full-screen host window below the menu bar: the toolbar at the top, the dock space below it.
     const ImGuiViewport* const viewport{ImGui::GetMainViewport()};
     ImGui::SetNextWindowPos(viewport->WorkPos);
@@ -166,7 +191,7 @@ void EditorLayer::_drawDockSpace() {
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(3);
 
-    _toolbar.Draw();
+    _toolbar.Draw(registry);
     ImGui::SetCursorPosY(ToolbarPanel::GetHeight() + ImGui::GetStyle().WindowPadding.y * 0.5f);
 
     const ImGuiID dockId{ImGui::GetID("EditorDockSpace")};

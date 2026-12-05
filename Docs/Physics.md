@@ -1,0 +1,473 @@
+# Physics
+
+The particle physics of the engine: XPBD (extended position based dynamics) with substeps, written here, on the CPU
+(`ParticleSolver`) and on the GPU (`GpuParticleSolver`). This file keeps the reasons, the measurements and the references;
+the code keeps only what is needed to read it.
+
+## ParticleSolver
+
+### A step
+
+A step is divided into substeps, and in each of them:
+
+1. the particles move freely, with their velocity and the gravity;
+2. every constraint moves its particles once, as much as it needs to be satisfied, weighed by their masses and its
+   compliance; then every contact, the same way: two particles that overlap are pushed apart, a particle under a plane is
+   pushed back above it, one in a solid is pushed out of it;
+3. the velocities become what the particles really did: the free motion, plus what the constraints added to it. Of the push
+   of a contact, only the part that stops what the two were coming closer by in this substep, and a little more: the rest
+   takes them out of an overlap that was already there (left by a hard impact, by a plane put on them), which moves them but
+   is not a motion. Counted as one, a few centimeters of overlap are many meters per second (overlap / substep): measured, the
+   spheres of a pile hit at 36 m/s were thrown back up at 30 m/s, again and again;
+4. the contacts of the substep set the velocities along their normals: as fast as the restitution says, and no faster.
+
+**Constants** (`ParticleConstants.h`, shared by both solvers, the shaders, `PhysicsSystem` and the tests; a GLSL copy names
+its constant there):
+
+- `LeavingSubsteps`: leaving an overlap that was already there may add as much speed as the gravity gives in these many
+  substeps (0.26 m/s with 10 substeps). Some is needed: the spheres of a pile at rest overlap a little, the more the
+  taller the pile, because each contact is solved once in a substep, and what holds them up is the push out of that
+  overlap. Measured on a column of 20 spheres: with none it sinks into itself by 43 cm, with 16 by 7 mm. More is not:
+  with 60 the spheres of that column, hit at 35 m/s, come back up at 1.8 m/s, with 250 at 14 m/s, and with no limit they
+  never stop.
+- Restitution threshold: impacts slower than what the gravity adds in a couple of substeps do not bounce. Otherwise a
+  particle at rest on the floor, which the gravity pushes into it at every substep, would bounce up a little every time.
+- `SamePlaceDistance`: closer than this, two particles have no direction to be pushed apart along; they are taken apart
+  up, where a floor leaves room (a plane put over a pile leaves the spheres of each column at the same point).
+- `NextToEachOther`: in units of `SelfDistance`, at rest, the particles of a self object that are next to each other:
+  the ones at that distance and a rounding beyond, as the particles of a cloth along its threads.
+- `SelfTravelShare`: 0.2, from Mueller, Ten Minute Physics 15, "Self-collisions": maxVelocity = 0.2 × thickness / dt.
+
+**Friction** is part of step 2: a contact that pushes also takes back what its two sides slid along each other in the
+substep, all of it or as much as the friction times its push (Coulomb). In the positions, as the push: what is at rest on a
+slope stays where it is, while taking the speed away afterwards would let it go down by what the gravity moves it in a
+substep, every substep (1.6 cm/s). It is the friction of Macklin et al., "Unified Particle Physics for Real-Time
+Applications", 2014, with one coefficient for static and kinetic friction: within the hold (friction × depth, which stands
+for the normal force) the whole slide is undone and the sides stick; beyond it, the hold along the same direction, and
+they keep sliding by the rest. `SlideTakenBack` (`ContactSolver.cpp`) and `Friction` (`ParticleColliders.glsl`) are the
+same.
+
+**Leaving an overlap.** Of the push of a collider, the part of the overlap that the particle made in the substep, by its
+motion, is stopped. The rest was already there: it only moves the particle out, by no more than a set travel in a
+substep, as the largest speed at which an overlap is left in Macklin et al., "Small Steps in Physics Simulation", 2019,
+eq. 10.
+
+**Velocities.** Step 3 is usually written (now - before) / substep. Here it is the velocity plus the corrections / substep,
+which is the same but precise: subtracting two nearly equal positions, and dividing by a substep of a thousandth of a
+second, would make the rounding of the positions a thousand times larger (measured: the momentum drifted by 0.1% in 3
+seconds).
+
+### Constraints by color
+
+The distance constraints are solved by color: each has one, and no two of a color move the same particle (graph
+coloring), so that none of a color sees the corrections of another of that color. They can then be solved in any order, or
+all at once, by several threads or on the GPU, with the same result. Color after color is still one after the other, as
+XPBD wants.
+
+### Data
+
+The solver knows nothing about the scene: the particles are not entities, but rows of flat arrays (`ParticleArrays`), one
+for each property, addressed by their index. The loops then read contiguous memory, the arrays can go to the GPU as they
+are, and the objects of the scene that are made of particles keep the ranges of theirs. The ranges of the removed objects
+are given to the next ones: the others never move.
+
+The parts: `ParticleArrays` holds the particles; `ContactFinder` finds the pairs of a step, and `ContactSolver` pushes them
+apart in its substeps, with the planes (`MovingPlanes`) and the solids (`MovingSolids`); `ColoredConstraints` keeps the
+distance constraints. `ParticleSolver` adds and removes, and runs the substeps.
+
+The positions are floats, relative to the origin of the solver: keep the particles within a few hundred meters of it. Far
+from it, a slow particle moves less than the smallest step of a float in a substep, and stops (see `ParticleSolverTests`).
+
+### Contacts
+
+The contacts are found once for each step, not for each substep: the pairs of particles that may touch during the step,
+given where each is going, from a `SpatialHash`. In the substeps only those pairs are checked, and pushed apart if they
+overlap.
+
+Only the particles that have something to touch are searched: the ones of an object that does not collide with itself, as
+a cloth, only where another object is, and never among themselves.
+
+Where a particle is going: straight, at the velocity it has when the step begins, or less far if a plane or a particle on
+its way stops it. A particle that an impact throws elsewhere during the step may miss, for the rest of that step, the ones
+it was not going to meet: it is then taken out of them, slowly.
+
+### Finding the contacts (ContactFinder)
+
+In stages, one after the other, each leaving what the next one reads in scratch memory kept from step to step:
+
+1. the particles with a radius, and how far each goes in the step;
+2. of those, the ones that have something to touch: all the ones that collide with everything, and the ones of an object
+   only where another object is (sort and sweep along X of the boxes the objects sweep). A cloth waved in the air has
+   nothing to touch: looking along the whole path of each of its particles took all the time of the step (measured: from
+   8 to 50 ms, and to 3 seconds next to a pile, for a cloth of 441 particles moved by 2 m in a step, in Debug);
+3. what each of them does: it stays nearly still (less than a quarter of the largest radius), goes straight, or may be
+   stopped on its way by a plane, a solid or a nearly still particle (stoppable). A stoppable particle is then anywhere
+   on its path for the rest of the step, and the ones behind it run into it; what runs into it may be stopped by it too;
+4. what most of them do (the common motion): the median of each coordinate, of the particles that collide with everything
+   when there are any, since they are the ones that look for each other. Their paths are seen by who goes that way: a
+   pile at rest is at rest, and so is a block that falls together, however fast; only the particles that do something
+   else go far, and only they cost more. With the fastest speed of all instead, a single fast particle made every pair of
+   the scene one to check (measured: 216 particles in free fall, from 0 pairs to all the 23220 in 5 seconds, and from 1.4
+   to 18 ms for each step). Seen by a cloth swept over a pile at rest, every particle of the pile would have a long path;
+5. the points of their paths, in two `SpatialHash`: of the ones that collide with everything, and of the ones of the
+   objects (next to a particle of a cloth there are the others of the cloth, all along their paths, and it has nothing to
+   do with them). A slow particle is one point, in the middle of its path; a fast one several along it, a radius of the
+   largest particle apart, up to 256. A stopped particle falls behind the others: seen by them, it goes back by what most
+   do, so it also has points along that, up to 8 for each point of its path;
+6. the pairs that touch going straight, each found once, then the ones that touch only if one of the two is stopped
+   (found from the stoppable particles, which become more as they are found; never with a still one, which is where it
+   was wherever the other stops);
+7. the pairs of the particles of an object that is kept out of itself, among themselves (below).
+
+`_touchGoingStraight` works in coordinates around the second particle, not of the world: far from the origin the
+difference of two near positions is exact, a position plus a motion is not. The comparison is exact enough because the
+touching distance has the slack in it (what the gravity adds in the step, millimeters).
+
+### Objects kept out of themselves (SelfDistance)
+
+`ParticleCollision::SelfDistance`, for an object whose particles do not collide with each other: the ones that are further
+than this when the object is at rest (where they are when they are added) are kept this far from each other all the same.
+The others, which are next to each other in it, are left to what links them. A cloth that does not go through itself: its
+threads are not there, only its particles, so this is as long as a thread, or a particle goes through the square that four
+others make.
+
+Their particles are looked for on their own, among the ones of that object: the pairs that are near when the step begins,
+within what a particle may travel in it. Mueller takes the pairs closer than what a particle travels in a step; here that
+is added to how far they are kept, so that the pairs that touch are found with any number of substeps. They may travel little: nothing looks for what a particle of such an object meets
+on its way in a substep, and two that are across each other stay so, so they are kept from going far enough to get there.
+In three ways, as M. Mueller does in Ten Minute Physics 15 for the first, and as "Small Steps in Physics Simulation"
+(Macklin et al., 2019, eq. 10) for the third:
+
+- their velocity is cut when a substep begins (`VE::Particle::SelfTravelShare`): 12 m/s for 10 cm and 10 substeps in a
+  step of 1/60 s, and the more the substeps the faster;
+- what holds the object carries it as a whole when it goes faster than they can follow (`CarryParticles()`, which
+  `PhysicsSystem` calls);
+- out of a collider they are in they come at that speed, not at once.
+
+What the constraints and the other particles move them by in a substep is not limited.
+
+Measured on a cloth of 121 particles that hangs by two corners and folds onto the floor: two of them get within 0.89 of the
+distance they are kept at, for a moment, while it falls (0.65 on the GPU, which is softer: see `GpuParticleSolver`), and are
+at it when the cloth lies, on both. Before the velocities were cut, with the pairs looked for where each particle was going:
+0.16, what holds the particles of an object together turning them during the step.
+
+The particles next to each other in the object are not kept apart this way, but left to what links them: kept apart too, at
+the distance they are at rest, the folds of that cloth never came to rest (between 0.6 and 0.96 of the distance), the
+contacts undoing what the constraints did, and a step cost twice as much.
+
+### Moving particles and colliders
+
+- `MoveFixedParticle`, `MovePlane`, `MoveSolid`: the target is reached during the next step, a part in each substep, so what
+  they hold or meet gets their motion (a floor that rises throws what is on it; a solid also carries what lies on it, as
+  much as the friction holds). A plane turned by more than a right angle is put there at once.
+- `SetPlanes`, `SetSolids`, `SetPosition`: put there at once. The particles that are then inside a collider are taken out of
+  it, not thrown; what a fixed particle moved with `SetPosition` holds is jerked there in the first substep, and stopped.
+- The solids are looked for where the particles are, not along their way: a particle that goes further than a solid is
+  thick in a substep goes through it. A plane, which has no other side, never lets that happen.
+- `CarryParticles` moves the particles as a whole, with their velocities turned: not a motion, nothing is pushed, pulled
+  or met on the way. For an object whose entity jumps, or goes faster than the object can follow: as the teleport of the
+  cloths of NvCloth and of Unreal ("transform positions and velocities and thus keep the simulation state, just translate
+  it to a new pose").
+
+## GpuParticleSolver
+
+The `ParticleSolver` on the GPU: the same substeps, in compute shaders, with the particles and the constraints in GPU
+buffers. Its interface is the one of `ParticleSolver`, so that who uses both does it the same way. What differs: the
+positions are on the GPU, and reading them (`ReadPositions`) waits for it. It needs an OpenGL 4.6 context from when it is
+made to when it is destroyed.
+
+### A substep
+
+1. The fixed particles that are being moved go a part of their way, and the others move freely (`ParticleIntegrate.glsl`).
+2. The distance constraints are solved, a dispatch for each color: the ones of a color move different particles, so they
+   are solved all at once (`ParticleConstraints.glsl`). The ones of the serial color, a dispatch each.
+3. The planes and the solids push the particles out of them, and the velocities become what the particles did
+   (`ParticleVelocities.glsl`, `ParticleColliders.glsl`).
+
+So a step is substeps × (colors + 2) dispatches, however many the objects are. Measured: 0.46 ms for 240,000 constraints
+that take 19 ms on a thread of the CPU, and 0.32 ms for a single cloth of 441 particles, which takes 0.18 there.
+
+When any two particles can touch (two objects that collide, or particles that collide with everything), step 3 is
+replaced, with two more dispatches in each substep:
+
+- 3a. the particles that collide are put in a grid, where each finds the ones near it (`ParticleGrid.glsl`,
+  `ParticleCells.glsl`);
+- 3b. each particle is pushed out of the ones it overlaps, then out of the planes, and its velocity becomes what it did
+  (`ParticleContacts.glsl`);
+- 3c. the contacts set the speeds along their normals, as the restitution says (`ParticleContactVelocities.glsl`).
+
+And two dispatches in each step, when there are objects that collide: which of their particles have something else to
+touch in the step, where they are going (`ParticleRegions.glsl`). The others, as the ones of a cloth with nothing near
+it, are not put in the grid and look for nothing. Measured: 1000 cloths of 441 particles that lie apart take 5.2 ms, 12.5
+when all of their particles look, and 3.4 when the cloths do not collide at all.
+
+### Jacobi contacts
+
+The contacts are not solved as on the CPU, one after the other, each from what the ones before it left (Gauss-Seidel):
+every particle is pushed at once, from where the others were before any was (Jacobi), which is what many invocations can
+do without waiting for each other. A particle between several others would then be pushed by each as if it was the only
+one, and go too far: so a contact pushes by 1 / the most contacts that either of its two particles had in the substep
+before (the crowding, `ParticlePairs.glsl`). The same for the two, so that what one gets the other gives: the momentum
+does not change. The price: a particle that lands on a pile is stopped over a few substeps, not in one, and a pile is
+softer than on the CPU.
+
+Also unlike the CPU, the contacts are looked for where the particles are in each substep, not along their way during
+the step. Two particles that go through each other in a substep (faster than their size in it: 120 m/s for spheres of
+10 cm with 10 substeps) miss each other.
+
+### Crowding (ParticlePairs.glsl)
+
+How crowded the contacts of a particle are: how many times too far they push it out of the deepest of them, together. All
+the particles are pushed at once, each contact as if it was the only one: a particle that several push the same way would
+go that many times too far, so each of its contacts pushes by 1 / this. 1 for a contact alone, or for two on opposite
+sides, as the ones of a sphere in a column; 2 for the sphere that lies as deep on three others. A contact counts for how
+deep it is, of the deepest: the many that barely touch, as the particles next to each other in a cloth that is kept out
+of itself, count for nothing, and do not make the one that matters push less (measured on a cloth that hangs and folds on
+the floor: counted each as one, its particles stayed at 0.44 of the distance they are kept at, of 0.96 on the CPU). The
+normals of the first 16 contacts are remembered; the ones beyond count as if they pushed along every other.
+
+A particle with several contacts is half as crowded again: its contacts push by two thirds. Pushed all at once, the
+contacts of a row of particles (a column) would otherwise hand the same error back and forth forever, each undoing what
+the ones next to it did: with two thirds it is a third at the next substep. Measured on a column of 20 spheres: with 1 its
+top never stops (0.2 m/s after 10 s), with 1.5 it is still after 3.
+
+It is the averaging of Macklin et al., "Unified Particle Physics for Real-Time Applications", 2014, eq. 13 (what pushes a
+particle is divided by how many contacts it has), with two differences, each measured against it on 2026-12-04:
+
+- there each particle divides by its own count, so the two of a contact are moved by different shares, and the momentum
+  is not kept (said of it by M. Mueller, Ten Minute Physics 16). Measured on 300 spheres that fall into each other with
+  nothing else: their momentum changed by 12 kg m/s of 76 in a second. Here the two share the larger of their two numbers,
+  and it is kept to 1e-4;
+- a contact counts for its depth and for where it pushes, not for one. Counting each for one, shared the same way, passes
+  every test too, but a cloth that is carried under a floor then goes through itself as it comes out (3 to 36 times in
+  `*ClothThroughItself*`, none with this).
+
+The factor of that equation above 1 pushes two spheres that touch only each other further than they overlap: 1.5 broke
+nine tests.
+
+### Measurements of the contacts
+
+- Spheres in a pile: 64,000 take 8 ms a step, against 131 on the CPU; 1000 take 2.2, against 1.4.
+- 2026-12-04, a block of spheres let go a little apart, which falls into a heap, at its slowest: 64,000 take 3.3 ms
+  (51 ns each), 512,000 take 42 (81 ns), a million 156 (156 ns). Each costs more when they are many, up to three times:
+  not the four of half a million measured before (243 ms), on a pile that is not written down. Of a step of half a
+  million, making the grid is a twentieth, the contacts six tenths, and their velocities three: both look into 27 cells
+  for each particle.
+- Finding the slots of the cells by wrapping them around instead of hashing them, so that cells that are near are near in
+  memory, is slower (49 ms for 42), as the heap is larger than what wraps.
+- Since then the shader of the velocities goes through the particles that the one of the contacts found, which lists
+  them (`ParticleMoved.glsl`), instead of looking into the cells again: 64,000 take 2.6 ms and 512,000 take 33, a fifth
+  less. A million take as long as before: in a heap that tall the spheres at the bottom are pressed into more than the 16
+  that are listed, and are looked for again (134 ms when they are not, which is wrong).
+- Not tried: the grid sorted by cell with the particles in that order, and a list of the particles near each, made once
+  in a step (Green, Hoetzlein, Flex, Mueller).
+
+### Shaders of the contacts
+
+- `ParticleCells.glsl`: the grid in which the colliding particles are looked for. Cubic cells hashed into a table, as in
+  `SpatialHash`; the particles of a slot are a linked list: the table has the first, each particle the next.
+- `ParticleRegions.glsl`: once in a step, which particles of the objects have something to touch. Space is divided into
+  regions much larger than the cells, hashed the same way. Run twice: first every colliding particle marks the regions
+  it may be in during the step with its group (the smallest and the largest group of each slot), then each particle of an
+  object looks at what marked its regions. Two particles that may touch mark a same region. The particles that collide
+  with everything always look, and so do the ones kept out of their own object.
+- `ParticleContacts.glsl`: for each particle, the ones it overlaps push it away, then the planes and the solids, and its
+  velocity becomes what it did; all at once, written to a second buffer. Leaving the overlaps that were already there is
+  a motion only for what is left of the pushes together, and up to a limit. Together: what holds up a sphere of a pile is
+  the little by which the push from below is more than the one from above, however large the two are. A limit: what an
+  impact leaves overlapping is taken apart, not thrown.
+- `ParticleMoved.glsl`: what the contacts leave of each particle to the velocities: its velocity, what the other
+  particles moved it by, the speeds its contacts want, and the first 16 particles it touched, so that the second shader
+  does not look into the cells again (as Flex and Mueller keep the neighbors of each particle: Macklin et al. 2014, Ten
+  Minute Physics 15). Who touched more is looked for again.
+- `ParticleContactVelocities.glsl`: the contacts set the speeds along their normals, with the other particles and then
+  with the colliders, found again from where the particles were before the push.
+
+### Constants of the GPU contacts
+
+- **Regions** (`MinRegionSize`, `RegionSizeInRadii`, `ParticleRegions.glsl`): the particles of the objects that are near
+  something else are told from the others in regions of at least 1 m, and never less than two of the largest particle,
+  which then marks three along each axis at the most when it is slow. A particle is looked for as far as a region and a
+  half from where it is when the step begins: what goes further in a step (90 m/s less the size of what it meets) may go
+  through it. Larger regions: more particles look for what is not near them. Smaller: more regions for each particle to
+  mark.
+- **Leaving an overlap** (`LeavingShare`): of what leaving an overlap with a plane may add to the speed of a particle
+  (`VE::Particle::LeavingSubsteps`), leaving the ones with other particles may add a quarter: what the gravity gives in 4
+  substeps. A sphere of a pile at rest needs 1, whatever is above it (`ParticleContacts.glsl`). Measured on a column of 6
+  spheres hit at 36 m/s: with a half they come back up at 3.9 m/s, with a quarter at 2.3, with an eighth at 1.2, but a
+  pile of 768 then sinks into itself by a tenth of a sphere.
+- **Grid**: two slots for each particle, so that few cells share one. The cell is as large as the furthest that two
+  particles touch: two of the largest, or two of an object kept out of itself; the ones that touch a particle are in its
+  cell or in the ones around it.
+- **Translate** moves the particles on the CPU, where a sum of floats is the same as on the CPU solver, and sends them
+  back: it happens when the origin changes, not at every frame.
+
+### Buffers
+
+- Positions: xyz and the inverse mass; velocities: xyz and the radius; corrections: what the constraints moved each
+  particle by in the current substep. The previous positions are the ones before the last step: what is drawn is between
+  the two.
+- The contacts write the positions into a second buffer, and the two are swapped.
+- The links: eight numbers for each particle, its group and what the grid and the contacts keep of it
+  (`ParticleCells.glsl`).
+- The constraints sorted by color, sent again when any is added or removed; a second buffer holds all of them in their
+  places, for who draws them.
+- The meshes of the solids: their trees one after the other, two vec4 for each node, and the corners of the triangles, in
+  buffer textures. A mesh stays there once it is sent, until the solver goes.
+- The values of a step that the shaders share (counts, substep, gravity, restitution, friction, grid sizes) are one
+  uniform buffer, `StepUniforms` / the `Step` block of `ParticleStep.glsl` (std140), written once in a step and bound for
+  all the shaders. Only what changes within a step stays a plain uniform: `Progress`, `FirstConstraint`/`ConstraintCount`,
+  `ReadCrowding`, `IsMarking`. The constants are GLSL `const`s with a `static_assert` on the C++ side, and the samplers
+  of the meshes have their texture units as `layout (binding = ...)`.
+- The CPU keeps a mirror of the particles: the positions of the fixed ones are always where they are, the others where
+  they were when they were last read back.
+
+## PhysicsSystem
+
+Simulates the objects made of particles (`Rope`, `Cloth`, `LooseParticles`) in the fixed steps of `FrameTime`, against
+the planes of the `PlaneCollider`s and the solids of the `SphereCollider`s, `BoxCollider`s, `CapsuleCollider`s and
+`MeshCollider`s. The particles are not entities, the objects are, and their `ParticleBody` says where their particles
+are. It runs before `TransformSystem`, so it reads where the entities are with `TransformUtils::ComputeWorldTransform()`.
+
+### Two solvers
+
+As the physics engines of games do: the one on the CPU, which the system keeps, for most objects, the ones that the game
+reads, and few; the one on the GPU, when the system is given one, for the objects whose description asks for it
+(`IsOnGpu`): many particles that the game does not read, as debris or a heap of sand. An object that asks for the GPU
+when there is none is on the CPU. All the colliders stop the particles of both, but the particles of one solver do not
+touch the ones of the other. The particles of the GPU stay there: `ClothShapes` says in which buffers the ones of the
+cloths are, and `ParticleLines` in which ones their debug lines are drawn from. Nothing is read back.
+
+### Lifetime of an object
+
+An object is made from its description once. When the description is replaced (`PhysicsFactory`, `registry.replace()` or
+`patch()`, not by writing into the component, which nothing sees), it is made again from the new one, as the first time:
+where its entity is, at rest. When the description is removed, its particles go. When a `ParticleBody` goes, its bodies
+are collected (a registry binding, bookkeeping only, see `RegistryBindings`) and freed in the next update.
+
+### Anchors
+
+The fixed particles of an object (the end of a rope, the pins of a cloth) are its anchors: they follow its entity. Their
+place in the space of the entity, without its scale, is written when the object is made, so that changing its
+description afterwards moves nothing. Before each step the anchors go where their entities are, during it (`_moveAnchors`).
+
+But not into a collider, for an object that collides: its anchors are fixed particles, which nothing stops, while the
+rest of it is stopped, and what links them would pull it through the collider, all of it to one place (measured: a cloth
+whose entity went a meter under the floor and back went through itself 237 times, and stayed knotted). They stop where the
+nearest of them is out of it, all moved by the same, as if their entity was there (`_findWayOut`). So the anchors of an
+entity that is in a collider are not where it is, until it comes out.
+
+### Held objects carried as a whole
+
+An object that is kept out of itself (`SelfDistance`) and has anchors: its particles go no faster than
+`VE::Particle::SelfTravelShare` allows, so they cannot follow anchors that go faster. Pulled by them all the same, the
+object goes through itself, and stays knotted. So what its entity did since the last step beyond what its particles can
+follow carries the object as a whole (`CarryParticles`), and its anchors are left with the rest. An entity that jumps
+(moved while the simulation is paused, or all at once) takes its object with it, as it is; one that is dragged fast
+leaves it the pull of a slower drag. As the cloths of the engines do, with a different measure: NvCloth and Unreal let the
+cloth feel a share of the motion of its frame (inertia scale, velocity scale) and none of what is beyond a threshold
+(teleport); here the limit is what the particles are allowed to do.
+
+### Substeps
+
+A step is divided into the substeps of `PhysicsSettings`, or into more when a collider goes further in it than the
+particles of an object that is kept out of itself may, which go no further than `VE::Particle::SelfTravelShare` of their
+`SelfDistance` in a substep (`_findSubsteps`). Such a collider pushes them further than that, through the rest of their
+object, which stays knotted on it (measured: see `ClothThroughItselfPushed` in `GpuPhysicsSystemTests`). With enough
+substeps that it goes no further than they may in each, they get out of its way; up to `PhysicsSettings::MaxSubsteps`,
+beyond which it is faster than what is paid for.
+
+Only the colliders that come near the object count, where it may be: within what it is long of its entity, for the ones
+with anchors. The others may be anywhere: every collider counts. How far the collider goes counts, not how far from the
+object: a collider that moves with the entity of an object that is carried counts as much as one that comes at it.
+
+### Drawing
+
+What is drawn is between where the particles were before the last step and where they are (`FrameTime::FixedStepAlpha`),
+so that the motion is smooth when the frames and the steps do not line up. The system keeps the previous positions of the
+CPU solver; the GPU solver keeps its own.
+
+### Meshes
+
+The triangles of a mesh that a `MeshCollider` uses are read from the store and put in a `TriangleBvh` the first time,
+which waits for the GPU, and kept at an address that does not change, which the solvers keep. Never removed: a mesh that
+is gone leaves its tree.
+
+### How the objects are made
+
+- **Rope**: a line of particles, straight along the X axis of the entity; the first hangs from the entity, the mass is
+  shared by the others. When it stays out of itself, the end of a rope that whips is slower than it would be. Its segments overlap
+  where they meet, so its particles do not collide with each other as spheres of its thickness: when it stays out of
+  itself, they are kept as far from each other as a segment is long.
+- **Cloth**: a grid of particles, flat in the XZ plane of the entity, an edge along X centered on it, row after row from
+  there towards Z. The mass is shared by all the particles:
+  what the fixed ones weigh is held by their pins. Three kinds of distance constraints: the sides of the squares (the
+  threads, which do not stretch); their two diagonals (without them a square becomes a rhombus for free, and the cloth a
+  net); the second next particle (bending: it gets closer when the cloth folds at the one in between). When it stays out
+  of itself, its particles are kept as far from each other as its squares are large.
+  With the default sizes, a fold of 90 degrees shortens the bending distance by 6 cm and a particle weighs 0.01 N: with a
+  bending compliance of 1 m/N, it folds under its own weight. Staying out of itself costs more: all its particles look
+  around them in every substep. Its particles then go no faster than a fifth of the shorter side of its squares in a
+  substep (12 m/s with squares of 10 cm and 10 substeps: it falls no faster).
+- **LooseParticles**: a block of particles, a little apart so that they do not start in contact.
+
+The colliders are as large as their entities (a collider is the shape of what is seen there), while the sizes of the
+objects made of particles are in meters, without the scale of the entity. A `MeshCollider` makes a solid for each mesh
+of its node.
+
+## Colliders
+
+### Kinematic colliders (KinematicColliders)
+
+Colliders that the game moves and the physics feels: kinematic, as the physics engines call them. One that is moved goes
+to its new place during the next step, a part in each substep, so the particles it meets get its motion instead of being
+taken out of it as from one that jumps there. `KinematicColliders<T>` only knows where they are, for both solvers: it
+pushes nothing.
+
+A template, not an interface: the colliders of a kind are in an array of their own, and nothing is chosen for each of
+them. What a kind does when it is moved is a specialization of `VE::Kinematic::Traits<T>`, next to the kind
+(`MovingPlanes.h`, `MovingSolids.h`), as `std::hash`; the concept `KinematicShape` checks it. A collider that is still
+stays exactly where it was put: start and target are assigned, not computed, and compared exactly.
+
+### Planes
+
+The particles stay on the side the normal points to: dot(Normal, position) + Distance >= radius. A plane that is moved
+throws what it meets, as a floor that rises under it; it does not carry what lies on it, as only how fast its surface goes
+along its normal is known.
+
+### MeshCollider
+
+The meshes of a mesh node as surfaces the particles cannot go through: scenery, a floor that is not flat, a wall. It
+follows its entity, with its scale. The triangles are read when the collider is first seen: a mesh whose vertices move
+afterwards, as the one of a cloth, is not followed. For something that moves, a few spheres, boxes and capsules cost much
+less: every particle near a mesh looks for its nearest triangle in every substep.
+
+### Solids
+
+A sphere, a box, a capsule (a cylinder along its Y axis with a half sphere at each end), or the surface of a mesh.
+
+A mesh is a surface without an inside: what tells its two sides is where the point comes from. The surface is the plane
+through the point of the mesh that was the nearest to where the point was before its motion, facing it: a point that went
+through a triangle is behind that plane, and is taken back to the side it came from. Contact planes found where the motion
+begins, as in NVIDIA Flex and in Lewin, "Cloth Self Collision with Predictive Contacts", GDC 2018.
+
+### TriangleBvh
+
+The triangles of a mesh in a tree of boxes (a bounding volume hierarchy), to find the point of its surface nearest to a
+point without looking at all of them. Each node has the box of its triangles, and either two children or a few triangles;
+a search goes into the nearer child first, and skips the boxes further than the nearest point found so far. As the meshes
+of NVIDIA Warp (`warp/native/bvh.cpp`, `mesh.h`): split at the median of the longest side of the box, searched with a
+stack. The nearest point of a triangle is found as in C. Ericson, "Real-Time Collision Detection", 5.1.5. Made once, from
+a mesh that does not change shape: who moves the mesh as a whole moves the points into its space instead. The nodes and
+the vertices are kept as `ParticleColliders.glsl` reads them, which does the same search.
+
+## SpatialHash
+
+Space is divided into cubic cells, and each cell is hashed into a table, so that the grid has no bounds and costs memory
+only for the points. Built from scratch with a counting sort: count the points of each slot, add the counts up into where
+each slot begins, then put each point in its place. Everything is a flat array, as on the GPU. Two cells may share a slot:
+a query then also sees the points of the other cell, which the caller tells apart by their distance.
+
+A distance not larger than a cell covers 3 cells along each axis, 4 when the rounding of the two ends puts them one cell
+further apart: about 2 queries in 100000 for each axis, with a distance of exactly a cell of 0.2, which is what a particle
+of the largest radius asks.

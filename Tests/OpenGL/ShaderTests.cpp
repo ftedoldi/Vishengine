@@ -198,6 +198,73 @@ TEST_F(ShaderTest, ReleasesTheProgram) {
 // ---------------------------------------------------------------------------------------------------------------------
 // The shaders of the engine
 // ---------------------------------------------------------------------------------------------------------------------
+// Files that include files
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(ShaderTest, AnIncludedFileTakesThePlaceOfTheLineThatNamesIt) {
+    static_cast<void>(Directory.Write("double.glsl", "float Double(const float value) { return 2.0 * value; }\n"));
+    // And a file that includes another one.
+    static_cast<void>(Directory.Write("quadruple.glsl", "#include \"double.glsl\"\nfloat Quadruple(const float value) { return Double(Double(value)); }\n"));
+    const Shader shader{Directory.Write("compute.glsl", R"(#version 460 core
+layout (local_size_x = 1) in;
+layout (std430, binding = 0) buffer Output { vec4 result; };
+    #include "quadruple.glsl"
+void main() { result = vec4(Double(1.0), Quadruple(1.0), 0.0, 0.0); }
+)")};
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+
+    GLuint buffer{};
+    glCreateBuffers(1, &buffer);
+    glNamedBufferData(buffer, 16, nullptr, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer);
+    shader.UseProgram();
+    glDispatchCompute(1, 1, 1);
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    glm::vec4 result{};
+    glGetNamedBufferSubData(buffer, 0, 16, &result);
+    EXPECT_EQ(result, glm::vec4(2.f, 4.f, 0.f, 0.f));
+    glDeleteBuffers(1, &buffer);
+}
+
+TEST_F(ShaderTest, AnErrorIsAtTheLineOfItsOwnFile) {
+    // The compiler numbers the files: 0 the one that is compiled, 1 the first that it includes. It writes 0:6 or 0(6).
+    static_cast<void>(Directory.Write("fine.glsl", "float One() { return 1.0; }\nfloat Two() { return 2.0; }\n"));
+    const auto main{Directory.Write("compute.glsl", R"(#version 460 core
+layout (local_size_x = 1) in;
+#include "fine.glsl"
+void main() {
+    float value = One();
+    this is not glsl;
+}
+)")};
+    EXPECT_THAT([&] { const Shader shader{main}; },
+                testing::ThrowsMessage<std::runtime_error>(testing::AnyOf(testing::HasSubstr("0:6"), testing::HasSubstr("0(6)"))));
+
+    static_cast<void>(Directory.Write("broken.glsl", "float One() { return 1.0; }\nthis is not glsl;\n"));
+    const auto including{Directory.Write("including.glsl", R"(#version 460 core
+layout (local_size_x = 1) in;
+
+#include "broken.glsl"
+void main() {}
+)")};
+    EXPECT_THAT([&] { const Shader shader{including}; },
+                testing::ThrowsMessage<std::runtime_error>(testing::AnyOf(testing::HasSubstr("1:2"), testing::HasSubstr("1(2)"))));
+}
+
+TEST_F(ShaderTest, IncludesThatCannotBeReadThrow) {
+    const auto including{[&](const char* const line) {
+        return Directory.Write("compute.glsl", std::string{"#version 460 core\nlayout (local_size_x = 1) in;\n"} + line + "\nvoid main() {}\n");
+    }};
+    EXPECT_THAT([&] { const Shader shader{including("#include \"missing.glsl\"")}; },
+                testing::ThrowsMessage<std::runtime_error>(testing::HasSubstr("missing.glsl")));
+    EXPECT_THAT([&] { const Shader shader{including("#include missing.glsl")}; },
+                testing::ThrowsMessage<std::runtime_error>(testing::HasSubstr("between quotes")));
+    // A file that includes itself would never end.
+    EXPECT_THAT([&] { const Shader shader{including("#include \"compute.glsl\"")}; },
+                testing::ThrowsMessage<std::runtime_error>(testing::HasSubstr("includes itself")));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 
 struct EngineShader {
     const char* Name{};

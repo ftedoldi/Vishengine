@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AssetHolder.h"
 #include "Components/Material.h"
 #include "ComponentReferences.h"
 #include "MaterialAsset.h"
@@ -10,11 +11,13 @@
 
 #include <cstddef>
 
-// Owns the materials. A material is released, along with the textures that nothing else uses, with the last Material component that
-// refers to it; one that has never been used stays.
+// Owns the materials. A material is released, along with the textures that nothing else uses, with the last Material component or
+// HeldMaterial that refers to it; one that has never been used stays.
 class MaterialStore {
 public:
     MaterialStore(entt::registry& registry, TextureStore& textures);
+
+#pragma region Materials
 
     Handle<MaterialAsset> Add(const MaterialAsset& material);
 
@@ -24,15 +27,25 @@ public:
     // Changes a material, for all the entities that use it.
     void Update(Handle<MaterialAsset> handle, const MaterialAsset& material);
 
+#pragma endregion
+
+#pragma region Getters
+
     // Null if it has been released. Valid until a material is added.
-    [[nodiscard]] const MaterialAsset* Get(const Handle<MaterialAsset> handle) const { return _materials.Get(handle); }
+    [[nodiscard]] const MaterialAsset* Get(Handle<MaterialAsset> handle) const;
 
-    [[nodiscard]] std::size_t GetCount() const { return _materials.GetCount(); }
+    [[nodiscard]] std::size_t GetCount() const;
 
-    // Called for the Material components.
-    void AddReference(const Handle<MaterialAsset> handle) { _materials.AddReference(handle); }
+#pragma endregion
+
+#pragma region References
+
+    // Called for the Material components, and by HeldMaterial.
+    void AddReference(Handle<MaterialAsset> handle);
 
     void Release(Handle<MaterialAsset> handle);
+
+#pragma endregion
 
 private:
     void _addTextureReferences(const MaterialAsset& material);
@@ -46,3 +59,6 @@ private:
     // Last: it uses the store.
     ComponentReferences<Material, MaterialStore> _references;
 };
+
+// Keeps a material alive, with its textures, see AssetHolder.
+using HeldMaterial = AssetHolder<MaterialStore, MaterialAsset>;

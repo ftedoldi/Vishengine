@@ -9,24 +9,35 @@
 #include "Support/TestDrawable.h"
 
 #include "AssetStores/AssetLibrary.h"
+#include "AssetStores/MeshShapes.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
+#include "Components/Physics/Cloth.h"
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
+#include "Core/EntityUtils.h"
 #include "Core/LightFactory.h"
+#include "Core/MeshNodeFactory.h"
 #include "Core/ModelLoader.h"
+#include "Core/PhysicsFactory.h"
+#include "Core/TransformUtils.h"
+#include "Physics/GpuParticleSolver.h"
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
+#include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/MeshPicking.h"
+#include "Resources/PhysicsSettings.h"
 #include "Resources/ViewportSizes.h"
+#include "Systems/ClothMeshSystem.h"
 #include "Systems/DirectionalLightSystem.h"
+#include "Systems/PhysicsSystem.h"
 #include "Core/RenderPipeline.h"
 #include "Systems/TransformSystem.h"
 
@@ -225,6 +236,25 @@ TEST_F(RenderPipelineTest, BackFacesAreNotDrawn) {
     AddAmbientLight();
     AddInstance(MakeQuadMesh(Red), Transform{{0.f, 0.f, -2.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})});
     EXPECT_TRUE(IsBackground(Render().Center()));
+}
+
+TEST_F(RenderPipelineTest, ClosedShapesAreSeenFromEverySide) {
+    AddAmbientLight();
+    for (auto&& [name, geometry] : {std::pair{"box", MeshShapes::MakeBox(glm::vec3{0.5f})}, std::pair{"sphere", MeshShapes::MakeSphere(0.5f)}}) {
+        // Each its own: the mesh and the material are released with the last entity that uses them.
+        const auto node{Registry.create()};
+        MeshNodeFactory::AddMeshes(Registry, node, Assets->Meshes, std::vector<MeshNodeFactory::MeshPart>{{Assets->Meshes.Add(RawMeshData{geometry}), Assets->Materials.Add({.ColorDiffuse = Red})}});
+        for (const auto& rotation : {glm::quat{0.f, 0.f, 0.f, 1.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f}),
+                                     glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f}), glm::angleAxis(glm::radians(90.f), glm::vec3{1.f, 0.f, 0.f}),
+                                     glm::angleAxis(glm::radians(-90.f), glm::vec3{1.f, 0.f, 0.f})}) {
+            SCOPED_TRACE(name);
+            TransformUtils::SetRelativeTransform(Registry, node, Transform{{0.f, 0.f, -3.f}, rotation});
+            const auto image{Render()};
+            EXPECT_EQ(image.Center(), (Pixel{255, 0, 0, 255}));
+            EXPECT_TRUE(IsBackground(image.At(2, 2)));
+        }
+        EntityUtils::DestroyHierarchy(Registry, node);
+    }
 }
 
 TEST_F(RenderPipelineTest, OnlyTheMeshesInTheViewAreSubmitted) {
@@ -438,6 +468,35 @@ TEST_F(RenderPipelineTest, ChangingAMaterialChangesAllItsInstances) {
     EXPECT_EQ(image.At(48, 32), (Pixel{0, 255, 0, 255}));
 }
 
+TEST_F(RenderPipelineTest, ATwoSidedMaterialIsSeenAndPickedFromBehind) {
+    AddAmbientLight();
+    // Turned by 180 degrees around Y: both quads show their back to the camera.
+    const auto turned{glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})};
+    const auto oneSided{AddInstance(MakeQuadMesh(Red), Transform{{-2.f, 0.f, -4.f}, turned})};
+    const auto sheet{MakeQuadMesh(Green)};
+    Assets->Materials.Update(sheet.Look.Value, {.ColorDiffuse = Green, .IsTwoSided = true});
+    const auto twoSided{AddInstance(sheet, Transform{{2.f, 0.f, -4.f}, turned})};
+
+    const auto image{Render()};
+    EXPECT_TRUE(IsBackground(image.At(16, 32))) << "the back of a one-sided material is not drawn";
+    EXPECT_EQ(image.At(48, 32), (Pixel{0, 255, 0, 255}));
+    EXPECT_TRUE(PickEntity(16, 32) == entt::null);
+    EXPECT_EQ(PickEntity(48, 32), twoSided);
+    EXPECT_TRUE(Registry.valid(oneSided));
+}
+
+TEST_F(RenderPipelineTest, TheBackOfATwoSidedMaterialIsLitFromItsOwnSide) {
+    // The light goes the way the camera looks: it shines on what the camera sees, front or back.
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
+    const auto sheet{MakeQuadMesh(Green)};
+    Assets->Materials.Update(sheet.Look.Value, {.ColorDiffuse = Green, .IsTwoSided = true});
+    AddInstance(sheet, Transform{{-2.f, 0.f, -4.f}});
+    AddInstance(sheet, Transform{{2.f, 0.f, -4.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})});
+    const auto image{Render()};
+    EXPECT_EQ(image.At(16, 32), (Pixel{0, 255, 0, 255}));
+    EXPECT_EQ(image.At(48, 32), (Pixel{0, 255, 0, 255})) << "its normal points away from the light, but this is its other side";
+}
+
 TEST_F(RenderPipelineTest, DiffuseTexturesReplaceTheColor) {
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(1, 1, {{0, 255, 0, 255}}, true)).string())};
@@ -646,6 +705,18 @@ TEST_F(ShadowTest, AnOccluderCastsItsShadow) {
     const auto image{Render()};
     EXPECT_LT(image.Center().R, 10);
     EXPECT_NEAR(image.At(56, 32).R, Lit, 4);
+    EXPECT_NEAR(image.At(32, 56).R, Lit, 4);
+}
+
+TEST_F(ShadowTest, ATwoSidedOccluderCastsItsShadowFromItsBack) {
+    // It shows its back to the light.
+    const auto occluder{MakeQuadMesh(White)};
+    AddInstance(occluder, Transform{{-5.f, 0.f, -5.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f}), 1.5f});
+    EXPECT_NEAR(Render().Center().R, Lit, 4) << "the back of a one-sided material is not drawn into the shadow map";
+    // After the commands were made: the batches are no longer in order of sides.
+    Assets->Materials.Update(occluder.Look.Value, {.ColorDiffuse = White, .IsTwoSided = true});
+    const auto image{Render()};
+    EXPECT_LT(image.Center().R, 10);
     EXPECT_NEAR(image.At(32, 56).R, Lit, 4);
 }
 
@@ -1258,4 +1329,48 @@ TEST_F(RenderPipelineTest, PickingMatchesTheImageInEveryPixel) {
     }
     // Only the pixels whose center is almost exactly on an edge can differ.
     EXPECT_LE(different, 4);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Cloths simulated on the GPU: their vertices are written there, and what is drawn and culled never comes from the CPU
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(RenderPipelineTest, AClothThatFallsOnTheGpuIsDrawnWhenItComesIntoView) {
+    AddAmbientLight();
+    Registry.ctx().emplace<PhysicsSettings>();
+    Registry.ctx().emplace<ClothShapes>();
+    GpuParticleSolver solver{Paths::GetShadersDirectory()};
+    PhysicsSystem physics{Registry, &solver};
+    ClothMeshSystem clothMeshes{Assets->Meshes, Assets->Materials, Paths::GetShadersDirectory()};
+
+    // 2 m wide and tall, upright 2 m in front of the camera, which sees 2 m above and below itself there: the cloth is from 19 to 21 m
+    // above it, and nothing holds it.
+    const auto cloth{Registry.create()};
+    TransformUtils::AddTransform(Registry, cloth, Transform{{0.f, 21.f, -2.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{1.f, 0.f, 0.f})});
+    PhysicsFactory::AddCloth(Registry, cloth, {.Size = {2.f, 2.f}, .Segments = {8, 8}, .Pins = ClothPins::None, .IsOnGpu = true});
+
+    // It falls through the view in the third second, at 20 m/s: in front of the middle of it for 6 frames.
+    auto framesInTheMiddle{0};
+    auto firstFrame{0};
+    for (int frame{1}; frame <= 180; ++frame) {
+        Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = 1.f / 60.f, .FixedSteps = 1, .FixedStepSeconds = 1.f / 60.f, .FixedStepAlpha = 1.f});
+        physics.Update(Registry);
+        clothMeshes.Update(Registry);
+        const auto image{Render()};
+        if (!IsBackground(image.Center())) {
+            ++framesInTheMiddle;
+            firstFrame = firstFrame == 0 ? frame : firstFrame;
+            // As wide as half of the view, and not beyond.
+            EXPECT_FALSE(IsBackground(image.At(ViewSize / 2 - 12, ViewSize / 2))) << "frame " << frame;
+            EXPECT_TRUE(IsBackground(image.At(4, ViewSize / 2))) << "frame " << frame;
+        }
+        if (frame < 100 || frame > 140) {
+            ASSERT_EQ(image.Count(IsBackground), ViewSize * ViewSize) << "frame " << frame << ": above the view, or below it";
+        }
+    }
+    // Were its vertices still where the mesh was made, or its box still there for who culls, it would never be seen.
+    EXPECT_GE(framesInTheMiddle, 5);
+    EXPECT_LE(framesInTheMiddle, 7);
+    // 19 m of free fall: 1.97 s.
+    EXPECT_NEAR(firstFrame, 119, 2);
 }

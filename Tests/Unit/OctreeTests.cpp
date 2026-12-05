@@ -515,7 +515,11 @@ TEST_F(OctreeTest, ManyEntitiesCanBeUpdatedTogether) {
     auto updated{entities};
     updated.push_back(notInTheTree);
     updated.push_back(entities.front());// twice
-    Tree.Update(updated, Registry);
+    std::vector<Box> bounds{};
+    for (const auto entity : updated) {
+        bounds.push_back(entity == notInTheTree ? Box{} : CoordUtils::ComputeWorldSpaceBox(entity, Registry));
+    }
+    Tree.Update(updated, bounds, Registry);
     ExpectConsistent(entities);
 }
 

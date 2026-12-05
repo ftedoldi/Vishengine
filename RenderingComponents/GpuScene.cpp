@@ -84,6 +84,147 @@ GpuScene::~GpuScene() {
     }
 }
 
+#pragma region Frame
+
+void GpuScene::Update() {
+    _acquiredViewCount = 0;
+    _updateInstances();
+    const auto meshBoundsVersion{_meshes.GetBoundsVersion()};
+    if (_areCommandsDirty) {
+        _updateCommands();
+    } else if (meshBoundsVersion != _meshBoundsVersion) {
+        _updateBounds();
+    }
+    _meshBoundsVersion = meshBoundsVersion;
+}
+
+std::size_t GpuScene::AcquireView() {
+    return _acquiredViewCount++;
+}
+
+void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Shader& cullingShader) {
+    while (_views.size() <= view) {
+        auto& newView{_views.emplace_back()};
+        glCreateBuffers(1, &newView.CommandBuffer);
+        glCreateBuffers(1, &newView.VisibleInstanceBuffer);
+    }
+    if (_commands.empty()) {
+        return;
+    }
+
+    auto& [commandBuffer, commandCapacity, visibleInstanceBuffer, visibleInstanceCapacity]{_views[view]};
+    commandCapacity = EnsureCapacity(commandBuffer, commandCapacity, _commands.size(), sizeof(DrawCommand));
+    visibleInstanceCapacity = EnsureCapacity(visibleInstanceBuffer, visibleInstanceCapacity, _instances.size(), sizeof(uint32_t));
+
+    // The previous frame may still be using the buffers of the view.
+    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
+    glCopyNamedBufferSubData(_commandTemplateBuffer, commandBuffer, 0, 0, static_cast<GLsizeiptr>(_commands.size() * sizeof(DrawCommand)));
+
+    cullingShader.UseProgram();
+    std::array<glm::vec4, 6> planes{};
+    std::ranges::transform(frustum.Planes, planes.begin(), [](const Plane& plane) { return glm::vec4{plane.Normal, plane.Distance}; });
+    cullingShader.SetUniformVec4Array("Planes", planes);
+    cullingShader.SetUniformUint("InstanceCount", GetInstanceCount());
+
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBinding, _instanceBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VisibleInstanceBinding, visibleInstanceBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, DrawableInfoBinding, _drawableInfoBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, CommandBinding, commandBuffer);
+    glDispatchCompute((GetInstanceCount() + CullingGroupSize - 1) / CullingGroupSize, 1, 1);
+
+    glMemoryBarrier(GL_COMMAND_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
+}
+
+void GpuScene::BindForDrawing(const std::size_t view) const {
+    assert(view < _views.size());
+    glBindVertexArray(_meshes.GetVertexArray());
+    glBindBuffer(GL_DRAW_INDIRECT_BUFFER, _views[view].CommandBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBinding, _instanceBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VisibleInstanceBinding, _views[view].VisibleInstanceBuffer);
+}
+
+void GpuScene::DrawCommands(const uint32_t firstCommand, const uint32_t commandCount, const bool areTwoSided) {
+    if (commandCount == 0) {
+        return;
+    }
+    // The back faces are culled everywhere else: see Window.
+    if (areTwoSided) {
+        glDisable(GL_CULL_FACE);
+    }
+    glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, reinterpret_cast<const void*>(firstCommand * sizeof(DrawCommand)),
+                                static_cast<GLsizei>(commandCount), 0);
+    if (areTwoSided) {
+        glEnable(GL_CULL_FACE);
+    }
+}
+
+void GpuScene::DrawAllCommands() const {
+    // The batches that follow each other and show the same sides are drawn together. A material may have changed sides since the
+    // batches were put in order: then there are more draw calls, not wrong ones.
+    uint32_t firstCommand{0};
+    uint32_t commandCount{0};
+    auto areTwoSided{false};
+    for (const auto& batch : _batches) {
+        const auto* const material{_materials.Get(batch.Material)};
+        const auto isTwoSided{material && material->IsTwoSided};
+        if (isTwoSided != areTwoSided) {
+            DrawCommands(firstCommand, commandCount, areTwoSided);
+            firstCommand = batch.FirstCommand;
+            commandCount = 0;
+            areTwoSided = isTwoSided;
+        }
+        commandCount += batch.CommandCount;
+    }
+    DrawCommands(firstCommand, commandCount, areTwoSided);
+}
+
+#pragma endregion
+
+#pragma region Getters
+
+const std::vector<GpuScene::Batch>& GpuScene::GetBatches() const {
+    return _batches;
+}
+
+uint32_t GpuScene::GetCommandCount() const {
+    return static_cast<uint32_t>(_commands.size());
+}
+
+uint32_t GpuScene::GetInstanceCount() const {
+    return static_cast<uint32_t>(_instances.size());
+}
+
+entt::entity GpuScene::GetInstanceEntity(const uint32_t index) const {
+    return _instanceEntities[index];
+}
+
+uint32_t GpuScene::GetUploadedInstanceCount() const {
+    return _uploadedInstanceCount;
+}
+
+#pragma endregion
+
+std::vector<entt::entity> GpuScene::ReadVisibleEntities(const std::size_t view) const {
+    if (view >= _views.size() || _commands.empty()) {
+        return {};
+    }
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    std::vector<DrawCommand> commands(_commands.size());
+    std::vector<uint32_t> visibleInstances(_instances.size());
+    glGetNamedBufferSubData(_views[view].CommandBuffer, 0, static_cast<GLsizeiptr>(commands.size() * sizeof(DrawCommand)), commands.data());
+    glGetNamedBufferSubData(_views[view].VisibleInstanceBuffer, 0, static_cast<GLsizeiptr>(visibleInstances.size() * sizeof(uint32_t)), visibleInstances.data());
+
+    std::vector<entt::entity> entities{};
+    for (const auto& command : commands) {
+        for (uint32_t i{0}; i < command.InstanceCount; ++i) {
+            entities.push_back(_instanceEntities[visibleInstances[command.BaseInstance + i]]);
+        }
+    }
+    return entities;
+}
+
+#pragma region Registry signals
+
 void GpuScene::_onComponentConstructed(entt::registry& registry, const entt::entity entity) {
     if (registry.all_of<Mesh, Material, WorldTransform>(entity) && _findSlot(entity) == NoSlot) {
         _add(entity);
@@ -108,6 +249,10 @@ void GpuScene::_onDrawableUpdated(entt::registry&, const entt::entity entity) {
         _add(entity);
     }
 }
+
+#pragma endregion
+
+#pragma region Instances and drawables
 
 uint32_t GpuScene::_findSlot(const entt::entity entity) const {
     const auto index{static_cast<std::size_t>(entt::to_entity(entity))};
@@ -150,6 +295,13 @@ void GpuScene::_remove(const entt::entity entity) {
     _isSlotDirty.pop_back();
 }
 
+void GpuScene::_markDirty(const uint32_t slot) {
+    if (!_isSlotDirty[slot]) {
+        _isSlotDirty[slot] = true;
+        _dirtySlots.push_back(slot);
+    }
+}
+
 uint32_t GpuScene::_addToDrawable(const DrawableKey& key) {
     _areCommandsDirty = true;
     const auto [it, isNew]{_drawableIDs.try_emplace(key, static_cast<uint32_t>(_drawables.size()))};
@@ -175,20 +327,9 @@ void GpuScene::_removeFromDrawable(const uint32_t drawableID) {
     }
 }
 
-void GpuScene::_markDirty(const uint32_t slot) {
-    if (!_isSlotDirty[slot]) {
-        _isSlotDirty[slot] = true;
-        _dirtySlots.push_back(slot);
-    }
-}
+#pragma endregion
 
-void GpuScene::Update() {
-    _acquiredViewCount = 0;
-    _updateInstances();
-    if (_areCommandsDirty) {
-        _updateCommands();
-    }
-}
+#pragma region Uploads
 
 void GpuScene::_updateInstances() {
     _uploadedInstanceCount = 0;
@@ -250,17 +391,21 @@ void GpuScene::_updateCommands() {
         }
         groups[it->second].push_back(drawableID);
     }
+    // The two-sided materials last: what draws everything at once changes the face culling only once (see DrawAllCommands).
+    std::ranges::stable_partition(groups, [this](const std::vector<uint32_t>& group) {
+        return !_materials.Get(_drawables[group.front()].Key.Material)->IsTwoSided;
+    });
 
     _commands.clear();
     _batches.clear();
-    std::vector<DrawableInfo> drawableInfos(_drawables.size());
+    _drawableInfos.assign(_drawables.size(), DrawableInfo{});
     uint32_t baseInstance{0};
     for (const auto& group : groups) {
         _batches.push_back(Batch{_drawables[group.front()].Key.Material, static_cast<uint32_t>(_commands.size()), static_cast<uint32_t>(group.size())});
         for (const auto drawableID : group) {
             const auto& [key, instanceCount]{_drawables[drawableID]};
             const auto& mesh{*_meshes.Get(key.Mesh)};
-            auto& drawableInfo{drawableInfos[drawableID]};
+            auto& drawableInfo{_drawableInfos[drawableID]};
             drawableInfo.BoundsCenter = glm::vec4{mesh.Bounds.GetCenter(), 0.f};
             drawableInfo.BoundsExtent = glm::vec4{mesh.Bounds.GetExtent(), 0.f};
             drawableInfo.CommandIndex = static_cast<uint32_t>(_commands.size());
@@ -271,74 +416,23 @@ void GpuScene::_updateCommands() {
     }
 
     if (!_commands.empty()) {
-        SetBufferData(_drawableInfoBuffer, drawableInfos);
+        SetBufferData(_drawableInfoBuffer, _drawableInfos);
         SetBufferData(_commandTemplateBuffer, _commands);
     }
 }
 
-void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Shader& cullingShader) {
-    while (_views.size() <= view) {
-        auto& newView{_views.emplace_back()};
-        glCreateBuffers(1, &newView.CommandBuffer);
-        glCreateBuffers(1, &newView.VisibleInstanceBuffer);
-    }
-    if (_commands.empty()) {
-        return;
-    }
-
-    auto& [commandBuffer, commandCapacity, visibleInstanceBuffer, visibleInstanceCapacity]{_views[view]};
-    commandCapacity = EnsureCapacity(commandBuffer, commandCapacity, _commands.size(), sizeof(DrawCommand));
-    visibleInstanceCapacity = EnsureCapacity(visibleInstanceBuffer, visibleInstanceCapacity, _instances.size(), sizeof(uint32_t));
-
-    // The previous frame may still be using the buffers of the view.
-    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
-    glCopyNamedBufferSubData(_commandTemplateBuffer, commandBuffer, 0, 0, static_cast<GLsizeiptr>(_commands.size() * sizeof(DrawCommand)));
-
-    cullingShader.UseProgram();
-    std::array<glm::vec4, 6> planes{};
-    std::ranges::transform(frustum.Planes, planes.begin(), [](const Plane& plane) { return glm::vec4{plane.Normal, plane.Distance}; });
-    cullingShader.SetUniformVec4Array("Planes", planes);
-    cullingShader.SetUniformUint("InstanceCount", GetInstanceCount());
-
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBinding, _instanceBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VisibleInstanceBinding, visibleInstanceBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, DrawableInfoBinding, _drawableInfoBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, CommandBinding, commandBuffer);
-    glDispatchCompute((GetInstanceCount() + CullingGroupSize - 1) / CullingGroupSize, 1, 1);
-
-    glMemoryBarrier(GL_COMMAND_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
-}
-
-void GpuScene::BindForDrawing(const std::size_t view) const {
-    assert(view < _views.size());
-    glBindVertexArray(_meshes.GetVertexArray());
-    glBindBuffer(GL_DRAW_INDIRECT_BUFFER, _views[view].CommandBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBinding, _instanceBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VisibleInstanceBinding, _views[view].VisibleInstanceBuffer);
-}
-
-void GpuScene::DrawCommands(const uint32_t firstCommand, const uint32_t commandCount) {
-    if (commandCount > 0) {
-        glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, reinterpret_cast<const void*>(firstCommand * sizeof(DrawCommand)),
-                                    static_cast<GLsizei>(commandCount), 0);
-    }
-}
-
-std::vector<entt::entity> GpuScene::ReadVisibleEntities(const std::size_t view) const {
-    if (view >= _views.size() || _commands.empty()) {
-        return {};
-    }
-    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-    std::vector<DrawCommand> commands(_commands.size());
-    std::vector<uint32_t> visibleInstances(_instances.size());
-    glGetNamedBufferSubData(_views[view].CommandBuffer, 0, static_cast<GLsizeiptr>(commands.size() * sizeof(DrawCommand)), commands.data());
-    glGetNamedBufferSubData(_views[view].VisibleInstanceBuffer, 0, static_cast<GLsizeiptr>(visibleInstances.size() * sizeof(uint32_t)), visibleInstances.data());
-
-    std::vector<entt::entity> entities{};
-    for (const auto& command : commands) {
-        for (uint32_t i{0}; i < command.InstanceCount; ++i) {
-            entities.push_back(_instanceEntities[visibleInstances[command.BaseInstance + i]]);
+void GpuScene::_updateBounds() {
+    for (uint32_t drawableID{0}; drawableID < _drawableInfos.size(); ++drawableID) {
+        auto& drawableInfo{_drawableInfos[drawableID]};
+        const auto* const mesh{_meshes.Get(_drawables[drawableID].Key.Mesh)};
+        if (drawableInfo.CommandIndex != NoCommand && mesh) {
+            drawableInfo.BoundsCenter = glm::vec4{mesh->Bounds.GetCenter(), 0.f};
+            drawableInfo.BoundsExtent = glm::vec4{mesh->Bounds.GetExtent(), 0.f};
         }
     }
-    return entities;
+    if (!_commands.empty()) {
+        SetBufferData(_drawableInfoBuffer, _drawableInfos);
+    }
 }
+
+#pragma endregion

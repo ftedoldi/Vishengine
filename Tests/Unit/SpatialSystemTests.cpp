@@ -3,6 +3,7 @@
 
 #include "Components/OctreeLocation.h"
 #include "Core/EntityUtils.h"
+#include "Core/ThreadPool.h"
 #include "Core/RegistryBindings.h"
 #include "DataStructures/Octree.h"
 #include "Resources/SpatialCandidates.h"
@@ -32,7 +33,7 @@ protected:
 
     void Frame() {
         Transforms.Update(Registry);
-        SpatialSystem::Update(Registry);
+        Spatial.Update(Registry);
     }
 
     void MoveTo(const entt::entity entity, const glm::vec3 position) {
@@ -57,6 +58,7 @@ protected:
     entt::registry Registry{};
     Octree& Tree{Registry.ctx().emplace<Octree>()};
     TransformSystem Transforms{};
+    SpatialSystem Spatial{};
 };
 
 }
@@ -90,6 +92,29 @@ TEST_F(SpatialSystemTest, EntitiesChangeOctantWhenTheyMove) {
     EXPECT_NE(Registry.get<OctreeLocation>(entity).Node->Center, centerBefore);
     EXPECT_TRUE(IsFoundAt(entity, {-2.f, -2.f, -30.f}));
     EXPECT_FALSE(IsFoundAt(entity, {20.f, 20.f, 40.f}));
+}
+
+TEST_F(SpatialSystemTest, ManyMovedEntitiesAreFoundWithTheThreads) {
+    // A few chunks of the parallel loop, and some entities without a box among them.
+    std::vector<entt::entity> entities{};
+    for (int i{0}; i < 3000; ++i) {
+        entities.push_back(MakeBoxNode(Registry, {static_cast<float>(i % 60) * 2.f, 0.f, static_cast<float>(i / 60) * -2.f}, 0.4f));
+        SceneTesting::MakeNode(Registry, Transform{{0.f, 0.f, static_cast<float>(i)}});
+    }
+    ThreadPool threads{4};
+    Spatial = SpatialSystem{&threads};
+    Start();
+    Frame();
+
+    for (const auto entity : entities) {
+        MoveTo(entity, Registry.get<RelativeTransform>(entity).Value.Position + glm::vec3{0.f, 50.f, 0.f});
+    }
+    Frame();
+    for (std::size_t i{0}; i < entities.size(); i += 7) {
+        const auto& position{Registry.get<RelativeTransform>(entities[i]).Value.Position};
+        ASSERT_TRUE(IsFoundAt(entities[i], position)) << i;
+        ASSERT_FALSE(IsFoundAt(entities[i], position - glm::vec3{0.f, 50.f, 0.f})) << i;
+    }
 }
 
 TEST_F(SpatialSystemTest, ChildrenMoveInTheOctreeWithTheirParent) {
@@ -149,7 +174,7 @@ TEST_F(SpatialSystemTest, AnEntityMovedAndDestroyedInTheSameFrameIsIgnored) {
     MoveTo(entity, {0.f, 5.f, -10.f});
     Transforms.Update(Registry);
     Registry.destroy(entity);
-    SpatialSystem::Update(Registry);
+    Spatial.Update(Registry);
 
     EXPECT_FALSE(IsInOctree(entity));
 }
@@ -211,7 +236,7 @@ TEST_F(SpatialSystemTest, AnEntityThatMovesTwiceInAFrameIsInsertedOnce) {
     Transforms.Update(Registry);
     MoveTo(entity, {5.f, 0.f, -10.f});
     Transforms.Update(Registry);
-    SpatialSystem::Update(Registry);
+    Spatial.Update(Registry);
     EXPECT_THAT(Tree.QueryFrustum(Frustum{}), UnorderedElementsAre(entity));
     EXPECT_TRUE(IsFoundAt(entity, {5.f, 0.f, -10.f}));
 }
@@ -267,5 +292,5 @@ TEST_F(SpatialSystemTest, DoesNothingBeforeInit) {
 
 TEST_F(SpatialSystemTest, WorksWithoutItsResources) {
     entt::registry registry{};
-    EXPECT_NO_FATAL_FAILURE(SpatialSystem::Update(registry));
+    EXPECT_NO_FATAL_FAILURE(SpatialSystem{}.Update(registry));
 }

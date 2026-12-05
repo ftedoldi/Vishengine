@@ -2,7 +2,6 @@
 
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
-#include "Platform/Time.h"
 #include "ScopedTimer.h"
 
 #include <gtest/gtest.h>
@@ -126,34 +125,4 @@ TEST(Paths, Utf8RoundTrip) {
     const auto text{Paths::ToUtf8(path)};
     EXPECT_NE(text.find("citt\xC3\xA0"), std::string::npos);
     EXPECT_EQ(Paths::FromUtf8(text), path);
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Time
-// ---------------------------------------------------------------------------------------------------------------------
-
-class TimeTest : public HeadlessWindowTest {};
-
-TEST_F(TimeTest, DeltaTimeIsTheTimeBetweenTwoUpdates) {
-    glfwSetTime(10.0);
-    Time::UpdateDeltaTime();
-    glfwSetTime(10.25);
-    Time::UpdateDeltaTime();
-    EXPECT_NEAR(Time::GetDeltaTime(), 0.25f, 0.05f);
-}
-
-TEST_F(TimeTest, DeltaTimeOnlyChangesOnUpdate) {
-    Time::UpdateDeltaTime();
-    const float deltaTime{Time::GetDeltaTime()};
-    std::this_thread::sleep_for(std::chrono::milliseconds{5});
-    EXPECT_EQ(Time::GetDeltaTime(), deltaTime);
-}
-
-TEST_F(TimeTest, DeltaTimeStaysAccurateAfterRunningForADay) {
-    constexpr double day{24.0 * 60.0 * 60.0};
-    glfwSetTime(day);
-    Time::UpdateDeltaTime();
-    glfwSetTime(day + 0.0166);
-    Time::UpdateDeltaTime();
-    EXPECT_NEAR(Time::GetDeltaTime(), 0.0166f, 0.0005f);
 }

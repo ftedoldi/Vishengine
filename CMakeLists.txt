@@ -77,6 +77,7 @@ file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
         Components/*.h
         Components/Camera/*.h
         Components/Lights/*.h
+        Components/Physics/*.h
         Components/Transforms/*.h
         Systems/*.h
         Events/*.h
@@ -85,6 +86,7 @@ file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
         RenderingComponents/*.h
         Resources/*.h
         Coordinates/*.h
+        Physics/*.h
         ./*.h
 )
 
@@ -100,10 +102,12 @@ file(GLOB PROJECT_SOURCES CONFIGURE_DEPENDS
         Components/Transforms/*.cpp
         Systems/*.cpp
         Events/*.cpp
+        Math/*.cpp
         DataStructures/*.cpp
         RenderingComponents/*.cpp
         Coordinates/*.cpp
         Resources/*.cpp
+        Physics/*.cpp
         ./*.cpp
 )
 
@@ -208,7 +212,17 @@ target_link_libraries(${PROJECT_NAME} PRIVATE ${PROJECT_NAME}Editor)
 add_executable(${PROJECT_NAME}Player PlayerMain.cpp)
 target_link_libraries(${PROJECT_NAME}Player PRIVATE ${PROJECT_NAME}Core)
 
-foreach(application ${PROJECT_NAME} ${PROJECT_NAME}Player)
+# Measures the engine with large scenes made from code; to be run in Release (see Benchmarks/).
+file(GLOB BENCHMARK_FILES CONFIGURE_DEPENDS Benchmarks/*.cpp)
+add_executable(${PROJECT_NAME}Benchmarks ${BENCHMARK_FILES})
+target_link_libraries(${PROJECT_NAME}Benchmarks PRIVATE ${PROJECT_NAME}Core)
+
+# Measures the ParticleSolver alone, with no window: to be run in Release (see Benchmarks/Physics/).
+file(GLOB PHYSICS_BENCHMARK_FILES CONFIGURE_DEPENDS Benchmarks/Physics/*.cpp)
+add_executable(${PROJECT_NAME}PhysicsBenchmarks ${PHYSICS_BENCHMARK_FILES})
+target_link_libraries(${PROJECT_NAME}PhysicsBenchmarks PRIVATE ${PROJECT_NAME}Core)
+
+foreach(application ${PROJECT_NAME} ${PROJECT_NAME}Player ${PROJECT_NAME}Benchmarks ${PROJECT_NAME}PhysicsBenchmarks)
     if(MSVC)
         target_link_options(${application} PRIVATE $<$<CONFIG:Debug>:/DEBUG:FASTLINK>)
     endif()
@@ -225,8 +239,8 @@ endforeach()
 include(CheckIPOSupported)
 check_ipo_supported(RESULT VISHENGINE_HAS_IPO OUTPUT VISHENGINE_IPO_ERROR LANGUAGES CXX)
 if(VISHENGINE_HAS_IPO)
-    set_property(TARGET ${PROJECT_NAME}Core ${PROJECT_NAME}Editor ${PROJECT_NAME} ${PROJECT_NAME}Player
-            PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+    set_property(TARGET ${PROJECT_NAME}Core ${PROJECT_NAME}Editor ${PROJECT_NAME} ${PROJECT_NAME}Player ${PROJECT_NAME}Benchmarks
+            ${PROJECT_NAME}PhysicsBenchmarks PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 else()
     message(STATUS "No link-time optimization: ${VISHENGINE_IPO_ERROR}")
 endif()
@@ -254,10 +268,11 @@ add_custom_target(${PROJECT_NAME}Resources
 )
 add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}Resources)
 add_dependencies(${PROJECT_NAME}Player ${PROJECT_NAME}Resources)
+add_dependencies(${PROJECT_NAME}Benchmarks ${PROJECT_NAME}Resources)
 
 # On Windows, shared dependencies (e.g. assimp) must sit next to the executable to be found at startup.
 if(WIN32)
-    foreach(application ${PROJECT_NAME} ${PROJECT_NAME}Player)
+    foreach(application ${PROJECT_NAME} ${PROJECT_NAME}Player ${PROJECT_NAME}Benchmarks ${PROJECT_NAME}PhysicsBenchmarks)
         add_custom_command(TARGET ${application} POST_BUILD
                 COMMAND "$<IF:$<BOOL:$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>>,${CMAKE_COMMAND};-E;copy_if_different;$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>;$<TARGET_FILE_DIR:${application}>,${CMAKE_COMMAND};-E;true>"
                 COMMAND_EXPAND_LISTS

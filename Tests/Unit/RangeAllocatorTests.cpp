@@ -123,3 +123,17 @@ TEST(RangeAllocator, SurvivesRandomUse) {
     EXPECT_EQ(allocator.GetFragmentCount(), 1u);
     EXPECT_EQ(allocator.Allocate(1000), 0u);
 }
+
+TEST(RangeAllocator, GrowsToFitWhatIsAskedAndAtLeastDoubles) {
+    RangeAllocator allocator{};
+    // From nothing: what is asked.
+    EXPECT_EQ(allocator.GrowToFit(10), 10u);
+    EXPECT_EQ(allocator.Allocate(10), 0u);
+    // A little more: twice as much, so that the next ones fit too.
+    EXPECT_EQ(allocator.GrowToFit(1), 20u);
+    EXPECT_EQ(allocator.Allocate(1), 10u);
+    // Much more: all of it fits after what is there, used or not.
+    EXPECT_EQ(allocator.GrowToFit(100), 120u);
+    EXPECT_EQ(allocator.GetFreeSize(), 109u);
+    EXPECT_EQ(allocator.Allocate(109), 11u);
+}

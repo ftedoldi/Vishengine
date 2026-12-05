@@ -35,7 +35,7 @@ TEST(Architecture, SystemsDoNotKnowTheUserInterfaceNorThePipeline) {
 }
 
 TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
-    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Platform", "RenderingComponents",
+    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "Platform", "RenderingComponents",
                                   "Resources", "Shaders", "Systems"})};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
@@ -88,6 +88,33 @@ TEST(Architecture, TransformsAreOnlyChangedByTransformUtils) {
             // Anything but checking whether it is there, or reading it as const. Comments do not count.
             file.Text = std::regex_replace(file.Text, std::regex{R"(//[^\n]*|(all_of|any_of)<[^>]*>)"}, "");
             file.Forbid("[<,]\\s*RelativeTransform\\s*[,>]", "Read it as const, change it with TransformUtils.");
+        }
+    }
+}
+
+TEST(Architecture, TheSolverDoesNotKnowTheScene) {
+    const auto files{ReadFolder("Physics")};
+    ASSERT_FALSE(files.empty());
+    for (const auto& file : files) {
+        file.Forbid(R"(#include [<"](entt/|Components/|Resources/|Systems/|Core/))", "The particles are not entities: the solver only knows its arrays.");
+    }
+}
+
+TEST(Architecture, OnlyThePhysicsMakesTheBodies) {
+    const auto files{ReadFolders({"AssetStores", "Camera", "Core", "Editor", "RenderingComponents", "Systems"})};
+    for (const auto& file : files) {
+        if (file.Path.stem() != "PhysicsSystem") {
+            file.Forbid(R"(emplace\w*<\s*ParticleBody\s*>)", "Add a Rope (with PhysicsFactory): PhysicsSystem makes its particles, and their ParticleBody.");
+        }
+    }
+}
+
+TEST(Architecture, VisibleObjectsAreOnlyMadeByTheirFactory) {
+    const auto files{ReadFolders({"AssetStores", "Camera", "Core", "Editor", "RenderingComponents", "Systems"})};
+    ASSERT_FALSE(files.empty());
+    for (const auto& file : files) {
+        if (file.Path.stem() != "MeshNodeFactory") {
+            file.Forbid(R"(emplace\w*<\s*(MeshNode|MeshOwner)\s*>)", "Use MeshNodeFactory, which knows all the components they need.");
         }
     }
 }

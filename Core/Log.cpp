@@ -6,6 +6,9 @@
 
 namespace {
 
+// Oldest entries are dropped beyond this limit.
+constexpr std::size_t MaxEntries{5000};
+
 struct LogStorage {
     std::mutex Mutex{};
     std::deque<LogEntry> Entries{};
@@ -29,6 +32,8 @@ const char* LevelPrefix(const LogLevel level) {
 }
 
 }
+
+#pragma region Writing
 
 void Log::Write(const LogLevel level, const std::string_view message) {
     auto& storage{GetStorage()};
@@ -65,6 +70,24 @@ void Log::Clear() {
     storage.Entries.clear();
     ++storage.Revision;
 }
+
+#pragma endregion
+
+#pragma region EntriesView getters
+
+const std::deque<LogEntry>& Log::EntriesView::Entries() const {
+    return _entries;
+}
+
+uint64_t Log::EntriesView::Revision() const {
+    return _revision;
+}
+
+#pragma endregion
+
+// Members are initialized in declaration order, so the revision is read once the lock is held.
+Log::EntriesView::EntriesView(std::mutex& mutex, const std::deque<LogEntry>& entries, const uint64_t& revision)
+    : _lock{mutex}, _entries{entries}, _revision{revision} {}
 
 Log::EntriesView Log::GetEntries() {
     auto& storage{GetStorage()};

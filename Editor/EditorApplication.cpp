@@ -2,6 +2,7 @@
 
 #include "Components/Camera/ActiveCameraTag.h"
 #include "Core/Log.h"
+#include "Core/RegistryBindings.h"
 #include "Core/RenderTargetFactory.h"
 #include "Editor/EditorCameraFactory.h"
 #include "Editor/Resources/DebugDrawSettings.h"
@@ -10,6 +11,9 @@
 #include "Editor/Systems/PickRequestSystem.h"
 #include "Editor/Systems/PickSelectionSystem.h"
 #include "Platform/Paths.h"
+#include "Resources/DisplaySettings.h"
+#include "Resources/PhysicsSettings.h"
+#include "Resources/SimulationSettings.h"
 #include "ScopedTimer.h"
 
 EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
@@ -26,6 +30,16 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     const EditorViewports viewports{.Scene = _engine.GetMainFramebuffer(), .CullingDebug = _engine.AddViewportFramebuffer()};
 
     _engine.LoadScene(modelPath);
+    // The scene is edited first: the simulation starts with Play.
+    registry.ctx().get<SimulationSettings>().IsPaused = true;
+    // The particles are only drawn with debug lines, for now.
+    registry.ctx().get<PhysicsSettings>().DrawDebugLines = true;
+    // The times of the profiler are the real ones: with it, who waits for the GPU first also waits for the display. It can be put
+    // back from the profiler.
+    registry.ctx().get<DisplaySettings>().VSync = false;
+    // Only the editor queries the octree: to pick the lights, which have no mesh.
+    RegistryBindings::ConnectOctree(registry);
+    SpatialSystem::Init(registry);
 
     _engine.GetDispatcher().sink<EditorEvents::ImportModelRequestedEvent>().connect<&EditorApplication::_onImportModelRequested>(this);
     _guiDrawer = std::make_unique<GUIDrawer>(window.GetGLFWWindow(), &_engine.GetFramebuffers(), viewports, Paths::GetAssetsDirectory());
@@ -50,6 +64,8 @@ void EditorApplication::_tick() {
     // ---- Simulation and rendering.
     // After EditorCam: TransformDirtyFlag.
     _engine.Simulate();
+    // After Simulate: TransformChanges, WorldTransform. writes: OctreeLocation, Octree
+    { PROFILE_SCOPE("Spatial"); _spatialSystem.Update(registry); }
     { PROFILE_SCOPE("GUI Begin"); _guiDrawer->BeginFrame(); }
     // After Simulate, and after Pick Request: MeshPicking, which it answers.
     _engine.Render();

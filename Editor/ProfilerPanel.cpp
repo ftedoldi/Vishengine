@@ -2,6 +2,7 @@
 
 #include "EditorTheme.h"
 #include "Platform/Profiler.h"
+#include "Resources/DisplaySettings.h"
 
 #include "imgui.h"
 
@@ -12,7 +13,7 @@ ProfilerPanel::ProfilerPanel() {
     IsVisible = false;
 }
 
-void ProfilerPanel::OnRender(entt::dispatcher&, entt::registry&) {
+void ProfilerPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
     // Record even when collapsed, so the graph is meaningful as soon as it is shown.
     const float frameMilliseconds{ImGui::GetIO().DeltaTime * 1000.f};
     _frameTimes[_frameTimeOffset] = frameMilliseconds;
@@ -29,6 +30,12 @@ void ProfilerPanel::OnRender(entt::dispatcher&, entt::registry&) {
     ImGui::Text("%.0f FPS", io.Framerate);
     ImGui::SameLine();
     ImGui::TextColored(EditorTheme::Colors::TextMuted, "(%.2f ms per frame)", 1000.f / std::max(io.Framerate, 0.001f));
+
+    // With it the frames are as long as the display wants, and the wait is counted in a scope: see DisplaySettings.
+    if (auto* const displaySettings{registry.ctx().find<DisplaySettings>()}) {
+        ImGui::SameLine();
+        ImGui::Checkbox("VSync", &displaySettings->VSync);
+    }
 
     const float maxFrameTime{*std::ranges::max_element(_frameTimes)};
     const auto overlay{std::format("max {:.2f} ms", maxFrameTime)};

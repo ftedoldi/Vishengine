@@ -2,6 +2,8 @@
 
 MaterialStore::MaterialStore(entt::registry& registry, TextureStore& textures) : _textures{textures}, _references{registry, *this} {}
 
+#pragma region Materials
+
 Handle<MaterialAsset> MaterialStore::Add(const MaterialAsset& material) {
     _addTextureReferences(material);
     return _materials.Add(material);
@@ -26,12 +28,34 @@ void MaterialStore::Update(const Handle<MaterialAsset> handle, const MaterialAss
     }
 }
 
+#pragma endregion
+
+#pragma region Getters
+
+const MaterialAsset* MaterialStore::Get(const Handle<MaterialAsset> handle) const {
+    return _materials.Get(handle);
+}
+
+std::size_t MaterialStore::GetCount() const {
+    return _materials.GetCount();
+}
+
+#pragma endregion
+
+#pragma region References
+
+void MaterialStore::AddReference(const Handle<MaterialAsset> handle) {
+    _materials.AddReference(handle);
+}
+
 void MaterialStore::Release(const Handle<MaterialAsset> handle) {
     if (_materials.RemoveReference(handle)) {
         _releaseTextures(*_materials.Get(handle));
         _materials.Remove(handle);
     }
 }
+
+#pragma endregion
 
 void MaterialStore::_addTextureReferences(const MaterialAsset& material) {
     for (const auto texture : {material.TextureDiffuse, material.TextureSpecular, material.TextureNormal}) {

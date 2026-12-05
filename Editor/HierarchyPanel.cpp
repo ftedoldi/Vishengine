@@ -1,5 +1,6 @@
 #include "HierarchyPanel.h"
 
+#include "Components/Camera/ActiveCameraTag.h"
 #include "Components/Camera/Camera.h"
 #include "Components/DeadTag.h"
 #include "Components/Lights/DirectionalLight.h"
@@ -7,7 +8,9 @@
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
 #include "Components/Relationship.h"
+#include "Components/Transforms/WorldTransform.h"
 #include "Core/LightFactory.h"
+#include "Core/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
 #include "Editor/EditorSelection.h"
 #include "EditorTheme.h"
@@ -99,6 +102,17 @@ void DrawRowIcon(const float iconLeft, const float rowTop, const float rowHeight
                             iconSize, EditorWidgets::ToU32(color));
 }
 
+template<typename... Components>
+void ConnectAll(entt::registry& registry, HierarchyPanel* const panel, auto connect) {
+    (connect(registry.template on_construct<Components>(), panel), ...);
+    (connect(registry.template on_update<Components>(), panel), ...);
+    (connect(registry.template on_destroy<Components>(), panel), ...);
+}
+
+}
+
+HierarchyPanel::~HierarchyPanel() {
+    _stopObserving();
 }
 
 void HierarchyPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
@@ -159,6 +173,8 @@ void HierarchyPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
     ImGui::End();
 }
 
+#pragma region Private drawing
+
 void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
     ImGui::TextDisabled("Create");
     ImGui::Separator();
@@ -182,6 +198,44 @@ void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
         light.Diffuse = glm::vec3{0.5f};
         light.Specular = glm::vec3{0.5f};
         EditorSelection::Select(registry, entity);
+    }
+    ImGui::Separator();
+    // The physics objects go where the camera sees them: offset is in the space of the camera, which looks towards -Z.
+    const auto inFrontOfTheCamera{[&registry](const glm::vec3 offset) {
+        const auto cameras{registry.view<const ActiveCameraTag, const WorldTransform>()};
+        return cameras.begin() == cameras.end() ? offset : cameras.get<const WorldTransform>(*cameras.begin()).Value.TransformPosition(offset);
+    }};
+    const auto makeObject{[&registry](const char* const name, const glm::vec3 position) {
+        const auto entity{registry.create()};
+        registry.emplace<Name>(entity, name);
+        TransformUtils::AddTransform(registry, entity, Transform{position});
+        EditorSelection::Select(registry, entity);
+        return entity;
+    }};
+    if (ImGui::MenuItem("Rope")) {
+        // It hangs along the X axis, and falls when the simulation runs.
+        PhysicsFactory::AddRope(registry, makeObject("Rope", inFrontOfTheCamera({-1.f, 1.f, -6.f})));
+    }
+    if (ImGui::MenuItem("Cloth")) {
+        // Flat, held by the two corners of its edge along the X axis: it swings down when the simulation runs.
+        PhysicsFactory::AddCloth(registry, makeObject("Cloth", inFrontOfTheCamera({0.f, 1.5f, -7.f})));
+    }
+    if (ImGui::MenuItem("Loose Particles")) {
+        PhysicsFactory::AddLooseParticles(registry, makeObject("Loose Particles", inFrontOfTheCamera({0.f, 1.f, -6.f})));
+    }
+    if (ImGui::MenuItem("Physics Floor")) {
+        // Below the camera, as far as the floor of the default scene is below where the camera starts.
+        PhysicsFactory::AddPlaneCollider(registry, makeObject("Physics Floor", inFrontOfTheCamera({0.f, -1.5f, 0.f})));
+    }
+    // Under where the rope, the cloth and the loose particles are made: they fall on them.
+    if (ImGui::MenuItem("Physics Sphere")) {
+        PhysicsFactory::AddSphereCollider(registry, makeObject("Physics Sphere", inFrontOfTheCamera({0.f, -0.5f, -6.f})));
+    }
+    if (ImGui::MenuItem("Physics Box")) {
+        PhysicsFactory::AddBoxCollider(registry, makeObject("Physics Box", inFrontOfTheCamera({0.f, -0.5f, -6.f})));
+    }
+    if (ImGui::MenuItem("Physics Capsule")) {
+        PhysicsFactory::AddCapsuleCollider(registry, makeObject("Physics Capsule", inFrontOfTheCamera({0.f, -0.5f, -6.f})));
     }
 }
 
@@ -323,36 +377,9 @@ void HierarchyPanel::_drawEntityContextMenu(const entt::entity entity, entt::reg
     }
 }
 
-void HierarchyPanel::_revealSelection(const entt::entity selected, const entt::registry& registry) {
-    _scrollToSelection = selected != entt::null;
-    if (selected == entt::null || !registry.valid(selected)) {
-        return;
-    }
+#pragma endregion
 
-    // Expanded only once, so the user can still collapse them afterwards.
-    const auto* relationship{registry.try_get<Relationship>(selected)};
-    while (relationship && relationship->Parent != entt::null && registry.valid(relationship->Parent)) {
-        if (_expandedEntities.insert(relationship->Parent).second) {
-            _areRowsDirty = true;
-        }
-        relationship = registry.try_get<Relationship>(relationship->Parent);
-    }
-}
-
-namespace {
-
-template<typename... Components>
-void ConnectAll(entt::registry& registry, HierarchyPanel* const panel, auto connect) {
-    (connect(registry.template on_construct<Components>(), panel), ...);
-    (connect(registry.template on_update<Components>(), panel), ...);
-    (connect(registry.template on_destroy<Components>(), panel), ...);
-}
-
-}
-
-HierarchyPanel::~HierarchyPanel() {
-    _stopObserving();
-}
+#pragma region Scene observation
 
 void HierarchyPanel::_observe(entt::registry& registry) {
     if (_observedRegistry == &registry) {
@@ -374,6 +401,14 @@ void HierarchyPanel::_stopObserving() {
         _observedRegistry = nullptr;
     }
 }
+
+void HierarchyPanel::_onSceneChanged() {
+    _isSceneDirty = true;
+}
+
+#pragma endregion
+
+#pragma region Private updates
 
 void HierarchyPanel::_updateEntities(const entt::registry& registry) {
     if (!_isSceneDirty) {
@@ -424,3 +459,21 @@ void HierarchyPanel::_updateSearchResults(const entt::registry& registry) {
         return EditorWidgets::ContainsIgnoreCase(GetDisplayName(registry, entity), _search.data());
     });
 }
+
+void HierarchyPanel::_revealSelection(const entt::entity selected, const entt::registry& registry) {
+    _scrollToSelection = selected != entt::null;
+    if (selected == entt::null || !registry.valid(selected)) {
+        return;
+    }
+
+    // Expanded only once, so the user can still collapse them afterwards.
+    const auto* relationship{registry.try_get<Relationship>(selected)};
+    while (relationship && relationship->Parent != entt::null && registry.valid(relationship->Parent)) {
+        if (_expandedEntities.insert(relationship->Parent).second) {
+            _areRowsDirty = true;
+        }
+        relationship = registry.try_get<Relationship>(relationship->Parent);
+    }
+}
+
+#pragma endregion

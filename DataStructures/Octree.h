@@ -65,9 +65,14 @@ public:
 
     // The nodes point at each other: the ones of a copy would point into the tree it was copied from.
     Octree(const Octree&) = delete;
+
     Octree& operator=(const Octree&) = delete;
+
     Octree(Octree&&) = delete;
+
     Octree& operator=(Octree&&) = delete;
+
+#pragma region Entities
 
     // Inserts every entity with a BoundingBox and a WorldTransform. The smallest cells are 2^maxDepth times smaller than
     // the whole scene, as it is now.
@@ -79,11 +84,16 @@ public:
     // Must be called when the bounds of an entity change.
     void Update(entt::entity entity, entt::registry& registry);
 
-    // Updates many entities: faster than one by one. The entities that are not in the octree are ignored.
-    void Update(std::span<const entt::entity> entities, entt::registry& registry);
+    // Updates many entities, each to the world box at the same index of bounds: faster than one by one. The entities that are not
+    // in the octree are ignored.
+    void Update(std::span<const entt::entity> entities, std::span<const Box> bounds, entt::registry& registry);
 
     // Takes an entity out of the tree. Its OctreeLocation must still exist, and is not removed.
     void Remove(entt::entity entity, entt::registry& registry);
+
+#pragma endregion
+
+#pragma region Queries
 
     // The closest entity whose bounds are hit by the ray.
     [[nodiscard]] std::optional<RaycastHit> Raycast(const Ray& ray, const entt::registry& registry) const;
@@ -96,12 +106,20 @@ public:
     // The entities whose bounds are in the frustum.
     [[nodiscard]] std::vector<entt::entity> QueryFrustum(const Frustum& frustum) const;
 
+#pragma endregion
+
+#pragma region Getters
+
     [[nodiscard]] const OC::Node* GetRootNode() const;
 
     [[nodiscard]] std::size_t GetNodeCount() const;
 
+#pragma endregion
+
 private:
     // The functions with a Locations parameter take the storage of the OctreeLocation components.
+
+#pragma region Entries
 
     template<typename Locations>
     void _updateEntry(entt::entity entity, const Box& bounds, Locations& locations);
@@ -113,6 +131,10 @@ private:
     // Inserts in node or in one of its descendants. The entity must belong to the cell of node.
     template<typename Locations>
     void _insertBelow(OC::Node* node, entt::entity entity, const Box& bounds, Locations& locations);
+
+#pragma endregion
+
+#pragma region Nodes
 
     // Moves the entries that are small enough to the children.
     template<typename Locations>
@@ -141,6 +163,8 @@ private:
 
     void _deleteNode(OC::Node* node);
 
+#pragma endregion
+
     OC::Node* _rootNode{};
 
     float _minHalfWidth{};
@@ -153,6 +177,8 @@ private:
 
     std::vector<OC::Node*> _freeNodes{};
 };
+
+#pragma region Queries
 
 template<typename Accept>
     requires std::predicate<const Accept&, entt::entity>
@@ -206,3 +232,5 @@ std::optional<RaycastHit> Octree::Raycast(const Ray& ray, const entt::registry& 
     }
     return closestHit;
 }
+
+#pragma endregion

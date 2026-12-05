@@ -9,6 +9,7 @@
 #include "Editor/ContentBrowserPanel.h"
 #include "Editor/ProfilerPanel.h"
 #include "Editor/ToolbarPanel.h"
+#include "Resources/SimulationSettings.h"
 #include "Editor/EditorEvents.h"
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
@@ -447,7 +448,7 @@ protected:
             ImGui::SetNextWindowPos(ImVec2{0.f, 0.f});
             ImGui::SetNextWindowSize(ImVec2{1000.f, 100.f});
             ImGui::Begin("Toolbar");
-            Toolbar.Draw();
+            Toolbar.Draw(Registry);
             ImGui::End();
         });
         Gui.Frame(2);
@@ -457,6 +458,7 @@ protected:
 
     EditorState State{};
     ToolbarPanel Toolbar{State};
+    SimulationSettings& Simulation{Registry.ctx().emplace<SimulationSettings>(SimulationSettings{.IsPaused = true})};
 };
 
 }
@@ -480,6 +482,29 @@ TEST_F(ToolbarPanelTest, TogglesTheGizmoSpace) {
     EXPECT_EQ(State.GizmoMode, ImGuizmo::LOCAL);
     Click("##Space");
     EXPECT_EQ(State.GizmoMode, ImGuizmo::WORLD);
+}
+
+TEST_F(ToolbarPanelTest, RunsAndPausesTheSimulation) {
+    Click("##Play");
+    EXPECT_FALSE(Simulation.IsPaused);
+    Click("##Pause");
+    EXPECT_TRUE(Simulation.IsPaused);
+}
+
+TEST_F(ToolbarPanelTest, StepsOnlyWhilePaused) {
+    Click("##Step");
+    Click("##Step");
+    EXPECT_EQ(Simulation.PendingSteps, 2u);
+    Click("##Play");
+    Simulation.PendingSteps = 0;
+    Click("##Step");
+    EXPECT_EQ(Simulation.PendingSteps, 0u) << "disabled while running";
+}
+
+TEST_F(ToolbarPanelTest, ThereIsNoSceneToGoBackTo) {
+    Click("##Play");
+    Click("##Stop");
+    EXPECT_FALSE(Simulation.IsPaused) << "disabled";
 }
 
 TEST_F(ToolbarPanelTest, HasAPositiveHeight) {

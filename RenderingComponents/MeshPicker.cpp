@@ -69,7 +69,7 @@ std::optional<RaycastHit> MeshPicker::Pick(GpuScene& gpuScene,
         if (textureDiffuse) {
             textureDiffuse->BindTexture(DiffuseTextureUnit);
         }
-        GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount);
+        GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
     }
     glBindVertexArray(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);

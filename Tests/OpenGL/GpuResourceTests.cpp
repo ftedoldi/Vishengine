@@ -16,7 +16,10 @@
 #include "AssetStores/Texture.h"
 #include "Platform/Framebuffer.h"
 #include "Platform/GpuTimer.h"
+#include "Physics/ColoredConstraints.h"
 #include "RenderingComponents/LineDrawer.h"
+#include "RenderingComponents/ParticleLineDrawer.h"
+#include "Resources/ParticleLines.h"
 #include "Systems/TransformSystem.h"
 
 #include <assimp/texture.h>
@@ -256,6 +259,31 @@ TEST_F(MeshStoreTest, ComputesTheBounds) {
     const auto& bounds{Meshes->Get(mesh)->Bounds};
     EXPECT_VEC3_NEAR(bounds.Min, glm::vec3(-1.f, -5.f, -9.f), 0.f);
     EXPECT_VEC3_NEAR(bounds.Max, glm::vec3(7.f, 8.f, 6.f), 0.f);
+}
+
+TEST_F(MeshStoreTest, UpdateMovesTheVerticesOfAMeshOnly) {
+    const auto before{Meshes->Add(Triangle())};
+    const auto mesh{Meshes->Add(Triangle())};
+    const auto after{Meshes->Add(Triangle())};
+    const std::vector<glm::vec3> vertices{{-1.f, 2.f, 3.f}, {4.f, -5.f, 6.f}, {7.f, 8.f, -9.f}};
+    const std::vector<glm::vec3> normals{{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {0.f, -1.f, 0.f}};
+    const auto version{Meshes->GetBoundsVersion()};
+    Meshes->Update(mesh, vertices, normals);
+
+    const auto geometry{Meshes->Read(mesh)};
+    EXPECT_EQ(geometry.Vertices, vertices);
+    EXPECT_EQ(geometry.Normals, normals);
+    EXPECT_EQ(geometry.TextureCoords, Triangle().TextureCoords);
+    EXPECT_EQ(geometry.Indices, Triangle().Indices);
+    for (const auto neighbor : {before, after}) {
+        EXPECT_EQ(Meshes->Read(neighbor).Vertices, Triangle().Vertices);
+        EXPECT_EQ(Meshes->Read(neighbor).Normals, Triangle().Normals);
+    }
+    // The bounds follow, and who keeps a copy of them can tell.
+    EXPECT_VEC3_NEAR(Meshes->Get(mesh)->Bounds.Min, glm::vec3(-1.f, -5.f, -9.f), 0.f);
+    EXPECT_VEC3_NEAR(Meshes->Get(mesh)->Bounds.Max, glm::vec3(7.f, 8.f, 6.f), 0.f);
+    EXPECT_NE(Meshes->GetBoundsVersion(), version);
+    EXPECT_VEC3_NEAR(Meshes->Get(before)->Bounds.Max, glm::vec3(1.f, 1.f, 0.f), 0.f);
 }
 
 TEST_F(MeshStoreTest, TheBuffersGrowWithoutLosingGeometry) {
@@ -753,6 +781,133 @@ TEST_F(LineDrawerTest, DrawsALineWithItsColor) {
 
 TEST_F(LineDrawerTest, LinesBehindTheCameraAreNotVisible) {
     BeginBatch().AddLine({-5.f, 0.f, 10.f}, {5.f, 0.f, 10.f});
+    EXPECT_EQ(LitPixels(), 0);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// ParticleLineDrawer
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// The same view, and particles in buffers of the GPU as the physics keeps them.
+class ParticleLineDrawerTest : public LineDrawerTest {
+protected:
+    void SetUp() override {
+        LineDrawerTest::SetUp();
+        if (!HasOpenGL()) {
+            return;
+        }
+        Drawer = std::make_unique<ParticleLineDrawer>();
+        glCreateBuffers(4, Buffers.data());
+    }
+
+    void TearDown() override {
+        glDeleteBuffers(4, Buffers.data());
+        LineDrawerTest::TearDown();
+    }
+
+    // Particles that are at positions and were at previousPositions, with these radii, and the constraints between them: red
+    // lines for the constraints, green crosses for the particles.
+    ParticleLines Send(const std::vector<glm::vec3>& positions, const std::vector<glm::vec3>& previousPositions, const std::vector<float>& radii,
+                       const std::vector<DistanceConstraint>& constraints) {
+        std::array<std::vector<glm::vec4>, 3> particles{};
+        for (auto i{0uz}; i < positions.size(); ++i) {
+            particles[0].emplace_back(positions[i], 1.f);
+            particles[1].emplace_back(previousPositions[i], 1.f);
+            particles[2].emplace_back(9.f, 9.f, 9.f, radii[i]);
+        }
+        for (auto buffer{0uz}; buffer < 3; ++buffer) {
+            glNamedBufferData(Buffers[buffer], static_cast<GLsizeiptr>(particles[buffer].size() * sizeof(glm::vec4)), particles[buffer].data(), GL_DYNAMIC_DRAW);
+        }
+        glNamedBufferData(Buffers[3], static_cast<GLsizeiptr>(constraints.size() * sizeof(DistanceConstraint)), constraints.data(), GL_DYNAMIC_DRAW);
+        return {.PositionBuffer = Buffers[0],
+                .PreviousPositionBuffer = Buffers[1],
+                .RadiusBuffer = Buffers[2],
+                .ConstraintBuffer = Buffers[3],
+                .ParticleCount = static_cast<uint32_t>(positions.size()),
+                .ConstraintCount = static_cast<uint32_t>(constraints.size()),
+                .ConstraintColor = {1.f, 0.f, 0.f},
+                .ParticleColor = {0.f, 1.f, 0.f}};
+    }
+
+    void Draw(const ParticleLines& lines) const { Drawer->Draw(lines, Camera.Invert(), glm::perspective(glm::radians(90.f), 1.f, 0.1f, 100.f)); }
+
+    int Count(const Pixel& color) const {
+        return Image().Count([&](const Pixel& pixel) { return pixel == color; });
+    }
+
+    static constexpr Pixel Red{255, 0, 0, 255};
+    static constexpr Pixel Green{0, 255, 0, 255};
+
+    std::unique_ptr<ParticleLineDrawer> Drawer{};
+    std::array<GLuint, 4> Buffers{};
+};
+
+}
+
+TEST_F(ParticleLineDrawerTest, DrawsALineAlongEachConstraint) {
+    if (!HasOpenGL()) { return; }
+    // Two particles that do not collide, 10 m apart and 10 m away, a third one elsewhere, and a constraint between the first two.
+    const std::vector positions{glm::vec3{-5.f, 0.f, -10.f}, glm::vec3{5.f, 0.f, -10.f}, glm::vec3{0.f, 8.f, -10.f}};
+    Draw(Send(positions, positions, {0.f, 0.f, 0.f}, {{.First = 0, .Second = 1, .RestLength = 10.f}}));
+    // Half of the width of the view, and nothing else: no cross for what does not collide.
+    EXPECT_NEAR(Count(Red), 32, 2);
+    EXPECT_EQ(Count(Red), LitPixels());
+}
+
+TEST_F(ParticleLineDrawerTest, DrawsACrossAsLargeAsEachParticleThatCollides) {
+    if (!HasOpenGL()) { return; }
+    // 2 m across, 10 m away: a tenth of the view, 6 pixels, along X and along Y. Along Z it is seen from its end.
+    const std::vector positions{glm::vec3{0.f, 0.f, -10.f}};
+    Draw(Send(positions, positions, {1.f}, {}));
+    const auto image{Image()};
+    EXPECT_NEAR(Count(Green), 12, 4);
+    EXPECT_EQ(Count(Green), LitPixels());
+    EXPECT_EQ(Count(Red), 0);
+}
+
+TEST_F(ParticleLineDrawerTest, TheParticlesAreDrawnBetweenWhereTheyWereAndWhereTheyAre) {
+    if (!HasOpenGL()) { return; }
+    // A line across the view that was 8 m higher: drawn half way, 4 m over the middle of a view 20 m high, 13 pixels up.
+    const std::vector positions{glm::vec3{-5.f, 0.f, -10.f}, glm::vec3{5.f, 0.f, -10.f}};
+    const std::vector previousPositions{glm::vec3{-5.f, 8.f, -10.f}, glm::vec3{5.f, 8.f, -10.f}};
+    auto lines{Send(positions, previousPositions, {0.f, 0.f}, {{.First = 0, .Second = 1, .RestLength = 10.f}})};
+    lines.Alpha = 0.5f;
+    Draw(lines);
+    const auto image{Image()};
+    auto rows{0};
+    auto row{-1};
+    for (int y{0}; y < 64; ++y) {
+        if (image.At(32, y) == Red) {
+            ++rows;
+            row = y;
+        }
+    }
+    EXPECT_EQ(rows, 1);
+    EXPECT_NEAR(row, 32 + 13, 1);
+}
+
+TEST_F(ParticleLineDrawerTest, TheParticlesAreDrawnFromTheirOrigin) {
+    if (!HasOpenGL()) { return; }
+    // Behind the camera, with an origin that puts them in front of it.
+    const std::vector positions{glm::vec3{-5.f, 0.f, 10.f}, glm::vec3{5.f, 0.f, 10.f}};
+    auto lines{Send(positions, positions, {0.f, 0.f}, {{.First = 0, .Second = 1, .RestLength = 10.f}})};
+    Draw(lines);
+    EXPECT_EQ(LitPixels(), 0);
+    lines.Origin = {0.f, 0.f, -20.f};
+    Draw(lines);
+    EXPECT_NEAR(Count(Red), 32, 2);
+}
+
+TEST_F(ParticleLineDrawerTest, WithNothingToDrawNothingIsDrawn) {
+    if (!HasOpenGL()) { return; }
+    Draw(ParticleLines{});
+    const std::vector positions{glm::vec3{-5.f, 0.f, -10.f}, glm::vec3{5.f, 0.f, -10.f}};
+    auto lines{Send(positions, positions, {1.f, 1.f}, {{.First = 0, .Second = 1, .RestLength = 10.f}})};
+    lines.ParticleCount = 0;
+    lines.ConstraintCount = 0;
+    Draw(lines);
     EXPECT_EQ(LitPixels(), 0);
 }
 

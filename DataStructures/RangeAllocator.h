@@ -9,21 +9,37 @@
 // bookkeeping: it does not own any memory.
 class RangeAllocator {
 public:
+#pragma region Allocation
+
     // The offset of a free range of the given size, or nothing when there is none large enough.
     [[nodiscard]] std::optional<uint32_t> Allocate(uint32_t size);
 
     // Gives back a range returned by Allocate().
     void Free(uint32_t offset, uint32_t size);
 
+#pragma endregion
+
+#pragma region Growth
+
     // Makes the space between the current and the new capacity available.
     void Grow(uint32_t newCapacity);
 
-    [[nodiscard]] uint32_t GetCapacity() const { return _capacity; }
+    // Grows so that size more fit at the end, at least doubling the capacity: a few large growths rather than many small ones.
+    // Returns the new capacity.
+    uint32_t GrowToFit(uint32_t size);
 
-    [[nodiscard]] uint32_t GetFreeSize() const { return _freeSize; }
+#pragma endregion
+
+#pragma region Getters
+
+    [[nodiscard]] uint32_t GetCapacity() const;
+
+    [[nodiscard]] uint32_t GetFreeSize() const;
 
     // Number of separate free ranges.
-    [[nodiscard]] std::size_t GetFragmentCount() const { return _freeRanges.size(); }
+    [[nodiscard]] std::size_t GetFragmentCount() const;
+
+#pragma endregion
 
 private:
     // Size of every free range by offset. Adjacent free ranges are always merged.

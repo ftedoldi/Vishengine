@@ -235,7 +235,7 @@ void ScenePassSystem::Update(const entt::registry& registry, RenderContext& cont
             const auto* const material{context.Assets.Materials.Get(batch.Material)};
             assert(material);
             BindMaterial(shader, *material, context.Assets.Textures);
-            GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount);
+            GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
         }
         glBindVertexArray(0);
     });
