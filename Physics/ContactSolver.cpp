@@ -97,7 +97,7 @@ void ContactSolver::Solve(ParticleArrays& particles, const std::span<const Conta
         corrections[particle] -= back;
     }};
     const auto planesNow{planes.Get()};
-    const auto planeSpeeds{planes.GetSpeeds()};
+    const auto planeSpeeds{planes.GetMotions()};
     const auto solidsNow{solids.Get()};
     const auto solidMotions{solids.GetMotions()};
     for (const auto particle : collidingParticles) {

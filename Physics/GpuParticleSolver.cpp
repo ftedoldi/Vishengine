@@ -637,7 +637,7 @@ void GpuParticleSolver::_uploadColliders() {
         return;
     }
     // The planes and then the solids, as ParticleColliders.glsl reads them.
-    const auto speeds{_planes.GetSpeeds()};
+    const auto speeds{_planes.GetMotions()};
     const auto motions{_solids.GetMotions()};
     _transfer.clear();
     for (auto plane{0uz}; plane < planes.size(); ++plane) {
