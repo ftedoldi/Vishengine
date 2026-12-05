@@ -266,12 +266,29 @@ TEST_F(ShaderTest, IncludesThatCannotBeReadThrow) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+// A block of the shaders that the engine binds a buffer to: GL_UNIFORM_BLOCK or GL_SHADER_STORAGE_BLOCK.
+struct EngineBlock {
+    GLenum Interface{};
+    const char* Name{};
+    GLint Binding{};
+};
+
+// Where a member of a block is: the C++ structure that fills it must have it at the same offset. Interface: GL_UNIFORM for
+// a uniform block, GL_BUFFER_VARIABLE for a storage block.
+struct EngineBlockMember {
+    GLenum Interface{};
+    const char* Name{};
+    GLint Offset{};
+};
+
 struct EngineShader {
     const char* Name{};
     const char* Vertex{};
     const char* Fragment{};
     // Uniforms set by the engine: a typo in a name would be silently ignored at run time.
     std::vector<const char*> Uniforms{};
+    std::vector<EngineBlock> Blocks{};
+    std::vector<EngineBlockMember> Members{};
 };
 
 class EngineShaders : public ShaderTest, public testing::WithParamInterface<EngineShader> {};
@@ -285,6 +302,22 @@ TEST_P(EngineShaders, CompileAndDeclareTheUniformsUsedByTheEngine) {
     for (const auto* const uniform : GetParam().Uniforms) {
         EXPECT_NE(glGetUniformLocation(program, uniform), -1) << uniform;
     }
+    for (const auto& [interface, name, binding] : GetParam().Blocks) {
+        const auto index{glGetProgramResourceIndex(program, interface, name)};
+        ASSERT_NE(index, GL_INVALID_INDEX) << name;
+        constexpr GLenum property{GL_BUFFER_BINDING};
+        GLint value{-1};
+        glGetProgramResourceiv(program, interface, index, 1, &property, 1, nullptr, &value);
+        EXPECT_EQ(value, binding) << name;
+    }
+    for (const auto& [interface, name, offset] : GetParam().Members) {
+        const auto index{glGetProgramResourceIndex(program, interface, name)};
+        ASSERT_NE(index, GL_INVALID_INDEX) << name;
+        constexpr GLenum property{GL_OFFSET};
+        GLint value{-1};
+        glGetProgramResourceiv(program, interface, index, 1, &property, 1, nullptr, &value);
+        EXPECT_EQ(value, offset) << name;
+    }
 }
 
 TEST_F(ShaderTest, TheCullingShaderCompiles) {
@@ -297,13 +330,25 @@ TEST_F(ShaderTest, TheCullingShaderCompiles) {
 
 INSTANTIATE_TEST_SUITE_P(
         Engine, EngineShaders,
-        testing::Values(EngineShader{"Standard", "vertex.glsl", "fragment.glsl",
-                                     {"Projection", "View", "LightSpaceMatrix", "NumDirLights", "NumPointLights", "ShadowMap", "ShadowLightIndex",
-                                      "HasTextureDiffuse", "HasTextureSpecular", "TextureDiffuse0", "TextureSpecular0", "DiffuseColor", "SpecularColor",
-                                      "dirLights[0].Direction", "dirLights[3].Ambient", "dirLights[0].Diffuse", "dirLights[0].Specular",
-                                      "pointLights[0].Position", "pointLights[15].Ambient", "pointLights[0].Diffuse", "pointLights[0].Specular",
-                                      "pointLights[0].Constant", "pointLights[0].Linear", "pointLights[0].Quadratic"}},
-                        EngineShader{"Shadow", "ShadowVertex.glsl", "EmptyFrag.glsl", {"Projection", "View"}},
+        // The offsets are the ones of CameraData (CameraBuffer.cpp), LightsData (ScenePassSystem.cpp) and MaterialData (GpuScene.cpp).
+        testing::Values(EngineShader{"Standard", "vertex.glsl", "fragment.glsl", {"ShadowMap", "TextureDiffuse0", "TextureSpecular0"},
+                                     {{GL_UNIFORM_BLOCK, "Camera", 1}, {GL_UNIFORM_BLOCK, "Lights", 2}, {GL_SHADER_STORAGE_BLOCK, "MaterialBuffer", 4}},
+                                     {{GL_UNIFORM, "View", 64},
+                                      {GL_UNIFORM, "LightSpaceMatrix", 0},
+                                      {GL_UNIFORM, "DirLights[0].Direction", 64},
+                                      {GL_UNIFORM, "DirLights[3].Specular", 64 + 3 * 64 + 48},
+                                      {GL_UNIFORM, "PointLights[0].Position", 320},
+                                      {GL_UNIFORM, "PointLights[0].Constant", 332},
+                                      {GL_UNIFORM, "PointLights[15].Quadratic", 320 + 15 * 64 + 44},
+                                      {GL_UNIFORM, "DirLightCount", 1344},
+                                      {GL_UNIFORM, "PointLightCount", 1348},
+                                      {GL_UNIFORM, "ShadowLightIndex", 1352},
+                                      {GL_BUFFER_VARIABLE, "materials[0].SpecularColor", 16},
+                                      {GL_BUFFER_VARIABLE, "materials[0].HasTextureSpecular", 32}}},
+                        EngineShader{"Shadow", "ShadowVertex.glsl", "EmptyFrag.glsl", {}, {{GL_UNIFORM_BLOCK, "Camera", 1}}},
+                        EngineShader{"Picking", "PickingVertex.glsl", "PickingFragment.glsl", {"TextureDiffuse0"},
+                                     {{GL_UNIFORM_BLOCK, "Camera", 1}, {GL_SHADER_STORAGE_BLOCK, "MaterialBuffer", 4}},
+                                     {{GL_BUFFER_VARIABLE, "materials[0].HasTextureDiffuse", 28}}},
                         EngineShader{"Debug", "debug_vertex.glsl", "debug_fragment.glsl", {"Projection", "DebugColor"}},
                         EngineShader{"Screen", "ScreenVertexShader.glsl", "ScreenFragmentShader.glsl", {"screenTexture"}}),
         [](const auto& info) { return std::string{info.param.Name}; });

@@ -6,188 +6,128 @@
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
-#include "Coordinates/CoordinateUtils.h"
 #include "Platform/Framebuffer.h"
 #include "RenderingComponents/RenderPasses.h"
 #include "Shaders/Shader.h"
 
 #include <glad/gl.h>
 
-#include <algorithm>
 #include <array>
 #include <cassert>
-#include <charconv>
 #include <cstddef>
-#include <string_view>
+#include <cstdint>
 
 namespace {
 
+// The units of the samplers of fragment.glsl.
 constexpr int DiffuseTextureUnit{0};
 constexpr int SpecularTextureUnit{1};
+constexpr int ShadowTextureUnit{8};
 
-// The sizes of the arrays of lights in fragment.glsl (MAX_POINT_LIGHTS, MAX_DIR_LIGHTS).
-constexpr std::size_t MaxPointLights{16};
+// See Lights.glsl.
+constexpr GLuint LightsBinding{2};
+
+// The sizes of the arrays of lights in Lights.glsl (MAX_DIR_LIGHTS, MAX_POINT_LIGHTS).
 constexpr std::size_t MaxDirectionalLights{4};
+constexpr std::size_t MaxPointLights{16};
 
-// The name of a uniform inside an array of the shader, such as "pointLights[12].Quadratic". The tables below are made at
-// compile time: making the names for every light of every frame allocated a string per uniform. There, a name that does
-// not fit does not compile.
-class UniformName {
-public:
-    constexpr UniformName() = default;
-
-    constexpr UniformName(const std::string_view array, const std::size_t index, const std::string_view field) {
-        std::array<char, 4> digits{};
-        const auto* const digitsEnd{std::to_chars(digits.data(), digits.data() + digits.size(), index).ptr};
-        _append(array);
-        _append("[");
-        _append({digits.data(), digitsEnd});
-        _append("].");
-        _append(field);
-    }
-
-    [[nodiscard]] constexpr std::string_view View() const { return {_characters.data(), _length}; }
-
-private:
-    constexpr void _append(const std::string_view text) {
-        std::ranges::copy(text, _characters.begin() + _length);
-        _length += text.size();
-    }
-
-    std::array<char, 32> _characters{};
-    std::size_t _length{};
+// The structures below have the layout of Lights.glsl (std140), in the same order.
+struct DirectionalLightData {
+    glm::vec3 Direction{};
+    float Padding0{};
+    glm::vec3 Ambient{};
+    float Padding1{};
+    glm::vec3 Diffuse{};
+    float Padding2{};
+    glm::vec3 Specular{};
+    float Padding3{};
 };
 
-static_assert(UniformName{"pointLights", 15, "Quadratic"}.View() == "pointLights[15].Quadratic");
-
-struct PointLightUniforms {
-    UniformName Position{};
-    UniformName Diffuse{};
-    UniformName Ambient{};
-    UniformName Specular{};
-    UniformName Constant{};
-    UniformName Linear{};
-    UniformName Quadratic{};
+struct PointLightData {
+    glm::vec3 Position{};
+    float Constant{};
+    glm::vec3 Ambient{};
+    float Linear{};
+    glm::vec3 Diffuse{};
+    float Quadratic{};
+    glm::vec3 Specular{};
+    float Padding{};
 };
 
-struct DirectionalLightUniforms {
-    UniformName Direction{};
-    UniformName Diffuse{};
-    UniformName Ambient{};
-    UniformName Specular{};
+struct LightsData {
+    glm::mat4 LightSpaceMatrix{1.f};
+    std::array<DirectionalLightData, MaxDirectionalLights> DirectionalLights{};
+    std::array<PointLightData, MaxPointLights> PointLights{};
+    int32_t DirectionalLightCount{};
+    int32_t PointLightCount{};
+    int32_t ShadowLightIndex{-1};
+    int32_t Padding{};
 };
 
-constexpr auto PointLightUniformNames{[] {
-    std::array<PointLightUniforms, MaxPointLights> names{};
-    for (std::size_t i{0}; i < names.size(); ++i) {
-        const auto field{[i](const std::string_view name) { return UniformName{"pointLights", i, name}; }};
-        names[i] = {.Position = field("Position"),
-                    .Diffuse = field("Diffuse"),
-                    .Ambient = field("Ambient"),
-                    .Specular = field("Specular"),
-                    .Constant = field("Constant"),
-                    .Linear = field("Linear"),
-                    .Quadratic = field("Quadratic")};
-    }
-    return names;
-}()};
+static_assert(sizeof(DirectionalLightData) == 64 && sizeof(PointLightData) == 64, "A light must match its std140 layout in Lights.glsl");
+static_assert(offsetof(LightsData, DirectionalLights) == 64 && offsetof(LightsData, PointLights) == 320 && offsetof(LightsData, DirectionalLightCount) == 1344,
+              "LightsData must match its std140 layout in Lights.glsl");
 
-constexpr auto DirectionalLightUniformNames{[] {
-    std::array<DirectionalLightUniforms, MaxDirectionalLights> names{};
-    for (std::size_t i{0}; i < names.size(); ++i) {
-        const auto field{[i](const std::string_view name) { return UniformName{"dirLights", i, name}; }};
-        names[i] = {.Direction = field("Direction"), .Diffuse = field("Diffuse"), .Ambient = field("Ambient"), .Specular = field("Specular")};
-    }
-    return names;
-}()};
-
-void BindMaterial(const Shader* const shader, const MaterialAsset& material, const TextureStore& textures) {
-    shader->SetUniformVec4("DiffuseColor", material.ColorDiffuse);
-    shader->SetUniformVec3("SpecularColor", material.ColorSpecular);
-    const auto* const textureDiffuse{textures.Get(material.TextureDiffuse)};
-    const auto* const textureSpecular{textures.Get(material.TextureSpecular)};
-    shader->SetBool("HasTextureDiffuse", textureDiffuse != nullptr);
-    shader->SetBool("HasTextureSpecular", textureSpecular != nullptr);
-    if (textureDiffuse) {
+void BindTextures(const MaterialAsset& material, const TextureStore& textures) {
+    if (const auto* const textureDiffuse{textures.Get(material.TextureDiffuse)}) {
         textureDiffuse->BindTexture(DiffuseTextureUnit);
     }
-    if (textureSpecular) {
+    if (const auto* const textureSpecular{textures.Get(material.TextureSpecular)}) {
         textureSpecular->BindTexture(SpecularTextureUnit);
     }
 }
 
-void SetupLighting(const Shader* const shader, const Transform& viewTransform, const uint32_t shadowMapSampler, const uint32_t noShadowTexture,
-                   const RenderContext& context, const entt::registry& registry) {
-    std::size_t pointLightCount{0};
-    const auto pointView{registry.view<const PointLight, const WorldTransform>()};
-    pointView.each([shader, &pointLightCount, &viewTransform](const PointLight& pointLight, const WorldTransform& lightWorldTransform) {
-        if (pointLightCount >= MaxPointLights) {
-            return;
+// The lights, as the view sees them. shadowLight: the directional light that fills the shadow map, or null.
+LightsData FindLights(const entt::registry& registry, const Transform& viewTransform, const entt::entity shadowLight) {
+    LightsData lights{};
+    std::size_t pointCount{0};
+    for (const auto [entity, light, worldTransform] : registry.view<const PointLight, const WorldTransform>().each()) {
+        if (pointCount == MaxPointLights) {
+            break;
         }
-        const auto& uniforms{PointLightUniformNames[pointLightCount]};
-        shader->SetUniformVec3(uniforms.Position.View(), viewTransform.Cumulate(lightWorldTransform.Value).Position);
-        shader->SetUniformVec3(uniforms.Diffuse.View(), pointLight.Diffuse);
-        shader->SetUniformVec3(uniforms.Ambient.View(), pointLight.Ambient);
-        shader->SetUniformVec3(uniforms.Specular.View(), pointLight.Specular);
-        shader->SetUniformFloat(uniforms.Constant.View(), pointLight.Constant);
-        shader->SetUniformFloat(uniforms.Linear.View(), pointLight.Linear);
-        shader->SetUniformFloat(uniforms.Quadratic.View(), pointLight.Quadratic);
-        ++pointLightCount;
-    });
-    shader->SetUniformInt("NumPointLights", static_cast<int>(pointLightCount));
+        lights.PointLights[pointCount++] = {.Position = viewTransform.Cumulate(worldTransform.Value).Position, .Constant = light.Constant,
+                                            .Ambient = light.Ambient, .Linear = light.Linear,
+                                            .Diffuse = light.Diffuse, .Quadratic = light.Quadratic,
+                                            .Specular = light.Specular};
+    }
+    std::size_t directionalCount{0};
+    for (const auto [entity, light, worldTransform, lightViewTransform, projection] :
+         registry.view<const DirectionalLight, const WorldTransform, const ViewTransform, const Projection>().each()) {
+        if (directionalCount == MaxDirectionalLights) {
+            break;
+        }
+        // It shines along its forward direction, turned by its rotation, as the view sees it.
+        const auto viewDirection{viewTransform.Rotation * (worldTransform.Value.Rotation * glm::vec3{0.f, 0.f, -1.f})};
+        lights.DirectionalLights[directionalCount] = {.Direction = viewDirection, .Ambient = light.Ambient, .Diffuse = light.Diffuse, .Specular = light.Specular};
+        if (entity == shadowLight) {
+            lights.LightSpaceMatrix = projection.Matrix * lightViewTransform.Value.ToMatrix();
+            lights.ShadowLightIndex = static_cast<int32_t>(directionalCount);
+        }
+        ++directionalCount;
+    }
+    lights.PointLightCount = static_cast<int32_t>(pointCount);
+    lights.DirectionalLightCount = static_cast<int32_t>(directionalCount);
+    return lights;
+}
 
+void SetupLighting(const GlBuffer& lightBuffer, const Transform& viewTransform, const uint32_t shadowMapSampler, const uint32_t noShadowTexture,
+                   const RenderContext& context, const entt::registry& registry) {
     // The shadow-casting light is the viewpoint of the target that fills the shadow map.
-    entt::entity shadowLightEntity{entt::null};
+    entt::entity shadowLight{entt::null};
     const Framebuffer* shadowFramebuffer{};
     for (const auto [entity, renderTarget] : registry.view<const RenderTarget>().each()) {
         if (renderTarget.Layers.Contains(RenderLayer::ShadowCasters)) {
-            shadowLightEntity = renderTarget.Viewpoint;
             shadowFramebuffer = context.Framebuffers.Get(renderTarget.Output);
+            shadowLight = shadowFramebuffer ? renderTarget.Viewpoint : entt::null;
             break;
         }
     }
-
-    std::size_t dirLightCount{0};
-    glm::mat4 shadowLightSpaceMatrix{1.f};
-    int shadowLightIndex{-1};
-    const auto dirView{registry.view<const DirectionalLight, const WorldTransform, const ViewTransform, const Projection>()};
-    dirView.each([shader, &dirLightCount, &viewTransform, &shadowLightSpaceMatrix, &shadowLightIndex, shadowLightEntity]
-                 (const entt::entity entity,
-                  const DirectionalLight& dirLight,
-                  const WorldTransform& worldTransform,
-                  const ViewTransform& lightViewTransform,
-                  const Projection& projection) {
-        if (dirLightCount >= MaxDirectionalLights) {
-            return;
-        }
-        const auto& uniforms{DirectionalLightUniformNames[dirLightCount]};
-        // Multiply the rotation of the directional light to the forward direction to get the world direction.
-        const auto worldDirection{worldTransform.Value.Rotation * glm::vec3{0.f, 0.f, -1.f}};
-        const auto viewDir{viewTransform.Rotation * worldDirection};
-        shader->SetUniformVec3(uniforms.Direction.View(), viewDir);
-        shader->SetUniformVec3(uniforms.Diffuse.View(), dirLight.Diffuse);
-        shader->SetUniformVec3(uniforms.Ambient.View(), dirLight.Ambient);
-        shader->SetUniformVec3(uniforms.Specular.View(), dirLight.Specular);
-
-        if (entity == shadowLightEntity) {
-            shadowLightSpaceMatrix = projection.Matrix * lightViewTransform.Value.ToMatrix();
-            shadowLightIndex = static_cast<int>(dirLightCount);
-        }
-        ++dirLightCount;
-    });
-    shader->SetUniformInt("NumDirLights", static_cast<int>(dirLightCount));
-
-    if (!shadowFramebuffer) {
-        shadowLightIndex = -1;
-    }
+    const auto lights{FindLights(registry, viewTransform, shadowLight)};
+    glNamedBufferSubData(lightBuffer.GetId(), 0, sizeof(lights), &lights);
 
     // The sampler2DShadow must always be bound to a depth texture with comparison enabled, even when unused.
-    constexpr int shadowTextureUnit{8};
-    glBindTextureUnit(shadowTextureUnit, shadowFramebuffer ? shadowFramebuffer->GetDepthAttachmentID() : noShadowTexture);
-    glBindSampler(shadowTextureUnit, shadowMapSampler);
-    shader->SetUniformInt("ShadowMap", shadowTextureUnit);
-    shader->SetUniformInt("ShadowLightIndex", shadowLightIndex);
-    shader->SetUniformMat4("LightSpaceMatrix", shadowLightSpaceMatrix);
+    glBindTextureUnit(ShadowTextureUnit, shadowFramebuffer ? shadowFramebuffer->GetDepthAttachmentID() : noShadowTexture);
+    glBindSampler(ShadowTextureUnit, shadowMapSampler);
 }
 
 }
@@ -209,6 +149,10 @@ ScenePassSystem::ScenePassSystem() {
 
     glCreateTextures(GL_TEXTURE_2D, 1, &_noShadowTexture);
     glTextureStorage2D(_noShadowTexture, 1, GL_DEPTH_COMPONENT32F, 1, 1);
+
+    // No lights, until a lit pass finds them.
+    const LightsData noLights{};
+    glNamedBufferStorage(_lightBuffer.GetId(), sizeof(noLights), &noLights, GL_DYNAMIC_STORAGE_BIT);
 }
 
 ScenePassSystem::~ScenePassSystem() {
@@ -219,22 +163,18 @@ ScenePassSystem::~ScenePassSystem() {
 void ScenePassSystem::Update(const entt::registry& registry, RenderContext& context) const {
     RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const entt::entity entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
         RenderPasses::CullAndBind(registry, context, target);
-        const auto* const shader{&context.Shaders.Scene};
-        shader->UseProgram();
-        shader->SetUniformMat4("Projection", projectionMatrix);
-        shader->SetUniformMat4("View", viewTransform.ToMatrix());
-        shader->SetUniformInt("TextureDiffuse0", DiffuseTextureUnit);
-        shader->SetUniformInt("TextureSpecular0", SpecularTextureUnit);
-
+        context.Shaders.Scene.UseProgram();
+        context.Camera.Set(viewTransform, projectionMatrix);
         if (registry.all_of<LitPassTag>(entity)) {
-            SetupLighting(shader, viewTransform, _shadowMapSampler, _noShadowTexture, context, registry);
+            SetupLighting(_lightBuffer, viewTransform, _shadowMapSampler, _noShadowTexture, context, registry);
         }
+        glBindBufferBase(GL_UNIFORM_BUFFER, LightsBinding, _lightBuffer.GetId());
 
         for (const auto& batch : context.Scene.GetBatches()) {
             // Not null: GpuScene makes no batch for a material that has been released.
             const auto* const material{context.Assets.Materials.Get(batch.Material)};
             assert(material);
-            BindMaterial(shader, *material, context.Assets.Textures);
+            BindTextures(*material, context.Assets.Textures);
             GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
         }
         glBindVertexArray(0);

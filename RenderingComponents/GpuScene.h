@@ -16,7 +16,8 @@
 #include <map>
 #include <vector>
 
-// Commands with the same material, drawn by a single multi-draw call.
+// Commands with the same material, drawn by a single multi-draw call. The material is on the GPU, at the place of its batch
+// (SceneMaterials.glsl): only its textures are bound for it.
 struct DrawBatch {
     Handle<MaterialAsset> Material{};
     uint32_t FirstCommand{};
@@ -53,7 +54,7 @@ public:
     // Fills the draw commands of a view (any number, starting from 0) with the instances inside frustum.
     void Cull(std::size_t view, const Frustum& frustum, const Shader& cullingShader);
 
-    // Binds the vertex array, the instances and the draw commands of a view, as filled by the last Cull().
+    // Binds the vertex array, the instances, the materials and the draw commands of a view, as filled by the last Cull().
     void BindForDrawing(std::size_t view) const;
 
     // Draws part of the commands of the view that is bound: the front of their triangles, or both sides (see MaterialAsset::IsTwoSided).
@@ -92,6 +93,7 @@ private:
     struct DrawCommand;
     struct View;
     struct Drawable;
+    struct MaterialData;
 
     static constexpr uint32_t NoCommand{static_cast<uint32_t>(-1)};
 
@@ -144,6 +146,9 @@ private:
     // Only the bounds of the drawables, where the meshes are now: needed when a mesh changes shape, which a cloth does at every frame.
     void _updateBounds();
 
+    // The materials of the batches: needed when the batches, or a material, change.
+    void _updateMaterials();
+
 #pragma endregion
 
     entt::registry& _registry;
@@ -175,6 +180,9 @@ private:
     // MeshStore::GetBoundsVersion() when the bounds were last copied.
     uint32_t _meshBoundsVersion{0};
 
+    // MaterialStore::GetVersion() when the materials were last copied.
+    uint32_t _materialVersion{0};
+
     // The commands with no instances, as they are before culling.
     std::vector<DrawCommand> _commands;
 
@@ -186,6 +194,9 @@ private:
     GlBuffer _drawableInfoBuffer{GlBuffer::Create()};
 
     GlBuffer _commandTemplateBuffer{GlBuffer::Create()};
+
+    // One for each batch, in their order.
+    GlBuffer _materialBuffer{GlBuffer::Create()};
 
     std::vector<View> _views;
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AssetStores/AssetLibrary.h"
+#include "CameraBuffer.h"
 #include "FramebufferStore.h"
 #include "GpuScene.h"
 #include "RenderShaders.h"
@@ -12,4 +13,6 @@ struct RenderContext {
     FramebufferStore& Framebuffers;
 
     GpuScene Scene;
+
+    CameraBuffer Camera{};
 };

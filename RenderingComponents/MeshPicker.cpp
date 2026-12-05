@@ -10,6 +10,7 @@
 
 namespace {
 
+// The one of TextureDiffuse0 in PickingFragment.glsl.
 constexpr int DiffuseTextureUnit{0};
 
 }
@@ -30,20 +31,15 @@ MeshPicker::~MeshPicker() {
     glDeleteTextures(1, &_depthTexture);
 }
 
-std::optional<RaycastHit> MeshPicker::Pick(GpuScene& gpuScene,
-                                           const std::size_t view,
-                                           const AssetLibrary& assets,
-                                           const Shader& cullingShader,
-                                           const Shader& pickingShader,
-                                           const PickRequest& request) const {
+std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickRequest& request) const {
     const auto& [viewTransform, projectionMatrix, position, viewportSize]{request};
 
     // Moves the pixel to the center of the view, and scales it up to the whole view.
     const auto pixelMatrix{glm::scale(glm::mat4{1.f}, glm::vec3{viewportSize, 1.f}) * glm::translate(glm::mat4{1.f}, glm::vec3{-position, 0.f})};
     const auto pixelProjectionMatrix{pixelMatrix * projectionMatrix};
-    const auto viewMatrix{viewTransform.ToMatrix()};
-
-    gpuScene.Cull(view, FrustumUtils::FromMatrix(pixelProjectionMatrix * viewMatrix), cullingShader);
+    auto& scene{context.Scene};
+    const auto view{scene.AcquireView()};
+    scene.Cull(view, FrustumUtils::FromMatrix(pixelProjectionMatrix * viewTransform.ToMatrix()), context.Shaders.Culling);
 
     // 0 means nothing.
     constexpr std::array<GLuint, 4> noIdentifier{};
@@ -54,19 +50,14 @@ std::optional<RaycastHit> MeshPicker::Pick(GpuScene& gpuScene,
     glViewport(0, 0, 1, 1);
     glEnable(GL_DEPTH_TEST);
 
-    pickingShader.UseProgram();
-    pickingShader.SetUniformMat4("Projection", pixelProjectionMatrix);
-    pickingShader.SetUniformMat4("View", viewMatrix);
-    pickingShader.SetUniformInt("TextureDiffuse0", DiffuseTextureUnit);
-    gpuScene.BindForDrawing(view);
-    for (const auto& batch : gpuScene.GetBatches()) {
+    context.Shaders.Picking.UseProgram();
+    context.Camera.Set(viewTransform, pixelProjectionMatrix);
+    scene.BindForDrawing(view);
+    for (const auto& batch : scene.GetBatches()) {
         // Not null: GpuScene makes no batch for a material that has been released.
-        const auto* const material{assets.Materials.Get(batch.Material)};
+        const auto* const material{context.Assets.Materials.Get(batch.Material)};
         assert(material);
-        pickingShader.SetUniformVec4("DiffuseColor", material->ColorDiffuse);
-        const auto* const textureDiffuse{assets.Textures.Get(material->TextureDiffuse)};
-        pickingShader.SetBool("HasTextureDiffuse", textureDiffuse != nullptr);
-        if (textureDiffuse) {
+        if (const auto* const textureDiffuse{context.Assets.Textures.Get(material->TextureDiffuse)}) {
             textureDiffuse->BindTexture(DiffuseTextureUnit);
         }
         GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
@@ -84,5 +75,5 @@ std::optional<RaycastHit> MeshPicker::Pick(GpuScene& gpuScene,
     glGetTextureImage(_depthTexture, 0, GL_DEPTH_COMPONENT, GL_FLOAT, sizeof(depth), &depth);
     const auto viewPosition{glm::inverse(projectionMatrix) * glm::vec4{position, depth * 2.f - 1.f, 1.f}};
     const glm::vec3 point{viewTransform.Invert().TransformPosition(glm::vec3{viewPosition} / viewPosition.w)};
-    return RaycastHit{gpuScene.GetInstanceEntity(identifier - 1), glm::length(glm::vec3{viewPosition} / viewPosition.w), point};
+    return RaycastHit{scene.GetInstanceEntity(identifier - 1), glm::length(glm::vec3{viewPosition} / viewPosition.w), point};
 }

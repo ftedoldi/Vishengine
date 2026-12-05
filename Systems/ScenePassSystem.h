@@ -1,12 +1,14 @@
 #pragma once
 
+#include "Platform/GlBuffer.h"
 #include "RenderingComponents/RenderContext.h"
 
 #include <entt/entt.hpp>
 
 #include <cstdint>
 
-// Draws the scene with its materials and lights. A class because of its sampler and texture, on the GPU.
+// Draws the scene with its materials and lights. A class because of its sampler, its texture and the buffer of the lights, on
+// the GPU.
 // reads: RenderTarget, LitPassTag, ViewTransform, Projection, WorldTransform, PointLight, DirectionalLight, GpuScene (GPU)
 // writes: Framebuffer (GPU)
 class ScenePassSystem {
@@ -30,4 +32,7 @@ private:
 
     // Takes the place of the shadow map when there is none.
     uint32_t _noShadowTexture{};
+
+    // See Lights.glsl.
+    GlBuffer _lightBuffer{GlBuffer::Create()};
 };

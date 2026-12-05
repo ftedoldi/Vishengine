@@ -21,8 +21,8 @@ struct DrawableInfo {
     vec4 BoundsExtent;
     uint CommandIndex;
     uint BaseInstance;
-    uint Padding0;
-    uint Padding1;
+    uint MaterialIndex;
+    uint Padding;
 };
 
 struct DrawCommand {

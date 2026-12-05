@@ -1,12 +1,9 @@
 #pragma once
 
-#include "AssetStores/AssetLibrary.h"
 #include "Core/Raycaster.h"
-#include "RenderingComponents/GpuScene.h"
+#include "RenderingComponents/RenderContext.h"
 #include "Resources/MeshPicking.h"
-#include "Shaders/Shader.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 
@@ -27,13 +24,8 @@ public:
 
     MeshPicker& operator=(MeshPicker&&) = delete;
 
-    // The hit refers to the mesh entity. It uses a view of gpuScene, which must be up to date. It waits for the GPU.
-    [[nodiscard]] std::optional<RaycastHit> Pick(GpuScene& gpuScene,
-                                                 std::size_t view,
-                                                 const AssetLibrary& assets,
-                                                 const Shader& cullingShader,
-                                                 const Shader& pickingShader,
-                                                 const PickRequest& request) const;
+    // The hit refers to the mesh entity. It uses a view of the scene of context, which must be up to date. It waits for the GPU.
+    [[nodiscard]] std::optional<RaycastHit> Pick(RenderContext& context, const PickRequest& request) const;
 
 private:
     uint32_t _framebuffer{};

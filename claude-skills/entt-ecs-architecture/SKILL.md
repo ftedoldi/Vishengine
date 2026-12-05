@@ -138,6 +138,7 @@ The physics is a system of the engine, not of the application: every application
 - Time: what simulates (the physics) makes `FrameTime::FixedSteps` steps of `FixedStepSeconds`, never one step of `DeltaSeconds`: the same simulated time is the same steps at any frame rate. `DeltaSeconds` (real, at most 0.25 s) is for what follows the real time: camera, user interface, how long a debug line lasts. Pause and speed are in `SimulationSettings`; the accumulator is private to `FrameClock`, which is given the time instead of reading a global clock, so that the tests drive it.
 - GLFW callbacks only enqueue.
 - Trivial steps do not have to be systems: `RenderPipeline` calls `GpuScene::Update()`, which is a class, directly.
+- What all the draws of a pass, or several shaders, read goes to the GPU in a buffer, not in uniforms set before each draw: the camera of a view (`CameraBuffer`, `Camera.glsl`), the lights (`Lights.glsl`, written by `ScenePassSystem`), the materials, one for each batch, found by the shaders through `DrawableInfo::MaterialIndex` (`SceneMaterials.glsl`, written by `GpuScene`). Per batch only its textures are bound. A sampler has its unit in the shader (`layout (binding = N)`), not set from C++. A uniform stays for what one dispatch alone reads (`FirstConstraint` of `GpuConstraints`). The structures that several shaders read are in a file they include (`SceneInstances.glsl`), and the C++ copy of each has a `static_assert` of its layout (std140 for a uniform block, std430 for a storage buffer).
 
 ## Physics
 

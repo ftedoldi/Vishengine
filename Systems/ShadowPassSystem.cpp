@@ -11,8 +11,7 @@ void ShadowPassSystem::Update(const entt::registry& registry, RenderContext& con
         RenderPasses::CullAndBind(registry, context, target);
         const auto& shader{context.Shaders.Shadow};
         shader.UseProgram();
-        shader.SetUniformMat4("Projection", projectionMatrix);
-        shader.SetUniformMat4("View", viewTransform.ToMatrix());
+        context.Camera.Set(viewTransform, projectionMatrix);
 
         // No material is needed: everything is drawn at once, but for the sides of the triangles that each material shows.
         context.Scene.DrawAllCommands();

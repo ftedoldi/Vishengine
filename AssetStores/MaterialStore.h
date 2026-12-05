@@ -10,6 +10,7 @@
 #include <entt/entt.hpp>
 
 #include <cstddef>
+#include <cstdint>
 
 // Owns the materials. A material is released, along with the textures that nothing else uses, with the last Material component or
 // HeldMaterial that refers to it; one that has never been used stays.
@@ -36,6 +37,9 @@ public:
 
     [[nodiscard]] std::size_t GetCount() const;
 
+    // Another number whenever a material changes (see Update): for what keeps a copy of them, as GpuScene.
+    [[nodiscard]] uint32_t GetVersion() const;
+
 #pragma endregion
 
 #pragma region References
@@ -55,6 +59,8 @@ private:
     TextureStore& _textures;
 
     SlotMap<MaterialAsset> _materials{};
+
+    uint32_t _version{0};
 
     // Last: it uses the store.
     ComponentReferences<Material, MaterialStore> _references;

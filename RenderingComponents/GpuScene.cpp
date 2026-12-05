@@ -19,6 +19,7 @@ constexpr GLuint InstanceBinding{0};
 constexpr GLuint VisibleInstanceBinding{1};
 constexpr GLuint DrawableInfoBinding{2};
 constexpr GLuint CommandBinding{3};
+constexpr GLuint MaterialBinding{4};
 
 constexpr uint32_t CullingGroupSize{64};
 
@@ -60,7 +61,18 @@ struct GpuScene::DrawableInfo {
     uint32_t CommandIndex{NoCommand};
     // Where the visible instances of the drawable are listed.
     uint32_t BaseInstance{};
-    std::array<uint32_t, 2> Padding{};
+    // In _materialBuffer: the place of its batch.
+    uint32_t MaterialIndex{};
+    uint32_t Padding{};
+};
+
+// What the shaders read of a material: its textures are bound apart.
+struct GpuScene::MaterialData {
+    glm::vec4 DiffuseColor{};
+    glm::vec3 SpecularColor{};
+    uint32_t HasTextureDiffuse{};
+    uint32_t HasTextureSpecular{};
+    std::array<uint32_t, 3> Padding{};
 };
 
 // Layout required by glMultiDrawElementsIndirect.
@@ -92,6 +104,7 @@ GpuScene::GpuScene(entt::registry& registry, const MeshStore& meshes, const Mate
     static_assert(sizeof(InstanceData) == 48 && alignof(InstanceData) == 4, "InstanceData must match its std430 layout in the shaders");
     static_assert(sizeof(DrawableInfo) == 48 && alignof(DrawableInfo) == 4, "DrawableInfo must match its std430 layout in the shaders");
     static_assert(sizeof(DrawCommand) == 20, "DrawCommand must be the five integers of glMultiDrawElementsIndirect");
+    static_assert(sizeof(MaterialData) == 48 && alignof(MaterialData) == 4, "MaterialData must match its std430 layout in the shaders");
 
     _registry.on_construct<Mesh>().connect<&GpuScene::_onComponentConstructed>(this);
     _registry.on_construct<Material>().connect<&GpuScene::_onComponentConstructed>(this);
@@ -126,12 +139,20 @@ void GpuScene::Update() {
     _acquiredViewCount = 0;
     _updateInstances();
     const auto meshBoundsVersion{_meshes.GetBoundsVersion()};
+    const auto materialVersion{_materials.GetVersion()};
     if (_areCommandsDirty) {
         _updateCommands();
-    } else if (meshBoundsVersion != _meshBoundsVersion) {
-        _updateBounds();
+        _updateMaterials();
+    } else {
+        if (meshBoundsVersion != _meshBoundsVersion) {
+            _updateBounds();
+        }
+        if (materialVersion != _materialVersion) {
+            _updateMaterials();
+        }
     }
     _meshBoundsVersion = meshBoundsVersion;
+    _materialVersion = materialVersion;
 }
 
 std::size_t GpuScene::AcquireView() {
@@ -175,6 +196,8 @@ void GpuScene::BindForDrawing(const std::size_t view) const {
     glBindBuffer(GL_DRAW_INDIRECT_BUFFER, _views[view].CommandBuffer.GetId());
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBinding, _instanceBuffer.GetId());
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VisibleInstanceBinding, _views[view].VisibleInstanceBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, DrawableInfoBinding, _drawableInfoBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, MaterialBinding, _materialBuffer.GetId());
 }
 
 void GpuScene::DrawCommands(const uint32_t firstCommand, const uint32_t commandCount, const bool areTwoSided) {
@@ -444,6 +467,7 @@ void GpuScene::_updateCommands() {
             drawableInfo.BoundsExtent = glm::vec4{mesh.Bounds.GetExtent(), 0.f};
             drawableInfo.CommandIndex = static_cast<uint32_t>(_commands.size());
             drawableInfo.BaseInstance = baseInstance;
+            drawableInfo.MaterialIndex = static_cast<uint32_t>(_batches.size() - 1);
             _commands.push_back(DrawCommand{mesh.IndexCount, 0, mesh.FirstIndex, static_cast<int32_t>(mesh.BaseVertex), baseInstance});
             baseInstance += instanceCount;
         }
@@ -466,6 +490,22 @@ void GpuScene::_updateBounds() {
     }
     if (!_commands.empty()) {
         SetBufferData(_drawableInfoBuffer.GetId(), _drawableInfos);
+    }
+}
+
+void GpuScene::_updateMaterials() {
+    std::vector<MaterialData> materials{};
+    materials.reserve(_batches.size());
+    for (const auto& batch : _batches) {
+        // Not null: a batch is made only for a material that is there. Its textures are there while it is (MaterialStore).
+        const auto& material{*_materials.Get(batch.Material)};
+        materials.push_back({.DiffuseColor = material.ColorDiffuse,
+                             .SpecularColor = material.ColorSpecular,
+                             .HasTextureDiffuse = material.TextureDiffuse ? 1u : 0u,
+                             .HasTextureSpecular = material.TextureSpecular ? 1u : 0u});
+    }
+    if (!materials.empty()) {
+        SetBufferData(_materialBuffer.GetId(), materials);
     }
 }
 

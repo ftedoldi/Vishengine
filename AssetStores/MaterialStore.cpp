@@ -25,6 +25,7 @@ void MaterialStore::Update(const Handle<MaterialAsset> handle, const MaterialAss
         _addTextureReferences(material);
         _releaseTextures(*current);
         *current = material;
+        ++_version;
     }
 }
 
@@ -38,6 +39,10 @@ const MaterialAsset* MaterialStore::Get(const Handle<MaterialAsset> handle) cons
 
 std::size_t MaterialStore::GetCount() const {
     return _materials.GetCount();
+}
+
+uint32_t MaterialStore::GetVersion() const {
+    return _version;
 }
 
 #pragma endregion

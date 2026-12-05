@@ -96,6 +96,10 @@ Access FindAccesses(std::string code, Names& unknownCalls) {
     if (code.find("context.Scene") != std::string::npos) {
         access.Reads.insert("GpuScene");
     }
+    // The picker takes the whole context: it reads its scene.
+    if (code.find("_meshPicker.Pick(context") != std::string::npos) {
+        access.Reads.insert("GpuScene");
+    }
     if (code.find("context.Framebuffers") != std::string::npos) {
         access.Writes.insert("Framebuffer");
     }

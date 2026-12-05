@@ -1,80 +1,50 @@
 #version 460 core
 
-#define MAX_DIR_LIGHTS 4
-#define MAX_POINT_LIGHTS 16
-
-struct DirectionalLight {
-    vec3 Direction;
-
-    vec3 Ambient;
-    vec3 Diffuse;
-    vec3 Specular;
-};
-
-struct PointLight {
-    vec3 Position;
-    vec3 Ambient;
-    vec3 Diffuse;
-    vec3 Specular;
-
-    float Constant;
-    float Linear;
-    float Quadratic;
-};
-
-uniform int NumDirLights;
-uniform int NumPointLights;
-
-uniform DirectionalLight dirLights[MAX_DIR_LIGHTS];
-uniform PointLight pointLights[MAX_POINT_LIGHTS];
+#include "Lights.glsl"
+#include "SceneMaterials.glsl"
 
 in vec2 TexCoord;
 in vec3 FragViewPosition;
 in vec3 NormalViewDirection;
 in vec4 FragLightSpacePosition;
+flat in uint MaterialIndex;
 
 out vec4 FragColor;
 
-uniform sampler2D TextureDiffuse0;
-uniform sampler2D TextureSpecular0;
+// The texture units: see ScenePassSystem.
+layout (binding = 0) uniform sampler2D TextureDiffuse0;
+layout (binding = 1) uniform sampler2D TextureSpecular0;
 // Depth comparison sampler: texture() returns how lit the fragment is (1 = fully lit).
-uniform sampler2DShadow ShadowMap;
-
-uniform bool HasTextureDiffuse;
-uniform bool HasTextureSpecular;
-// Index in dirLights of the light rendered into ShadowMap, or -1 when there is none.
-uniform int ShadowLightIndex;
-
-uniform vec4 DiffuseColor;
-uniform vec3 SpecularColor;
+layout (binding = 8) uniform sampler2DShadow ShadowMap;
 
 vec3 CalculateDirectionalLight(vec4 diffuse, vec3 specular, float shininess, vec3 normal, DirectionalLight light, vec3 viewDirection, float shadow);
 vec3 CalculatePointLight(vec3 diffuse, vec3 specular, float shininess, vec3 normal, PointLight light, vec3 viewDirection);
 float ShadowCalculation(vec4 lightSpacePos, vec3 normal, vec3 lightDir);
 
 void main() {
-    vec4 diffuseStrength = HasTextureDiffuse ? texture(TextureDiffuse0, TexCoord).rgba : DiffuseColor;
+    const Material material = materials[MaterialIndex];
+    vec4 diffuseStrength = material.HasTextureDiffuse != 0u ? texture(TextureDiffuse0, TexCoord).rgba : material.DiffuseColor;
     if (diffuseStrength.a < 0.1) {
         discard;
     }
 
-    vec3 specularStrength = HasTextureSpecular ? texture(TextureSpecular0, TexCoord).rgb : SpecularColor;
+    vec3 specularStrength = material.HasTextureSpecular != 0u ? texture(TextureSpecular0, TexCoord).rgb : material.SpecularColor;
     // The back of a triangle is only drawn for a two-sided material: it is lit from its own side.
     vec3 normal = normalize(gl_FrontFacing ? NormalViewDirection : -NormalViewDirection);
     vec3 viewDirection = normalize(-FragViewPosition);
 
     vec3 result = vec3(0.0);
 
-    for (int i = 0; i < NumDirLights; i++) {
+    for (int i = 0; i < DirLightCount; i++) {
         float shadow = 0.0;
         if (i == ShadowLightIndex) {
-            shadow = ShadowCalculation(FragLightSpacePosition, normal, normalize(-dirLights[i].Direction));
+            shadow = ShadowCalculation(FragLightSpacePosition, normal, normalize(-DirLights[i].Direction));
         }
-        result += CalculateDirectionalLight(diffuseStrength, specularStrength, 256.0, normal, dirLights[i], viewDirection, shadow);
+        result += CalculateDirectionalLight(diffuseStrength, specularStrength, 256.0, normal, DirLights[i], viewDirection, shadow);
     }
 
-    for (int i = 0; i < NumPointLights; i++) {
-        result += CalculatePointLight(diffuseStrength.rgb, specularStrength, 256.0, normal, pointLights[i], viewDirection);
+    for (int i = 0; i < PointLightCount; i++) {
+        result += CalculatePointLight(diffuseStrength.rgb, specularStrength, 256.0, normal, PointLights[i], viewDirection);
     }
 
     FragColor = vec4(result, diffuseStrength.a);
