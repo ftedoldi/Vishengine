@@ -1,11 +1,7 @@
 #version 460 core
 
-// Finds, once in a step, which particles of the objects have something to touch in it: the ones that only have the particles of
-// their own object around, which they do not collide with, are then left out of the grid and look for nothing. Space is divided
-// into regions, much larger than the cells of the grid, hashed into slots as they are. Run twice: the first time every particle
-// that collides marks the regions it may be in during the step with its group, the second each particle of an object looks at
-// what marked its regions. The particles that collide with everything always look, and so do the ones that are kept out of their
-// own object. See GpuParticleSolver.
+// Once in a step: which particles of the objects have something to touch. Run twice: mark the regions, then look at them.
+// See Docs/Physics.md.
 
 layout (local_size_x = 64) in;
 
@@ -13,7 +9,7 @@ layout (local_size_x = 64) in;
 layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
 // xyz: velocity. w: radius, 0 for a particle that does not collide.
 layout (std430, binding = 1) readonly buffer Velocities { vec4 velocities[]; };
-// Two numbers for each slot: the smallest and the largest group that marked it. The largest number and 0 before any does.
+// For each slot: the smallest and the largest group that marked it. The largest number and 0 before any does.
 layout (std430, binding = 3) buffer Regions { uint regions[]; };
 
 #include "ParticleCells.glsl"
@@ -24,11 +20,10 @@ uniform bool IsMarking;
 // 1 / the side of a region.
 uniform float InverseRegionSize;
 uniform float StepSeconds;
-// How much further than its velocity says a particle may go in the step: what the gravity adds to it.
+// What the gravity adds in the step.
 uniform float StepSlack;
 
-// The regions that a particle marks along each axis, at the most: one that goes further in a step than these cover is looked
-// for around where it is.
+// Along each axis, at most. Beyond them a particle is looked for around where it is.
 const float MaxRegionsReached = 1.5;
 
 void main() {
@@ -44,8 +39,7 @@ void main() {
     if (!IsMarking && group == 0) {
         return;
     }
-    // Where it may be during the step, all of it: as far as it goes, and its radius beyond. Two particles that may touch then
-    // mark a same region.
+    // Where it may be during the step, and its radius beyond.
     const float reach = min(velocityAndRadius.w + length(velocityAndRadius.xyz) * StepSeconds + StepSlack, MaxRegionsReached / InverseRegionSize);
     const vec3 position = positions[particle].xyz;
     const ivec3 firstRegion = ivec3(floor((position - reach) * InverseRegionSize));
@@ -59,8 +53,7 @@ void main() {
                     atomicMin(regions[2 * slot], group);
                     atomicMax(regions[2 * slot + 1], group);
                 } else {
-                    // Marked by another group too, or by particles of no group. Two regions may share a slot: some look for
-                    // what is not there.
+                    // Another group, or no group. Two regions may share a slot.
                     isNearOthers = isNearOthers || regions[2 * slot] != group || regions[2 * slot + 1] != group;
                 }
             }

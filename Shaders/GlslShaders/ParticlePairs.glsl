@@ -1,17 +1,14 @@
-// Whether two particles touch, and how the contact is shared between them, for the two shaders of the contacts between particles
-// (ParticleContacts.glsl, ParticleContactVelocities.glsl), which include this file after ParticleCells.glsl: both must find the
-// same contacts. They declare positions (xyz, and the inverse mass), and RadiusOf(particle). See GpuParticleSolver.
+// Whether two particles touch, and how a contact is shared, for ParticleContacts.glsl and ParticleContactVelocities.glsl, which
+// include it after ParticleCells.glsl and declare positions (xyz, inverse mass) and RadiusOf(particle).
 
-// Which of the two crowdings of each particle (see LinkCrowding) is the one of the substep before this.
+// Which of the two crowdings of each particle (LinkCrowding) is of the substep before.
 uniform uint ReadCrowding;
-// Of the particles that collide: how far from a particle the center of one that touches it can be, beyond its own radius.
+// How far from a particle the center of one that touches it can be, beyond its own radius.
 uniform float LargestRadius;
 // Two particles closer than this are in the same place: there is no direction to push them apart along.
 uniform float SamePlaceDistance;
 
-// Two particles of an object that is kept out of itself go through each other when they are no further than this at rest, in the
-// distance they are kept at: the ones at that distance and the ones a rounding beyond it, as the particles of a cloth along its
-// threads.
+// At rest, in units of SelfDistance: no further than this, two particles of a self object are next to each other.
 const float NextToEachOther = 1.001;
 
 // A contact of a particle with another one.
@@ -20,39 +17,18 @@ struct Touch {
     vec3 Normal;
     // How much they overlap.
     float Depth;
-    // The part of the contact that moves this particle: the two are moved by their inverse masses, and by less when the contacts
-    // of either are crowded.
+    // The share that moves this particle: by inverse masses, and less when the contacts are crowded.
     float Share;
 };
 
-// The contacts of a particle whose normals are remembered, to find how crowded they are: the ones beyond these count as if they
-// pushed along every other.
+// Beyond these, a contact counts as if it pushed along every other.
 const uint MaxCrowdingTouches = 16;
 
-// A particle with several contacts is half as crowded again: its contacts push by two thirds. Pushed all at once, the contacts
-// of a row of particles (a column) would otherwise hand the same error back and forth forever, each undoing what the ones next
-// to it did: with two thirds it is a third at the next substep. Measured on a column of 20 spheres: with 1 its top never stops
-// (0.2 m/s after 10 s), with 1.5 it is still after 3.
+// With several contacts, half as crowded again, so that a column settles. See Docs/Physics.md.
 const float SeveralTouchesCrowding = 1.5;
 
-// How crowded the contacts of a particle are: how many times too far they push it out of the deepest of them, together. All the
-// particles are pushed at once, each contact as if it was the only one: a particle that several push the same way would go that
-// many times too far, so each of its contacts pushes by 1 / this. 1 for a contact alone, or for two on opposite sides, as the
-// ones of a sphere in a column; 2 for the sphere that lies as deep on three others. A contact counts for how deep it is, of the
-// deepest: the many that barely touch, as the particles next to each other in a cloth that is kept out of itself, count for
-// nothing, and do not make the one that matters push less (measured on a cloth that hangs and folds on the floor: counted
-// each as one, its particles stayed at 0.44 of the distance they are kept at, of 0.96 on the CPU).
-// It is the averaging of Macklin et al., "Unified Particle Physics for Real-Time Applications", 2014, eq. 13 (what pushes a
-// particle is divided by how many contacts it has), with two differences, each measured against it on 2026-12-04:
-// - there each particle divides by its own count, so the two of a contact are moved by different shares, and the momentum is
-//   not kept (said of it by M. Mueller, Ten Minute Physics 16). Measured on 300 spheres that fall into each other with nothing
-//   else: their momentum changed by 12 kg m/s of 76 in a second. Here the two share the larger of their two numbers, and it is
-//   kept to 1e-4;
-// - a contact counts for its depth and for where it pushes, not for one. Counting each for one, shared the same way, passes
-//   every test too, but a cloth that is carried under a floor then goes through itself as it comes out (3 to 36 times in
-//   *ClothThroughItself*, none with this).
-// The factor of that equation above 1 pushes two spheres that touch only each other further than they overlap: 1.5 broke nine
-// tests.
+// How many times too far the contacts push a particle together: each pushes by 1 / this. Macklin 2014 eq. 13, shared by
+// the two particles and weighed by depth. See Docs/Physics.md.
 // normals, depths: of its first contacts. touchedCount: how many it has.
 float FindCrowding(const vec3 normals[MaxCrowdingTouches], const float depths[MaxCrowdingTouches], const uint touchedCount) {
     const uint kept = min(touchedCount, MaxCrowdingTouches);
@@ -112,8 +88,7 @@ Searcher MakeSearcher(const uint particle, const vec4 positionAndWeight, const f
 bool FindTouchOf(const Searcher searcher, const uint other, const vec4 otherPositionAndWeight, out Touch touch) {
     float minimum;
     if (searcher.Group != 0 && (links[LinksPerParticle * other + LinkGroup] & GroupMask) == searcher.Group) {
-        // Two of the same object: they go through each other, unless the object is kept out of itself and they are further than
-        // that when it is at rest. The ones that are not are next to each other on a thread, which holds them.
+        // Two of the same object: only if it is kept out of itself, and they are not next to each other at rest.
         minimum = distance(searcher.Rest, RestOf(other)) > searcher.SelfDistance * NextToEachOther ? searcher.SelfDistance : 0.0;
     } else {
         const float otherRadius = RadiusOf(other);
@@ -125,11 +100,10 @@ bool FindTouchOf(const Searcher searcher, const uint other, const vec4 otherPosi
     if (distanceBetween >= minimum) {
         return false;
     }
-    // In the same place they are taken apart along any direction: up, where a floor leaves room. Opposite for the two.
+    // In the same place: apart along any direction, up. Opposite for the two.
     touch.Normal = distanceBetween < SamePlaceDistance ? vec3(0.0, searcher.Particle > other ? 1.0 : -1.0, 0.0) : difference / distanceBetween;
     touch.Depth = minimum - distanceBetween;
-    // The crowding of the substep before, which both know: the same number for the two particles of a contact, so that what one
-    // gets the other gives.
+    // The crowding of the substep before, the same for the two: what one gets the other gives.
     const float mostCrowded = max(max(searcher.Crowding, uintBitsToFloat(links[LinksPerParticle * other + LinkCrowding + ReadCrowding])), 1.0);
     touch.Share = searcher.PositionAndWeight.w / (searcher.PositionAndWeight.w + otherPositionAndWeight.w) / mostCrowded;
     return true;
@@ -141,8 +115,7 @@ bool FindTouch(const Searcher searcher, const uint other, const ivec3 cell, out 
         return false;
     }
     const vec4 otherPositionAndWeight = positions[other];
-    // A slot has the particles of several cells, and several of the cells that are looked into may have the same slot: only the
-    // particles of this cell, so that each is found once.
+    // Several cells share a slot: only the particles of this cell, so that each is found once.
     if (CellOf(otherPositionAndWeight.xyz) != cell) {
         return false;
     }

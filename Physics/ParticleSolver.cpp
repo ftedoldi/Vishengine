@@ -242,7 +242,7 @@ void ParticleSolver::_integrate(const float substepSeconds) {
         _particles.Corrections[i] = glm::vec3{0.f};
         if (_particles.InverseMasses[i] > 0.f) {
             _particles.Velocities[i] += _settings.Gravity * substepSeconds;
-            // No further than a part of how thick its object is: see SelfTravelShare.
+            // See SelfTravelShare.
             if (const auto selfDistance{_particles.SelfDistances[i]}; selfDistance > 0.f) {
                 const auto limit{VE::Particle::SelfTravelShare * selfDistance / substepSeconds};
                 if (const auto speed{glm::length(_particles.Velocities[i])}; speed > limit) {
@@ -255,24 +255,19 @@ void ParticleSolver::_integrate(const float substepSeconds) {
 }
 
 void ParticleSolver::_solveDistanceConstraints(const float substepSeconds) {
-    // The compliance in units of the substep: the shorter the substep, the stiffer a soft constraint must push to stay as soft.
     const auto substepSquared{substepSeconds * substepSeconds};
-    // One after the other (Gauss-Seidel), color after color: a constraint sees the corrections of the ones of the colors before its
-    // own, and the ones of its color move other particles.
+    // Gauss-Seidel, color after color.
     for (const auto& [first, second, restLength, compliance] : _constraints.GetSorted()) {
-        // More than 0: the constraints between two fixed particles have no color, and are not here.
+        // More than 0: two fixed particles have no color.
         const auto weightSum{_particles.InverseMasses[first] + _particles.InverseMasses[second]};
         const auto difference{_particles.Positions[first] - _particles.Positions[second]};
         const auto length{glm::length(difference)};
-        // In the same place there is no direction to push them along.
         if (length < VE::Particle::SamePlaceDistance) {
             continue;
         }
-        // C: how far the constraint is from being satisfied. Its gradient for the first particle is the direction from the second one to
-        // it, and the opposite for the second.
         const auto error{length - restLength};
         const auto direction{difference / length};
-        // Delta lambda: how hard to push (times the substep squared). A single correction for each substep, so lambda starts from 0.
+        // XPBD delta lambda, one correction per substep: lambda starts from 0.
         _push(first, second, direction, -error / (weightSum + compliance / substepSquared));
     }
 }

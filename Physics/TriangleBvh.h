@@ -8,18 +8,12 @@
 #include <span>
 #include <vector>
 
-// The triangles of a mesh in a tree of boxes (a bounding volume hierarchy), to find the point of its surface that is the nearest to a
-// point without looking at all of them: for the particles that collide with a mesh. Each node has the box of its triangles, and
-// either two children or a few triangles; a search goes into the nearer child first, and skips the boxes that are further than the
-// nearest point found so far.
-// As the meshes of NVIDIA Warp (warp/native/bvh.cpp, mesh.h): split at the median of the longest side of the box, searched with a
-// stack. The point of a triangle that is the nearest to a point is found as in C. Ericson, "Real-Time Collision Detection", 5.1.5.
-// Made once, from a mesh that does not change shape: who moves the mesh as a whole moves the points into its space instead.
-// The nodes and the vertices are kept as the shaders read them (ParticleColliders.glsl), which do the same search.
+// The triangles of a mesh in a bounding volume hierarchy, to find the nearest point of its surface. Laid out as
+// ParticleColliders.glsl reads it. See Docs/Physics.md.
 class TriangleBvh {
 public:
-    // Two vec4 for the shaders. A leaf has Count triangles, from the one at First. A node with children has a Count of 0: the left
-    // one is the node after it, and the right one is the node at First.
+    // Two vec4 for the shaders. A leaf has Count triangles from First. Otherwise Count is 0, the left child is the next node
+    // and the right one is at First.
     struct Node {
         glm::vec3 Lower{};
         float First{};
@@ -31,7 +25,7 @@ public:
     struct Closest {
         glm::vec3 Point{};
 
-        // Of the triangle it is on, turned as its vertices are in order: one of them, where several meet.
+        // Of the triangle it is on.
         glm::vec3 Normal{};
 
         float Distance{};

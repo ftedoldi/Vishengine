@@ -1,15 +1,11 @@
-// The contacts of a particle with what does not give way, the planes and the solids, for the shaders that end a substep
-// (ParticleVelocities.glsl, ParticleContacts.glsl, ParticleContactVelocities.glsl), which include this file: the same as the ones
-// of ParticleSolver, which explains the numbers. See GpuParticleSolver.
+// The contacts of a particle with the planes and the solids, as in ContactSolver, for the shaders that end a substep.
 
-// The planes, PlaneSize elements for each, and after them the solids, SolidSize for each. All in a buffer: the shaders of the
-// contacts between particles have no place for another one.
-// A plane: xyz its normal and w its distance (a particle stays where dot(normal, position) + distance >= radius), then how fast
-// its surface goes along its normal where a position is: dot(xyz, position) + w.
-// A solid: xyz its center and w its kind (see Sphere, Box and Capsule); its rotation, a quaternion (x, y, z, w); xyz half its
-// sides, or its radius in x, and for a capsule half the length of its axis in y, and for a mesh how many times larger than its
-// triangles say it is in x and the root of its tree in y; xyz the velocity of its center; xyz the axis it turns around, as long as
-// the angle it turns by in a second.
+// The planes, PlaneSize elements each, then the solids, SolidSize each: one buffer, as the contact shaders have no room for
+// another.
+// A plane: normal and distance (stays where dot(normal, position) + distance >= radius); then its speed along the normal at a
+// position: dot(xyz, position) + w.
+// A solid: center and kind; rotation; half sides, or radius in x and half axis in y for a capsule, scale in x and tree root in
+// y for a mesh; velocity; angular velocity.
 layout (std430, binding = 5) readonly buffer Colliders { vec4 colliders[]; };
 
 const uint PlaneSize = 2;
@@ -20,10 +16,8 @@ const float Box = 1.0;
 const float Capsule = 2.0;
 const float Mesh = 3.0;
 
-// The trees of the triangles of the meshes, one after the other, as TriangleBvh keeps them: two texels for each node (xyz the
-// lower corner of its box, w First; xyz the upper one, w Count) and three for each triangle, its corners. In buffer textures: the
-// shaders of the contacts between particles have no place for another storage buffer. The nodes and the triangles are numbered
-// from the first of all the meshes.
+// The trees of the meshes one after the other, as TriangleBvh: two texels for each node (lower corner + First, upper corner +
+// Count), three for each triangle. Buffer textures: no room for another storage buffer. Numbered across all the meshes.
 uniform samplerBuffer MeshNodes;
 uniform samplerBuffer MeshVertices;
 
@@ -57,13 +51,8 @@ struct TouchedColliders {
     float SurfaceSpeeds[MaxTouchedColliders];
 };
 
-// Coulomb friction on a contact, applied to positions, as the friction of Macklin et al., "Unified Particle Physics for Real-Time
-// Applications", 2014, with one coefficient for both static and kinetic friction. The same as SlideTakenBack of ContactSolver.cpp.
-// slide: how far the two sides moved along each other in this substep, only the part along the contact surface.
-// hold: how much of that friction can undo: the friction coefficient times how deep the contact pushed, which stands for the normal force.
-// Returns how much of slide to undo. Within hold, all of it: the sides stick (static friction). Beyond it, hold along the same
-// direction: they keep sliding by the rest (kinetic friction).
-// The comparison is exact: at length == hold both ways give slide. And it divides only when length > hold >= 0.
+// Coulomb friction in positions (Macklin 2014), as SlideTakenBack of ContactSolver.cpp. slide: along the surface in this
+// substep. hold: friction times depth. Returns how much of slide to undo: all of it within hold, else hold along it.
 vec3 SlideTakenBack(const vec3 slide, const float hold) {
     const float slid = length(slide);
     return slid > hold ? slide * (hold / slid) : slide;
@@ -117,8 +106,7 @@ float SquaredDistanceToBox(const vec3 point, const vec3 lower, const vec3 upper)
     return dot(outside, outside);
 }
 
-// The point of a mesh that is the nearest to a point, in the space of the mesh, as TriangleBvh::FindClosest(): whether it has one
-// nearer than maxDistance, where, and the normal of the triangle it is on. root: the first node of its tree.
+// As TriangleBvh::FindClosest(), in the space of the mesh. root: the first node of its tree.
 bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance, out vec3 closest, out vec3 triangleNormal) {
     float nearestSquared = maxDistance * maxDistance;
     bool isFound = false;
@@ -150,7 +138,7 @@ bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance
             }
             continue;
         }
-        // The nearer child last, so that it is searched first: the other one is then often skipped.
+        // The nearer child last, so that it is searched first.
         const int left = index + 1;
         const int right = int(lowerAndFirst.w);
         const float leftSquared = SquaredDistanceToBox(point, texelFetch(MeshNodes, 2 * left).xyz, texelFetch(MeshNodes, 2 * left + 1).xyz);
@@ -169,9 +157,8 @@ bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance
     return isFound;
 }
 
-// Where a point is with respect to the surface of a solid, as FindSurface() of Solid.cpp: the way out of it, and how far from
-// the surface the point is, which is negative inside. For a mesh, which has no inside: the plane through the point of the mesh
-// that was the nearest to where the point was before motion, facing it; reach: how near it is looked for beyond that motion.
+// As FindSurface() of Solid.cpp: the way out, and the distance to the surface, negative inside. A mesh has no inside: the
+// plane through its nearest point to where the point was before motion. reach: how far beyond that motion it is looked for.
 vec4 FindSurface(const uint solid, const vec3 point, const vec3 motion, const float reach) {
     if (colliders[solid].w == Mesh) {
         const vec4 rotation = colliders[solid + 1];
@@ -222,9 +209,8 @@ vec4 FindSurface(const uint solid, const vec3 point, const vec3 motion, const fl
 }
 
 // A collider pushes a particle out of it.
-// separation: how far out of it the particle is, which is less than 0. surfaceSpeed: how fast its surface goes along normal where
-// the particle is. surfaceVelocity: how its surface moves along itself there. leavingTravel: how far out of an overlap that was
-// already there the particle is taken in a substep, at the most.
+// separation: < 0. surfaceSpeed: of the surface along normal. surfaceVelocity: of the surface along itself. leavingTravel: the
+// most an old overlap is left by in a substep.
 void PushOut(const vec3 normal, const float separation, const float surfaceSpeed, const vec3 surfaceVelocity, const float leavingTravel, inout vec3 position,
              inout vec3 correction, const vec3 velocity, inout TouchedColliders touched) {
     if (touched.Count < MaxTouchedColliders) {
@@ -233,9 +219,8 @@ void PushOut(const vec3 normal, const float separation, const float surfaceSpeed
         touched.SurfaceSpeeds[touched.Count] = surfaceSpeed;
         ++touched.Count;
     }
-    // The part of the overlap that the particle made in this substep, by its motion, is stopped. The rest was already there: it
-    // only moves the particle out, and by no more than leavingTravel (as the largest speed at which an overlap is left in
-    // Macklin et al., "Small Steps in Physics Simulation", 2019, eq. 10: the overlap that was there is left at that speed).
+    // The overlap made by the motion of this substep is stopped; the old one is only left, by leavingTravel at most (Macklin 2019
+    // eq. 10).
     const float stopped = clamp((Allowance + surfaceSpeed * SubstepSeconds - dot(normal, velocity * SubstepSeconds + correction)) / -separation, 0.0, 1.0);
     position += (-separation * stopped + min(-separation * (1.0 - stopped), leavingTravel)) * normal;
     correction -= stopped * separation * normal;
@@ -248,9 +233,7 @@ void PushOut(const vec3 normal, const float separation, const float surfaceSpeed
 }
 
 // The planes and then the solids push a particle out of them, one after the other.
-// position: where it is, and where it is put. correction: how much its motion was changed in this substep, to which what stops
-// it here is added. velocity: the one of its free motion. radius: 0 for a particle that does not collide. leavingTravel: see
-// PushOut().
+// correction: how much its motion was changed in this substep, added to. radius: 0 if it does not collide.
 void PushOutOfColliders(inout vec3 position, inout vec3 correction, const vec3 velocity, const float radius, const float leavingTravel,
                         out TouchedColliders touched) {
     touched.Count = 0;

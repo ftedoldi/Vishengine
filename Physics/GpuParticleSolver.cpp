@@ -26,7 +26,7 @@ constexpr GLuint FixedMoveBinding{4};
 constexpr GLuint ColliderBinding{5};
 constexpr GLuint LinkBinding{6};
 constexpr GLuint HeadBinding{7};
-// In the shaders of the contacts between particles, which have no constraints and no fixed particles to move.
+// Of the contact shaders, which have no constraints and no fixed particles to move.
 constexpr GLuint MovedBinding{ConstraintBinding};
 constexpr GLuint ContactPositionBinding{FixedMoveBinding};
 // In the shader of the regions, the same.
@@ -41,24 +41,17 @@ constexpr uint32_t NoParticle{0xFFFFFFFF};
 constexpr uint32_t LinksPerParticle{8};
 constexpr uint32_t SearchesBit{0x80000000};
 
-// The side of the regions in which the particles of the objects that are near something else are told from the others
-// (ParticleRegions.glsl), in meters. A particle is looked for as far as a region and a half from where it is when the step begins:
-// what goes further in a step, 90 m/s less the size of what it meets, may go through it.
-// Larger: more particles look for what is not near them. Smaller: more regions for each particle to mark. Never less than two of
-// the largest particle, which then marks three along each axis at the most when it is slow.
+// In meters, and in radii of the largest particle. See Docs/Physics.md.
 constexpr float MinRegionSize{1.f};
 constexpr float RegionSizeInRadii{2.f};
 
 // Of a MovedParticle of the shaders of the contacts (ParticleMoved.glsl): four vec4, and the 16 particles it touched.
 constexpr GLsizeiptr MovedParticleBytes{4 * 16 + 16 * 4};
 
-// Of what leaving an overlap with a plane may add to the speed of a particle (VE::Particle::LeavingSubsteps), how much leaving
-// the ones with the other particles may: what the gravity gives in 4 substeps. A sphere of a pile at rest needs 1, whatever is
-// above it (see ParticleContacts.glsl). Measured on a column of 6 spheres hit at 36 m/s: with a half they come back up at
-// 3.9 m/s, with a quarter at 2.3, with an eighth at 1.2, but a pile of 768 then sinks into itself by a tenth of a sphere.
+// Of VE::Particle::LeavingSubsteps, for the overlaps between particles. See Docs/Physics.md.
 constexpr float LeavingShare{0.25f};
 
-// The slots of the grid for each place of a particle: few cells share one. And the fewest there are.
+// Few cells share a slot.
 constexpr uint32_t SlotsPerParticle{2};
 constexpr uint32_t MinSlotCount{64};
 
@@ -92,8 +85,7 @@ GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirecto
       _contactShader{shadersDirectory / "ParticleContacts.glsl"},
       _contactVelocityShader{shadersDirectory / "ParticleContactVelocities.glsl"} {
     static_assert(sizeof(FixedMove) == 32);
-    // The buffers of the particles are made when the first ones are added. The others have a place from the start, so that they can
-    // be bound when they hold nothing.
+    // The particle buffers are made with the first particles; the others now, so that they can always be bound.
     for (auto* const buffer : {&_constraintBuffer, &_fixedMoveBuffer, &_colliderBuffer}) {
         glCreateBuffers(1, buffer);
         glNamedBufferData(*buffer, sizeof(FixedMove), nullptr, GL_DYNAMIC_DRAW);
@@ -209,8 +201,7 @@ void GpuParticleSolver::MoveSolid(const uint32_t solid, const Solid& target) {
 void GpuParticleSolver::Step(const float deltaSeconds) {
     _dispatchCount = 0;
     const auto particleCount{static_cast<uint32_t>(_positions.size())};
-    // Where the particles are before the step, also of one that moves nothing: what is drawn between there and where they are does
-    // not move either.
+    // Also when the step moves nothing: what is drawn between the two must not move either.
     if (particleCount > 0) {
         glCopyNamedBufferSubData(_positionBuffer, _previousPositionBuffer, 0, 0, static_cast<GLsizeiptr>(particleCount * sizeof(glm::vec4)));
         _arePreviousPositionsStale = true;
@@ -218,8 +209,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
     if (!(deltaSeconds > 0.f) || _settings.Substeps == 0) {
         return;
     }
-    // Nothing to simulate, but the step is made: the planes are where they were moved to, and not on their way from where they
-    // were when the particles come.
+    // Nothing to simulate, but the planes still get to where they were moved to.
     if (particleCount == 0) {
         _planes.EndStep();
         _solids.EndStep();
@@ -264,7 +254,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
     _constraintShader.UseProgram();
     _constraintShader.SetUniformFloat("InverseSubstepSquared", 1.f / (substepSeconds * substepSeconds));
     _constraintShader.SetUniformFloat("SamePlaceDistance", VE::Particle::SamePlaceDistance);
-    // The shaders that end a substep: the one of the planes alone, or the ones of the contacts between particles, with theirs.
+    // The end of a substep: the planes alone, or the contacts between particles too.
     const auto setContacts{[&](const Shader& shader) {
         shader.UseProgram();
         shader.SetUniformUint("ParticleCount", particleCount);
@@ -279,8 +269,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
         shader.SetUniformInt("MeshVertices", MeshVertexUnit);
     }};
     if (canParticlesTouch) {
-        // A cell as large as the furthest that two particles touch: two of the largest, or two of an object that is kept out of
-        // itself. The ones that touch a particle are in its cell, or in the ones around it.
+        // As large as the furthest that two particles touch: the ones touching a particle are in its cell or around it.
         _findLargestSizes();
         const auto largestRadius{_largestRadius};
         const auto setGrid{[&](const Shader& shader) {
@@ -371,14 +360,14 @@ void GpuParticleSolver::SetVelocity(const uint32_t particle, const glm::vec3 vel
 void GpuParticleSolver::MoveFixedParticle(const uint32_t particle, const glm::vec3 position) {
     assert(_inverseMasses[particle] == 0.f);
     assert(_fixedMoves.empty() || _fixedMoves.back().Particle != particle);
-    // Already there: nothing to send, and no shader to run for it. (Assigned, not computed: the same place is the same number.)
+    // Already there. (Assigned, not computed: the same place is the same number.)
     if (position != _positions[particle]) {
         _fixedMoves.push_back({.Start = _positions[particle], .Particle = particle, .Target = position});
     }
 }
 
 void GpuParticleSolver::CarryParticles(const ParticleRange particles, const glm::vec3 pivot, const glm::quat rotation, const glm::vec3 translation) {
-    // The fixed ones among them are moved from where they are carried to: none is already on its way.
+    // From where they are carried to: none is already on its way.
     assert(std::ranges::none_of(_fixedMoves, [&](const FixedMove& move) {
         return move.Particle >= particles.First && move.Particle < particles.First + particles.Count;
     }));
@@ -412,8 +401,7 @@ void GpuParticleSolver::Translate(const glm::vec3 offset) {
     if (_positions.empty()) {
         return;
     }
-    // Moved here, where a sum of floats is the same as on the other solver, and sent back: it happens when the origin changes, not
-    // at every frame.
+    // On the CPU, so that it sums as the CPU solver does. Only when the origin changes.
     static_cast<void>(ReadPositions());
     _transfer.resize(_positions.size());
     for (auto i{0uz}; i < _positions.size(); ++i) {
@@ -543,7 +531,6 @@ uint32_t GpuParticleSolver::GetDispatchCount() const {
 }
 
 bool GpuParticleSolver::CanParticlesTouch() const {
-    // Two particles that collide with everything, one of them and an object, two objects, or an object that is kept out of itself.
     return _looseCollidingCount + _collidingObjectCount >= 2 || _selfObjectCount > 0;
 }
 
@@ -618,8 +605,8 @@ void GpuParticleSolver::_uploadParticles(const ParticleRange particles) {
         _transfer[i] = glm::vec4{0.f, 0.f, 0.f, _radii[particles.First + i]};
     }
     SendParticles(_velocityBuffer, particles.First, _transfer);
-    // Their group, where they are (at rest, when they are added) and how far they are kept from the others of their object, and
-    // nothing of the contacts of who had these places before. The ones that are kept out of their object always look for it.
+    // Their group, rest position and SelfDistance, and nothing of who had these places before. The ones kept out of their
+    // object always look.
     _linkTransfer.clear();
     for (auto i{particles.First}; i < particles.First + particles.Count; ++i) {
         _linkTransfer.append_range(std::array{_groups[i] | (_selfDistances[i] > 0.f ? SearchesBit : 0u), NoParticle, 0u, 0u,
@@ -650,7 +637,7 @@ void GpuParticleSolver::_uploadColliders() {
         _transfer.emplace_back(position, static_cast<float>(std::to_underlying(kind)));
         _transfer.emplace_back(rotation.x, rotation.y, rotation.z, rotation.w);
         if (kind == SolidKind::Mesh) {
-            // How large it is, and where its tree begins: a mesh without a shape is one without triangles, which stops nothing.
+            // Its size and the first node of its tree. A mesh without a shape stops nothing.
             static const TriangleBvh noTriangles{};
             _transfer.emplace_back(halfSize.x, static_cast<float>(_findMeshRoot(shape ? *shape : noTriangles)), 0.f, 0.f);
         } else {
@@ -666,7 +653,7 @@ uint32_t GpuParticleSolver::_findMeshRoot(const TriangleBvh& shape) {
     if (const auto found{std::ranges::find(_meshRoots, &shape, &std::pair<const TriangleBvh*, uint32_t>::first)}; found != _meshRoots.end()) {
         return found->second;
     }
-    // After the ones that are there: its nodes and its triangles are numbered from the first of all.
+    // Numbered after the ones already there.
     const auto firstNode{static_cast<uint32_t>(_meshNodes.size() / 2)};
     const auto firstTriangle{static_cast<float>(_meshVertices.size() / 3)};
     for (const auto& node : shape.GetNodes()) {
@@ -675,8 +662,7 @@ uint32_t GpuParticleSolver::_findMeshRoot(const TriangleBvh& shape) {
         _meshNodes.emplace_back(node.Upper, node.Count);
     }
     _meshVertices.append_range(shape.GetVertices());
-    // A mesh without triangles: so that its root is a node, a leaf too far for anything to be near it, with a triangle that is
-    // never looked at.
+    // Without triangles: the root is a leaf too far for anything to be near it.
     if (shape.GetNodes().empty()) {
         constexpr glm::vec3 nowhere{std::numeric_limits<float>::max()};
         _meshNodes.emplace_back(nowhere, firstTriangle);
@@ -720,7 +706,7 @@ void GpuParticleSolver::_solveContacts(const uint32_t particleCount) {
     _contactVelocityShader.SetUniformUint("ReadCrowding", _readCrowding);
     _dispatch(particleCount);
 
-    // Where the particles are is what was written, and how crowded the contacts of this substep were is what is read in the next.
+    // Swap: the written positions are read, and the crowding of this substep is read in the next.
     std::swap(_positionBuffer, _contactPositionBuffer);
     _readCrowding = 1 - _readCrowding;
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PositionBinding, _positionBuffer);

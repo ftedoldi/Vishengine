@@ -2,9 +2,8 @@
 
 #include <cstdint>
 
-// A rope that hangs from its entity: a chain of particles linked by distance constraints, the first one fixed where the entity is. It is
-// made straight, along the X axis of the entity, by PhysicsSystem, and made again when this component is replaced (with PhysicsFactory,
-// or registry.replace()): writing into it afterwards does nothing.
+// A rope that hangs from its entity: a chain of particles, the first fixed. Made again when replaced (PhysicsFactory,
+// registry.replace()): writing into it does nothing. See Docs/Physics.md.
 struct Rope {
     float Length{2.f};
 
@@ -19,13 +18,9 @@ struct Rope {
     // Half its thickness: how far from the floor, or from other things, it lies. 0: it goes through everything.
     float Radius{0.02f};
 
-    // Whether it is kept out of itself where it coils and crosses: its particles then stay as far from each other as a segment is
-    // long, which is more than it is thick (only the particles collide: closer than that, one would go between two others). As a
-    // Cloth that collides with itself: its particles then go no faster than a fifth of a segment in a substep (12 m/s with
-    // segments of 10 cm and 10 substeps), so the end of a rope that whips is slower than it would be, and what its entity does
-    // faster than a quarter of that carries the rope as a whole.
+    // Kept out of itself where it coils, at the length of a segment. Costs more. See Docs/Physics.md.
     bool CollidesWithItself{false};
 
-    // Simulated on the GPU instead of the CPU: see PhysicsSystem. For many objects that the game does not read, as an effect.
+    // Simulated on the GPU instead of the CPU, for effects the game does not read.
     bool IsOnGpu{false};
 };

@@ -14,20 +14,16 @@
 
 namespace {
 
-// How far apart the points of the path of a fast particle are put in the SpatialHash, in radii of the largest particle. Closer: more
-// points for each fast particle. Further: larger cells, and every particle finds more of the ones it will not touch.
+// In radii of the largest particle. Closer: more points. Further: larger cells.
 constexpr float SampleSpacingInRadii{1.f};
 
-// Of the path of a particle. One that goes further than these cover has them further apart: the cells grow, the pairs are still found.
+// Of the path of a particle. Beyond them they are further apart.
 constexpr uint32_t MaxSamples{256};
 
-// Of where a particle that is stopped goes back to, seen by who goes as most do, for each point of its path. More: the particles that
-// may be stopped look around more times, each of the points of their path times this. Fewer: every particle looks further, when most
-// go fast.
+// Of where a stopped particle goes back to, for each point of its path.
 constexpr uint32_t MaxCommonSamples{8};
 
-// A particle that goes less far than this in a step, in radii of the largest particle, is still: what runs into it finds it where it is,
-// whether something stops it or not.
+// Less than this in a step, in radii of the largest particle: still.
 constexpr float StillTravelInRadii{0.25f};
 
 }
@@ -65,9 +61,7 @@ void ContactFinder::_findParticlePairs(const ParticleArrays& particles, const st
     }
     _step.Slack = glm::length(settings.Gravity) * deltaSeconds * deltaSeconds;
 
-    // A cloth that is waved in the air has nothing to touch, and its particles do not collide with each other: looking for what is
-    // near each of them, along its whole path, took all the time of the step (measured: from 8 to 50 ms, and to 3 seconds next to a
-    // pile, for a cloth of 441 particles moved by 2 m in a step, in Debug). From here on, only the particles that are searched.
+    // From here on, only the particles that are searched.
     _chooseSearchedParticles(particles);
     if (_searchedParticles.size() < 2) {
         return;
@@ -108,8 +102,7 @@ void ContactFinder::_chooseSearchedParticles(const ParticleArrays& particles) {
         return Box{glm::min(start, end) - margin, glm::max(start, end) + margin};
     }};
 
-    // The objects: the particles that were added together are next to each other, and have the group of their object. The ones that
-    // collide with everything have none: those that are next to each other count as one object here.
+    // The particles added together are an object, with its group. Consecutive ones without a group count as one object here.
     _sweptObjects.clear();
     auto hasGrouped{false};
     for (uint32_t index{0}; index < _collidingParticles.size(); ++index) {
@@ -129,7 +122,7 @@ void ContactFinder::_chooseSearchedParticles(const ParticleArrays& particles) {
         return;
     }
 
-    // Which objects are near which: sorted by where they begin along X, each is compared only with the ones that begin before it ends.
+    // Sort and sweep along X.
     _objectOrder.resize(_sweptObjects.size());
     std::ranges::iota(_objectOrder, 0u);
     std::ranges::sort(_objectOrder, {}, [&](const uint32_t object) { return _sweptObjects[object].Bounds.Min.x; });
@@ -150,8 +143,7 @@ void ContactFinder::_chooseSearchedParticles(const ParticleArrays& particles) {
         }
     }
 
-    // The particles that collide with everything are all searched: they have each other. The ones of an object, only where another
-    // object is. Their motions are packed along with them.
+    // All the particles without a group are searched; the ones of an object only where another object is.
     for (const auto& object : _sweptObjects) {
         for (auto index{object.First}; index < object.First + object.Count; ++index) {
             if (object.IsGrouped && !sweptBoxOf(index).Intersect(object.Partners)) {
@@ -166,8 +158,7 @@ void ContactFinder::_chooseSearchedParticles(const ParticleArrays& particles) {
 }
 
 void ContactFinder::_classifyMotions(const ParticleArrays& particles, const MovingPlanes& planes, const MovingSolids& solids) {
-    // A particle goes straight unless something stops it: a plane, or a particle that is nearly still, as the ones of a pile. A fast
-    // one that may be stopped is then anywhere on its path for the rest of the step, and the ones behind it run into it.
+    // Stoppable: a plane or a nearly still particle is on its way.
     const auto count{static_cast<uint32_t>(_searchedParticles.size())};
     _step.StillTravel = StillTravelInRadii * _step.MaxRadius;
     _motionKinds.resize(count);
@@ -209,12 +200,7 @@ void ContactFinder::_classifyMotions(const ParticleArrays& particles, const Movi
 }
 
 void ContactFinder::_findCommonMotion(const ParticleArrays& particles) {
-    // What most of them do: the middle value of each coordinate. For who goes that way a pile at rest is at rest, and so is a block
-    // that falls together, however fast it has become: only the particles that do something else go far, and only they cost more.
-    // With the fastest speed of all instead, a single fast particle made every pair of the scene one to check (measured: 216 particles
-    // in free fall, from 0 pairs to all the 23220 in 5 seconds, and from 1.4 to 18 ms for each step).
-    // Most of the ones that collide with everything, when there are any: they are the ones that look for each other. Seen by a cloth
-    // that is swept over a pile at rest, every particle of the pile would have a long path, among the paths of all the others.
+    // The median of each coordinate, of the particles without a group when there are any. See Docs/Physics.md.
     _sortedMotions.clear();
     for (uint32_t index{0}; index < _searchedParticles.size(); ++index) {
         if (!_isGrouped(particles, index)) {
@@ -240,10 +226,7 @@ void ContactFinder::_samplePaths(const ParticleArrays& particles) {
         return wanted < static_cast<float>(MaxSamples) ? std::max(static_cast<uint32_t>(wanted), 1u) : MaxSamples;
     }};
 
-    // The path of each particle in the step, seen by who goes as most do, is a segment. A slow one is a point of a SpatialHash, in
-    // the middle of its path. A fast one is several points along it, close enough that none of what is next to the path is missed.
-    // The particles of the objects are kept apart from the ones that collide with everything: next to a particle of a cloth there are
-    // the other ones of the cloth, all along their paths, and it has nothing to do with them.
+    // A point for a slow particle, several along the path of a fast one, seen by who goes as most do.
     _samplePositions.clear();
     _sampleOwners.clear();
     _looseSamples.clear();
@@ -266,14 +249,12 @@ void ContactFinder::_samplePaths(const ParticleArrays& particles) {
     _firstSamples[count] = static_cast<uint32_t>(_samplePositions.size());
     _step.HasPaths = _samplePositions.size() > count;
 
-    // A particle that is stopped falls behind the others: seen by them, it goes back by what most do. Its points are also along that,
-    // unless most are nearly still: it is then looked for a little further from the points of its path.
+    // A stopped particle goes back by what most do: its points are along that too.
     const auto commonTravel{glm::length(_step.CommonMotion)};
     _step.CommonSampleCount = commonTravel > _step.StillTravel ? std::min(sampleCountFor(2.f * commonTravel), MaxCommonSamples) : 0u;
     const auto commonReach{_step.CommonSampleCount > 0 ? commonTravel / static_cast<float>(2 * _step.CommonSampleCount) : commonTravel};
 
-    // Two particles that touch going straight are each within half a spacing of one of their points: those two points are this close,
-    // at most, beyond the radius of the one that looks for the other. Further when one of the two may be stopped.
+    // Two particles that touch going straight are within half a spacing of a point each.
     _step.StraightReach = _step.MaxRadius + 2.f * maxHalfSpacing + 2.f * _step.Slack;
     _step.Reach = _step.StraightReach + commonReach;
     _spatialHash.Build(_samplePositions, _looseSamples, _step.MaxRadius + _step.Reach);
@@ -289,8 +270,7 @@ void ContactFinder::_findStraightPairs(const ParticleArrays& particles) {
     const auto straightReach{_step.StraightReach};
     auto pass{_step.Pass};
 
-    // The pairs that touch going straight, each found once. With a single point for each particle, as in a pile at rest, none is found
-    // twice from another one, and the points are in the order of the particles.
+    // Each pair once.
     for (uint32_t firstIndex{0}; firstIndex < count; ++firstIndex) {
         ++pass;
         const auto firstPosition{_positionOf(particles, firstIndex)};
@@ -307,9 +287,7 @@ void ContactFinder::_findStraightPairs(const ParticleArrays& particles) {
             const auto touching{firstRadius + particles.Radii[_searchedParticles[secondIndex]] + 2.f * slack};
             const auto difference{firstPosition - _positionOf(particles, secondIndex)};
             const auto motion{firstMotion - _stepMotions[secondIndex]};
-            // Most of the ones around a particle are too far for this motion to bring them together: the square of (touching + the
-            // length of the motion) is at most twice the sum of the two squares. Then the test of _touchGoingStraight(), with what is
-            // already here.
+            // A cheap rejection: (touching + |motion|)^2 <= 2 (touching^2 + |motion|^2).
             const auto touchingSquared{touching * touching};
             if (glm::dot(difference, difference) > 2.f * (touchingSquared + glm::dot(motion, motion)) ||
                 Math::FindSquaredDistanceToSegment(glm::vec3{0.f}, difference, motion) > touchingSquared || !_canCollide(particles, firstIndex, secondIndex)) {
@@ -324,15 +302,14 @@ void ContactFinder::_findStraightPairs(const ParticleArrays& particles) {
             }
         }};
         for (auto sample{_firstSamples[firstIndex]}; sample < _firstSamples[firstIndex + 1]; ++sample) {
-            // Among the ones that collide with everything: two of them are found from the one that comes first, and one of them
-            // and a particle of an object from the latter, which is the only one of the two that looks there.
+            // Two without a group: from the first. One without and one of an object: from the latter.
             _spatialHash.ForEachNear(_samplePositions[sample], firstRadius + straightReach, [&](const uint32_t otherSample) {
                 const auto secondIndex{hasPaths ? _sampleOwners[otherSample] : otherSample};
                 if (firstGroup != 0 || secondIndex > firstIndex) {
                     found(secondIndex);
                 }
             });
-            // Among the ones of the objects, only from an object that is near another one: from the particle that comes first.
+            // Among the objects: only from an object near another, from the first particle.
             if (firstGroup != 0 && _searchesGrouped[firstIndex] != 0) {
                 _groupedHash.ForEachNear(_samplePositions[sample], firstRadius + straightReach, [&](const uint32_t otherSample) {
                     const auto secondIndex{hasPaths ? _sampleOwners[otherSample] : otherSample};
@@ -352,14 +329,10 @@ void ContactFinder::_findStoppedPairs(const ParticleArrays& particles) {
     // A local copy, as in _findStraightPairs().
     auto pass{_step.Pass};
 
-    // The pairs that touch only if one of the two is stopped on its way: found from the ones that may be, which are more as they are
-    // found. The same pair may be found from both. Only with the particles that are not still: a still one is where it was, wherever
-    // the other stops, and if they touch they are already among the pairs.
+    // The pairs that touch only if one of the two is stopped. Never with a still particle.
     _stoppedPairs.clear();
     for (auto next{0uz}; next < _stoppables.size(); ++next) {
         const auto firstIndex{_stoppables[next]};
-        // A particle of an object looks among the other objects only if one is near. And nobody looks where nothing else moves, as a
-        // cloth that is swept over a pile at rest.
         const auto isGrouped{_isGrouped(particles, firstIndex)};
         const auto searchesLoose{_step.MovingLooseCount > (isGrouped ? 0u : 1u)};
         const auto searchesGrouped{(!isGrouped || _searchesGrouped[firstIndex] != 0) && _step.MovingGroupedCount > (isGrouped ? 1u : 0u)};
@@ -399,7 +372,7 @@ void ContactFinder::_findStoppedPairs(const ParticleArrays& particles) {
                 _groupedHash.ForEachNear(position, distance, visit);
             }
         }};
-        // Where it is at each moment if it is stopped at an earlier one: on its path until then, going back by what most do after.
+        // If stopped at an earlier moment: on its path until then, going back by what most do after.
         const auto start{_positionOf(particles, firstIndex)};
         const auto motion{_stepMotions[firstIndex] - commonMotion};
         const auto sampleCount{_firstSamples[firstIndex + 1] - _firstSamples[firstIndex]};
@@ -408,7 +381,6 @@ void ContactFinder::_findStoppedPairs(const ParticleArrays& particles) {
             lookAround(start + motion * along);
             for (uint32_t commonSample{0}; commonSample < commonSampleCount; ++commonSample) {
                 const auto back{(static_cast<float>(commonSample) + 0.5f) / static_cast<float>(commonSampleCount)};
-                // Stopped at "along" of the step, there is no more than the rest of it to go back in.
                 if (along + back <= 1.f + 0.5f / static_cast<float>(sampleCount) + 0.5f / static_cast<float>(commonSampleCount)) {
                     lookAround(start + motion * along - commonMotion * back);
                 }
@@ -427,10 +399,7 @@ void ContactFinder::_findSelfPairs(const ParticleArrays& particles, const std::s
     for (const auto [first, count] : selfObjects) {
         _selfParticles.resize(count);
         std::ranges::iota(_selfParticles, first);
-        // The ones that may touch during the step are the ones that are near when it begins: each goes no further than
-        // SelfTravelShare of how far they are kept in a substep. As Mueller does (see SelfTravelShare), who takes the pairs closer
-        // than what a particle travels in a step; here that is added to how far they are kept, so that the pairs that touch are
-        // found with any number of substeps.
+        // See Docs/Physics.md.
         const auto selfDistance{particles.SelfDistances[first]};
         const auto reach{selfDistance * (1.f + VE::Particle::SelfTravelShare * static_cast<float>(substeps))};
         _selfHash.Build(positions, _selfParticles, reach);
@@ -441,7 +410,7 @@ void ContactFinder::_findSelfPairs(const ParticleArrays& particles, const std::s
                 if (other <= particle || particles.InverseMasses[particle] + particles.InverseMasses[other] == 0.f) {
                     return;
                 }
-                // Not the ones that are that close in the object at rest: next to each other on a thread, which holds them.
+                // Not the ones next to each other at rest: what links them holds them.
                 if (glm::distance(particles.RestPositions[particle], particles.RestPositions[other]) > selfDistance * VE::Particle::NextToEachOther &&
                     glm::distance(positions[particle], positions[other]) <= reach) {
                     _pairs.push_back({.First = particle, .Second = other, .Distance = selfDistance});
@@ -471,10 +440,7 @@ float ContactFinder::_touchingDistance(const ParticleArrays& particles, const ui
 }
 
 bool ContactFinder::_touchGoingStraight(const ParticleArrays& particles, const uint32_t firstIndex, const uint32_t secondIndex) const {
-    // Seen from the second, the first goes along a segment: does it pass within touching of it? In coordinates around the second, not
-    // of the world: far from the origin the difference of two near positions is exact, a position plus a motion is not.
-    // The comparison is exact because touching has the slack in it (what the gravity adds in the step, millimeters): a pair that
-    // rounding takes in or leaves out at the threshold is still that far from touching.
+    // Around the second, not in world coordinates, so that it stays exact far from the origin.
     const auto touching{_touchingDistance(particles, firstIndex, secondIndex)};
     return Math::FindSquaredDistanceToSegment(glm::vec3{0.f}, _positionOf(particles, firstIndex) - _positionOf(particles, secondIndex),
                                               _stepMotions[firstIndex] - _stepMotions[secondIndex]) <= touching * touching;

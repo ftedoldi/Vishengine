@@ -11,17 +11,14 @@
 #include <span>
 #include <vector>
 
-// Finds the points near a position: space is divided into cubic cells, and each cell is hashed into a table, so that the grid has no
-// bounds and costs memory only for the points. Built from scratch with a counting sort: count the points of each slot of the table, add
-// the counts up into where each slot begins, then put each point in its place. Everything is a flat array, as on the GPU.
-// Two cells may share a slot: a query then also sees the points of the other cell, which the caller tells apart by their distance.
+// Finds the points near a position: cubic cells hashed into a table, built with a counting sort. Two cells may share a slot.
+// See Docs/Physics.md.
 class SpatialHash {
 public:
-    // Sorts the given points (indices into positions) into cells of cellSize. cellSize must be at least the largest distance that will
-    // be asked of ForEachNear().
+    // points: indices into positions. cellSize: at least the largest distance asked of ForEachNear().
     void Build(std::span<const glm::vec3> positions, std::span<const uint32_t> points, float cellSize);
 
-    // Calls visit(point) once for every point of the cells within distance of position: the ones within distance, and some more.
+    // Calls visit(point) once for each point of the cells within distance of position: some are further.
     template<typename Visit>
         requires std::invocable<const Visit&, uint32_t>
     void ForEachNear(glm::vec3 position, float distance, const Visit& visit) const;
@@ -36,13 +33,13 @@ private:
 
     float _inverseCellSize{1.f};
 
-    // Where the points of each slot begin in _entries, and where the next slot begins: one more element than the slots.
+    // Where each slot begins in _entries, and one more.
     std::vector<uint32_t> _slotStarts{};
 
     // The points, sorted by slot.
     std::vector<uint32_t> _entries{};
 
-    // Scratch memory of Build(), kept to avoid allocations: where the next point of each slot goes.
+    // Scratch memory of Build().
     std::vector<uint32_t> _nextEntries{};
 };
 
@@ -54,9 +51,7 @@ void SpatialHash::ForEachNear(const glm::vec3 position, const float distance, co
     }
     const auto first{_cellOf(position - glm::vec3{distance})};
     const auto last{_cellOf(position + glm::vec3{distance})};
-    // A distance that is not larger than a cell covers 3 cells along each axis. They become 4 when the rounding of the two ends puts
-    // them one cell further apart: about 2 queries in 100000 for each axis, with a distance of exactly a cell of 0.2, which is
-    // what a particle of the largest radius asks. Their slots, each visited once.
+    // 3 cells along each axis, 4 when rounding puts the ends one cell further apart. Each slot visited once.
     assert(last.x - first.x < MaxCellsPerAxis && last.y - first.y < MaxCellsPerAxis && last.z - first.z < MaxCellsPerAxis);
     std::array<uint32_t, MaxCellsPerAxis * MaxCellsPerAxis * MaxCellsPerAxis> slots{};
     auto slotCount{0uz};

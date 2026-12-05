@@ -47,16 +47,14 @@ constexpr int PlaneGridHalfLines{5};
 // The sides of the circles drawn around a sphere.
 constexpr int SphereCircleSides{24};
 
-// How far the anchors of an object that is kept out of itself pull it in a step, of how far its particles may go in it
-// (VE::Particle::SelfTravelShare, in every substep): the rest of what its entity did carries it as a whole.
+// Of what its particles may go in a step: the rest of what the entity did carries the object as a whole.
 constexpr float HeldTravelShare{0.25f};
 
-// How many times the anchors of an object are taken out of each collider, when the way out of one may lead into another; and
-// how far in they may be left, in meters, which is rounding.
+// Out of one collider, an anchor may be in another; and how far in it may be left, which is rounding.
 constexpr int WayOutRounds{4};
 constexpr float WayOutSlack{1e-6f};
 
-// How much further from its anchors than at rest a particle of an object may be: what links them goes around, and gives a little.
+// How much further from its anchors than at rest a particle may be.
 constexpr float HeldStretch{1.25f};
 
 // The angle that a rotation turns by, in radians: the short way around.
@@ -130,8 +128,7 @@ void PhysicsSystem::Update(entt::registry& registry) {
         _origin = settings.Origin;
     }
 
-    // The objects whose description changed, or went: their particles are no longer what it says. Without its body an object
-    // is made again below, if it still has a description.
+    // Their particles are no longer what the description says. Made again below, if it still has one.
     for (const auto entity : _changed) {
         if (registry.valid(entity)) {
             registry.remove<ParticleBody>(entity);
@@ -152,12 +149,10 @@ void PhysicsSystem::Update(entt::registry& registry) {
 
     const auto steps{frameTime ? frameTime->FixedSteps : 0u};
     for (uint32_t step{0}; step < steps; ++step) {
-        // As many substeps as this step needs: the colliders go all their way in the first one of an update. Before that
-        // step of the solver on the CPU, which says where they are.
+        // Before the CPU step, which says where the colliders are.
         solverSettings.Substeps = _findSubsteps(registry, settings);
         _solver.SetSettings(solverSettings);
-        // Before what is drawn remembers where the particles were: what is carried is not seen on its way. (The anchors only
-        // move during the step.)
+        // Before the previous positions are kept: what is carried is not seen on its way.
         _moveAnchors(registry, _solver, _bodies, solverSettings.Substeps);
         if (step + 1 == steps) {
             std::ranges::copy(_solver.GetPositions(), _previousPositions.begin());
@@ -220,8 +215,7 @@ void PhysicsSystem::_makeRopes(entt::registry& registry) {
                 _bodyConstraints.push_back({.First = i - 1, .Second = i, .RestLength = segmentLength, .Compliance = rope.Compliance});
             }
         }
-        // Its own segments overlap where they meet: its particles do not collide with each other as spheres of its thickness.
-        // They are kept as far from each other as a segment is long, when it is told to stay out of itself.
+        // Its segments overlap: SelfDistance instead of colliding with itself. See Docs/Physics.md.
         _addBody(registry, entity, TransformUtils::ComputeWorldTransform(registry, entity), _bodyPositions, _bodyInverseMasses,
                  {.Radius = rope.Radius, .WithEachOther = false, .SelfDistance = rope.CollidesWithItself ? segmentLength : 0.f}, _bodyConstraints,
                  rope.IsOnGpu);
@@ -265,19 +259,19 @@ void PhysicsSystem::_makeCloths(entt::registry& registry) {
             for (uint32_t column{0}; column < columns; ++column) {
                 const auto hasNextColumn{column + 1 < columns};
                 const auto hasNextRow{row + 1 < rows};
-                // The sides of the squares: the threads, which do not stretch.
+                // Threads.
                 if (hasNextColumn) {
                     link(particleAt(column, row), particleAt(column + 1, row), cloth.StretchCompliance);
                 }
                 if (hasNextRow) {
                     link(particleAt(column, row), particleAt(column, row + 1), cloth.StretchCompliance);
                 }
-                // Their two diagonals: without them a square becomes a rhombus for free, and the cloth a net.
+                // Shear.
                 if (hasNextColumn && hasNextRow) {
                     link(particleAt(column, row), particleAt(column + 1, row + 1), cloth.ShearCompliance);
                     link(particleAt(column + 1, row), particleAt(column, row + 1), cloth.ShearCompliance);
                 }
-                // The second next particle: it gets closer when the cloth folds at the one in between.
+                // Bending.
                 if (column + 2 < columns) {
                     link(particleAt(column, row), particleAt(column + 2, row), cloth.BendCompliance);
                 }
@@ -286,8 +280,7 @@ void PhysicsSystem::_makeCloths(entt::registry& registry) {
                 }
             }
         }
-        // Its particles do not collide with each other as spheres of its thickness, which would not meet: they are kept as far from
-        // each other as its squares are large, when it is told to stay out of itself.
+        // SelfDistance instead of colliding with itself. See Docs/Physics.md.
         _addBody(registry, entity, TransformUtils::ComputeWorldTransform(registry, entity), _bodyPositions, _bodyInverseMasses,
                  {.Radius = cloth.Radius, .WithEachOther = false, .SelfDistance = cloth.CollidesWithItself ? std::min(spacing.x, spacing.y) : 0.f},
                  _bodyConstraints, cloth.IsOnGpu);
@@ -321,7 +314,7 @@ void PhysicsSystem::_makeLooseParticles(entt::registry& registry) {
 void PhysicsSystem::_addBody(entt::registry& registry, const entt::entity entity, const Transform& world, const std::span<const glm::vec3> positions,
                              const std::span<const float> inverseMasses, const ParticleCollision collision,
                              const std::span<const DistanceConstraint> constraints, const bool isOnGpu) {
-    // From the space of the entity to the one of the solvers. Not its scale: the sizes of an object are in meters.
+    // Without the scale: the sizes of an object are in meters.
     std::vector<glm::vec3> solverPositions(positions.size());
     std::ranges::transform(positions, solverPositions.begin(),
                            [&](const glm::vec3 position) { return world.Position + world.Rotation * position - _origin; });
@@ -406,8 +399,7 @@ void PhysicsSystem::_placePlanes(const entt::registry& registry) {
         _foundPlaneEntities.push_back(entity);
     }
 
-    // Other colliders than before: the ones that were there go on from where their planes are, the new ones are put where they are.
-    // The planes of the two solvers are the same: they are given the same ones, and make the same steps.
+    // Other colliders than before: the old ones go on from where they are. Both solvers get the same.
     if (_foundPlaneEntities != _planeEntities) {
         const auto planesBefore{_solver.GetPlanes()};
         _planeStarts.clear();
@@ -434,7 +426,7 @@ void PhysicsSystem::_placeSolids(const entt::registry& registry) {
     _foundSolidOwners.clear();
     const auto add{[&](const entt::entity entity, const SolidKind kind, const glm::vec3 halfSize) {
         const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
-        // As large as the entity is: a collider is the shape of what is seen there, unlike the objects made of particles.
+        // As large as the entity.
         _solids.push_back({.Kind = kind, .Position = world.Position - _origin, .Rotation = world.Rotation, .HalfSize = halfSize * world.Scale});
         _foundSolidOwners.push_back({.Entity = entity, .Kind = kind});
     }};
@@ -502,7 +494,7 @@ const TriangleBvh* PhysicsSystem::_findShape(const Handle<MeshAsset> mesh) {
 
 template<typename Solver>
 void PhysicsSystem::_moveAnchors(const entt::registry& registry, Solver& solver, Bodies& bodies, const uint32_t substeps) {
-    // The anchors of an object are one after the other, and the objects that are held are in the order of their anchors.
+    // The held objects are in the order of their anchors.
     auto held{bodies.Held.begin()};
     for (auto first{0uz}; first < bodies.Anchors.size();) {
         const auto entity{bodies.Anchors[first].Entity};
@@ -517,7 +509,7 @@ void PhysicsSystem::_moveAnchors(const entt::registry& registry, Solver& solver,
             for (auto anchor{first}; anchor < last; ++anchor) {
                 _anchorTargets.push_back(world.Position + world.Rotation * bodies.Anchors[anchor].LocalPosition - _origin);
             }
-            // Where its entity is, or as near as its anchors can be without being in a collider: all moved by the same.
+            // Where its entity is, or as near as its anchors can be out of the colliders.
             const auto radius{bodies.Anchors[first].Radius};
             const auto wayOut{radius > 0.f ? _findWayOut(_anchorTargets, radius) : glm::vec3{0.f}};
             if (isHeld) {
@@ -528,11 +520,11 @@ void PhysicsSystem::_moveAnchors(const entt::registry& registry, Solver& solver,
                 if (turned.w < 0.f) {
                     turned = -turned;
                 }
-                // How far the anchor that goes the furthest goes, at the most: with the entity, and around it.
+                // How far the furthest anchor goes, at the most.
                 const auto furthest{glm::length(moved) + 2.f * glm::length(glm::vec3{turned.x, turned.y, turned.z}) * held->Reach};
                 const auto followed{HeldTravelShare * VE::Particle::SelfTravelShare * held->SelfDistance * static_cast<float>(substeps)};
                 if (furthest > followed) {
-                    // The first part of what the entity did, as a whole; the anchors do the rest, which is what can be followed.
+                    // Carried as a whole by the first part; the anchors do the rest.
                     const auto carried{1.f - followed / furthest};
                     solver.CarryParticles(held->Particles, held->Position, glm::slerp(glm::quat{0.f, 0.f, 0.f, 1.f}, turned, carried), moved * carried);
                 }
@@ -556,12 +548,11 @@ uint32_t PhysicsSystem::_findSubsteps(const entt::registry& registry, const Phys
     if (settings.MaxSubsteps <= settings.Substeps || !hasBodies) {
         return settings.Substeps;
     }
-    // Where the colliders are, and where they are when the step ends: the ones of the two solvers are the same.
+    // Where the colliders are, and at the end of the step: the same for both solvers.
     const auto planesNow{_solver.GetPlanes()};
     const auto solidsNow{_solver.GetSolids()};
     assert(planesNow.size() == _planes.size() && solidsNow.size() == _solids.size());
 
-    // The ones that move in this step: few of many, and each object looks at them all.
     _movedPlanes.clear();
     for (auto plane{0uz}; plane < _planes.size(); ++plane) {
         // Assigned places: a collider that is still is exactly where it was put.
@@ -591,8 +582,7 @@ uint32_t PhysicsSystem::_findSubsteps(const entt::registry& registry, const Phys
     const auto findTravel{[&](const glm::vec3* const center, const float radius) {
         auto travel{0.f};
         for (const auto& [from, to] : _movedPlanes) {
-            // How much further from it a point gets: the center, and the rest by how the plane turns. For an object that may be
-            // anywhere, the point of the plane that is the nearest to the origin of the solvers.
+            // The center, and the rest by how the plane turns. For an object that may be anywhere: the point nearest to the origin.
             const auto point{center ? *center : -from.Distance * from.Normal};
             const auto turned{center ? radius * glm::distance(from.Normal, to.Normal) : 0.f};
             travel = std::max(travel, std::abs(glm::dot(to.Normal, point) + to.Distance - glm::dot(from.Normal, point) - from.Distance) + turned);
@@ -609,7 +599,7 @@ uint32_t PhysicsSystem::_findSubsteps(const entt::registry& registry, const Phys
     auto substeps{static_cast<float>(settings.Substeps)};
     for (const auto* const bodies : {&_bodies, &_gpuBodies}) {
         for (const auto& held : bodies->Held) {
-            // Where its entity was, and all around where it is going: as far as its particles get from it, as large as they are.
+            // Where its entity was and around where it is going, as far as its particles reach.
             auto radius{held.Reach + HeldStretch * (held.Extent + held.Reach) + held.SelfDistance};
             if (registry.valid(held.Entity) && registry.all_of<RelativeTransform>(held.Entity)) {
                 radius += glm::distance(TransformUtils::ComputeWorldTransform(registry, held.Entity).Position - _origin, held.Position);
@@ -729,8 +719,8 @@ void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticl
         }
     }
 
-    // The solids, where their entities are: the edges of a box, three circles around a sphere; of a capsule, a circle at each
-    // end of its axis, four lines along it and two half circles over each end; of a mesh, the edges of the box of its triangles.
+    // A box: its edges. A sphere: three circles. A capsule: a circle at each end, four lines and two half circles over each end.
+    // A mesh: the edges of the box of its triangles.
     for (const auto& [kind, position, rotation, halfSize, shape] : _solids) {
         const auto center{position + _origin};
         const std::array axes{rotation * glm::vec3{1.f, 0.f, 0.f}, rotation * glm::vec3{0.f, 1.f, 0.f}, rotation * glm::vec3{0.f, 0.f, 1.f}};
@@ -815,8 +805,7 @@ void PhysicsSystem::_writeParticleLines(entt::registry& registry, const bool are
     if (!areDrawn || !_gpuSolver || _gpuSolver->GetParticleCount() == 0) {
         return;
     }
-    // All the particles and the constraints of the solver: the free places hold particles that do not collide, and constraints of
-    // a particle with itself, which are lines of no length.
+    // Also the free places: particles that do not collide, constraints of no length.
     *lines = {.PositionBuffer = _gpuSolver->GetPositionBuffer(),
               .PreviousPositionBuffer = _gpuSolver->GetPreviousPositionBuffer(),
               .RadiusBuffer = _gpuSolver->GetVelocityBuffer(),

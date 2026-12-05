@@ -10,14 +10,12 @@
 
 namespace VE::Kinematic {
 
-// What a kind of collider does when the game moves it: a specialization for each kind, next to it (see MovingPlanes.h,
-// MovingSolids.h), as std::hash. What KinematicShape asks of it is what KinematicColliders reads.
+// Specialized next to each kind (MovingPlanes.h, MovingSolids.h), as std::hash.
 template<typename T>
 struct Traits;
 
 }
 
-// A kind of collider that the game moves and the physics feels: kinematic, as the physics engines call it.
 template<typename T>
 concept KinematicShape = std::copyable<T> && std::copyable<typename VE::Kinematic::Traits<T>::Motion> &&
                          requires(const T& start, const T& target, const float part, const glm::vec3 offset, const float seconds) {
@@ -27,21 +25,18 @@ concept KinematicShape = std::copyable<T> && std::copyable<typename VE::Kinemati
     // Moved by offset, e.g. when the origin of the solver changes.
     { VE::Kinematic::Traits<T>::Translated(start, offset) } -> std::same_as<T>;
 
-    // What it becomes at once when it is told to go to target: what cannot change on the way (a size, a kind), or a target that no
-    // place between is on the way to.
+    // What it becomes at once when told to go to target: what cannot change on the way.
     { VE::Kinematic::Traits<T>::PlaceOnMove(start, target) } -> std::same_as<T>;
 
-    // Whether it does not move from start to target. Exact: a collider that is still is exactly where it was put.
+    // Exact: a still collider is exactly where it was put.
     { VE::Kinematic::Traits<T>::IsStill(start, target) } -> std::same_as<bool>;
 
-    // How it moves when it goes from start to target in seconds: what the contacts read of its motion.
+    // What the contacts read of its motion.
     { VE::Kinematic::Traits<T>::MotionBetween(start, target, seconds) } -> std::same_as<typename VE::Kinematic::Traits<T>::Motion>;
 };
 
-// The colliders of one kind that the colliding particles of a solver stay out of. One that is moved goes to its new place during
-// the next step, a part in each substep: the particles it meets get its motion, instead of being taken out of it as from one that
-// jumps there. It only knows where they are, for the solver on the CPU and for the one on the GPU: it pushes nothing.
-// A template, not an interface: the colliders of a kind are in an array of their own, and nothing is chosen for each of them.
+// Colliders of one kind that the game moves: one that is moved gets there during the next step, so the particles it meets
+// get its motion. Knows where they are; pushes nothing. See Docs/Physics.md.
 template<KinematicShape T>
 class KinematicColliders {
 public:
@@ -49,13 +44,12 @@ public:
 
 #pragma region Placement
 
-    // Puts them there at once: the particles that are then inside one are taken out of it, not thrown.
+    // Put there at once: the particles inside are taken out, not thrown.
     void Set(std::span<const T> colliders);
 
-    // Moves one (its index in the ones set) to target during the next step.
+    // index: in the ones set.
     void Move(uint32_t collider, const T& target);
 
-    // Moves them all by offset, e.g. when the origin of the solver changes.
     void Translate(glm::vec3 offset);
 
 #pragma endregion
@@ -65,23 +59,22 @@ public:
     // A step of deltaSeconds begins, from where they are.
     void BeginStep(float deltaSeconds);
 
-    // Puts each a part of its way: 0 is where it was when the step began, 1 where it is when it ends. Returns whether any moved.
+    // part: 0 at the start of the step, 1 at its end. Returns whether any moved.
     bool Advance(float progress);
 
-    // They are where they had to go.
     void EndStep();
 
 #pragma endregion
 
 #pragma region Getters
 
-    // Where they are now: during a step, in its current substep.
+    // In the current substep.
     [[nodiscard]] std::span<const T> Get() const;
 
-    // Where they are when the step ends.
+    // At the end of the step.
     [[nodiscard]] std::span<const T> GetTargets() const;
 
-    // How each moves during the current step: still, out of a step.
+    // Still, out of a step.
     [[nodiscard]] std::span<const Motion> GetMotions() const;
 
 #pragma endregion
@@ -91,7 +84,6 @@ private:
 
     std::vector<T> _colliders{};
 
-    // Where each was when the current step began, and where it is at its end: the same place, for the ones that are still.
     std::vector<T> _starts{};
 
     std::vector<T> _targets{};
@@ -141,7 +133,7 @@ template<KinematicShape T>
 bool KinematicColliders<T>::Advance(const float progress) {
     auto hasMoved{false};
     for (auto collider{0uz}; collider < _colliders.size(); ++collider) {
-        // One that is still stays exactly where it was put: both are assigned, not computed.
+        // Assigned, not computed: exactly where it was put.
         if (!Traits::IsStill(_starts[collider], _targets[collider])) {
             _colliders[collider] = Traits::PlaceBetween(_starts[collider], _targets[collider], progress);
             hasMoved = true;

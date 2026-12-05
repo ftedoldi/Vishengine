@@ -1,16 +1,15 @@
 #version 460 core
 
-// The end of a substep when particles can touch each other, for each particle: the contacts that ParticleContacts.glsl pushed it
-// out of set its speed along their normals, the ones with the other particles and then the ones with the planes and the solids. All the
-// particles at once, each from what the others were doing before any of this. See GpuParticleSolver.
+// The end of a substep when particles can touch: the contacts set the speeds along their normals, other particles then
+// colliders, all at once. See Docs/Physics.md.
 
 layout (local_size_x = 64) in;
 
 #include "ParticleMoved.glsl"
 
-// Where the particles were before the contacts pushed them, which is where the contacts are found again. w: inverse mass.
+// Before the contacts pushed them: where the contacts are found again. w: inverse mass.
 layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
-// xyz: velocity, the one of the free motion until this shader writes it. w: radius.
+// xyz: velocity, of the free motion until written here. w: radius.
 layout (std430, binding = 1) buffer Velocities { vec4 velocities[]; };
 layout (std430, binding = 3) readonly buffer MovedParticles { MovedParticle moved[]; };
 
@@ -39,13 +38,13 @@ void main() {
     const float radius = ownVelocity.w;
     vec3 velocity = ownVelocity.xyz;
 
-    // The contacts with the other particles, if it had any: what each wanted, less what the two are doing.
+    // With the other particles: what each wanted, less what the two are doing.
     const uint touchedCount = uint(ownPush.w);
     if (touchedCount != 0) {
         velocity += moved[particle].Wanted.xyz;
         const Searcher searcher = MakeSearcher(particle, positionAndWeight, radius);
         if (touchedCount <= MaxListedTouches) {
-            // The ones the first shader found, in the same order: the same contacts, since nothing moved in between.
+            // The ones the first shader found, in the same order.
             for (uint index = 0; index < touchedCount; ++index) {
                 const uint other = moved[particle].Touched[index];
                 Touch touch;
@@ -73,8 +72,7 @@ void main() {
         }
     }
 
-    // The planes and the solids it touched after the particles pushed it: found again from there, as the first shader found
-    // them, with the velocity of its free motion.
+    // The colliders: found again as the first shader did, with the velocity of the free motion.
     vec3 position = positionAndWeight.xyz + ownPush.xyz;
     vec3 correction = moved[particle].Correction.xyz;
     TouchedColliders touched;

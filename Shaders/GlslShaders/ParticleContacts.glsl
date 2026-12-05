@@ -1,9 +1,7 @@
 #version 460 core
 
-// The contacts of a substep, for each particle, when particles can touch each other: the ones it overlaps push it away, then the
-// planes and the solids push it out of them, and its velocity becomes what it really did. All the particles at once, each from where the
-// others were before any was pushed: where they are put is written elsewhere. What the contacts between particles then do to the
-// velocities is in ParticleContactVelocities.glsl, which runs after this. See GpuParticleSolver.
+// The contacts of a substep for each particle, all at once: other particles, then the colliders, then the velocity. Writes
+// the positions elsewhere. ParticleContactVelocities.glsl runs after it. See Docs/Physics.md.
 
 layout (local_size_x = 64) in;
 
@@ -26,7 +24,7 @@ layout (std430, binding = 4) writeonly buffer NewPositions { vec4 newPositions[]
 #include "ParticlePairs.glsl"
 
 uniform uint ParticleCount;
-// How far leaving the overlaps with the other particles that were already there may take a particle, as a motion.
+// How far leaving the old overlaps with other particles may take a particle.
 uniform float LeavingLimit;
 
 void main() {
@@ -52,7 +50,7 @@ void main() {
         const Searcher searcher = MakeSearcher(particle, positionAndWeight, radius);
         // How far it went in this substep by its motion: its velocity, and what the constraints added to it.
         const vec3 motion = velocity * SubstepSeconds + correction;
-        // Of what pushes it: the part that stops what the two came closer by in this substep, and the rest.
+        // Of what pushes it: the part that stops the approach of this substep, and the rest.
         vec3 stopped = vec3(0.0);
         vec3 leaving = vec3(0.0);
         vec3 slidBack = vec3(0.0);
@@ -78,17 +76,16 @@ void main() {
                         // A distance constraint that only pushes.
                         const vec3 pushed = touch.Share * touch.Depth * touch.Normal;
                         push += pushed;
-                        // The part of the overlap that they made in this substep, by coming closer, is stopped: a motion. The
-                        // rest was already there.
+                        // The overlap made in this substep is stopped. The rest was already there.
                         const vec4 otherVelocity = velocities[other];
                         const vec3 otherMotion = otherVelocity.xyz * SubstepSeconds + corrections[other].xyz;
                         const float made = clamp(-dot(touch.Normal, motion - otherMotion) / touch.Depth, 0.0, 1.0);
                         stopped += made * pushed;
                         leaving += (1.0 - made) * pushed;
-                        // What the two slid along each other in this substep is taken back, shared as the push is.
+                        // Friction, shared as the push is.
                         const vec3 slide = motion - otherMotion;
                         slidBack += touch.Share * SlideTakenBack(slide - dot(slide, touch.Normal) * touch.Normal, Friction * touch.Depth);
-                        // Coming closer: they bounce back by the restitution. Already going apart: they go on as they were.
+                        // Coming closer: bounce by the restitution. Going apart: unchanged.
                         const float speedBefore = dot(touch.Normal, velocity - otherVelocity.xyz);
                         const float wantedSpeed = speedBefore < -RestingSpeed ? -Restitution * speedBefore : max(speedBefore, 0.0);
                         wanted += touch.Share * wantedSpeed * touch.Normal;
@@ -98,9 +95,7 @@ void main() {
         }
         push -= slidBack;
         position += push;
-        // Leaving the overlaps that were already there is a motion only for what is left of the pushes together, and up to a
-        // limit. Together: what holds up a sphere of a pile is the little by which the push from below is more than the one
-        // from above, however large the two are. A limit: what an impact leaves overlapping is taken apart, not thrown.
+        // Leaving the old overlaps: together, and up to a limit. See Docs/Physics.md.
         const float leavingLength = length(leaving);
         correction += stopped + (leavingLength > LeavingLimit ? leaving * (LeavingLimit / leavingLength) : leaving) - slidBack;
     }
@@ -113,7 +108,7 @@ void main() {
         velocity += correction / SubstepSeconds;
     }
     newPositions[particle] = vec4(position, positionAndWeight.w);
-    // Field by field: the places of the list that hold nothing are not written, nor read.
+    // Field by field: the empty places of the list are not written.
     moved[particle].Velocity = vec4(velocity, radius);
     moved[particle].Push = vec4(push, float(touchedCount));
     moved[particle].Wanted = vec4(wanted, 0.0);

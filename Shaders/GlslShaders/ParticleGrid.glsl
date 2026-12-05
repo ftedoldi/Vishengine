@@ -1,8 +1,7 @@
 #version 460 core
 
-// Puts the particles that collide and have something to touch in the grid where they are looked for, in a substep: each becomes
-// the first of the list of its slot, all at once. The table must hold NoParticle everywhere before. See ParticleCells.glsl and
-// GpuParticleSolver.
+// Puts the particles that collide and have something to touch in the grid, all at once. The table must hold NoParticle
+// everywhere before. See ParticleCells.glsl.
 
 layout (local_size_x = 64) in;
 

@@ -19,97 +19,37 @@
 #include <span>
 #include <vector>
 
-// How the particles of an object collide: each is a sphere, that does not go into the others nor through the planes.
+// How the particles of an object collide: each is a sphere.
 struct ParticleCollision {
     // In meters. 0: the particles do not collide.
     float Radius{0.f};
 
-    // Whether the particles of the object collide with each other, e.g. a block of marbles. The ones of a rope do not: its segments are
-    // shorter than it is thick.
+    // Whether the particles of the object collide with each other, e.g. a block of marbles, not a rope.
     bool WithEachOther{false};
 
-    // In meters, for an object whose particles do not collide with each other: the ones that are further than this when the object
-    // is at rest (where they are when they are added) are kept this far from each other all the same. The others, which are next
-    // to each other in it, are left to what links them. A cloth that does not go through itself: its threads are not there, only
-    // its particles, so this is as long as a thread, or a particle goes through the square that four others make.
-    // These particles go no faster than VE::Particle::SelfTravelShare of this in a substep: 12 m/s for 10 cm and 10 substeps
-    // in a step of 1/60 s, and the more the substeps the faster.
-    // 0: they all go through each other.
+    // In meters, for an object whose particles do not collide with each other: how far apart the ones that are not next to each
+    // other are kept, e.g. so that a cloth does not go through itself. 0: they go through each other. See Docs/Physics.md.
     float SelfDistance{0.f};
 };
 
-// Moves particles linked by constraints, with XPBD (extended position based dynamics) in small steps. A step is divided into
-// substeps, and in each of them:
-// 1. the particles move freely, with their velocity and the gravity;
-// 2. every constraint moves its particles once, as much as it needs to be satisfied, weighed by their masses and its compliance; then
-//    every contact, the same way: two particles that overlap are pushed apart, a particle under a plane is pushed back above it, one
-//    in a solid is pushed out of it;
-// 3. the velocities become what the particles really did: the free motion, plus what the constraints added to it. Of the push of a
-//    contact, only the part that stops what the two were coming closer by in this substep, and a little more: the rest takes them out
-//    of an overlap that was already there (left by a hard impact, by a plane put on them), which moves them but is not a motion.
-//    Counted as one, a few centimeters of overlap are many meters per second (overlap / substep): measured, the spheres of a pile
-//    hit at 36 m/s were thrown back up at 30 m/s, again and again;
-// 4. the contacts of the substep set the velocities along their normals: as fast as the restitution says, and no faster.
-// Friction is part of step 2: a contact that pushes also takes back what its two sides slid along each other in the substep, all of
-// it or as much as the friction times its push (Coulomb). In the positions, as the push: what is at rest on a slope stays where it is,
-// while taking the speed away afterwards would let it go down by what the gravity moves it in a substep, every substep (1.6 cm/s).
-// Step 3 is usually written (now - before) / substep. Here it is the velocity plus the corrections / substep, which is the same but
-// precise: subtracting two nearly equal positions, and dividing by a substep of a thousandth of a second, would make the rounding of the
-// positions a thousand times larger (measured: the momentum drifted by 0.1% in 3 seconds).
-//
-// The distance constraints are solved by color: each has one, and no two of a color move the same particle (graph coloring), so that
-// none of a color sees the corrections of another of that color. They can then be solved in any order, or all at once, by several
-// threads or on the GPU, with the same result. Color after color is still one after the other, as XPBD wants.
-//
-// It knows nothing about the scene: the particles are not entities, but rows of flat arrays, one for each property, addressed by their
-// index. The loops then read contiguous memory, the arrays can go to the GPU as they are, and the objects of the scene that are made
-// of particles keep the ranges of theirs. The ranges of the removed objects are given to the next ones: the others never move.
-//
-// The contacts are found once for each step, not for each substep: the pairs of particles that may touch during the step, given where
-// each is going, from a SpatialHash. In the substeps only those pairs are checked, and pushed apart if they overlap.
-// Only the particles that have something to touch are searched: the ones of an object that does not collide with itself, as a cloth,
-// only where another object is, and never among themselves. The ones of an object that is kept out of itself (SelfDistance) are
-// looked for on their own, among the ones of that object: the pairs that are near when the step begins, within what a particle
-// may travel in it. They may travel little: nothing looks for what a particle of such an object meets on its way in a substep,
-// and two that are across each other stay so, so they are kept from going far enough to get there. In three ways, as M. Mueller
-// does in Ten Minute Physics 15 for the first, and as "Small Steps in Physics Simulation" (Macklin et al., 2019, eq. 10) for the
-// third: their velocity is cut when a substep begins (VE::Particle::SelfTravelShare); what holds the object carries it as a
-// whole when it goes faster than they can follow (CarryParticles(), which PhysicsSystem calls); and out of a collider they are in
-// they come at that speed, not at once. What the constraints and the other particles move them by in a substep is not limited.
-// Measured on a cloth of 121 particles that hangs by two corners and folds onto the floor: two of them get within 0.89 of the
-// distance they are kept at, for a moment, while it falls (0.65 on the GPU, which is softer: see GpuParticleSolver), and are at
-// it when the cloth lies, on both. Before the velocities were cut, with the pairs looked for where each particle was going:
-// 0.16, what holds the particles of an object together turning them during the step.
-// The particles next to each other in the object are not kept apart this way, but left to what links them: kept apart too, at the
-// distance they are at rest, the folds of that cloth never came to rest (between 0.6 and 0.96 of the distance), the contacts
-// undoing what the constraints did, and a step cost twice as much.
-// Where it is going: straight, at the velocity it has when the step begins, or less far if a plane or a particle on its way stops it.
-// A particle that an impact throws elsewhere during the step may miss, for the rest of that step, the ones it was not going to meet:
-// it is then taken out of them, slowly.
-//
-// The parts: the particles are a ParticleArrays; the ContactFinder finds the pairs of a step, and the ContactSolver pushes them apart
-// in its substeps, with the planes (MovingPlanes) and the solids (MovingSolids); ColoredConstraints keeps the distance constraints.
-// This class adds and removes, and runs the substeps.
-//
-// The positions are floats, relative to the origin of the solver: keep the particles within a few hundred meters of it. Far from it, a
-// slow particle moves less than the smallest step of a float in a substep, and stops (see ParticleSolverTests).
+// Simulates particles linked by distance constraints with XPBD in substeps, on the CPU, with contacts between particles, planes
+// and solids. See Docs/Physics.md.
 class ParticleSolver {
 public:
     explicit ParticleSolver(ParticleSolverSettings settings = {});
 
 #pragma region Particles
 
-    // Adds contiguous particles: an object. inverseMasses: 1 / mass in kilograms, or 0 for a fixed particle, which does not move unless it is
-    // moved with SetPosition() or MoveFixedParticle().
+    // Adds an object: contiguous particles. inverseMasses: 1 / kilograms, 0 for a fixed particle.
     [[nodiscard]] ParticleRange AddParticles(std::span<const glm::vec3> positions, std::span<const float> inverseMasses, ParticleCollision collision = {});
 
-    // The particles become fixed and still, and their place is given to the next ones. Remove their constraints first.
+    // Remove their constraints first. Their places are reused.
     void RemoveParticles(ParticleRange particles);
 
-    // A single particle. mass: in kilograms, more than 0. radius: of its sphere, 0 if it does not collide. Returns its index.
+    // mass: in kilograms, more than 0. radius: 0 if it does not collide. Returns its index.
     [[nodiscard]] uint32_t AddParticle(glm::vec3 position, float mass, float radius = 0.f);
 
-    // A particle that does not move, as if its mass was infinite: e.g. the point a rope hangs from.
+    // E.g. the point a rope hangs from.
     [[nodiscard]] uint32_t AddFixedParticle(glm::vec3 position, float radius = 0.f);
 
 #pragma endregion
@@ -131,91 +71,73 @@ public:
 
 #pragma region Colliders
 
-    // The planes that the colliding particles stay above, on the side their normals point to: dot(Normal, position) + Distance >= radius.
-    // Put there at once: the particles that are then under a plane are taken out of it, not thrown.
+    // The particles stay on the side the normals point to. Put there at once.
     void SetPlanes(std::span<const Plane> planes);
 
-    // Moves a plane (its index in the ones set) to target during the next step, a part in each substep: the particles it meets get its
-    // motion, as from a floor that rises under them. Turned by more than a right angle, it is put there at once.
+    // Goes to target during the next step, so the particles it meets get its motion.
     void MovePlane(uint32_t plane, const Plane& target);
 
-    // The solids that the colliding particles stay out of: spheres and boxes, which nothing moves but MoveSolid(). As the planes:
-    // put there at once, the particles that are then inside one are taken out of it, not thrown. A particle that goes further than
-    // a solid is thick in a substep goes through it: they are looked for where the particles are, not along their way.
+    // Put there at once.
     void SetSolids(std::span<const Solid> solids);
 
-    // Moves a solid (its index in the ones set) to where target is during the next step, a part in each substep: the particles
-    // it meets get its motion, and the ones that lie on it are carried by it, as much as the friction holds them.
+    // Goes to target during the next step, so the particles it meets get its motion.
     void MoveSolid(uint32_t solid, const Solid& target);
 
 #pragma endregion
 
-    // Advances the simulation by deltaSeconds, e.g. a fixed step of FrameTime.
     void Step(float deltaSeconds);
 
 #pragma region Moving particles
 
     void SetVelocity(uint32_t particle, glm::vec3 velocity);
 
-    // Moves a fixed particle to position during the next step, a part in each substep: what it holds is pulled as by a real motion, at its
-    // velocity. E.g. the point a rope hangs from, when the object it hangs from moves.
+    // A fixed particle goes to position during the next step: what it holds is pulled at its velocity.
     void MoveFixedParticle(uint32_t particle, glm::vec3 position);
 
-    // Moves the particles as a whole: turned by rotation around pivot, then moved by translation, and their velocities turned
-    // with them. Not a motion: nothing is pushed, pulled or met on the way, and the particles keep the shape and the velocities
-    // they had, seen by who is carried with them. For an object whose entity jumps, or goes faster than the object can follow: as
-    // the teleport of the cloths of NvCloth and of Unreal ("transform positions and velocities and thus keep the simulation
-    // state, just translate it to a new pose").
+    // Turns them around pivot and moves them, with their velocities: a teleport of the whole object, not a motion.
     void CarryParticles(ParticleRange particles, glm::vec3 pivot, glm::quat rotation, glm::vec3 translation);
 
-    // Puts a particle at position at once: a teleport. What a fixed particle moved this way holds is jerked there in the first substep, and
-    // stopped: it gets none of the motion.
+    // A teleport.
     void SetPosition(uint32_t particle, glm::vec3 position);
 
-    // Moves all the particles and the planes by offset, e.g. when the origin of the solver changes: nothing moves for them.
+    // Moves everything by offset, e.g. when the origin of the solver changes.
     void Translate(glm::vec3 offset);
 
 #pragma endregion
 
 #pragma region Getters
 
-    // Where the planes are now.
     [[nodiscard]] std::span<const Plane> GetPlanes() const;
 
-    // Where the solids are now.
     [[nodiscard]] std::span<const Solid> GetSolids() const;
 
     [[nodiscard]] float GetDistance(uint32_t first, uint32_t second) const;
 
-    // Also of the free places, which hold still, fixed particles.
+    // Also of the free places.
     [[nodiscard]] std::span<const glm::vec3> GetPositions() const;
 
     [[nodiscard]] std::span<const glm::vec3> GetVelocities() const;
 
-    // 0 for the particles that do not collide, and for the free places.
     [[nodiscard]] std::span<const float> GetRadii() const;
 
-    // The pairs of particles that the last step checked for contacts.
+    // Of the last step.
     [[nodiscard]] std::size_t GetContactPairCount() const;
 
-    // The particles that the last step looked for pairs among: the ones that had something to touch.
+    // Of the last step.
     [[nodiscard]] std::size_t GetSearchedParticleCount() const;
 
-    // Also the free places, which hold constraints of a particle with itself, that do nothing.
+    // Also of the free places.
     [[nodiscard]] std::span<const DistanceConstraint> GetDistanceConstraints() const;
 
-    // The color of each distance constraint: no two constraints of a color move the same particle, except the ones of
-    // ColoredConstraints::SerialColor. ColoredConstraints::NoColor for the ones that move nothing (between two fixed particles), and
-    // for the free places.
+    // See ColoredConstraints.
     [[nodiscard]] std::span<const uint8_t> GetConstraintColors() const;
 
-    // How many colors there are, up to the last one that a constraint has.
     [[nodiscard]] uint32_t GetConstraintColorCount() const;
 
-    // 0 for the fixed particles, and for the free places.
+    // 0 for the fixed particles.
     [[nodiscard]] std::span<const float> GetInverseMasses() const;
 
-    // Places for particles, used and free.
+    // Used and free places.
     [[nodiscard]] std::size_t GetParticleCount() const;
 
     [[nodiscard]] const ParticleSolverSettings& GetSettings() const;
@@ -225,14 +147,13 @@ public:
     void SetSettings(ParticleSolverSettings settings);
 
 private:
-    // The arrays grow when there is no place left.
     [[nodiscard]] uint32_t _allocateParticles(uint32_t count);
 
     void _integrate(float substepSeconds);
 
     void _solveDistanceConstraints(float substepSeconds);
 
-    // Moves two particles along direction (from the second to the first), as much as deltaLambda says, weighed by their inverse masses.
+    // direction: from the second to the first.
     void _push(uint32_t first, uint32_t second, glm::vec3 direction, float deltaLambda);
 
     void _updateVelocities(float substepSeconds);
@@ -243,25 +164,21 @@ private:
 
     ParticleArrays _particles{};
 
-    // The group of the next object whose particles do not collide with each other.
     uint32_t _nextGroup{1};
 
     // The objects that are kept out of themselves.
     std::vector<ParticleRange> _selfObjects{};
 
-    // The ones the colliding particles stay above.
     MovingPlanes _planes{};
 
-    // The ones they stay out of.
     MovingSolids _solids{};
 
     ContactFinder _contactFinder{};
 
     ContactSolver _contactSolver{};
 
-    // The distance constraints, and the color of each.
     ColoredConstraints _constraints{};
 
-    // Which places are used, in the arrays of the particles.
+    // The used places of _particles.
     RangeAllocator _particleRanges{};
 };

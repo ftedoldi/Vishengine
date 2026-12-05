@@ -1,8 +1,7 @@
 #version 460 core
 
-// The last part of a substep when no particle can touch another, for each particle: the planes and the solids push it out of
-// them, its velocity becomes what it really did (the free motion, plus what the constraints and they added to it), and the ones
-// it touched set its speed along their normals. See GpuParticleSolver.
+// The end of a substep when no particles can touch: the colliders push each particle out, its velocity becomes what it did,
+// and the colliders set its speed along their normals.
 
 layout (local_size_x = 64) in;
 

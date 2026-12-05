@@ -1,8 +1,6 @@
 #version 460 core
 
-// Solves the distance constraints of one color, all at once: no two of them move the same particle, so none reads what another
-// writes. Each moves its particles once, as much as it needs to be satisfied, weighed by their masses and its compliance (XPBD).
-// See GpuParticleSolver and ColoredConstraints.
+// Solves the distance constraints of one color at once (XPBD): no two of them move the same particle. See ColoredConstraints.
 
 layout (local_size_x = 64) in;
 
@@ -23,9 +21,8 @@ layout (std430, binding = 3) readonly buffer Constraints { DistanceConstraint co
 // The constraints of the color: where they begin, and how many they are.
 uniform uint FirstConstraint;
 uniform uint ConstraintCount;
-// The compliance is in units of the substep: the shorter the substep, the stiffer a soft constraint must push to stay as soft.
 uniform float InverseSubstepSquared;
-// Two particles closer than this are in the same place: there is no direction to push them along.
+// Closer than this, no direction to push along.
 uniform float SamePlaceDistance;
 
 void main() {
@@ -42,7 +39,7 @@ void main() {
     }
     const vec3 direction = difference / distanceBetween;
     const float deltaLambda = -(distanceBetween - constraint.RestLength) / (first.w + second.w + constraint.Compliance * InverseSubstepSquared);
-    // A fixed particle is not written: any number of constraints of a color hold onto it, and they would write it together.
+    // A fixed particle is not written: many constraints of a color may hold it.
     if (first.w > 0.0) {
         const vec3 correction = first.w * deltaLambda * direction;
         positions[constraint.First].xyz = first.xyz + correction;

@@ -93,7 +93,8 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
 - `using namespace` never in a header, and in a `.cpp` only inside the function that needs it (`std::chrono_literals`) (SF.7).
 - Macros only for what the language cannot do: `PROFILE_SCOPE` needs `__LINE__`. A constant is `constexpr`, a variant is an `enum class` (Enum.1).
 - The format is `.clang-format`: 4 spaces, no tabs. Do not format by hand against it.
-- Comments say what a thing is for and why it is this way, with the measured number when there is one. Not what the next line does.
+- Comments are short: what a thing is for, a unit, a precondition, in one or two lines. Not what the next line does, and not a getter whose name says it. A class gets a line or two, not a page.
+- The long reasons, the measurements, the alternatives tried and the references to papers go in `Docs/<Subject>.md` (the physics: `Docs/Physics.md`), and the code points there with "See Docs/Physics.md." When a change is measured, the number goes in the doc, not in the comment.
 
 ## Initialization and const
 
