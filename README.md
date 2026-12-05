@@ -3,7 +3,7 @@
 A 3D engine written in modern C++26, built on OpenGL with an
 entity–component–system (ECS) architecture and an integrated ImGui-based editor.
 
-![Screenshot](Docs/Venezia.png)
+![Screenshot](Docs/EngineLook.png)
 
 ## Features
 
