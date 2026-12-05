@@ -977,7 +977,7 @@ TEST_F(RenderPipelineTest, GpuTimingsAreRecorded) {
     }
     const auto& entries{Profiler::GetEntries()};
     // A string_view: C++26 no longer compares arrays, and a string literal is one.
-    EXPECT_TRUE(std::ranges::contains(entries, std::string_view{"Renderer (GPU)"}, &Profiler::Entry::Name));
+    EXPECT_TRUE(std::ranges::contains(entries, std::string_view{"Renderer (GPU)"}, &ProfilerEntry::Name));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

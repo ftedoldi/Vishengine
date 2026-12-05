@@ -10,55 +10,57 @@
 #include <span>
 #include <vector>
 
-// Draws lines into the framebuffer that is bound.
-class LineDrawer {
+class LineDrawer;
+
+// The lines of one draw of a LineDrawer, made by its BeginBatch(). Accumulates geometry in world space and flushes on destruction.
+// Do not create nested batches.
+class LineBatch {
 public:
-    // RAII batch handle. Accumulates geometry in world space and flushes on destruction.
-    // Do not create nested batches.
-    class Batch {
-    public:
-        ~Batch();
+    ~LineBatch();
 
-        // The batch moved from draws nothing more.
-        Batch(Batch&& other) noexcept;
+    // The batch moved from draws nothing more.
+    LineBatch(LineBatch&& other) noexcept;
 
-        Batch(const Batch&) = delete;
+    LineBatch(const LineBatch&) = delete;
 
-        Batch& operator=(const Batch&) = delete;
+    LineBatch& operator=(const LineBatch&) = delete;
 
-        Batch& operator=(Batch&&) = delete("it would drop the lines not drawn yet: make a new batch");
+    LineBatch& operator=(LineBatch&&) = delete("it would drop the lines not drawn yet: make a new batch");
 
-#pragma region Batch drawing
+#pragma region Drawing
 
-        void AddLine(glm::vec3 startWorld, glm::vec3 endWorld);
+    void AddLine(glm::vec3 startWorld, glm::vec3 endWorld);
 
-        void AddSphere(glm::vec3 centerWorld, float radius, uint32_t segments = 16);
+    void AddSphere(glm::vec3 centerWorld, float radius, uint32_t segments = 16);
 
-        void AddBox(glm::vec3 minWorld, glm::vec3 maxWorld);
+    void AddBox(glm::vec3 minWorld, glm::vec3 maxWorld);
 
-        // Manually flush before destruction (rarely needed).
-        void Flush();
+    // Manually flush before destruction (rarely needed).
+    void Flush();
 
 #pragma endregion
 
-    private:
-        friend class LineDrawer;
+private:
+    friend class LineDrawer;
 
-        Batch(const LineDrawer* owner, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, glm::vec3 color);
+    LineBatch(const LineDrawer* owner, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, glm::vec3 color);
 
-        const LineDrawer* _owner{};
+    const LineDrawer* _owner{};
 
-        Transform _cameraViewTransform{};
+    Transform _cameraViewTransform{};
 
-        glm::mat4 _projectionMatrix{1.f};
+    glm::mat4 _projectionMatrix{1.f};
 
-        glm::vec3 _color{1.f};
+    glm::vec3 _color{1.f};
 
-        std::vector<glm::vec3> _vertices{};
+    std::vector<glm::vec3> _vertices{};
 
-        bool _flushed{false};
-    };
+    bool _flushed{false};
+};
 
+// Draws lines into the framebuffer that is bound.
+class LineDrawer {
+public:
     LineDrawer();
 
     ~LineDrawer();
@@ -72,9 +74,12 @@ public:
     LineDrawer& operator=(LineDrawer&&) = delete;
 
     // Start a batched draw, as seen with the given view and projection.
-    [[nodiscard]] Batch BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, glm::vec3 color = {0.f, 1.f, 0.f}) const;
+    [[nodiscard]] LineBatch BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, glm::vec3 color = {0.f, 1.f, 0.f}) const;
 
 private:
+    // It draws through _submit().
+    friend class LineBatch;
+
     void _submit(const glm::mat4& projectionMatrix, glm::vec3 color, std::span<const glm::vec3> viewSpaceVertices) const;
 
     Shader _shader;

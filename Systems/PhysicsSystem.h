@@ -47,59 +47,29 @@ public:
     [[nodiscard]] const ParticleSolver& GetSolver() const;
 
 private:
-    // A fixed particle that follows its entity. LocalPosition: in the space of the entity, without its scale.
-    struct Anchor {
-        entt::entity Entity{entt::null};
-        uint32_t Particle{};
-        glm::vec3 LocalPosition{};
-
-        // 0 if it does not collide.
-        float Radius{};
-    };
-
-    // An object kept out of itself that has anchors: carried as a whole when its entity is too fast (see _moveAnchors).
-    struct HeldBody {
-        entt::entity Entity{entt::null};
-        ParticleRange Particles{};
-        float SelfDistance{};
-
-        // Of the furthest anchor from the entity.
-        float Reach{};
-
-        // Of the furthest particle from the entity, at rest.
-        float Extent{};
-
-        // Of the entity in the last step, in the space of the solvers.
-        glm::vec3 Position{};
-        glm::quat Rotation{};
-    };
-
-    // An object kept out of itself without anchors.
-    struct FreeBody {
-        uint32_t FirstParticle{};
-        float SelfDistance{};
-    };
+    // Defined in the .cpp, the only one that reads them. The vectors of them have no {}: GCC would need them complete here.
+    struct Anchor;
+    struct HeldBody;
+    struct FreeBody;
+    struct DrawnParticles;
+    struct MeshShape;
+    struct SolidOwner;
+    struct MovedPlane;
+    struct MovedSolid;
 
     // The objects of one solver.
     struct Bodies {
         // The ones of an object are one after the other.
-        std::vector<Anchor> Anchors{};
+        std::vector<Anchor> Anchors;
 
         // In the order of their anchors.
 
-        std::vector<HeldBody> Held{};
+        std::vector<HeldBody> Held;
 
-        std::vector<FreeBody> Free{};
+        std::vector<FreeBody> Free;
 
         // Since the last update.
         std::vector<ParticleBody> Destroyed{};
-    };
-
-    struct DrawnParticles {
-        std::span<const glm::vec3> Positions{};
-        std::span<const glm::vec3> PreviousPositions{};
-        std::span<const float> Radii{};
-        std::span<const DistanceConstraint> Constraints{};
     };
 
 #pragma region Registry signals
@@ -177,7 +147,7 @@ private:
 
     ParticleSolver _solver{};
 
-    Bodies _bodies{};
+    Bodies _bodies;
 
     // Of the CPU solver, before the last step: what is drawn is between these and the current ones.
     std::vector<glm::vec3> _previousPositions{};
@@ -187,14 +157,9 @@ private:
     const MeshStore* _meshes{};
 
     // Never removed: the solvers keep their addresses.
-    struct MeshShape {
-        Handle<MeshAsset> Mesh{};
-        std::unique_ptr<TriangleBvh> Triangles{};
-    };
+    std::vector<MeshShape> _shapes;
 
-    std::vector<MeshShape> _shapes{};
-
-    Bodies _gpuBodies{};
+    Bodies _gpuBodies;
 
     // In the world.
     glm::vec3 _origin{0.f};
@@ -208,42 +173,17 @@ private:
 
     std::vector<Plane> _planeStarts{};
 
-    // An entity may have a collider of each kind. Part: which mesh of the entity, for a MeshCollider.
-    struct SolidOwner {
-        entt::entity Entity{entt::null};
-        SolidKind Kind{};
-        uint32_t Part{};
-
-        [[nodiscard]] bool operator==(const SolidOwner&) const = default;
-    };
-
     std::vector<Solid> _solids{};
 
-    std::vector<SolidOwner> _solidOwners{};
+    std::vector<SolidOwner> _solidOwners;
 
-    std::vector<SolidOwner> _foundSolidOwners{};
+    std::vector<SolidOwner> _foundSolidOwners;
 
     std::vector<Solid> _solidStarts{};
 
-    // For _findSubsteps().
-    struct MovedPlane {
-        Plane From{};
-        Plane To{};
-    };
+    std::vector<MovedPlane> _movedPlanes;
 
-    struct MovedSolid {
-        // Of its center.
-        glm::vec3 From{};
-        glm::vec3 To{};
-
-        // How far from its center it reaches, and how far its furthest point goes in the step.
-        float Reach{};
-        float Travel{};
-    };
-
-    std::vector<MovedPlane> _movedPlanes{};
-
-    std::vector<MovedSolid> _movedSolids{};
+    std::vector<MovedSolid> _movedSolids;
 
     std::vector<glm::vec3> _anchorTargets{};
 

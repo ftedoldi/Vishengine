@@ -789,7 +789,7 @@ protected:
         Target->Bind();
     }
 
-    LineDrawer::Batch BeginBatch(const glm::vec3 color = {0.f, 1.f, 0.f}) const {
+    LineBatch BeginBatch(const glm::vec3 color = {0.f, 1.f, 0.f}) const {
         return Lines->BeginBatch(Camera.Invert(), glm::perspective(glm::radians(90.f), 1.f, 0.1f, 100.f), color);
     }
 

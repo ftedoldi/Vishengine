@@ -51,7 +51,7 @@ vec3 Rotate(const vec4 rotation, const vec3 vector) {
     return vector + 2.0 * cross(rotation.xyz, cross(rotation.xyz, vector) + rotation.w * vector);
 }
 
-// The point of triangle abc that is the nearest to point: the same steps as FindClosestPointOnTriangle() of TriangleBvh.cpp.
+// The point of triangle abc that is the nearest to point: the same steps as Math::FindClosestPointOnTriangle() of Geometry.cpp.
 vec3 ClosestPointOnTriangle(const vec3 point, const vec3 a, const vec3 b, const vec3 c) {
     const vec3 ab = b - a;
     const vec3 ac = c - a;
@@ -89,7 +89,7 @@ vec3 ClosestPointOnTriangle(const vec3 point, const vec3 a, const vec3 b, const 
     return a + ab * (vb * denominator) + ac * (vc * denominator);
 }
 
-// How far from a box a point is, squared: 0 inside it.
+// How far from a box a point is, squared: 0 inside it. The same as Math::FindSquaredDistanceToBox() of Geometry.cpp.
 float SquaredDistanceToBox(const vec3 point, const vec3 lower, const vec3 upper) {
     const vec3 outside = max(max(lower - point, point - upper), 0.0);
     return dot(outside, outside);

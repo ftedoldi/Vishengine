@@ -42,6 +42,14 @@ void ComputeGridNormals(const std::span<const glm::vec3> vertices, const uint32_
 
 }
 
+// The mesh that draws a cloth.
+struct ClothMeshSystem::DrawnCloth {
+    Handle<MeshAsset> Shape{};
+    uint32_t BaseVertex{};
+    // How many particles a row has.
+    uint32_t Columns{};
+};
+
 ClothMeshSystem::ClothMeshSystem(MeshStore& meshes, MaterialStore& materials, const std::filesystem::path& shadersDirectory)
     : _meshes{meshes}, _materials{materials}, _writer{shadersDirectory} {}
 

@@ -38,13 +38,8 @@ public:
     void Update(entt::registry& registry);
 
 private:
-    // The mesh that draws a cloth.
-    struct DrawnCloth {
-        Handle<MeshAsset> Shape{};
-        uint32_t BaseVertex{};
-        // How many particles a row has.
-        uint32_t Columns{};
-    };
+    // Defined in the .cpp, the only one that reads it.
+    struct DrawnCloth;
 
     // The mesh of a cloth with this many particles, made now if it has none. Nothing when it is not drawn: the entity is gone, has
     // other meshes, or its description is no longer the one its particles were made from.
@@ -73,7 +68,7 @@ private:
     ClothVertexWriter _writer;
 
     // The cloths written on the GPU in this frame, and their entities.
-    std::vector<ClothVertexWriter::Cloth> _gpuCloths{};
+    std::vector<ClothToWrite> _gpuCloths{};
 
     std::vector<entt::entity> _gpuEntities{};
 

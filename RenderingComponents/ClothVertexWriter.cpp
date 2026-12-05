@@ -25,7 +25,7 @@ constexpr GLuint BoundsBinding{5};
 constexpr uint32_t NumbersInABox{6};
 
 // What the shader reads a cloth as.
-static_assert(sizeof(ClothVertexWriter::Cloth) == 80);
+static_assert(sizeof(ClothToWrite) == 80);
 
 // The float that the shader made this integer of: see Sortable() there.
 float FromSortable(const uint32_t sortable) {
@@ -44,8 +44,8 @@ ClothVertexWriter::~ClothVertexWriter() {
 
 #pragma region Writing
 
-void ClothVertexWriter::Write(const std::span<const Cloth> cloths, const std::span<const entt::entity> owners, const Particles& particles,
-                              const Vertices& vertices) {
+void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const std::span<const entt::entity> owners, const ClothParticleBuffers& particles,
+                              const ClothVertexBuffers& vertices) {
     assert(owners.size() == cloths.size());
     if (cloths.empty()) {
         return;
@@ -70,7 +70,7 @@ void ClothVertexWriter::Write(const std::span<const Cloth> cloths, const std::sp
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BoundsBinding, boundsBuffer);
 
     // A row of invocations for each cloth, as long as the cloth with the most vertices needs.
-    const auto mostVertices{std::ranges::max(cloths, {}, &Cloth::VertexCount).VertexCount};
+    const auto mostVertices{std::ranges::max(cloths, {}, &ClothToWrite::VertexCount).VertexCount};
     const auto groupsForACloth{(mostVertices + GroupSize - 1) / GroupSize};
     assert(groupsForACloth <= MaxGroups);
     _shader.UseProgram();
@@ -89,7 +89,7 @@ void ClothVertexWriter::Write(const std::span<const Cloth> cloths, const std::sp
     }
 }
 
-std::span<const ClothVertexWriter::ClothBounds> ClothVertexWriter::TakeBounds() {
+std::span<const ClothBounds> ClothVertexWriter::TakeBounds() {
     _bounds.clear();
     if (!_boundsSync) {
         return {};

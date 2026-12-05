@@ -1,5 +1,6 @@
 #include "Geometry.h"
 
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 
 #include <algorithm>
@@ -65,6 +66,52 @@ float FindDistanceBetweenSegments(const glm::vec3 startA, const glm::vec3 motion
         }
     }
     return glm::length(between + motionA * partA - motionB * partB);
+}
+
+float FindSquaredDistanceToBox(const glm::vec3 point, const glm::vec3 lower, const glm::vec3 upper) {
+    const auto outside{glm::max(glm::max(lower - point, point - upper), 0.f)};
+    return glm::dot(outside, outside);
+}
+
+#pragma endregion
+
+#pragma region Closest points
+
+glm::vec3 FindClosestPointOnTriangle(const glm::vec3 point, const glm::vec3 a, const glm::vec3 b, const glm::vec3 c) {
+    const auto ab{b - a};
+    const auto ac{c - a};
+    const auto ap{point - a};
+    const auto d1{glm::dot(ab, ap)};
+    const auto d2{glm::dot(ac, ap)};
+    if (d1 <= 0.f && d2 <= 0.f) {
+        return a;
+    }
+    const auto bp{point - b};
+    const auto d3{glm::dot(ab, bp)};
+    const auto d4{glm::dot(ac, bp)};
+    if (d3 >= 0.f && d4 <= d3) {
+        return b;
+    }
+    const auto vc{d1 * d4 - d3 * d2};
+    if (vc <= 0.f && d1 >= 0.f && d3 <= 0.f) {
+        return a + ab * (d1 / (d1 - d3));
+    }
+    const auto cp{point - c};
+    const auto d5{glm::dot(ab, cp)};
+    const auto d6{glm::dot(ac, cp)};
+    if (d6 >= 0.f && d5 <= d6) {
+        return c;
+    }
+    const auto vb{d5 * d2 - d1 * d6};
+    if (vb <= 0.f && d2 >= 0.f && d6 <= 0.f) {
+        return a + ac * (d2 / (d2 - d6));
+    }
+    const auto va{d3 * d6 - d5 * d4};
+    if (va <= 0.f && d4 - d3 >= 0.f && d5 - d6 >= 0.f) {
+        return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+    }
+    const auto denominator{1.f / (va + vb + vc)};
+    return a + ab * (vb * denominator) + ac * (vc * denominator);
 }
 
 #pragma endregion

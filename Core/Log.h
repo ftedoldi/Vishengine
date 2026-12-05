@@ -27,6 +27,28 @@ struct LogEntry {
     uint32_t RepeatCount{1};
 };
 
+// Locked, read-only access to the entries of the Log. Keep the view alive only for as long as needed.
+class LogEntriesView {
+public:
+#pragma region Getters
+
+    [[nodiscard]] const std::deque<LogEntry>& Entries() const;
+
+    // Incremented every time an entry is added or updated: lets the console detect new messages.
+    [[nodiscard]] uint64_t Revision() const;
+
+#pragma endregion
+
+private:
+    friend class Log;
+
+    LogEntriesView(std::mutex& mutex, const std::deque<LogEntry>& entries, const uint64_t& revision);
+
+    std::lock_guard<std::mutex> _lock;
+    const std::deque<LogEntry>& _entries;
+    uint64_t _revision{};
+};
+
 // Engine-wide log. Messages are kept in memory for the editor console and echoed to stdout/stderr.
 // Thread-safe: OpenGL debug messages may be reported from driver threads.
 class Log {
@@ -48,29 +70,7 @@ public:
 
 #pragma endregion
 
-    // Locked, read-only access to the stored entries. Keep the view alive only for as long as needed.
-    class EntriesView {
-    public:
-#pragma region EntriesView getters
-
-        [[nodiscard]] const std::deque<LogEntry>& Entries() const;
-
-        // Incremented every time an entry is added or updated: lets the console detect new messages.
-        [[nodiscard]] uint64_t Revision() const;
-
-#pragma endregion
-
-    private:
-        friend class Log;
-
-        EntriesView(std::mutex& mutex, const std::deque<LogEntry>& entries, const uint64_t& revision);
-
-        std::lock_guard<std::mutex> _lock;
-        const std::deque<LogEntry>& _entries;
-        uint64_t _revision{};
-    };
-
-    [[nodiscard]] static EntriesView GetEntries();
+    [[nodiscard]] static LogEntriesView GetEntries();
 };
 
 #pragma region Writing

@@ -10,19 +10,19 @@
 
 class GpuParticleBuffers;
 
+// What the shaders of a step need of the grid: see ParticleStep.glsl.
+struct ContactStepSizes {
+    float InverseCellSize{};
+    uint32_t SlotMask{};
+    float LargestRadius{};
+    float InverseRegionSize{};
+};
+
 // The contacts between the particles of a GpuParticleSolver: which particles look for others in a step (ParticleRegions.glsl),
 // the grid they are found in (ParticleGrid.glsl, ParticleCells.glsl), and the contacts of a substep (ParticleContacts.glsl,
 // ParticleContactVelocities.glsl). See Docs/Physics.md.
 class GpuContacts {
 public:
-    // What the shaders of a step need of the grid: see ParticleStep.glsl.
-    struct StepSizes {
-        float InverseCellSize{};
-        uint32_t SlotMask{};
-        float LargestRadius{};
-        float InverseRegionSize{};
-    };
-
     // shadersDirectory: where its compute shaders are.
     explicit GpuContacts(const std::filesystem::path& shadersDirectory);
 
@@ -43,7 +43,7 @@ public:
 #pragma region Steps
 
     // radii, selfDistances: of all the particles.
-    [[nodiscard]] StepSizes PrepareStep(std::span<const float> radii, std::span<const float> selfDistances);
+    [[nodiscard]] ContactStepSizes PrepareStep(std::span<const float> radii, std::span<const float> selfDistances);
 
     void Bind() const;
 

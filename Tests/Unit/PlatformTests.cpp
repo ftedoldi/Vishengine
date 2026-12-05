@@ -18,9 +18,9 @@
 
 namespace {
 
-const Profiler::Entry* FindEntry(const std::string_view name) {
+const ProfilerEntry* FindEntry(const std::string_view name) {
     const auto& entries{Profiler::GetEntries()};
-    const auto it{std::ranges::find(entries, name, &Profiler::Entry::Name)};
+    const auto it{std::ranges::find(entries, name, &ProfilerEntry::Name)};
     return it != entries.end() ? &*it : nullptr;
 }
 

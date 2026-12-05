@@ -19,7 +19,7 @@
 // _onSceneChanged) or a row is expanded, and only the rows in view are submitted to ImGui.
 class HierarchyPanel final : public IPanel {
 public:
-    HierarchyPanel() = default;
+    HierarchyPanel();
 
     ~HierarchyPanel() override;
 
@@ -79,16 +79,8 @@ private:
 
     entt::entity _lastSelected{entt::null};
 
-    // A visible row of the tree, i.e. one whose ancestors are all expanded.
-    struct Row {
-        static constexpr std::size_t NoParent{static_cast<std::size_t>(-1)};
-
-        entt::entity Entity{entt::null};
-        std::size_t Parent{NoParent};
-        // The row after the last descendant.
-        std::size_t SubtreeEnd{};
-        bool HasChildren{};
-    };
+    // Defined in the .cpp, the only one that reads it. The vector of them has no {}: GCC would need it complete here.
+    struct Row;
 
     entt::registry* _observedRegistry{};
 
@@ -100,7 +92,7 @@ private:
     std::vector<entt::entity> _entities{};
     std::vector<entt::entity> _roots{};
 
-    std::vector<Row> _rows{};
+    std::vector<Row> _rows;
 
     std::unordered_set<entt::entity> _expandedEntities{};
 

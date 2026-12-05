@@ -43,8 +43,56 @@ void SetBufferData(const GLuint buffer, const Elements& elements) {
 
 }
 
+// The structures below have the same layout in the shaders (std430).
+struct GpuScene::InstanceData {
+    glm::vec4 WorldPositionAndScale{};
+    glm::vec4 WorldRotation{};
+    uint32_t DrawableID{};
+    std::array<uint32_t, 3> Padding{};
+};
+
+// A mesh with a material: it is drawn by one command.
+struct GpuScene::DrawableInfo {
+    // Local space bounds of the mesh.
+    glm::vec4 BoundsCenter{};
+    glm::vec4 BoundsExtent{};
+    // NoCommand when there is nothing to draw.
+    uint32_t CommandIndex{NoCommand};
+    // Where the visible instances of the drawable are listed.
+    uint32_t BaseInstance{};
+    std::array<uint32_t, 2> Padding{};
+};
+
+// Layout required by glMultiDrawElementsIndirect.
+struct GpuScene::DrawCommand {
+    uint32_t IndexCount{};
+    uint32_t InstanceCount{};
+    uint32_t FirstIndex{};
+    int32_t BaseVertex{};
+    uint32_t BaseInstance{};
+};
+
+struct GpuScene::View {
+    GlBuffer CommandBuffer{GlBuffer::Create()};
+    std::size_t CommandCapacity{};
+    // Indices of the visible instances, grouped by drawable.
+    GlBuffer VisibleInstanceBuffer{GlBuffer::Create()};
+    std::size_t VisibleInstanceCapacity{};
+};
+
+struct GpuScene::Drawable {
+    DrawableKey Key{};
+    // 0 when the ID is free.
+    uint32_t InstanceCount{0};
+};
+
 GpuScene::GpuScene(entt::registry& registry, const MeshStore& meshes, const MaterialStore& materials)
     : _registry{registry}, _meshes{meshes}, _materials{materials} {
+    // Here: out of the class, its private types cannot be named.
+    static_assert(sizeof(InstanceData) == 48 && alignof(InstanceData) == 4, "InstanceData must match its std430 layout in the shaders");
+    static_assert(sizeof(DrawableInfo) == 48 && alignof(DrawableInfo) == 4, "DrawableInfo must match its std430 layout in the shaders");
+    static_assert(sizeof(DrawCommand) == 20, "DrawCommand must be the five integers of glMultiDrawElementsIndirect");
+
     _registry.on_construct<Mesh>().connect<&GpuScene::_onComponentConstructed>(this);
     _registry.on_construct<Material>().connect<&GpuScene::_onComponentConstructed>(this);
     _registry.on_construct<WorldTransform>().connect<&GpuScene::_onComponentConstructed>(this);
@@ -168,7 +216,7 @@ void GpuScene::DrawAllCommands() const {
 
 #pragma region Getters
 
-const std::vector<GpuScene::Batch>& GpuScene::GetBatches() const {
+const std::vector<DrawBatch>& GpuScene::GetBatches() const {
     return _batches;
 }
 
@@ -387,7 +435,7 @@ void GpuScene::_updateCommands() {
     _drawableInfos.assign(_drawables.size(), DrawableInfo{});
     uint32_t baseInstance{0};
     for (const auto& group : groups) {
-        _batches.push_back(Batch{_drawables[group.front()].Key.Material, static_cast<uint32_t>(_commands.size()), static_cast<uint32_t>(group.size())});
+        _batches.push_back(DrawBatch{_drawables[group.front()].Key.Material, static_cast<uint32_t>(_commands.size()), static_cast<uint32_t>(group.size())});
         for (const auto drawableID : group) {
             const auto& [key, instanceCount]{_drawables[drawableID]};
             const auto& mesh{*_meshes.Get(key.Mesh)};

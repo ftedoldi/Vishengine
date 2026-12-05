@@ -76,6 +76,76 @@ bool IsValid(const LooseParticles& particles) {
 
 }
 
+// A fixed particle that follows its entity. LocalPosition: in the space of the entity, without its scale.
+struct PhysicsSystem::Anchor {
+    entt::entity Entity{entt::null};
+    uint32_t Particle{};
+    glm::vec3 LocalPosition{};
+
+    // 0 if it does not collide.
+    float Radius{};
+};
+
+// An object kept out of itself that has anchors: carried as a whole when its entity is too fast (see _moveAnchors).
+struct PhysicsSystem::HeldBody {
+    entt::entity Entity{entt::null};
+    ParticleRange Particles{};
+    float SelfDistance{};
+
+    // Of the furthest anchor from the entity.
+    float Reach{};
+
+    // Of the furthest particle from the entity, at rest.
+    float Extent{};
+
+    // Of the entity in the last step, in the space of the solvers.
+    glm::vec3 Position{};
+    glm::quat Rotation{};
+};
+
+// An object kept out of itself without anchors.
+struct PhysicsSystem::FreeBody {
+    uint32_t FirstParticle{};
+    float SelfDistance{};
+};
+
+struct PhysicsSystem::DrawnParticles {
+    std::span<const glm::vec3> Positions{};
+    std::span<const glm::vec3> PreviousPositions{};
+    std::span<const float> Radii{};
+    std::span<const DistanceConstraint> Constraints{};
+};
+
+struct PhysicsSystem::MeshShape {
+    Handle<MeshAsset> Mesh{};
+    std::unique_ptr<TriangleBvh> Triangles{};
+};
+
+// An entity may have a collider of each kind. Part: which mesh of the entity, for a MeshCollider.
+struct PhysicsSystem::SolidOwner {
+    entt::entity Entity{entt::null};
+    SolidKind Kind{};
+    uint32_t Part{};
+
+    [[nodiscard]] bool operator==(const SolidOwner&) const = default;
+};
+
+// For _findSubsteps().
+struct PhysicsSystem::MovedPlane {
+    Plane From{};
+    Plane To{};
+};
+
+struct PhysicsSystem::MovedSolid {
+    // Of its center.
+    glm::vec3 From{};
+    glm::vec3 To{};
+
+    // How far from its center it reaches, and how far its furthest point goes in the step.
+    float Reach{};
+    float Travel{};
+};
+
 PhysicsSystem::PhysicsSystem(entt::registry& registry, GpuParticleSolver* const gpuSolver, const MeshStore* const meshes)
     : _registry{registry}, _gpuSolver{gpuSolver}, _meshes{meshes} {
     _registry.on_destroy<ParticleBody>().connect<&PhysicsSystem::_onBodyDestroyed>(this);

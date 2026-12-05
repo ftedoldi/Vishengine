@@ -73,23 +73,23 @@ void Log::Clear() {
 
 #pragma endregion
 
-#pragma region EntriesView getters
+#pragma region LogEntriesView getters
 
-const std::deque<LogEntry>& Log::EntriesView::Entries() const {
+const std::deque<LogEntry>& LogEntriesView::Entries() const {
     return _entries;
 }
 
-uint64_t Log::EntriesView::Revision() const {
+uint64_t LogEntriesView::Revision() const {
     return _revision;
 }
 
 #pragma endregion
 
 // Members are initialized in declaration order, so the revision is read once the lock is held.
-Log::EntriesView::EntriesView(std::mutex& mutex, const std::deque<LogEntry>& entries, const uint64_t& revision)
+LogEntriesView::LogEntriesView(std::mutex& mutex, const std::deque<LogEntry>& entries, const uint64_t& revision)
     : _lock{mutex}, _entries{entries}, _revision{revision} {}
 
-Log::EntriesView Log::GetEntries() {
+LogEntriesView Log::GetEntries() {
     auto& storage{GetStorage()};
-    return EntriesView{storage.Mutex, storage.Entries, storage.Revision};
+    return LogEntriesView{storage.Mutex, storage.Entries, storage.Revision};
 }

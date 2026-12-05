@@ -109,7 +109,7 @@ TEST_F(ApplicationTest, EverySystemRunsEachFrame) {
     for (const auto* const scope : {"Pick Request", "EditorCam", "Physics", "Cloth meshes", "Transform", "Directional Light", "Projection", "Spatial", "Cleanup", "GPU scene update", "GUI Begin", "Renderer", "Picking", "GUI Draw", "GUI Render",
                                     "SwapBuffers", "Scene pass (CPU)", "Shadow pass (CPU)", "Debug pass (CPU)", "Renderer (GPU)"}) {
         const auto& entries{Profiler::GetEntries()};
-        EXPECT_NE(std::ranges::find(entries, scope, &Profiler::Entry::Name), entries.end()) << scope;
+        EXPECT_NE(std::ranges::find(entries, scope, &ProfilerEntry::Name), entries.end()) << scope;
     }
 }
 

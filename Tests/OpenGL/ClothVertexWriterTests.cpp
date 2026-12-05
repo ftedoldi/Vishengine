@@ -41,7 +41,7 @@ protected:
         }
     }
 
-    void Write(const std::vector<ClothVertexWriter::Cloth>& cloths, const std::vector<entt::entity>& owners) {
+    void Write(const std::vector<ClothToWrite>& cloths, const std::vector<entt::entity>& owners) {
         Writer->Write(cloths, owners, {.Positions = Buffers[0], .PreviousPositions = Buffers[1], .Alpha = 1.f}, {.Positions = Buffers[2], .Normals = Buffers[3]});
     }
 
@@ -68,7 +68,7 @@ TEST_F(ClothVertexWriterTest, MoreClothsThanADispatchHasRowsAreAllWritten) {
     // 70,000 cloths of a single particle: a dispatch has at most 65,535 rows of invocations.
     constexpr uint32_t count{70000};
     std::vector<glm::vec3> particles{};
-    std::vector<ClothVertexWriter::Cloth> cloths{};
+    std::vector<ClothToWrite> cloths{};
     std::vector<entt::entity> owners{};
     for (uint32_t i{0}; i < count; ++i) {
         particles.emplace_back(static_cast<float>(i), -0.5f * static_cast<float>(i), 3.f);
@@ -96,9 +96,9 @@ TEST_F(ClothVertexWriterTest, TheBoxesThatComeAreTheOnesOfTheCallThatAskedForThe
     particles.append_range(MakeSquare({10.f, 1.f, -5.f}));
     particles.append_range(MakeSquare({-20.f, -2.f, 7.f}));
     SetParticles(particles);
-    const std::vector<ClothVertexWriter::Cloth> two{{.FirstParticle = 0, .VertexCount = 4, .Columns = 2, .BaseVertex = 0},
+    const std::vector<ClothToWrite> two{{.FirstParticle = 0, .VertexCount = 4, .Columns = 2, .BaseVertex = 0},
                                                     {.FirstParticle = 4, .VertexCount = 4, .Columns = 2, .BaseVertex = 4}};
-    const std::vector<ClothVertexWriter::Cloth> another{{.FirstParticle = 8, .VertexCount = 4, .Columns = 2, .BaseVertex = 8}};
+    const std::vector<ClothToWrite> another{{.FirstParticle = 8, .VertexCount = 4, .Columns = 2, .BaseVertex = 8}};
     const std::vector owners{entt::entity{7}, entt::entity{3}};
     const std::vector otherOwners{entt::entity{5}};
 

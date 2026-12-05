@@ -17,6 +17,18 @@ namespace Math {
 // taken as parallel, and their distance may be too large by the length of the first times that sine: 0.5 mm for a meter.
 [[nodiscard]] float FindDistanceBetweenSegments(glm::vec3 startA, glm::vec3 motionA, glm::vec3 startB, glm::vec3 motionB);
 
+// How far from the box between lower and upper a point is, squared: 0 inside it. The same as SquaredDistanceToBox() of
+// ParticleColliders.glsl.
+[[nodiscard]] float FindSquaredDistanceToBox(glm::vec3 point, glm::vec3 lower, glm::vec3 upper);
+
+#pragma endregion
+
+#pragma region Closest points
+
+// The point of triangle abc that is the nearest to point: in the region of one of its corners, of one of its sides, or inside it
+// (Ericson, "Real-Time Collision Detection", 5.1.5). The same steps as ClosestPointOnTriangle() of ParticleColliders.glsl.
+[[nodiscard]] glm::vec3 FindClosestPointOnTriangle(glm::vec3 point, glm::vec3 a, glm::vec3 b, glm::vec3 c);
+
 #pragma endregion
 
 }

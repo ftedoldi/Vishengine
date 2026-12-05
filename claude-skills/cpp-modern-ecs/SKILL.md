@@ -49,7 +49,6 @@ The newest standard is there to be used: where it says something more directly, 
 |---|---|
 | `static_cast<std::size_t>(layer)` on an enum | `std::to_underlying(layer)` |
 | a const and a non-const overload, one written with `const_cast` | one function with an explicit object: `template<typename Self> [[nodiscard]] auto* Get(this Self& self, HandleType handle)` |
-| a recursive lambda kept in a `std::function` | `[&](this const auto& self, const Node& node) { ... self(child); }` |
 | `std::function` for a callable that is kept | `std::move_only_function<void()>`: what it captures does not have to be copyable |
 | a `bool` or an empty result, when the caller needs to know why it failed | `std::expected<T, std::string>` (see "Errors") |
 | `if (value) { use(*value); } else { fallback; }` | `value.transform(use).value_or(fallback)`, also `and_then` and `or_else`, when it reads better |
@@ -99,11 +98,11 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
 ## Initialization and const
 
 - Braces everywhere (ES.23): `const auto size{view.size()};`, `uint32_t index{};`. They refuse narrowing conversions.
-- Every member has a default initializer, also `{}` (ES.20, C.48): an aggregate is never half initialized, and `T{}` is always a valid value.
+- Every member has a default initializer, also `{}` (ES.20, C.48): an aggregate is never half initialized, and `T{}` is always a valid value. The one exception: a container of a private struct defined in the `.cpp` (see "Classes and ownership").
 - `const` unless it changes (ES.25, Con.1): locals, by-value parameters in the definition (not in the declaration, where it means nothing), `const auto* const` for a pointer that neither moves nor writes.
 - Member functions are `const` unless they change the object (Con.2). `mutable` only for a cache that does not change what the object means (`Shader::_locationCache`).
 - What is known at compile time is `constexpr`, with a name (Con.5, ES.45): in the unnamed namespace of the `.cpp` when only that file uses it; when more files do (the other solver, a shader that is given it, a system, the tests), in a header of its own under a namespace (`VE::Particle` in `Physics/Particles/ParticleConstants.h`), not as `static constexpr` members of a class: they are not its interface and only fill it. A `static constexpr` stays in a class only when it is part of what the class is: the values it gives back (`ColoredConstraints::NoColor`), a limit of its own that its tests check (`TriangleBvh::LeafSize`, `FrameClock::MaxStepsPerFrame`), or a private one that the inline code of its header needs (`SpatialHash::MaxCellsPerAxis`). A number in the middle of the code needs a name or a comment; 0, 1 and what the line itself explains do not.
-- A value that needs several statements to compute, and never changes afterwards, comes from a lambda called on the spot (ES.28).
+- A value that needs a few statements to compute, and never changes afterwards, comes from a lambda called on the spot (ES.28).
 - Aggregates with several fields are built with designated initializers: `Job{.Invoke = ..., .Count = count}`.
 
 ## Types
@@ -136,6 +135,7 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
 - `[[nodiscard]]` on what returns a value that is the reason for the call: queries, getters, allocations, "was it the last one".
 - A callable that is used during the call is a template parameter (`ForEach(const Visit& visit)`, `ParallelFor`): no allocation, inlined. A callable that is kept for later is a `std::move_only_function`, and only at the border of the application (`Window::SetRefreshCallback`): never in systems and components, where a kept callable is a hidden call. `std::function` only if the callable must be copied.
 - A new template says what it needs with a concept (T.10, T.11): `std::invocable<entt::entity> auto`, `std::ranges::range`, `std::integral`. The error then appears at the call, not inside the body. For a callable that is taken as `const Callable&`, constrain what is actually called: `requires std::invocable<const Callable&, std::size_t, std::size_t>` (`ThreadPool::ParallelFor`, `SlotMap::ForEach`, `RenderPasses::ForEach`).
+- A lambda is short: a few lines, read where it is written (a comparison, the body of a `view.each`). A longer step, or a recursive one, is a function with a name, in the unnamed namespace of the `.cpp` (a private member only if it needs the members): a big lambda inside a function makes that function long and hard to read (`BuildNodes` of `TriangleBvh.cpp`, which was a recursive lambda in the constructor). Never `this auto& self` to make a lambda recursive.
 - A lambda that does not outlive the call may capture with `[&]` (`view.each`, `ParallelFor`). One that is kept, or goes to another thread and is not waited for, captures by value what it names (F.53).
 - `noexcept` on move constructors, move assignments and `swap`: a `std::vector` copies instead of moving without it. Not sprinkled elsewhere.
 - Loops: an algorithm or a view of `std::ranges` when its name says what the loop does (`find_if`, `all_of`, `contains`, `sort`, `views::enumerate`, `views::zip`); a plain loop when it is clearer, or hot and measured. A chain of views that needs a comment to be understood was clearer as a loop.
@@ -143,6 +143,8 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
 ## Classes and ownership
 
 - `struct`: fields that vary independently, all public, no constructors (C.2). `class`: there is an invariant to keep, so the members are private (C.9).
+- A class declares no public types: a struct that its functions take or give back (`SurfacePoint`, `BvhNode`, `ClothToWrite`) is declared beside it in the header, at namespace scope, with a name that stands on its own. Not nested: the header reads as the types, then the class, and the callers do not write `TriangleBvh::Closest`. The exceptions are the traits that a template reads by name (`Traits<Plane>::Motion`) and the types inside a `struct` of data (`DebugLines::Line`).
+- A private struct that only the `.cpp` reads is declared in the class (`struct Row;`) and defined in the `.cpp` (`struct HierarchyPanel::Row {...};`), so the header shows only what the class is. Its constructor and destructor must then be defined in the `.cpp`, where the struct is complete: a class without them (rule of zero) keeps its private structs in the header rather than declare them only for this. A private struct that is a member by value, or that the header itself uses (a template, an inline function), stays in the header. A `static_assert` on its size goes in a member function, the constructor: outside the class its name is private. The members that hold it are written without `{}` (`std::vector<Row> _rows;`, still empty): with it GCC 15 builds the vector where the header is read, and needs the struct complete there.
 - Rule of zero first (C.20): members that manage themselves, nothing declared.
 - A class that owns something the compiler does not know (an OpenGL id, a thread) declares all five (C.21), so that nobody has to remember which ones the compiler takes away:
   - it stays where it is made: destructor, and the four others `= delete` (`Framebuffer`, `Shader`);

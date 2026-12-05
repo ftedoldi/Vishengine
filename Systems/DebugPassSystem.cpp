@@ -35,7 +35,7 @@ void DebugPassSystem::Update(entt::registry& registry, const RenderContext& cont
     RenderPasses::ForEach(registry, context, RenderLayer::DebugLines, [&](entt::entity, const RenderTarget&, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
         if (hasLines) {
             // A draw call for each run of lines with the same color.
-            std::optional<LineDrawer::Batch> batch{};
+            std::optional<LineBatch> batch{};
             glm::vec3 batchColor{};
             for (const auto& line : debugLines->Lines) {
                 if (!batch || line.Color != batchColor) {

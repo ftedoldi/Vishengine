@@ -1,4 +1,5 @@
 #include "Math/Geometry.h"
+#include "Support/GlmTesting.h"
 
 #include <gtest/gtest.h>
 
@@ -96,4 +97,42 @@ TEST(Geometry, TwoSegmentsOfNoLengthAreTwoPoints) {
 TEST(Geometry, SegmentsAreAsCloseAsTheirPathsNotAsWhatGoesAlongThem) {
     // Through the same point, the first halfway and the second at its end: going together, the two are never closer than 0.71.
     EXPECT_NEAR(FindBothWays({-1.f, 0.f, 0.f}, {2.f, 0.f, 0.f}, {0.f, 2.f, 0.f}, {0.f, -2.f, 0.f}), 0.f, Tolerance);
+}
+
+TEST(Geometry, PointInsideATriangleIsClosestRightBelowIt) {
+    EXPECT_PRED_FORMAT3(GlmTesting::Vec3Near, Math::FindClosestPointOnTriangle({0.5f, 2.f, 0.5f}, {0.f, 0.f, 0.f}, {2.f, 0.f, 0.f}, {0.f, 0.f, 2.f}),
+                        glm::vec3(0.5f, 0.f, 0.5f), Tolerance);
+}
+
+TEST(Geometry, PointBeyondACornerOfATriangleIsClosestToThatCorner) {
+    constexpr glm::vec3 a{0.f, 0.f, 0.f};
+    constexpr glm::vec3 b{2.f, 0.f, 0.f};
+    constexpr glm::vec3 c{0.f, 0.f, 2.f};
+    EXPECT_PRED_FORMAT3(GlmTesting::Vec3Near, Math::FindClosestPointOnTriangle({-1.f, 1.f, -1.f}, a, b, c), a, Tolerance);
+    EXPECT_PRED_FORMAT3(GlmTesting::Vec3Near, Math::FindClosestPointOnTriangle({3.f, 1.f, -1.f}, a, b, c), b, Tolerance);
+    EXPECT_PRED_FORMAT3(GlmTesting::Vec3Near, Math::FindClosestPointOnTriangle({-1.f, -1.f, 3.f}, a, b, c), c, Tolerance);
+}
+
+TEST(Geometry, PointBesideASideOfATriangleIsClosestToThatSide) {
+    constexpr glm::vec3 a{0.f, 0.f, 0.f};
+    constexpr glm::vec3 b{2.f, 0.f, 0.f};
+    constexpr glm::vec3 c{0.f, 0.f, 2.f};
+    EXPECT_PRED_FORMAT3(GlmTesting::Vec3Near, Math::FindClosestPointOnTriangle({1.f, 1.f, -1.f}, a, b, c), glm::vec3(1.f, 0.f, 0.f), Tolerance);
+    EXPECT_PRED_FORMAT3(GlmTesting::Vec3Near, Math::FindClosestPointOnTriangle({-1.f, 1.f, 1.f}, a, b, c), glm::vec3(0.f, 0.f, 1.f), Tolerance);
+    // The side from b to c.
+    EXPECT_PRED_FORMAT3(GlmTesting::Vec3Near, Math::FindClosestPointOnTriangle({2.f, 0.f, 2.f}, a, b, c), glm::vec3(1.f, 0.f, 1.f), Tolerance);
+}
+
+TEST(Geometry, PointInsideABoxIsNoDistanceFromIt) {
+    EXPECT_EQ(Math::FindSquaredDistanceToBox({0.5f, 0.5f, 0.5f}, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}), 0.f);
+    EXPECT_EQ(Math::FindSquaredDistanceToBox({1.f, 0.f, 1.f}, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}), 0.f);
+}
+
+TEST(Geometry, PointBesideAFaceOfABoxIsAsFarAsThatFace) {
+    EXPECT_NEAR(Math::FindSquaredDistanceToBox({3.f, 0.5f, 0.5f}, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}), 4.f, Tolerance);
+    EXPECT_NEAR(Math::FindSquaredDistanceToBox({0.5f, -2.f, 0.5f}, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}), 4.f, Tolerance);
+}
+
+TEST(Geometry, PointBeyondACornerOfABoxIsAsFarAsThatCorner) {
+    EXPECT_NEAR(Math::FindSquaredDistanceToBox({2.f, 3.f, -1.f}, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}), 1.f + 4.f + 1.f, Tolerance);
 }

@@ -111,6 +111,20 @@ void ConnectAll(entt::registry& registry, HierarchyPanel* const panel, auto conn
 
 }
 
+// A visible row of the tree, i.e. one whose ancestors are all expanded.
+struct HierarchyPanel::Row {
+    static constexpr std::size_t NoParent{static_cast<std::size_t>(-1)};
+
+    entt::entity Entity{entt::null};
+    std::size_t Parent{NoParent};
+    // The row after the last descendant.
+    std::size_t SubtreeEnd{};
+    bool HasChildren{};
+};
+
+// Here, where Row is known: the members are made, and destroyed if one throws.
+HierarchyPanel::HierarchyPanel() = default;
+
 HierarchyPanel::~HierarchyPanel() {
     _stopObserving();
 }

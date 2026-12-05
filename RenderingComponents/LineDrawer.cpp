@@ -51,13 +51,13 @@ void AppendBoxEdges(const glm::vec3 min,
 
 } // namespace
 
-LineDrawer::Batch::~Batch() {
+LineBatch::~LineBatch() {
     if (!_flushed) {
         Flush();
     }
 }
 
-LineDrawer::Batch::Batch(Batch&& other) noexcept
+LineBatch::LineBatch(LineBatch&& other) noexcept
     : _owner{other._owner},
       _cameraViewTransform{other._cameraViewTransform},
       _projectionMatrix{other._projectionMatrix},
@@ -65,14 +65,14 @@ LineDrawer::Batch::Batch(Batch&& other) noexcept
       _vertices{std::move(other._vertices)},
       _flushed{std::exchange(other._flushed, true)} {}
 
-#pragma region Batch drawing
+#pragma region Drawing
 
-void LineDrawer::Batch::AddLine(const glm::vec3 startWorld, const glm::vec3 endWorld) {
+void LineBatch::AddLine(const glm::vec3 startWorld, const glm::vec3 endWorld) {
     _vertices.push_back(_cameraViewTransform.TransformPosition(startWorld));
     _vertices.push_back(_cameraViewTransform.TransformPosition(endWorld));
 }
 
-void LineDrawer::Batch::AddSphere(const glm::vec3 centerWorld,
+void LineBatch::AddSphere(const glm::vec3 centerWorld,
                                   const float radius,
                                   const uint32_t segments) {
     const glm::vec3 centerView{_cameraViewTransform.TransformPosition(centerWorld)};
@@ -85,7 +85,7 @@ void LineDrawer::Batch::AddSphere(const glm::vec3 centerWorld,
     AppendCircle(centerView, radius, {0.f, 1.f, 0.f}, {0.f, 0.f, 1.f}, seg, _vertices);
 }
 
-void LineDrawer::Batch::AddBox(const glm::vec3 minWorld, const glm::vec3 maxWorld) {
+void LineBatch::AddBox(const glm::vec3 minWorld, const glm::vec3 maxWorld) {
     const size_t startIndex{_vertices.size()};
     AppendBoxEdges(minWorld, maxWorld, _vertices);
 
@@ -95,7 +95,7 @@ void LineDrawer::Batch::AddBox(const glm::vec3 minWorld, const glm::vec3 maxWorl
     }
 }
 
-void LineDrawer::Batch::Flush() {
+void LineBatch::Flush() {
     if (_flushed) {
         return;
     }
@@ -110,7 +110,7 @@ void LineDrawer::Batch::Flush() {
 
 #pragma endregion
 
-LineDrawer::Batch::Batch(const LineDrawer* owner,
+LineBatch::LineBatch(const LineDrawer* owner,
                          const Transform& cameraViewTransform,
                          const glm::mat4& projectionMatrix,
                          const glm::vec3 color)
@@ -134,8 +134,8 @@ LineDrawer::~LineDrawer() {
     glDeleteVertexArrays(1, &_vao);
 }
 
-LineDrawer::Batch LineDrawer::BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, const glm::vec3 color) const {
-    return Batch{this, viewTransform, projectionMatrix, color};
+LineBatch LineDrawer::BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, const glm::vec3 color) const {
+    return LineBatch{this, viewTransform, projectionMatrix, color};
 }
 
 void LineDrawer::_submit(const glm::mat4& projectionMatrix,

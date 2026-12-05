@@ -84,7 +84,7 @@ bool GpuContacts::CanParticlesTouch() const {
 
 #pragma region Steps
 
-GpuContacts::StepSizes GpuContacts::PrepareStep(const std::span<const float> radii, const std::span<const float> selfDistances) {
+ContactStepSizes GpuContacts::PrepareStep(const std::span<const float> radii, const std::span<const float> selfDistances) {
     if (_areLargestSizesStale) {
         // 0 for the free places.
         _largestRadius = radii.empty() ? 0.f : std::ranges::max(radii);
