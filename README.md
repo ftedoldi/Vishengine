@@ -1,7 +1,9 @@
 # Vishengine
 
 A 3D engine written in modern C++26, built on OpenGL with an
-entity–component–system (ECS) architecture and an integrated ImGui-based editor.
+entity–component–system (ECS) architecture, its own XPBD particle physics on the CPU
+and on the GPU, and an integrated ImGui-based editor. It is made for simple games and
+physics simulations with a very large number of entities.
 
 ![Screenshot](Docs/EngineLook.png)
 
@@ -10,7 +12,16 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 - **OpenGL 4.x renderer** via the [GLAD](https://github.com/Dav1dde/glad) loader
 - **Entity–Component–System** architecture powered by [EnTT](https://github.com/skypjack/entt)
 - **GPU-driven rendering**: instances are culled by a compute shader and drawn with
-  multi-draw indirect, one call per material
+  multi-draw indirect, one call per material. The camera, the lights and the materials
+  reach the shaders in uniform and storage buffers, not one uniform at a time
+- **Lighting and shadows**: up to 4 directional and 16 point lights, Blinn–Phong shading,
+  and a shadow map for one directional light
+- **Physics** written from scratch: XPBD (extended position based dynamics) with substeps,
+  for ropes, cloths and loose particles that collide with planes, spheres, boxes, capsules
+  and triangle meshes, and with themselves. Two solvers: one on the CPU for what the game
+  reads, one on the GPU (compute shaders) for many particles. See [Physics](#physics)
+- **Picking** on the GPU: the mesh under the mouse is found by drawing one pixel; an octree
+  finds what has no mesh (lights, cameras)
 - **Integrated editor** built with [Dear ImGui](https://github.com/ocornut/imgui)
   and [ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) for in-viewport
   object manipulation
@@ -19,7 +30,9 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 - **Texture loading** with [stb_image](https://github.com/nothings/stb)
 - **Math** with [GLM](https://github.com/g-truc/glm), and the comparisons of floats with a tolerance under `Math/`
 - **Windowing & input** through [GLFW](https://github.com/glfw/glfw)
-- **Component library** covering cameras, lights, transforms, meshes and materials
+- **Component library** covering cameras, lights, transforms, meshes, materials,
+  physics objects and colliders
+- **Benchmarks** for the frame with many moving objects and for the physics solver alone
 - **GLSL shader pipeline** with automatic shader copying on build
 
 ## Project layout
@@ -28,21 +41,25 @@ entity–component–system (ECS) architecture and an integrated ImGui-based edi
 .
 ├── Assets/               # Models, textures and other runtime assets
 ├── AssetStores/          # Owners of the meshes, materials and textures in use
+├── Benchmarks/           # Measurements of the engine and of the physics (run in Release)
 ├── Camera/               # Camera factory
 ├── Components/           # ECS components (Camera, Lights, Transforms, ...)
 ├── Coordinates/          # Transforms and conversions
 ├── Core/                 # Engine core (application loop, lifecycle)
 ├── DataStructures/       # Generic containers and helpers
+├── Docs/                 # The reasons, measurements and references behind the code
 ├── Editor/               # The editor: UI, and its own components, resources and systems
 ├── Events/               # Event types
 ├── Libs/                 # Third-party dependencies (git submodules)
 ├── Math/                 # Comparing floats with a tolerance
+├── Physics/              # XPBD solvers (CPU and GPU), constraints, contacts, colliders
 ├── Platform/             # Platform / windowing abstraction
 ├── RenderingComponents/  # What the rendering systems share, on the GPU
 ├── Resources/            # Singletons of the scene (registry context)
 ├── Shaders/GlslShaders/  # GLSL vertex/fragment/geometry/compute shaders
 ├── Systems/              # ECS systems (rendering, input, ...)
 ├── Tests/                # Automated tests (GoogleTest)
+├── claude-skills/        # Coding rules of the project (C++, ECS architecture and performance)
 ├── CMakeLists.txt
 ├── main.cpp              # The editor
 └── PlayerMain.cpp        # The engine without the editor
@@ -110,11 +127,17 @@ cmake -S . -B build
 cmake --build build --config Release -j
 ```
 
-The executable is placed at:
+The executables are placed in `build/Vishengine/` (with `.exe` on Windows):
 
-```
-build/Vishengine/Vishengine        # (or Vishengine.exe on Windows)
-```
+| Executable                    | What it is                                              |
+| ----------------------------- | ------------------------------------------------------- |
+| `Vishengine`                  | The editor                                              |
+| `VishenginePlayer`            | The engine without the editor: it shows a scene         |
+| `VishengineBenchmarks`        | How long a frame takes with many objects that move      |
+| `VishenginePhysicsBenchmarks` | How long a step of the CPU physics solver takes, alone  |
+
+The benchmarks are meant to be run in Release; the numbers they take as arguments are
+described at the top of their sources in `Benchmarks/`.
 
 Every build copies `Shaders/GlslShaders/`, `Assets/` and the editor fonts next
 to the executable (and, on Windows, the shared libraries it depends on), so the output folder can
@@ -159,9 +182,37 @@ re-docked and restored with *View > Reset Layout*; the layout is saved in
 | Delete the selection           | Del                                          |
 | Clear the selection            | Esc                                          |
 | Add a model to the scene       | Drag it from the Content Browser to the Scene |
+| Create an entity               | The **+** of the Hierarchy, or right click in it |
 
 The same list is available in *Help > Controls*. *Debug > Profiler* shows CPU and
 GPU timings, *Debug > Culling Debug View* shows the frustum culling results.
+
+The Hierarchy creates empty entities, lights, and physics objects: a rope, a cloth,
+loose particles, and a floor, a sphere, a box or a capsule to collide with. The
+toolbar runs, pauses and steps the simulation; the *Physics* menu sets the gravity,
+the substeps, the friction and the restitution, and draws the constraints, the
+contacts and the colliders as debug lines.
+
+## Physics
+
+The physics is particle based, with XPBD and substeps, and written in the engine
+(no physics library). An object is an entity with a `Rope`, `Cloth` or
+`LooseParticles` component; its particles are not entities. Colliders are the
+`PlaneCollider`, `SphereCollider`, `BoxCollider`, `CapsuleCollider` and
+`MeshCollider` components, as large as their entities, and they may move.
+
+- Constraints are colored: no two of a color move the same particle, so a color can
+  be solved all at once, as the GPU does.
+- Contacts are found with a sort and sweep between objects and a spatial hash between
+  particles; a cloth can collide with itself.
+- The fixed particles of an object (the end of a rope, the pins of a cloth) follow
+  its entity.
+- The CPU solver is the default, for the objects the game reads; an object marked
+  `IsOnGpu` is simulated by the GPU solver, whose particles never leave the GPU.
+- Steps are fixed, and what is drawn is interpolated between the last two.
+
+[Docs/Physics.md](Docs/Physics.md) explains every part, with the measurements and
+the papers it comes from.
 
 ## Tests
 
@@ -186,6 +237,9 @@ executables under `build/Tests` directly (e.g. with `--gtest_filter=OctreeTest.*
 The OpenGL tests briefly open some windows; they are skipped when an OpenGL 4.6
 context is not available, unless the environment variable
 `VISHENGINE_REQUIRE_OPENGL` is set to `1`.
+
+The code is checked with clang-tidy, configured in `.clang-tidy` (CLion reads it), and
+has no warning.
 
 A test named `DISABLED_*` documents a known bug: it describes the expected behavior
 and fails until the bug is fixed, then the prefix is removed. There are none at the
