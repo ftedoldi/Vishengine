@@ -3,44 +3,53 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 
-#include <cstdint>
+#include <variant>
 
 class TriangleBvh;
 
-// The shaders know them by these numbers: see ParticleColliders.glsl.
-enum class SolidKind : uint8_t {
-    Sphere = 0,
-    Box = 1,
-    // A cylinder along its Y axis, with a half sphere at each end.
-    Capsule = 2,
-    // The triangles of a mesh, each with two sides: a surface, with nothing inside. See FindContact().
-    Mesh = 3,
+#pragma region Shapes
+
+// Each kind of solid has only its own sizes, in its own space: its axes are the ones of the world turned by the rotation of the solid.
+
+struct SolidSphere {
+    float Radius{0.5f};
 };
 
-// A solid that the colliding particles stay out of. Only who put it there moves it. Each kind reads its own sizes.
+struct SolidBox {
+    // Half its sides.
+    glm::vec3 HalfExtents{0.5f};
+};
+
+// A cylinder along its Y axis, with a half sphere at each end.
+struct SolidCapsule {
+    float Radius{0.5f};
+
+    // Half the length of its axis, between the centers of its two half spheres.
+    float HalfLength{0.f};
+};
+
+// The triangles of a mesh, each with two sides: a surface, with nothing inside. See FindContact().
+struct SolidMesh {
+    // How much larger than its triangles it is.
+    float Scale{1.f};
+
+    // Kept alive by who made the solid.
+    const TriangleBvh* Triangles{};
+};
+
+// The shaders know each kind by its place here: see ParticleColliders.glsl.
+using SolidShape = std::variant<SolidSphere, SolidBox, SolidCapsule, SolidMesh>;
+
+#pragma endregion
+
+// A solid that the colliding particles stay out of. Only who put it there moves it.
 struct Solid {
-    SolidKind Kind{SolidKind::Sphere};
+    SolidShape Shape{};
 
     // Of its center.
     glm::vec3 Position{0.f};
 
-    // Of a box, a capsule and a mesh: their axes are the ones of the world turned by this.
     glm::quat Rotation{0.f, 0.f, 0.f, 1.f};
-
-    // Of a box: half its sides, along its own axes.
-    glm::vec3 HalfExtents{0.5f};
-
-    // Of a sphere, and of a capsule around its axis.
-    float Radius{0.5f};
-
-    // Of a capsule: half the length of its axis, along its Y, between the centers of its two half spheres.
-    float HalfLength{0.f};
-
-    // Of a mesh: how much larger than its triangles it is.
-    float Scale{1.f};
-
-    // Of a mesh, in its own space. Kept alive by who made the solid.
-    const TriangleBvh* Shape{};
 };
 
 // How far a point is from the surface of a solid, and which way is out.

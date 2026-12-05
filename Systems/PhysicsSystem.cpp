@@ -30,6 +30,7 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <variant>
 
 namespace {
 
@@ -74,16 +75,121 @@ bool IsValid(const LooseParticles& particles) {
     return particles.Counts.x > 0 && particles.Counts.y > 0 && particles.Counts.z > 0 && particles.Radius > 0.f && particles.Mass > 0.f;
 }
 
-// A solid of this shape where an entity is, as large as it, in the space of the solvers.
-Solid PlaceSolid(Solid shape, const Transform& world, const glm::vec3 origin) {
-    shape.Position = world.Position - origin;
-    shape.Rotation = world.Rotation;
-    shape.HalfExtents *= world.Scale;
-    shape.Radius *= world.Scale;
-    shape.HalfLength *= world.Scale;
-    shape.Scale *= world.Scale;
-    return shape;
+#pragma region Solids
+
+void ScaleShape(SolidSphere& sphere, const float scale) {
+    sphere.Radius *= scale;
 }
+
+void ScaleShape(SolidBox& box, const float scale) {
+    box.HalfExtents *= scale;
+}
+
+void ScaleShape(SolidCapsule& capsule, const float scale) {
+    capsule.Radius *= scale;
+    capsule.HalfLength *= scale;
+}
+
+void ScaleShape(SolidMesh& mesh, const float scale) {
+    mesh.Scale *= scale;
+}
+
+// A solid of this shape where an entity is, as large as it, in the space of the solvers.
+Solid PlaceSolid(SolidShape shape, const Transform& world, const glm::vec3 origin) {
+    std::visit([&](auto& kind) { ScaleShape(kind, world.Scale); }, shape);
+    return {.Shape = shape, .Position = world.Position - origin, .Rotation = world.Rotation};
+}
+
+#pragma endregion
+
+#pragma region Drawing the solids
+
+std::array<glm::vec3, 3> FindAxes(const glm::quat rotation) {
+    return {rotation * glm::vec3{1.f, 0.f, 0.f}, rotation * glm::vec3{0.f, 1.f, 0.f}, rotation * glm::vec3{0.f, 0.f, 1.f}};
+}
+
+// A corner of the circle around center in the plane of first and second, of SphereCircleSides corners.
+glm::vec3 FindCircleCorner(const glm::vec3 center, const float radius, const glm::vec3 first, const glm::vec3 second, const int corner) {
+    const auto angle{glm::two_pi<float>() * static_cast<float>(corner) / static_cast<float>(SphereCircleSides)};
+    return center + radius * (std::cos(angle) * first + std::sin(angle) * second);
+}
+
+// Three circles, one around each axis.
+void DrawShape(DebugLines& lines, const Solid& solid, const glm::vec3 center, const SolidSphere& sphere) {
+    const auto axes{FindAxes(solid.Rotation)};
+    for (auto axis{0uz}; axis < 3; ++axis) {
+        const auto first{axes[(axis + 1) % 3]};
+        const auto second{axes[(axis + 2) % 3]};
+        for (int side{0}; side < SphereCircleSides; ++side) {
+            lines.Add(FindCircleCorner(center, sphere.Radius, first, second, side), FindCircleCorner(center, sphere.Radius, first, second, side + 1), PlaneColor);
+        }
+    }
+}
+
+// Its twelve edges.
+void DrawShape(DebugLines& lines, const Solid& solid, const glm::vec3 center, const SolidBox& box) {
+    const auto axes{FindAxes(solid.Rotation)};
+    for (auto axis{0uz}; axis < 3; ++axis) {
+        // The four along this axis.
+        const auto along{axes[axis] * box.HalfExtents[static_cast<glm::length_t>(axis)]};
+        const auto first{axes[(axis + 1) % 3] * box.HalfExtents[static_cast<glm::length_t>((axis + 1) % 3)]};
+        const auto second{axes[(axis + 2) % 3] * box.HalfExtents[static_cast<glm::length_t>((axis + 2) % 3)]};
+        for (const auto firstSide : {-1.f, 1.f}) {
+            for (const auto secondSide : {-1.f, 1.f}) {
+                const auto corner{center + first * firstSide + second * secondSide};
+                lines.Add(corner - along, corner + along, PlaneColor);
+            }
+        }
+    }
+}
+
+// A circle at each end, four lines between them, and two half circles over each end.
+void DrawShape(DebugLines& lines, const Solid& solid, const glm::vec3 center, const SolidCapsule& capsule) {
+    const auto axes{FindAxes(solid.Rotation)};
+    for (const auto end : {-1.f, 1.f}) {
+        const auto endCenter{center + axes[1] * (end * capsule.HalfLength)};
+        for (int side{0}; side < SphereCircleSides; ++side) {
+            lines.Add(FindCircleCorner(endCenter, capsule.Radius, axes[0], axes[2], side), FindCircleCorner(endCenter, capsule.Radius, axes[0], axes[2], side + 1),
+                      PlaneColor);
+        }
+        // Across its X and across its Z.
+        for (const auto across : {axes[0], axes[2]}) {
+            for (int side{0}; side < SphereCircleSides / 2; ++side) {
+                lines.Add(FindCircleCorner(endCenter, capsule.Radius, across, axes[1] * end, side),
+                          FindCircleCorner(endCenter, capsule.Radius, across, axes[1] * end, side + 1), PlaneColor);
+            }
+        }
+    }
+    const auto along{axes[1] * capsule.HalfLength};
+    for (const auto side : {axes[0], -axes[0], axes[2], -axes[2]}) {
+        lines.Add(center + side * capsule.Radius - along, center + side * capsule.Radius + along, PlaneColor);
+    }
+}
+
+// The edges of the box of its triangles, in its space: as large as it is, where it is.
+void DrawShape(DebugLines& lines, const Solid& solid, const glm::vec3 center, const SolidMesh& mesh) {
+    if (!mesh.Triangles) {
+        return;
+    }
+    const auto corner{[&](const glm::vec3 which) {
+        return center + solid.Rotation * (glm::mix(mesh.Triangles->GetLower(), mesh.Triangles->GetUpper(), which) * mesh.Scale);
+    }};
+    for (auto axis{0uz}; axis < 3; ++axis) {
+        // The four along this axis.
+        for (const auto first : {0.f, 1.f}) {
+            for (const auto second : {0.f, 1.f}) {
+                glm::vec3 from{0.f};
+                from[static_cast<glm::length_t>((axis + 1) % 3)] = first;
+                from[static_cast<glm::length_t>((axis + 2) % 3)] = second;
+                auto to{from};
+                to[static_cast<glm::length_t>(axis)] = 1.f;
+                lines.Add(corner(from), corner(to), PlaneColor);
+            }
+        }
+    }
+}
+
+#pragma endregion
 
 }
 
@@ -135,7 +241,8 @@ struct PhysicsSystem::MeshShape {
 // An entity may have a collider of each kind. Part: which mesh of the entity, for a MeshCollider.
 struct PhysicsSystem::SolidOwner {
     entt::entity Entity{entt::null};
-    SolidKind Kind{};
+    // Its place in SolidShape.
+    std::size_t Kind{};
     uint32_t Part{};
 
     [[nodiscard]] bool operator==(const SolidOwner&) const = default;
@@ -505,18 +612,18 @@ void PhysicsSystem::_placePlanes(const entt::registry& registry) {
 void PhysicsSystem::_placeSolids(const entt::registry& registry) {
     _solids.clear();
     _foundSolidOwners.clear();
-    const auto add{[&](const entt::entity entity, const Solid& shape) {
+    const auto add{[&](const entt::entity entity, const SolidShape& shape) {
         _solids.push_back(PlaceSolid(shape, TransformUtils::ComputeWorldTransform(registry, entity), _origin));
-        _foundSolidOwners.push_back({.Entity = entity, .Kind = shape.Kind});
+        _foundSolidOwners.push_back({.Entity = entity, .Kind = shape.index()});
     }};
     for (const auto [entity, sphere, _] : registry.view<const SphereCollider, const RelativeTransform>().each()) {
-        add(entity, {.Kind = SolidKind::Sphere, .Radius = sphere.Radius});
+        add(entity, SolidSphere{.Radius = sphere.Radius});
     }
     for (const auto [entity, box, _] : registry.view<const BoxCollider, const RelativeTransform>().each()) {
-        add(entity, {.Kind = SolidKind::Box, .HalfExtents = box.HalfSize});
+        add(entity, SolidBox{.HalfExtents = box.HalfSize});
     }
     for (const auto [entity, capsule, _] : registry.view<const CapsuleCollider, const RelativeTransform>().each()) {
-        add(entity, {.Kind = SolidKind::Capsule, .Radius = capsule.Radius, .HalfLength = capsule.HalfHeight});
+        add(entity, SolidCapsule{.Radius = capsule.Radius, .HalfLength = capsule.HalfHeight});
     }
     // A solid for each mesh of a node that has a MeshCollider: its triangles, where the node is and as large as it is.
     for (const auto [entity, node, _] : registry.view<const MeshCollider, const MeshNode, const RelativeTransform>().each()) {
@@ -524,8 +631,8 @@ void PhysicsSystem::_placeSolids(const entt::registry& registry) {
         for (uint32_t part{0}; part < node.Meshes.size(); ++part) {
             const auto* const mesh{registry.valid(node.Meshes[part]) ? registry.try_get<const Mesh>(node.Meshes[part]) : nullptr};
             if (const auto* const shape{mesh ? _findShape(mesh->Value) : nullptr}) {
-                _solids.push_back(PlaceSolid({.Kind = SolidKind::Mesh, .Shape = shape}, world, _origin));
-                _foundSolidOwners.push_back({.Entity = entity, .Kind = SolidKind::Mesh, .Part = part});
+                _solids.push_back(PlaceSolid(SolidMesh{.Triangles = shape}, world, _origin));
+                _foundSolidOwners.push_back({.Entity = entity, .Kind = _solids.back().Shape.index(), .Part = part});
             }
         }
     }
@@ -642,7 +749,7 @@ uint32_t PhysicsSystem::_findSubsteps(const entt::registry& registry, const Phys
         if (from.Position != to.Position || from.Rotation != to.Rotation) {
             // Its center, and its furthest point around it: but a sphere that turns pushes nothing.
             const auto reach{FindReach(to)};
-            const auto turned{to.Kind == SolidKind::Sphere ? 0.f : FindAngle(from.Rotation, to.Rotation) * reach};
+            const auto turned{std::holds_alternative<SolidSphere>(to.Shape) ? 0.f : FindAngle(from.Rotation, to.Rotation) * reach};
             _movedSolids.push_back({.From = from.Position,
                                     .To = to.Position,
                                     .Reach = reach,
@@ -794,80 +901,8 @@ void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticl
         }
     }
 
-    // A box: its edges. A sphere: three circles. A capsule: a circle at each end, four lines and two half circles over each end.
-    // A mesh: the edges of the box of its triangles.
     for (const auto& solid : _solids) {
-        const auto center{solid.Position + _origin};
-        const std::array axes{solid.Rotation * glm::vec3{1.f, 0.f, 0.f}, solid.Rotation * glm::vec3{0.f, 1.f, 0.f}, solid.Rotation * glm::vec3{0.f, 0.f, 1.f}};
-        if (solid.Kind == SolidKind::Mesh) {
-            // The box of its triangles, in its space: as large as it is, where it is.
-            if (const auto* const shape{solid.Shape}) {
-                const auto corner{[&](const glm::vec3 which) {
-                    return center + solid.Rotation * (glm::mix(shape->GetLower(), shape->GetUpper(), which) * solid.Scale);
-                }};
-                for (auto axis{0uz}; axis < 3; ++axis) {
-                    // The four edges along this axis.
-                    for (const auto first : {0.f, 1.f}) {
-                        for (const auto second : {0.f, 1.f}) {
-                            glm::vec3 from{0.f};
-                            from[static_cast<glm::length_t>((axis + 1) % 3)] = first;
-                            from[static_cast<glm::length_t>((axis + 2) % 3)] = second;
-                            auto to{from};
-                            to[static_cast<glm::length_t>(axis)] = 1.f;
-                            debugLines->Add(corner(from), corner(to), PlaneColor);
-                        }
-                    }
-                }
-            }
-            continue;
-        }
-        if (solid.Kind == SolidKind::Capsule) {
-            const auto radius{solid.Radius};
-            const auto pointAt{[&](const glm::vec3 from, const glm::vec3 first, const glm::vec3 second, const int corner) {
-                const auto angle{glm::two_pi<float>() * static_cast<float>(corner) / static_cast<float>(SphereCircleSides)};
-                return from + radius * (std::cos(angle) * first + std::sin(angle) * second);
-            }};
-            for (const auto end : {-1.f, 1.f}) {
-                const auto endCenter{center + axes[1] * (end * solid.HalfLength)};
-                for (int side{0}; side < SphereCircleSides; ++side) {
-                    debugLines->Add(pointAt(endCenter, axes[0], axes[2], side), pointAt(endCenter, axes[0], axes[2], side + 1), PlaneColor);
-                }
-                // Half a circle over the end, across its X and across its Z.
-                for (const auto across : {axes[0], axes[2]}) {
-                    for (int side{0}; side < SphereCircleSides / 2; ++side) {
-                        debugLines->Add(pointAt(endCenter, across, axes[1] * end, side), pointAt(endCenter, across, axes[1] * end, side + 1), PlaneColor);
-                    }
-                }
-            }
-            for (const auto side : {axes[0], -axes[0], axes[2], -axes[2]}) {
-                debugLines->Add(center + side * radius - axes[1] * solid.HalfLength, center + side * radius + axes[1] * solid.HalfLength, PlaneColor);
-            }
-            continue;
-        }
-        for (auto axis{0uz}; axis < 3; ++axis) {
-            const auto first{axes[(axis + 1) % 3]};
-            const auto second{axes[(axis + 2) % 3]};
-            if (solid.Kind == SolidKind::Sphere) {
-                // Around this axis.
-                for (int side{0}; side < SphereCircleSides; ++side) {
-                    const auto pointAt{[&](const int corner) {
-                        const auto angle{glm::two_pi<float>() * static_cast<float>(corner) / static_cast<float>(SphereCircleSides)};
-                        return center + solid.Radius * (std::cos(angle) * first + std::sin(angle) * second);
-                    }};
-                    debugLines->Add(pointAt(side), pointAt(side + 1), PlaneColor);
-                }
-            } else {
-                // The four edges along this axis.
-                const auto along{axes[axis] * solid.HalfExtents[static_cast<glm::length_t>(axis)]};
-                for (const auto firstSide : {-1.f, 1.f}) {
-                    for (const auto secondSide : {-1.f, 1.f}) {
-                        const auto corner{center + first * (firstSide * solid.HalfExtents[static_cast<glm::length_t>((axis + 1) % 3)]) +
-                                          second * (secondSide * solid.HalfExtents[static_cast<glm::length_t>((axis + 2) % 3)])};
-                        debugLines->Add(corner - along, corner + along, PlaneColor);
-                    }
-                }
-            }
-        }
+        std::visit([&](const auto& shape) { DrawShape(*debugLines, solid, solid.Position + _origin, shape); }, solid.Shape);
     }
 }
 

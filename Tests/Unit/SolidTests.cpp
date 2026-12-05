@@ -12,16 +12,17 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <variant>
 #include <vector>
 
 namespace {
 
 constexpr float Step{1.f / 60.f};
 
-constexpr Solid UnitSphere{.Kind = SolidKind::Sphere, .Position = {1.f, 2.f, 3.f}, .Radius = 0.5f};
+constexpr Solid UnitSphere{.Shape = SolidSphere{.Radius = 0.5f}, .Position = {1.f, 2.f, 3.f}};
 
 // 2 m wide, 1 high, 4 deep.
-constexpr Solid Slab{.Kind = SolidKind::Box, .Position = {1.f, 2.f, 3.f}, .HalfExtents = {1.f, 0.5f, 2.f}};
+constexpr Solid Slab{.Shape = SolidBox{.HalfExtents = {1.f, 0.5f, 2.f}}, .Position = {1.f, 2.f, 3.f}};
 
 }
 
@@ -91,7 +92,7 @@ TEST(Solid, ABoxThatIsTurnedHasItsFacesTurnedWithIt) {
 
 TEST(Solid, TheSurfaceOfACapsuleIsItsRadiusFromItsAxis) {
     // Half a meter thick around an axis of 2 m along Y, from (1, 1, 3) to (1, 3, 3).
-    constexpr Solid pill{.Kind = SolidKind::Capsule, .Position = {1.f, 2.f, 3.f}, .Radius = 0.5f, .HalfLength = 1.f};
+    constexpr Solid pill{.Shape = SolidCapsule{.Radius = 0.5f, .HalfLength = 1.f}, .Position = {1.f, 2.f, 3.f}};
 
     // Beside it: away from its axis.
     const auto beside{FindSurfaceDistance(pill, {3.f, 2.4f, 3.f})};
@@ -119,10 +120,9 @@ TEST(Solid, TheSurfaceOfACapsuleIsItsRadiusFromItsAxis) {
 
 TEST(Solid, ACapsuleThatIsTurnedHasItsAxisTurnedWithIt) {
     // A quarter of a turn around Z: its axis is along X, from (0, 2, 3) to (2, 2, 3).
-    const Solid lying{.Kind = SolidKind::Capsule,
+    const Solid lying{.Shape = SolidCapsule{.Radius = 0.5f, .HalfLength = 1.f},
                       .Position = {1.f, 2.f, 3.f},
-                      .Rotation = glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f}),
-                      .Radius = 0.5f, .HalfLength = 1.f};
+                      .Rotation = glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f})};
     const auto over{FindSurfaceDistance(lying, {1.7f, 4.f, 3.f})};
     EXPECT_VEC3_NEAR(over.WayOut, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
     EXPECT_NEAR(over.Distance, 1.5f, 1e-6f);
@@ -147,7 +147,7 @@ TriangleBvh MakeFloor() {
 
 TEST(Solid, AMeshHasNoInsideSoAPointIsAlwaysOutOfIt) {
     const auto floor{MakeFloor()};
-    const Solid mesh{.Kind = SolidKind::Mesh, .Shape = &floor};
+    const Solid mesh{.Shape = SolidMesh{.Triangles = &floor}};
     const auto below{FindSurfaceDistance(mesh, {0.2f, -0.05f, 0.3f})};
     EXPECT_VEC3_NEAR(below.WayOut, glm::vec3(0.f, -1.f, 0.f), 1e-6f);
     EXPECT_NEAR(below.Distance, 0.05f, 1e-6f);
@@ -155,7 +155,7 @@ TEST(Solid, AMeshHasNoInsideSoAPointIsAlwaysOutOfIt) {
 
 TEST(Solid, AParticleThatWentThroughAMeshIsOnTheSideItCameFrom) {
     const auto floor{MakeFloor()};
-    const Solid mesh{.Kind = SolidKind::Mesh, .Position = {0.f, 1.f, 0.f}, .Scale = 2.f, .Shape = &floor};
+    const Solid mesh{.Shape = SolidMesh{.Scale = 2.f, .Triangles = &floor}, .Position = {0.f, 1.f, 0.f}};
     const auto through{FindContact(mesh, {0.2f, 1.1f, 0.3f}, {0.2f, 0.95f, 0.3f}, 0.02f)};
     EXPECT_VEC3_NEAR(through.WayOut, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
     EXPECT_NEAR(through.Distance, -0.05f, 1e-6f);
@@ -163,7 +163,7 @@ TEST(Solid, AParticleThatWentThroughAMeshIsOnTheSideItCameFrom) {
 
 TEST(Solid, AMeshIsLookedForOnlyAsFarAsTheParticleWentAndItsRadius) {
     const auto floor{MakeFloor()};
-    const Solid mesh{.Kind = SolidKind::Mesh, .Shape = &floor};
+    const Solid mesh{.Shape = SolidMesh{.Triangles = &floor}};
     EXPECT_EQ(FindContact(mesh, {0.f, 5.f, 0.f}, {0.f, 4.9f, 0.f}, 0.1f).Distance, std::numeric_limits<float>::max());
     EXPECT_NEAR(FindContact(mesh, {0.f, 0.15f, 0.f}, {0.f, 0.05f, 0.f}, 0.1f).Distance, 0.05f, 1e-6f);
 }
@@ -180,7 +180,7 @@ TEST(MovingSolids, ASolidThatIsSetIsThereAtOnce) {
     solids.Set(std::vector{UnitSphere, Slab});
     ASSERT_EQ(solids.Get().size(), 2u);
     EXPECT_EQ(solids.Get()[1].Position, Slab.Position);
-    EXPECT_EQ(solids.Get()[1].Kind, SolidKind::Box);
+    EXPECT_TRUE(std::holds_alternative<SolidBox>(solids.Get()[1].Shape));
     solids.BeginStep(Step);
     EXPECT_FALSE(solids.Advance(0.5f)) << "nothing moves";
     EXPECT_EQ(solids.GetMotions()[0].Velocity, glm::vec3{0.f});
@@ -235,9 +235,9 @@ TEST(MovingSolids, ASolidTurnsTheShorterWayRound) {
 TEST(MovingSolids, ASolidTakesTheSizeAndTheKindItIsMovedWithAtOnce) {
     MovingSolids solids{};
     solids.Set(std::vector{Slab});
-    solids.Move(0, {.Kind = SolidKind::Sphere, .Position = {9.f, 0.f, 0.f}, .Radius = 3.f});
-    EXPECT_EQ(solids.Get()[0].Kind, SolidKind::Sphere);
-    EXPECT_EQ(solids.Get()[0].Radius, 3.f);
+    solids.Move(0, {.Shape = SolidSphere{.Radius = 3.f}, .Position = {9.f, 0.f, 0.f}});
+    ASSERT_TRUE(std::holds_alternative<SolidSphere>(solids.Get()[0].Shape));
+    EXPECT_EQ(std::get<SolidSphere>(solids.Get()[0].Shape).Radius, 3.f);
     EXPECT_EQ(solids.Get()[0].Position, Slab.Position) << "where it is, until the step";
 }
 

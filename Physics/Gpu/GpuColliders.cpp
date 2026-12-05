@@ -5,12 +5,26 @@
 
 #include <algorithm>
 #include <limits>
+#include <type_traits>
+#include <variant>
 
 namespace {
 
 // As the bindings of MeshNodes and MeshVertices in ParticleColliders.glsl.
 constexpr GLuint MeshNodeUnit{0};
 constexpr GLuint MeshVertexUnit{1};
+
+// As ParticleColliders.glsl reads the kinds and their sizes.
+static_assert(std::is_same_v<std::variant_alternative_t<0, SolidShape>, SolidSphere> &&
+              std::is_same_v<std::variant_alternative_t<1, SolidShape>, SolidBox> &&
+              std::is_same_v<std::variant_alternative_t<2, SolidShape>, SolidCapsule> &&
+              std::is_same_v<std::variant_alternative_t<3, SolidShape>, SolidMesh>);
+
+// A function for each kind, for std::visit.
+template<typename... Visits>
+struct Overloaded : Visits... {
+    using Visits::operator()...;
+};
 
 }
 
@@ -109,7 +123,7 @@ void GpuColliders::_upload() {
     for (auto solid{0uz}; solid < solids.size(); ++solid) {
         const auto& rotation{solids[solid].Rotation};
         // Its kind as the number the shaders know it by.
-        _transfer.emplace_back(solids[solid].Position, static_cast<float>(std::to_underlying(solids[solid].Kind)));
+        _transfer.emplace_back(solids[solid].Position, static_cast<float>(solids[solid].Shape.index()));
         _transfer.emplace_back(rotation.x, rotation.y, rotation.z, rotation.w);
         _transfer.push_back(_packSizes(solids[solid]));
         _transfer.emplace_back(motions[solid].Velocity, 0.f);
@@ -119,20 +133,16 @@ void GpuColliders::_upload() {
 }
 
 glm::vec4 GpuColliders::_packSizes(const Solid& solid) {
-    switch (solid.Kind) {
-        case SolidKind::Sphere:
-            return {solid.Radius, 0.f, 0.f, 0.f};
-        case SolidKind::Box:
-            return {solid.HalfExtents, 0.f};
-        case SolidKind::Capsule:
-            return {solid.Radius, solid.HalfLength, 0.f, 0.f};
-        case SolidKind::Mesh: {
-            // A mesh without a shape stops nothing.
-            static const TriangleBvh noTriangles{};
-            return {solid.Scale, static_cast<float>(_findMeshRoot(solid.Shape ? *solid.Shape : noTriangles)), 0.f, 0.f};
-        }
-    }
-    std::unreachable();
+    return std::visit(Overloaded{[](const SolidSphere& sphere) { return glm::vec4{sphere.Radius, 0.f, 0.f, 0.f}; },
+                                 [](const SolidBox& box) { return glm::vec4{box.HalfExtents, 0.f}; },
+                                 [](const SolidCapsule& capsule) { return glm::vec4{capsule.Radius, capsule.HalfLength, 0.f, 0.f}; },
+                                 [this](const SolidMesh& mesh) {
+                                     // A mesh without triangles stops nothing.
+                                     static const TriangleBvh noTriangles{};
+                                     const auto root{_findMeshRoot(mesh.Triangles ? *mesh.Triangles : noTriangles)};
+                                     return glm::vec4{mesh.Scale, static_cast<float>(root), 0.f, 0.f};
+                                 }},
+                      solid.Shape);
 }
 
 uint32_t GpuColliders::_findMeshRoot(const TriangleBvh& shape) {

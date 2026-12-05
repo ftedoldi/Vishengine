@@ -10,7 +10,7 @@ layout (std430, binding = 5) readonly buffer Colliders { vec4 colliders[]; };
 
 const uint PlaneSize = 2;
 const uint SolidSize = 5;
-// As SolidKind.
+// The places of the kinds in SolidShape (Solid.h).
 const float Sphere = 0.0;
 const float Box = 1.0;
 const float Capsule = 2.0;
