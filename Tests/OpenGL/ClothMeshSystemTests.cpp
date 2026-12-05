@@ -427,7 +427,7 @@ TEST_F(ClothMeshSystemTest, DrawsTheClothThatThePhysicsSimulatesOnTheGpu) {
     GpuParticleSolver solver{Paths::GetShadersDirectory()};
     PhysicsSystem physics{Registry, &solver};
     const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f})};
-    const auto cloth{MakeCloth(transform, {.Size = {1.f, 1.f}, .Segments = {6, 6}})};
+    const auto cloth{MakeCloth(transform, {.Size = {1.f, 1.f}, .Segments = {6, 6}, .IsOnGpu = true})};
 
     for (int frame{0}; frame < 30; ++frame) {
         Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = 1.f / 60.f, .FixedSteps = 1, .FixedStepSeconds = 1.f / 60.f, .FixedStepAlpha = 1.f});

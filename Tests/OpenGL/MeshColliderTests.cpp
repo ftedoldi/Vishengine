@@ -66,7 +66,8 @@ protected:
     entt::entity MakeBall(const glm::vec3 position) {
         const auto entity{Registry.create()};
         TransformUtils::AddTransform(Registry, entity, Transform{position});
-        PhysicsFactory::AddLooseParticles(Registry, entity, {.Counts = {1, 1, 1}, .Radius = 0.1f, .Mass = 1.f});
+        // On the GPU when the system has one.
+        PhysicsFactory::AddLooseParticles(Registry, entity, {.Counts = {1, 1, 1}, .Radius = 0.1f, .Mass = 1.f, .IsOnGpu = true});
         return entity;
     }
 

@@ -82,7 +82,9 @@ protected:
         return entity;
     }
 
-    entt::entity MakeRope(const glm::vec3 position, const Rope& rope = {.Length = 2.f, .Segments = 4, .Mass = 1.f, .Radius = 0.f}) {
+    // The objects ask for the GPU: the scene without one has them on the CPU.
+    entt::entity MakeRope(const glm::vec3 position, Rope rope = {.Length = 2.f, .Segments = 4, .Mass = 1.f, .Radius = 0.f}) {
+        rope.IsOnGpu = true;
         return InBoth([&](entt::registry& registry) {
             const auto entity{registry.create()};
             TransformUtils::AddTransform(registry, entity, Transform{position});
@@ -91,7 +93,8 @@ protected:
         });
     }
 
-    entt::entity MakeCloth(const Transform& transform, const Cloth& cloth) {
+    entt::entity MakeCloth(const Transform& transform, Cloth cloth) {
+        cloth.IsOnGpu = true;
         return InBoth([&](entt::registry& registry) {
             const auto entity{registry.create()};
             TransformUtils::AddTransform(registry, entity, transform);
@@ -100,7 +103,8 @@ protected:
         });
     }
 
-    entt::entity MakeLooseParticles(const glm::vec3 position, const LooseParticles& particles = {.Counts = {3, 3, 3}, .Radius = 0.1f, .Mass = 0.1f}) {
+    entt::entity MakeLooseParticles(const glm::vec3 position, LooseParticles particles = {.Counts = {3, 3, 3}, .Radius = 0.1f, .Mass = 0.1f}) {
+        particles.IsOnGpu = true;
         return InBoth([&](entt::registry& registry) {
             const auto entity{registry.create()};
             TransformUtils::AddTransform(registry, entity, Transform{position});
@@ -296,7 +300,7 @@ protected:
 // Who simulates what
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(GpuPhysicsSystemTest, AllTheObjectsAreOnTheGpu) {
+TEST_F(GpuPhysicsSystemTest, TheObjectsThatAskForTheGpuAreOnIt) {
     const auto rope{MakeRope({0.f, 0.f, 0.f})};
     const auto cloth{MakeCloth(Transform{{5.f, 0.f, 0.f}}, SmallCloth)};
     const auto block{MakeLooseParticles({10.f, 0.f, 0.f})};
@@ -318,6 +322,34 @@ TEST_F(GpuPhysicsSystemTest, AllTheObjectsAreOnTheGpu) {
         EXPECT_FALSE(Cpu.Registry.get<ParticleBody>(entity).IsOnGpu);
     }
     EXPECT_EQ(Cpu.Registry.get<ParticleBody>(block).Particles.First, 5u + 81u);
+}
+
+TEST_F(GpuPhysicsSystemTest, TheObjectsThatDoNotAskForTheGpuAreOnTheCpuNextToTheOthers) {
+    auto& registry{Gpu.Registry};
+    const auto onCpu{registry.create()};
+    TransformUtils::AddTransform(registry, onCpu, Transform{{0.f, 0.f, 0.f}});
+    PhysicsFactory::AddCloth(registry, onCpu, SmallCloth);
+    const auto onGpu{registry.create()};
+    TransformUtils::AddTransform(registry, onGpu, Transform{{5.f, 0.f, 0.f}});
+    auto asked{SmallCloth};
+    asked.IsOnGpu = true;
+    PhysicsFactory::AddCloth(registry, onGpu, asked);
+    Frame(0);
+
+    const auto& cpuBody{registry.get<ParticleBody>(onCpu)};
+    const auto& gpuBody{registry.get<ParticleBody>(onGpu)};
+    EXPECT_FALSE(cpuBody.IsOnGpu);
+    EXPECT_TRUE(gpuBody.IsOnGpu);
+    // Each the first one of its solver.
+    EXPECT_EQ(cpuBody.Particles.First, 0u);
+    EXPECT_EQ(gpuBody.Particles.First, 0u);
+    EXPECT_EQ(Gpu.System->GetSolver().GetParticleCount(), 81u);
+    EXPECT_EQ(GpuSolver->GetParticleCount(), 81u);
+    // Both are drawn: the one on the CPU from its positions, the one on the GPU from its buffers.
+    ASSERT_EQ(Gpu.Shapes.Shapes.size(), 1u);
+    EXPECT_EQ(Gpu.Shapes.Shapes[0].Entity, onCpu);
+    ASSERT_EQ(Gpu.Shapes.GpuShapes.size(), 1u);
+    EXPECT_EQ(Gpu.Shapes.GpuShapes[0].Entity, onGpu);
 }
 
 TEST_F(GpuPhysicsSystemTest, TheSettingsGoToTheSolverOnTheGpu) {
@@ -528,7 +560,7 @@ TEST_F(GpuPhysicsSystemTest, ARopeThatCollidesWithItselfDoesNotFallIntoItself) {
     const auto rope{InBoth([&](entt::registry& registry) {
         const auto entity{registry.create()};
         TransformUtils::AddTransform(registry, entity, Transform{{0.f, 0.3f, 0.f}, down});
-        PhysicsFactory::AddRope(registry, entity, {.Length = 2.f, .Segments = 20, .Mass = 0.5f, .Radius = 0.02f, .CollidesWithItself = true});
+        PhysicsFactory::AddRope(registry, entity, {.Length = 2.f, .Segments = 20, .Mass = 0.5f, .Radius = 0.02f, .CollidesWithItself = true, .IsOnGpu = true});
         return entity;
     })};
     // Of the length of a segment, how far the two particles that are the closest are: of the ones that no segment links.
@@ -563,6 +595,7 @@ TEST_F(GpuPhysicsSystemTest, AClothIsMadeAgainWhenItsDescriptionIsReplacedAsOnTh
     auto other{SmallCloth};
     other.Size = {2.f, 3.f};
     other.Segments = {4, 6};
+    other.IsOnGpu = true;
     for (auto* const world : {&Gpu, &Cpu}) {
         PhysicsFactory::AddCloth(world->Registry, cloth, other);
         world->Registry.remove<Rope>(rope);

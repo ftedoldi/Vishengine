@@ -28,9 +28,11 @@ struct PhysicsSettings;
 // The fixed particles of an object (the end of a rope, the pins of a cloth) are its anchors: they follow its entity.
 // A step is divided into the substeps of PhysicsSettings, or into more when a collider goes faster than an object that is kept
 // out of itself can follow: see _findSubsteps().
-// One of two solvers, which do the same with the same objects: the one on the GPU, when the system is given one, or else the one
-// on the CPU, which the system keeps. All the objects are in the same one, so that the particles of any of them touch the ones of
-// the others. The particles of the GPU stay there: ClothShapes says in which buffers the ones of the cloths are, and
+// Two solvers, which do the same, as the physics engines of games do: the one on the CPU, which the system keeps, for most objects,
+// the ones that the game reads, and few; and the one on the GPU, when the system is given one, for the objects whose description
+// asks for it (IsOnGpu): many particles that the game does not read, as debris or a heap of sand. An object that asks for the GPU
+// when there is none is on the CPU. All the colliders stop the particles of both, but the particles of one solver do not touch the
+// ones of the other. The particles of the GPU stay there: ClothShapes says in which buffers the ones of the cloths are, and
 // ParticleLines in which ones their debug lines are drawn from. Nothing is read back.
 // A class for the solver, and for the bodies to free: collected when a ParticleBody goes (a registry binding, see RegistryBindings:
 // bookkeeping only), freed in the next update.
@@ -59,7 +61,7 @@ public:
 
     void Update(entt::registry& registry);
 
-    // The one on the CPU, which has nothing when the system was given the one on the GPU. Read only: for the tests and the tools.
+    // The one on the CPU: the objects that are not on the GPU. Read only: for the tests and the tools.
     [[nodiscard]] const ParticleSolver& GetSolver() const;
 
 private:
@@ -144,9 +146,10 @@ private:
 
     // Adds the particles and the constraints of an object to one of the solvers, and its ParticleBody to entity. positions: in the
     // space of the entity, which is at world; the fixed ones (inverse mass 0) become its anchors. The constraints refer to the
-    // particles by their index in positions. The object goes to the solver on the GPU, when there is one.
+    // particles by their index in positions. The object goes to the solver on the GPU when isOnGpu and there is one, else to the
+    // one on the CPU.
     void _addBody(entt::registry& registry, entt::entity entity, const Transform& world, std::span<const glm::vec3> positions,
-                  std::span<const float> inverseMasses, ParticleCollision collision, std::span<const DistanceConstraint> constraints);
+                  std::span<const float> inverseMasses, ParticleCollision collision, std::span<const DistanceConstraint> constraints, bool isOnGpu);
 
     // solverPositions: the same positions, in the space of the solvers. Returns where the particles are in the solver.
     template<typename Solver>

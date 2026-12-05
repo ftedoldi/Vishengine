@@ -1347,7 +1347,7 @@ TEST_F(RenderPipelineTest, AClothThatFallsOnTheGpuIsDrawnWhenItComesIntoView) {
     // above it, and nothing holds it.
     const auto cloth{Registry.create()};
     TransformUtils::AddTransform(Registry, cloth, Transform{{0.f, 21.f, -2.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{1.f, 0.f, 0.f})});
-    PhysicsFactory::AddCloth(Registry, cloth, {.Size = {2.f, 2.f}, .Segments = {8, 8}, .Pins = ClothPins::None});
+    PhysicsFactory::AddCloth(Registry, cloth, {.Size = {2.f, 2.f}, .Segments = {8, 8}, .Pins = ClothPins::None, .IsOnGpu = true});
 
     // It falls through the view in the third second, at 20 m/s: in front of the middle of it for 6 frames.
     auto framesInTheMiddle{0};

@@ -51,4 +51,7 @@ struct Cloth {
     // entity does faster than a quarter of that carries the cloth as a whole, as it is, instead of pulling it by its pins. An
     // entity that jumps takes its cloth with it.
     bool CollidesWithItself{true};
+
+    // Simulated on the GPU instead of the CPU: see PhysicsSystem. For many objects that the game does not read, as an effect.
+    bool IsOnGpu{false};
 };

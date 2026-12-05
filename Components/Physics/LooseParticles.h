@@ -14,4 +14,7 @@ struct LooseParticles {
 
     // Of each particle, in kilograms.
     float Mass{0.05f};
+
+    // Simulated on the GPU instead of the CPU: see PhysicsSystem. For many particles that the game does not read, as debris.
+    bool IsOnGpu{false};
 };

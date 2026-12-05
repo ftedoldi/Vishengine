@@ -223,7 +223,8 @@ void PhysicsSystem::_makeRopes(entt::registry& registry) {
         // Its own segments overlap where they meet: its particles do not collide with each other as spheres of its thickness.
         // They are kept as far from each other as a segment is long, when it is told to stay out of itself.
         _addBody(registry, entity, TransformUtils::ComputeWorldTransform(registry, entity), _bodyPositions, _bodyInverseMasses,
-                 {.Radius = rope.Radius, .WithEachOther = false, .SelfDistance = rope.CollidesWithItself ? segmentLength : 0.f}, _bodyConstraints);
+                 {.Radius = rope.Radius, .WithEachOther = false, .SelfDistance = rope.CollidesWithItself ? segmentLength : 0.f}, _bodyConstraints,
+                 rope.IsOnGpu);
     }
 }
 
@@ -289,7 +290,7 @@ void PhysicsSystem::_makeCloths(entt::registry& registry) {
         // each other as its squares are large, when it is told to stay out of itself.
         _addBody(registry, entity, TransformUtils::ComputeWorldTransform(registry, entity), _bodyPositions, _bodyInverseMasses,
                  {.Radius = cloth.Radius, .WithEachOther = false, .SelfDistance = cloth.CollidesWithItself ? std::min(spacing.x, spacing.y) : 0.f},
-                 _bodyConstraints);
+                 _bodyConstraints, cloth.IsOnGpu);
     }
 }
 
@@ -313,20 +314,20 @@ void PhysicsSystem::_makeLooseParticles(entt::registry& registry) {
         }
         _bodyInverseMasses.assign(_bodyPositions.size(), 1.f / loose.Mass);
         _addBody(registry, entity, TransformUtils::ComputeWorldTransform(registry, entity), _bodyPositions, _bodyInverseMasses,
-                 {.Radius = loose.Radius, .WithEachOther = true}, {});
+                 {.Radius = loose.Radius, .WithEachOther = true}, {}, loose.IsOnGpu);
     }
 }
 
 void PhysicsSystem::_addBody(entt::registry& registry, const entt::entity entity, const Transform& world, const std::span<const glm::vec3> positions,
                              const std::span<const float> inverseMasses, const ParticleCollision collision,
-                             const std::span<const DistanceConstraint> constraints) {
+                             const std::span<const DistanceConstraint> constraints, const bool isOnGpu) {
     // From the space of the entity to the one of the solvers. Not its scale: the sizes of an object are in meters.
     std::vector<glm::vec3> solverPositions(positions.size());
     std::ranges::transform(positions, solverPositions.begin(),
                            [&](const glm::vec3 position) { return world.Position + world.Rotation * position - _origin; });
 
-    // All in the same solver: the particles of one do not touch the ones of the other.
-    if (_gpuSolver) {
+    // Its particles touch only the ones of the objects in the same solver.
+    if (isOnGpu && _gpuSolver) {
         static_cast<void>(_addBodyTo(*_gpuSolver, _gpuBodies, true, registry, entity, world, positions, solverPositions, inverseMasses, collision, constraints));
         return;
     }

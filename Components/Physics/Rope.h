@@ -25,4 +25,7 @@ struct Rope {
     // segments of 10 cm and 10 substeps), so the end of a rope that whips is slower than it would be, and what its entity does
     // faster than a quarter of that carries the rope as a whole.
     bool CollidesWithItself{false};
+
+    // Simulated on the GPU instead of the CPU: see PhysicsSystem. For many objects that the game does not read, as an effect.
+    bool IsOnGpu{false};
 };
