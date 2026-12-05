@@ -55,8 +55,9 @@ void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const 
     // Every vertex makes the box of its cloth smaller than the largest and larger than the smallest: it starts inside out.
     _sortableBounds.resize(cloths.size() * NumbersInABox);
     for (auto cloth{0uz}; cloth < cloths.size(); ++cloth) {
-        std::ranges::fill_n(_sortableBounds.begin() + cloth * NumbersInABox, 3, std::numeric_limits<uint32_t>::max());
-        std::ranges::fill_n(_sortableBounds.begin() + cloth * NumbersInABox + 3, 3, 0u);
+        const auto box{std::span{_sortableBounds}.subspan(cloth * NumbersInABox, NumbersInABox)};
+        std::ranges::fill(box.first(3), std::numeric_limits<uint32_t>::max());
+        std::ranges::fill(box.last(3), 0u);
     }
     const auto areBoundsAwaited{_boundsSync != nullptr};
     const auto boundsBuffer{areBoundsAwaited ? _unreadBoundsBuffer.GetId() : _boundsBuffer.GetId()};

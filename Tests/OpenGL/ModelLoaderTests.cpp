@@ -70,7 +70,7 @@ protected:
 
     const Texture* TextureOf(const std::string_view name) { return Assets->Textures.Get(MaterialOf(name).TextureDiffuse); }
 
-    std::string ImageFile() { return TestAssets::MakeBmp(1, 2, {Color{255, 0, 0, 255}, Color{0, 0, 255, 255}}, true); }
+    static std::string ImageFile() { return TestAssets::MakeBmp(1, 2, {Color{255, 0, 0, 255}, Color{0, 0, 255, 255}}, true); }
 
     entt::registry Registry{};
     TempDirectory Directory{};

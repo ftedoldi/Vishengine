@@ -612,6 +612,7 @@ TEST_F(PhysicsSystemTest, MovingTheOriginDoesNotCarryTheCloths) {
     Run(1);
     // In the space of the solver, which moved; and what it does in a step.
     std::vector<glm::vec3> expected{};
+    expected.reserve(before.size());
     for (const auto particle : before) {
         expected.push_back(particle - Settings.Origin);
     }

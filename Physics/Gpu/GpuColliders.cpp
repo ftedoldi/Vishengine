@@ -151,7 +151,8 @@ uint32_t GpuColliders::_findMeshRoot(const TriangleBvh& shape) {
     }
     // Numbered after the ones already there.
     const auto firstNode{static_cast<uint32_t>(_meshNodes.size() / 2)};
-    const auto firstTriangle{static_cast<float>(_meshVertices.size() / 3)};
+    const auto triangleCount{_meshVertices.size() / 3};
+    const auto firstTriangle{static_cast<float>(triangleCount)};
     for (const auto& node : shape.GetNodes()) {
         const auto isLeaf{node.Count > 0.f};
         _meshNodes.emplace_back(node.Lower, node.First + (isLeaf ? firstTriangle : static_cast<float>(firstNode)));

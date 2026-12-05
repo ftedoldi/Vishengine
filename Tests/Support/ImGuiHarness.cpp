@@ -10,6 +10,15 @@
 
 namespace {
 
+// From first, a step at a time, while before end: counted, so that the rounding of a float that grows cannot add or lose one.
+std::vector<float> Steps(const float first, const float end, const float step) {
+    std::vector<float> steps{};
+    for (int i{0}; first + static_cast<float>(i) * step < end; ++i) {
+        steps.push_back(first + static_cast<float>(i) * step);
+    }
+    return steps;
+}
+
 // There is no renderer: acknowledge the texture requests as a backend would.
 void AcknowledgeTextures() {
     for (ImTextureData* const texture : ImGui::GetPlatformIO().Textures) {
@@ -207,16 +216,11 @@ bool ImGuiHarness::Hover(const ImGuiID id, const ImGuiWindow* const window) {
     const ImRect area{window->InnerRect};
 
     // The left border is tried last: there, a click on a tree row would fall on its expansion arrow.
-    std::vector<float> columns{};
     constexpr float leftBorder{60.f};
-    for (float x{area.Min.x + leftBorder}; x < area.Max.x; x += xStep) {
-        columns.push_back(x);
-    }
-    for (float x{area.Min.x + 3.f}; x < std::min(area.Min.x + leftBorder, area.Max.x); x += xStep) {
-        columns.push_back(x);
-    }
+    auto columns{Steps(area.Min.x + leftBorder, area.Max.x, xStep)};
+    columns.append_range(Steps(area.Min.x + 3.f, std::min(area.Min.x + leftBorder, area.Max.x), xStep));
 
-    for (float y{area.Min.y + 2.f}; y < area.Max.y; y += yStep) {
+    for (const float y : Steps(area.Min.y + 2.f, area.Max.y, yStep)) {
         for (const float x : columns) {
             ImGui::GetIO().AddMousePosEvent(x, y);
             Frame();

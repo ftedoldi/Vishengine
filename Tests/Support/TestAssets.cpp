@@ -29,7 +29,7 @@ std::string MakeBmp(const int width, const int height, const std::vector<Color>&
     for (int y{height - 1}; y >= 0; --y) {
         std::string row{};
         for (int x{0}; x < width; ++x) {
-            const auto& color{pixels.at(static_cast<std::size_t>(y * width + x))};
+            const auto& color{pixels.at(static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x))};
             row.push_back(static_cast<char>(color.b));
             row.push_back(static_cast<char>(color.g));
             row.push_back(static_cast<char>(color.r));

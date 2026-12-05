@@ -47,9 +47,6 @@ private:
 
     void _makeMesh(entt::registry& registry, entt::entity entity, const Cloth& cloth);
 
-    // Of a cloth that is no longer one, or that was made again with other squares.
-    void _removeMesh(entt::registry& registry, entt::entity entity);
-
     // The cloths whose particles are on the GPU.
     void _moveOnGpu(entt::registry& registry, const ClothShapes& shapes);
 

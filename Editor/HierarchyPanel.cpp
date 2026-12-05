@@ -109,87 +109,7 @@ void ConnectAll(entt::registry& registry, HierarchyPanel* const panel, auto conn
     (connect(registry.template on_destroy<Components>(), panel), ...);
 }
 
-}
-
-// A visible row of the tree, i.e. one whose ancestors are all expanded.
-struct HierarchyPanel::Row {
-    static constexpr std::size_t NoParent{static_cast<std::size_t>(-1)};
-
-    entt::entity Entity{entt::null};
-    std::size_t Parent{NoParent};
-    // The row after the last descendant.
-    std::size_t SubtreeEnd{};
-    bool HasChildren{};
-};
-
-// Here, where Row is known: the members are made, and destroyed if one throws.
-HierarchyPanel::HierarchyPanel() = default;
-
-HierarchyPanel::~HierarchyPanel() {
-    _stopObserving();
-}
-
-void HierarchyPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
-    if (!ImGui::Begin("Hierarchy", &IsVisible)) {
-        ImGui::End();
-        return;
-    }
-
-    const auto selected{EditorSelection::GetSelected(registry)};
-    _observe(registry);
-    _updateEntities(registry);
-    if (selected != _lastSelected) {
-        _revealSelection(selected, registry);
-        _lastSelected = selected;
-    }
-
-    // Header: search field and "create" button.
-    const float buttonWidth{ImGui::GetFrameHeight()};
-    EditorWidgets::SearchField("HierarchySearch", _search, "Search entities...",
-                               ImGui::GetContentRegionAvail().x - buttonWidth - ImGui::GetStyle().ItemSpacing.x);
-    ImGui::SameLine();
-    if (EditorWidgets::IconButton("##Create", Icon::Plus, "Create entity")) {
-        ImGui::OpenPopup("CreateEntityMenu");
-    }
-    if (ImGui::BeginPopup("CreateEntityMenu")) {
-        _drawCreateMenuItems(registry);
-        ImGui::EndPopup();
-    }
-    ImGui::Separator();
-
-    ImGui::BeginChild("##HierarchyTree", ImVec2{0.f, 0.f});
-
-    if (_entities.empty()) {
-        EditorWidgets::EmptyState("The scene is empty.\nRight-click or press + to create an entity.");
-    } else if (_search[0] != '\0') {
-        _drawSearchResults(registry);
-    } else {
-        _drawTree(registry);
-    }
-
-    // Click on empty space clears the selection; right-click opens the creation menu.
-    if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        EditorSelection::Clear(registry);
-    }
-    if (ImGui::BeginPopupContextWindow("##HierarchyContext", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
-        _drawCreateMenuItems(registry);
-        ImGui::EndPopup();
-    }
-    ImGui::EndChild();
-
-    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&
-        ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
-        if (const auto selectedEntity{EditorSelection::GetSelected(registry)}; selectedEntity != entt::null) {
-            registry.emplace_or_replace<DeadTag>(selectedEntity);
-        }
-    }
-
-    ImGui::End();
-}
-
-#pragma region Private drawing
-
-void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
+void DrawCreateMenuItems(entt::registry& registry) {
     ImGui::TextDisabled("Create");
     ImGui::Separator();
     if (ImGui::MenuItem("Empty Entity")) {
@@ -252,6 +172,95 @@ void HierarchyPanel::_drawCreateMenuItems(entt::registry& registry) {
         PhysicsFactory::AddCapsuleCollider(registry, makeObject("Physics Capsule", inFrontOfTheCamera({0.f, -0.5f, -6.f})));
     }
 }
+
+void DrawEntityContextMenu(const entt::entity entity, entt::registry& registry) {
+    if (ImGui::BeginPopupContextItem("##EntityContext")) {
+        if (ImGui::MenuItem("Delete", "Del")) {
+            registry.emplace_or_replace<DeadTag>(entity);
+        }
+        ImGui::EndPopup();
+    }
+}
+
+}
+
+// A visible row of the tree, i.e. one whose ancestors are all expanded.
+struct HierarchyPanel::Row {
+    static constexpr std::size_t NoParent{static_cast<std::size_t>(-1)};
+
+    entt::entity Entity{entt::null};
+    std::size_t Parent{NoParent};
+    // The row after the last descendant.
+    std::size_t SubtreeEnd{};
+    bool HasChildren{};
+};
+
+// Here, where Row is known: the members are made, and destroyed if one throws.
+HierarchyPanel::HierarchyPanel() = default;
+
+HierarchyPanel::~HierarchyPanel() {
+    _stopObserving();
+}
+
+void HierarchyPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
+    if (!ImGui::Begin("Hierarchy", &IsVisible)) {
+        ImGui::End();
+        return;
+    }
+
+    const auto selected{EditorSelection::GetSelected(registry)};
+    _observe(registry);
+    _updateEntities(registry);
+    if (selected != _lastSelected) {
+        _revealSelection(selected, registry);
+        _lastSelected = selected;
+    }
+
+    // Header: search field and "create" button.
+    const float buttonWidth{ImGui::GetFrameHeight()};
+    EditorWidgets::SearchField("HierarchySearch", _search, "Search entities...",
+                               ImGui::GetContentRegionAvail().x - buttonWidth - ImGui::GetStyle().ItemSpacing.x);
+    ImGui::SameLine();
+    if (EditorWidgets::IconButton("##Create", Icon::Plus, "Create entity")) {
+        ImGui::OpenPopup("CreateEntityMenu");
+    }
+    if (ImGui::BeginPopup("CreateEntityMenu")) {
+        DrawCreateMenuItems(registry);
+        ImGui::EndPopup();
+    }
+    ImGui::Separator();
+
+    ImGui::BeginChild("##HierarchyTree", ImVec2{0.f, 0.f});
+
+    if (_entities.empty()) {
+        EditorWidgets::EmptyState("The scene is empty.\nRight-click or press + to create an entity.");
+    } else if (_search[0] != '\0') {
+        _drawSearchResults(registry);
+    } else {
+        _drawTree(registry);
+    }
+
+    // Click on empty space clears the selection; right-click opens the creation menu.
+    if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        EditorSelection::Clear(registry);
+    }
+    if (ImGui::BeginPopupContextWindow("##HierarchyContext", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+        DrawCreateMenuItems(registry);
+        ImGui::EndPopup();
+    }
+    ImGui::EndChild();
+
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&
+        ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
+        if (const auto selectedEntity{EditorSelection::GetSelected(registry)}; selectedEntity != entt::null) {
+            registry.emplace_or_replace<DeadTag>(selectedEntity);
+        }
+    }
+
+    ImGui::End();
+}
+
+#pragma region Private drawing
 
 void HierarchyPanel::_drawTree(entt::registry& registry) {
     _updateRows(registry);
@@ -342,7 +351,7 @@ bool HierarchyPanel::_drawEntityNode(const std::size_t rowIndex, entt::registry&
     if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen()) {
         EditorSelection::Select(registry, entity);
     }
-    _drawEntityContextMenu(entity, registry);
+    DrawEntityContextMenu(entity, registry);
 
     // Leaves are always open for ImGui.
     if (row.HasChildren && isOpen != wasExpanded) {
@@ -376,18 +385,9 @@ void HierarchyPanel::_drawSearchResults(entt::registry& registry) {
             }
             const auto [icon, iconColor]{GetIcon(registry, entity)};
             DrawRowIcon(iconLeft, ImGui::GetItemRectMin().y, ImGui::GetItemRectSize().y, icon, iconColor);
-            _drawEntityContextMenu(entity, registry);
+            DrawEntityContextMenu(entity, registry);
             ImGui::PopID();
         }
-    }
-}
-
-void HierarchyPanel::_drawEntityContextMenu(const entt::entity entity, entt::registry& registry) {
-    if (ImGui::BeginPopupContextItem("##EntityContext")) {
-        if (ImGui::MenuItem("Delete", "Del")) {
-            registry.emplace_or_replace<DeadTag>(entity);
-        }
-        ImGui::EndPopup();
     }
 }
 

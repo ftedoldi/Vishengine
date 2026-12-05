@@ -29,6 +29,7 @@ protected:
     // The particles are there, and were there before: one after the other. As many vertices, anywhere.
     void SetParticles(const std::vector<glm::vec3>& positions) {
         std::vector<glm::vec4> particles{};
+        particles.reserve(positions.size());
         for (const auto position : positions) {
             particles.emplace_back(position, 1.f);
         }

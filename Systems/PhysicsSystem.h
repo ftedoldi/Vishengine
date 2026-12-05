@@ -134,7 +134,7 @@ private:
     // particles: the ones of the CPU solver.
     void _writeClothShapes(entt::registry& registry, const DrawnParticles& particles, float alpha) const;
 
-    void _drawDebugLines(entt::registry& registry, const DrawnParticles& particles, float alpha) const;
+    void _drawDebugLines(entt::registry& registry, const DrawnParticles& drawn, float alpha) const;
 
     void _writeParticleLines(entt::registry& registry, bool areDrawn, float alpha) const;
 

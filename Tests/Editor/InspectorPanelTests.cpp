@@ -34,7 +34,7 @@ protected:
     }
 
     // The contents of the panel are in an ID scope named after the entity.
-    ImGuiPath Path() const {
+    [[nodiscard]] ImGuiPath Path() const {
         return ImGuiPath{ImGuiHarness::FindWindow("Inspector")}.Int(static_cast<int>(entt::to_integral(Entity)));
     }
 

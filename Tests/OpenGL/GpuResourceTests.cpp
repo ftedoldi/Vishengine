@@ -426,7 +426,8 @@ TEST_F(GlBufferTest, MoveTransfersTheOwnership) {
     const auto id{source.GetId()};
     GlBuffer moved{std::move(source)};
     EXPECT_EQ(moved.GetId(), id);
-    EXPECT_EQ(source.GetId(), 0u);
+    // What is left in the moved one is what is tested.
+    EXPECT_EQ(source.GetId(), 0u);  // NOLINT(bugprone-use-after-move)
 
     auto target{GlBuffer::Create()};
     const auto replacedId{target.GetId()};
@@ -550,7 +551,8 @@ TEST_F(TextureTest, MoveTransfersTheOwnership) {
 
     Texture moved{std::move(source)};
     EXPECT_EQ(TextureID(moved), id);
-    EXPECT_EQ(TextureID(source), 0u);
+    // What is left in the moved one is what is tested.
+    EXPECT_EQ(TextureID(source), 0u);  // NOLINT(bugprone-use-after-move)
 
     auto target{Texture::FromFile(Directory.Write("image", TestAssets::MakeBmp(1, 1, {Blue}, true)).string()).value()};
     const auto replacedId{TextureID(target)};
@@ -789,15 +791,15 @@ protected:
         Target->Bind();
     }
 
-    LineBatch BeginBatch(const glm::vec3 color = {0.f, 1.f, 0.f}) const {
+    [[nodiscard]] LineBatch BeginBatch(const glm::vec3 color = {0.f, 1.f, 0.f}) const {
         return Lines->BeginBatch(Camera.Invert(), glm::perspective(glm::radians(90.f), 1.f, 0.1f, 100.f), color);
     }
 
-    PixelImage Image() const { return ReadTexture(Target->GetColorAttachmentID()); }
+    [[nodiscard]] PixelImage Image() const { return ReadTexture(Target->GetColorAttachmentID()); }
 
     static bool IsLit(const Pixel& pixel) { return pixel.R > 0 || pixel.G > 0 || pixel.B > 0; }
 
-    int LitPixels() const { return Image().Count(IsLit); }
+    [[nodiscard]] int LitPixels() const { return Image().Count(IsLit); }
 
     Transform Camera{};
     std::unique_ptr<LineDrawer> Lines{};
@@ -869,7 +871,7 @@ protected:
 
     void Draw(const ParticleLines& lines) const { Drawer->Draw(lines, Camera.Invert(), glm::perspective(glm::radians(90.f), 1.f, 0.1f, 100.f)); }
 
-    int Count(const Pixel& color) const {
+    [[nodiscard]] int Count(const Pixel& color) const {
         return Image().Count([&](const Pixel& pixel) { return pixel == color; });
     }
 

@@ -91,8 +91,10 @@ public:
             materials.push_back(assets.Materials.Add({.ColorDiffuse = {1.f - shade, 0.3f, shade, 1.f}}));
         }
         for (auto i{0uz}; i < objectCount; ++i) {
-            const auto position{center + glm::vec3{static_cast<float>(i % side) - static_cast<float>(side) / 2.f,
-                                                   static_cast<float>(i / side) - static_cast<float>(side) / 2.f, 0.f} * spacing};
+            const auto column{i % side};
+            const auto row{i / side};
+            const auto position{center + glm::vec3{static_cast<float>(column) - static_cast<float>(side) / 2.f,
+                                                   static_cast<float>(row) - static_cast<float>(side) / 2.f, 0.f} * spacing};
             const auto entity{registry.create()};
             TransformUtils::AddTransform(registry, entity, Transform{position});
             const std::array part{MeshNodeFactory::MeshPart{cube, materials[i % materials.size()]}};

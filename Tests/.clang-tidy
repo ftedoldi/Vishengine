@@ -1,0 +1,3 @@
+# The tests seed their random generators with constants, so that a failure happens again.
+InheritParentConfig: true
+Checks: -cert-msc51-cpp

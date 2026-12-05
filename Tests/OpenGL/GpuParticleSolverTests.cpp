@@ -1204,6 +1204,7 @@ TEST_P(GpuManyTouches, ASphereHitByManyAtOnceIsPushedByAllOfThemAndTheMomentumIs
         directions.emplace_back(around * std::cos(angle), height, around * std::sin(angle));
     }
     std::vector<glm::vec3> positions{};
+    positions.reserve(directions.size());
     for (const auto direction : directions) {
         positions.push_back(direction * 0.555f);
     }

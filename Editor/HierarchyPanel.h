@@ -36,16 +36,12 @@ public:
 private:
 #pragma region Private drawing
 
-    void _drawCreateMenuItems(entt::registry& registry);
-
     void _drawTree(entt::registry& registry);
 
     // Draws one row of the tree. Returns whether its ImGui tree node is open (then ImGui::TreePop() must be called).
     bool _drawEntityNode(std::size_t rowIndex, entt::registry& registry);
 
     void _drawSearchResults(entt::registry& registry);
-
-    void _drawEntityContextMenu(entt::entity entity, entt::registry& registry);
 
 #pragma endregion
 

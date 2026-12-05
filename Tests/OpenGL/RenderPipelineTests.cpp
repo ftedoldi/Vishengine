@@ -218,7 +218,7 @@ TEST_F(RenderPipelineTest, DrawsAMeshAtItsPosition) {
     EXPECT_EQ(image.Center(), (Pixel{255, 0, 0, 255}));
     EXPECT_TRUE(IsBackground(image.At(2, 2)));
     // The quad covers half of the view on both axes.
-    EXPECT_NEAR(image.Count([](const Pixel& pixel) { return pixel.R == 255; }), ViewSize * ViewSize / 4, 64);
+    EXPECT_NEAR(image.Count([](const Pixel& pixel) { return pixel.R == 255; }), static_cast<double>(ViewSize * ViewSize) / 4.0, 64);
 }
 
 TEST_F(RenderPipelineTest, AppliesPositionRotationAndScale) {
@@ -1283,7 +1283,7 @@ TEST_F(RenderPipelineTest, PickingSeesTheSameMipmapsAsTheImage) {
     std::mt19937 random{5};
     std::vector<TestAssets::Color> texels{};
     for (int i{0}; i < 128 * 128; ++i) {
-        texels.push_back({255, 0, 0, random() % 10 == 0 ? 255 : 0});
+        texels.emplace_back(255, 0, 0, random() % 10 == 0 ? 255 : 0);
     }
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(128, 128, texels, true)))};

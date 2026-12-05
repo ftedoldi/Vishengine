@@ -40,6 +40,13 @@ void ComputeGridNormals(const std::span<const glm::vec3> vertices, const uint32_
     }
 }
 
+// Of a cloth that is no longer one, or that was made again with other squares.
+void RemoveMesh(entt::registry& registry, const entt::entity entity) {
+    // Its mesh entity goes, and with it the mesh, which nothing else uses.
+    MeshNodeFactory::RemoveMeshes(registry, entity);
+    registry.remove<ClothMesh>(entity);
+}
+
 }
 
 // The mesh that draws a cloth.
@@ -61,7 +68,7 @@ void ClothMeshSystem::Update(entt::registry& registry) {
     // The meshes of the cloths that are no longer cloths go with them.
     _gone.assign_range(registry.view<const ClothMesh>(entt::exclude<Cloth>));
     for (const auto entity : _gone) {
-        _removeMesh(registry, entity);
+        RemoveMesh(registry, entity);
     }
     for (const auto& [entity, first, count] : shapes->Shapes) {
         const auto drawn{_findMesh(registry, entity, count)};
@@ -95,7 +102,7 @@ std::optional<ClothMeshSystem::DrawnCloth> ClothMeshSystem::_findMesh(entt::regi
     // A mesh made for another grid: the cloth was made again with other squares, and gets another.
     if (const auto* const made{registry.try_get<const ClothMesh>(entity)}) {
         if (const auto* const madeMesh{_meshes.Get(made->Shape)}; !madeMesh || madeMesh->VertexCount != particleCount) {
-            _removeMesh(registry, entity);
+            RemoveMesh(registry, entity);
         }
     }
     if (!registry.any_of<ClothMesh, MeshNode>(entity)) {
@@ -114,12 +121,6 @@ void ClothMeshSystem::_makeMesh(entt::registry& registry, const entt::entity ent
     MeshNodeFactory::AddMeshes(registry, entity, _meshes, std::array{MeshNodeFactory::MeshPart{.Shape = shape, .Look = _materials.FindOrAdd(ClothLook)}});
     // Its vertices are the flat grid, until they are moved.
     registry.emplace<ClothMesh>(entity, shape, _meshes.Get(shape)->Bounds);
-}
-
-void ClothMeshSystem::_removeMesh(entt::registry& registry, const entt::entity entity) {
-    // Its mesh entity goes, and with it the mesh, which nothing else uses.
-    MeshNodeFactory::RemoveMeshes(registry, entity);
-    registry.remove<ClothMesh>(entity);
 }
 
 void ClothMeshSystem::_moveOnGpu(entt::registry& registry, const ClothShapes& shapes) {

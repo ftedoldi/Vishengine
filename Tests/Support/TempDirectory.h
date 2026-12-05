@@ -18,9 +18,10 @@ public:
 
 #pragma region Files
 
-    std::filesystem::path Write(const std::filesystem::path& relativePath, std::string_view content) const;
+    // Returns its path. Often called for the file alone: not [[nodiscard]].
+    std::filesystem::path Write(const std::filesystem::path& relativePath, std::string_view content) const;  // NOLINT(modernize-use-nodiscard)
 
-    std::filesystem::path MakeDirectory(const std::filesystem::path& relativePath) const;
+    [[nodiscard]] std::filesystem::path MakeDirectory(const std::filesystem::path& relativePath) const;
 
 #pragma endregion
 

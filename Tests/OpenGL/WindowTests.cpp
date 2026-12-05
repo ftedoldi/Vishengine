@@ -29,7 +29,7 @@ protected:
         EngineWindow = std::make_unique<::Window>(Dispatcher, 900, 600, "Window test");
     }
 
-    GLFWwindow* Handle() const { return EngineWindow->GetGLFWWindow(); }
+    [[nodiscard]] GLFWwindow* Handle() const { return EngineWindow->GetGLFWWindow(); }
 
     template<typename Event>
     struct Recorder {

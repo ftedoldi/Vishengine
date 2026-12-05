@@ -18,11 +18,12 @@ GLenum GlInternalFormat(const AttachmentFormat format) {
     std::unreachable();
 }
 
-GLenum GlFilter(const TextureFilter filter) {
+// glTextureParameteri takes the values as GLint.
+GLint GlFilter(const TextureFilter filter) {
     return filter == TextureFilter::Nearest ? GL_NEAREST : GL_LINEAR;
 }
 
-GLenum GlWrap(const TextureWrap wrap) {
+GLint GlWrap(const TextureWrap wrap) {
     switch (wrap) {
         case TextureWrap::Repeat:        return GL_REPEAT;
         case TextureWrap::ClampToEdge:   return GL_CLAMP_TO_EDGE;
@@ -31,7 +32,8 @@ GLenum GlWrap(const TextureWrap wrap) {
     std::unreachable();
 }
 
-bool IsDepthFormat(const AttachmentFormat format) {
+// Only for the asserts: unused without them.
+[[maybe_unused]] bool IsDepthFormat(const AttachmentFormat format) {
     return format == AttachmentFormat::Depth24Stencil8 ||
            format == AttachmentFormat::Depth32F;
 }

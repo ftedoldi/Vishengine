@@ -50,6 +50,8 @@ GUIDrawer::~GUIDrawer() {
 
 #pragma region Frame
 
+// Not static: the ImGui context is the one that this object made.
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 void GUIDrawer::BeginFrame() {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
@@ -63,6 +65,8 @@ void GUIDrawer::DrawUI(entt::registry& registry, entt::dispatcher& dispatcher) {
     _editorLayer.OnRender(dispatcher, registry);
 }
 
+// Not static: the ImGui context is the one that this object made.
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 void GUIDrawer::Render() {
     ImGui::Render();
 

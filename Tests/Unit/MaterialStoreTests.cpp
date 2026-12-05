@@ -138,7 +138,8 @@ TEST_F(MaterialStoreTest, AHolderCanBeMoved) {
     HeldMaterial first{*Materials, Materials->Add(Red)};
     const auto red{first.Get()};
     HeldMaterial second{std::move(first)};
-    EXPECT_FALSE(first.Get());
+    // What is left in the moved one is what is tested.
+    EXPECT_FALSE(first.Get());  // NOLINT(bugprone-use-after-move)
     EXPECT_EQ(second.Get(), red);
     HeldMaterial third{};
     third = std::move(second);

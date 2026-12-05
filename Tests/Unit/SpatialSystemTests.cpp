@@ -22,6 +22,13 @@ using testing::UnorderedElementsAre;
 
 namespace {
 
+// Where box i of a grid of rows of 40, 3 m apart, starts.
+glm::vec3 GridPosition(const int i) {
+    const auto column{i % 40};
+    const auto row{i / 40};
+    return {static_cast<float>(column) * 3.f, 0.f, static_cast<float>(row) * 3.f};
+}
+
 // Runs the systems in the same order as the game loop.
 class SpatialSystemTest : public testing::Test {
 protected:
@@ -98,7 +105,9 @@ TEST_F(SpatialSystemTest, ManyMovedEntitiesAreFoundWithTheThreads) {
     // A few chunks of the parallel loop, and some entities without a box among them.
     std::vector<entt::entity> entities{};
     for (int i{0}; i < 3000; ++i) {
-        entities.push_back(MakeBoxNode(Registry, {static_cast<float>(i % 60) * 2.f, 0.f, static_cast<float>(i / 60) * -2.f}, 0.4f));
+        const auto column{i % 60};
+        const auto row{i / 60};
+        entities.push_back(MakeBoxNode(Registry, {static_cast<float>(column) * 2.f, 0.f, static_cast<float>(row) * -2.f}, 0.4f));
         SceneTesting::MakeNode(Registry, Transform{{0.f, 0.f, static_cast<float>(i)}});
     }
     ThreadPool threads{4};
@@ -215,17 +224,17 @@ TEST_F(SpatialSystemTest, AnEntityCreatedAndDestroyedInTheSameFrameIsIgnored) {
 TEST_F(SpatialSystemTest, ManyMovingEntitiesStayFindable) {
     std::vector<entt::entity> entities{};
     for (int i{0}; i < 1000; ++i) {
-        entities.push_back(MakeBoxNode(Registry, {static_cast<float>(i % 40) * 3.f, 0.f, static_cast<float>(i / 40) * 3.f}));
+        entities.push_back(MakeBoxNode(Registry, GridPosition(i)));
     }
     Start();
     for (int frame{1}; frame <= 20; ++frame) {
         for (int i{0}; i < 1000; ++i) {
-            MoveTo(entities[static_cast<std::size_t>(i)], {static_cast<float>(i % 40) * 3.f + static_cast<float>(frame) * 2.5f, 0.f, static_cast<float>(i / 40) * 3.f});
+            MoveTo(entities[static_cast<std::size_t>(i)], GridPosition(i) + glm::vec3{static_cast<float>(frame) * 2.5f, 0.f, 0.f});
         }
         Frame();
     }
     for (int i{0}; i < 1000; i += 37) {
-        EXPECT_TRUE(IsFoundAt(entities[static_cast<std::size_t>(i)], {static_cast<float>(i % 40) * 3.f + 50.f, 0.f, static_cast<float>(i / 40) * 3.f}));
+        EXPECT_TRUE(IsFoundAt(entities[static_cast<std::size_t>(i)], GridPosition(i) + glm::vec3{50.f, 0.f, 0.f}));
     }
     EXPECT_EQ(Tree.QueryFrustum(Frustum{}).size(), 1000u);
 }

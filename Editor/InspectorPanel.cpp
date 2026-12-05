@@ -42,43 +42,7 @@ bool IsSameRotation(const glm::quat a, const glm::quat b) {
     return Math::IsNearlyEqual(std::abs(glm::dot(a, b)), 1.f, tolerance);
 }
 
-}
-
-void InspectorPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
-    if (!ImGui::Begin("Inspector", &IsVisible)) {
-        ImGui::End();
-        return;
-    }
-
-    const auto entity{EditorSelection::GetSelected(registry)};
-    if (entity == entt::null || !registry.valid(entity)) {
-        EditorWidgets::EmptyState("Select an entity in the Hierarchy or in the Scene to inspect its components.");
-        ImGui::End();
-        return;
-    }
-
-    ImGui::PushID(static_cast<int>(entt::to_integral(entity)));
-    _drawHeader(entity, registry);
-    ImGui::Spacing();
-
-    _drawTransformComponent(entity, registry);
-    _drawMeshComponent(entity, registry);
-    _drawPointLightComponent(entity, registry);
-    _drawDirectionalLightComponent(entity, registry);
-    _drawCameraComponent(entity, registry);
-    _drawRopeComponent(entity, registry);
-    _drawClothComponent(entity, registry);
-    _drawLooseParticlesComponent(entity, registry);
-    _drawColliderComponents(entity, registry);
-
-    ImGui::Spacing();
-    _drawAddComponentButton(entity, registry);
-    ImGui::PopID();
-
-    ImGui::End();
-}
-
-void InspectorPanel::_drawHeader(const entt::entity entity, entt::registry& registry) {
+void DrawHeader(const entt::entity entity, entt::registry& registry) {
     auto& name{registry.get_or_emplace<Name>(entity)};
 
     std::array<char, 256> buffer{};
@@ -96,46 +60,7 @@ void InspectorPanel::_drawHeader(const entt::entity entity, entt::registry& regi
     ImGui::SetItemTooltip("Entity identifier");
 }
 
-void InspectorPanel::_drawTransformComponent(const entt::entity entity, entt::registry& registry) {
-    if (!registry.all_of<RelativeTransform>(entity)) {
-        return;
-    }
-    if (!EditorWidgets::BeginComponent("Transform", Icon::Translate, EditorTheme::Colors::Accent)) {
-        return;
-    }
-
-    auto transform{registry.get<const RelativeTransform>(entity).Value};
-    bool changed{false};
-    if (EditorWidgets::BeginPropertyTable("TransformProperties")) {
-        changed |= EditorWidgets::Vec3Property("Position", transform.Position, 0.f, 0.05f);
-
-        if (_eulerEntity != entity || !IsSameRotation(_eulerRotation, transform.Rotation)) {
-            _eulerEntity = entity;
-            _eulerRotation = transform.Rotation;
-            _eulerDegrees = glm::degrees(glm::eulerAngles(transform.Rotation));
-        }
-        if (EditorWidgets::Vec3Property("Rotation", _eulerDegrees, 0.f, 0.5f, "%.1f°")) {
-            transform.Rotation = glm::normalize(glm::quat{glm::radians(_eulerDegrees)});
-            _eulerRotation = transform.Rotation;
-            changed = true;
-        }
-
-        // Transforms only support uniform scale.
-        changed |= EditorWidgets::FloatProperty("Scale", transform.Scale, 0.01f, 0.001f, 1000.f);
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        ImGui::TableNextColumn();
-        ImGui::TextColored(EditorTheme::Colors::TextMuted, "Relative to the parent");
-
-        EditorWidgets::EndPropertyTable();
-    }
-    EditorWidgets::EndComponent();
-    if (changed) {
-        TransformUtils::SetRelativeTransform(registry, entity, transform);
-    }
-}
-
-void InspectorPanel::_drawMeshComponent(const entt::entity entity, entt::registry& registry) const {
+void DrawMeshComponent(const entt::entity entity, entt::registry& registry) {
     if (!registry.all_of<MeshNode>(entity)) {
         return;
     }
@@ -164,7 +89,7 @@ void InspectorPanel::_drawMeshComponent(const entt::entity entity, entt::registr
     EditorWidgets::EndComponent();
 }
 
-void InspectorPanel::_drawPointLightComponent(const entt::entity entity, entt::registry& registry) const {
+void DrawPointLightComponent(const entt::entity entity, entt::registry& registry) {
     if (!registry.all_of<PointLight>(entity)) {
         return;
     }
@@ -187,7 +112,7 @@ void InspectorPanel::_drawPointLightComponent(const entt::entity entity, entt::r
     }
 }
 
-void InspectorPanel::_drawDirectionalLightComponent(const entt::entity entity, entt::registry& registry) const {
+void DrawDirectionalLightComponent(const entt::entity entity, entt::registry& registry) {
     if (!registry.all_of<DirectionalLight>(entity)) {
         return;
     }
@@ -231,7 +156,7 @@ void InspectorPanel::_drawDirectionalLightComponent(const entt::entity entity, e
     }
 }
 
-void InspectorPanel::_drawCameraComponent(const entt::entity entity, entt::registry& registry) const {
+void DrawCameraComponent(const entt::entity entity, entt::registry& registry) {
     if (!registry.all_of<Camera>(entity)) {
         return;
     }
@@ -253,7 +178,9 @@ void InspectorPanel::_drawCameraComponent(const entt::entity entity, entt::regis
     EditorWidgets::EndComponent();
 }
 
-void InspectorPanel::_drawRopeComponent(const entt::entity entity, entt::registry& registry) const {
+// The objects made of particles. A change gives the object another description (PhysicsFactory): the physics makes it again
+// from it, at rest where its entity is.
+void DrawRopeComponent(const entt::entity entity, entt::registry& registry) {
     if (!registry.all_of<Rope>(entity)) {
         return;
     }
@@ -289,7 +216,7 @@ void InspectorPanel::_drawRopeComponent(const entt::entity entity, entt::registr
     }
 }
 
-void InspectorPanel::_drawClothComponent(const entt::entity entity, entt::registry& registry) const {
+void DrawClothComponent(const entt::entity entity, entt::registry& registry) {
     if (!registry.all_of<Cloth>(entity)) {
         return;
     }
@@ -345,7 +272,7 @@ void InspectorPanel::_drawClothComponent(const entt::entity entity, entt::regist
     }
 }
 
-void InspectorPanel::_drawLooseParticlesComponent(const entt::entity entity, entt::registry& registry) const {
+void DrawLooseParticlesComponent(const entt::entity entity, entt::registry& registry) {
     if (!registry.all_of<LooseParticles>(entity)) {
         return;
     }
@@ -378,7 +305,8 @@ void InspectorPanel::_drawLooseParticlesComponent(const entt::entity entity, ent
     }
 }
 
-void InspectorPanel::_drawColliderComponents(const entt::entity entity, entt::registry& registry) const {
+// The planes, the spheres and the boxes that stop the particles: read by the physics at every frame.
+void DrawColliderComponents(const entt::entity entity, entt::registry& registry) {
     if (registry.all_of<PlaneCollider>(entity)) {
         bool removeRequested{false};
         if (EditorWidgets::BeginComponent("Plane Collider", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
@@ -452,7 +380,7 @@ void InspectorPanel::_drawColliderComponents(const entt::entity entity, entt::re
     }
 }
 
-void InspectorPanel::_drawAddComponentButton(const entt::entity entity, entt::registry& registry) const {
+void DrawAddComponentButton(const entt::entity entity, entt::registry& registry) {
     const float width{std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 14.f)};
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x - width) * 0.5f);
     if (ImGui::Button("Add Component", ImVec2{width, 0.f})) {
@@ -526,3 +454,79 @@ void InspectorPanel::_drawAddComponentButton(const entt::entity entity, entt::re
         ImGui::EndPopup();
     }
 }
+
+}
+
+void InspectorPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
+    if (!ImGui::Begin("Inspector", &IsVisible)) {
+        ImGui::End();
+        return;
+    }
+
+    const auto entity{EditorSelection::GetSelected(registry)};
+    if (entity == entt::null || !registry.valid(entity)) {
+        EditorWidgets::EmptyState("Select an entity in the Hierarchy or in the Scene to inspect its components.");
+        ImGui::End();
+        return;
+    }
+
+    ImGui::PushID(static_cast<int>(entt::to_integral(entity)));
+    DrawHeader(entity, registry);
+    ImGui::Spacing();
+
+    _drawTransformComponent(entity, registry);
+    DrawMeshComponent(entity, registry);
+    DrawPointLightComponent(entity, registry);
+    DrawDirectionalLightComponent(entity, registry);
+    DrawCameraComponent(entity, registry);
+    DrawRopeComponent(entity, registry);
+    DrawClothComponent(entity, registry);
+    DrawLooseParticlesComponent(entity, registry);
+    DrawColliderComponents(entity, registry);
+
+    ImGui::Spacing();
+    DrawAddComponentButton(entity, registry);
+    ImGui::PopID();
+
+    ImGui::End();
+}
+
+void InspectorPanel::_drawTransformComponent(const entt::entity entity, entt::registry& registry) {
+    if (!registry.all_of<RelativeTransform>(entity)) {
+        return;
+    }
+    if (!EditorWidgets::BeginComponent("Transform", Icon::Translate, EditorTheme::Colors::Accent)) {
+        return;
+    }
+
+    auto transform{registry.get<const RelativeTransform>(entity).Value};
+    bool changed{false};
+    if (EditorWidgets::BeginPropertyTable("TransformProperties")) {
+        changed |= EditorWidgets::Vec3Property("Position", transform.Position, 0.f, 0.05f);
+
+        if (_eulerEntity != entity || !IsSameRotation(_eulerRotation, transform.Rotation)) {
+            _eulerEntity = entity;
+            _eulerRotation = transform.Rotation;
+            _eulerDegrees = glm::degrees(glm::eulerAngles(transform.Rotation));
+        }
+        if (EditorWidgets::Vec3Property("Rotation", _eulerDegrees, 0.f, 0.5f, "%.1f°")) {
+            transform.Rotation = glm::normalize(glm::quat{glm::radians(_eulerDegrees)});
+            _eulerRotation = transform.Rotation;
+            changed = true;
+        }
+
+        // Transforms only support uniform scale.
+        changed |= EditorWidgets::FloatProperty("Scale", transform.Scale, 0.01f, 0.001f, 1000.f);
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TableNextColumn();
+        ImGui::TextColored(EditorTheme::Colors::TextMuted, "Relative to the parent");
+
+        EditorWidgets::EndPropertyTable();
+    }
+    EditorWidgets::EndComponent();
+    if (changed) {
+        TransformUtils::SetRelativeTransform(registry, entity, transform);
+    }
+}
+

@@ -59,7 +59,7 @@ protected:
         }
     }
 
-    std::size_t NodeCount() const {
+    [[nodiscard]] std::size_t NodeCount() const {
         std::size_t nodeCount{0};
         CountNodes(*Tree.GetRootNode(), nodeCount);
         return nodeCount;
@@ -280,7 +280,10 @@ TEST_F(OctreeTest, EntitiesCanBeInsertedLater) {
 TEST_F(OctreeTest, NodesAreMergedWhenTheEntitiesLeave) {
     std::vector<entt::entity> entities{};
     for (int i{0}; i < 500; ++i) {
-        entities.push_back(MakeBox({static_cast<float>(i % 8), static_cast<float>(i / 8 % 8), static_cast<float>(i / 64)}, 0.1f));
+        const auto x{i % 8};
+        const auto y{i / 8 % 8};
+        const auto z{i / 64};
+        entities.push_back(MakeBox({static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)}, 0.1f));
     }
     Tree.Init(Registry, 10);
     EXPECT_GT(NodeCount(), 20u);
@@ -471,7 +474,9 @@ TEST_F(OctreeTest, UpdateMovesAnEntityToItsNewOctant) {
 TEST_F(OctreeTest, AMovementWithinTheCellDoesNotChangeNode) {
     std::vector<entt::entity> entities{};
     for (int i{0}; i < 100; ++i) {
-        entities.push_back(MakeBox({static_cast<float>(i % 2) * 64.f, static_cast<float>(i % 4 / 2) * 64.f, 0.f}, 0.5f));
+        const auto x{i % 2};
+        const auto y{i % 4 / 2};
+        entities.push_back(MakeBox({static_cast<float>(x) * 64.f, static_cast<float>(y) * 64.f, 0.f}, 0.5f));
     }
     Tree.Init(Registry, 1);
     const auto* const node{&NodeOf(entities[0])};
@@ -488,7 +493,9 @@ TEST_F(OctreeTest, AMovementWithinTheCellDoesNotChangeNode) {
 TEST_F(OctreeTest, AnEntityThatGrowsMovesToALargerNode) {
     std::vector<entt::entity> entities{};
     for (int i{0}; i < 100; ++i) {
-        entities.push_back(MakeBox({static_cast<float>(i % 10) * 10.f, 0.f, static_cast<float>(i / 10) * 10.f}, 0.5f));
+        const auto column{i % 10};
+        const auto row{i / 10};
+        entities.push_back(MakeBox({static_cast<float>(column) * 10.f, 0.f, static_cast<float>(row) * 10.f}, 0.5f));
     }
     Tree.Init(Registry, 8);
     const float before{NodeOf(entities[50]).HalfWidth};
@@ -505,7 +512,9 @@ TEST_F(OctreeTest, AnEntityThatGrowsMovesToALargerNode) {
 TEST_F(OctreeTest, ManyEntitiesCanBeUpdatedTogether) {
     std::vector<entt::entity> entities{};
     for (int i{0}; i < 500; ++i) {
-        entities.push_back(MakeBox({static_cast<float>(i % 25), static_cast<float>(i / 25), 0.f}));
+        const auto column{i % 25};
+        const auto row{i / 25};
+        entities.push_back(MakeBox({static_cast<float>(column), static_cast<float>(row), 0.f}));
     }
     const auto notInTheTree{Registry.create()};
     Tree.Init(Registry, 8);
@@ -516,6 +525,7 @@ TEST_F(OctreeTest, ManyEntitiesCanBeUpdatedTogether) {
     updated.push_back(notInTheTree);
     updated.push_back(entities.front());// twice
     std::vector<Box> bounds{};
+    bounds.reserve(updated.size());
     for (const auto entity : updated) {
         bounds.push_back(entity == notInTheTree ? Box{} : CoordUtils::ComputeWorldSpaceBox(entity, Registry));
     }
@@ -627,7 +637,9 @@ TEST_F(OctreeTest, AnInvalidEntityStaysInTheRootWhenItIsSplit) {
     Tree.Init(Registry, 8);
     Move(entities[0], {1e30f, 0.f, 0.f});
     for (int i{0}; i < 100; ++i) {
-        entities.push_back(MakeBox({static_cast<float>(i % 10) * 5.f, 0.f, static_cast<float>(i / 10) * 5.f}));
+        const auto column{i % 10};
+        const auto row{i / 10};
+        entities.push_back(MakeBox({static_cast<float>(column) * 5.f, 0.f, static_cast<float>(row) * 5.f}));
         Tree.Insert(entities.back(), Registry);
     }
     EXPECT_GT(NodeCount(), 1u);

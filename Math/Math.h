@@ -1,7 +1,7 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
+#include <limits>
 
 namespace Math {
 
@@ -9,10 +9,15 @@ namespace Math {
 // ones around 1 differ by 1.2e-7), and every operation may lose the last one: this leaves room for some tens of them.
 constexpr float Tolerance{1.e-5f};
 
+// As std::abs, which is constexpr since C++23 but not for clang with libstdc++: the one of CLion and clang-tidy.
+[[nodiscard]] constexpr float Abs(const float value) {
+    return value < 0.f ? -value : value;
+}
+
 // The tolerance for numbers as large as first and second. Up to 1 it is absolute; above it grows with them, as the
 // distance between two consecutive floats does: around 1000 the default is 0.01.
 [[nodiscard]] constexpr float ScaleTolerance(const float first, const float second, const float tolerance) {
-    return tolerance * std::max({1.f, std::abs(first), std::abs(second)});
+    return tolerance * std::max({1.f, Abs(first), Abs(second)});
 }
 
 #pragma region Comparisons
@@ -24,12 +29,13 @@ constexpr float Tolerance{1.e-5f};
     if (first == second) {
         return true;
     }
-    const float difference{std::abs(first - second)};
-    return std::isfinite(difference) && difference <= ScaleTolerance(first, second, tolerance);
+    // Less than infinity: neither infinite nor a NaN.
+    const float difference{Abs(first - second)};
+    return difference < std::numeric_limits<float>::infinity() && difference <= ScaleTolerance(first, second, tolerance);
 }
 
 [[nodiscard]] constexpr bool IsNearlyZero(const float value, const float tolerance = Tolerance) {
-    return std::abs(value) <= tolerance;
+    return Abs(value) <= tolerance;
 }
 
 // Greater, or less by rounding only.

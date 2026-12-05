@@ -13,9 +13,10 @@
 #if defined(VISHENGINE_MISSING_EXIT)
 // Some MinGW distributions (e.g. GCC 15.2 for msvcrt) lack these two symbols, so nothing that calls _Exit(), like
 // GoogleTest, can be linked. See Tests/CMakeLists.txt.
+// The names are the ones that the linker looks for: reserved, as they belong to the C library.
 extern "C" {
-void (*__imp__Exit)(int) = &_exit;
-void (*__imp_quick_exit)(int) = &_exit;
+void (*__imp__Exit)(int) = &_exit;  // NOLINT(bugprone-reserved-identifier)
+void (*__imp_quick_exit)(int) = &_exit;  // NOLINT(bugprone-reserved-identifier)
 }
 #endif
 

@@ -219,10 +219,11 @@ One strategy (E.1), chosen by what failed:
    # tabs, macros, using namespace
    $G $'^\t|#define|using namespace' $SRC
    ```
-2. Verify every result in the code before reporting it: a grep is a place to look, not a finding.
-3. Do not report: `PascalCase` names, public fields of components and resources, a missing smart pointer where there is a handle, `struct`s without the five operations, what `ArchitectureTests` and `SystemContractTests` already check, anything in `Libs/`.
-4. Report with the format of `entt-ecs-review`, most serious first, with these categories: `bug` (undefined behavior, a leak, a double delete, a data race), `ownership`, `types` (casts, narrowing, signedness), `const`, `interface` (parameters, results, `explicit`, `[[nodiscard]]`), `errors`, `style`. Say the rule (its id, or the section here) and the concrete fix.
-5. A rule that can be checked by reading the sources deserves a test in `Tests/Unit/ArchitectureTests.cpp`, as the ECS rules have.
+2. Run clang-tidy with the `.clang-tidy` of the root (CLion uses it too; `Tests/.clang-tidy` adds what differs for tests). The code has no warning: a new one is fixed, or silenced with a `NOLINT(check)` and a comment saying why.
+3. Verify every result in the code before reporting it: a grep is a place to look, not a finding.
+4. Do not report: `PascalCase` names, public fields of components and resources, a missing smart pointer where there is a handle, `struct`s without the five operations, what `ArchitectureTests` and `SystemContractTests` already check, anything in `Libs/`.
+5. Report with the format of `entt-ecs-review`, most serious first, with these categories: `bug` (undefined behavior, a leak, a double delete, a data race), `ownership`, `types` (casts, narrowing, signedness), `const`, `interface` (parameters, results, `explicit`, `[[nodiscard]]`), `errors`, `style`. Say the rule (its id, or the section here) and the concrete fix.
+6. A rule that can be checked by reading the sources deserves a test in `Tests/Unit/ArchitectureTests.cpp`, as the ECS rules have.
 
 ## Checklist
 
@@ -236,4 +237,4 @@ One strategy (E.1), chosen by what failed:
 - [ ] Nothing is allocated for each element in each frame.
 - [ ] The failure is reported as the table says; nothing throws during the frame.
 - [ ] Locks have a name, waits have a condition.
-- [ ] It compiles without warnings, and `.clang-format` was applied.
+- [ ] It compiles without warnings, clang-tidy finds nothing, and `.clang-format` was applied.

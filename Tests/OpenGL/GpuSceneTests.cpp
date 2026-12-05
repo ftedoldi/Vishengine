@@ -308,7 +308,7 @@ TEST_F(GpuSceneTest, CullingMatchesTheCpu) {
     for (int i{0}; i < 20; ++i) {
         const glm::vec3 center{unit(random) * 3.f, unit(random) * 3.f, unit(random) * 3.f};
         const glm::vec3 extent{0.1f + std::abs(unit(random)) * 4.f, 0.1f + std::abs(unit(random)) * 4.f, 0.1f + std::abs(unit(random)) * 4.f};
-        bounds.push_back(Box{center - extent, center + extent});
+        bounds.emplace_back(center - extent, center + extent);
         meshes.push_back(MakeMesh(bounds.back().Min, bounds.back().Max));
     }
     struct Instance {

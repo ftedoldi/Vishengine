@@ -77,7 +77,7 @@ protected:
 
     void ClickCenter(const std::optional<RaycastHit>& meshHit = {}) { ClickAndUpdate(300.f, 250.f, meshHit); }
 
-    entt::entity Selected() const { return EditorSelection::GetSelected(Registry); }
+    [[nodiscard]] entt::entity Selected() const { return EditorSelection::GetSelected(Registry); }
 
     entt::registry Registry{};
     TransformSystem Transforms{};
