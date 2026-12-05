@@ -5,6 +5,8 @@
 
 layout (local_size_x = 64) in;
 
+#include "ParticleStep.glsl"
+
 // xyz: position. w: inverse mass, 0 for a fixed particle.
 layout (std430, binding = 0) buffer Positions { vec4 positions[]; };
 // xyz: velocity. w: radius, 0 for a particle that does not collide.
@@ -13,8 +15,6 @@ layout (std430, binding = 1) buffer Velocities { vec4 velocities[]; };
 layout (std430, binding = 2) readonly buffer Corrections { vec4 corrections[]; };
 
 #include "ParticleColliders.glsl"
-
-uniform uint ParticleCount;
 
 void main() {
     const uint particle = gl_GlobalInvocationID.x;

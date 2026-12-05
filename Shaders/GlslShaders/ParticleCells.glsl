@@ -25,11 +25,6 @@ layout (std430, binding = 7) buffer Heads { uint heads[]; };
 
 const uint NoParticle = 0xFFFFFFFFu;
 
-// At least the largest distance at which two particles touch.
-uniform float InverseCellSize;
-// The slots are a power of two: this is one less.
-uniform uint SlotMask;
-
 // Whether a particle is in the grid: it collides, and has something to touch. radius: its own.
 bool Searches(const uint particle, const float radius) {
     const uint groupAndBit = links[LinksPerParticle * particle + LinkGroup];

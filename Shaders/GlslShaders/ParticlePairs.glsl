@@ -3,10 +3,6 @@
 
 // Which of the two crowdings of each particle (LinkCrowding) is of the substep before.
 uniform uint ReadCrowding;
-// How far from a particle the center of one that touches it can be, beyond its own radius.
-uniform float LargestRadius;
-// Two particles closer than this are in the same place: there is no direction to push them apart along.
-uniform float SamePlaceDistance;
 
 // At rest, in units of SelfDistance: no further than this, two particles of a self object are next to each other.
 const float NextToEachOther = 1.001;

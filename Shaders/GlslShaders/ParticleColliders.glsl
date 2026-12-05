@@ -18,25 +18,14 @@ const float Mesh = 3.0;
 
 // The trees of the meshes one after the other, as TriangleBvh: two texels for each node (lower corner + First, upper corner +
 // Count), three for each triangle. Buffer textures: no room for another storage buffer. Numbered across all the meshes.
-uniform samplerBuffer MeshNodes;
-uniform samplerBuffer MeshVertices;
+layout (binding = 0) uniform samplerBuffer MeshNodes;
+layout (binding = 1) uniform samplerBuffer MeshVertices;
 
 // How deep the search of a tree goes: as StackSize of TriangleBvh.cpp.
 const int MeshStackSize = 32;
 
 // The largest number: how far a mesh with nothing near is.
 const float NothingNear = 3.402823466e38;
-
-uniform uint PlaneCount;
-uniform uint SolidCount;
-uniform float SubstepSeconds;
-// How far leaving an overlap that was already there may take a particle, as a motion.
-uniform float Allowance;
-// Slower impacts do not bounce.
-uniform float RestingSpeed;
-uniform float Restitution;
-// How hard a contact holds what slides along it, of how hard it pushes.
-uniform float Friction;
 
 // The colliders that a particle can touch in a substep and have its speed set by: the ones beyond these still push it out.
 const uint MaxTouchedColliders = 8;

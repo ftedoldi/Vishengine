@@ -4,6 +4,8 @@
 
 layout (local_size_x = 64) in;
 
+#include "ParticleStep.glsl"
+
 struct DistanceConstraint {
     uint First;
     uint Second;
@@ -21,9 +23,6 @@ layout (std430, binding = 3) readonly buffer Constraints { DistanceConstraint co
 // The constraints of the color: where they begin, and how many they are.
 uniform uint FirstConstraint;
 uniform uint ConstraintCount;
-uniform float InverseSubstepSquared;
-// Closer than this, no direction to push along.
-uniform float SamePlaceDistance;
 
 void main() {
     if (gl_GlobalInvocationID.x >= ConstraintCount) {

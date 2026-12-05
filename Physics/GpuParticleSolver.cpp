@@ -32,7 +32,10 @@ constexpr GLuint ContactPositionBinding{FixedMoveBinding};
 // In the shader of the regions, the same.
 constexpr GLuint RegionBinding{ConstraintBinding};
 
-// The texture units of the trees of the meshes.
+// The uniform buffer of ParticleStep.glsl.
+constexpr GLuint StepBinding{0};
+
+// The texture units of the trees of the meshes: as the bindings of MeshNodes and MeshVertices in ParticleColliders.glsl.
 constexpr GLuint MeshNodeUnit{0};
 constexpr GLuint MeshVertexUnit{1};
 
@@ -85,17 +88,25 @@ GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirecto
       _contactShader{shadersDirectory / "ParticleContacts.glsl"},
       _contactVelocityShader{shadersDirectory / "ParticleContactVelocities.glsl"} {
     static_assert(sizeof(FixedMove) == 32);
+    static_assert(sizeof(StepUniforms) == 80 && offsetof(StepUniforms, ParticleCount) == 16 && offsetof(StepUniforms, StepSlack) == 76,
+                  "as the std140 layout of the Step block of ParticleStep.glsl");
+    static_assert(VE::Particle::SamePlaceDistance == 1e-9f, "as in ParticleStep.glsl");
+    static_assert(VE::Particle::NextToEachOther == 1.001f, "as in ParticlePairs.glsl");
+    static_assert(VE::Particle::SelfTravelShare == 0.2f, "as in ParticleCells.glsl");
     // The particle buffers are made with the first particles; the others now, so that they can always be bound.
     for (auto* const buffer : {&_constraintBuffer, &_fixedMoveBuffer, &_colliderBuffer}) {
         glCreateBuffers(1, buffer);
         glNamedBufferData(*buffer, sizeof(FixedMove), nullptr, GL_DYNAMIC_DRAW);
     }
+    glCreateBuffers(1, &_stepBuffer);
+    glNamedBufferData(_stepBuffer, sizeof(StepUniforms), nullptr, GL_DYNAMIC_DRAW);
+    SetSettings(settings);
 }
 
 GpuParticleSolver::~GpuParticleSolver() {
     for (const auto buffer : {_positionBuffer, _previousPositionBuffer, _velocityBuffer, _correctionBuffer, _constraintBuffer, _drawnConstraintBuffer,
                               _fixedMoveBuffer, _colliderBuffer, _meshNodeBuffer, _meshVertexBuffer,
-                              _contactPositionBuffer, _movedBuffer, _linkBuffer, _headBuffer, _regionBuffer}) {
+                              _contactPositionBuffer, _movedBuffer, _linkBuffer, _headBuffer, _regionBuffer, _stepBuffer}) {
         glDeleteBuffers(1, &buffer);
     }
     for (const auto texture : {_meshNodeTexture, _meshVertexTexture}) {
@@ -245,55 +256,30 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
     const auto substepSeconds{deltaSeconds / static_cast<float>(_settings.Substeps)};
     const auto gravity{glm::length(_settings.Gravity)};
     const auto canParticlesTouch{CanParticlesTouch()};
-    _anchorShader.UseProgram();
-    _anchorShader.SetUniformUint("MoveCount", moveCount);
-    _integrateShader.UseProgram();
-    _integrateShader.SetUniformUint("ParticleCount", particleCount);
-    _integrateShader.SetUniformVec3("Gravity", _settings.Gravity);
-    _integrateShader.SetUniformFloat("SubstepSeconds", substepSeconds);
-    _constraintShader.UseProgram();
-    _constraintShader.SetUniformFloat("InverseSubstepSquared", 1.f / (substepSeconds * substepSeconds));
-    _constraintShader.SetUniformFloat("SamePlaceDistance", VE::Particle::SamePlaceDistance);
-    // The end of a substep: the planes alone, or the contacts between particles too.
-    const auto setContacts{[&](const Shader& shader) {
-        shader.UseProgram();
-        shader.SetUniformUint("ParticleCount", particleCount);
-        shader.SetUniformUint("PlaneCount", static_cast<uint32_t>(_planes.Get().size()));
-        shader.SetUniformUint("SolidCount", static_cast<uint32_t>(_solids.Get().size()));
-        shader.SetUniformFloat("SubstepSeconds", substepSeconds);
-        shader.SetUniformFloat("Allowance", VE::Particle::LeavingSubsteps * gravity * substepSeconds * substepSeconds);
-        shader.SetUniformFloat("RestingSpeed", VE::Particle::RestingSubsteps * gravity * substepSeconds);
-        shader.SetUniformFloat("Restitution", _settings.Restitution);
-        shader.SetUniformFloat("Friction", _settings.Friction);
-        shader.SetUniformInt("MeshNodes", MeshNodeUnit);
-        shader.SetUniformInt("MeshVertices", MeshVertexUnit);
-    }};
+    _stepUniforms.SubstepSeconds = substepSeconds;
+    _stepUniforms.ParticleCount = particleCount;
+    _stepUniforms.MoveCount = moveCount;
+    _stepUniforms.PlaneCount = static_cast<uint32_t>(_planes.Get().size());
+    _stepUniforms.SolidCount = static_cast<uint32_t>(_solids.Get().size());
+    _stepUniforms.InverseSubstepSquared = 1.f / (substepSeconds * substepSeconds);
+    _stepUniforms.Allowance = VE::Particle::LeavingSubsteps * gravity * substepSeconds * substepSeconds;
+    _stepUniforms.RestingSpeed = VE::Particle::RestingSubsteps * gravity * substepSeconds;
+    _stepUniforms.LeavingLimit = LeavingShare * VE::Particle::LeavingSubsteps * gravity * substepSeconds * substepSeconds;
+    _stepUniforms.StepSeconds = deltaSeconds;
+    _stepUniforms.StepSlack = gravity * deltaSeconds * deltaSeconds;
     if (canParticlesTouch) {
         // As large as the furthest that two particles touch: the ones touching a particle are in its cell or around it.
         _findLargestSizes();
-        const auto largestRadius{_largestRadius};
-        const auto setGrid{[&](const Shader& shader) {
-            shader.SetUniformFloat("InverseCellSize", 1.f / std::max(2.f * largestRadius, _largestSelfDistance));
-            shader.SetUniformUint("SlotMask", _slotCount - 1);
-            shader.SetUniformFloat("LargestRadius", largestRadius);
-            shader.SetUniformFloat("SamePlaceDistance", VE::Particle::SamePlaceDistance);
-            static_assert(VE::Particle::NextToEachOther == 1.001f, "as in ParticlePairs.glsl");
-            static_assert(VE::Particle::SelfTravelShare == 0.2f, "as in ParticleCells.glsl");
-        }};
-        _gridShader.UseProgram();
-        _gridShader.SetUniformUint("ParticleCount", particleCount);
-        setGrid(_gridShader);
-        setContacts(_contactShader);
-        setGrid(_contactShader);
-        _contactShader.SetUniformFloat("LeavingLimit", LeavingShare * VE::Particle::LeavingSubsteps * gravity * substepSeconds * substepSeconds);
-        setContacts(_contactVelocityShader);
-        setGrid(_contactVelocityShader);
-        // The particles that collide with everything always look: only the ones of the objects are to be told apart.
-        if (_collidingObjectCount > 0) {
-            _findSearchingParticles(particleCount, deltaSeconds, largestRadius);
-        }
-    } else {
-        setContacts(_velocityShader);
+        _stepUniforms.InverseCellSize = 1.f / std::max(2.f * _largestRadius, _largestSelfDistance);
+        _stepUniforms.SlotMask = _slotCount - 1;
+        _stepUniforms.LargestRadius = _largestRadius;
+        _stepUniforms.InverseRegionSize = 1.f / std::max(MinRegionSize, RegionSizeInRadii * _largestRadius);
+    }
+    glNamedBufferSubData(_stepBuffer, 0, sizeof(StepUniforms), &_stepUniforms);
+    glBindBufferBase(GL_UNIFORM_BUFFER, StepBinding, _stepBuffer);
+    // The particles that collide with everything always look: only the ones of the objects are to be told apart.
+    if (canParticlesTouch && _collidingObjectCount > 0) {
+        _findSearchingParticles(particleCount);
     }
 
     for (uint32_t substep{0}; substep < _settings.Substeps; ++substep) {
@@ -542,6 +528,9 @@ uint32_t GpuParticleSolver::GetReadCount() const {
 
 void GpuParticleSolver::SetSettings(const ParticleSolverSettings settings) {
     _settings = settings;
+    _stepUniforms.Gravity = settings.Gravity;
+    _stepUniforms.Restitution = settings.Restitution;
+    _stepUniforms.Friction = settings.Friction;
 }
 
 void GpuParticleSolver::_growParticles(const uint32_t capacity) {
@@ -714,18 +703,13 @@ void GpuParticleSolver::_solveContacts(const uint32_t particleCount) {
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, FixedMoveBinding, _fixedMoveBuffer);
 }
 
-void GpuParticleSolver::_findSearchingParticles(const uint32_t particleCount, const float deltaSeconds, const float largestRadius) {
+void GpuParticleSolver::_findSearchingParticles(const uint32_t particleCount) {
     // No group marked any region: the smallest is the largest number, the largest is 0.
     constexpr std::array<uint32_t, 2> unmarked{0xFFFFFFFF, 0};
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
     glClearNamedBufferData(_regionBuffer, GL_RG32UI, GL_RG_INTEGER, GL_UNSIGNED_INT, unmarked.data());
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, RegionBinding, _regionBuffer);
     _regionShader.UseProgram();
-    _regionShader.SetUniformUint("ParticleCount", particleCount);
-    _regionShader.SetUniformFloat("InverseRegionSize", 1.f / std::max(MinRegionSize, RegionSizeInRadii * largestRadius));
-    _regionShader.SetUniformUint("SlotMask", _slotCount - 1);
-    _regionShader.SetUniformFloat("StepSeconds", deltaSeconds);
-    _regionShader.SetUniformFloat("StepSlack", glm::length(_settings.Gravity) * deltaSeconds * deltaSeconds);
     for (const auto isMarking : {true, false}) {
         _regionShader.SetBool("IsMarking", isMarking);
         _dispatch(particleCount);

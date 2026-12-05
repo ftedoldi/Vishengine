@@ -5,6 +5,8 @@
 
 layout (local_size_x = 64) in;
 
+#include "ParticleStep.glsl"
+
 struct FixedMove {
     vec3 Start;
     uint Particle;
@@ -16,7 +18,6 @@ struct FixedMove {
 layout (std430, binding = 0) buffer Positions { vec4 positions[]; };
 layout (std430, binding = 4) readonly buffer FixedMoves { FixedMove moves[]; };
 
-uniform uint MoveCount;
 // 0: where they were when the step began. 1: where they are when it ends.
 uniform float Progress;
 

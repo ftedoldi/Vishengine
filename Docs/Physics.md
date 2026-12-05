@@ -314,6 +314,11 @@ nine tests.
   places, for who draws them.
 - The meshes of the solids: their trees one after the other, two vec4 for each node, and the corners of the triangles, in
   buffer textures. A mesh stays there once it is sent, until the solver goes.
+- The values of a step that the shaders share (counts, substep, gravity, restitution, friction, grid sizes) are one
+  uniform buffer, `StepUniforms` / the `Step` block of `ParticleStep.glsl` (std140), written once in a step and bound for
+  all the shaders. Only what changes within a step stays a plain uniform: `Progress`, `FirstConstraint`/`ConstraintCount`,
+  `ReadCrowding`, `IsMarking`. The constants are GLSL `const`s with a `static_assert` on the C++ side, and the samplers
+  of the meshes have their texture units as `layout (binding = ...)`.
 - The CPU keeps a mirror of the particles: the positions of the fixed ones are always where they are, the others where
   they were when they were last read back.
 

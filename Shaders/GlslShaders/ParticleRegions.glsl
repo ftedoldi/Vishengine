@@ -5,6 +5,8 @@
 
 layout (local_size_x = 64) in;
 
+#include "ParticleStep.glsl"
+
 // xyz: position. w: inverse mass, 0 for a fixed particle.
 layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
 // xyz: velocity. w: radius, 0 for a particle that does not collide.
@@ -14,14 +16,8 @@ layout (std430, binding = 3) buffer Regions { uint regions[]; };
 
 #include "ParticleCells.glsl"
 
-uniform uint ParticleCount;
 // The first run, or the second.
 uniform bool IsMarking;
-// 1 / the side of a region.
-uniform float InverseRegionSize;
-uniform float StepSeconds;
-// What the gravity adds in the step.
-uniform float StepSlack;
 
 // Along each axis, at most. Beyond them a particle is looked for around where it is.
 const float MaxRegionsReached = 1.5;

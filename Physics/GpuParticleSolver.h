@@ -155,6 +155,28 @@ private:
         float Padding{};
     };
 
+    // As the Step block of ParticleStep.glsl (std140), sent once in a step.
+    struct StepUniforms {
+        glm::vec3 Gravity{};
+        float SubstepSeconds{};
+        uint32_t ParticleCount{};
+        uint32_t MoveCount{};
+        uint32_t PlaneCount{};
+        uint32_t SolidCount{};
+        float InverseSubstepSquared{};
+        float Allowance{};
+        float RestingSpeed{};
+        float Restitution{};
+        float Friction{};
+        float LeavingLimit{};
+        float InverseCellSize{};
+        uint32_t SlotMask{};
+        float LargestRadius{};
+        float InverseRegionSize{};
+        float StepSeconds{};
+        float StepSlack{};
+    };
+
     // The new places are still, fixed particles.
     void _growParticles(uint32_t capacity);
 
@@ -169,7 +191,7 @@ private:
 
     void _solveContacts(uint32_t particleCount);
 
-    void _findSearchingParticles(uint32_t particleCount, float deltaSeconds, float largestRadius);
+    void _findSearchingParticles(uint32_t particleCount);
 
     void _findLargestSizes();
 
@@ -192,6 +214,10 @@ private:
     Shader _contactShader;
 
     Shader _contactVelocityShader;
+
+    StepUniforms _stepUniforms{};
+
+    GLuint _stepBuffer{};
 
     GLuint _positionBuffer{};
 

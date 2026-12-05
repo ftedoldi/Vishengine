@@ -5,6 +5,8 @@
 
 layout (local_size_x = 64) in;
 
+#include "ParticleStep.glsl"
+
 #include "ParticleMoved.glsl"
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
@@ -23,9 +25,6 @@ layout (std430, binding = 4) writeonly buffer NewPositions { vec4 newPositions[]
 #include "ParticleCells.glsl"
 #include "ParticlePairs.glsl"
 
-uniform uint ParticleCount;
-// How far leaving the old overlaps with other particles may take a particle.
-uniform float LeavingLimit;
 
 void main() {
     const uint particle = gl_GlobalInvocationID.x;

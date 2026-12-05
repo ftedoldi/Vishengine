@@ -5,6 +5,8 @@
 
 layout (local_size_x = 64) in;
 
+#include "ParticleStep.glsl"
+
 #include "ParticleMoved.glsl"
 
 // Before the contacts pushed them: where the contacts are found again. w: inverse mass.
@@ -20,7 +22,6 @@ layout (std430, binding = 3) readonly buffer MovedParticles { MovedParticle move
 #include "ParticleCells.glsl"
 #include "ParticlePairs.glsl"
 
-uniform uint ParticleCount;
 
 void main() {
     const uint particle = gl_GlobalInvocationID.x;
