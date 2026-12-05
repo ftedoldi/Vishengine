@@ -111,6 +111,8 @@ void ParticleSolver::Step(const float deltaSeconds) {
     _solids.BeginStep(deltaSeconds);
 
     const auto substepSeconds{deltaSeconds / static_cast<float>(_settings.Substeps)};
+    const ContactParticles contactParticles{.Positions = _particles.Positions, .Corrections = _particles.Corrections, .Velocities = _particles.Velocities,
+                                            .InverseMasses = _particles.InverseMasses, .Radii = _particles.Radii, .SelfDistances = _particles.SelfDistances};
     for (uint32_t substep{0}; substep < _settings.Substeps; ++substep) {
         const auto progress{static_cast<float>(substep + 1) / static_cast<float>(_settings.Substeps)};
         for (const auto& [particle, start, target] : _fixedParticleMoves) {
@@ -120,9 +122,9 @@ void ParticleSolver::Step(const float deltaSeconds) {
         _solids.Advance(progress);
         _integrate(substepSeconds);
         _solveDistanceConstraints(substepSeconds);
-        _contactSolver.Solve(_particles, _contactFinder.GetPairs(), _contactFinder.GetCollidingParticles(), _planes, _solids, _settings, substepSeconds);
+        _contactSolver.Solve(contactParticles, _contactFinder.GetFound(), _planes, _solids, _settings, substepSeconds);
         _updateVelocities(substepSeconds);
-        _contactSolver.SolveVelocities(_particles, _settings, substepSeconds);
+        _contactSolver.SolveVelocities(_particles.Velocities, _particles.InverseMasses, _settings, substepSeconds);
     }
     _fixedParticleMoves.clear();
     _planes.EndStep();
@@ -191,7 +193,7 @@ std::span<const float> ParticleSolver::GetRadii() const {
 }
 
 std::size_t ParticleSolver::GetContactPairCount() const {
-    return _contactFinder.GetPairs().size();
+    return _contactFinder.GetFound().Pairs.size();
 }
 
 std::size_t ParticleSolver::GetSearchedParticleCount() const {

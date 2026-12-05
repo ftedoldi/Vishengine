@@ -24,13 +24,9 @@ glm::vec3 SlideTakenBack(const glm::vec3 slide, const float hold) {
 
 }
 
-void ContactSolver::Solve(ParticleArrays& particles, const std::span<const ContactPair> pairs, const std::span<const uint32_t> collidingParticles,
-                          const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, const float substepSeconds) {
-    auto& positions{particles.Positions};
-    auto& corrections{particles.Corrections};
-    const auto& velocities{particles.Velocities};
-    const auto& inverseMasses{particles.InverseMasses};
-    const auto& radii{particles.Radii};
+void ContactSolver::Solve(const ContactParticles particles, const FoundContacts found, const MovingPlanes& planes, const MovingSolids& solids,
+                          const ParticleSolverSettings& settings, const float substepSeconds) {
+    const auto [positions, corrections, velocities, inverseMasses, radii, selfDistances]{particles};
     _touchingContacts.clear();
     // How far a particle went in this substep by its motion: not what took it out of an overlap.
     const auto motionOf{[&](const uint32_t particle) { return velocities[particle] * substepSeconds + corrections[particle]; }};
@@ -38,7 +34,7 @@ void ContactSolver::Solve(ParticleArrays& particles, const std::span<const Conta
     const auto allowance{VE::Particle::LeavingSubsteps * glm::length(settings.Gravity) * substepSeconds * substepSeconds};
 
     // Particle against particle: a distance constraint that only pushes.
-    for (const auto [first, second, distance] : pairs) {
+    for (const auto [first, second, distance] : found.Pairs) {
         const auto difference{positions[first] - positions[second]};
         const auto length{glm::length(difference)};
         const auto minimum{distance > 0.f ? distance : radii[first] + radii[second]};
@@ -73,7 +69,7 @@ void ContactSolver::Solve(ParticleArrays& particles, const std::span<const Conta
                                      .NormalSpeedBefore = glm::dot(normal, velocities[particle]) - surfaceSpeed, .StaticSpeed = surfaceSpeed});
         const auto stopped{std::clamp((allowance + surfaceSpeed * substepSeconds - glm::dot(normal, motionOf(particle))) / -separation, 0.f, 1.f)};
         // Out of the old overlap all at once, but a self object no faster than SelfTravelShare (Macklin 2019 eq. 10).
-        const auto selfDistance{particles.SelfDistances[particle]};
+        const auto selfDistance{selfDistances[particle]};
         const auto alreadyThere{-separation * (1.f - stopped)};
         const auto left{selfDistance > 0.f ? std::min(alreadyThere, VE::Particle::SelfTravelShare * selfDistance) : alreadyThere};
         positions[particle] += (-separation * stopped + left) * normal;
@@ -89,7 +85,7 @@ void ContactSolver::Solve(ParticleArrays& particles, const std::span<const Conta
     const auto planeSpeeds{planes.GetMotions()};
     const auto solidsNow{solids.Get()};
     const auto solidMotions{solids.GetMotions()};
-    for (const auto particle : collidingParticles) {
+    for (const auto particle : found.CollidingParticles) {
         if (inverseMasses[particle] == 0.f) {
             continue;
         }
@@ -114,9 +110,8 @@ void ContactSolver::Solve(ParticleArrays& particles, const std::span<const Conta
     }
 }
 
-void ContactSolver::SolveVelocities(ParticleArrays& particles, const ParticleSolverSettings& settings, const float substepSeconds) {
-    auto& velocities{particles.Velocities};
-    const auto& inverseMasses{particles.InverseMasses};
+void ContactSolver::SolveVelocities(const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses, const ParticleSolverSettings& settings,
+                                    const float substepSeconds) {
     // Slower impacts do not bounce, so that what rests on the floor stays.
     const auto restingSpeed{VE::Particle::RestingSubsteps * glm::length(settings.Gravity) * substepSeconds};
     for (const auto& [first, second, normal, normalSpeedBefore, staticSpeed] : _touchingContacts) {

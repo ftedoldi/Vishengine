@@ -37,12 +37,8 @@ void ContactFinder::Find(const ParticleArrays& particles, const std::span<const 
 
 #pragma region Getters
 
-std::span<const ContactPair> ContactFinder::GetPairs() const {
-    return _pairs;
-}
-
-std::span<const uint32_t> ContactFinder::GetCollidingParticles() const {
-    return _collidingParticles;
+FoundContacts ContactFinder::GetFound() const {
+    return {.Pairs = _pairs, .CollidingParticles = _collidingParticles};
 }
 
 std::size_t ContactFinder::GetSearchedParticleCount() const {

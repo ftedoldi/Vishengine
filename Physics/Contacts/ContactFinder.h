@@ -26,10 +26,7 @@ public:
 #pragma region Getters
 
     // Of the last step.
-    [[nodiscard]] std::span<const ContactPair> GetPairs() const;
-
-    // The particles with a radius, in the order of their indices.
-    [[nodiscard]] std::span<const uint32_t> GetCollidingParticles() const;
+    [[nodiscard]] FoundContacts GetFound() const;
 
     [[nodiscard]] std::size_t GetSearchedParticleCount() const;
 
