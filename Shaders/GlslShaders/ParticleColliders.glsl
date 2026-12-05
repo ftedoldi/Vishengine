@@ -58,7 +58,7 @@ struct TouchedColliders {
 };
 
 // Coulomb friction on a contact, applied to positions, as the friction of Macklin et al., "Unified Particle Physics for Real-Time
-// Applications", 2014, with one coefficient for both static and kinetic friction. The same as SlideTakenBack of ParticleSolver.cpp.
+// Applications", 2014, with one coefficient for both static and kinetic friction. The same as SlideTakenBack of ContactSolver.cpp.
 // slide: how far the two sides moved along each other in this substep, only the part along the contact surface.
 // hold: how much of that friction can undo: the friction coefficient times how deep the contact pushed, which stands for the normal force.
 // Returns how much of slide to undo. Within hold, all of it: the sides stick (static friction). Beyond it, hold along the same

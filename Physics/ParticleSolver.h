@@ -1,13 +1,15 @@
 #pragma once
 
-#include "DataStructures/Box.h"
 #include "DataStructures/Plane.h"
 #include "DataStructures/RangeAllocator.h"
 #include "Physics/ColoredConstraints.h"
+#include "Physics/ContactFinder.h"
+#include "Physics/ContactSolver.h"
 #include "Physics/MovingPlanes.h"
 #include "Physics/MovingSolids.h"
+#include "Physics/ParticleArrays.h"
 #include "Physics/ParticleRange.h"
-#include "Physics/SpatialHash.h"
+#include "Physics/ParticleSolverSettings.h"
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
@@ -16,21 +18,6 @@
 #include <cstdint>
 #include <span>
 #include <vector>
-
-struct ParticleSolverSettings {
-    glm::vec3 Gravity{0.f, -9.81f, 0.f};
-
-    // In how many substeps a step is divided. More: stiffer constraints and a more accurate motion, at the cost of more work; the
-    // compliance of the constraints means the same whatever the number.
-    uint32_t Substeps{10};
-
-    // How much of the speed of an impact is given back by a contact: 0 does not bounce, 1 bounces back as fast as it came.
-    float Restitution{0.f};
-
-    // How hard a contact holds what slides along it, of how hard it pushes: 0 is ice, 0.5 wood on wood, 1 rubber. What stays on a
-    // slope stays on the ones whose tangent is less than this.
-    float Friction{0.f};
-};
 
 // How the particles of an object collide: each is a sphere, that does not go into the others nor through the planes.
 struct ParticleCollision {
@@ -99,6 +86,10 @@ struct ParticleCollision {
 // Where it is going: straight, at the velocity it has when the step begins, or less far if a plane or a particle on its way stops it.
 // A particle that an impact throws elsewhere during the step may miss, for the rest of that step, the ones it was not going to meet:
 // it is then taken out of them, slowly.
+//
+// The parts: the particles are a ParticleArrays; the ContactFinder finds the pairs of a step, and the ContactSolver pushes them apart
+// in its substeps, with the planes (MovingPlanes) and the solids (MovingSolids); ColoredConstraints keeps the distance constraints.
+// This class adds and removes, and runs the substeps.
 //
 // The positions are floats, relative to the origin of the solver: keep the particles within a few hundred meters of it. Far from it, a
 // slow particle moves less than the smallest step of a float in a substep, and stops (see ParticleSolverTests).
@@ -241,61 +232,19 @@ private:
 
     void _solveDistanceConstraints(float substepSeconds);
 
-    // Also remembers the contacts that touched, for _solveContactVelocities().
-    void _solveContacts(float substepSeconds);
-
-    void _solveContactVelocities(float substepSeconds);
-
     // Moves two particles along direction (from the second to the first), as much as deltaLambda says, weighed by their inverse masses.
     void _push(uint32_t first, uint32_t second, glm::vec3 direction, float deltaLambda);
 
     void _updateVelocities(float substepSeconds);
 
-    // The pairs of colliding particles that may touch during a step of deltaSeconds.
-    void _findContactPairs(float deltaSeconds);
-
-    // Which of the colliding particles may touch another one in the step: from _collidingParticles and their motions in _stepMotions,
-    // to _searchedParticles and theirs. slack: how much further than its motion says a particle may go.
-    void _chooseSearchedParticles(float slack);
-
-    // Adds the pairs of particles of the same object that may get closer than its SelfDistance during a step.
-    void _findSelfPairs();
-
-    // A fixed particle on its way during the current step (see MoveFixedParticle).
-    struct FixedParticleMove {
-        uint32_t Particle{};
-        glm::vec3 Start{};
-        glm::vec3 Target{};
-    };
-
     ParticleSolverSettings _settings{};
 
     std::vector<FixedParticleMove> _fixedParticleMoves{};
 
-    // The particles: an element of each array for each of them. Separate arrays, because the steps of a substep read different ones.
-    std::vector<glm::vec3> _positions{};
+    ParticleArrays _particles{};
 
-    std::vector<glm::vec3> _velocities{};
-
-    // How much the constraints moved the particles in the current substep.
-    std::vector<glm::vec3> _corrections{};
-
-    // 1 / mass: how much a particle moves when pushed. 0: it does not move. What the solver uses: never divided by.
-    std::vector<float> _inverseMasses{};
-
-    // Of the sphere of each particle: 0 if it does not collide.
-    std::vector<float> _radii{};
-
-    // The particles of the same group do not collide with each other (the ones of a rope); 0 is no group: they collide with everything.
-    std::vector<uint32_t> _groups{};
-
+    // The group of the next object whose particles do not collide with each other.
     uint32_t _nextGroup{1};
-
-    // Where each particle was when it was added: how far two of an object are when it is at rest. And how far from the others of
-    // its object it is kept: 0 for the ones that are not.
-    std::vector<glm::vec3> _restPositions{};
-
-    std::vector<float> _selfDistances{};
 
     // The objects that are kept out of themselves.
     std::vector<ParticleRange> _selfObjects{};
@@ -306,114 +255,9 @@ private:
     // The ones they stay out of.
     MovingSolids _solids{};
 
-    // Two particles that may touch during the current step.
-    struct ContactPair {
-        uint32_t First{};
-        uint32_t Second{};
-        // How far from each other they are kept. 0: as far as their radii say.
-        float Distance{0.f};
-    };
+    ContactFinder _contactFinder{};
 
-    std::vector<ContactPair> _contactPairs{};
-
-    // A contact that pushed in the current substep.
-    struct TouchingContact {
-        uint32_t First{};
-        // StaticSide (in ParticleSolver.cpp) for a plane or a solid.
-        uint32_t Second{};
-        // From the second to the first.
-        glm::vec3 Normal{};
-        // How fast they were going apart (negative: getting closer) before the contact pushed them.
-        float NormalSpeedBefore{};
-        // How fast the static side goes along the normal: a plane that moves.
-        float StaticSpeed{};
-    };
-
-    std::vector<TouchingContact> _touchingContacts{};
-
-    // The particles with a radius, found by _findContactPairs() for the step: the ones that the planes stop.
-    std::vector<uint32_t> _collidingParticles{};
-
-    // The rest is scratch memory of _findContactPairs(), kept from step to step.
-
-    // The ones of _collidingParticles that may touch another particle in the step: the ones that collide with everything, and the
-    // ones of an object where another object is.
-    std::vector<uint32_t> _searchedParticles{};
-
-    // For each of _searchedParticles, whether it looks among the particles of the objects: 1 for the ones of an object that is near
-    // another object.
-    std::vector<uint8_t> _searchesGrouped{};
-
-    // The particles that were added together and do not collide with each other, or some next to each other that collide with
-    // everything: where they may be during the step, and where the objects near them may.
-    struct SweptObject {
-        Box Bounds{};
-
-        // Of the other objects whose bounds meet the ones of this. Only for an object that does not collide with itself.
-        Box Partners{};
-
-        // In _collidingParticles.
-        uint32_t First{};
-
-        uint32_t Count{};
-
-        // Its particles do not collide with each other.
-        bool IsGrouped{};
-
-        // One of those objects is grouped too.
-        bool MeetsGrouped{};
-    };
-
-    std::vector<SweptObject> _sweptObjects{};
-
-    // The objects, sorted by where their bounds begin along X.
-    std::vector<uint32_t> _objectOrder{};
-
-    // How far each particle goes in the step: an element for each of _collidingParticles at first, then for each of
-    // _searchedParticles.
-    std::vector<glm::vec3> _stepMotions{};
-
-    // To find what most of them do.
-    std::vector<glm::vec3> _sortedMotions{};
-
-    // The points of the path of each searched particle that are put in a SpatialHash, one after the other: one for a slow particle,
-    // more for a fast one. For each point, which of _searchedParticles it is of.
-    std::vector<glm::vec3> _samplePositions{};
-
-    std::vector<uint32_t> _sampleOwners{};
-
-    // Which samples are of particles that collide with everything, and which of particles of the objects.
-    std::vector<uint32_t> _looseSamples{};
-
-    std::vector<uint32_t> _groupedSamples{};
-
-    // Where the samples of each of _searchedParticles begin, and where the ones of the next begin: one more element than them.
-    std::vector<uint32_t> _firstSamples{};
-
-    // For each of _searchedParticles, the last pass of the search that found it: a particle with several samples is found several times.
-    std::vector<uint32_t> _lastFinders{};
-
-    // What each of _searchedParticles does in the step. Still: it nearly stays where it is. Fast: it goes straight. Stoppable: fast,
-    // but a plane or a particle on its way may stop it, anywhere along its path.
-    enum class MotionKind : uint8_t { Still, Fast, Stoppable };
-
-    std::vector<MotionKind> _motionKinds{};
-
-    // The ones of _searchedParticles that are stoppable, in the order they are found to be.
-    std::vector<uint32_t> _stoppables{};
-
-    // The pairs that touch only if a stoppable particle is stopped.
-    std::vector<ContactPair> _stoppedPairs{};
-
-    // Of the samples of the particles that collide with everything, and of the ones of the objects.
-    SpatialHash _spatialHash{};
-
-    SpatialHash _groupedHash{};
-
-    // Of the particles of an object that is kept out of itself, with them.
-    SpatialHash _selfHash{};
-
-    std::vector<uint32_t> _selfParticles{};
+    ContactSolver _contactSolver{};
 
     // The distance constraints, and the color of each.
     ColoredConstraints _constraints{};
