@@ -27,6 +27,11 @@ function(vishengine_add_tests target)
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(${target} PRIVATE VishengineEditor GTest::gmock)
     set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/Tests)
+    if(VISHENGINE_HAS_IPO)
+        # With link-time optimization as the engine: MinGW's linker does not merge a template that both an LTO and a plain
+        # object define (std::expected<Texture, std::string>), and fails with a multiple definition.
+        set_property(TARGET ${target} PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+    endif()
     if(MINGW AND NOT VISHENGINE_HAS_EXIT)
         target_compile_definitions(${target} PRIVATE VISHENGINE_MISSING_EXIT)
     endif()
