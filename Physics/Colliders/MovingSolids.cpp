@@ -40,10 +40,10 @@ Solid SolidTraits::Translated(const Solid& solid, const glm::vec3 offset) {
 }
 
 Solid SolidTraits::PlaceOnMove(const Solid& start, const Solid& target) {
-    auto solid{start};
-    solid.Kind = target.Kind;
-    solid.HalfSize = target.HalfSize;
-    solid.Shape = target.Shape;
+    // Its kind and its sizes at once, where it was.
+    auto solid{target};
+    solid.Position = start.Position;
+    solid.Rotation = start.Rotation;
     return solid;
 }
 

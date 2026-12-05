@@ -104,8 +104,9 @@ void ContactSolver::Solve(ParticleArrays& particles, const std::span<const Conta
         for (auto solid{0uz}; solid < solidsNow.size(); ++solid) {
             // A solid that moves and turns: how its surface goes where the particle is.
             const auto surfaceVelocity{solidMotions[solid].Velocity + glm::cross(solidMotions[solid].AngularVelocity, positions[particle] - solidsNow[solid].Position)};
-            // How the particle moved in this substep, as the solid saw it: what tells the sides of a mesh.
-            const auto [normal, distance]{FindSurface(solidsNow[solid], positions[particle], motionOf(particle) - surfaceVelocity * substepSeconds, radii[particle])};
+            // Where the particle was when the substep began, as the solid saw it: what tells the sides of a mesh.
+            const auto from{positions[particle] - (motionOf(particle) - surfaceVelocity * substepSeconds)};
+            const auto [normal, distance]{FindContact(solidsNow[solid], from, positions[particle], radii[particle])};
             if (const auto separation{distance - radii[particle]}; separation < 0.f) {
                 pushOut(particle, normal, separation, glm::dot(normal, surfaceVelocity), surfaceVelocity);
             }

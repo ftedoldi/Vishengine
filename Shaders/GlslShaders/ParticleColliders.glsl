@@ -146,27 +146,9 @@ bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance
     return isFound;
 }
 
-// As FindSurface() of Solid.cpp: the way out, and the distance to the surface, negative inside. A mesh has no inside: the
-// plane through its nearest point to where the point was before motion. reach: how far beyond that motion it is looked for.
-vec4 FindSurface(const uint solid, const vec3 point, const vec3 motion, const float reach) {
-    if (colliders[solid].w == Mesh) {
-        const vec4 rotation = colliders[solid + 1];
-        const float scale = colliders[solid + 2].x;
-        // Where it was, in the space of the mesh.
-        const vec3 before = point - motion;
-        const vec3 local = Rotate(vec4(-rotation.xyz, rotation.w), before - colliders[solid].xyz) / scale;
-        vec3 closest;
-        vec3 triangleNormal;
-        if (!FindClosestOnMesh(int(colliders[solid + 2].y), local, (length(motion) + reach) / scale, closest, triangleNormal)) {
-            return vec4(0.0, 1.0, 0.0, NothingNear);
-        }
-        const vec3 onTheMesh = colliders[solid].xyz + Rotate(rotation, closest * scale);
-        const vec3 away = before - onTheMesh;
-        const float distanceAway = length(away);
-        // It was on the surface: no side to tell, so the one its triangle faces.
-        const vec3 normal = distanceAway > 0.0 ? away / distanceAway : Rotate(rotation, triangleNormal);
-        return vec4(normal, dot(normal, point - onTheMesh));
-    }
+// Of a sphere, a box or a capsule, as FindSurfaceDistance() of Solid.cpp: the way out, and the distance from the surface,
+// negative inside.
+vec4 FindSurfaceDistance(const uint solid, const vec3 point) {
     const vec3 fromCenter = point - colliders[solid].xyz;
     if (colliders[solid].w == Sphere) {
         const float distanceFromCenter = length(fromCenter);
@@ -192,9 +174,33 @@ vec4 FindSurface(const uint solid, const vec3 point, const vec3 motion, const fl
     }
     // Inside: out of the face that is the nearest.
     const int axis = beyond.x > beyond.y ? (beyond.x > beyond.z ? 0 : 2) : (beyond.y > beyond.z ? 1 : 2);
-    vec3 normal = vec3(0.0);
-    normal[axis] = local[axis] < 0.0 ? -1.0 : 1.0;
-    return vec4(Rotate(rotation, normal), beyond[axis]);
+    vec3 wayOut = vec3(0.0);
+    wayOut[axis] = local[axis] < 0.0 ? -1.0 : 1.0;
+    return vec4(Rotate(rotation, wayOut), beyond[axis]);
+}
+
+// As FindContact() of Solid.cpp: of a particle of this radius that went from `from` to `to` in a substep, as the solid saw it.
+// A mesh has no inside: the plane through its nearest point to `from`, facing it, looked for as far as the particle went plus its
+// radius.
+vec4 FindContact(const uint solid, const vec3 from, const vec3 to, const float radius) {
+    if (colliders[solid].w != Mesh) {
+        return FindSurfaceDistance(solid, to);
+    }
+    const vec4 rotation = colliders[solid + 1];
+    const float scale = colliders[solid + 2].x;
+    // In the space of the mesh.
+    const vec3 local = Rotate(vec4(-rotation.xyz, rotation.w), from - colliders[solid].xyz) / scale;
+    vec3 closest;
+    vec3 triangleNormal;
+    if (!FindClosestOnMesh(int(colliders[solid + 2].y), local, (length(to - from) + radius) / scale, closest, triangleNormal)) {
+        return vec4(0.0, 1.0, 0.0, NothingNear);
+    }
+    const vec3 onTheMesh = colliders[solid].xyz + Rotate(rotation, closest * scale);
+    const vec3 away = from - onTheMesh;
+    const float distanceAway = length(away);
+    // It was on the surface: no side to tell, so the one its triangle faces.
+    const vec3 wayOut = distanceAway > 0.0 ? away / distanceAway : Rotate(rotation, triangleNormal);
+    return vec4(wayOut, dot(wayOut, to - onTheMesh));
 }
 
 // A collider pushes a particle out of it.
@@ -242,8 +248,9 @@ void PushOutOfColliders(inout vec3 position, inout vec3 correction, const vec3 v
         const uint solid = PlaneSize * PlaneCount + SolidSize * index;
         // A solid that moves and turns: how its surface goes where the particle is.
         const vec3 surfaceVelocity = colliders[solid + 3].xyz + cross(colliders[solid + 4].xyz, position - colliders[solid].xyz);
-        // How the particle moved in this substep, as the solid saw it: what tells the sides of a mesh.
-        const vec4 normalAndDistance = FindSurface(solid, position, velocity * SubstepSeconds + correction - surfaceVelocity * SubstepSeconds, radius);
+        // Where the particle was when the substep began, as the solid saw it: what tells the sides of a mesh.
+        const vec3 from = position - (velocity * SubstepSeconds + correction - surfaceVelocity * SubstepSeconds);
+        const vec4 normalAndDistance = FindContact(solid, from, position, radius);
         const float separation = normalAndDistance.w - radius;
         if (separation < 0.0) {
             PushOut(normalAndDistance.xyz, separation, dot(normalAndDistance.xyz, surfaceVelocity), surfaceVelocity, leavingTravel, position, correction, velocity,

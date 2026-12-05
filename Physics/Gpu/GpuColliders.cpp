@@ -107,21 +107,32 @@ void GpuColliders::_upload() {
         _transfer.emplace_back(speeds[plane].Gradient, speeds[plane].Offset);
     }
     for (auto solid{0uz}; solid < solids.size(); ++solid) {
-        const auto& [kind, position, rotation, halfSize, shape]{solids[solid]};
+        const auto& rotation{solids[solid].Rotation};
         // Its kind as the number the shaders know it by.
-        _transfer.emplace_back(position, static_cast<float>(std::to_underlying(kind)));
+        _transfer.emplace_back(solids[solid].Position, static_cast<float>(std::to_underlying(solids[solid].Kind)));
         _transfer.emplace_back(rotation.x, rotation.y, rotation.z, rotation.w);
-        if (kind == SolidKind::Mesh) {
-            // Its size and the first node of its tree. A mesh without a shape stops nothing.
-            static const TriangleBvh noTriangles{};
-            _transfer.emplace_back(halfSize.x, static_cast<float>(_findMeshRoot(shape ? *shape : noTriangles)), 0.f, 0.f);
-        } else {
-            _transfer.emplace_back(halfSize, 0.f);
-        }
+        _transfer.push_back(_packSizes(solids[solid]));
         _transfer.emplace_back(motions[solid].Velocity, 0.f);
         _transfer.emplace_back(motions[solid].AngularVelocity, 0.f);
     }
     VE::GpuParticle::Send<glm::vec4>(_colliderBuffer.GetId(), _transfer);
+}
+
+glm::vec4 GpuColliders::_packSizes(const Solid& solid) {
+    switch (solid.Kind) {
+        case SolidKind::Sphere:
+            return {solid.Radius, 0.f, 0.f, 0.f};
+        case SolidKind::Box:
+            return {solid.HalfExtents, 0.f};
+        case SolidKind::Capsule:
+            return {solid.Radius, solid.HalfLength, 0.f, 0.f};
+        case SolidKind::Mesh: {
+            // A mesh without a shape stops nothing.
+            static const TriangleBvh noTriangles{};
+            return {solid.Scale, static_cast<float>(_findMeshRoot(solid.Shape ? *solid.Shape : noTriangles)), 0.f, 0.f};
+        }
+    }
+    std::unreachable();
 }
 
 uint32_t GpuColliders::_findMeshRoot(const TriangleBvh& shape) {

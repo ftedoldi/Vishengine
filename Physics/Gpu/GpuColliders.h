@@ -72,6 +72,9 @@ public:
 private:
     void _upload();
 
+    // The sizes of a solid as ParticleColliders.glsl reads them: the ones of its kind, and of a mesh its first node.
+    [[nodiscard]] glm::vec4 _packSizes(const Solid& solid);
+
     // Sends the mesh the first time it is asked for. Returns its first node.
     [[nodiscard]] uint32_t _findMeshRoot(const TriangleBvh& shape);
 

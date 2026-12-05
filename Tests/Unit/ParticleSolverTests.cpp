@@ -1553,10 +1553,10 @@ TEST(ParticleSolver, TwoSpheresThatOverlapAndGoApartAreNotHeldByTheFriction) {
 namespace {
 
 // A sphere of half a meter at the origin.
-constexpr Solid Rock{.Kind = SolidKind::Sphere, .Position = glm::vec3{0.f}, .HalfSize = glm::vec3{0.5f}};
+constexpr Solid Rock{.Kind = SolidKind::Sphere, .Position = glm::vec3{0.f}, .Radius = 0.5f};
 
 // A box 2 m wide and deep and 1 m high, with its top at height 0.
-constexpr Solid Table{.Kind = SolidKind::Box, .Position = {0.f, -0.5f, 0.f}, .HalfSize = {1.f, 0.5f, 1.f}};
+constexpr Solid Table{.Kind = SolidKind::Box, .Position = {0.f, -0.5f, 0.f}, .HalfExtents = {1.f, 0.5f, 1.f}};
 
 }
 
@@ -1570,7 +1570,7 @@ TriangleBvh MakeSquareMesh() {
 TEST(ParticleSolver, ASphereRestsOnAMeshAndFallsPastItsEdge) {
     const auto square{MakeSquareMesh()};
     ParticleSolver solver{};
-    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = {0.f, 1.f, 0.f}, .HalfSize = glm::vec3{1.f}, .Shape = &square}});
+    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = {0.f, 1.f, 0.f}, .Scale = 1.f, .Shape = &square}});
     const auto onIt{solver.AddParticle({0.3f, 2.f, -0.4f}, 1.f, 0.1f)};
     const auto past{solver.AddParticle({1.5f, 2.f, 0.f}, 1.f, 0.1f)};
     Simulate(solver, 3.f);
@@ -1582,7 +1582,7 @@ TEST(ParticleSolver, ASphereRestsOnAMeshAndFallsPastItsEdge) {
 TEST(ParticleSolver, AMeshHasTwoSidesAndWhatComesFromOneStaysOnIt) {
     const auto square{MakeSquareMesh()};
     ParticleSolver solver{WithoutGravity()};
-    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .HalfSize = glm::vec3{1.f}, .Shape = &square}});
+    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .Scale = 1.f, .Shape = &square}});
     // From above and from below, at 3 m/s: each stops on its side, a radius from the surface.
     const auto above{solver.AddParticle({0.2f, 1.f, 0.f}, 1.f, 0.1f)};
     const auto below{solver.AddParticle({-0.2f, -1.f, 0.f}, 1.f, 0.1f)};
@@ -1596,7 +1596,7 @@ TEST(ParticleSolver, AMeshHasTwoSidesAndWhatComesFromOneStaysOnIt) {
 TEST(ParticleSolver, WhatGoesThroughATriangleInASubstepIsTakenBack) {
     const auto square{MakeSquareMesh()};
     ParticleSolver solver{WithoutGravity()};
-    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .HalfSize = glm::vec3{1.f}, .Shape = &square}});
+    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .Scale = 1.f, .Shape = &square}});
     // 2 cm thick at 60 m/s: 10 cm in a substep, from one side of the square to well beyond the other.
     const auto fast{solver.AddParticle({0.f, 0.5f, 0.f}, 1.f, 0.01f)};
     solver.SetVelocity(fast, {0.f, -60.f, 0.f});
@@ -1612,7 +1612,7 @@ TEST(ParticleSolver, AMeshIsWhereItsSolidIsAsLargeAsItSays) {
     ParticleSolver solver{};
     // Twice as large, 5 m away and tilted by 30 degrees around Z: its surface goes down towards -X... a slope without friction.
     const auto tilt{glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 0.f, 1.f})};
-    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = {5.f, 0.f, 0.f}, .Rotation = tilt, .HalfSize = glm::vec3{2.f}, .Shape = &square}});
+    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = {5.f, 0.f, 0.f}, .Rotation = tilt, .Scale = 2.f, .Shape = &square}});
     // Over what its size alone adds: 1.5 m from its center along its slope.
     const auto ball{solver.AddParticle(glm::vec3{5.f, 0.f, 0.f} + tilt * glm::vec3{1.5f, 0.5f, 0.f}, 1.f, 0.1f)};
     Simulate(solver, 0.5f);
@@ -1626,7 +1626,7 @@ TEST(ParticleSolver, AMeshIsWhereItsSolidIsAsLargeAsItSays) {
 TEST(ParticleSolver, AMeshThatMovesCarriesAndThrowsWhatLiesOnIt) {
     const auto square{MakeSquareMesh()};
     ParticleSolver solver{{.Friction = 0.5f}};
-    Solid lift{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .HalfSize = glm::vec3{1.f}, .Shape = &square};
+    Solid lift{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .Scale = 1.f, .Shape = &square};
     solver.SetSolids(std::vector{lift});
     const auto ball{solver.AddParticle({0.f, 0.1f, 0.f}, 1.f, 0.1f)};
     Simulate(solver, 0.5f);
@@ -1643,7 +1643,7 @@ TEST(ParticleSolver, AMeshThatMovesCarriesAndThrowsWhatLiesOnIt) {
 
 TEST(ParticleSolver, AMeshSolidWithoutAShapeStopsNothing) {
     ParticleSolver solver{};
-    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .HalfSize = glm::vec3{1.f}}});
+    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .Scale = 1.f}});
     const auto ball{solver.AddParticle({0.f, 1.f, 0.f}, 1.f, 0.1f)};
     Simulate(solver, 2.f);
     EXPECT_LT(solver.GetPositions()[ball].y, -5.f);
@@ -1823,7 +1823,7 @@ TEST(ParticleSolver, WhatASolidStopsStopsWhatIsBehindIt) {
     // Two spheres fall together, 33 cm in a step, and only the lower one reaches the pillar in the step in which it lands: 2 cm
     // apart and as fast, the two were not going to touch. A pillar of 4 m, with its top at height 0, far from its center.
     ParticleSolver solver{WithoutGravity()};
-    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Box, .Position = {0.f, -2.f, 0.f}, .HalfSize = {0.5f, 2.f, 0.5f}}});
+    solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Box, .Position = {0.f, -2.f, 0.f}, .HalfExtents = {0.5f, 2.f, 0.5f}}});
     const auto lower{solver.AddParticle({0.f, 0.35f + 2.f * 20.f * Step, 0.f}, 0.05f, 0.1f)};
     const auto upper{solver.AddParticle({0.f, 0.57f + 2.f * 20.f * Step, 0.f}, 0.05f, 0.1f)};
     solver.SetVelocity(lower, {0.f, -20.f, 0.f});

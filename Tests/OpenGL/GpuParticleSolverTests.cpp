@@ -1580,7 +1580,7 @@ TEST_F(GpuParticleSolverTest, WhatIsKeptOutOfItselfLeavesWhatItIsInAsFastAsItMay
         static_cast<void>(solver.AddParticles(positions, std::vector<float>(2, 1.f), {.Radius = 0.02f, .SelfDistance = 0.1f}));
         static_cast<void>(solver.AddParticles(std::vector{glm::vec3{20.f, -1.f, 0.f}}, std::vector{1.f}, {.Radius = 0.02f, .WithEachOther = true}));
         solver.SetPlanes(std::vector{Floor});
-        solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Box, .Position = {50.f, 1.2f, 0.f}, .HalfSize = glm::vec3{1.f}}});
+        solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Box, .Position = {50.f, 1.2f, 0.f}, .HalfExtents = glm::vec3{1.f}}});
     });
     Simulate(Step);
     // 2 cm in each of the 10 substeps: a fifth of how far they are kept. The other one, all the way.
@@ -1878,10 +1878,10 @@ TEST_F(GpuParticleSolverTest, FrictionTakesNothingFromWhatAContactDoesAlongItsNo
 namespace {
 
 // A sphere of half a meter at the origin.
-constexpr Solid Rock{.Kind = SolidKind::Sphere, .Position = glm::vec3{0.f}, .HalfSize = glm::vec3{0.5f}};
+constexpr Solid Rock{.Kind = SolidKind::Sphere, .Position = glm::vec3{0.f}, .Radius = 0.5f};
 
 // A box 2 m wide and deep and 1 m high, with its top at height 0.
-constexpr Solid Table{.Kind = SolidKind::Box, .Position = {0.f, -0.5f, 0.f}, .HalfSize = {1.f, 0.5f, 1.f}};
+constexpr Solid Table{.Kind = SolidKind::Box, .Position = {0.f, -0.5f, 0.f}, .HalfExtents = {1.f, 0.5f, 1.f}};
 
 }
 
@@ -1933,7 +1933,7 @@ TEST_P(GpuSolids, ASphereRestsOnACapsuleAndIsTakenOutOfIt) {
     const Solid lying{.Kind = SolidKind::Capsule,
                       .Position = glm::vec3{0.f},
                       .Rotation = glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f}),
-                      .HalfSize = {0.5f, 1.f, 0.f}};
+                      .Radius = 0.5f, .HalfLength = 1.f};
     OnBoth([&](auto& solver) {
         solver.SetSolids(std::vector{lying});
         // Over its middle, over the end of its axis, in it near its top, and beyond its round end. One object: they do not touch
@@ -1985,7 +1985,7 @@ TEST_P(GpuSolids, ASphereRestsOnAMeshAndFallsPastItsEdge) {
     Begin({});
     const auto square{MakeSquareMesh()};
     OnBoth([&](auto& solver) {
-        solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = {0.f, 1.f, 0.f}, .HalfSize = glm::vec3{1.f}, .Shape = &square}});
+        solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = {0.f, 1.f, 0.f}, .Scale = 1.f, .Shape = &square}});
         const std::vector positions{glm::vec3{0.3f, 2.f, -0.4f}, glm::vec3{1.5f, 2.f, 0.f}};
         static_cast<void>(solver.AddParticles(positions, std::vector<float>(2, 1.f), {.Radius = 0.1f}));
     });
@@ -2001,7 +2001,7 @@ TEST_P(GpuSolids, AMeshHasTwoSidesAndWhatGoesThroughATriangleIsTakenBack) {
     Begin(WithoutGravity);
     const auto square{MakeSquareMesh()};
     OnBoth([&](auto& solver) {
-        solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .HalfSize = glm::vec3{1.f}, .Shape = &square}});
+        solver.SetSolids(std::vector{Solid{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .Scale = 1.f, .Shape = &square}});
         // From above and from below at 3 m/s, and one of 2 cm at 60 m/s: 10 cm in a substep, from one side to beyond the other.
         const std::vector positions{glm::vec3{0.2f, 1.f, 0.f}, glm::vec3{-0.2f, -1.f, 0.f}};
         const auto slow{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.Radius = 0.1f})};
@@ -2027,9 +2027,9 @@ TEST_P(GpuSolids, MeshesAreWhereTheirSolidsAreAsLargeAsTheySayAndCarryWhatLiesOn
     const auto hills{MakeHillsMesh()};
     // The square twice as large, tilted and away; the same square as a lift; and the hills, far from both.
     const auto tilt{glm::angleAxis(glm::radians(20.f), glm::vec3{0.f, 0.f, 1.f})};
-    const Solid slope{.Kind = SolidKind::Mesh, .Position = {10.f, 0.f, 0.f}, .Rotation = tilt, .HalfSize = glm::vec3{2.f}, .Shape = &square};
-    Solid lift{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .HalfSize = glm::vec3{1.f}, .Shape = &square};
-    const Solid ground{.Kind = SolidKind::Mesh, .Position = {-20.f, 0.f, 0.f}, .HalfSize = glm::vec3{1.f}, .Shape = &hills};
+    const Solid slope{.Kind = SolidKind::Mesh, .Position = {10.f, 0.f, 0.f}, .Rotation = tilt, .Scale = 2.f, .Shape = &square};
+    Solid lift{.Kind = SolidKind::Mesh, .Position = glm::vec3{0.f}, .Scale = 1.f, .Shape = &square};
+    const Solid ground{.Kind = SolidKind::Mesh, .Position = {-20.f, 0.f, 0.f}, .Scale = 1.f, .Shape = &hills};
     OnBoth([&](auto& solver) {
         solver.SetSolids(std::vector{slope, lift, ground});
         std::vector positions{glm::vec3{10.f, 0.f, 0.f} + tilt * glm::vec3{1.5f, 0.3f, 0.f}, glm::vec3{0.f, 0.1f, 0.f}};
