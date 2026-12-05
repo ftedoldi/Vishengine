@@ -2,19 +2,18 @@
 
 #include "DataStructures/Plane.h"
 #include "DataStructures/RangeAllocator.h"
-#include "Physics/Colliders/MovingPlanes.h"
-#include "Physics/Colliders/MovingSolids.h"
-#include "Physics/Constraints/ColoredConstraints.h"
+#include "Physics/Gpu/GpuColliders.h"
+#include "Physics/Gpu/GpuConstraints.h"
+#include "Physics/Gpu/GpuContacts.h"
+#include "Physics/Gpu/GpuParticleBuffers.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Physics/Particles/ParticleSolver.h"
+#include "Platform/GlBuffer.h"
 #include "Shaders/Shader.h"
 
 #include <glad/gl.h>
 #include <glm/gtc/quaternion.hpp>
-
-#include <utility>
 #include <glm/vec3.hpp>
-#include <glm/vec4.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -22,21 +21,12 @@
 #include <span>
 #include <vector>
 
-// The ParticleSolver on the GPU, in compute shaders. Needs an OpenGL 4.6 context for its whole life. See Docs/Physics.md.
+// The ParticleSolver on the GPU, in compute shaders: it runs the substeps on its parts. Needs an OpenGL 4.6 context for its
+// whole life. See Docs/Physics.md.
 class GpuParticleSolver {
 public:
     // shadersDirectory: where its compute shaders are.
     explicit GpuParticleSolver(const std::filesystem::path& shadersDirectory, ParticleSolverSettings settings = {});
-
-    ~GpuParticleSolver();
-
-    GpuParticleSolver(const GpuParticleSolver&) = delete("owns OpenGL buffers");
-
-    GpuParticleSolver& operator=(const GpuParticleSolver&) = delete("owns OpenGL buffers");
-
-    GpuParticleSolver(GpuParticleSolver&&) = delete("owns OpenGL buffers");
-
-    GpuParticleSolver& operator=(GpuParticleSolver&&) = delete("owns OpenGL buffers");
 
 #pragma region Particles
 
@@ -177,25 +167,20 @@ private:
         float StepSlack{};
     };
 
-    // The new places are still, fixed particles.
-    void _growParticles(uint32_t capacity);
-
-    void _uploadParticles(ParticleRange particles);
-
-    void _uploadColliders();
-
-    // Sends the mesh the first time it is asked for.
-    [[nodiscard]] uint32_t _findMeshRoot(const TriangleBvh& shape);
-
     void _dispatch(uint32_t count);
 
-    void _solveContacts(uint32_t particleCount);
-
-    void _findSearchingParticles(uint32_t particleCount);
-
-    void _findLargestSizes();
+    // Binds the buffers of the parts, as the shaders of a substep find them.
+    void _bind() const;
 
     ParticleSolverSettings _settings{};
+
+    GpuParticleBuffers _particles{};
+
+    GpuConstraints _constraints;
+
+    GpuColliders _colliders{};
+
+    GpuContacts _contacts;
 
     Shader _carryShader;
 
@@ -203,119 +188,20 @@ private:
 
     Shader _integrateShader;
 
-    Shader _constraintShader;
-
     Shader _velocityShader;
-
-    Shader _regionShader;
-
-    Shader _gridShader;
-
-    Shader _contactShader;
-
-    Shader _contactVelocityShader;
 
     StepUniforms _stepUniforms{};
 
-    GLuint _stepBuffer{};
-
-    GLuint _positionBuffer{};
-
-    GLuint _previousPositionBuffer{};
-
-    GLuint _velocityBuffer{};
-
-    GLuint _correctionBuffer{};
-
-    // Swapped with _positionBuffer by the contacts.
-    GLuint _contactPositionBuffer{};
-
-    GLuint _movedBuffer{};
-
-    GLuint _linkBuffer{};
-
-    GLuint _headBuffer{};
-
-    GLuint _regionBuffer{};
-
-    uint32_t _slotCount{0};
-
-    uint32_t _readCrowding{0};
-
-    // Sorted by color.
-    GLuint _constraintBuffer{};
-
-    // In their places, for drawing.
-    GLuint _drawnConstraintBuffer{};
-
-    bool _areDrawnConstraintsStale{true};
-
-    GLuint _fixedMoveBuffer{};
-
-    GLuint _colliderBuffer{};
-
-    std::vector<glm::vec4> _meshNodes{};
-
-    std::vector<glm::vec4> _meshVertices{};
-
-    GLuint _meshNodeBuffer{};
-
-    GLuint _meshVertexBuffer{};
-
-    GLuint _meshNodeTexture{};
-
-    GLuint _meshVertexTexture{};
-
-    std::vector<std::pair<const TriangleBvh*, uint32_t>> _meshRoots{};
-
-    // The CPU mirror. The free particles: where they were last read back.
-    std::vector<glm::vec3> _positions{};
-
-    std::vector<float> _inverseMasses{};
-
-    std::vector<float> _radii{};
-
-    // 0: collides with everything.
-    std::vector<uint32_t> _groups{};
-
-    uint32_t _nextGroup{1};
-
-    uint32_t _looseCollidingCount{0};
-
-    uint32_t _collidingObjectCount{0};
-
-    uint32_t _selfObjectCount{0};
-
-    std::vector<float> _selfDistances{};
-
-    float _largestRadius{0.f};
-
-    float _largestSelfDistance{0.f};
-
-    bool _areLargestSizesStale{false};
-
-    bool _arePositionsStale{false};
-
-    std::vector<glm::vec3> _previousPositions{};
-
-    bool _arePreviousPositionsStale{false};
-
-    uint32_t _readCount{0};
+    GlBuffer _stepBuffer{GlBuffer::Create()};
 
     std::vector<FixedMove> _fixedMoves{};
 
-    ColoredConstraints _constraints{};
+    GlBuffer _fixedMoveBuffer{GlBuffer::Create()};
 
-    MovingPlanes _planes{};
+    uint32_t _nextGroup{1};
 
-    MovingSolids _solids{};
-
+    // The used places of _particles.
     RangeAllocator _particleRanges{};
 
     uint32_t _dispatchCount{};
-
-    // Scratch memory kept from call to call.
-    std::vector<glm::vec4> _transfer{};
-
-    std::vector<uint32_t> _linkTransfer{};
 };

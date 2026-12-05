@@ -176,6 +176,20 @@ buffers. Its interface is the one of `ParticleSolver`, so that who uses both doe
 positions are on the GPU, and reading them (`ReadPositions`) waits for it. It needs an OpenGL 4.6 context from when it is
 made to when it is destroyed.
 
+### Parts
+
+As the CPU solver, it is split by the data each part owns, and runs them in turn; they do not know each other, and the
+data goes in as references and spans:
+
+- `GpuParticleBuffers`: the buffers of the particles, and what the CPU knows of them (the mirror);
+- `GpuConstraints`: the distance constraints, sorted by color on the GPU, and their shader;
+- `GpuColliders`: the moving planes and solids, their buffer and the trees of the meshes;
+- `GpuContacts`: the regions, the grid and the contacts between particles, with their shaders and buffers;
+- `GpuParticleShaders.h`: what the parts and the shaders agree on (bindings, constants, `Dispatch`).
+
+`GpuParticleSolver` adds and removes, fills the step uniform buffer and runs the substeps. The contact shaders reuse the
+bindings of the constraints and of the fixed moves, so the solver binds everything again after them.
+
 ### A substep
 
 1. The fixed particles that are being moved go a part of their way, and the others move freely (`ParticleIntegrate.glsl`).

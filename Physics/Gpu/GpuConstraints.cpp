@@ -1,0 +1,91 @@
+#include "GpuConstraints.h"
+
+#include "Physics/Gpu/GpuParticleShaders.h"
+
+namespace {
+
+// What the shader reads each as.
+static_assert(sizeof(DistanceConstraint) == 16);
+
+}
+
+GpuConstraints::GpuConstraints(const std::filesystem::path& shadersDirectory) : _shader{shadersDirectory / "ParticleConstraints.glsl"} {
+    glNamedBufferData(_sortedBuffer.GetId(), VE::GpuParticle::PlaceholderBytes, nullptr, GL_DYNAMIC_DRAW);
+}
+
+#pragma region Constraints
+
+ConstraintRange GpuConstraints::Add(const std::span<const DistanceConstraint> constraints, const std::span<const float> inverseMasses) {
+    _isDrawnBufferStale = true;
+    return _constraints.Add(constraints, inverseMasses);
+}
+
+void GpuConstraints::Remove(const ConstraintRange constraints) {
+    _isDrawnBufferStale = true;
+    _constraints.Remove(constraints);
+}
+
+void GpuConstraints::ForgetParticles(const ParticleRange particles) {
+    _constraints.ForgetParticles(particles);
+}
+
+#pragma endregion
+
+#pragma region Steps
+
+void GpuConstraints::Upload() {
+    if (_constraints.Sort() && !_constraints.GetSorted().empty()) {
+        VE::GpuParticle::Send(_sortedBuffer.GetId(), _constraints.GetSorted());
+    }
+}
+
+void GpuConstraints::Bind() const {
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::GpuParticle::ConstraintBinding, _sortedBuffer.GetId());
+}
+
+uint32_t GpuConstraints::Solve() {
+    const auto colorStarts{_constraints.GetColorStarts()};
+    uint32_t dispatchCount{0};
+    _shader.UseProgram();
+    for (uint32_t color{0}; color < ColoredConstraints::SerialColor; ++color) {
+        if (const auto count{colorStarts[color + 1] - colorStarts[color]}; count > 0) {
+            _shader.SetUniformUint("FirstConstraint", colorStarts[color]);
+            _shader.SetUniformUint("ConstraintCount", count);
+            VE::GpuParticle::Dispatch(count);
+            ++dispatchCount;
+        }
+    }
+    // The ones of the serial color share particles: one after the other.
+    for (auto constraint{colorStarts[ColoredConstraints::SerialColor]}; constraint < colorStarts[ColoredConstraints::SerialColor + 1]; ++constraint) {
+        _shader.SetUniformUint("FirstConstraint", constraint);
+        _shader.SetUniformUint("ConstraintCount", 1);
+        VE::GpuParticle::Dispatch(1);
+        ++dispatchCount;
+    }
+    return dispatchCount;
+}
+
+#pragma endregion
+
+#pragma region Getters
+
+std::span<const DistanceConstraint> GpuConstraints::Get() const {
+    return _constraints.Get();
+}
+
+uint32_t GpuConstraints::GetColorCount() const {
+    return _constraints.GetColorCount();
+}
+
+GLuint GpuConstraints::GetDrawnBuffer() {
+    if (_isDrawnBufferStale) {
+        if (_drawnBuffer.GetId() == 0) {
+            _drawnBuffer = GlBuffer::Create();
+        }
+        VE::GpuParticle::Send(_drawnBuffer.GetId(), _constraints.Get());
+        _isDrawnBufferStale = false;
+    }
+    return _drawnBuffer.GetId();
+}
+
+#pragma endregion
