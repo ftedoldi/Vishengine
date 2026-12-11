@@ -1,9 +1,9 @@
 #pragma once
 
-#include <glad/gl.h>
-
+#include <cstddef>
 #include <cstdint>
 #include <span>
+#include <type_traits>
 
 // What the parts of the GpuParticleSolver and the Particle*.glsl shaders agree on.
 namespace VE::GpuParticle {
@@ -12,22 +12,22 @@ namespace VE::GpuParticle {
 constexpr uint32_t GroupSize{64};
 
 // Where the shaders find each storage buffer.
-constexpr GLuint PositionBinding{0};
-constexpr GLuint VelocityBinding{1};
-constexpr GLuint CorrectionBinding{2};
-constexpr GLuint ConstraintBinding{3};
-constexpr GLuint FixedMoveBinding{4};
-constexpr GLuint ColliderBinding{5};
-constexpr GLuint LinkBinding{6};
-constexpr GLuint HeadBinding{7};
+constexpr uint32_t PositionBinding{0};
+constexpr uint32_t VelocityBinding{1};
+constexpr uint32_t CorrectionBinding{2};
+constexpr uint32_t ConstraintBinding{3};
+constexpr uint32_t FixedMoveBinding{4};
+constexpr uint32_t ColliderBinding{5};
+constexpr uint32_t LinkBinding{6};
+constexpr uint32_t HeadBinding{7};
 // Of the contact shaders, which have no constraints and no fixed particles to move.
-constexpr GLuint MovedBinding{ConstraintBinding};
-constexpr GLuint ContactPositionBinding{FixedMoveBinding};
+constexpr uint32_t MovedBinding{ConstraintBinding};
+constexpr uint32_t ContactPositionBinding{FixedMoveBinding};
 // In the shader of the regions, the same.
-constexpr GLuint RegionBinding{ConstraintBinding};
+constexpr uint32_t RegionBinding{ConstraintBinding};
 
 // The uniform buffer of ParticleStep.glsl.
-constexpr GLuint StepBinding{0};
+constexpr uint32_t StepBinding{0};
 
 // As in ParticleCells.glsl.
 constexpr uint32_t NoParticle{0xFFFFFFFF};
@@ -35,15 +35,19 @@ constexpr uint32_t LinksPerParticle{8};
 constexpr uint32_t SearchesBit{0x80000000};
 
 // Of a buffer that holds nothing yet: it needs some storage to be bound.
-constexpr GLsizeiptr PlaceholderBytes{32};
+constexpr std::ptrdiff_t PlaceholderBytes{32};
 
 // Runs the compute shader in use on count elements, and makes what it wrote visible to the next one.
 void Dispatch(uint32_t count);
 
 // Replaces what a buffer holds.
+void SendBytes(uint32_t buffer, std::span<const std::byte> bytes);
+
+// The same, for the elements of a span.
 template<typename Element>
-void Send(const GLuint buffer, const std::span<const Element> elements) {
-    glNamedBufferData(buffer, static_cast<GLsizeiptr>(elements.size_bytes()), elements.data(), GL_DYNAMIC_DRAW);
+void Send(const uint32_t buffer, const std::span<const Element> elements) {
+    static_assert(std::is_trivially_copyable_v<Element>);
+    SendBytes(buffer, std::as_bytes(elements));
 }
 
 }
