@@ -5,7 +5,6 @@
 #include "Physics/Colliders/MovingSolids.h"
 #include "Platform/GlBuffer.h"
 
-#include <glad/gl.h>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -93,9 +92,9 @@ private:
 
     GlBuffer _meshVertexBuffer{};
 
-    GLuint _meshNodeTexture{};
+    uint32_t _meshNodeTexture{};
 
-    GLuint _meshVertexTexture{};
+    uint32_t _meshVertexTexture{};
 
     std::vector<std::pair<const TriangleBvh*, uint32_t>> _meshRoots{};
 

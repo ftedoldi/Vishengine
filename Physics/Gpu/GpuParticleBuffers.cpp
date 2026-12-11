@@ -2,6 +2,8 @@
 
 #include "Physics/Gpu/GpuParticleShaders.h"
 
+#include <glad/gl.h>
+
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -210,19 +212,19 @@ std::span<const float> GpuParticleBuffers::GetSelfDistances() const {
     return _selfDistances;
 }
 
-GLuint GpuParticleBuffers::GetPositionBuffer() const {
+uint32_t GpuParticleBuffers::GetPositionBuffer() const {
     return _positionBuffer.GetId();
 }
 
-GLuint GpuParticleBuffers::GetPreviousPositionBuffer() const {
+uint32_t GpuParticleBuffers::GetPreviousPositionBuffer() const {
     return _previousPositionBuffer.GetId();
 }
 
-GLuint GpuParticleBuffers::GetVelocityBuffer() const {
+uint32_t GpuParticleBuffers::GetVelocityBuffer() const {
     return _velocityBuffer.GetId();
 }
 
-GLuint GpuParticleBuffers::GetNextPositionBuffer() const {
+uint32_t GpuParticleBuffers::GetNextPositionBuffer() const {
     return _nextPositionBuffer.GetId();
 }
 

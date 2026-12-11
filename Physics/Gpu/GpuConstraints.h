@@ -5,8 +5,6 @@
 #include "Platform/GlBuffer.h"
 #include "Shaders/Shader.h"
 
-#include <glad/gl.h>
-
 #include <cstdint>
 #include <filesystem>
 #include <span>
@@ -50,7 +48,7 @@ public:
     [[nodiscard]] uint32_t GetColorCount() const;
 
     // All the constraints, in their places, for drawing. Sent now if they changed.
-    [[nodiscard]] GLuint GetDrawnBuffer();
+    [[nodiscard]] uint32_t GetDrawnBuffer();
 
 #pragma endregion
 

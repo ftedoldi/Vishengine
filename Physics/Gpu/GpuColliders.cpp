@@ -3,6 +3,8 @@
 #include "Physics/Colliders/TriangleBvh.h"
 #include "Physics/Gpu/GpuParticleShaders.h"
 
+#include <glad/gl.h>
+
 #include <algorithm>
 #include <limits>
 #include <type_traits>

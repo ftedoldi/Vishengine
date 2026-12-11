@@ -3,6 +3,7 @@
 #include "Physics/Gpu/GpuParticleShaders.h"
 #include "Physics/Particles/ParticleConstants.h"
 
+#include <glad/gl.h>
 #include <glm/geometric.hpp>
 
 #include <algorithm>
@@ -269,19 +270,19 @@ std::span<const Solid> GpuParticleSolver::GetSolids() const {
     return _colliders.GetSolids();
 }
 
-GLuint GpuParticleSolver::GetPositionBuffer() const {
+uint32_t GpuParticleSolver::GetPositionBuffer() const {
     return _particles.GetPositionBuffer();
 }
 
-GLuint GpuParticleSolver::GetPreviousPositionBuffer() const {
+uint32_t GpuParticleSolver::GetPreviousPositionBuffer() const {
     return _particles.GetPreviousPositionBuffer();
 }
 
-GLuint GpuParticleSolver::GetVelocityBuffer() const {
+uint32_t GpuParticleSolver::GetVelocityBuffer() const {
     return _particles.GetVelocityBuffer();
 }
 
-GLuint GpuParticleSolver::GetDrawnConstraintBuffer() {
+uint32_t GpuParticleSolver::GetDrawnConstraintBuffer() {
     return _constraints.GetDrawnBuffer();
 }
 

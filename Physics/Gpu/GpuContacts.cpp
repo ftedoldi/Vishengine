@@ -4,6 +4,8 @@
 #include "Physics/Gpu/GpuParticleShaders.h"
 #include "Physics/Particles/ParticleConstants.h"
 
+#include <glad/gl.h>
+
 #include <algorithm>
 #include <array>
 #include <bit>

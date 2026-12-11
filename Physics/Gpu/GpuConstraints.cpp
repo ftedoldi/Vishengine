@@ -2,6 +2,8 @@
 
 #include "Physics/Gpu/GpuParticleShaders.h"
 
+#include <glad/gl.h>
+
 namespace {
 
 // What the shader reads each as.
@@ -77,7 +79,7 @@ uint32_t GpuConstraints::GetColorCount() const {
     return _constraints.GetColorCount();
 }
 
-GLuint GpuConstraints::GetDrawnBuffer() {
+uint32_t GpuConstraints::GetDrawnBuffer() {
     if (_isDrawnBufferStale) {
         if (_drawnBuffer.GetId() == 0) {
             _drawnBuffer = GlBuffer::Create();

@@ -11,7 +11,6 @@
 #include "Platform/GlBuffer.h"
 #include "Shaders/Shader.h"
 
-#include <glad/gl.h>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 
@@ -99,15 +98,15 @@ public:
     [[nodiscard]] std::span<const Solid> GetSolids() const;
 
     // A vec4 for each particle: xyz and the inverse mass. Changes at any step: ask at every frame. 0 before the first particles.
-    [[nodiscard]] GLuint GetPositionBuffer() const;
+    [[nodiscard]] uint32_t GetPositionBuffer() const;
 
-    [[nodiscard]] GLuint GetPreviousPositionBuffer() const;
+    [[nodiscard]] uint32_t GetPreviousPositionBuffer() const;
 
     // A vec4 for each particle: xyz and the radius.
-    [[nodiscard]] GLuint GetVelocityBuffer() const;
+    [[nodiscard]] uint32_t GetVelocityBuffer() const;
 
     // All the constraints, as GetDistanceConstraints(). Sent now if they changed.
-    [[nodiscard]] GLuint GetDrawnConstraintBuffer();
+    [[nodiscard]] uint32_t GetDrawnConstraintBuffer();
 
     [[nodiscard]] std::span<const float> GetRadii() const;
 

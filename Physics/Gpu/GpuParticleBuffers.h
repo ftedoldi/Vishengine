@@ -3,7 +3,6 @@
 #include "Physics/Particles/ParticleRange.h"
 #include "Platform/GlBuffer.h"
 
-#include <glad/gl.h>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -83,14 +82,14 @@ public:
 
     [[nodiscard]] std::span<const float> GetSelfDistances() const;
 
-    [[nodiscard]] GLuint GetPositionBuffer() const;
+    [[nodiscard]] uint32_t GetPositionBuffer() const;
 
-    [[nodiscard]] GLuint GetPreviousPositionBuffer() const;
+    [[nodiscard]] uint32_t GetPreviousPositionBuffer() const;
 
-    [[nodiscard]] GLuint GetVelocityBuffer() const;
+    [[nodiscard]] uint32_t GetVelocityBuffer() const;
 
     // Where the contacts write the positions.
-    [[nodiscard]] GLuint GetNextPositionBuffer() const;
+    [[nodiscard]] uint32_t GetNextPositionBuffer() const;
 
     // How many times the positions were read back.
     [[nodiscard]] uint32_t GetReadCount() const;
