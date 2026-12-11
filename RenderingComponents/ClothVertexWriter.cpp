@@ -1,5 +1,7 @@
 #include "ClothVertexWriter.h"
 
+#include <glad/gl.h>
+
 #include <algorithm>
 #include <bit>
 #include <cassert>
@@ -36,12 +38,6 @@ float FromSortable(const uint32_t sortable) {
 
 ClothVertexWriter::ClothVertexWriter(const std::filesystem::path& shadersDirectory) : _shader{shadersDirectory / "ClothVertices.glsl"} {}
 
-ClothVertexWriter::~ClothVertexWriter() {
-    if (_boundsSync) {
-        glDeleteSync(_boundsSync);
-    }
-}
-
 #pragma region Writing
 
 void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const std::span<const entt::entity> owners, const ClothParticleBuffers& particles,
@@ -59,7 +55,7 @@ void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const 
         std::ranges::fill(box.first(3), std::numeric_limits<uint32_t>::max());
         std::ranges::fill(box.last(3), 0u);
     }
-    const auto areBoundsAwaited{_boundsSync != nullptr};
+    const auto areBoundsAwaited{_boundsFence.has_value()};
     const auto boundsBuffer{areBoundsAwaited ? _unreadBoundsBuffer.GetId() : _boundsBuffer.GetId()};
     glNamedBufferData(boundsBuffer, static_cast<GLsizeiptr>(_sortableBounds.size() * sizeof(uint32_t)), _sortableBounds.data(), GL_DYNAMIC_READ);
 
@@ -85,23 +81,18 @@ void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const 
     glMemoryBarrier(GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
 
     if (!areBoundsAwaited) {
-        _boundsSync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        _boundsFence = GlFence::Insert();
         _awaitedOwners.assign(owners.begin(), owners.end());
     }
 }
 
 std::span<const ClothBounds> ClothVertexWriter::TakeBounds() {
     _bounds.clear();
-    if (!_boundsSync) {
+    // Asked without waiting.
+    if (!_boundsFence || !_boundsFence->IsSignalled()) {
         return {};
     }
-    // Asked without waiting. Flushed, or what nobody waits for might never be sent to the GPU.
-    const auto state{glClientWaitSync(_boundsSync, GL_SYNC_FLUSH_COMMANDS_BIT, 0)};
-    if (state != GL_ALREADY_SIGNALED && state != GL_CONDITION_SATISFIED) {
-        return {};
-    }
-    glDeleteSync(_boundsSync);
-    _boundsSync = nullptr;
+    _boundsFence.reset();
 
     _sortableBounds.resize(_awaitedOwners.size() * NumbersInABox);
     glGetNamedBufferSubData(_boundsBuffer.GetId(), 0, static_cast<GLsizeiptr>(_sortableBounds.size() * sizeof(uint32_t)), _sortableBounds.data());

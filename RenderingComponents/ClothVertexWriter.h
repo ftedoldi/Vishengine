@@ -2,15 +2,15 @@
 
 #include "DataStructures/Box.h"
 #include "Platform/GlBuffer.h"
+#include "Platform/GlFence.h"
 #include "Shaders/Shader.h"
-
-#include <glad/gl.h>
 
 #include <entt/entt.hpp>
 #include <glm/mat4x4.hpp>
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -35,15 +35,15 @@ struct ClothToWrite {
 // The names of two OpenGL buffers with a vec4 for each particle, of which xyz is where it is and where it was before the last step
 // of the physics: a vertex goes Alpha of the way from the second to the first.
 struct ClothParticleBuffers {
-    GLuint Positions{};
-    GLuint PreviousPositions{};
+    uint32_t Positions{};
+    uint32_t PreviousPositions{};
     float Alpha{1.f};
 };
 
 // The names of the OpenGL buffers with the positions and the normals of the vertices, three floats for each.
 struct ClothVertexBuffers {
-    GLuint Positions{};
-    GLuint Normals{};
+    uint32_t Positions{};
+    uint32_t Normals{};
 };
 
 // The box that holds the vertices of a cloth, in the space of its mesh: what ClothVertexWriter reads back.
@@ -61,8 +61,6 @@ class ClothVertexWriter {
 public:
     // shadersDirectory: where its compute shader is.
     explicit ClothVertexWriter(const std::filesystem::path& shadersDirectory);
-
-    ~ClothVertexWriter();
 
     ClothVertexWriter(const ClothVertexWriter&) = delete("owns an OpenGL fence");
 
@@ -98,8 +96,8 @@ private:
     // writes it, also what was asked after the boxes that are wanted.
     GlBuffer _unreadBoundsBuffer{GlBuffer::Create()};
 
-    // Signalled when the GPU has made the boxes that are awaited. Null when none are.
-    GLsync _boundsSync{};
+    // Signalled when the GPU has made the boxes that are awaited. None when none are.
+    std::optional<GlFence> _boundsFence{};
 
     // Whose the boxes that are awaited are.
     std::vector<entt::entity> _awaitedOwners{};
