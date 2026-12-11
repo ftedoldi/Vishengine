@@ -73,7 +73,7 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
 
     float depth{};
     glGetTextureImage(_depthTexture, 0, GL_DEPTH_COMPONENT, GL_FLOAT, sizeof(depth), &depth);
-    const auto viewPosition{glm::inverse(projectionMatrix) * glm::vec4{position, depth * 2.f - 1.f, 1.f}};
+    const auto viewPosition{glm::inverse(projectionMatrix) * glm::vec4{position, depth, 1.f}};
     const glm::vec3 point{viewTransform.Invert().TransformPosition(glm::vec3{viewPosition} / viewPosition.w)};
     return RaycastHit{scene.GetInstanceEntity(identifier - 1), glm::length(glm::vec3{viewPosition} / viewPosition.w), point};
 }

@@ -173,6 +173,8 @@ target_compile_definitions(${PROJECT_NAME}Core PUBLIC
         GLFW_INCLUDE_NONE
         PROJECT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
         GLM_FORCE_QUAT_DATA_XYZW
+        # Clip space depth from 0 to 1, as Vulkan has it: see glClipControl in Window.cpp.
+        GLM_FORCE_DEPTH_ZERO_TO_ONE
 )
 
 # -----------------------------

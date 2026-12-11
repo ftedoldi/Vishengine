@@ -103,6 +103,8 @@ Window::Window(entt::dispatcher& eventDispatcher, int width, int height, const s
     glDebugMessageCallback(MessageCallback, nullptr);
     glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, nullptr, GL_FALSE);
     glEnable(GL_DEPTH_TEST);
+    // Clip space depth from 0 to 1 as in Vulkan, as the matrices of GLM_FORCE_DEPTH_ZERO_TO_ONE make it. See Docs/Vulkan.md.
+    glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
     // Cull faces with vertices in a clockwise order by default
     glEnable(GL_CULL_FACE);
 

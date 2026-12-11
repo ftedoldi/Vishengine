@@ -99,7 +99,8 @@ vec3 CalculatePointLight(vec3 diffuse, vec3 specular, float shininess, vec3 norm
 
 float ShadowCalculation(vec4 lightSpacePos, vec3 normal, vec3 lightDir) {
     vec3 projCoords = lightSpacePos.xyz / lightSpacePos.w;
-    projCoords = projCoords * 0.5 + 0.5;
+    // The depth is already from 0 to 1.
+    projCoords.xy = projCoords.xy * 0.5 + 0.5;
 
     // Beyond the light's far plane: not in shadow. Outside the map's x/y range the sampler's border (depth 1) keeps it lit.
     if (projCoords.z > 1.0) {

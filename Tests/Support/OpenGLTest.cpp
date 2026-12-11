@@ -62,6 +62,7 @@ OpenGLTest::OpenGLTest() {
 
     // Same state as the constructor of Window.
     glEnable(GL_DEPTH_TEST);
+    glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
     glEnable(GL_CULL_FACE);
 }
 
