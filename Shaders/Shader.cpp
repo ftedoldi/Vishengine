@@ -3,14 +3,30 @@
 #include "Platform/Paths.h"
 #include "ShaderUtils.h"
 
+#include <glad/gl.h>
+
 #include <format>
 #include <fstream>
 #include <ranges>
 #include <sstream>
 #include <stdexcept>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace {
+
+// The header uses its own types, so that it needs no OpenGL: these are the same as the ones of OpenGL.
+static_assert(std::is_same_v<GLint, int32_t>);
+
+GLenum ToGl(const ShaderStage stage) {
+    switch (stage) {
+        case ShaderStage::Vertex:   return GL_VERTEX_SHADER;
+        case ShaderStage::Fragment: return GL_FRAGMENT_SHADER;
+        case ShaderStage::Compute:  return GL_COMPUTE_SHADER;
+    }
+    std::unreachable();
+}
 
 // Editors on Windows like to save files with a UTF-8 byte order mark, which GLSL compilers reject.
 std::string StripUtf8Bom(std::string source) {
@@ -72,11 +88,11 @@ std::string ReadSource(const std::filesystem::path& path, uint32_t& fileCount, c
 }
 
 Shader::Shader(const std::filesystem::path& vertexShaderPath, const std::filesystem::path& fragmentShaderPath) {
-    _link({{GL_VERTEX_SHADER, vertexShaderPath}, {GL_FRAGMENT_SHADER, fragmentShaderPath}});
+    _link({{ShaderStage::Vertex, vertexShaderPath}, {ShaderStage::Fragment, fragmentShaderPath}});
 }
 
 Shader::Shader(const std::filesystem::path& computeShaderPath) {
-    _link({{GL_COMPUTE_SHADER, computeShaderPath}});
+    _link({{ShaderStage::Compute, computeShaderPath}});
 }
 
 Shader::~Shader() {
@@ -147,7 +163,7 @@ uint64_t Shader::UniformNameHash::operator()(const std::string_view name) const 
     return ankerl::unordered_dense::hash<std::string_view>{}(name);
 }
 
-GLint Shader::_uniformLocation(const std::string_view name) const {
+int32_t Shader::_uniformLocation(const std::string_view name) const {
     if (const auto it{_locationCache.find(name)}; it != _locationCache.end()) {
         return it->second;
     }
@@ -158,7 +174,7 @@ GLint Shader::_uniformLocation(const std::string_view name) const {
     return location;
 }
 
-void Shader::_link(const std::initializer_list<std::pair<GLenum, std::filesystem::path>> stages) {
+void Shader::_link(const std::initializer_list<std::pair<ShaderStage, std::filesystem::path>> stages) {
     // Every file is read before creating anything on the GPU: a missing one throws from here.
     std::vector<std::string> sources{};
     std::string paths{};
@@ -173,7 +189,7 @@ void Shader::_link(const std::initializer_list<std::pair<GLenum, std::filesystem
     std::vector<GLuint> shaders{};
     std::string error{};
     for (const auto& [stage, code] : std::views::zip(stages, sources)) {
-        const auto shader{glCreateShader(stage.first)};
+        const auto shader{glCreateShader(ToGl(stage.first))};
         shaders.push_back(shader);
         const auto* const source{code.c_str()};
         glShaderSource(shader, 1, &source, nullptr);

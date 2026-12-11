@@ -3,6 +3,8 @@
 #include "Platform/Paths.h"
 #include "Resources/ParticleLines.h"
 
+#include <glad/gl.h>
+
 namespace {
 
 // Where the shader finds each buffer.

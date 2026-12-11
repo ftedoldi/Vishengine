@@ -2,6 +2,7 @@
 
 #include "Platform/Paths.h"
 
+#include <glad/gl.h>
 #include <glm/gtc/constants.hpp>
 
 #include <array>

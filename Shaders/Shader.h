@@ -2,7 +2,6 @@
 
 #include <ankerl/unordered_dense.h>
 
-#include <glad/gl.h>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/glm.hpp>
 
@@ -14,6 +13,9 @@
 #include <string>
 #include <string_view>
 #include <utility>
+
+// The stages that a Shader is made of.
+enum class ShaderStage { Vertex, Fragment, Compute };
 
 class Shader {
 public:
@@ -75,14 +77,14 @@ private:
         [[nodiscard]] uint64_t operator()(std::string_view name) const noexcept;
     };
 
-    [[nodiscard]] GLint _uniformLocation(std::string_view name) const;
+    [[nodiscard]] int32_t _uniformLocation(std::string_view name) const;
 
     // Compiles the stages (type, and the file with the code) and links them. Throws if a file is missing, or if it does not
     // compile or link: the message says which file, and what the driver said.
-    void _link(std::initializer_list<std::pair<GLenum, std::filesystem::path>> stages);
+    void _link(std::initializer_list<std::pair<ShaderStage, std::filesystem::path>> stages);
 
     uint32_t _programID{0};
 
-    mutable ankerl::unordered_dense::map<std::string, GLint, UniformNameHash, std::equal_to<>> _locationCache{};
+    mutable ankerl::unordered_dense::map<std::string, int32_t, UniformNameHash, std::equal_to<>> _locationCache{};
 };
 
