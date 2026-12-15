@@ -1,10 +1,7 @@
 #include "DebugPassSystem.h"
 
-#include "Components/BoundingBox.h"
-#include "Components/Transforms/WorldTransform.h"
-#include "Coordinates/CoordinateUtils.h"
-#include "DataStructures/Frustum.h"
 #include "Platform/Framebuffer.h"
+#include "RenderingComponents/CullingOverlayConstants.h"
 #include "RenderingComponents/RenderPasses.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
@@ -13,16 +10,9 @@
 #include <optional>
 #include <vector>
 
-void DebugPassSystem::Update(entt::registry& registry, const RenderContext& context) const {
+void DebugPassSystem::Update(entt::registry& registry, RenderContext& context) {
     RenderPasses::ForEach(registry, context, RenderLayer::DebugFrustumIntersections, [&](entt::entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
-        const auto cullingFrustum{RenderPasses::GetCullingFrustum(registry, target)};
-        auto insideBatch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix, {1.f, 0.f, 0.f})};
-        auto outsideBatch{_lineDrawer.BeginBatch(viewTransform, projectionMatrix, {0.f, 1.f, 0.f})};
-        registry.view<const BoundingBox, const WorldTransform>().each([&](const BoundingBox& boundingBox, const WorldTransform& worldTransform) {
-            const auto worldBox{CoordUtils::TransformBox(boundingBox.Box, worldTransform.Value)};
-            auto& batch{FrustumUtils::IntersectsFrustum(worldBox, cullingFrustum) ? insideBatch : outsideBatch};
-            batch.AddBox(worldBox.Min, worldBox.Max);
-        });
+        _drawCullingOverlay(registry, context, target, viewTransform, projectionMatrix);
     });
 
     auto* const debugLines{registry.ctx().find<DebugLines>()};
@@ -61,4 +51,20 @@ void DebugPassSystem::Update(entt::registry& registry, const RenderContext& cont
         line.RemainingSeconds -= deltaSeconds;
         return line.RemainingSeconds <= 0.f;
     });
+}
+
+void DebugPassSystem::_drawCullingOverlay(const entt::registry& registry, RenderContext& context, const RenderTarget& target,
+                                          const Transform& viewTransform, const glm::mat4& projectionMatrix) {
+    // Not null: ForEach draws only on the targets that have one.
+    const auto& framebuffer{*context.Framebuffers.Get(target.Output)};
+    context.Camera.Set(viewTransform, projectionMatrix);
+    _cullingOverlay.BeginMask(framebuffer.GetSize());
+    // Every mesh that the target shows, then over them the ones that the shown frustum keeps.
+    RenderPasses::CullAndBind(registry, context, target);
+    _cullingOverlay.AddToMask(context, VE::Culling::CulledColor);
+    const auto keptView{context.Scene.AcquireView()};
+    context.Scene.Cull(keptView, RenderPasses::GetShownCullingFrustum(registry, target), context.Shaders.Culling);
+    context.Scene.BindForDrawing(keptView);
+    _cullingOverlay.AddToMask(context, VE::Culling::KeptColor);
+    _cullingOverlay.Draw(framebuffer);
 }

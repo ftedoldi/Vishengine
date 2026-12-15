@@ -45,6 +45,10 @@ struct RenderTarget {
     // outside what it culls.
     entt::entity CullingViewpoint{entt::null};
 
+    // The layer DebugFrustumIntersections colors each mesh by whether the frustum of this entity keeps it. When null it is
+    // the one that culls this target.
+    entt::entity ShownCullingViewpoint{entt::null};
+
     RenderLayers Layers{};
 };
 

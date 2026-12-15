@@ -350,5 +350,9 @@ INSTANTIATE_TEST_SUITE_P(
                                      {{GL_UNIFORM_BLOCK, "Camera", 1}, {GL_SHADER_STORAGE_BLOCK, "MaterialBuffer", 4}},
                                      {{GL_BUFFER_VARIABLE, "materials[0].HasTextureDiffuse", 28}}},
                         EngineShader{"Debug", "debug_vertex.glsl", "debug_fragment.glsl", {"Projection", "DebugColor"}},
-                        EngineShader{"Screen", "ScreenVertexShader.glsl", "ScreenFragmentShader.glsl", {"screenTexture"}}),
+                        EngineShader{"Screen", "ScreenVertexShader.glsl", "ScreenFragmentShader.glsl", {"screenTexture"}},
+                        EngineShader{"CullingMask", "PickingVertex.glsl", "CullingMaskFragment.glsl", {"TextureDiffuse0", "Color"},
+                                     {{GL_UNIFORM_BLOCK, "Camera", 1}, {GL_SHADER_STORAGE_BLOCK, "MaterialBuffer", 4}}},
+                        EngineShader{"GaussianBlur", "FullScreenVertex.glsl", "GaussianBlurFragment.glsl", {"Image", "Step"}},
+                        EngineShader{"CullingOverlay", "FullScreenVertex.glsl", "CullingOverlayFragment.glsl", {"Mask", "Halo", "FillOpacity", "HaloOpacity"}}),
         [](const auto& info) { return std::string{info.param.Name}; });

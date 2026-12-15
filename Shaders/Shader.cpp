@@ -97,6 +97,10 @@ void Shader::DeleteProgram() const {
 
 #pragma region Uniforms
 
+void Shader::SetUniformVec2(const std::string_view uniformName, const glm::vec2 vector) const {
+    glUniform2fv(_uniformLocation(uniformName), static_cast<GLsizei>(1), &vector.x);
+}
+
 void Shader::SetUniformVec3(const std::string_view uniformName, const float x, const float y, const float z) const {
     glUniform3f(_uniformLocation(uniformName), x, y, z);
 }

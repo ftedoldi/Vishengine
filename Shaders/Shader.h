@@ -42,6 +42,8 @@ public:
 
 #pragma region Uniforms
 
+    void SetUniformVec2(std::string_view uniformName, glm::vec2 vector) const;
+
     void SetUniformVec3(std::string_view uniformName, float x, float y, float z) const;
 
     void SetUniformVec3(std::string_view uniformName, glm::vec3 vector) const;

@@ -1,0 +1,50 @@
+# Frustum culling view
+
+The layer `DebugFrustumIntersections` shows, from a camera outside, what another camera culls: each mesh is drawn as usual,
+with a see-through color over it and a soft halo around it, yellow (`VE::Culling::KeptColor`) if the frustum of the
+`ShownCullingViewpoint` keeps it, red (`CulledColor`) if it culls it. `DebugFramebufferPanel` shows the culling of the editor
+camera this way. The look is the one of a culling demo that the user wanted to show in a video.
+
+## The colors come from the culling itself
+
+`CullingOverlay` draws the meshes once more, into a mask of its own, in two passes:
+
+1. every mesh that the target sees (culled by its own viewpoint), in red;
+2. over it, with the depth test `GL_LEQUAL`, the meshes that the culling compute shader keeps for the shown frustum, in yellow.
+
+A kept mesh is drawn twice at the same depth, by the same program with the same inputs, and the second one wins; a mesh in front
+of it still covers it. So the yellow is exactly what `CullInstances.glsl` keeps, not a test written again on the CPU or in another
+shader, which could disagree with it at the borders. The previous version drew the `BoundingBox` components on the CPU, which are
+not the bounds that the GPU culls with.
+
+Same program and same inputs giving the same depth is what depth prepasses rely on in practice; GLSL guarantees it only with
+`invariant gl_Position`. If red specks ever show on yellow meshes, that is the first thing to add, to `PickingVertex.glsl`.
+
+The mask uses `PickingVertex.glsl` and discards the transparent texels as `fragment.glsl` does, so the leaves keep their shape.
+
+## The halo
+
+The halo is the mask blurred with a separable Gaussian: one pass along x, one along y, 9 taps each, with the weights of
+LearnOpenGL's Bloom (https://learnopengl.com/Advanced-Lighting/Bloom, read on 2026-12-15). Separable means 18 reads for each
+pixel instead of the 81 of the same kernel in 2D. The taps are 2 pixels apart (`HaloSpreadPixels`) instead of 1, so the halo
+reaches about 8 pixels with a single pass in each direction; LearnOpenGL widens its blur by repeating the passes instead.
+
+The mask is transparent black where it is empty, so blurring it averages the colors weighted by their coverage. The overlay
+divides the color by the alpha to get the color back, and uses the alpha as the strength of the halo.
+
+Wider outlines are a different problem: a brute force kernel grows with the square of the width, and the jump flooding algorithm
+is the usual answer (Ben Golus, "The Quest for Very Wide Outlines"; cited from memory, the page could not be read). A halo of
+a few pixels does not need it.
+
+## The full-screen triangle
+
+The blur and the overlay draw one triangle with corners (-1, -1), (3, -1), (-1, 3), made from `gl_VertexID` with no vertex buffer
+(`FullScreenVertex.glsl`): it covers the view, and unlike two triangles it has no diagonal where the GPU shades some pixels twice
+(common practice, from memory).
+OpenGL still needs a vertex array bound to draw, an empty one.
+
+## Why `ShownCullingViewpoint` and not `CullingViewpoint`
+
+`CullingViewpoint` makes a target draw only what another camera keeps: the culled meshes disappear. Here they must be drawn,
+in red, so the target culls with its own viewpoint and the debug layer reads the other one from a field of its own. The two
+could become one field, if nothing else needs the meshes to disappear.

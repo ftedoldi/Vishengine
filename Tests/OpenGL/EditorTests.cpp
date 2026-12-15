@@ -487,7 +487,8 @@ TEST_F(DebugFramebufferPanelTest, CreatesOneDebugCameraWhenShown) {
     const auto& target{Registry.get<RenderTarget>(camera)};
     EXPECT_EQ(target.Output, DebugView);
     EXPECT_EQ(target.Viewpoint, camera);
-    EXPECT_TRUE(target.CullingViewpoint == entt::null) << "there is no editor camera";
+    EXPECT_TRUE(target.ShownCullingViewpoint == entt::null) << "there is no editor camera";
+    EXPECT_TRUE(target.CullingViewpoint == entt::null) << "it draws every mesh that it sees";
     EXPECT_TRUE(target.Layers.Contains(RenderLayer::SceneMeshes));
     EXPECT_TRUE(target.Layers.Contains(RenderLayer::DebugFrustumIntersections));
 }
@@ -496,7 +497,9 @@ TEST_F(DebugFramebufferPanelTest, ShowsWhatTheEditorCameraCulls) {
     const auto editorCamera{SceneTesting::MakeActiveEditorCamera(Registry)};
     Panel.IsVisible = true;
     Start();
-    EXPECT_EQ(Registry.get<RenderTarget>(Registry.view<GameCameraTag>().front()).CullingViewpoint, editorCamera);
+    const auto& target{Registry.get<RenderTarget>(Registry.view<GameCameraTag>().front())};
+    EXPECT_EQ(target.ShownCullingViewpoint, editorCamera);
+    EXPECT_TRUE(target.CullingViewpoint == entt::null) << "it draws every mesh that it sees";
 }
 
 TEST_F(DebugFramebufferPanelTest, AnnouncesItsSize) {

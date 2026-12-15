@@ -108,6 +108,10 @@ uint32_t Framebuffer::GetDepthAttachmentID() const {
     return _depthAttachment;
 }
 
+glm::ivec2 Framebuffer::GetSize() const {
+    return {_spec.Width, _spec.Height};
+}
+
 #pragma endregion
 
 void Framebuffer::Resize(const int32_t width, const int32_t height) {

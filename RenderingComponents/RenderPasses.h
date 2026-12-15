@@ -37,6 +37,14 @@ void ForEach(const entt::registry& registry, const RenderContext& context, const
 // What is drawn in a target: the frustum of its culling viewpoint, or of its viewpoint, which must be one (see IsViewpoint).
 [[nodiscard]] Frustum GetCullingFrustum(const entt::registry& registry, const RenderTarget& target);
 
+/**
+ * @brief The frustum whose culling the layer DebugFrustumIntersections shows in a target.
+ * @param registry Registry of the target.
+ * @param target A target whose Viewpoint is one (see IsViewpoint).
+ * @return The frustum of its ShownCullingViewpoint, or GetCullingFrustum() when that is not a viewpoint.
+ */
+[[nodiscard]] Frustum GetShownCullingFrustum(const entt::registry& registry, const RenderTarget& target);
+
 // Culls the scene, on the GPU, for a target, and binds the result for drawing.
 void CullAndBind(const entt::registry& registry, RenderContext& context, const RenderTarget& target);
 

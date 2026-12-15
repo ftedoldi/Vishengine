@@ -7,8 +7,8 @@
 
 #include <entt/entt.hpp>
 
-// Debug view: the scene seen from a separate camera, with the bounding boxes colored by the result of the editor
-// camera's frustum culling (red inside, green outside).
+// Debug view: the scene seen from a separate camera, with the meshes colored by the result of the editor camera's frustum
+// culling (see VE::Culling).
 class DebugFramebufferPanel final : public IPanel {
 public:
     DebugFramebufferPanel(const FramebufferStore* framebuffers, Handle<Framebuffer> viewport);

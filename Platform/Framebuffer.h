@@ -1,5 +1,6 @@
 #pragma once
 
+#include "glm/vec2.hpp"
 #include "glm/vec4.hpp"
 
 #include <cstddef>
@@ -79,6 +80,9 @@ public:
     [[nodiscard]] uint32_t GetColorAttachmentID(size_t index = 0) const;
 
     [[nodiscard]] uint32_t GetDepthAttachmentID() const;
+
+    /** @return Width and height of the attachments, in pixels. */
+    [[nodiscard]] glm::ivec2 GetSize() const;
 
 #pragma endregion
 

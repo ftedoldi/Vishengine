@@ -963,11 +963,13 @@ TEST_F(RenderPipelineTest, AllTheLayersOfATargetAreDrawnIntoIt) {
     AddAmbientLight();
     AddQuad(Red, {-2.f, 0.f, -4.f});
     Registry.ctx().emplace<DebugLines>().Add({0.f, 3.f, -4.f}, {3.f, 3.f, -4.f}, {1.f, 0.f, 1.f});
-    SceneTesting::MakeBoxNode(Registry, {2.f, -1.f, -5.f}, 0.5f);
     const auto image{Render()};
-    EXPECT_EQ(image.At(16, 32), (Pixel{255, 0, 0, 255}));
+    // The red of the quad, with the yellow of the culling colors over it.
+    const auto& quad{image.At(16, 32)};
+    EXPECT_EQ(quad.R, 255);
+    EXPECT_GT(quad.G, 60);
+    EXPECT_LT(quad.G, 140);
     EXPECT_GT(image.Count([](const Pixel& pixel) { return pixel == Pixel{255, 0, 255, 255}; }), 15);
-    EXPECT_GT(image.Count([](const Pixel& pixel) { return pixel == Pixel{255, 0, 0, 255}; }), 16 * 16 + 10) << "the box too";
 }
 
 TEST_F(RenderPipelineTest, GpuTimingsAreRecorded) {
@@ -989,56 +991,66 @@ namespace {
 class CullingDebugViewTest : public RenderPipelineTest {
 protected:
     // The render target is on the camera itself, as in DebugFramebufferPanel.
-    void AddDebugCamera(const glm::vec3 position, const float fov = 90.f) {
+    entt::entity AddDebugCamera(const glm::vec3 position, const float fov = 90.f) {
         const auto debugCamera{CameraFactory::CreateGameCamera(Registry, position, {.FovDegrees = fov, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
         auto& target{Registry.emplace<RenderTarget>(debugCamera)};
         target.Viewpoint = debugCamera;
-        target.CullingViewpoint = CameraEntity;
+        target.ShownCullingViewpoint = CameraEntity;
         target.Output = DebugView;
         target.Layers.Add(RenderLayer::DebugFrustumIntersections);
+        return debugCamera;
     }
 
-    static bool IsInsideColor(const Pixel& pixel) { return pixel == Pixel{255, 0, 0, 255}; }
-    static bool IsOutsideColor(const Pixel& pixel) { return pixel == Pixel{0, 255, 0, 255}; }
+    // The colors of VE::Culling, over the blue background.
+    static bool IsKeptColor(const Pixel& pixel) { return pixel.R > 60 && pixel.G > 60; }
+    static bool IsCulledColor(const Pixel& pixel) { return pixel.R > 60 && pixel.G < 40; }
 };
 
 }
 
-TEST_F(CullingDebugViewTest, BoxesInsideTheEditorCameraFrustumAreRed) {
-    SceneTesting::MakeBoxNode(Registry, {0.f, 0.f, -10.f}, 3.f);
+TEST_F(CullingDebugViewTest, MeshesKeptByTheEditorCameraAreYellow) {
+    AddQuad(White, {0.f, 0.f, -10.f}, 3.f);
     AddDebugCamera({0.f, 0.f, 5.f});
     const auto image{Render(DebugView)};
-    EXPECT_GT(image.Count(IsInsideColor), 20);
-    EXPECT_EQ(image.Count(IsOutsideColor), 0);
+    EXPECT_GT(image.Count(IsKeptColor), 20);
+    EXPECT_EQ(image.Count(IsCulledColor), 0);
 }
 
-TEST_F(CullingDebugViewTest, BoxesOutsideTheEditorCameraFrustumAreGreen) {
-    SceneTesting::MakeBoxNode(Registry, {0.f, 0.f, 10.f}, 3.f);
+TEST_F(CullingDebugViewTest, MeshesCulledByTheEditorCameraAreRed) {
+    AddQuad(White, {0.f, 0.f, 10.f}, 3.f);
     AddDebugCamera({0.f, 0.f, 30.f});
     const auto image{Render(DebugView)};
-    EXPECT_GT(image.Count(IsOutsideColor), 20);
-    EXPECT_EQ(image.Count(IsInsideColor), 0);
+    EXPECT_GT(image.Count(IsCulledColor), 20);
+    EXPECT_EQ(image.Count(IsKeptColor), 0);
 }
 
-TEST_F(CullingDebugViewTest, BoxesUseTheProjectionOfTheDebugCamera) {
-    SceneTesting::MakeBoxNode(Registry, {0.f, 0.f, -10.f}, 1.5f);
+TEST_F(CullingDebugViewTest, ACulledMeshIsStillDrawnUnderItsColor) {
+    AddAmbientLight();
+    AddQuad(Green, {0.f, 0.f, 10.f}, 3.f);
+    const auto debugCamera{AddDebugCamera({0.f, 0.f, 30.f})};
+    Registry.get<RenderTarget>(debugCamera).Layers.Add(RenderLayer::SceneMeshes);
+    Registry.emplace<LitPassTag>(debugCamera);
+    const auto center{Render(DebugView).Center()};
+    EXPECT_GT(center.G, 100) << "the green of the quad";
+    EXPECT_GT(center.R, 60) << "the red over it";
+}
+
+TEST_F(CullingDebugViewTest, MeshesUseTheProjectionOfTheDebugCamera) {
+    AddQuad(White, {0.f, 0.f, -10.f}, 1.5f);
     AddDebugCamera({0.f, 0.f, 0.f}, 45.f);// the editor camera has a 90 degrees FOV
     const auto image{Render(DebugView)};
-    // Where the right edge of the front face of the box (at distance 8.5) is drawn with each FOV.
-    const auto isEdgeAt{[&image](const float fov) {
-        const int x{static_cast<int>(32.f + 32.f * 1.5f / (8.5f * std::tan(glm::radians(fov * 0.5f))))};
-        return IsInsideColor(image.At(x - 1, 32)) || IsInsideColor(image.At(x, 32)) || IsInsideColor(image.At(x + 1, 32));
-    }};
-    EXPECT_TRUE(isEdgeAt(45.f));
-    EXPECT_FALSE(isEdgeAt(90.f));
+    // The right edge of the quad is drawn at x = 43.6 with a FOV of 45 degrees, at x = 36.8 with 90: beyond it there is the halo,
+    // not the color of the inside.
+    EXPECT_EQ(image.At(41, 32), image.Center());
+    EXPECT_NE(image.At(50, 32), image.Center());
 }
 
 TEST_F(CullingDebugViewTest, TheRenderTargetCanBeOnAnotherEntity) {
-    SceneTesting::MakeBoxNode(Registry, {0.f, 0.f, -10.f}, 3.f);
+    AddQuad(White, {0.f, 0.f, -10.f}, 3.f);
     const auto debugCamera{CameraFactory::CreateGameCamera(Registry, {0.f, 0.f, 5.f}, {.FovDegrees = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
     const auto target{AddRenderTarget(debugCamera, DebugView, RenderLayer::DebugFrustumIntersections)};
-    Registry.get<RenderTarget>(target).CullingViewpoint = CameraEntity;
-    EXPECT_GT(Render(DebugView).Count(IsInsideColor), 20);
+    Registry.get<RenderTarget>(target).ShownCullingViewpoint = CameraEntity;
+    EXPECT_GT(Render(DebugView).Count(IsKeptColor), 20);
 }
 
 // Debug lines
