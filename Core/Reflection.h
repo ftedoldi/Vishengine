@@ -63,6 +63,20 @@ struct ComponentInfo {
 };
 
 /**
+ * @brief An action that the editor offers on a registered component, as a button.
+ *
+ * Attached with custom<ActionInfo>() right after a function registered with func<>(), whose only parameter is a reference
+ * to the component. The component is replaced after the action, also if the action did not change it. The texts must be
+ * string literals.
+ */
+struct ActionInfo {
+    /** @brief Text of the button. */
+    const char* Label{};
+    /** @brief What the action does, shown when the pointer rests on the button. Null: nothing. */
+    const char* Tooltip{};
+};
+
+/**
  * @brief Replaces the component of an entity. The listeners of on_update<T> are notified.
  * @tparam T Type of the component. Must be copyable.
  * @param registry Registry of the entity.

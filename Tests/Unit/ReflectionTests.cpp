@@ -308,3 +308,53 @@ TEST_F(RemoveTest, DoesNotRemoveATypeThatWasNotRegistered) {
     EXPECT_FALSE(VE::Reflection::Remove(Registry, entity, entt::resolve<Cloth>()));
     EXPECT_TRUE(Registry.all_of<Cloth>(entity));
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Lesson 2.7: VE::Reflection::ActionInfo, a function of the component offered as a button
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// Its first parameter is a Worker: EnTT calls it on a worker, as a member function.
+void Rest(Worker& worker) {
+    worker.Fatigue = 0.f;
+}
+
+// Needs more than the worker.
+void Lift(Worker& worker, const float load) {
+    worker.Fatigue += load;
+}
+
+class ActionTest : public testing::Test {
+protected:
+    ActionTest() {
+        VE::Reflection::RegisterComponent<Worker>("Worker")
+            .data<&Worker::Fatigue>("Fatigue")
+            .func<&Rest>("Rest")
+            .custom<VE::Reflection::ActionInfo>(VE::Reflection::ActionInfo{.Label = "Rest"})
+            .func<&Lift>("Lift")
+            .custom<VE::Reflection::ActionInfo>(VE::Reflection::ActionInfo{.Label = "Lift"});
+    }
+
+    ~ActionTest() override { entt::meta_reset<Worker>(); }
+};
+
+}
+
+TEST_F(ActionTest, IsCalledOnTheComponent) {
+    entt::meta_any worker{Worker{.Fatigue = 0.8f}};
+    EXPECT_TRUE(entt::resolve<Worker>().func("Rest"_hs).invoke(worker));
+    EXPECT_EQ(worker.cast<const Worker&>().Fatigue, 0.f);
+}
+
+TEST_F(ActionTest, OnlyTheActionsCarryAnActionInfo) {
+    const entt::meta_type type{entt::resolve<Worker>()};
+    EXPECT_NE(static_cast<const VE::Reflection::ActionInfo*>(type.func("Rest"_hs).custom()), nullptr);
+    EXPECT_EQ(static_cast<const VE::Reflection::ActionInfo*>(type.func(VE::Reflection::ReplaceId).custom()), nullptr);
+}
+
+TEST_F(ActionTest, OneThatNeedsMoreThanTheComponentIsNotDone) {
+    entt::meta_any worker{Worker{.Fatigue = 0.8f}};
+    EXPECT_FALSE(entt::resolve<Worker>().func("Lift"_hs).invoke(worker));
+    EXPECT_EQ(worker.cast<const Worker&>().Fatigue, 0.8f);
+}

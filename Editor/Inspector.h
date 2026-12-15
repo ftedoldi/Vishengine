@@ -25,7 +25,8 @@ bool DrawField(entt::meta_data field, entt::meta_any& component);
  * @brief Draws an editable section for each registered component of an entity.
  *
  * A section has the label of the VE::Reflection::ComponentInfo of its component, and the icon and color of its category;
- * the fields of a group are under its title. A component changed by the user is replaced in the registry, and the
+ * the fields of a group are under its title, and each function registered with a VE::Reflection::ActionInfo is a button
+ * below them. A component changed by the user, or on which an action was done, is replaced in the registry, and the
  * listeners of its on_update are notified; one the user removes is removed, and those of its on_destroy are.
  * @param registry Registry of the entity.
  * @param entity Entity to inspect.

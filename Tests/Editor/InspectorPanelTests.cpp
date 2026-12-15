@@ -420,6 +420,13 @@ struct UpdateListener {
     std::vector<entt::entity> Updated{};
 };
 
+void Rest(Worker& worker) {
+    worker.Fatigue = 0.f;
+}
+
+// Changes nothing: only replaces the worker.
+void CallTheRoll(Worker&) {}
+
 class ReflectedComponentTest : public InspectorPanelTest {
 protected:
     ReflectedComponentTest() {
@@ -437,7 +444,11 @@ protected:
             .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Axes = "XZ"})
             .data<&Worker::Teams>("Teams")
             .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Min = 1.f, .Max = 10.f})
-            .data<&Worker::Unknown>("Unknown");
+            .data<&Worker::Unknown>("Unknown")
+            .func<&Rest>("Rest")
+            .custom<VE::Reflection::ActionInfo>(VE::Reflection::ActionInfo{.Label = "Rest", .Tooltip = "Takes the fatigue away"})
+            .func<&CallTheRoll>("CallTheRoll")
+            .custom<VE::Reflection::ActionInfo>(VE::Reflection::ActionInfo{.Label = "Call the roll"});
         Registry.on_update<Worker>().connect<&UpdateListener::OnUpdate>(Listener);
         WorkerEntity = SceneTesting::MakeNode(Registry);
         Registry.emplace<Worker>(WorkerEntity);
@@ -451,6 +462,13 @@ protected:
     [[nodiscard]] ImGuiPath Field(const char* const field) const { return Property("Worker", "Fields", field); }
 
     [[nodiscard]] const Worker& TheWorker() const { return Registry.get<const Worker>(WorkerEntity); }
+
+    // What is below the bottom of the panel is not shown, and ImGui opens no list and presses no button there.
+    void ScrollToTheBottom() {
+        auto* const inspector{ImGuiHarness::FindWindow("Inspector")};
+        ImGui::SetScrollY(inspector, inspector->ScrollMax.y);
+        Gui.Frame();
+    }
 
     UpdateListener Listener{};
     entt::entity WorkerEntity{entt::null};
@@ -512,10 +530,7 @@ TEST_F(ReflectedComponentTest, AFieldWithoutInfoHasNoLimits) {
 
 TEST_F(ReflectedComponentTest, ChoosesAValueOfAnEnumByItsName) {
     Inspect(WorkerEntity);
-    // The field is below the bottom of the panel, and ImGui does not open a list that is not shown.
-    auto* const inspector{ImGuiHarness::FindWindow("Inspector")};
-    ImGui::SetScrollY(inspector, inspector->ScrollMax.y);
-    Gui.Frame();
+    ScrollToTheBottom();
     Gui.Activate(Field("Turn").Str("##value"));
     // ImGui gives each value of the list the scope of its index.
     Gui.Activate(ImGuiPath{ImGuiHarness::TopPopup()}.Int(1).Str("Night"));
@@ -593,4 +608,21 @@ TEST_F(ReflectedComponentTest, RemovesOnlyTheComponentItWasAskedTo) {
     EXPECT_FALSE(Registry.all_of<Worker>(WorkerEntity));
     EXPECT_TRUE(Registry.all_of<Crane>(WorkerEntity));
     entt::meta_reset<Crane>();
+}
+
+TEST_F(ReflectedComponentTest, DoesAnActionOnTheComponent) {
+    Registry.patch<Worker>(WorkerEntity, [](Worker& worker) { worker.Fatigue = 0.8f; });
+    Listener.Updated.clear();
+    Inspect(WorkerEntity);
+    ScrollToTheBottom();
+    Gui.Activate(Path().Str("Worker").Str("Rest"));
+    EXPECT_FLOAT_EQ(TheWorker().Fatigue, 0.f);
+    EXPECT_EQ(Listener.Updated, std::vector{WorkerEntity});
+}
+
+TEST_F(ReflectedComponentTest, ReplacesTheComponentAfterAnActionThatChangesNothing) {
+    Inspect(WorkerEntity);
+    ScrollToTheBottom();
+    Gui.Activate(Path().Str("Worker").Str("Call the roll"));
+    EXPECT_EQ(Listener.Updated, std::vector{WorkerEntity});
 }

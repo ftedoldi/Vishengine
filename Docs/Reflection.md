@@ -94,3 +94,18 @@ kind, as the lights, will need a category of its own or an icon in `ComponentInf
 The groups of fields are in `FieldInfo::Group`, one for each field, as `Category` in the `UPROPERTY` of Unreal: the inspector
 walks the fields in the order they were registered and starts a table under a title where the group changes. So the fields
 of a group are registered one after the other, after the fields without one.
+
+## An action changes the component, and the component is replaced
+
+A button of the inspector, as "Make again" of the cloth, is a function registered with `func<>()` and an `ActionInfo`. Its
+only parameter is a reference to the component: EnTT takes a free function whose first parameter is the type as a member
+function of it (`meta_function_descriptor` in `entt/meta/utility.hpp`), called on the copy that the inspector edits. Then
+the copy is replaced, as after a field was changed, and whoever listens hears it.
+
+An action does not get the registry or the entity. With them it could change other components and call into what the
+systems do; with the component alone it can only change the component, and what follows is decided by who listens, as for
+any other change: the systems talk through components, not by calling each other. So "Make again" is a function that changes nothing: the
+replacement it brings is what makes `PhysicsSystem` make the cloth again.
+
+The replace and remove functions of `RegisterComponent` are not buttons: they have no `ActionInfo`. A function registered
+with an `ActionInfo` that cannot be called on the component alone does nothing when its button is pressed.

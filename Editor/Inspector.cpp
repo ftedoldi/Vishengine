@@ -78,6 +78,25 @@ bool DrawFields(const entt::meta_type type, entt::meta_any& component) {
     return changed;
 }
 
+// A button for each function registered with an ActionInfo. True when one was done on the component.
+bool DrawActions(const entt::meta_type type, entt::meta_any& component) {
+    bool done{false};
+    for (auto&& [_, action] : type.func()) {
+        const auto* const info{static_cast<const VE::Reflection::ActionInfo*>(action.custom())};
+        if (info == nullptr) {
+            continue;
+        }
+        // An action that cannot be called on the component gives back nothing, and is not done.
+        if (ImGui::Button(info->Label != nullptr ? info->Label : ToLabel(action.name())) && action.invoke(component)) {
+            done = true;
+        }
+        if (info->Tooltip != nullptr) {
+            ImGui::SetItemTooltip("%s", info->Tooltip);
+        }
+    }
+    return done;
+}
+
 struct UintLimits {
     uint32_t Min{};
     uint32_t Max{};
@@ -179,7 +198,8 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
         // original refers to the component; edited is a copy.
         const entt::meta_any original{type.from_void(storage.value(entity))};
         entt::meta_any edited{original};
-        const bool isChanged{DrawFields(type, edited)};
+        bool isChanged{DrawFields(type, edited)};
+        isChanged |= DrawActions(type, edited);
         EditorWidgets::EndComponent();
         if (isChanged) {
             changed.push_back(std::move(edited));
