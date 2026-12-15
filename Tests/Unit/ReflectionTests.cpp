@@ -146,3 +146,39 @@ TEST_F(ReplaceTest, DoesNotReplaceATypeThatWasNotRegistered) {
     EXPECT_FALSE(VE::Reflection::Replace(Registry, entity, entt::meta_any{Cloth{.Mass = 2.f}}));
     EXPECT_EQ(Registry.get<Cloth>(entity).Mass, 0.5f);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Lesson 2.2: VE::Reflection::FieldInfo, what the editor needs to know about a field
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class FieldInfoTest : public testing::Test {
+protected:
+    FieldInfoTest() {
+        // custom<> attaches the info to the field registered just before it.
+        VE::Reflection::RegisterComponent<Worker>("Worker")
+            .data<&Worker::Strength>("Strength")
+            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Label = "Strength left", .Min = 0.f, .Max = 100.f, .Format = "%.1f N"})
+            .data<&Worker::Fatigue>("Fatigue");
+    }
+
+    ~FieldInfoTest() override { entt::meta_reset<Worker>(); }
+
+    [[nodiscard]] static const VE::Reflection::FieldInfo* InfoOf(const entt::id_type field) {
+        return static_cast<const VE::Reflection::FieldInfo*>(entt::resolve<Worker>().data(field).custom());
+    }
+};
+
+}
+
+TEST_F(FieldInfoTest, AFieldCarriesTheInfoRegisteredWithIt) {
+    const auto* const info{InfoOf("Strength"_hs)};
+    ASSERT_NE(info, nullptr);
+    EXPECT_STREQ(info->Label, "Strength left");
+    EXPECT_EQ(info->Max, 100.f);
+}
+
+TEST_F(FieldInfoTest, AFieldRegisteredWithoutInfoHasNone) {
+    EXPECT_EQ(InfoOf("Fatigue"_hs), nullptr);
+}

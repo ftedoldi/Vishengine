@@ -15,6 +15,26 @@ namespace VE::Reflection {
 inline constexpr entt::id_type ReplaceId{entt::hashed_string::value("Replace")};
 
 /**
+ * @brief How the editor shows a field of a registered component, and the values it lets the user give it.
+ *
+ * Attached to a field with custom<FieldInfo>() right after the field is registered. The texts must be string literals.
+ */
+struct FieldInfo {
+    /** @brief Shown instead of the name of the field. Null: the name. */
+    const char* Label{};
+    /** @brief What the field is for, shown when the pointer rests on it. Null: nothing. */
+    const char* Tooltip{};
+    /** @brief How much the value changes for each pixel the mouse drags it. */
+    float Speed{0.05f};
+    /** @brief Smallest value the user can give. Min and Max both 0: no limits. Not negative for an unsigned field. */
+    float Min{};
+    /** @brief Largest value the user can give. */
+    float Max{};
+    /** @brief printf format of a floating point value, with its unit: "%.3f kg". */
+    const char* Format{"%.3f"};
+};
+
+/**
  * @brief Replaces the component of an entity. The listeners of on_update<T> are notified.
  * @tparam T Type of the component. Must be copyable.
  * @param registry Registry of the entity.

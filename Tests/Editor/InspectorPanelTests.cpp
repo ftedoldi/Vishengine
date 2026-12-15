@@ -398,6 +398,7 @@ namespace {
 // Stands in for a component of the game, which the inspector knows only by its description.
 struct Worker {
     float Fatigue{0.f};
+    float Strength{80.f};
     bool IsResting{false};
     uint32_t Crew{1};
     glm::vec3 Home{};
@@ -416,8 +417,11 @@ protected:
     ReflectedComponentTest() {
         VE::Reflection::RegisterComponent<Worker>("Worker")
             .data<&Worker::Fatigue>("Fatigue")
+            .data<&Worker::Strength>("Strength")
+            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Label = "Strength left", .Tooltip = "What the worker can still lift", .Min = 0.f, .Max = 100.f, .Format = "%.1f N"})
             .data<&Worker::IsResting>("IsResting")
             .data<&Worker::Crew>("Crew")
+            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Min = 1.f, .Max = 20.f})
             .data<&Worker::Home>("Home")
             .data<&Worker::Unknown>("Unknown");
         Registry.on_update<Worker>().connect<&UpdateListener::OnUpdate>(Listener);
@@ -463,4 +467,28 @@ TEST_F(ReflectedComponentTest, EditsEveryKindOfFieldItHasAWidgetFor) {
     EXPECT_TRUE(TheWorker().IsResting);
     EXPECT_EQ(TheWorker().Crew, 12u);
     EXPECT_VEC3_NEAR(TheWorker().Home, glm::vec3(0.f, 8.f, 0.f), 0.f);
+}
+
+TEST_F(ReflectedComponentTest, ShowsAFieldWithTheLabelOfItsInfo) {
+    Inspect(WorkerEntity);
+    Gui.EnterText(Field("Strength left").Str("##value"), "50");
+    EXPECT_FLOAT_EQ(TheWorker().Strength, 50.f);
+}
+
+TEST_F(ReflectedComponentTest, KeepsAFloatInsideTheLimitsOfItsInfo) {
+    Inspect(WorkerEntity);
+    Gui.EnterText(Field("Strength left").Str("##value"), "500");
+    EXPECT_FLOAT_EQ(TheWorker().Strength, 100.f);
+}
+
+TEST_F(ReflectedComponentTest, KeepsACountInsideTheLimitsOfItsInfo) {
+    Inspect(WorkerEntity);
+    Gui.EnterText(Field("Crew").Str("##value"), "0");
+    EXPECT_EQ(TheWorker().Crew, 1u);
+}
+
+TEST_F(ReflectedComponentTest, AFieldWithoutInfoHasNoLimits) {
+    Inspect(WorkerEntity);
+    Gui.EnterText(Field("Fatigue").Str("##value"), "-3");
+    EXPECT_FLOAT_EQ(TheWorker().Fatigue, -3.f);
 }

@@ -36,3 +36,16 @@ For a type that cannot be copied, that copy silently does nothing, so `RegisterC
 
 EnTT keeps the pointer to the name of a type or a field, not a copy. The inspector passes those names to ImGui as they are,
 so as not to allocate a string for each field in each frame.
+
+## What the editor knows of a field travels with its description
+
+A label, a tooltip, the limits and the unit of a field are attached to it with `custom<FieldInfo>()`, where it is registered:
+EnTT keeps any value with any part of a description and gives it back with `field.custom()` (`entt/meta/factory.hpp`). A
+table of its own, kept by the editor beside the registrations, would be written by whoever adds a field to a component and
+remembered nowhere else. `FieldInfo` is in `Core` and not in the editor, because the game registers its components, and it
+does not depend on the editor.
+
+One `FieldInfo` serves every kind of field, and each widget takes what it needs from it: a checkbox has no limits, a count
+reads the limits as whole numbers. One struct for each kind would make the registration choose the right one, for a gain of
+a few bytes kept once for each field of the program. Min and Max both 0 mean no limits, as for `EditorWidgets::FloatProperty`,
+which clamps only when it is given some. The unit is in the format (`"%.3f kg"`), as the inspector written by hand does.

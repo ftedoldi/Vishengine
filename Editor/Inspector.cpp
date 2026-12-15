@@ -5,6 +5,7 @@
 #include "EditorWidgets.h"
 
 #include <glm/glm.hpp>
+#include "imgui.h"
 
 #include <cstdint>
 #include <limits>
@@ -14,9 +15,19 @@
 
 namespace {
 
+constexpr VE::Reflection::FieldInfo NoInfo{};
+
 // The registered names are string literals, so their text ends with a zero.
 const char* ToLabel(const std::string_view name) {
     return name.empty() ? "Unnamed" : name.data();
+}
+
+bool DrawUintField(const char* const label, uint32_t& value, const VE::Reflection::FieldInfo& info) {
+    // An exact 0 is what was assigned to mean "no limits".
+    if (info.Min == 0.f && info.Max == 0.f) {
+        return EditorWidgets::UintProperty(label, value, 0, std::numeric_limits<uint32_t>::max());
+    }
+    return EditorWidgets::UintProperty(label, value, static_cast<uint32_t>(info.Min), static_cast<uint32_t>(info.Max));
 }
 
 }
@@ -24,19 +35,24 @@ const char* ToLabel(const std::string_view name) {
 namespace VE::Inspector {
 
 bool DrawField(const entt::meta_data field, entt::meta_any& component) {
+    const auto* const registered{static_cast<const Reflection::FieldInfo*>(field.custom())};
+    const Reflection::FieldInfo& info{registered != nullptr ? *registered : NoInfo};
+    const char* const label{info.Label != nullptr ? info.Label : ToLabel(field.name())};
     entt::meta_any value{field.get(component)};
-    const char* const label{ToLabel(field.name())};
     bool changed{false};
     if (auto* const number{value.try_cast<float>()}) {
-        changed = EditorWidgets::FloatProperty(label, *number);
+        changed = EditorWidgets::FloatProperty(label, *number, info.Speed, info.Min, info.Max, info.Format);
     } else if (auto* const flag{value.try_cast<bool>()}) {
         changed = EditorWidgets::BoolProperty(label, *flag);
     } else if (auto* const count{value.try_cast<uint32_t>()}) {
-        changed = EditorWidgets::UintProperty(label, *count, 0, std::numeric_limits<uint32_t>::max());
+        changed = DrawUintField(label, *count, info);
     } else if (auto* const vector{value.try_cast<glm::vec3>()}) {
-        changed = EditorWidgets::Vec3Property(label, *vector);
+        changed = EditorWidgets::Vec3Property(label, *vector, 0.f, info.Speed, info.Format);
     } else {
         EditorWidgets::ReadOnlyProperty(label, "No widget for this type");
+    }
+    if (info.Tooltip != nullptr) {
+        ImGui::SetItemTooltip("%s", info.Tooltip);
     }
     return changed && field.set(component, value);
 }
