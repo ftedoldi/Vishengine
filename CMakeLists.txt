@@ -68,50 +68,46 @@ target_compile_features(imguizmo PRIVATE cxx_std_26)
 # Project files
 # -----------------------------
 # CONFIGURE_DEPENDS: the build notices added and removed files on its own, without having to reload CMake.
-file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
+# The subfolders too. The root alone: its own glob, or it would take the build folders.
+file(GLOB_RECURSE PROJECT_HEADERS CONFIGURE_DEPENDS
         AssetStores/*.h
         Camera/*.h
-        Core/*.h
-        Shaders/*.h
-        Platform/*.h
         Components/*.h
-        Components/Camera/*.h
-        Components/Lights/*.h
-        Components/Physics/*.h
-        Components/Transforms/*.h
-        Systems/*.h
+        Coordinates/*.h
+        Core/*.h
+        DataStructures/*.h
         Events/*.h
         Math/*.h
-        DataStructures/*.h
+        Physics/*.h
+        Platform/*.h
         RenderingComponents/*.h
         Resources/*.h
-        Coordinates/*.h
-        Physics/*/*.h
-        ./*.h
+        Shaders/*.h
+        Systems/*.h
 )
+file(GLOB ROOT_PROJECT_HEADERS CONFIGURE_DEPENDS ./*.h)
+list(APPEND PROJECT_HEADERS ${ROOT_PROJECT_HEADERS})
 
-file(GLOB PROJECT_SOURCES CONFIGURE_DEPENDS
+file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS
         AssetStores/*.cpp
         Camera/*.cpp
-        Core/*.cpp
-        Shaders/*.cpp
-        Platform/*.cpp
         Components/*.cpp
-        Components/Camera/*.cpp
-        Components/Lights/*.cpp
-        Components/Transforms/*.cpp
-        Systems/*.cpp
+        Coordinates/*.cpp
+        Core/*.cpp
+        DataStructures/*.cpp
         Events/*.cpp
         Math/*.cpp
-        DataStructures/*.cpp
+        Physics/*.cpp
+        Platform/*.cpp
         RenderingComponents/*.cpp
-        Coordinates/*.cpp
         Resources/*.cpp
-        Physics/*/*.cpp
-        ./*.cpp
+        Shaders/*.cpp
+        Systems/*.cpp
 )
+file(GLOB ROOT_PROJECT_SOURCES CONFIGURE_DEPENDS ./*.cpp)
+list(APPEND PROJECT_SOURCES ${ROOT_PROJECT_SOURCES})
 
-file(GLOB PROJECT_SHADERS CONFIGURE_DEPENDS
+file(GLOB_RECURSE PROJECT_SHADERS CONFIGURE_DEPENDS
         Shaders/GlslShaders/*.glsl
 )
 
@@ -123,12 +119,7 @@ file(GLOB PROJECT_CONFIGS
         .gitmodules
 )
 
-file(GLOB EDITOR_FILES CONFIGURE_DEPENDS
-        Editor/*.h Editor/*.cpp
-        Editor/Components/*.h
-        Editor/Resources/*.h
-        Editor/Systems/*.h Editor/Systems/*.cpp
-)
+file(GLOB_RECURSE EDITOR_FILES CONFIGURE_DEPENDS Editor/*.h Editor/*.cpp)
 
 # Everything but the entry points lives in libraries, so the tests can link it too.
 list(FILTER PROJECT_SOURCES EXCLUDE REGEX "/(main|PlayerMain)[.]cpp$")

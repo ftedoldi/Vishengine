@@ -1,8 +1,8 @@
 #include "Support/GlmTesting.h"
 #include "Support/ImGuiHarness.h"
 
-#include "Editor/EditorTheme.h"
-#include "Editor/EditorWidgets.h"
+#include "Editor/UI/EditorTheme.h"
+#include "Editor/UI/EditorWidgets.h"
 
 #include <gtest/gtest.h>
 

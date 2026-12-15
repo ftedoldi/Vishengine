@@ -9,7 +9,7 @@ static_assert(sizeof(DistanceConstraint) == 16);
 
 }
 
-GpuConstraints::GpuConstraints(const std::filesystem::path& shadersDirectory) : _shader{shadersDirectory / "ParticleConstraints.glsl"} {
+GpuConstraints::GpuConstraints(const std::filesystem::path& shadersDirectory) : _shader{shadersDirectory / "Particles/ParticleConstraints.glsl"} {
     glNamedBufferData(_sortedBuffer.GetId(), VE::GpuParticle::PlaceholderBytes, nullptr, GL_DYNAMIC_DRAW);
 }
 

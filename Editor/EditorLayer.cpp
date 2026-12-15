@@ -1,7 +1,7 @@
 #include "EditorLayer.h"
 
-#include "EditorTheme.h"
-#include "EditorWidgets.h"
+#include "Editor/UI/EditorTheme.h"
+#include "Editor/UI/EditorWidgets.h"
 #include "Events/ApplicationEvents.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/Resources/DebugDrawSettings.h"

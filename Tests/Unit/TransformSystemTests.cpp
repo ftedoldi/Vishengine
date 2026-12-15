@@ -6,7 +6,7 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
-#include "Core/LightFactory.h"
+#include "Core/Factories/LightFactory.h"
 #include "Core/ThreadPool.h"
 #include "Resources/TransformChanges.h"
 #include "Systems/DirectionalLightSystem.h"

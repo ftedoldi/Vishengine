@@ -30,10 +30,10 @@ constexpr uint32_t MinSlotCount{64};
 }
 
 GpuContacts::GpuContacts(const std::filesystem::path& shadersDirectory)
-    : _regionShader{shadersDirectory / "ParticleRegions.glsl"},
-      _gridShader{shadersDirectory / "ParticleGrid.glsl"},
-      _contactShader{shadersDirectory / "ParticleContacts.glsl"},
-      _contactVelocityShader{shadersDirectory / "ParticleContactVelocities.glsl"} {
+    : _regionShader{shadersDirectory / "Particles/ParticleRegions.glsl"},
+      _gridShader{shadersDirectory / "Particles/ParticleGrid.glsl"},
+      _contactShader{shadersDirectory / "Particles/ParticleContacts.glsl"},
+      _contactVelocityShader{shadersDirectory / "Particles/ParticleContactVelocities.glsl"} {
     static_assert(VE::Particle::NextToEachOther == 1.001f, "as in ParticlePairs.glsl");
     static_assert(VE::Particle::SelfTravelShare == 0.2f, "as in ParticleCells.glsl");
 }

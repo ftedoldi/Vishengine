@@ -7,7 +7,7 @@
 #include "Support/TestAssets.h"
 
 #include "Components/OctreeLocation.h"
-#include "Core/Game.h"
+#include "Core/App/Game.h"
 #include "Editor/EditorApplication.h"
 #include "Platform/Paths.h"
 #include "DataStructures/Octree.h"

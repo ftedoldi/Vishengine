@@ -34,7 +34,7 @@ float FromSortable(const uint32_t sortable) {
 
 }
 
-ClothVertexWriter::ClothVertexWriter(const std::filesystem::path& shadersDirectory) : _shader{shadersDirectory / "ClothVertices.glsl"} {}
+ClothVertexWriter::ClothVertexWriter(const std::filesystem::path& shadersDirectory) : _shader{shadersDirectory / "Particles/ClothVertices.glsl"} {}
 
 ClothVertexWriter::~ClothVertexWriter() {
     if (_boundsSync) {

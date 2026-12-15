@@ -12,7 +12,7 @@
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Editor/EditorSelection.h"
-#include "Editor/HierarchyPanel.h"
+#include "Editor/Panels/HierarchyPanel.h"
 #include "Systems/TransformSystem.h"
 
 #include <gmock/gmock.h>

@@ -4,7 +4,7 @@
 #include "Components/OctreeLocation.h"
 #include "Core/EntityUtils.h"
 #include "Core/ThreadPool.h"
-#include "Core/RegistryBindings.h"
+#include "Core/Reflection/RegistryBindings.h"
 #include "DataStructures/Octree.h"
 #include "Resources/SpatialCandidates.h"
 #include "Systems/SpatialSystem.h"

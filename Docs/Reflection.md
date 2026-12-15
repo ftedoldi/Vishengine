@@ -1,6 +1,6 @@
 # Reflection
 
-The components are described at runtime with `entt::meta` (`Core/Reflection.h`), so that the code that must work with all of
+The components are described at runtime with `entt::meta` (`Core/Reflection/Reflection.h`), so that the code that must work with all of
 them, the inspector and the scene files, does not know their types. The engine and the game each register their own: the
 engine never includes the game.
 
@@ -87,7 +87,7 @@ functions for one component, and a description, and so a saved file, that is no 
 field: EnTT gives custom data to the last thing registered, and that factory has registered nothing yet. It holds the label
 of the section and a `ComponentCategory`, not an icon and a color: `ComponentInfo` is in `Core`, which does not know the
 icons and the colors of the editor, and the game registers its components without depending on the editor. The inspector
-turns the category into an icon and a color (`LookOf` in `Editor/Inspector.cpp`), those that the inspector written by hand
+turns the category into an icon and a color (`LookOf` in `Editor/Panels/Inspector.cpp`), those that the inspector written by hand
 gives to the physics. Only the categories of what is registered exist: a component whose icon differs from the others of its
 kind, as the lights, will need a category of its own or an icon in `ComponentInfo`.
 
@@ -121,7 +121,7 @@ error. The cost of the global context is in the tests: one that registers a type
 
 ## The engine registers its components when it starts
 
-`VE::Reflection::RegisterEngineComponents` (`Core/EngineReflection.cpp`) registers the components of the engine, and the
+`VE::Reflection::RegisterEngineComponents` (`Core/Reflection/EngineReflection.cpp`) registers the components of the engine, and the
 constructor of `Engine` calls it, so that the editor, the player and the game all have them. The game registers its own
 after making its `Engine`. Registering again what is registered changes nothing: EnTT keeps a field or a function that is
 there already with the same functions (`data` and `func` of `basic_meta_factory`), so a second `Engine` in the same program,

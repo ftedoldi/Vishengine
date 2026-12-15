@@ -1,6 +1,6 @@
 #include "GUIDrawer.h"
 
-#include "Editor/EditorTheme.h"
+#include "Editor/UI/EditorTheme.h"
 #include "Platform/Paths.h"
 
 #include "backends/imgui_impl_glfw.h"

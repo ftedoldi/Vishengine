@@ -6,7 +6,7 @@
 #include "Components/BoundingBox.h"
 #include "Components/ClothMesh.h"
 #include "Components/MeshNode.h"
-#include "Core/MeshNodeFactory.h"
+#include "Core/Factories/MeshNodeFactory.h"
 #include "Core/TransformUtils.h"
 #include "Resources/ClothShapes.h"
 

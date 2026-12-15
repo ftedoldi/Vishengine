@@ -15,7 +15,7 @@
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Core/EntityUtils.h"
-#include "Core/MeshNodeFactory.h"
+#include "Core/Factories/MeshNodeFactory.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/TransformUtils.h"
 #include "Systems/TransformSystem.h"

@@ -2,8 +2,8 @@
 
 #include "ImGuiHarness.h"
 
-#include "Editor/EditorTheme.h"
-#include "Editor/IPanel.h"
+#include "Editor/UI/EditorTheme.h"
+#include "Editor/Panels/IPanel.h"
 
 #include <entt/entt.hpp>
 #include <gtest/gtest.h>

@@ -2,7 +2,7 @@
 
 #include "Components/Name.h"
 #include "Core/Log.h"
-#include "Core/MeshNodeFactory.h"
+#include "Core/Factories/MeshNodeFactory.h"
 #include "Core/TransformUtils.h"
 #include "Platform/Paths.h"
 

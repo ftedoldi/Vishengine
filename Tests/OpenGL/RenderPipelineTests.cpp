@@ -21,10 +21,10 @@
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
 #include "Core/EntityUtils.h"
-#include "Core/LightFactory.h"
-#include "Core/MeshNodeFactory.h"
+#include "Core/Factories/LightFactory.h"
+#include "Core/Factories/MeshNodeFactory.h"
 #include "Core/ModelLoader.h"
-#include "Core/PhysicsFactory.h"
+#include "Core/Factories/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
 #include "Platform/Paths.h"
@@ -39,7 +39,7 @@
 #include "Systems/ClothMeshSystem.h"
 #include "Systems/DirectionalLightSystem.h"
 #include "Systems/PhysicsSystem.h"
-#include "Core/RenderPipeline.h"
+#include "Core/App/RenderPipeline.h"
 #include "Systems/TransformSystem.h"
 
 #include <entt/entt.hpp>
@@ -774,7 +774,7 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
     }
 
     // A renderer whose culling shader accepts everything.
-    std::ifstream file{Paths::GetShadersDirectory() / "CullInstances.glsl"};
+    std::ifstream file{Paths::GetShadersDirectory() / "Scene/CullInstances.glsl"};
     std::string source{std::istreambuf_iterator<char>{file}, {}};
     const std::string test{"+ Planes[i].w < 0.0"};
     ASSERT_NE(source.find(test), std::string::npos);

@@ -68,7 +68,7 @@ The newest standard is there to be used: where it says something more directly, 
 | `std::optional<T&>` | a pointer that may be null |
 | `std::function_ref` | a template parameter for the callable |
 | `std::inplace_vector`, `std::hive`, `std::mdspan` | `std::array` with a count, `std::vector`, an index computed by hand |
-| reflection: `^^T`, `<meta>` | the fields are registered by hand with `entt::meta` (`Core/Reflection.h`) |
+| reflection: `^^T`, `<meta>` | the fields are registered by hand with `entt::meta` (`Core/Reflection/Reflection.h`) |
 | `import std;` | `#include` |
 | `std::print`, `std::stacktrace`: they compile, but on MinGW they need one more library to link | `Log`, which formats with `std::format` |
 
@@ -168,7 +168,7 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
   3. `std::unique_ptr`, with `std::make_unique`, when the object must keep its address while its owner moves it around, or is built later than its owner (the framebuffers in their store). An order of construction and destruction is not a reason: members are built in the order they are declared, as in `Engine`.
   No `new`, `delete`, `malloc` (R.10, R.11). No `unique_ptr` in components and resources: a test forbids it.
 - Members are destroyed in the reverse order of their declaration. When that order matters (the stores after what refers to them, everything OpenGL before the window), say it in a comment next to the members.
-- No global or `static` variables that change (I.2). The state of a system is its private members, the shared one is a resource. `Log` and `Profiler` are the two that exist for the whole process, for diagnostics. The third, agreed on 2026-12-15, is the default context of `entt::meta`, where the components are described (`Core/Reflection.h`): written only at startup, then only read, like the type information of the compiler; a test that registers a type resets it with `entt::meta_reset`. Do not add a fourth without asking.
+- No global or `static` variables that change (I.2). The state of a system is its private members, the shared one is a resource. `Log` and `Profiler` are the two that exist for the whole process, for diagnostics. The third, agreed on 2026-12-15, is the default context of `entt::meta`, where the components are described (`Core/Reflection/Reflection.h`): written only at startup, then only read, like the type information of the compiler; a test that registers a type resets it with `entt::meta_reset`. Do not add a fourth without asking.
 
 ## Data that scales
 

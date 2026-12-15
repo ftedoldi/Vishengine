@@ -107,7 +107,7 @@ Choose the simplest one that is enough:
 2. **Resource in `ctx()`**, if it is unique (`ViewportSizes`) or a list (`TransformChanges`, `DebugLines`).
 3. **Request/answer entity**, only if there are several askers at the same time; with one, a resource (`MeshPicking`). The id of the entity links the question to its answer; destroying it cancels the question.
 4. **`entt::dispatcher`**, only at the boundaries (window, editor): always `enqueue`, delivered with `update()` at the sync point. Never in systems, never `trigger`.
-5. **Registry signals**, only for invariants and external mirrors (octree, GpuScene, counting the assets). Documented in `Core/RegistryBindings.h`. Listeners only do bookkeeping: the real work waits for its turn.
+5. **Registry signals**, only for invariants and external mirrors (octree, GpuScene, counting the assets). Documented in `Core/Reflection/RegistryBindings.h`. Listeners only do bookkeeping: the real work waits for its turn.
 
 **Reactive storage** (EnTT 4: `registry.storage<entt::reactive>(id)`) suits "what appeared since the last update". It does not suit:
 - events on many entities in every frame: measured 0.26 ms against 0.02 ms of a list, with 50,000 entities;

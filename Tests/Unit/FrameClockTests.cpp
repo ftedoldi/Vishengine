@@ -1,5 +1,5 @@
-#include "Core/FrameClock.h"
-#include "Core/FrameConstants.h"
+#include "Core/App/FrameClock.h"
+#include "Core/App/FrameConstants.h"
 
 #include <gtest/gtest.h>
 

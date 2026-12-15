@@ -29,7 +29,7 @@ TEST(Architecture, SystemsDoNotKnowEachOther) {
 TEST(Architecture, SystemsDoNotKnowTheUserInterfaceNorThePipeline) {
     for (const auto& file : ReadSystems()) {
         file.Forbid(R"(#include "Editor/(?!Components/|Resources/|EditorSelection)[^"]*")", "The editor talks to the systems through components and resources.");
-        file.Forbid(R"(#include "Core/(Engine|RenderPipeline|Game|Window|InputManager)\.h")", "Systems do not depend on what runs them.");
+        file.Forbid(R"(#include "Core/App/[^"]*")", "Systems do not depend on what runs them.");
         file.Forbid(R"(#include "(imgui|ImGuizmo)[^"]*")", "The state of the user interface is a resource.");
     }
 }
@@ -62,7 +62,7 @@ TEST(Architecture, ComponentsAndResourcesAreOnlyData) {
         const auto files{ReadFolder(folder)};
         ASSERT_FALSE(files.empty());
         for (const auto& file : files) {
-            file.Forbid(R"(#include "(Systems/|Editor/Systems/|Editor/\w+\.h)[^"]*")", "Data does not know who uses it.");
+            file.Forbid(R"(#include "(Systems/|Editor/(?!Components/|Resources/))[^"]*")", "Data does not know who uses it.");
             file.Forbid(R"(\bvirtual\b|entt::registry\s*[*&]|std::(move_only_)?function)", "Data has no behavior and does not refer to the registry.");
             file.Forbid(R"(shared_ptr|unique_ptr|#include "AssetStores/(?!Handle))", "Data refers to the assets with handles.");
         }

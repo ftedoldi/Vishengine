@@ -4,7 +4,7 @@
 
 #include "Editor/Components/FlySpeed.h"
 #include "Coordinates/CoordinateUtils.h"
-#include "Core/InputManager.h"
+#include "Core/App/InputManager.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
 #include "Editor/Resources/ScenePanelInputState.h"

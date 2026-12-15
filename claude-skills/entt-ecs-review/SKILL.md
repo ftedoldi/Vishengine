@@ -9,7 +9,7 @@ Apply the rules of `entt-ecs-architecture` and `entt-ecs-performance`. Version i
 
 ## Procedure
 
-1. Map the structure: `Components/`, `Resources/`, `Systems/`, `Editor/`, `AssetStores/`, the pipelines (`Core/Engine`, `Core/RenderPipeline`, `Editor/EditorApplication`), the signals (`Core/RegistryBindings.h`).
+1. Map the structure: `Components/`, `Resources/`, `Systems/`, `Editor/`, `AssetStores/`, the pipelines (`Core/Engine`, `Core/RenderPipeline`, `Editor/EditorApplication`), the signals (`Core/Reflection/RegistryBindings.h`).
 2. Run `ArchitectureTests` and `SystemContractTests`: they cover includes, dispatcher, static state and contracts. Do not redo by hand what they check.
 3. Run the searches below for the rest.
 4. Read every system involved and go through the checklist, **starting from the abuses**.

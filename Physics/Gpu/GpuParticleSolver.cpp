@@ -20,10 +20,10 @@ GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirecto
     : _settings{settings},
       _constraints{shadersDirectory},
       _contacts{shadersDirectory},
-      _carryShader{shadersDirectory / "ParticleCarry.glsl"},
-      _anchorShader{shadersDirectory / "ParticleAnchors.glsl"},
-      _integrateShader{shadersDirectory / "ParticleIntegrate.glsl"},
-      _velocityShader{shadersDirectory / "ParticleVelocities.glsl"} {
+      _carryShader{shadersDirectory / "Particles/ParticleCarry.glsl"},
+      _anchorShader{shadersDirectory / "Particles/ParticleAnchors.glsl"},
+      _integrateShader{shadersDirectory / "Particles/ParticleIntegrate.glsl"},
+      _velocityShader{shadersDirectory / "Particles/ParticleVelocities.glsl"} {
     static_assert(sizeof(FixedMove) == 32);
     static_assert(sizeof(StepUniforms) == 80 && offsetof(StepUniforms, ParticleCount) == 16 && offsetof(StepUniforms, StepSlack) == 76,
                   "as the std140 layout of the Step block of ParticleStep.glsl");

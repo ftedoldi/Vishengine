@@ -2,7 +2,7 @@
 // its type; lesson 2, a component written back through the registry by the same code.
 
 #include "Components/Physics/Cloth.h"
-#include "Core/Reflection.h"
+#include "Core/Reflection/Reflection.h"
 
 #include <entt/entt.hpp>
 #include <gtest/gtest.h>

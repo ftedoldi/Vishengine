@@ -1,16 +1,16 @@
 #pragma once
 
-#include "ConsolePanel.h"
-#include "ContentBrowserPanel.h"
+#include "Editor/Panels/ConsolePanel.h"
+#include "Editor/Panels/ContentBrowserPanel.h"
 #include "RenderingComponents/FramebufferStore.h"
-#include "DebugFramebufferPanel.h"
+#include "Editor/Panels/DebugFramebufferPanel.h"
 #include "EditorState.h"
 #include "EditorViewports.h"
-#include "HierarchyPanel.h"
-#include "InspectorPanel.h"
-#include "ProfilerPanel.h"
-#include "ScenePanel.h"
-#include "ToolbarPanel.h"
+#include "Editor/Panels/HierarchyPanel.h"
+#include "Editor/Panels/InspectorPanel.h"
+#include "Editor/Panels/ProfilerPanel.h"
+#include "Editor/Panels/ScenePanel.h"
+#include "Editor/Panels/ToolbarPanel.h"
 
 #include <entt/entt.hpp>
 #include <filesystem>

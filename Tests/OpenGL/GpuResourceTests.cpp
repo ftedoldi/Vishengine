@@ -18,8 +18,8 @@
 #include "Platform/GlBuffer.h"
 #include "Platform/GpuTimer.h"
 #include "Physics/Constraints/ColoredConstraints.h"
-#include "RenderingComponents/LineDrawer.h"
-#include "RenderingComponents/ParticleLineDrawer.h"
+#include "RenderingComponents/Debug/LineDrawer.h"
+#include "RenderingComponents/Debug/ParticleLineDrawer.h"
 #include "Resources/ParticleLines.h"
 #include "Systems/TransformSystem.h"
 

@@ -1,0 +1,38 @@
+#pragma once
+
+#include "RenderingComponents/FramebufferStore.h"
+#include "Editor/EditorState.h"
+#include "IPanel.h"
+
+#include "imgui.h"
+
+#include <entt/entt.hpp>
+#include <glm/vec2.hpp>
+
+// The 3D viewport: shows a framebuffer, the transform gizmo of the selection and a small stats overlay.
+//
+// The framebuffer is kept at the panel's size in pixels, so the image is never stretched.
+class ScenePanel final : public IPanel {
+public:
+    ScenePanel(const FramebufferStore* framebuffers, Handle<Framebuffer> viewport, EditorState& editorState);
+
+    void OnRender(entt::dispatcher& dispatcher, entt::registry& registry) override;
+
+private:
+    void _updateViewportSize(ImVec2 contentSize, entt::registry& registry);
+
+    void _handleShortcuts(entt::registry& registry);
+
+    // Whether the gizmo is under the cursor or being dragged.
+    [[nodiscard]] bool _drawGizmo(ImVec2 position, ImVec2 size, entt::registry& registry) const;
+
+    void _drawOverlay(ImVec2 position, const entt::registry& registry) const;
+
+    const FramebufferStore* _framebuffers{};
+
+    Handle<Framebuffer> _viewport{};
+
+    EditorState& _editorState;
+
+    glm::ivec2 _framebufferSize{};
+};

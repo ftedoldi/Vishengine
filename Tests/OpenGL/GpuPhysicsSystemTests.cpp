@@ -9,7 +9,7 @@
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/ParticleBody.h"
 #include "Components/Physics/Rope.h"
-#include "Core/PhysicsFactory.h"
+#include "Core/Factories/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
 #include "Platform/Paths.h"

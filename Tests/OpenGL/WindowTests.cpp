@@ -2,7 +2,7 @@
 #include "Support/LogTesting.h"
 #include "Support/OpenGLTest.h"
 
-#include "Core/Window.h"
+#include "Core/App/Window.h"
 #include "Events/ApplicationEvents.h"
 #include "Events/WindowEvents.h"
 
