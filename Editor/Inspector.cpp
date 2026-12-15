@@ -7,8 +7,11 @@
 #include <glm/glm.hpp>
 #include "imgui.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -16,6 +19,9 @@
 namespace {
 
 constexpr VE::Reflection::FieldInfo NoInfo{};
+
+// An enum with more values is shown read-only: their names are gathered on the stack, in each frame.
+constexpr auto MaxEnumerators{32uz};
 
 // The registered names are string literals, so their text ends with a zero.
 const char* ToLabel(const std::string_view name) {
@@ -28,6 +34,34 @@ bool DrawUintField(const char* const label, uint32_t& value, const VE::Reflectio
         return EditorWidgets::UintProperty(label, value, 0, std::numeric_limits<uint32_t>::max());
     }
     return EditorWidgets::UintProperty(label, value, static_cast<uint32_t>(info.Min), static_cast<uint32_t>(info.Max));
+}
+
+bool DrawEnumField(const char* const label, entt::meta_any& value) {
+    std::array<entt::meta_data, MaxEnumerators> constants{};
+    std::array<const char*, MaxEnumerators> names{};
+    auto count{0uz};
+    int chosen{-1};
+    for (auto&& [_, constant] : value.type().data()) {
+        if (count == constants.size()) {
+            EditorWidgets::ReadOnlyProperty(label, "Too many values");
+            return false;
+        }
+        if (constant.get({}) == value) {
+            chosen = static_cast<int>(count);
+        }
+        constants[count] = constant;
+        names[count] = ToLabel(constant.name());
+        ++count;
+    }
+    if (count == 0) {
+        EditorWidgets::ReadOnlyProperty(label, "No values registered");
+        return false;
+    }
+    if (!EditorWidgets::ChoiceProperty(label, chosen, std::span{names.data(), count})) {
+        return false;
+    }
+    value = constants[static_cast<std::size_t>(chosen)].get({});
+    return true;
 }
 
 }
@@ -48,6 +82,8 @@ bool DrawField(const entt::meta_data field, entt::meta_any& component) {
         changed = DrawUintField(label, *count, info);
     } else if (auto* const vector{value.try_cast<glm::vec3>()}) {
         changed = EditorWidgets::Vec3Property(label, *vector, 0.f, info.Speed, info.Format);
+    } else if (value.type().is_enum()) {
+        changed = DrawEnumField(label, value);
     } else {
         EditorWidgets::ReadOnlyProperty(label, "No widget for this type");
     }

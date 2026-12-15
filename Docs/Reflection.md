@@ -49,3 +49,16 @@ One `FieldInfo` serves every kind of field, and each widget takes what it needs 
 reads the limits as whole numbers. One struct for each kind would make the registration choose the right one, for a gain of
 a few bytes kept once for each field of the program. Min and Max both 0 mean no limits, as for `EditorWidgets::FloatProperty`,
 which clamps only when it is given some. The unit is in the format (`"%.3f kg"`), as the inspector written by hand does.
+
+## An enum is the list of its values
+
+C++ does not tell the names of the values of an enum, so they are registered as constants of the enum's meta type:
+`entt::meta_factory<ClothPins>{}.data<ClothPins::Corners>("Corners")`, as the documentation of EnTT does
+(`docs/md/meta.md`, "Named constants and enums"). EnTT keeps them in the order they were registered.
+
+The inspector shows the field as a choice among those names, and finds the chosen one by comparing the value of the field
+with each constant, as `meta_any`s. It never turns a value into a number: an enum whose values are not 0, 1, 2... (a mask,
+a value that was taken out) is shown as well, and a value that is not among them is shown as no choice.
+
+The names are gathered in an array on the stack in each frame, so as not to allocate. An enum with more than 32 values is
+shown read-only; those of our components have four at most.

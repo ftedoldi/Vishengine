@@ -7,8 +7,10 @@
 #include <entt/entt.hpp>
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <format>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using entt::literals::operator""_hs;
@@ -181,4 +183,49 @@ TEST_F(FieldInfoTest, AFieldCarriesTheInfoRegisteredWithIt) {
 
 TEST_F(FieldInfoTest, AFieldRegisteredWithoutInfoHasNone) {
     EXPECT_EQ(InfoOf("Fatigue"_hs), nullptr);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Lesson 2.3: an enum is described by its values, each registered as a constant with a name
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+enum class Shift : uint8_t {
+    Day,
+    Night,
+};
+
+class EnumTest : public testing::Test {
+protected:
+    EnumTest() { entt::meta_factory<Shift>{}.type("Shift").data<Shift::Day>("Day").data<Shift::Night>("Night"); }
+
+    ~EnumTest() override { entt::meta_reset<Shift>(); }
+};
+
+}
+
+TEST_F(EnumTest, FindsAValueByItsName) {
+    // get({}): a constant belongs to no object.
+    EXPECT_EQ(entt::resolve<Shift>().data("Night"_hs).get({}).cast<Shift>(), Shift::Night);
+}
+
+TEST_F(EnumTest, ListsTheValuesInTheOrderTheyWereRegistered) {
+    std::vector<std::string_view> names{};
+    for (auto&& [_, constant] : entt::resolve<Shift>().data()) {
+        names.push_back(constant.name());
+    }
+    EXPECT_EQ(names, (std::vector<std::string_view>{"Day", "Night"}));
+}
+
+TEST_F(EnumTest, TellsWhichNameAValueHas) {
+    // What the inspector does to show the value of a field: the constant equal to it.
+    const entt::meta_any value{Shift::Night};
+    std::string_view name{};
+    for (auto&& [_, constant] : entt::resolve<Shift>().data()) {
+        if (constant.get({}) == value) {
+            name = constant.name();
+        }
+    }
+    EXPECT_EQ(name, "Night");
 }

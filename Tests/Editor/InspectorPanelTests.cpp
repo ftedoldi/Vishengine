@@ -395,6 +395,11 @@ TEST_F(InspectorPanelTest, ALightCannotBeAddedTwice) {
 
 namespace {
 
+enum class Shift : uint8_t {
+    Day,
+    Night,
+};
+
 // Stands in for a component of the game, which the inspector knows only by its description.
 struct Worker {
     float Fatigue{0.f};
@@ -402,6 +407,7 @@ struct Worker {
     bool IsResting{false};
     uint32_t Crew{1};
     glm::vec3 Home{};
+    Shift Turn{Shift::Day};
     // A type without a widget.
     glm::vec2 Unknown{};
 };
@@ -415,6 +421,7 @@ struct UpdateListener {
 class ReflectedComponentTest : public InspectorPanelTest {
 protected:
     ReflectedComponentTest() {
+        entt::meta_factory<Shift>{}.type("Shift").data<Shift::Day>("Day").data<Shift::Night>("Night");
         VE::Reflection::RegisterComponent<Worker>("Worker")
             .data<&Worker::Fatigue>("Fatigue")
             .data<&Worker::Strength>("Strength")
@@ -423,13 +430,17 @@ protected:
             .data<&Worker::Crew>("Crew")
             .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Min = 1.f, .Max = 20.f})
             .data<&Worker::Home>("Home")
+            .data<&Worker::Turn>("Turn")
             .data<&Worker::Unknown>("Unknown");
         Registry.on_update<Worker>().connect<&UpdateListener::OnUpdate>(Listener);
         WorkerEntity = SceneTesting::MakeNode(Registry);
         Registry.emplace<Worker>(WorkerEntity);
     }
 
-    ~ReflectedComponentTest() override { entt::meta_reset<Worker>(); }
+    ~ReflectedComponentTest() override {
+        entt::meta_reset<Worker>();
+        entt::meta_reset<Shift>();
+    }
 
     [[nodiscard]] ImGuiPath Field(const char* const field) const { return Property("Worker", "Fields", field); }
 
@@ -491,4 +502,17 @@ TEST_F(ReflectedComponentTest, AFieldWithoutInfoHasNoLimits) {
     Inspect(WorkerEntity);
     Gui.EnterText(Field("Fatigue").Str("##value"), "-3");
     EXPECT_FLOAT_EQ(TheWorker().Fatigue, -3.f);
+}
+
+TEST_F(ReflectedComponentTest, ChoosesAValueOfAnEnumByItsName) {
+    Inspect(WorkerEntity);
+    // The field is below the bottom of the panel, and ImGui does not open a list that is not shown.
+    auto* const inspector{ImGuiHarness::FindWindow("Inspector")};
+    ImGui::SetScrollY(inspector, inspector->ScrollMax.y);
+    Gui.Frame();
+    Gui.Activate(Field("Turn").Str("##value"));
+    // ImGui gives each value of the list the scope of its index.
+    Gui.Activate(ImGuiPath{ImGuiHarness::TopPopup()}.Int(1).Str("Night"));
+    EXPECT_EQ(TheWorker().Turn, Shift::Night);
+    EXPECT_EQ(Listener.Updated, std::vector{WorkerEntity});
 }
