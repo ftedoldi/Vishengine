@@ -91,7 +91,17 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
 - `using namespace` never in a header, and in a `.cpp` only inside the function that needs it (`std::chrono_literals`) (SF.7).
 - Macros only for what the language cannot do: `PROFILE_SCOPE` needs `__LINE__`. A constant is `constexpr`, a variant is an `enum class` (Enum.1).
 - The format is `.clang-format`: 4 spaces, no tabs. Do not format by hand against it.
-- Comments are short: what a thing is for, a unit, a precondition, in one or two lines. Not what the next line does, and not a getter whose name says it. A class gets a line or two, not a page.
+- Functions, classes and namespaces in headers are documented in Doxygen style (`/** @brief ... @tparam ... @param ... @return ... */`), since 2026-12-14 (older code keeps its `//` comments until it is touched). The documentation says what the function does, its parameters, what it returns and its preconditions: its contract, never how it works inside. Example:
+  ```cpp
+  /**
+   * @brief Replaces the component of an entity with a value whose type is known only at runtime.
+   * @param registry Registry of the entity.
+   * @param entity Entity that has a component of the same type as component.
+   * @param component New value of the component.
+   * @return False if the type of component was not registered with RegisterComponent.
+   */
+  ```
+- Comments inside a function are rare and short: a reason that the code cannot show, in a line. Not what the next line does, and not a getter whose name says it.
 - The long reasons, the measurements, the alternatives tried and the references to papers go in `Docs/<Subject>.md` (the physics: `Docs/Physics.md`), and the code points there with "See Docs/Physics.md." When a change is measured, the number goes in the doc, not in the comment.
 
 ## Initialization and const
