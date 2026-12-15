@@ -6,10 +6,13 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
 #include "Components/Name.h"
+#include "Components/Physics/Cloth.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Coordinates/CoordinateUtils.h"
+#include "Core/EngineReflection.h"
 #include "Core/LightFactory.h"
+#include "Core/PhysicsFactory.h"
 #include "Core/Reflection.h"
 #include "Core/RenderTargetFactory.h"
 #include "Editor/EditorSelection.h"
@@ -46,6 +49,13 @@ protected:
     }
 
     ImGuiPath TransformProperty(const char* const property) const { return Property("Transform", "TransformProperties", property); }
+
+    // What is below the bottom of the panel is not shown, and ImGui opens no list and presses no button there.
+    void ScrollToTheBottom() {
+        auto* const inspector{ImGuiHarness::FindWindow("Inspector")};
+        ImGui::SetScrollY(inspector, inspector->ScrollMax.y);
+        Gui.Frame();
+    }
 
     void AddComponent(const char* const component) {
         Gui.Activate(Path().Str("Add Component"));
@@ -463,13 +473,6 @@ protected:
 
     [[nodiscard]] const Worker& TheWorker() const { return Registry.get<const Worker>(WorkerEntity); }
 
-    // What is below the bottom of the panel is not shown, and ImGui opens no list and presses no button there.
-    void ScrollToTheBottom() {
-        auto* const inspector{ImGuiHarness::FindWindow("Inspector")};
-        ImGui::SetScrollY(inspector, inspector->ScrollMax.y);
-        Gui.Frame();
-    }
-
     UpdateListener Listener{};
     entt::entity WorkerEntity{entt::null};
 };
@@ -625,4 +628,76 @@ TEST_F(ReflectedComponentTest, ReplacesTheComponentAfterAnActionThatChangesNothi
     ScrollToTheBottom();
     Gui.Activate(Path().Str("Worker").Str("Call the roll"));
     EXPECT_EQ(Listener.Updated, std::vector{WorkerEntity});
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Cloth, which the engine registers
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+struct ClothListener {
+    void OnUpdate(entt::registry&, const entt::entity entity) { Updated.push_back(entity); }
+
+    std::vector<entt::entity> Updated{};
+};
+
+class ClothInspectorTest : public InspectorPanelTest {
+protected:
+    ClothInspectorTest() {
+        VE::Reflection::RegisterEngineComponents();
+        ClothEntity = SceneTesting::MakeNode(Registry);
+        PhysicsFactory::AddCloth(Registry, ClothEntity);
+        Registry.on_update<Cloth>().connect<&ClothListener::OnUpdate>(Listener);
+    }
+
+    ~ClothInspectorTest() override {
+        entt::meta_reset<Cloth>();
+        entt::meta_reset<ClothPins>();
+    }
+
+    [[nodiscard]] const Cloth& TheCloth() const { return Registry.get<const Cloth>(ClothEntity); }
+
+    ClothListener Listener{};
+    entt::entity ClothEntity{entt::null};
+};
+
+}
+
+TEST_F(ClothInspectorTest, EditsTheMassInKilograms) {
+    Inspect(ClothEntity);
+    Gui.EnterText(Property("Cloth", "Fields", "Mass").Str("##value"), "2");
+    EXPECT_FLOAT_EQ(TheCloth().Mass, 2.f);
+}
+
+TEST_F(ClothInspectorTest, KeepsTheMassAboveZero) {
+    Inspect(ClothEntity);
+    Gui.EnterText(Property("Cloth", "Fields", "Mass").Str("##value"), "0");
+    EXPECT_FLOAT_EQ(TheCloth().Mass, 0.001f);
+}
+
+TEST_F(ClothInspectorTest, EditsTheSizeAlongZ) {
+    Inspect(ClothEntity);
+    Gui.EnterText(Property("Cloth", "Fields", "Size").Str("Z").Str("##value"), "3");
+    EXPECT_FLOAT_EQ(TheCloth().Size.y, 3.f);
+}
+
+TEST_F(ClothInspectorTest, EditsTheComplianceInItsGroup) {
+    Inspect(ClothEntity);
+    ScrollToTheBottom();
+    Gui.EnterText(Property("Cloth", "Compliance", "Bend").Str("##value"), "5");
+    EXPECT_FLOAT_EQ(TheCloth().BendCompliance, 5.f);
+}
+
+TEST_F(ClothInspectorTest, MakesTheClothAgainByReplacingIt) {
+    Inspect(ClothEntity);
+    ScrollToTheBottom();
+    Gui.Activate(Path().Str("Cloth").Str("Make again"));
+    EXPECT_EQ(Listener.Updated, std::vector{ClothEntity});
+}
+
+TEST_F(ClothInspectorTest, RemovesTheCloth) {
+    Inspect(ClothEntity);
+    RemoveComponent("Cloth");
+    EXPECT_FALSE(Registry.all_of<Cloth>(ClothEntity));
 }

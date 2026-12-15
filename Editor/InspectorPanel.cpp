@@ -217,62 +217,6 @@ void DrawRopeComponent(const entt::entity entity, entt::registry& registry) {
     }
 }
 
-void DrawClothComponent(const entt::entity entity, entt::registry& registry) {
-    if (!registry.all_of<Cloth>(entity)) {
-        return;
-    }
-    bool removeRequested{false};
-    if (EditorWidgets::BeginComponent("Cloth", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-        auto cloth{registry.get<const Cloth>(entity)};
-        bool changed{false};
-        if (EditorWidgets::BeginPropertyTable("ClothProperties")) {
-            changed |= EditorWidgets::FloatProperty("Width", cloth.Size.x, 0.01f, 0.01f, 1000.f, "%.2f m");
-            ImGui::SetItemTooltip("Of the edge at its entity, along X");
-            changed |= EditorWidgets::FloatProperty("Length", cloth.Size.y, 0.01f, 0.01f, 1000.f, "%.2f m");
-            ImGui::SetItemTooltip("From that edge, along Z");
-            changed |= EditorWidgets::UintProperty("Squares along X", cloth.Segments.x, 1, 500);
-            changed |= EditorWidgets::UintProperty("Squares along Z", cloth.Segments.y, 1, 500);
-            changed |= EditorWidgets::FloatProperty("Mass", cloth.Mass, 0.01f, 0.001f, 10000.f, "%.3f kg");
-            constexpr std::array<const char*, 3> pins{"Corners", "Edge", "None"};
-            auto pinned{static_cast<int>(cloth.Pins)};
-            if (EditorWidgets::ChoiceProperty("Pins", pinned, pins)) {
-                cloth.Pins = static_cast<ClothPins>(pinned);
-                changed = true;
-            }
-            ImGui::SetItemTooltip("What its entity holds: the two ends of the edge, all of it, or nothing");
-            changed |= EditorWidgets::FloatProperty("Radius", cloth.Radius, 0.001f, 0.f, 10.f, "%.3f m");
-            ImGui::SetItemTooltip("Half its thickness. 0: it goes through everything");
-            changed |= EditorWidgets::BoolProperty("Collides with itself", cloth.CollidesWithItself);
-            ImGui::SetItemTooltip("Kept out of itself where it folds: it is then as thick as its squares there, and no faster than a fifth of a square in a substep");
-            changed |= EditorWidgets::BoolProperty("On the GPU", cloth.IsOnGpu);
-            ImGui::SetItemTooltip(OnGpuTooltip);
-            EditorWidgets::EndPropertyTable();
-        }
-
-        ImGui::SeparatorText("Compliance");
-        if (EditorWidgets::BeginPropertyTable("ClothCompliance")) {
-            changed |= EditorWidgets::FloatProperty("Stretch", cloth.StretchCompliance, 0.0001f, 0.f, 100.f, "%.4f m/N");
-            ImGui::SetItemTooltip("Of the sides of the squares: 0 does not stretch");
-            changed |= EditorWidgets::FloatProperty("Shear", cloth.ShearCompliance, 0.0001f, 0.f, 100.f, "%.4f m/N");
-            ImGui::SetItemTooltip("Of the diagonals of the squares: how easily a square becomes a rhombus");
-            changed |= EditorWidgets::FloatProperty("Bend", cloth.BendCompliance, 0.01f, 0.f, 1000.f, "%.2f m/N");
-            ImGui::SetItemTooltip("How easily it folds");
-            EditorWidgets::EndPropertyTable();
-        }
-        if (ImGui::Button("Make again")) {
-            changed = true;
-        }
-        ImGui::SetItemTooltip("At rest where its entity is, as when it was made: for one that is knotted, which nothing unties");
-        EditorWidgets::EndComponent();
-        if (changed) {
-            PhysicsFactory::AddCloth(registry, entity, cloth);
-        }
-    }
-    if (removeRequested) {
-        registry.remove<Cloth>(entity);
-    }
-}
-
 void DrawLooseParticlesComponent(const entt::entity entity, entt::registry& registry) {
     if (!registry.all_of<LooseParticles>(entity)) {
         return;
@@ -481,7 +425,6 @@ void InspectorPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
     DrawDirectionalLightComponent(entity, registry);
     DrawCameraComponent(entity, registry);
     DrawRopeComponent(entity, registry);
-    DrawClothComponent(entity, registry);
     DrawLooseParticlesComponent(entity, registry);
     DrawColliderComponents(entity, registry);
     VE::Inspector::DrawComponents(registry, entity);

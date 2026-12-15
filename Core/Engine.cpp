@@ -3,6 +3,7 @@
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Name.h"
+#include "EngineReflection.h"
 #include "LightFactory.h"
 #include "Log.h"
 #include "ModelLoader.h"
@@ -40,6 +41,7 @@ Engine::Engine()
       _gpuParticleSolver{Paths::GetShadersDirectory()},
       _physicsSystem{_registry, &_gpuParticleSolver, &_assets.Meshes},
       _clothMeshSystem{_assets.Meshes, _assets.Materials, Paths::GetShadersDirectory()} {
+    VE::Reflection::RegisterEngineComponents();
     _dispatcher.sink<WindowsEvents::MousePressedEvent>().connect<&Engine::_onMousePressed>(this);
     _dispatcher.sink<WindowsEvents::MouseScrolledEvent>().connect<&Engine::_onMouseScrolled>(this);
     _initResources();

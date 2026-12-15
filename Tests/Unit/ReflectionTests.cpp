@@ -17,6 +17,11 @@ using entt::literals::operator""_hs;
 
 namespace {
 
+// Nobody registers it. Not Cloth: the engine registers it, and so do the tests of the editor in this program.
+struct NeverRegistered {
+    float Value{1.f};
+};
+
 // Stands in for a component of the game: the engine does not know it.
 struct Worker {
     float Strength{80.f};
@@ -144,9 +149,9 @@ TEST_F(ReplaceTest, WhoListensHearsTheReplacement) {
 
 TEST_F(ReplaceTest, DoesNotReplaceATypeThatWasNotRegistered) {
     const auto entity{Registry.create()};
-    Registry.emplace<Cloth>(entity);
-    EXPECT_FALSE(VE::Reflection::Replace(Registry, entity, entt::meta_any{Cloth{.Mass = 2.f}}));
-    EXPECT_EQ(Registry.get<Cloth>(entity).Mass, 0.5f);
+    Registry.emplace<NeverRegistered>(entity);
+    EXPECT_FALSE(VE::Reflection::Replace(Registry, entity, entt::meta_any{NeverRegistered{.Value = 2.f}}));
+    EXPECT_EQ(Registry.get<NeverRegistered>(entity).Value, 1.f);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -304,9 +309,9 @@ TEST_F(RemoveTest, WhoListensHearsTheRemoval) {
 
 TEST_F(RemoveTest, DoesNotRemoveATypeThatWasNotRegistered) {
     const auto entity{Registry.create()};
-    Registry.emplace<Cloth>(entity);
-    EXPECT_FALSE(VE::Reflection::Remove(Registry, entity, entt::resolve<Cloth>()));
-    EXPECT_TRUE(Registry.all_of<Cloth>(entity));
+    Registry.emplace<NeverRegistered>(entity);
+    EXPECT_FALSE(VE::Reflection::Remove(Registry, entity, entt::resolve<NeverRegistered>()));
+    EXPECT_TRUE(Registry.all_of<NeverRegistered>(entity));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

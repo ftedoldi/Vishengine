@@ -109,3 +109,20 @@ replacement it brings is what makes `PhysicsSystem` make the cloth again.
 
 The replace and remove functions of `RegisterComponent` are not buttons: they have no `ActionInfo`. A function registered
 with an `ActionInfo` that cannot be called on the component alone does nothing when its button is pressed.
+
+## The descriptions are global
+
+`entt::meta` keeps the descriptions in a context that EnTT finds through `entt::locator<entt::meta_ctx>` unless it is given
+another (`entt/meta/factory.hpp`): state of the whole program. It is the third that the project allows, after `Log` and
+`Profiler`, chosen with the user on 2026-12-15. The descriptions are written at startup and only read afterwards, as the type
+information of the compiler. A context of `Engine`, given to every call, would have taken the global state away, but a call
+that forgot it would have found the global context empty, and a registered type would have looked unregistered without an
+error. The cost of the global context is in the tests: one that registers a type resets it with `entt::meta_reset`.
+
+## The engine registers its components when it starts
+
+`VE::Reflection::RegisterEngineComponents` (`Core/EngineReflection.cpp`) registers the components of the engine, and the
+constructor of `Engine` calls it, so that the editor, the player and the game all have them. The game registers its own
+after making its `Engine`. Registering again what is registered changes nothing: EnTT keeps a field or a function that is
+there already with the same functions (`data` and `func` of `basic_meta_factory`), so a second `Engine` in the same program,
+as in the tests, adds nothing twice.
