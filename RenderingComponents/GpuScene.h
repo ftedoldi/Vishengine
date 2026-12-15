@@ -5,6 +5,7 @@
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
 #include "Platform/GlBuffer.h"
+#include "Resources/CullingCounts.h"
 #include "Shaders/Shader.h"
 
 #include <entt/entt.hpp>
@@ -85,6 +86,13 @@ public:
 
     // The entities that passed the last culling of a view. Slow (it waits for the GPU): for tests and debugging.
     [[nodiscard]] std::vector<entt::entity> ReadVisibleEntities(std::size_t view) const;
+
+    /**
+     * @brief How much of the scene the last culling of a view kept. Slow, it waits for the GPU: for debugging.
+     * @param view A view culled since the last Update().
+     * @return All zero kept when the view was never culled.
+     */
+    [[nodiscard]] CullingCounts ReadCullingCounts(std::size_t view) const;
 
 private:
     // Defined in the .cpp, the only one that reads them. The vectors of them have no {}: GCC would need them complete here.

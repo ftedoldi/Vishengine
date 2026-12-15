@@ -280,6 +280,27 @@ std::vector<entt::entity> GpuScene::ReadVisibleEntities(const std::size_t view) 
     return entities;
 }
 
+CullingCounts GpuScene::ReadCullingCounts(const std::size_t view) const {
+    CullingCounts counts{};
+    for (const auto& [drawableInfo, drawable] : std::views::zip(_drawableInfos, _drawables)) {
+        if (drawableInfo.CommandIndex != NoCommand) {
+            counts.Instances += drawable.InstanceCount;
+            counts.Triangles += uint64_t{_commands[drawableInfo.CommandIndex].IndexCount / 3} * drawable.InstanceCount;
+        }
+    }
+    if (view >= _views.size() || _commands.empty()) {
+        return counts;
+    }
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    std::vector<DrawCommand> commands(_commands.size());
+    glGetNamedBufferSubData(_views[view].CommandBuffer.GetId(), 0, static_cast<GLsizeiptr>(commands.size() * sizeof(DrawCommand)), commands.data());
+    for (const auto& command : commands) {
+        counts.KeptInstances += command.InstanceCount;
+        counts.KeptTriangles += uint64_t{command.IndexCount / 3} * command.InstanceCount;
+    }
+    return counts;
+}
+
 #pragma region Registry signals
 
 void GpuScene::_onComponentConstructed(entt::registry& registry, const entt::entity entity) {

@@ -30,6 +30,7 @@
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
 #include "Resources/ClothShapes.h"
+#include "Resources/CullingCounts.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/MeshPicking.h"
@@ -1043,6 +1044,20 @@ TEST_F(CullingDebugViewTest, MeshesUseTheProjectionOfTheDebugCamera) {
     // not the color of the inside.
     EXPECT_EQ(image.At(41, 32), image.Center());
     EXPECT_NE(image.At(50, 32), image.Center());
+}
+
+TEST_F(CullingDebugViewTest, CountsWhatTheEditorCameraKeeps) {
+    AddQuad(White, {0.f, 0.f, -10.f});
+    AddQuad(White, {0.f, 0.f, 10.f});
+    AddQuad(White, {0.f, 0.f, 20.f});
+    AddDebugCamera({0.f, 0.f, 30.f});
+    Render(DebugView);
+    const auto* const counts{Registry.ctx().find<const CullingCounts>()};
+    ASSERT_NE(counts, nullptr);
+    EXPECT_EQ(counts->Instances, 3u);
+    EXPECT_EQ(counts->KeptInstances, 1u);
+    EXPECT_EQ(counts->Triangles, 6u);
+    EXPECT_EQ(counts->KeptTriangles, 2u);
 }
 
 TEST_F(CullingDebugViewTest, TheRenderTargetCanBeOnAnotherEntity) {

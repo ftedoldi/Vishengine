@@ -22,6 +22,17 @@ Same program and same inputs giving the same depth is what depth prepasses rely 
 
 The mask uses `PickingVertex.glsl` and discards the transparent texels as `fragment.glsl` does, so the leaves keep their shape.
 
+## The counts
+
+`DebugFramebufferPanel` lists, as the demo did, how many meshes and triangles were asked for and how many the culling discarded.
+They are the instance counts that the culling compute shader wrote in the draw commands of the kept view, read back by
+`GpuScene::ReadCullingCounts()`; the totals come from the CPU copy of the drawables. A mesh here is an instance: an entity
+with `Mesh`, `Material` and `WorldTransform`, one draw of one mesh.
+
+Reading a buffer back makes the CPU wait for the GPU to finish everything before it, once per frame while the panel is open.
+The usual way out is to copy the counts to a buffer of their own and read it a frame or two later, after a fence says it is ready:
+worth it only if the wait shows up in the profiler.
+
 ## The halo
 
 The halo is the mask blurred with a separable Gaussian: one pass along x, one along y, 9 taps each, with the weights of

@@ -7,14 +7,76 @@
 #include "Components/RenderingComponents.h"
 #include "EditorTheme.h"
 #include "RenderingComponents/CullingOverlayConstants.h"
+#include "Resources/CullingCounts.h"
 #include "Resources/ViewportSizes.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <format>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <vector>
 
 namespace {
 
+// A line of the legend, with the color it explains if any.
+struct LegendLine {
+    std::optional<ImU32> Swatch{};
+    std::string Text{};
+};
+
 ImU32 ToColor(const glm::vec3 color) {
     return ImGui::ColorConvertFloat4ToU32(ImVec4{color.r, color.g, color.b, 1.f});
+}
+
+double ToPercent(const uint64_t part, const uint64_t total) {
+    return total == 0 ? 0. : 100. * static_cast<double>(part) / static_cast<double>(total);
+}
+
+// The colors, then what the culling discarded: counts is null before the first culling.
+std::vector<LegendLine> MakeLegend(const CullingCounts* const counts) {
+    std::vector<LegendLine> lines{{ToColor(VE::Culling::KeptColor), "Drawn by the editor camera"},
+                                  {ToColor(VE::Culling::CulledColor), "Culled by the editor camera"}};
+    if (!counts) {
+        return lines;
+    }
+    const auto discardedTriangles{counts->Triangles - counts->KeptTriangles};
+    const auto discardedMeshes{counts->Instances - counts->KeptInstances};
+    lines.push_back({});
+    lines.push_back({{}, std::format("Triangle draw requests: {}", counts->Triangles)});
+    lines.push_back({{}, std::format("Triangles discarded: {}", discardedTriangles)});
+    lines.push_back({{}, std::format("Triangles drawn: {}", counts->KeptTriangles)});
+    lines.push_back({{}, std::format("Percent of triangles discarded: {:.2f}%", ToPercent(discardedTriangles, counts->Triangles))});
+    lines.push_back({});
+    lines.push_back({{}, std::format("Mesh draw requests: {}", counts->Instances)});
+    lines.push_back({{}, std::format("Meshes discarded: {}", discardedMeshes)});
+    lines.push_back({{}, std::format("Meshes drawn: {}", counts->KeptInstances)});
+    lines.push_back({{}, std::format("Percent of meshes discarded: {:.2f}%", ToPercent(discardedMeshes, counts->Instances))});
+    return lines;
+}
+
+void DrawLegend(const ImVec2 position, const std::span<const LegendLine> lines) {
+    auto* const drawList{ImGui::GetWindowDrawList()};
+    const float lineHeight{ImGui::GetTextLineHeightWithSpacing()};
+    const float swatch{ImGui::GetFontSize() * 0.6f};
+    const float textLeft{swatch + 8.f};
+    float textWidth{0.f};
+    for (const auto& line : lines) {
+        textWidth = std::max(textWidth, ImGui::CalcTextSize(line.Text.c_str()).x);
+    }
+    const ImVec2 size{textLeft + textWidth + 16.f, lineHeight * static_cast<float>(lines.size()) + 8.f};
+    drawList->AddRectFilled(position, ImVec2{position.x + size.x, position.y + size.y}, ImGui::ColorConvertFloat4ToU32(EditorTheme::Colors::Overlay), 4.f);
+    for (const auto [index, line] : std::views::enumerate(lines)) {
+        const ImVec2 lineStart{position.x + 8.f, position.y + 4.f + lineHeight * static_cast<float>(index)};
+        if (line.Swatch) {
+            const float swatchTop{lineStart.y + (ImGui::GetFontSize() - swatch) * 0.5f};
+            drawList->AddRectFilled(ImVec2{lineStart.x, swatchTop}, ImVec2{lineStart.x + swatch, swatchTop + swatch}, *line.Swatch, 2.f);
+        }
+        drawList->AddText(ImVec2{lineStart.x + textLeft, lineStart.y}, ImGui::GetColorU32(ImGuiCol_Text), line.Text.c_str());
+    }
 }
 
 }
@@ -51,22 +113,7 @@ void DebugFramebufferPanel::OnRender(entt::dispatcher&, entt::registry& registry
         const auto* const framebuffer{_framebuffers->Get(_viewport)};
         ImGui::Image(static_cast<ImTextureID>(framebuffer->GetColorAttachmentID()), size, ImVec2{0.f, 1.f}, ImVec2{1.f, 0.f});
 
-        // Legend.
-        auto* const drawList{ImGui::GetWindowDrawList()};
-        const ImVec2 legendPosition{position.x + 8.f, position.y + 8.f};
-        const float lineHeight{ImGui::GetTextLineHeightWithSpacing()};
-        const ImVec2 legendSize{ImGui::CalcTextSize("Culled by the editor camera").x + 30.f, lineHeight * 2.f + 8.f};
-        drawList->AddRectFilled(legendPosition, ImVec2{legendPosition.x + legendSize.x, legendPosition.y + legendSize.y},
-                                ImGui::ColorConvertFloat4ToU32(EditorTheme::Colors::Overlay), 4.f);
-        const auto legendLine{[&](const int line, const ImU32 color, const char* const text) {
-            const ImVec2 lineStart{legendPosition.x + 8.f, legendPosition.y + 4.f + lineHeight * static_cast<float>(line)};
-            const float swatch{ImGui::GetFontSize() * 0.6f};
-            const float swatchTop{lineStart.y + (ImGui::GetFontSize() - swatch) * 0.5f};
-            drawList->AddRectFilled(ImVec2{lineStart.x, swatchTop}, ImVec2{lineStart.x + swatch, swatchTop + swatch}, color, 2.f);
-            drawList->AddText(ImVec2{lineStart.x + swatch + 8.f, lineStart.y}, ImGui::GetColorU32(ImGuiCol_Text), text);
-        }};
-        legendLine(0, ToColor(VE::Culling::KeptColor), "Drawn by the editor camera");
-        legendLine(1, ToColor(VE::Culling::CulledColor), "Culled by the editor camera");
+        DrawLegend(ImVec2{position.x + 8.f, position.y + 8.f}, MakeLegend(registry.ctx().find<const CullingCounts>()));
     }
 
     ImGui::End();

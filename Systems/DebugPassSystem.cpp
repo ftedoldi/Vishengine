@@ -3,6 +3,7 @@
 #include "Platform/Framebuffer.h"
 #include "RenderingComponents/CullingOverlayConstants.h"
 #include "RenderingComponents/RenderPasses.h"
+#include "Resources/CullingCounts.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/ParticleLines.h"
@@ -53,7 +54,7 @@ void DebugPassSystem::Update(entt::registry& registry, RenderContext& context) {
     });
 }
 
-void DebugPassSystem::_drawCullingOverlay(const entt::registry& registry, RenderContext& context, const RenderTarget& target,
+void DebugPassSystem::_drawCullingOverlay(entt::registry& registry, RenderContext& context, const RenderTarget& target,
                                           const Transform& viewTransform, const glm::mat4& projectionMatrix) {
     // Not null: ForEach draws only on the targets that have one.
     const auto& framebuffer{*context.Framebuffers.Get(target.Output)};
@@ -67,4 +68,5 @@ void DebugPassSystem::_drawCullingOverlay(const entt::registry& registry, Render
     context.Scene.BindForDrawing(keptView);
     _cullingOverlay.AddToMask(context, VE::Culling::KeptColor);
     _cullingOverlay.Draw(framebuffer);
+    registry.ctx().emplace<CullingCounts>() = context.Scene.ReadCullingCounts(keptView);
 }
