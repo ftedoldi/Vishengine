@@ -229,3 +229,34 @@ TEST_F(EnumTest, TellsWhichNameAValueHas) {
     }
     EXPECT_EQ(name, "Night");
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Lesson 2.5: VE::Reflection::ComponentInfo, what the editor needs to know about the whole component
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class ComponentInfoTest : public testing::Test {
+protected:
+    ComponentInfoTest() {
+        // Before any field, custom<> attaches the info to the type.
+        VE::Reflection::RegisterComponent<Worker>("Worker")
+            .custom<VE::Reflection::ComponentInfo>(VE::Reflection::ComponentInfo{.Label = "Yard worker", .Category = VE::Reflection::ComponentCategory::Physics})
+            .data<&Worker::Strength>("Strength");
+    }
+
+    ~ComponentInfoTest() override { entt::meta_reset<Worker>(); }
+};
+
+}
+
+TEST_F(ComponentInfoTest, TheTypeCarriesTheInfoRegisteredBeforeItsFields) {
+    const auto* const info{static_cast<const VE::Reflection::ComponentInfo*>(entt::resolve<Worker>().custom())};
+    ASSERT_NE(info, nullptr);
+    EXPECT_STREQ(info->Label, "Yard worker");
+    EXPECT_EQ(info->Category, VE::Reflection::ComponentCategory::Physics);
+}
+
+TEST_F(ComponentInfoTest, TheFirstFieldDoesNotCarryIt) {
+    EXPECT_EQ(static_cast<const VE::Reflection::ComponentInfo*>(entt::resolve<Worker>().data("Strength"_hs).custom()), nullptr);
+}

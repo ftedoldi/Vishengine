@@ -20,12 +20,62 @@ namespace {
 
 constexpr VE::Reflection::FieldInfo NoInfo{};
 
+constexpr VE::Reflection::ComponentInfo NoComponentInfo{};
+
 // An enum with more values is shown read-only: their names are gathered on the stack, in each frame.
 constexpr auto MaxEnumerators{32uz};
 
 // The registered names are string literals, so their text ends with a zero.
 const char* ToLabel(const std::string_view name) {
     return name.empty() ? "Unnamed" : name.data();
+}
+
+const VE::Reflection::FieldInfo& InfoOf(const entt::meta_data field) {
+    const auto* const registered{static_cast<const VE::Reflection::FieldInfo*>(field.custom())};
+    return registered != nullptr ? *registered : NoInfo;
+}
+
+const VE::Reflection::ComponentInfo& InfoOf(const entt::meta_type type) {
+    const auto* const registered{static_cast<const VE::Reflection::ComponentInfo*>(type.custom())};
+    return registered != nullptr ? *registered : NoComponentInfo;
+}
+
+struct Look {
+    EditorWidgets::Icon Icon{};
+    ImVec4 Color{};
+};
+
+Look LookOf(const VE::Reflection::ComponentCategory category) {
+    switch (category) {
+        case VE::Reflection::ComponentCategory::General: return Look{.Icon = EditorWidgets::Icon::Entity, .Color = EditorTheme::Colors::Accent};
+        case VE::Reflection::ComponentCategory::Physics: return Look{.Icon = EditorWidgets::Icon::Entity, .Color = EditorTheme::Colors::Physics};
+    }
+    std::unreachable();
+}
+
+// The fields without a group in a table, then each group under its title, in a table of its own.
+bool DrawFields(const entt::meta_type type, entt::meta_any& component) {
+    bool changed{false};
+    std::string_view group{};
+    bool isTableOpen{EditorWidgets::BeginPropertyTable("Fields")};
+    for (auto&& [_, field] : type.data()) {
+        const char* const fieldGroup{InfoOf(field).Group};
+        if (fieldGroup != nullptr && fieldGroup != group) {
+            if (isTableOpen) {
+                EditorWidgets::EndPropertyTable();
+            }
+            ImGui::SeparatorText(fieldGroup);
+            isTableOpen = EditorWidgets::BeginPropertyTable(fieldGroup);
+            group = fieldGroup;
+        }
+        if (isTableOpen) {
+            changed |= VE::Inspector::DrawField(field, component);
+        }
+    }
+    if (isTableOpen) {
+        EditorWidgets::EndPropertyTable();
+    }
+    return changed;
 }
 
 struct UintLimits {
@@ -75,8 +125,7 @@ bool DrawEnumField(const char* const label, entt::meta_any& value) {
 namespace VE::Inspector {
 
 bool DrawField(const entt::meta_data field, entt::meta_any& component) {
-    const auto* const registered{static_cast<const Reflection::FieldInfo*>(field.custom())};
-    const Reflection::FieldInfo& info{registered != nullptr ? *registered : NoInfo};
+    const Reflection::FieldInfo& info{InfoOf(field)};
     const char* const label{info.Label != nullptr ? info.Label : ToLabel(field.name())};
     entt::meta_any value{field.get(component)};
     bool changed{false};
@@ -116,19 +165,15 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
         if (!type || !type.func(Reflection::ReplaceId)) {
             continue;
         }
-        if (!EditorWidgets::BeginComponent(ToLabel(type.name()), EditorWidgets::Icon::Entity, EditorTheme::Colors::Accent)) {
+        const Reflection::ComponentInfo& info{InfoOf(type)};
+        const auto [icon, color]{LookOf(info.Category)};
+        if (!EditorWidgets::BeginComponent(info.Label != nullptr ? info.Label : ToLabel(type.name()), icon, color)) {
             continue;
         }
         // original refers to the component; edited is a copy.
         const entt::meta_any original{type.from_void(storage.value(entity))};
         entt::meta_any edited{original};
-        bool isChanged{false};
-        if (EditorWidgets::BeginPropertyTable("Fields")) {
-            for (auto&& [_, field] : type.data()) {
-                isChanged |= DrawField(field, edited);
-            }
-            EditorWidgets::EndPropertyTable();
-        }
+        const bool isChanged{DrawFields(type, edited)};
         EditorWidgets::EndComponent();
         if (isChanged) {
             changed.push_back(std::move(edited));

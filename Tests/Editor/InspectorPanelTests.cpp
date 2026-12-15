@@ -534,3 +534,47 @@ TEST_F(ReflectedComponentTest, KeepsAVectorOfTwoCountsInsideTheLimitsOfItsInfo) 
     Gui.EnterText(Field("Teams").Str("Y").Str("##value"), "0");
     EXPECT_EQ(TheWorker().Teams, glm::uvec2(2, 1));
 }
+
+namespace {
+
+// A component with a label of its own and its fields in groups.
+struct Crane {
+    float Height{20.f};
+    float Reach{15.f};
+    float Load{2.f};
+};
+
+class InfoOfAComponentTest : public InspectorPanelTest {
+protected:
+    InfoOfAComponentTest() {
+        VE::Reflection::RegisterComponent<Crane>("Crane")
+            .custom<VE::Reflection::ComponentInfo>(VE::Reflection::ComponentInfo{.Label = "Tower crane", .Category = VE::Reflection::ComponentCategory::Physics})
+            .data<&Crane::Height>("Height")
+            .data<&Crane::Reach>("Reach")
+            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Group = "Arm"})
+            .data<&Crane::Load>("Load")
+            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Group = "Arm"});
+        CraneEntity = SceneTesting::MakeNode(Registry);
+        Registry.emplace<Crane>(CraneEntity);
+    }
+
+    ~InfoOfAComponentTest() override { entt::meta_reset<Crane>(); }
+
+    entt::entity CraneEntity{entt::null};
+};
+
+}
+
+TEST_F(InfoOfAComponentTest, ShowsAComponentWithTheLabelOfItsInfo) {
+    Inspect(CraneEntity);
+    Gui.EnterText(Property("Tower crane", "Fields", "Height").Str("##value"), "30");
+    EXPECT_FLOAT_EQ(Registry.get<Crane>(CraneEntity).Height, 30.f);
+}
+
+TEST_F(InfoOfAComponentTest, ShowsTheFieldsOfAGroupInATableOfTheirOwn) {
+    Inspect(CraneEntity);
+    Gui.EnterText(Property("Tower crane", "Arm", "Reach").Str("##value"), "25");
+    Gui.EnterText(Property("Tower crane", "Arm", "Load").Str("##value"), "4");
+    EXPECT_FLOAT_EQ(Registry.get<Crane>(CraneEntity).Reach, 25.f);
+    EXPECT_FLOAT_EQ(Registry.get<Crane>(CraneEntity).Load, 4.f);
+}

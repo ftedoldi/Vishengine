@@ -3,6 +3,7 @@
 #include <entt/entt.hpp>
 
 #include <concepts>
+#include <cstdint>
 
 /**
  * @brief Runtime descriptions of the components, for code that works with components whose types it does not know.
@@ -34,6 +35,28 @@ struct FieldInfo {
     const char* Format{"%.3f"};
     /** @brief Letters of the axes along which the two coordinates of a glm::vec2 or glm::uvec2 lie, as "XZ". */
     const char* Axes{"XY"};
+    /** @brief Title of the group the field is shown in, below the fields without one. Null: no group. The fields of a
+     *  group are registered one after the other. */
+    const char* Group{};
+};
+
+/** @brief What a component is for, which the editor shows with an icon and a color. */
+enum class ComponentCategory : uint8_t {
+    General,
+    Physics,
+};
+
+/**
+ * @brief How the editor shows a registered component.
+ *
+ * Attached to the type with custom<ComponentInfo>() on the factory returned by RegisterComponent, before any field. The
+ * texts must be string literals.
+ */
+struct ComponentInfo {
+    /** @brief Shown instead of the name of the type. Null: the name. */
+    const char* Label{};
+    /** @brief What the component is for. */
+    ComponentCategory Category{ComponentCategory::General};
 };
 
 /**

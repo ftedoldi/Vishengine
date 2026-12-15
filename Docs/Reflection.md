@@ -71,3 +71,17 @@ it, as `Vec3Property` does. The other way kept the rows that the inspector writt
 along X, Squares along Z), with each coordinate registered as a field of its own through a getter and a setter: eight small
 functions for one component, and a description, and so a saved file, that is no longer the struct. Chosen with the user on
 2026-12-15.
+
+## A component says what it is for, the editor how that looks
+
+`ComponentInfo` is attached to the type, with `custom<>()` on the factory that `RegisterComponent` returns, before any
+field: EnTT gives custom data to the last thing registered, and that factory has registered nothing yet. It holds the label
+of the section and a `ComponentCategory`, not an icon and a color: `ComponentInfo` is in `Core`, which does not know the
+icons and the colors of the editor, and the game registers its components without depending on the editor. The inspector
+turns the category into an icon and a color (`LookOf` in `Editor/Inspector.cpp`), those that the inspector written by hand
+gives to the physics. Only the categories of what is registered exist: a component whose icon differs from the others of its
+kind, as the lights, will need a category of its own or an icon in `ComponentInfo`.
+
+The groups of fields are in `FieldInfo::Group`, one for each field, as `Category` in the `UPROPERTY` of Unreal: the inspector
+walks the fields in the order they were registered and starts a table under a title where the group changes. So the fields
+of a group are registered one after the other, after the fields without one.
