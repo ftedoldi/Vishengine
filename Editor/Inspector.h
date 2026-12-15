@@ -26,7 +26,7 @@ bool DrawField(entt::meta_data field, entt::meta_any& component);
  *
  * A section has the label of the VE::Reflection::ComponentInfo of its component, and the icon and color of its category;
  * the fields of a group are under its title. A component changed by the user is replaced in the registry, and the
- * listeners of its on_update are notified.
+ * listeners of its on_update are notified; one the user removes is removed, and those of its on_destroy are.
  * @param registry Registry of the entity.
  * @param entity Entity to inspect.
  */

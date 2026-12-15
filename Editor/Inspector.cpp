@@ -155,8 +155,9 @@ bool DrawField(const entt::meta_data field, entt::meta_any& component) {
 }
 
 void DrawComponents(entt::registry& registry, const entt::entity entity) {
-    // Replaced after the walk: a listener may add storages while they are walked.
+    // Replaced and removed after the walk: a listener may add storages while they are walked.
     std::vector<entt::meta_any> changed{};
+    std::vector<entt::meta_type> removed{};
     for (auto&& [_, storage] : registry.storage()) {
         if (!storage.contains(entity)) {
             continue;
@@ -167,7 +168,12 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
         }
         const Reflection::ComponentInfo& info{InfoOf(type)};
         const auto [icon, color]{LookOf(info.Category)};
-        if (!EditorWidgets::BeginComponent(info.Label != nullptr ? info.Label : ToLabel(type.name()), icon, color)) {
+        bool removeRequested{false};
+        const bool isOpen{EditorWidgets::BeginComponent(info.Label != nullptr ? info.Label : ToLabel(type.name()), icon, color, &removeRequested)};
+        if (removeRequested) {
+            removed.push_back(type);
+        }
+        if (!isOpen) {
             continue;
         }
         // original refers to the component; edited is a copy.
@@ -181,6 +187,9 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
     }
     for (const auto& component : changed) {
         Reflection::Replace(registry, entity, component);
+    }
+    for (const auto type : removed) {
+        Reflection::Remove(registry, entity, type);
     }
 }
 

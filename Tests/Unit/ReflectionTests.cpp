@@ -260,3 +260,51 @@ TEST_F(ComponentInfoTest, TheTypeCarriesTheInfoRegisteredBeforeItsFields) {
 TEST_F(ComponentInfoTest, TheFirstFieldDoesNotCarryIt) {
     EXPECT_EQ(static_cast<const VE::Reflection::ComponentInfo*>(entt::resolve<Worker>().data("Strength"_hs).custom()), nullptr);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Lesson 2.6: VE::Reflection::Remove, for the same reason as Replace
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+struct DestroyListener {
+    void OnDestroy(entt::registry&, const entt::entity entity) { Destroyed.push_back(entity); }
+
+    std::vector<entt::entity> Destroyed{};
+};
+
+class RemoveTest : public testing::Test {
+protected:
+    RemoveTest() {
+        VE::Reflection::RegisterComponent<Worker>("Worker").data<&Worker::Strength>("Strength");
+        Registry.on_destroy<Worker>().connect<&DestroyListener::OnDestroy>(Listener);
+    }
+
+    ~RemoveTest() override { entt::meta_reset<Worker>(); }
+
+    entt::registry Registry{};
+    DestroyListener Listener{};
+};
+
+}
+
+TEST_F(RemoveTest, RemovesAComponentWhoseTypeItKnowsOnlyByName) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Worker>(entity);
+    EXPECT_TRUE(VE::Reflection::Remove(Registry, entity, entt::resolve("Worker"_hs)));
+    EXPECT_FALSE(Registry.all_of<Worker>(entity));
+}
+
+TEST_F(RemoveTest, WhoListensHearsTheRemoval) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Worker>(entity);
+    EXPECT_TRUE(VE::Reflection::Remove(Registry, entity, entt::resolve<Worker>()));
+    EXPECT_EQ(Listener.Destroyed, std::vector{entity});
+}
+
+TEST_F(RemoveTest, DoesNotRemoveATypeThatWasNotRegistered) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Cloth>(entity);
+    EXPECT_FALSE(VE::Reflection::Remove(Registry, entity, entt::resolve<Cloth>()));
+    EXPECT_TRUE(Registry.all_of<Cloth>(entity));
+}

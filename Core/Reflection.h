@@ -15,6 +15,9 @@ namespace VE::Reflection {
 /** @brief Identifier of the function that replaces a registered component. */
 inline constexpr entt::id_type ReplaceId{entt::hashed_string::value("Replace")};
 
+/** @brief Identifier of the function that removes a registered component. */
+inline constexpr entt::id_type RemoveId{entt::hashed_string::value("Remove")};
+
 /**
  * @brief How the editor shows a field of a registered component, and the values it lets the user give it.
  *
@@ -70,7 +73,16 @@ template<std::copyable T>
 void ReplaceComponent(entt::registry& registry, entt::entity entity, const T& component);
 
 /**
- * @brief Registers a component type, so that it can be found by name, inspected and replaced.
+ * @brief Removes the component of an entity. The listeners of on_destroy<T> are notified.
+ * @tparam T Type of the component.
+ * @param registry Registry of the entity.
+ * @param entity Entity that has a T.
+ */
+template<std::movable T>
+void RemoveComponent(entt::registry& registry, entt::entity entity);
+
+/**
+ * @brief Registers a component type, so that it can be found by name, inspected, replaced and removed.
  * @tparam T Type of the component. Must be copyable.
  * @param name Name of the type. Must be a string literal.
  * @return Factory to which the fields of the component are added, with names that are string literals.
@@ -89,14 +101,30 @@ entt::meta_factory<T> RegisterComponent(const char* name);
  */
 bool Replace(entt::registry& registry, entt::entity entity, const entt::meta_any& component);
 
+/**
+ * @brief Removes the component of an entity whose type is known only at runtime.
+ *
+ * The listeners of on_destroy of that type are notified.
+ * @param registry Registry of the entity.
+ * @param entity Entity that has a component of that type.
+ * @param type Type of the component.
+ * @return False if the type was not registered with RegisterComponent.
+ */
+bool Remove(entt::registry& registry, entt::entity entity, entt::meta_type type);
+
 template<std::copyable T>
 void ReplaceComponent(entt::registry& registry, const entt::entity entity, const T& component) {
     registry.replace<T>(entity, component);
 }
 
+template<std::movable T>
+void RemoveComponent(entt::registry& registry, const entt::entity entity) {
+    registry.remove<T>(entity);
+}
+
 template<std::copyable T>
 entt::meta_factory<T> RegisterComponent(const char* const name) {
-    entt::meta_factory<T>{}.type(name).template func<&ReplaceComponent<T>>(ReplaceId);
+    entt::meta_factory<T>{}.type(name).template func<&ReplaceComponent<T>>(ReplaceId).template func<&RemoveComponent<T>>(RemoveId);
     // A new factory, so that what is added belongs to the type and not to the function.
     return entt::meta_factory<T>{};
 }

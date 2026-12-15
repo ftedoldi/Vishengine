@@ -578,3 +578,19 @@ TEST_F(InfoOfAComponentTest, ShowsTheFieldsOfAGroupInATableOfTheirOwn) {
     EXPECT_FLOAT_EQ(Registry.get<Crane>(CraneEntity).Reach, 25.f);
     EXPECT_FLOAT_EQ(Registry.get<Crane>(CraneEntity).Load, 4.f);
 }
+
+TEST_F(InfoOfAComponentTest, RemovesAComponentItKnowsOnlyByItsDescription) {
+    Inspect(CraneEntity);
+    RemoveComponent("Tower crane");
+    EXPECT_FALSE(Registry.all_of<Crane>(CraneEntity));
+}
+
+TEST_F(ReflectedComponentTest, RemovesOnlyTheComponentItWasAskedTo) {
+    Registry.emplace<Crane>(WorkerEntity);
+    VE::Reflection::RegisterComponent<Crane>("Crane").data<&Crane::Height>("Height");
+    Inspect(WorkerEntity);
+    RemoveComponent("Worker");
+    EXPECT_FALSE(Registry.all_of<Worker>(WorkerEntity));
+    EXPECT_TRUE(Registry.all_of<Crane>(WorkerEntity));
+    entt::meta_reset<Crane>();
+}

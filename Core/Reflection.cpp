@@ -11,4 +11,12 @@ bool Replace(entt::registry& registry, const entt::entity entity, const entt::me
     return true;
 }
 
+bool Remove(entt::registry& registry, const entt::entity entity, const entt::meta_type type) {
+    if (!type.func(RemoveId)) {
+        return false;
+    }
+    static_cast<void>(type.invoke(RemoveId, {}, entt::forward_as_meta(registry), entity));
+    return true;
+}
+
 }

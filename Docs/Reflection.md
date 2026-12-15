@@ -19,10 +19,19 @@ the type, as an entry of a vtable does; it is not a callback from one system int
 `std::function`, in Hirsch, "C++ Static Reflection, Part 2", 2023 (https://ph3at.github.io/posts/CPP-Static-Reflection-2),
 whose editor writes in place and so would not be heard.
 
-## The inspector replaces after the walk
+## Removing goes through a function registered with the type too
 
-`VE::Inspector::DrawComponents` walks the storages of the registry. Whoever hears a replacement may add a component of a
-new type, and with it a storage, while they are walked; so the changed copies are kept and replaced once the walk is over.
+Only code that knows `T` can call `registry.remove<T>`, so `RegisterComponent` registers `RemoveComponent<T>` beside
+`ReplaceComponent<T>`, and `VE::Reflection::Remove` calls it by name, for the reason above. Every registered component can
+be removed from the inspector: a component that must not be (a transform) will need a flag in `ComponentInfo`, when one is
+registered.
+
+## The inspector replaces and removes after the walk
+
+`VE::Inspector::DrawComponents` walks the storages of the registry. Whoever hears a replacement or a removal may add a
+component of a new type, and with it a storage, while they are walked; so the changed copies and the types to remove are
+kept, and replaced and removed once the walk is over. The replacements come first: `registry.remove` does nothing to a
+component that a listener has already taken away, `registry.replace` would assert.
 
 ## A copy, or what the component is
 
