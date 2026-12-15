@@ -28,12 +28,18 @@ const char* ToLabel(const std::string_view name) {
     return name.empty() ? "Unnamed" : name.data();
 }
 
-bool DrawUintField(const char* const label, uint32_t& value, const VE::Reflection::FieldInfo& info) {
+struct UintLimits {
+    uint32_t Min{};
+    uint32_t Max{};
+};
+
+// The limits of the info, for a field of whole numbers.
+UintLimits ToUintLimits(const VE::Reflection::FieldInfo& info) {
     // An exact 0 is what was assigned to mean "no limits".
     if (info.Min == 0.f && info.Max == 0.f) {
-        return EditorWidgets::UintProperty(label, value, 0, std::numeric_limits<uint32_t>::max());
+        return UintLimits{.Min = 0, .Max = std::numeric_limits<uint32_t>::max()};
     }
-    return EditorWidgets::UintProperty(label, value, static_cast<uint32_t>(info.Min), static_cast<uint32_t>(info.Max));
+    return UintLimits{.Min = static_cast<uint32_t>(info.Min), .Max = static_cast<uint32_t>(info.Max)};
 }
 
 bool DrawEnumField(const char* const label, entt::meta_any& value) {
@@ -79,7 +85,13 @@ bool DrawField(const entt::meta_data field, entt::meta_any& component) {
     } else if (auto* const flag{value.try_cast<bool>()}) {
         changed = EditorWidgets::BoolProperty(label, *flag);
     } else if (auto* const count{value.try_cast<uint32_t>()}) {
-        changed = DrawUintField(label, *count, info);
+        const auto [min, max]{ToUintLimits(info)};
+        changed = EditorWidgets::UintProperty(label, *count, min, max);
+    } else if (auto* const pair{value.try_cast<glm::vec2>()}) {
+        changed = EditorWidgets::Vec2Property(label, *pair, info.Axes, 0.f, info.Speed, info.Min, info.Max, info.Format);
+    } else if (auto* const counts{value.try_cast<glm::uvec2>()}) {
+        const auto [min, max]{ToUintLimits(info)};
+        changed = EditorWidgets::Uvec2Property(label, *counts, min, max, info.Axes);
     } else if (auto* const vector{value.try_cast<glm::vec3>()}) {
         changed = EditorWidgets::Vec3Property(label, *vector, 0.f, info.Speed, info.Format);
     } else if (value.type().is_enum()) {

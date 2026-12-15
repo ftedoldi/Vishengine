@@ -408,8 +408,10 @@ struct Worker {
     uint32_t Crew{1};
     glm::vec3 Home{};
     Shift Turn{Shift::Day};
+    glm::vec2 Yard{};
+    glm::uvec2 Teams{2, 3};
     // A type without a widget.
-    glm::vec2 Unknown{};
+    glm::vec4 Unknown{};
 };
 
 struct UpdateListener {
@@ -431,6 +433,10 @@ protected:
             .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Min = 1.f, .Max = 20.f})
             .data<&Worker::Home>("Home")
             .data<&Worker::Turn>("Turn")
+            .data<&Worker::Yard>("Yard")
+            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Axes = "XZ"})
+            .data<&Worker::Teams>("Teams")
+            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Min = 1.f, .Max = 10.f})
             .data<&Worker::Unknown>("Unknown");
         Registry.on_update<Worker>().connect<&UpdateListener::OnUpdate>(Listener);
         WorkerEntity = SceneTesting::MakeNode(Registry);
@@ -515,4 +521,16 @@ TEST_F(ReflectedComponentTest, ChoosesAValueOfAnEnumByItsName) {
     Gui.Activate(ImGuiPath{ImGuiHarness::TopPopup()}.Int(1).Str("Night"));
     EXPECT_EQ(TheWorker().Turn, Shift::Night);
     EXPECT_EQ(Listener.Updated, std::vector{WorkerEntity});
+}
+
+TEST_F(ReflectedComponentTest, EditsAVectorOfTwoAlongTheAxesOfItsInfo) {
+    Inspect(WorkerEntity);
+    Gui.EnterText(Field("Yard").Str("Z").Str("##value"), "4");
+    EXPECT_EQ(TheWorker().Yard, glm::vec2(0.f, 4.f));
+}
+
+TEST_F(ReflectedComponentTest, KeepsAVectorOfTwoCountsInsideTheLimitsOfItsInfo) {
+    Inspect(WorkerEntity);
+    Gui.EnterText(Field("Teams").Str("Y").Str("##value"), "0");
+    EXPECT_EQ(TheWorker().Teams, glm::uvec2(2, 1));
 }

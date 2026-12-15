@@ -78,6 +78,36 @@ bool ChoiceProperty(const char* label, int& choice, std::span<const char* const>
 bool Vec3Property(const char* label, glm::vec3& value, float resetValue = 0.f, float speed = 0.05f,
                   const char* format = "%.3f");
 
+/**
+ * @brief Adds a row with two drag fields, one for each coordinate, colored like the axes they lie along.
+ *
+ * Clicking the letter of an axis resets that coordinate to resetValue.
+ * @param label Label of the row.
+ * @param value Vector edited by the user.
+ * @param axes Letters of the two axes, as "XZ". X, Y and Z have the colors of the gizmo.
+ * @param resetValue Value of a coordinate whose letter is clicked.
+ * @param speed How much a coordinate changes for each pixel the mouse drags it.
+ * @param min Smallest value of a coordinate. Min and max both 0: no limits.
+ * @param max Largest value of a coordinate.
+ * @param format printf format of a coordinate.
+ * @return True if the user changed the vector.
+ */
+bool Vec2Property(const char* label, glm::vec2& value, const char* axes = "XY", float resetValue = 0.f, float speed = 0.05f,
+                  float min = 0.f, float max = 0.f, const char* format = "%.3f");
+
+/**
+ * @brief Adds a row with two drag fields of whole numbers, one for each coordinate, colored like the axes they lie along.
+ *
+ * Clicking the letter of an axis resets that coordinate to min.
+ * @param label Label of the row.
+ * @param value Vector edited by the user.
+ * @param min Smallest value of a coordinate.
+ * @param max Largest value of a coordinate.
+ * @param axes Letters of the two axes, as "XZ". X, Y and Z have the colors of the gizmo.
+ * @return True if the user changed the vector.
+ */
+bool Uvec2Property(const char* label, glm::uvec2& value, uint32_t min, uint32_t max, const char* axes = "XY");
+
 bool ColorProperty(const char* label, glm::vec3& color);
 
 bool TextProperty(const char* label, std::string& text);

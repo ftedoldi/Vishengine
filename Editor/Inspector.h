@@ -12,7 +12,7 @@ namespace VE::Inspector {
 /**
  * @brief Draws an editable row of a property table for a field of a component.
  *
- * A field with a VE::Reflection::FieldInfo is shown with its label, limits, format and tooltip. A field of an enum is a
+ * A field with a VE::Reflection::FieldInfo is shown with its label, limits, format, axes and tooltip. A field of an enum is a
  * choice among the values registered for the enum, shown with their names. A field of a type without a widget is shown
  * as read-only.
  * @param field Field to draw.

@@ -32,6 +32,8 @@ struct FieldInfo {
     float Max{};
     /** @brief printf format of a floating point value, with its unit: "%.3f kg". */
     const char* Format{"%.3f"};
+    /** @brief Letters of the axes along which the two coordinates of a glm::vec2 or glm::uvec2 lie, as "XZ". */
+    const char* Axes{"XY"};
 };
 
 /**

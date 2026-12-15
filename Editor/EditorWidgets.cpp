@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cctype>
 #include <cmath>
 #include <cstring>
@@ -63,29 +64,69 @@ void BeginPropertyRow(const char* const label) {
     ImGui::SetNextItemWidth(-FLT_MIN);
 }
 
-bool AxisDrag(const char* const id, const char* const axisLabel, const ImVec4 axisColor, float& value,
-              const float resetValue, const float speed, const char* const format, const float width) {
-    bool changed{false};
-    const float buttonWidth{ImGui::GetFrameHeight() * 0.85f};
+float AxisButtonWidth() {
+    return ImGui::GetFrameHeight() * 0.85f;
+}
 
-    ImGui::PushID(id);
+ImVec4 AxisColor(const char axis) {
+    switch (axis) {
+        case 'X': return EditorTheme::Colors::AxisX;
+        case 'Y': return EditorTheme::Colors::AxisY;
+        case 'Z': return EditorTheme::Colors::AxisZ;
+        default: return EditorTheme::Colors::TextMuted;
+    }
+}
+
+// The letter of an axis on its color, in front of the field of that coordinate. True when it was clicked.
+bool AxisButton(const char* const axisLabel, const ImVec4 axisColor, const double resetValue) {
     ImGui::PushStyleColor(ImGuiCol_Button, axisColor);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4{axisColor.x * 1.15f, axisColor.y * 1.15f, axisColor.z * 1.15f, 1.f});
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, axisColor);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.f);
-    if (ImGui::Button(axisLabel, ImVec2{buttonWidth, 0.f})) {
+    const bool clicked{ImGui::Button(axisLabel, ImVec2{AxisButtonWidth(), 0.f})};
+    ImGui::SetItemTooltip("Reset to %g", resetValue);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(3);
+    ImGui::SameLine(0.f, 0.f);
+    return clicked;
+}
+
+bool AxisDrag(const char* const id, const char* const axisLabel, const ImVec4 axisColor, float& value,
+              const float resetValue, const float speed, const float min, const float max, const char* const format,
+              const float width) {
+    ImGui::PushID(id);
+    bool changed{false};
+    if (AxisButton(axisLabel, axisColor, static_cast<double>(resetValue))) {
         value = resetValue;
         changed = true;
     }
-    ImGui::SetItemTooltip("Reset to %g", static_cast<double>(resetValue));
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor(3);
-
-    ImGui::SameLine(0.f, 0.f);
-    ImGui::SetNextItemWidth(std::max(1.f, width - buttonWidth));
-    changed |= ImGui::DragFloat("##value", &value, speed, 0.f, 0.f, format);
+    ImGui::SetNextItemWidth(std::max(1.f, width - AxisButtonWidth()));
+    // min = max = 0 means no limits, as in FloatProperty.
+    const bool hasLimits{min != 0.f || max != 0.f};
+    changed |= ImGui::DragFloat("##value", &value, speed, min, max, format,
+                                hasLimits ? ImGuiSliderFlags_AlwaysClamp : ImGuiSliderFlags_None);
     ImGui::PopID();
     return changed;
+}
+
+bool UintAxisDrag(const char* const id, const char* const axisLabel, const ImVec4 axisColor, uint32_t& value,
+                  const uint32_t min, const uint32_t max, const float width) {
+    ImGui::PushID(id);
+    bool changed{false};
+    if (AxisButton(axisLabel, axisColor, static_cast<double>(min))) {
+        value = min;
+        changed = true;
+    }
+    ImGui::SetNextItemWidth(std::max(1.f, width - AxisButtonWidth()));
+    changed |= ImGui::DragScalar("##value", ImGuiDataType_U32, &value, 0.1f, &min, &max, "%u", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::PopID();
+    return changed;
+}
+
+// The width of the field of each of count coordinates, side by side in the value column.
+float AxisFieldWidth(const float count) {
+    const float spacing{ImGui::GetStyle().ItemInnerSpacing.x};
+    return (ImGui::GetContentRegionAvail().x - spacing * (count - 1.f)) / count;
 }
 
 }
@@ -346,14 +387,50 @@ bool Vec3Property(const char* const label, glm::vec3& value, const float resetVa
     BeginPropertyRow(label);
 
     const float spacing{ImGui::GetStyle().ItemInnerSpacing.x};
-    const float fieldWidth{(ImGui::GetContentRegionAvail().x - spacing * 2.f) / 3.f};
+    const float fieldWidth{AxisFieldWidth(3.f)};
 
-    bool changed{AxisDrag("X", "X", EditorTheme::Colors::AxisX, value.x, resetValue, speed, format, fieldWidth)};
+    bool changed{AxisDrag("X", "X", EditorTheme::Colors::AxisX, value.x, resetValue, speed, 0.f, 0.f, format, fieldWidth)};
     ImGui::SameLine(0.f, spacing);
-    changed |= AxisDrag("Y", "Y", EditorTheme::Colors::AxisY, value.y, resetValue, speed, format, fieldWidth);
+    changed |= AxisDrag("Y", "Y", EditorTheme::Colors::AxisY, value.y, resetValue, speed, 0.f, 0.f, format, fieldWidth);
     ImGui::SameLine(0.f, spacing);
-    changed |= AxisDrag("Z", "Z", EditorTheme::Colors::AxisZ, value.z, resetValue, speed, format, fieldWidth);
+    changed |= AxisDrag("Z", "Z", EditorTheme::Colors::AxisZ, value.z, resetValue, speed, 0.f, 0.f, format, fieldWidth);
 
+    ImGui::PopID();
+    return changed;
+}
+
+bool Vec2Property(const char* const label, glm::vec2& value, const char* const axes, const float resetValue,
+                  const float speed, const float min, const float max, const char* const format) {
+    assert(std::strlen(axes) == 2);
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+    const float fieldWidth{AxisFieldWidth(2.f)};
+    bool changed{false};
+    for (glm::length_t axis{0}; axis < 2; ++axis) {
+        if (axis > 0) {
+            ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
+        }
+        const std::array letter{axes[axis], '\0'};
+        changed |= AxisDrag(letter.data(), letter.data(), AxisColor(axes[axis]), value[axis], resetValue, speed, min, max,
+                            format, fieldWidth);
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+bool Uvec2Property(const char* const label, glm::uvec2& value, const uint32_t min, const uint32_t max, const char* const axes) {
+    assert(std::strlen(axes) == 2);
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+    const float fieldWidth{AxisFieldWidth(2.f)};
+    bool changed{false};
+    for (glm::length_t axis{0}; axis < 2; ++axis) {
+        if (axis > 0) {
+            ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
+        }
+        const std::array letter{axes[axis], '\0'};
+        changed |= UintAxisDrag(letter.data(), letter.data(), AxisColor(axes[axis]), value[axis], min, max, fieldWidth);
+    }
     ImGui::PopID();
     return changed;
 }

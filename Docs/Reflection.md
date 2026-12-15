@@ -62,3 +62,12 @@ a value that was taken out) is shown as well, and a value that is not among them
 
 The names are gathered in an array on the stack in each frame, so as not to allocate. An enum with more than 32 values is
 shown read-only; those of our components have four at most.
+
+## A vector of two is one field, along the axes it lies on
+
+`Cloth::Size` and `Cloth::Segments` are a `glm::vec2` and a `glm::uvec2` whose second coordinate is along Z. The inspector
+shows each as one row with a field for each coordinate, named after its axis (`FieldInfo::Axes`, `"XZ"`) and colored like
+it, as `Vec3Property` does. The other way kept the rows that the inspector written by hand has (Width, Length, Squares
+along X, Squares along Z), with each coordinate registered as a field of its own through a getter and a setter: eight small
+functions for one component, and a description, and so a saved file, that is no longer the struct. Chosen with the user on
+2026-12-15.

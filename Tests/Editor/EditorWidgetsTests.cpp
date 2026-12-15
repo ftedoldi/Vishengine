@@ -184,6 +184,60 @@ TEST_F(EditorWidgetsTest, Vec3PropertyAxisButtonsResetOneComponent) {
     EXPECT_EQ(changes, 1);
 }
 
+TEST_F(EditorWidgetsTest, Vec2PropertyNamesItsFieldsAfterTheirAxes) {
+    glm::vec2 value{1.f, 2.f};
+    Show([&] {
+        if (EditorWidgets::BeginPropertyTable("Table")) {
+            EditorWidgets::Vec2Property("Size", value, "XZ");
+            EditorWidgets::EndPropertyTable();
+        }
+    });
+    const auto property{Path().Str("Table").Str("Size")};
+    Gui.EnterText(property.Str("X").Str("##value"), "10");
+    Gui.EnterText(property.Str("Z").Str("##value"), "20");
+    EXPECT_EQ(value, glm::vec2(10.f, 20.f));
+}
+
+TEST_F(EditorWidgetsTest, Vec2PropertyKeepsEachCoordinateInsideTheLimits) {
+    glm::vec2 value{1.f, 2.f};
+    Show([&] {
+        if (EditorWidgets::BeginPropertyTable("Table")) {
+            EditorWidgets::Vec2Property("Size", value, "XY", 0.f, 0.05f, 0.5f, 5.f);
+            EditorWidgets::EndPropertyTable();
+        }
+    });
+    const auto property{Path().Str("Table").Str("Size")};
+    Gui.EnterText(property.Str("X").Str("##value"), "0");
+    Gui.EnterText(property.Str("Y").Str("##value"), "50");
+    EXPECT_EQ(value, glm::vec2(0.5f, 5.f));
+}
+
+TEST_F(EditorWidgetsTest, Uvec2PropertyKeepsEachCoordinateInsideTheLimits) {
+    glm::uvec2 value{3, 4};
+    Show([&] {
+        if (EditorWidgets::BeginPropertyTable("Table")) {
+            EditorWidgets::Uvec2Property("Squares", value, 1, 10, "XZ");
+            EditorWidgets::EndPropertyTable();
+        }
+    });
+    const auto property{Path().Str("Table").Str("Squares")};
+    Gui.EnterText(property.Str("X").Str("##value"), "0");
+    Gui.EnterText(property.Str("Z").Str("##value"), "50");
+    EXPECT_EQ(value, glm::uvec2(1, 10));
+}
+
+TEST_F(EditorWidgetsTest, Uvec2PropertyAxisButtonsResetOneCoordinateToTheSmallest) {
+    glm::uvec2 value{3, 4};
+    Show([&] {
+        if (EditorWidgets::BeginPropertyTable("Table")) {
+            EditorWidgets::Uvec2Property("Squares", value, 2, 10);
+            EditorWidgets::EndPropertyTable();
+        }
+    });
+    Gui.Activate(Path().Str("Table").Str("Squares").Str("Y").Str("Y"));
+    EXPECT_EQ(value, glm::uvec2(3, 2));
+}
+
 TEST_F(EditorWidgetsTest, TextPropertyIsAppliedOnEnter) {
     std::string text{"before"};
     Show([&] {
