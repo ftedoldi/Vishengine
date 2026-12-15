@@ -19,6 +19,7 @@
 #include "Editor/EditorSelection.h"
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
+#include "Inspector.h"
 
 #include "imgui.h"
 
@@ -483,6 +484,7 @@ void InspectorPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
     DrawClothComponent(entity, registry);
     DrawLooseParticlesComponent(entity, registry);
     DrawColliderComponents(entity, registry);
+    VE::Inspector::DrawComponents(registry, entity);
 
     ImGui::Spacing();
     DrawAddComponentButton(entity, registry);

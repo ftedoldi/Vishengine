@@ -1,0 +1,148 @@
+// Reflection and serialization, taught in lessons: lesson 1, a component described once and read by code that does not know
+// its type; lesson 2, a component written back through the registry by the same code.
+
+#include "Components/Physics/Cloth.h"
+#include "Core/Reflection.h"
+
+#include <entt/entt.hpp>
+#include <gtest/gtest.h>
+
+#include <format>
+#include <string>
+#include <vector>
+
+using entt::literals::operator""_hs;
+
+namespace {
+
+// Stands in for a component of the game: the engine does not know it.
+struct Worker {
+    float Strength{80.f};
+    float Fatigue{0.f};
+};
+
+// What the engine would write once: the names and the values of the fields of any described component.
+std::string DescribeComponent(const entt::meta_any& component) {
+    const entt::meta_type type{component.type()};
+    std::string text{std::format("{}\n", type.name())};
+    for (auto&& [_, field] : type.data()) {
+        const entt::meta_any value{field.get(component)};
+        if (const auto* number{value.try_cast<float>()}) {
+            text += std::format("  {} = {}\n", field.name(), *number);
+        } else if (const auto* flag{value.try_cast<bool>()}) {
+            text += std::format("  {} = {}\n", field.name(), *flag);
+        }
+    }
+    return text;
+}
+
+class ReflectionTest : public testing::Test {
+protected:
+    ReflectionTest() {
+        // What the engine would write for its components.
+        entt::meta_factory<Cloth>{}
+            .type("Cloth")
+            .data<&Cloth::Mass>("Mass")
+            .data<&Cloth::Radius>("Radius")
+            .data<&Cloth::IsOnGpu>("IsOnGpu");
+        // What the game would write for its own.
+        entt::meta_factory<Worker>{}
+            .type("Worker")
+            .data<&Worker::Strength>("Strength")
+            .data<&Worker::Fatigue>("Fatigue");
+    }
+
+    // The descriptions are global: taken away so that they do not reach other tests.
+    ~ReflectionTest() override {
+        entt::meta_reset<Cloth>();
+        entt::meta_reset<Worker>();
+    }
+};
+
+}
+
+TEST_F(ReflectionTest, DescribesAComponentOfTheEngine) {
+    Cloth cloth{};
+    EXPECT_EQ(DescribeComponent(entt::forward_as_meta(cloth)), "Cloth\n  Mass = 0.5\n  Radius = 0.02\n  IsOnGpu = false\n");
+}
+
+TEST_F(ReflectionTest, DescribesAComponentOfTheGameWithTheSameCode) {
+    Worker worker{};
+    EXPECT_EQ(DescribeComponent(entt::forward_as_meta(worker)), "Worker\n  Strength = 80\n  Fatigue = 0\n");
+}
+
+TEST_F(ReflectionTest, FindsATypeByItsName) {
+    const entt::meta_type type{entt::resolve("Worker"_hs)};
+    ASSERT_TRUE(type);
+    EXPECT_EQ(type.name(), "Worker");
+}
+
+TEST_F(ReflectionTest, ChangesAFieldByItsName) {
+    Cloth cloth{};
+    EXPECT_TRUE(entt::resolve<Cloth>().data("Mass"_hs).set(cloth, 2.f));
+    EXPECT_EQ(cloth.Mass, 2.f);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Lesson 2: VE::Reflection::RegisterComponent and VE::Reflection::Replace
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// Stands in for a system that listens, as PhysicsSystem does for Cloth.
+struct UpdateListener {
+    void OnUpdate(entt::registry&, const entt::entity entity) { Updated.push_back(entity); }
+
+    std::vector<entt::entity> Updated{};
+};
+
+class ReplaceTest : public testing::Test {
+protected:
+    ReplaceTest() {
+        VE::Reflection::RegisterComponent<Worker>("Worker").data<&Worker::Strength>("Strength").data<&Worker::Fatigue>("Fatigue");
+        Registry.on_update<Worker>().connect<&UpdateListener::OnUpdate>(Listener);
+    }
+
+    ~ReplaceTest() override { entt::meta_reset<Worker>(); }
+
+    entt::registry Registry{};
+    UpdateListener Listener{};
+};
+
+}
+
+TEST_F(ReplaceTest, RegistersTheFieldsAndTheReplaceFunction) {
+    const entt::meta_type type{entt::resolve("Worker"_hs)};
+    ASSERT_TRUE(type);
+    EXPECT_TRUE(type.data("Strength"_hs));
+    EXPECT_TRUE(type.func(VE::Reflection::ReplaceId));
+}
+
+TEST_F(ReplaceTest, ReplacesAComponentWhoseTypeItDoesNotKnow) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Worker>(entity);
+
+    // What the inspector does: a copy of the component, changed by the name of a field, written back.
+    const entt::meta_any original{entt::resolve("Worker"_hs).from_void(Registry.storage<Worker>().value(entity))};
+    entt::meta_any edited{original};
+    ASSERT_TRUE(edited.type().data("Fatigue"_hs).set(edited, 0.75f));
+    EXPECT_EQ(Registry.get<Worker>(entity).Fatigue, 0.f) << "The copy is changed, not the component";
+
+    EXPECT_TRUE(VE::Reflection::Replace(Registry, entity, edited));
+    EXPECT_EQ(Registry.get<Worker>(entity).Fatigue, 0.75f);
+}
+
+TEST_F(ReplaceTest, WhoListensHearsTheReplacement) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Worker>(entity);
+
+    EXPECT_TRUE(VE::Reflection::Replace(Registry, entity, entt::meta_any{Worker{.Strength = 50.f}}));
+    EXPECT_EQ(Listener.Updated, std::vector{entity});
+}
+
+TEST_F(ReplaceTest, DoesNotReplaceATypeThatWasNotRegistered) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Cloth>(entity);
+    EXPECT_FALSE(VE::Reflection::Replace(Registry, entity, entt::meta_any{Cloth{.Mass = 2.f}}));
+    EXPECT_EQ(Registry.get<Cloth>(entity).Mass, 0.5f);
+}

@@ -10,6 +10,7 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/LightFactory.h"
+#include "Core/Reflection.h"
 #include "Core/RenderTargetFactory.h"
 #include "Editor/EditorSelection.h"
 #include "Editor/InspectorPanel.h"
@@ -20,7 +21,9 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -384,4 +387,80 @@ TEST_F(InspectorPanelTest, ALightCannotBeAddedTwice) {
     AddComponent("Point Light");
     EXPECT_FALSE(Registry.all_of<DirectionalLight>(entity));
     EXPECT_FLOAT_EQ(Registry.get<PointLight>(entity).Constant, 5.f);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Components described with Reflection
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// Stands in for a component of the game, which the inspector knows only by its description.
+struct Worker {
+    float Fatigue{0.f};
+    bool IsResting{false};
+    uint32_t Crew{1};
+    glm::vec3 Home{};
+    // A type without a widget.
+    glm::vec2 Unknown{};
+};
+
+struct UpdateListener {
+    void OnUpdate(entt::registry&, const entt::entity entity) { Updated.push_back(entity); }
+
+    std::vector<entt::entity> Updated{};
+};
+
+class ReflectedComponentTest : public InspectorPanelTest {
+protected:
+    ReflectedComponentTest() {
+        VE::Reflection::RegisterComponent<Worker>("Worker")
+            .data<&Worker::Fatigue>("Fatigue")
+            .data<&Worker::IsResting>("IsResting")
+            .data<&Worker::Crew>("Crew")
+            .data<&Worker::Home>("Home")
+            .data<&Worker::Unknown>("Unknown");
+        Registry.on_update<Worker>().connect<&UpdateListener::OnUpdate>(Listener);
+        WorkerEntity = SceneTesting::MakeNode(Registry);
+        Registry.emplace<Worker>(WorkerEntity);
+    }
+
+    ~ReflectedComponentTest() override { entt::meta_reset<Worker>(); }
+
+    [[nodiscard]] ImGuiPath Field(const char* const field) const { return Property("Worker", "Fields", field); }
+
+    [[nodiscard]] const Worker& TheWorker() const { return Registry.get<const Worker>(WorkerEntity); }
+
+    UpdateListener Listener{};
+    entt::entity WorkerEntity{entt::null};
+};
+
+}
+
+TEST_F(ReflectedComponentTest, EditsAFieldOfAComponentItKnowsOnlyByItsDescription) {
+    Inspect(WorkerEntity);
+    Gui.EnterText(Field("Fatigue").Str("##value"), "0.75");
+    EXPECT_FLOAT_EQ(TheWorker().Fatigue, 0.75f);
+}
+
+TEST_F(ReflectedComponentTest, AChangeIsHeardByWhoListens) {
+    Inspect(WorkerEntity);
+    Gui.EnterText(Field("Fatigue").Str("##value"), "0.75");
+    EXPECT_EQ(Listener.Updated, std::vector{WorkerEntity});
+}
+
+TEST_F(ReflectedComponentTest, DrawingAloneReplacesNothing) {
+    Inspect(WorkerEntity);
+    Gui.Frame(3);
+    EXPECT_TRUE(Listener.Updated.empty());
+}
+
+TEST_F(ReflectedComponentTest, EditsEveryKindOfFieldItHasAWidgetFor) {
+    Inspect(WorkerEntity);
+    Gui.Activate(Field("IsResting").Str("##value"));
+    Gui.EnterText(Field("Crew").Str("##value"), "12");
+    Gui.EnterText(Field("Home").Str("Y").Str("##value"), "8");
+    EXPECT_TRUE(TheWorker().IsResting);
+    EXPECT_EQ(TheWorker().Crew, 12u);
+    EXPECT_VEC3_NEAR(TheWorker().Home, glm::vec3(0.f, 8.f, 0.f), 0.f);
 }

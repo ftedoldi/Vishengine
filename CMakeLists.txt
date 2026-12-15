@@ -150,9 +150,11 @@ target_include_directories(${PROJECT_NAME}Core PUBLIC
         Libs/assimp/include
         Libs/stb
         Libs/glm
-        Libs/entt/src
         Libs/unordered_dense/include
 )
+# SYSTEM: entt::meta_factory::func leaves a field of its own node to its default, and -Wextra would warn in every file
+# that registers a function.
+target_include_directories(${PROJECT_NAME}Core SYSTEM PUBLIC Libs/entt/src)
 
 # -----------------------------
 # Compiler settings
