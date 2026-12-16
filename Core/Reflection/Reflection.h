@@ -47,12 +47,15 @@ struct FieldInfo {
     /** @brief Title of the group the field is shown in, below the fields without one. Null: no group. The fields of a
      *  group are registered one after the other. */
     const char* Group{};
+    /** @brief True for a glm::vec3 that is a color, red, green and blue from 0 to 1. */
+    bool IsColor{};
 };
 
 /** @brief What a component is for, which the editor shows with an icon and a color. */
 enum class ComponentCategory : uint8_t {
     General,
     Physics,
+    Light,
 };
 
 /**

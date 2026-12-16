@@ -7,6 +7,14 @@ namespace LightFactory {
 
 #pragma region Lights
 
+/**
+ * @brief Tells whether an entity can become a light.
+ * @param registry Registry of the entity.
+ * @param entity Entity to check.
+ * @return False if the entity already is a point light or a directional light.
+ */
+[[nodiscard]] bool CanAddLight(const entt::registry& registry, entt::entity entity);
+
 // Adds a white PointLight to entity, together with its transform, its place in the hierarchy and the box to pick it with.
 void AddPointLight(entt::registry& registry, entt::entity entity);
 

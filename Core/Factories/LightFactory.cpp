@@ -12,6 +12,11 @@ namespace LightFactory {
 
 #pragma region Lights
 
+bool CanAddLight(const entt::registry& registry, const entt::entity entity) {
+    // One for each entity: the light shines from its transform.
+    return !registry.any_of<PointLight, DirectionalLight>(entity);
+}
+
 void AddPointLight(entt::registry& registry, const entt::entity entity) {
     auto& light{registry.emplace_or_replace<PointLight>(entity)};
     light.Diffuse = glm::vec3{1.f};

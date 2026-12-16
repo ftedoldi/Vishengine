@@ -119,9 +119,12 @@ field: EnTT gives custom data to the last thing registered, and that factory has
 of the section and a `ComponentCategory`, not an icon and a color: `ComponentInfo` is in `Core`, which does not know the
 icons and the colors of the editor, and the game registers its components without depending on the editor. The inspector
 turns the category into an icon and a color (`LookOf` in `Editor/Panels/Inspector.cpp`), those that the inspector written by hand
-gives to the physics. Only the categories of what is registered exist: a component whose icon differs from the others of its
-kind, as the lights, will need a category of its own or an icon in `ComponentInfo`. The mesh collider had the icon of the
-meshes in the inspector written by hand, and now has the one of the physics.
+gives to the physics. Only the categories of what is registered exist. `Light` has the icon of the point light, the only light
+registered: the directional light, drawn by hand, has another, and will need a category of its own or an icon in
+`ComponentInfo` when it is registered. The mesh collider had the icon of the meshes in the inspector written by hand, and now
+has the one of the physics.
+
+A color is a `glm::vec3` with `FieldInfo::IsColor`: the type does not say it, and a position is a `glm::vec3` too.
 
 `ComponentInfo::Description` is a sentence shown above the fields. The plane and the mesh collider have no fields: what they
 do is all the inspector can say of them, and their section has no table.

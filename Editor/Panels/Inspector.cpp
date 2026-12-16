@@ -61,6 +61,7 @@ Look LookOf(const VE::Reflection::ComponentCategory category) {
     switch (category) {
         case VE::Reflection::ComponentCategory::General: return Look{.Icon = EditorWidgets::Icon::Entity, .Color = EditorTheme::Colors::Accent};
         case VE::Reflection::ComponentCategory::Physics: return Look{.Icon = EditorWidgets::Icon::Entity, .Color = EditorTheme::Colors::Physics};
+        case VE::Reflection::ComponentCategory::Light: return Look{.Icon = EditorWidgets::Icon::PointLight, .Color = EditorTheme::Colors::Light};
     }
     std::unreachable();
 }
@@ -195,6 +196,8 @@ bool DrawField(const entt::meta_data field, entt::meta_any& component) {
     } else if (auto* const threeCounts{value.try_cast<glm::uvec3>()}) {
         const auto [min, max]{ToUintLimits(info)};
         changed = EditorWidgets::Uvec3Property(label, *threeCounts, min, max);
+    } else if (auto* const color{info.IsColor ? value.try_cast<glm::vec3>() : nullptr}) {
+        changed = EditorWidgets::ColorProperty(label, *color);
     } else if (auto* const vector{value.try_cast<glm::vec3>()}) {
         changed = EditorWidgets::Vec3Property(label, *vector, 0.f, info.Speed, info.Min, info.Max, info.Format);
     } else if (value.type().is_enum()) {

@@ -1,5 +1,6 @@
 #include "EngineReflection.h"
 
+#include "Components/Lights/PointLight.h"
 #include "Components/Physics/BoxCollider.h"
 #include "Components/Physics/CapsuleCollider.h"
 #include "Components/Physics/Cloth.h"
@@ -8,6 +9,7 @@
 #include "Components/Physics/PlaneCollider.h"
 #include "Components/Physics/Rope.h"
 #include "Components/Physics/SphereCollider.h"
+#include "Core/Factories/LightFactory.h"
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/Reflection/Reflection.h"
 
@@ -82,6 +84,23 @@ void RegisterColliders() {
 
     VE::Reflection::RegisterComponent<MeshCollider, &PhysicsFactory::AddMeshCollider, &PhysicsFactory::CanAddMeshCollider>("MeshCollider")
         .custom<ComponentInfo>(ComponentInfo{.Label = "Mesh Collider", .Category = VE::Reflection::ComponentCategory::Physics, .Description = "The triangles of its meshes, each with two sides: the particles stay on the side they come from. Nothing is inside."});
+}
+
+void RegisterPointLight() {
+    VE::Reflection::RegisterComponent<PointLight, &LightFactory::AddPointLight, &LightFactory::CanAddLight>("PointLight")
+        .custom<ComponentInfo>(ComponentInfo{.Label = "Point Light", .Category = VE::Reflection::ComponentCategory::Light})
+        .data<&PointLight::Diffuse>("Diffuse")
+        .custom<FieldInfo>(FieldInfo{.IsColor = true})
+        .data<&PointLight::Specular>("Specular")
+        .custom<FieldInfo>(FieldInfo{.IsColor = true})
+        .data<&PointLight::Ambient>("Ambient")
+        .custom<FieldInfo>(FieldInfo{.IsColor = true})
+        .data<&PointLight::Constant>("Constant")
+        .custom<FieldInfo>(FieldInfo{.Speed = 0.01f, .Min = 0.f, .Max = 10.f})
+        .data<&PointLight::Linear>("Linear")
+        .custom<FieldInfo>(FieldInfo{.Speed = 0.001f, .Min = 0.f, .Max = 10.f, .Format = "%.4f"})
+        .data<&PointLight::Quadratic>("Quadratic")
+        .custom<FieldInfo>(FieldInfo{.Speed = 0.001f, .Min = 0.f, .Max = 10.f, .Format = "%.4f"});
 }
 
 uint32_t CountParticles(const LooseParticles& particles) {
@@ -163,6 +182,7 @@ void RegisterEngineComponents() {
     RegisterCloth();
     RegisterLooseParticles();
     RegisterColliders();
+    RegisterPointLight();
 }
 
 }

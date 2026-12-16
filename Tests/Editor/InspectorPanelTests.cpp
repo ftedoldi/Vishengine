@@ -37,8 +37,24 @@
 
 namespace {
 
+// As in the editor, where Engine registers the components of the engine.
 class InspectorPanelTest : public PanelTest {
 protected:
+    InspectorPanelTest() { VE::Reflection::RegisterEngineComponents(); }
+
+    ~InspectorPanelTest() override {
+        entt::meta_reset<Rope>();
+        entt::meta_reset<Cloth>();
+        entt::meta_reset<ClothPins>();
+        entt::meta_reset<LooseParticles>();
+        entt::meta_reset<PlaneCollider>();
+        entt::meta_reset<SphereCollider>();
+        entt::meta_reset<BoxCollider>();
+        entt::meta_reset<CapsuleCollider>();
+        entt::meta_reset<MeshCollider>();
+        entt::meta_reset<PointLight>();
+    }
+
     void Inspect(const entt::entity entity) {
         EditorSelection::Select(Registry, entity);
         Registry.clear<TransformDirtyFlag>();
@@ -226,10 +242,19 @@ TEST_F(InspectorPanelTest, EditsAPointLight) {
     const auto entity{SceneTesting::MakeNode(Registry)};
     Registry.emplace<PointLight>(entity);
     Inspect(entity);
-    Gui.EnterText(Property("Point Light", "PointLightProperties", "Linear").Str("##value"), "0.5");
-    Gui.EnterText(Property("Point Light", "PointLightProperties", "Quadratic").Str("##value"), "100");
+    Gui.EnterText(Property("Point Light", "Fields", "Linear").Str("##value"), "0.5");
+    Gui.EnterText(Property("Point Light", "Fields", "Quadratic").Str("##value"), "100");
     EXPECT_FLOAT_EQ(Registry.get<PointLight>(entity).Linear, 0.5f);
     EXPECT_FLOAT_EQ(Registry.get<PointLight>(entity).Quadratic, 10.f) << "clamped";
+}
+
+TEST_F(InspectorPanelTest, EditsTheColorOfAPointLight) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<PointLight>(entity);
+    Inspect(entity);
+    // ImGui::ColorEdit3 names its red, green and blue fields as the coordinates of a vector.
+    Gui.EnterText(Property("Point Light", "Fields", "Diffuse").Str("##value").Str("##Y"), "0.25");
+    EXPECT_FLOAT_EQ(Registry.get<PointLight>(entity).Diffuse.g, 0.25f);
 }
 
 TEST_F(InspectorPanelTest, RemovesAPointLight) {
@@ -658,22 +683,7 @@ struct ClothListener {
     std::vector<entt::entity> Updated{};
 };
 
-class EngineComponentsTest : public InspectorPanelTest {
-protected:
-    EngineComponentsTest() { VE::Reflection::RegisterEngineComponents(); }
-
-    ~EngineComponentsTest() override {
-        entt::meta_reset<Rope>();
-        entt::meta_reset<Cloth>();
-        entt::meta_reset<ClothPins>();
-        entt::meta_reset<LooseParticles>();
-        entt::meta_reset<PlaneCollider>();
-        entt::meta_reset<SphereCollider>();
-        entt::meta_reset<BoxCollider>();
-        entt::meta_reset<CapsuleCollider>();
-        entt::meta_reset<MeshCollider>();
-    }
-};
+class EngineComponentsTest : public InspectorPanelTest {};
 
 class ClothInspectorTest : public EngineComponentsTest {
 protected:

@@ -3,7 +3,6 @@
 #include "Components/Camera/Camera.h"
 #include "Editor/Components/FlySpeed.h"
 #include "Components/Lights/DirectionalLight.h"
-#include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
@@ -81,29 +80,6 @@ void DrawMeshComponent(const entt::entity entity, entt::registry& registry) {
         EditorWidgets::EndPropertyTable();
     }
     EditorWidgets::EndComponent();
-}
-
-void DrawPointLightComponent(const entt::entity entity, entt::registry& registry) {
-    if (!registry.all_of<PointLight>(entity)) {
-        return;
-    }
-    bool removeRequested{false};
-    if (EditorWidgets::BeginComponent("Point Light", Icon::PointLight, EditorTheme::Colors::Light, &removeRequested)) {
-        auto& light{registry.get<PointLight>(entity)};
-        if (EditorWidgets::BeginPropertyTable("PointLightProperties")) {
-            EditorWidgets::ColorProperty("Diffuse", light.Diffuse);
-            EditorWidgets::ColorProperty("Specular", light.Specular);
-            EditorWidgets::ColorProperty("Ambient", light.Ambient);
-            EditorWidgets::FloatProperty("Constant", light.Constant, 0.01f, 0.f, 10.f);
-            EditorWidgets::FloatProperty("Linear", light.Linear, 0.001f, 0.f, 10.f, "%.4f");
-            EditorWidgets::FloatProperty("Quadratic", light.Quadratic, 0.001f, 0.f, 10.f, "%.4f");
-            EditorWidgets::EndPropertyTable();
-        }
-        EditorWidgets::EndComponent();
-    }
-    if (removeRequested) {
-        registry.remove<PointLight>(entity);
-    }
 }
 
 void DrawDirectionalLightComponent(const entt::entity entity, entt::registry& registry) {
@@ -187,11 +163,8 @@ void DrawAddComponentButton(const entt::entity entity, entt::registry& registry)
                 TransformUtils::AddTransform(registry, entity);
             }
         }
-        if (!registry.all_of<PointLight>(entity) && !registry.all_of<DirectionalLight>(entity)) {
+        if (LightFactory::CanAddLight(registry, entity)) {
             hasEntries = true;
-            if (ImGui::MenuItem("Point Light")) {
-                LightFactory::AddPointLight(registry, entity);
-            }
             if (ImGui::MenuItem("Directional Light")) {
                 LightFactory::AddDirectionalLight(registry, entity);
             }
@@ -225,7 +198,6 @@ void InspectorPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
 
     _drawTransformComponent(entity, registry);
     DrawMeshComponent(entity, registry);
-    DrawPointLightComponent(entity, registry);
     DrawDirectionalLightComponent(entity, registry);
     DrawCameraComponent(entity, registry);
     VE::Inspector::DrawComponents(registry, entity);
