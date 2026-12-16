@@ -5,6 +5,8 @@
 #include "Editor/Components/EditorCameraTag.h"
 #include "Components/DeadTag.h"
 #include "Components/RenderingComponents.h"
+#include "Coordinates/CoordinateUtils.h"
+#include "Core/TransformUtils.h"
 #include "Editor/UI/EditorTheme.h"
 #include "RenderingComponents/Debug/CullingOverlayConstants.h"
 #include "Resources/CullingCounts.h"
@@ -21,6 +23,14 @@
 #include <vector>
 
 namespace {
+
+// Where the debug camera is from the editor camera, along its heading: high above and behind it, so that the frustum of the
+// editor camera opens from the middle of the image towards its top.
+constexpr float DebugCameraHeight{150.f};
+constexpr float DebugCameraBehind{110.f};
+constexpr float DebugCameraPitchDegrees{-55.f};
+// Far enough to see the corners of a forest of 160 meters from there.
+constexpr float DebugCameraFarPlane{600.f};
 
 // A line of the legend, with the color it explains if any.
 struct LegendLine {
@@ -131,18 +141,22 @@ void DebugFramebufferPanel::Update(entt::registry& registry) {
 #pragma endregion
 
 void DebugFramebufferPanel::_createDebugCamera(entt::registry& registry) {
-    // A camera looking at the scene from outside, rendering into its own framebuffer: the scene meshes first, then
-    // over them the colors of what the editor camera culls.
-    _debugViewEntity = CameraFactory::CreateGameCamera(registry, glm::vec3{0.f, 0.f, 30.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f);
+    const auto editorCameras{registry.view<const Camera, const EditorCameraTag>()};
+    const auto editorCamera{editorCameras.begin() != editorCameras.end() ? *editorCameras.begin() : entt::null};
 
+    // Still, above the editor camera as it was when the view opened: the editor camera moves inside a scene that does not.
+    const auto editorWorld{editorCamera != entt::null ? TransformUtils::ComputeWorldTransform(registry, editorCamera) : Transform{}};
+    const auto yawDegrees{CoordUtils::GetPitchYaw(editorWorld.Rotation).Yaw};
+    const auto heading{CoordUtils::MakeRotation({.Pitch = 0.f, .Yaw = yawDegrees}) * glm::vec3{0.f, 0.f, -1.f}};
+    const auto position{editorWorld.Position + glm::vec3{0.f, DebugCameraHeight, 0.f} - heading * DebugCameraBehind};
+
+    _debugViewEntity = CameraFactory::CreateGameCamera(registry, position, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.5f, .FarPlaneZDistance = DebugCameraFarPlane}, 1.f);
+    TransformUtils::SetRelativeTransform(registry, _debugViewEntity, Transform{position, CoordUtils::MakeRotation({.Pitch = DebugCameraPitchDegrees, .Yaw = yawDegrees})});
+
+    // Rendering into its own framebuffer: the scene meshes first, then over them the colors of what the editor camera culls.
     auto& renderTarget{registry.emplace<RenderTarget>(_debugViewEntity)};
     renderTarget.Output = _viewport;
     renderTarget.Viewpoint = _debugViewEntity;
-    // Show what the editor camera culls.
-    const auto editorCameras{registry.view<const Camera, const EditorCameraTag>()};
-    if (editorCameras.begin() != editorCameras.end()) {
-        renderTarget.ShownCullingViewpoint = *editorCameras.begin();
-    }
-
+    renderTarget.ShownCullingViewpoint = editorCamera;
     renderTarget.Layers = RenderLayers::Of({RenderLayer::SceneMeshes, RenderLayer::DebugFrustumIntersections});
 }
