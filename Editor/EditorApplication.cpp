@@ -8,6 +8,8 @@
 #include "Editor/EditorCameraFactory.h"
 #include "Editor/Resources/PendingSelection.h"
 #include "Editor/Resources/ScenePanelInputState.h"
+#include "Editor/Resources/ViewportClick.h"
+#include "Editor/Systems/Debug/PickingRaySystem.h"
 #include "Editor/Systems/PickRequestSystem.h"
 #include "Editor/Systems/PickSelectionSystem.h"
 #include "Platform/Paths.h"
@@ -19,6 +21,7 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     auto& registry{_engine.GetRegistry()};
     registry.ctx().emplace<ScenePanelInputState>();
     registry.ctx().emplace<PendingSelection>();
+    registry.ctx().emplace<ViewportClick>();
 
     const auto& window{_engine.GetWindow()};
     const auto aspectRatio{static_cast<float>(window.GetWidth()) / static_cast<float>(window.GetHeight())};
@@ -56,6 +59,8 @@ void EditorApplication::_tick() {
     // ---- Input.
     // Before everything that writes ViewTransform and Projection: the user clicked on what the last frame drew.
     { PROFILE_SCOPE("Pick Request"); PickRequestSystem::Update(registry); }
+    // After Pick Request: ViewportClick. writes: DebugLines
+    { PROFILE_SCOPE("Picking ray");  PickingRaySystem::Update(registry); }
     // writes: FlySpeed, RelativeTransform, TransformDirtyFlag
     { PROFILE_SCOPE("EditorCam");    _editorCameraMoveSystem.Update(registry); }
 

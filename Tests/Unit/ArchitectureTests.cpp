@@ -44,7 +44,7 @@ TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
     }
 }
 
-// The debug code knows the game; the game uses only the debug drawing, and can do without the rest. See Docs/Debug.md.
+// The debug code reads what the game publishes; the game does not know it, and can do without it. See Docs/Debug.md.
 TEST(Architecture, TheGameDoesNotKnowTheDebugCode) {
     const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "Platform",
                                   "RenderingComponents", "Resources", "Shaders", "Systems"})};
@@ -54,7 +54,7 @@ TEST(Architecture, TheGameDoesNotKnowTheDebugCode) {
         if (file.Path.parent_path().filename() == "App") {
             continue;
         }
-        file.Forbid(R"(#include "Debug/(?!Draw/)[^"]*")", "Only the debug drawing is for the game: the rest of the debug code reads the game, not the other way.");
+        file.Forbid(R"(#include "Debug/[^"]*")", "The debug code reads the game, not the other way: publish what it needs as data.");
     }
 }
 

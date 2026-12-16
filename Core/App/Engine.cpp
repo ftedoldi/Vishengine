@@ -14,6 +14,7 @@
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Debug/Draw/ParticleLines.h"
 #include "Resources/ClothShapes.h"
+#include "Resources/PhysicsState.h"
 #include "Resources/DisplaySettings.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
@@ -127,8 +128,8 @@ void Engine::BeginFrame() {
 }
 
 void Engine::Simulate() {
-    // First: the simulated objects move, then the transforms follow them. reads: FrameTime, PhysicsSettings, DebugShowFlags.
-    // writes: ParticleBody, ClothShapes, DebugLines, ParticleLines
+    // First: the simulated objects move, then the transforms follow them. reads: FrameTime, PhysicsSettings.
+    // writes: ParticleBody, ClothShapes, PhysicsState
     { PROFILE_SCOPE("Physics");           _physicsSystem.Update(_registry); }
     // After Physics: where the particles of the cloths are. Before Transform: a mesh made now is placed with its node in this frame.
     // reads: ClothShapes. writes: ClothMesh, the mesh nodes of the cloths, BoundingBox
@@ -200,6 +201,7 @@ void Engine::_initResources() {
     context.emplace<DebugLines>();
     context.emplace<ParticleLines>();
     context.emplace<ClothShapes>();
+    context.emplace<PhysicsState>();
     context.emplace<MeshPicking>();
 }
 

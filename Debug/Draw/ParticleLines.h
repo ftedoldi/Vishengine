@@ -6,7 +6,7 @@
 
 // The debug lines of the particles that are in buffers of the GPU: a line along each distance constraint, and a cross as large as
 // its sphere on each particle that collides. Drawn from those buffers in the views with the DebugLines layer, without bringing the
-// particles to the CPU. Written from scratch by PhysicsSystem at every update; read by DebugPassSystem.
+// particles to the CPU. Written from scratch by PhysicsDebugSystem at every update; read by DebugPassSystem.
 struct ParticleLines {
     // The names of two OpenGL buffers with a vec4 for each particle, of which xyz is where it is after the last step of the physics,
     // and where it was before it: a particle is drawn Alpha of the way from the second to the first. And of one with a vec4 for

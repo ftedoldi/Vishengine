@@ -350,7 +350,7 @@ reads, and few; the one on the GPU, when the system is given one, for the object
 (`IsOnGpu`): many particles that the game does not read, as debris or a heap of sand. An object that asks for the GPU
 when there is none is on the CPU. All the colliders stop the particles of both, but the particles of one solver do not
 touch the ones of the other. The particles of the GPU stay there: `ClothShapes` says in which buffers the ones of the
-cloths are, and `ParticleLines` in which ones their debug lines are drawn from. Nothing is read back.
+cloths are, and `PhysicsState` in which ones all of them are, for the debug lines (see Docs/Debug.md). Nothing is read back.
 
 ### Lifetime of an object
 

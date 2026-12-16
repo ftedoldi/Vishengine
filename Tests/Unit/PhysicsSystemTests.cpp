@@ -10,9 +10,11 @@
 #include "Core/TransformUtils.h"
 #include "Debug/Draw/DebugLines.h"
 #include "Debug/Draw/DebugShowFlags.h"
+#include "Debug/Systems/PhysicsDebugSystem.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsSettings.h"
+#include "Resources/PhysicsState.h"
 #include "Systems/PhysicsSystem.h"
 
 #include <entt/entt.hpp>
@@ -37,11 +39,12 @@ protected:
         return entity;
     }
 
-    // A frame with these steps; returns the lines drawn in it.
+    // A frame with these steps; returns the debug lines of the physics in it.
     const std::vector<DebugLines::Line>& Frame(const uint32_t steps = 1, const float alpha = 0.f) {
         Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = Step, .FixedSteps = steps, .FixedStepSeconds = Step, .FixedStepAlpha = alpha});
         Lines().clear();
         System.Update(Registry);
+        PhysicsDebugSystem::Update(Registry);
         return Lines();
     }
 
@@ -106,6 +109,7 @@ protected:
     PhysicsSettings& Settings{Registry.ctx().emplace<PhysicsSettings>()};
     DebugShowFlags& ShowFlags{Registry.ctx().emplace<DebugShowFlags>(DebugShowFlags{.PhysicsLines = true})};
     DebugLines& Debug{Registry.ctx().emplace<DebugLines>()};
+    PhysicsState& State{Registry.ctx().emplace<PhysicsState>()};
     PhysicsSystem System{Registry};
 };
 

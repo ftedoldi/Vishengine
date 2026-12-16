@@ -6,11 +6,10 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Core/Raycaster.h"
 #include "DataStructures/Octree.h"
-#include "Debug/Draw/DebugLines.h"
-#include "Debug/Draw/DebugShowFlags.h"
 #include "Editor/Components/EditorCameraTag.h"
 #include "Editor/Resources/PendingSelection.h"
 #include "Editor/Resources/ScenePanelInputState.h"
+#include "Editor/Resources/ViewportClick.h"
 #include "Events/WindowEvents.h"
 #include "Resources/InputState.h"
 #include "Resources/MeshPicking.h"
@@ -22,9 +21,6 @@
 #include <ranges>
 
 namespace {
-
-constexpr glm::vec3 PickingRayColor{0.f, 1.f, 0.f};
-constexpr float PickingRaySeconds{5.f};
 
 // The center of the clicked pixel, in normalized device coordinates. Nothing if the click is not for the viewport.
 std::optional<glm::vec2> GetClickedPosition(const WindowsEvents::MousePressedEvent& mousePressed, const ScenePanelInputState& scenePanel) {
@@ -58,6 +54,10 @@ void PickRequestSystem::Update(entt::registry& registry) {
     if (!scenePanel || !octree || !input || !meshPicking || !pendingSelection) {
         return;
     }
+    auto* const click{registry.ctx().find<ViewportClick>()};
+    if (click) {
+        click->PickingRay.reset();
+    }
 
     // The last click of the frame wins.
     std::optional<glm::vec2> clickedPosition{};
@@ -86,10 +86,7 @@ void PickRequestSystem::Update(entt::registry& registry) {
     // A new click replaces the previous one, and the answer to it that nobody has taken yet.
     *meshPicking = {.Request = PickRequest{viewTransform.Value, projection.Matrix, *clickedPosition, scenePanel->Size}};
     pendingSelection->BoxHit = octree->Raycast(ray, registry, [&registry](const entt::entity entity) { return !registry.all_of<MeshNode>(entity); });
-
-    const auto* const showFlags{registry.ctx().find<const DebugShowFlags>()};
-    auto* const debugLines{registry.ctx().find<DebugLines>()};
-    if (debugLines && showFlags && showFlags->PickingRay) {
-        debugLines->Add(ray.Origin, ray.Origin + ray.MaxDistance * ray.Direction, PickingRayColor, PickingRaySeconds);
+    if (click) {
+        click->PickingRay = ray;
     }
 }

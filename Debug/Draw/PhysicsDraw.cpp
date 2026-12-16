@@ -1,7 +1,6 @@
 #include "PhysicsDraw.h"
 
 #include "Physics/Colliders/TriangleBvh.h"
-#include "Physics/Gpu/GpuParticleSolver.h"
 
 #include <glm/common.hpp>
 #include <glm/gtc/constants.hpp>
@@ -111,23 +110,23 @@ void DrawShape(DebugLines& lines, const Solid& solid, const glm::vec3 center, co
     }
 }
 
-glm::vec3 FindDrawnPosition(const ParticlesToDraw& particles, const uint32_t particle) {
-    return glm::mix(particles.PreviousPositions[particle], particles.Positions[particle], particles.Alpha) + particles.Origin;
+glm::vec3 FindDrawnPosition(const PhysicsState& state, const uint32_t particle) {
+    return glm::mix(state.PreviousPositions[particle], state.Positions[particle], state.Alpha) + state.Origin;
 }
 
 }
 
 namespace VE::PhysicsDraw {
 
-void AddBody(DebugLines& lines, const ParticlesToDraw& particles, const ParticleBody& body) {
+void AddBody(DebugLines& lines, const PhysicsState& state, const ParticleBody& body) {
     for (auto i{body.Constraints.First}; i < body.Constraints.First + body.Constraints.Count; ++i) {
-        lines.Add(FindDrawnPosition(particles, particles.Constraints[i].First), FindDrawnPosition(particles, particles.Constraints[i].Second), ConstraintColor);
+        lines.Add(FindDrawnPosition(state, state.Constraints[i].First), FindDrawnPosition(state, state.Constraints[i].Second), ConstraintColor);
     }
     for (auto i{body.Particles.First}; i < body.Particles.First + body.Particles.Count; ++i) {
-        if (particles.Radii[i] > 0.f) {
-            const auto center{FindDrawnPosition(particles, i)};
+        if (state.Radii[i] > 0.f) {
+            const auto center{FindDrawnPosition(state, i)};
             for (const auto axis : {glm::vec3{1.f, 0.f, 0.f}, glm::vec3{0.f, 1.f, 0.f}, glm::vec3{0.f, 0.f, 1.f}}) {
-                lines.Add(center - axis * particles.Radii[i], center + axis * particles.Radii[i], ParticleColor);
+                lines.Add(center - axis * state.Radii[i], center + axis * state.Radii[i], ParticleColor);
             }
         }
     }
@@ -148,19 +147,20 @@ void AddSolid(DebugLines& lines, const Solid& solid, const glm::vec3 center) {
     std::visit([&](const auto& shape) { DrawShape(lines, solid, center, shape); }, solid.Shape);
 }
 
-ParticleLines MakeParticleLines(GpuParticleSolver& solver, const float alpha, const glm::vec3 origin) {
-    if (solver.GetParticleCount() == 0) {
+ParticleLines MakeParticleLines(const PhysicsState& state) {
+    const auto& gpu{state.Gpu};
+    if (gpu.ParticleCount == 0) {
         return {};
     }
     // Also the free places: particles that do not collide, constraints of no length.
-    return {.PositionBuffer = solver.GetPositionBuffer(),
-            .PreviousPositionBuffer = solver.GetPreviousPositionBuffer(),
-            .RadiusBuffer = solver.GetVelocityBuffer(),
-            .ConstraintBuffer = solver.GetDrawnConstraintBuffer(),
-            .ParticleCount = static_cast<uint32_t>(solver.GetParticleCount()),
-            .ConstraintCount = static_cast<uint32_t>(solver.GetDistanceConstraints().size()),
-            .Alpha = alpha,
-            .Origin = origin,
+    return {.PositionBuffer = gpu.PositionBuffer,
+            .PreviousPositionBuffer = gpu.PreviousPositionBuffer,
+            .RadiusBuffer = gpu.RadiusBuffer,
+            .ConstraintBuffer = gpu.ConstraintBuffer,
+            .ParticleCount = gpu.ParticleCount,
+            .ConstraintCount = gpu.ConstraintCount,
+            .Alpha = state.Alpha,
+            .Origin = state.Origin,
             .ConstraintColor = ConstraintColor,
             .ParticleColor = ParticleColor};
 }

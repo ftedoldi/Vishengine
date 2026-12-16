@@ -16,8 +16,10 @@
 #include "Platform/Paths.h"
 #include "Debug/Draw/DebugLines.h"
 #include "Debug/Draw/DebugShowFlags.h"
+#include "Debug/Systems/PhysicsDebugSystem.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsSettings.h"
+#include "Resources/PhysicsState.h"
 #include "Systems/PhysicsSystem.h"
 
 #include <entt/entt.hpp>
@@ -82,6 +84,7 @@ protected:
             Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = Step, .FixedSteps = 1, .FixedStepSeconds = Step, .FixedStepAlpha = 1.f});
             Lines.Lines.clear();
             System->Update(Registry);
+            PhysicsDebugSystem::Update(Registry);
         }
     }
 
@@ -89,6 +92,7 @@ protected:
     PhysicsSettings& Settings{Registry.ctx().emplace<PhysicsSettings>()};
     DebugShowFlags& ShowFlags{Registry.ctx().emplace<DebugShowFlags>(DebugShowFlags{.PhysicsLines = true})};
     DebugLines& Lines{Registry.ctx().emplace<DebugLines>()};
+    PhysicsState& State{Registry.ctx().emplace<PhysicsState>()};
     std::unique_ptr<AssetLibrary> Assets{};
     std::unique_ptr<GpuParticleSolver> GpuSolver{};
     std::unique_ptr<PhysicsSystem> System{};

@@ -11,6 +11,8 @@
 #include "Resources/MeshPicking.h"
 #include "Editor/Resources/PendingSelection.h"
 #include "Editor/Resources/ScenePanelInputState.h"
+#include "Editor/Resources/ViewportClick.h"
+#include "Editor/Systems/Debug/PickingRaySystem.h"
 #include "Editor/Systems/PickRequestSystem.h"
 #include "Editor/Systems/PickSelectionSystem.h"
 #include "Systems/SpatialSystem.h"
@@ -39,6 +41,7 @@ protected:
         Registry.ctx().emplace<DebugShowFlags>();
         Registry.ctx().emplace<MeshPicking>();
         Registry.ctx().emplace<PendingSelection>();
+        Registry.ctx().emplace<ViewportClick>();
         Registry.ctx().emplace<DebugLines>();
     }
 
@@ -393,22 +396,37 @@ TEST_F(PickingSystemTest, AnAnswerIsDiscardedByANewClick) {
     EXPECT_EQ(Selected(), right);
 }
 
+TEST_F(PickingSystemTest, TheClickSaysAlongWhichRayItPicks) {
+    Start();
+    const auto& click{Registry.ctx().get<ViewportClick>()};
+    Click(300.f, 250.f);
+    ASSERT_TRUE(click.PickingRay);
+    EXPECT_VEC3_NEAR(click.PickingRay->Origin, glm::vec3{0.f}, 1e-5f);
+    EXPECT_NEAR(click.PickingRay->MaxDistance, 100.f, 1e-2f) << "up to the far plane";
+    PickRequestSystem::Update(Registry);
+    EXPECT_FALSE(click.PickingRay) << "only in the frame of the click";
+}
+
 TEST_F(PickingSystemTest, ThePickingRayIsShownOnlyWhenAsked) {
     Start();
     const auto& lines{Registry.ctx().get<DebugLines>().Lines};
     Click(300.f, 250.f);
+    PickingRaySystem::Update(Registry);
     EXPECT_TRUE(lines.empty()) << "hidden by default";
 
     Registry.ctx().get<DebugShowFlags>().PickingRay = true;
     Click(300.f, 250.f);
+    PickingRaySystem::Update(Registry);
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_VEC3_NEAR(lines[0].Start, glm::vec3{0.f}, 1e-5f);
     EXPECT_NEAR(glm::length(lines[0].End), 100.f, 1e-2f) << "up to the far plane";
     EXPECT_GT(lines[0].RemainingSeconds, 1.f) << "long enough to be seen";
     PickRequestSystem::Update(Registry);
+    PickingRaySystem::Update(Registry);
     EXPECT_EQ(lines.size(), 1u) << "one for each click";
 
     Registry.ctx().get<DebugShowFlags>().PickingRay = false;
     Click(300.f, 250.f);
+    PickingRaySystem::Update(Registry);
     EXPECT_EQ(lines.size(), 1u);
 }

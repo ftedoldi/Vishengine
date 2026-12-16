@@ -12,10 +12,6 @@
 #include "Components/Physics/Rope.h"
 #include "Components/Physics/SphereCollider.h"
 #include "Core/TransformUtils.h"
-#include "Debug/Draw/DebugLines.h"
-#include "Debug/Draw/DebugShowFlags.h"
-#include "Debug/Draw/ParticleLines.h"
-#include "Debug/Draw/PhysicsDraw.h"
 #include "Math/Geometry.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
 #include "Physics/Particles/ParticleConstants.h"
@@ -23,6 +19,7 @@
 #include "Resources/ClothShapes.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsSettings.h"
+#include "Resources/PhysicsState.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -127,13 +124,6 @@ struct PhysicsSystem::FreeBody {
     float SelfDistance{};
 };
 
-struct PhysicsSystem::DrawnParticles {
-    std::span<const glm::vec3> Positions{};
-    std::span<const glm::vec3> PreviousPositions{};
-    std::span<const float> Radii{};
-    std::span<const DistanceConstraint> Constraints{};
-};
-
 struct PhysicsSystem::MeshShape {
     Handle<MeshAsset> Mesh{};
     std::unique_ptr<TriangleBvh> Triangles{};
@@ -177,6 +167,10 @@ PhysicsSystem::PhysicsSystem(entt::registry& registry, GpuParticleSolver* const 
 }
 
 PhysicsSystem::~PhysicsSystem() {
+    // Its spans point into this system.
+    if (auto* const state{_registry.ctx().find<PhysicsState>()}) {
+        *state = {};
+    }
     _registry.on_destroy<ParticleBody>().disconnect(this);
     _registry.on_update<Rope>().disconnect(this);
     _registry.on_destroy<Rope>().disconnect(this);
@@ -254,18 +248,18 @@ void PhysicsSystem::Update(entt::registry& registry) {
         }
     }
 
-    const auto alpha{frameTime ? frameTime->FixedStepAlpha : 1.f};
-    const DrawnParticles particles{.Positions = _solver.GetPositions(),
-                                   .PreviousPositions = _previousPositions,
-                                   .Radii = _solver.GetRadii(),
-                                   .Constraints = _solver.GetDistanceConstraints()};
-    _writeClothShapes(registry, particles, alpha);
-    const auto* const showFlags{registry.ctx().find<const DebugShowFlags>()};
-    const auto areLinesShown{showFlags && showFlags->PhysicsLines};
-    if (areLinesShown) {
-        _drawDebugLines(registry, particles, alpha);
+    const PhysicsState state{.Positions = _solver.GetPositions(),
+                             .PreviousPositions = _previousPositions,
+                             .Radii = _solver.GetRadii(),
+                             .Constraints = _solver.GetDistanceConstraints(),
+                             .Solids = _solids,
+                             .Gpu = _findGpuBuffers(),
+                             .Alpha = frameTime ? frameTime->FixedStepAlpha : 1.f,
+                             .Origin = _origin};
+    _writeClothShapes(registry, state);
+    if (auto* const published{registry.ctx().find<PhysicsState>()}) {
+        *published = state;
     }
-    _writeParticleLines(registry, areLinesShown, alpha);
 }
 
 const ParticleSolver& PhysicsSystem::GetSolver() const {
@@ -738,9 +732,9 @@ glm::vec3 PhysicsSystem::_findWayOut(const std::span<const glm::vec3> points, co
 
 #pragma endregion
 
-#pragma region Drawing
+#pragma region Published
 
-void PhysicsSystem::_writeClothShapes(entt::registry& registry, const DrawnParticles& particles, const float alpha) const {
+void PhysicsSystem::_writeClothShapes(entt::registry& registry, const PhysicsState& state) const {
     auto* const shapes{registry.ctx().find<ClothShapes>()};
     if (!shapes) {
         return;
@@ -750,7 +744,7 @@ void PhysicsSystem::_writeClothShapes(entt::registry& registry, const DrawnParti
     shapes->GpuShapes.clear();
     shapes->GpuPositionBuffer = _gpuSolver ? _gpuSolver->GetPositionBuffer() : 0;
     shapes->GpuPreviousPositionBuffer = _gpuSolver ? _gpuSolver->GetPreviousPositionBuffer() : 0;
-    shapes->GpuAlpha = alpha;
+    shapes->GpuAlpha = state.Alpha;
     shapes->GpuOrigin = _origin;
     registry.view<const Cloth, const ParticleBody>().each([&](const entt::entity entity, const Cloth&, const ParticleBody& body) {
         const auto [first, count]{body.Particles};
@@ -761,42 +755,21 @@ void PhysicsSystem::_writeClothShapes(entt::registry& registry, const DrawnParti
         }
         shapes->Shapes.push_back({.Entity = entity, .First = static_cast<uint32_t>(shapes->Positions.size()), .Count = count});
         for (auto i{first}; i < first + count; ++i) {
-            shapes->Positions.push_back(glm::mix(particles.PreviousPositions[i], particles.Positions[i], alpha) + _origin);
+            shapes->Positions.push_back(glm::mix(state.PreviousPositions[i], state.Positions[i], state.Alpha) + state.Origin);
         }
     });
 }
 
-void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticles& drawn, const float alpha) const {
-    auto* const debugLines{registry.ctx().find<DebugLines>()};
-    if (!debugLines) {
-        return;
+GpuParticlesToDraw PhysicsSystem::_findGpuBuffers() const {
+    if (!_gpuSolver || _gpuSolver->GetParticleCount() == 0) {
+        return {};
     }
-    const ParticlesToDraw particles{.Positions = drawn.Positions,
-                                    .PreviousPositions = drawn.PreviousPositions,
-                                    .Radii = drawn.Radii,
-                                    .Constraints = drawn.Constraints,
-                                    .Alpha = alpha,
-                                    .Origin = _origin};
-    registry.view<const ParticleBody>().each([&](const ParticleBody& body) {
-        // The ones of the GPU are drawn there: see _writeParticleLines().
-        if (!body.IsOnGpu) {
-            VE::PhysicsDraw::AddBody(*debugLines, particles, body);
-        }
-    });
-    for (const auto plane : _planeEntities) {
-        VE::PhysicsDraw::AddPlane(*debugLines, TransformUtils::ComputeWorldTransform(registry, plane));
-    }
-    for (const auto& solid : _solids) {
-        VE::PhysicsDraw::AddSolid(*debugLines, solid, solid.Position + _origin);
-    }
-}
-
-void PhysicsSystem::_writeParticleLines(entt::registry& registry, const bool areDrawn, const float alpha) const {
-    auto* const lines{registry.ctx().find<ParticleLines>()};
-    if (!lines) {
-        return;
-    }
-    *lines = areDrawn && _gpuSolver ? VE::PhysicsDraw::MakeParticleLines(*_gpuSolver, alpha, _origin) : ParticleLines{};
+    return {.PositionBuffer = _gpuSolver->GetPositionBuffer(),
+            .PreviousPositionBuffer = _gpuSolver->GetPreviousPositionBuffer(),
+            .RadiusBuffer = _gpuSolver->GetVelocityBuffer(),
+            .ConstraintBuffer = _gpuSolver->GetDrawnConstraintBuffer(),
+            .ParticleCount = static_cast<uint32_t>(_gpuSolver->GetParticleCount()),
+            .ConstraintCount = static_cast<uint32_t>(_gpuSolver->GetDistanceConstraints().size())};
 }
 
 #pragma endregion

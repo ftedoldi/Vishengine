@@ -19,13 +19,16 @@ class GpuParticleSolver;
 class MeshStore;
 class TriangleBvh;
 struct MeshAsset;
+struct GpuParticlesToDraw;
 struct PhysicsSettings;
+struct PhysicsState;
 
 // Simulates Rope, Cloth and LooseParticles in fixed steps, against the colliders. Objects are on the CPU solver, or on the GPU
-// one when they ask for it (IsOnGpu). Runs before TransformSystem. See Docs/Physics.md.
+// one when they ask for it (IsOnGpu). Publishes where they are, and the colliders, in PhysicsState. Runs before TransformSystem.
+// See Docs/Physics.md.
 // reads: Rope, Cloth, LooseParticles, PlaneCollider, SphereCollider, BoxCollider, CapsuleCollider, MeshCollider, MeshNode, Mesh, RelativeTransform, Relationship,
-//        FrameTime (resource), PhysicsSettings (resource), DebugShowFlags (resource)
-// writes: ParticleBody, ClothShapes (resource), DebugLines (resource), ParticleLines (resource)
+//        FrameTime (resource), PhysicsSettings (resource)
+// writes: ParticleBody, ClothShapes (resource), PhysicsState (resource)
 class PhysicsSystem {
 public:
     // gpuSolver and meshes may be null, and must outlive the system. Only the system adds to gpuSolver.
@@ -51,7 +54,6 @@ private:
     struct Anchor;
     struct HeldBody;
     struct FreeBody;
-    struct DrawnParticles;
     struct MeshShape;
     struct SolidOwner;
     struct MovedPlane;
@@ -129,14 +131,12 @@ private:
 
 #pragma endregion
 
-#pragma region Drawing
+#pragma region Published
 
-    // particles: the ones of the CPU solver.
-    void _writeClothShapes(entt::registry& registry, const DrawnParticles& particles, float alpha) const;
+    void _writeClothShapes(entt::registry& registry, const PhysicsState& state) const;
 
-    void _drawDebugLines(entt::registry& registry, const DrawnParticles& drawn, float alpha) const;
-
-    void _writeParticleLines(entt::registry& registry, bool areDrawn, float alpha) const;
+    // Sends the constraints that are drawn, if they changed.
+    [[nodiscard]] GpuParticlesToDraw _findGpuBuffers() const;
 
 #pragma endregion
 

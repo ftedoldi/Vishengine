@@ -18,7 +18,9 @@
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Resources/FrameTime.h"
 #include "Debug/Draw/ParticleLines.h"
+#include "Debug/Systems/PhysicsDebugSystem.h"
 #include "Resources/PhysicsSettings.h"
+#include "Resources/PhysicsState.h"
 #include "Systems/PhysicsSystem.h"
 
 #include <entt/entt.hpp>
@@ -59,6 +61,7 @@ struct World {
     DebugLines& Debug{Registry.ctx().emplace<DebugLines>()};
     ParticleLines& Lines{Registry.ctx().emplace<ParticleLines>()};
     ClothShapes& Shapes{Registry.ctx().emplace<ClothShapes>()};
+    PhysicsState& State{Registry.ctx().emplace<PhysicsState>()};
 
     // After the registry it is connected to: destroyed before.
     std::unique_ptr<PhysicsSystem> System{};
@@ -173,6 +176,7 @@ protected:
             world->Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = Step, .FixedSteps = steps, .FixedStepSeconds = Step, .FixedStepAlpha = alpha});
             world->Debug.Lines.clear();
             world->System->Update(world->Registry);
+            PhysicsDebugSystem::Update(world->Registry);
         }
     }
 

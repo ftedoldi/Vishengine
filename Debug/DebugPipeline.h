@@ -12,7 +12,7 @@
 class DebugPipeline {
 public:
     /**
-     * @brief Draws the debug layers of every target.
+     * @brief Makes the debug lines of the game, and draws the debug layers of every target.
      * @param registry Registry of the scene.
      * @param context What the passes of the game drew with, this frame.
      */
