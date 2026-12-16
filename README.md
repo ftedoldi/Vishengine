@@ -92,7 +92,7 @@ application (`EditorApplication` or `Game`).
 
 ## Requirements
 
-- A C++26 compiler: built and tested with GCC 15.2 (MinGW)
+- A C++26 compiler with static reflection: built and tested with GCC 16.2 (MinGW), which needs `-freflection` (set by CMake)
 - [CMake](https://cmake.org/) **3.28** or newer
 - An OpenGL 4.x capable GPU and up-to-date drivers
 - Git (with submodule support)

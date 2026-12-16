@@ -7,7 +7,7 @@ description: Use it whenever you write, review or refactor C++ in Vishengine, al
 
 The goal is the same as in `entt-ecs-architecture`: simple, correct and fast code. This skill is about the C++ itself: what a function takes and returns, who owns what, what is `const`, how an error is reported.
 
-It is the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines) (ids in parentheses), minus the parts written for object-oriented code. Standard: **C++26**, the newest (`cxx_std_26` in `CMakeLists.txt`), with `/W4` or `-Wall -Wextra -Wpedantic`. The compiler is GCC 15 (MinGW), which does not have all of it yet: see "C++23 and C++26".
+It is the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines) (ids in parentheses), minus the parts written for object-oriented code. Standard: **C++26**, the newest (`cxx_std_26` in `CMakeLists.txt`), with `/W4` or `-Wall -Wextra -Wpedantic`. The compiler is GCC 16 (MinGW), with `-freflection`, which does not have all of it yet: see "C++23 and C++26".
 
 This skill is kept up to date with what is decided while working on the project: when a discussion changes a rule, change it here too. If a rule costs more than it gives in a specific case, say so before applying it.
 
@@ -60,17 +60,16 @@ The newest standard is there to be used: where it says something more directly, 
 | `std::size_t index{0}` | `auto index{0uz}` |
 | `= delete;` with a comment that says why | `= delete("owns an OpenGL framebuffer");`, when the reason helps who gets the error |
 
-**Not in our compiler yet** (checked by compiling with GCC 15.2 on 2026-12-02). Do not write them, and do not work around them with a library:
+**Arrived with GCC 16.2** (checked by compiling and running with GCC 16.2 on 2026-12-16): `std::optional<T&>`, `std::function_ref`, `std::inplace_vector`, `std::mdspan`, and the static reflection, `^^T`, splices `[:r:]`, `template for` and annotations `[[=value]]` (P2996, P3394). The reflection is how the descriptions of the components are filled: see `Docs/Reflection.md`. clang-tidy (LLVM 22) and CLion before 2026.2 cannot parse it, so it stays in the few files that need it, and out of the headers that many files include. A value of an annotation must be usable as a template argument: a string literal in it goes through `std::define_static_string`.
+
+**Not in our compiler yet** (same check). Do not write them, and do not work around them with a library:
 
 | Missing | Until then |
 |---|---|
-| contracts: `pre`, `post`, `contract_assert` | `assert` |
-| `std::optional<T&>` | a pointer that may be null |
-| `std::function_ref` | a template parameter for the callable |
-| `std::inplace_vector`, `std::hive`, `std::mdspan` | `std::array` with a count, `std::vector`, an index computed by hand |
-| reflection: `^^T`, `<meta>` | the fields are registered by hand with `entt::meta` (`Core/Reflection/Reflection.h`) |
+| contracts: `pre`, `post`, `contract_assert`: they compile with `-fcontracts`, but on MinGW the program must define `handle_contract_violation`, and the project does not yet | `assert` |
+| `std::hive` | `std::vector` |
 | `import std;` | `#include` |
-| `std::print`, `std::stacktrace`: they compile, but on MinGW they need one more library to link | `Log`, which formats with `std::format` |
+| `std::print`, `std::stacktrace`: they compile, but on MinGW they need one more library to link (`stdc++exp`) | `Log`, which formats with `std::format` |
 
 Before using anything of C++23 or C++26 that is in neither table, compile three lines that use it with the compiler of the project: a feature of the standard that the library does not have yet fails only there. When the compiler is updated, check the second table again and move what has arrived.
 
