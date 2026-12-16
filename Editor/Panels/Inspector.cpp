@@ -65,8 +65,18 @@ Look LookOf(const VE::Reflection::ComponentCategory category) {
     std::unreachable();
 }
 
+void DrawDescription(const char* const description) {
+    ImGui::PushTextWrapPos(0.f);
+    ImGui::TextColored(EditorTheme::Colors::TextMuted, "%s", description);
+    ImGui::PopTextWrapPos();
+}
+
 // The fields without a group in a table, then each group under its title, in a table of its own.
 bool DrawFields(const entt::meta_type type, entt::meta_any& component) {
+    // A component without fields, as a tag, has no table.
+    if (type.data().begin() == type.data().end()) {
+        return false;
+    }
     bool changed{false};
     std::string_view group{};
     bool isTableOpen{EditorWidgets::BeginPropertyTable("Fields")};
@@ -186,7 +196,7 @@ bool DrawField(const entt::meta_data field, entt::meta_any& component) {
         const auto [min, max]{ToUintLimits(info)};
         changed = EditorWidgets::Uvec3Property(label, *threeCounts, min, max);
     } else if (auto* const vector{value.try_cast<glm::vec3>()}) {
-        changed = EditorWidgets::Vec3Property(label, *vector, 0.f, info.Speed, info.Format);
+        changed = EditorWidgets::Vec3Property(label, *vector, 0.f, info.Speed, info.Min, info.Max, info.Format);
     } else if (value.type().is_enum()) {
         changed = DrawEnumField(label, value);
     } else {
@@ -210,7 +220,8 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
         if (!type || !type.func(Reflection::ReplaceId)) {
             continue;
         }
-        const auto [icon, color]{LookOf(InfoOf(type).Category)};
+        const Reflection::ComponentInfo& info{InfoOf(type)};
+        const auto [icon, color]{LookOf(info.Category)};
         bool removeRequested{false};
         const bool isOpen{EditorWidgets::BeginComponent(LabelOf(type), icon, color, &removeRequested)};
         if (removeRequested) {
@@ -218,6 +229,9 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
         }
         if (!isOpen) {
             continue;
+        }
+        if (info.Description != nullptr) {
+            DrawDescription(info.Description);
         }
         // original refers to the component; edited is a copy.
         const entt::meta_any original{type.from_void(storage.value(entity))};

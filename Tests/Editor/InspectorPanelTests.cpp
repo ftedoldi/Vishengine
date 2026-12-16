@@ -6,9 +6,14 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
 #include "Components/Name.h"
+#include "Components/Physics/BoxCollider.h"
+#include "Components/Physics/CapsuleCollider.h"
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
+#include "Components/Physics/MeshCollider.h"
+#include "Components/Physics/PlaneCollider.h"
 #include "Components/Physics/Rope.h"
+#include "Components/Physics/SphereCollider.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Coordinates/CoordinateUtils.h"
@@ -662,6 +667,11 @@ protected:
         entt::meta_reset<Cloth>();
         entt::meta_reset<ClothPins>();
         entt::meta_reset<LooseParticles>();
+        entt::meta_reset<PlaneCollider>();
+        entt::meta_reset<SphereCollider>();
+        entt::meta_reset<BoxCollider>();
+        entt::meta_reset<CapsuleCollider>();
+        entt::meta_reset<MeshCollider>();
     }
 };
 
@@ -805,6 +815,62 @@ TEST_F(EngineComponentsTest, TheTotalOfTheLooseParticlesCanOnlyBeRead) {
     entt::meta_any particles{LooseParticles{.Counts{2, 3, 4}}};
     EXPECT_EQ(total.get(particles).cast<uint32_t>(), 24u);
     EXPECT_FALSE(total.set(particles, 5u));
+}
+
+TEST_F(EngineComponentsTest, AddsASphereColliderWithABoxAsLargeAsItIs) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    AddComponent("Sphere Collider");
+    ASSERT_TRUE((Registry.all_of<SphereCollider, BoundingBox, RelativeTransform>(entity)));
+    EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(entity).Box.Max, glm::vec3{0.5f}, 0.f);
+}
+
+TEST_F(EngineComponentsTest, KeepsTheRadiusOfASphereColliderAboveAMillimeter) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddSphereCollider(Registry, entity);
+    Inspect(entity);
+    Gui.EnterText(Property("Sphere Collider", "Fields", "Radius").Str("##value"), "0");
+    EXPECT_FLOAT_EQ(Registry.get<SphereCollider>(entity).Radius, 0.001f);
+}
+
+TEST_F(EngineComponentsTest, KeepsTheHalfSizeOfABoxColliderAboveAMillimeter) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddBoxCollider(Registry, entity);
+    Inspect(entity);
+    Gui.EnterText(Property("Box Collider", "Fields", "Half size").Str("Y").Str("##value"), "0");
+    EXPECT_VEC3_NEAR(Registry.get<BoxCollider>(entity).HalfSize, glm::vec3(0.5f, 0.001f, 0.5f), 0.f);
+}
+
+TEST_F(EngineComponentsTest, EditsTheHalfHeightOfACapsuleCollider) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddCapsuleCollider(Registry, entity);
+    Inspect(entity);
+    Gui.EnterText(Property("Capsule Collider", "Fields", "Half height").Str("##value"), "2");
+    EXPECT_FLOAT_EQ(Registry.get<CapsuleCollider>(entity).HalfHeight, 2.f);
+}
+
+TEST_F(EngineComponentsTest, RemovesAPlaneCollider) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddPlaneCollider(Registry, entity);
+    Inspect(entity);
+    RemoveComponent("Plane Collider");
+    EXPECT_FALSE(Registry.all_of<PlaneCollider>(entity));
+}
+
+TEST_F(EngineComponentsTest, AddsAMeshColliderToAMeshNode) {
+    const auto node{SceneTesting::MakeNode(Registry)};
+    static_cast<void>(SceneTesting::AddMeshEntity(Registry, node));
+    Inspect(node);
+    AddComponent("Mesh Collider");
+    EXPECT_TRUE(Registry.all_of<MeshCollider>(node));
+}
+
+TEST_F(EngineComponentsTest, DoesNotAddAMeshColliderToAnEntityWithoutMeshes) {
+    const auto node{SceneTesting::MakeNode(Registry)};
+    Inspect(node);
+    AddComponent("Mesh Collider");
+    EXPECT_FALSE(Registry.all_of<MeshCollider>(node));
 }
 
 TEST_F(EngineComponentsTest, AddsLooseParticlesWithWhatTheyNeed) {

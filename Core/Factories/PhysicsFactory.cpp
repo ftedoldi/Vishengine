@@ -1,6 +1,7 @@
 #include "PhysicsFactory.h"
 
 #include "Components/BoundingBox.h"
+#include "Components/MeshNode.h"
 #include "Components/Physics/PlaneCollider.h"
 #include "Core/TransformUtils.h"
 
@@ -69,6 +70,10 @@ void AddCapsuleCollider(entt::registry& registry, const entt::entity entity, con
 void AddMeshCollider(entt::registry& registry, const entt::entity entity) {
     static_cast<void>(registry.get_or_emplace<MeshCollider>(entity));
     TransformUtils::AddTransform(registry, entity);
+}
+
+bool CanAddMeshCollider(const entt::registry& registry, const entt::entity entity) {
+    return registry.all_of<MeshNode>(entity) && !registry.all_of<MeshCollider>(entity);
 }
 
 #pragma endregion

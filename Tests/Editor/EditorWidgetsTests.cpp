@@ -184,6 +184,32 @@ TEST_F(EditorWidgetsTest, Vec3PropertyAxisButtonsResetOneComponent) {
     EXPECT_EQ(changes, 1);
 }
 
+TEST_F(EditorWidgetsTest, Vec3PropertyKeepsEachCoordinateInsideTheLimits) {
+    glm::vec3 value{1.f, 2.f, 3.f};
+    Show([&] {
+        if (EditorWidgets::BeginPropertyTable("Table")) {
+            EditorWidgets::Vec3Property("Vector", value, 0.f, 0.05f, 0.5f, 4.f);
+            EditorWidgets::EndPropertyTable();
+        }
+    });
+    const auto property{Path().Str("Table").Str("Vector")};
+    Gui.EnterText(property.Str("X").Str("##value"), "0");
+    Gui.EnterText(property.Str("Z").Str("##value"), "9");
+    EXPECT_VEC3_NEAR(value, glm::vec3(0.5f, 2.f, 4.f), 0.f);
+}
+
+TEST_F(EditorWidgetsTest, AnAxisButtonResetsInsideTheLimits) {
+    glm::vec3 value{1.f, 2.f, 3.f};
+    Show([&] {
+        if (EditorWidgets::BeginPropertyTable("Table")) {
+            EditorWidgets::Vec3Property("Vector", value, 0.f, 0.05f, 0.5f, 4.f);
+            EditorWidgets::EndPropertyTable();
+        }
+    });
+    Gui.Activate(Path().Str("Table").Str("Vector").Str("Y").Str("Y"));
+    EXPECT_VEC3_NEAR(value, glm::vec3(1.f, 0.5f, 3.f), 0.f);
+}
+
 TEST_F(EditorWidgetsTest, Vec2PropertyNamesItsFieldsAfterTheirAxes) {
     glm::vec2 value{1.f, 2.f};
     Show([&] {

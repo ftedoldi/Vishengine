@@ -66,6 +66,8 @@ struct ComponentInfo {
     const char* Label{};
     /** @brief What the component is for. */
     ComponentCategory Category{ComponentCategory::General};
+    /** @brief What the component does, shown above its fields. Null: nothing. */
+    const char* Description{};
 };
 
 /**

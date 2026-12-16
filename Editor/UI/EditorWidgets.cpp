@@ -98,14 +98,15 @@ bool AxisDrag(const char* const id, const char* const axisLabel, const ImVec4 ax
               const float resetValue, const float speed, const float min, const float max, const char* const format,
               const float width) {
     ImGui::PushID(id);
+    // min = max = 0 means no limits, as in FloatProperty.
+    const bool hasLimits{min != 0.f || max != 0.f};
+    const float reset{hasLimits ? std::clamp(resetValue, min, max) : resetValue};
     bool changed{false};
-    if (AxisButton(axisLabel, axisColor, static_cast<double>(resetValue))) {
-        value = resetValue;
+    if (AxisButton(axisLabel, axisColor, static_cast<double>(reset))) {
+        value = reset;
         changed = true;
     }
     ImGui::SetNextItemWidth(std::max(1.f, width - AxisButtonWidth()));
-    // min = max = 0 means no limits, as in FloatProperty.
-    const bool hasLimits{min != 0.f || max != 0.f};
     changed |= ImGui::DragFloat("##value", &value, speed, min, max, format,
                                 hasLimits ? ImGuiSliderFlags_AlwaysClamp : ImGuiSliderFlags_None);
     ImGui::PopID();
@@ -404,18 +405,18 @@ bool ChoiceProperty(const char* const label, int& choice, const std::span<const 
 }
 
 bool Vec3Property(const char* const label, glm::vec3& value, const float resetValue, const float speed,
-                  const char* const format) {
+                  const float min, const float max, const char* const format) {
     ImGui::PushID(label);
     BeginPropertyRow(label);
 
     const float spacing{ImGui::GetStyle().ItemInnerSpacing.x};
     const float fieldWidth{AxisFieldWidth(3.f)};
 
-    bool changed{AxisDrag("X", "X", EditorTheme::Colors::AxisX, value.x, resetValue, speed, 0.f, 0.f, format, fieldWidth)};
+    bool changed{AxisDrag("X", "X", EditorTheme::Colors::AxisX, value.x, resetValue, speed, min, max, format, fieldWidth)};
     ImGui::SameLine(0.f, spacing);
-    changed |= AxisDrag("Y", "Y", EditorTheme::Colors::AxisY, value.y, resetValue, speed, 0.f, 0.f, format, fieldWidth);
+    changed |= AxisDrag("Y", "Y", EditorTheme::Colors::AxisY, value.y, resetValue, speed, min, max, format, fieldWidth);
     ImGui::SameLine(0.f, spacing);
-    changed |= AxisDrag("Z", "Z", EditorTheme::Colors::AxisZ, value.z, resetValue, speed, 0.f, 0.f, format, fieldWidth);
+    changed |= AxisDrag("Z", "Z", EditorTheme::Colors::AxisZ, value.z, resetValue, speed, min, max, format, fieldWidth);
 
     ImGui::PopID();
     return changed;

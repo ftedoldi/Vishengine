@@ -54,6 +54,14 @@ void AddCapsuleCollider(entt::registry& registry, entt::entity entity, const Cap
 // Makes the meshes of entity, a mesh node, surfaces that the particles do not go through (see MeshCollider).
 void AddMeshCollider(entt::registry& registry, entt::entity entity);
 
+/**
+ * @brief Tells whether the meshes of an entity can become surfaces that the particles do not go through.
+ * @param registry Registry of the entity.
+ * @param entity Entity to check.
+ * @return True if the entity is a mesh node without a MeshCollider.
+ */
+[[nodiscard]] bool CanAddMeshCollider(const entt::registry& registry, entt::entity entity);
+
 #pragma endregion
 
 }

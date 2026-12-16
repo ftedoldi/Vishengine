@@ -77,6 +77,8 @@ One `FieldInfo` serves every kind of field, and each widget takes what it needs 
 reads the limits as whole numbers. One struct for each kind would make the registration choose the right one, for a gain of
 a few bytes kept once for each field of the program. Min and Max both 0 mean no limits, as for `EditorWidgets::FloatProperty`,
 which clamps only when it is given some. The unit is in the format (`"%.3f kg"`), as the inspector written by hand does.
+The letter of an axis resets its coordinate to 0, moved inside the limits: the half size of a box goes to a millimeter, its
+smallest, and the size of a cloth to a centimeter.
 
 ## An enum is the list of its values
 
@@ -118,7 +120,11 @@ of the section and a `ComponentCategory`, not an icon and a color: `ComponentInf
 icons and the colors of the editor, and the game registers its components without depending on the editor. The inspector
 turns the category into an icon and a color (`LookOf` in `Editor/Panels/Inspector.cpp`), those that the inspector written by hand
 gives to the physics. Only the categories of what is registered exist: a component whose icon differs from the others of its
-kind, as the lights, will need a category of its own or an icon in `ComponentInfo`.
+kind, as the lights, will need a category of its own or an icon in `ComponentInfo`. The mesh collider had the icon of the
+meshes in the inspector written by hand, and now has the one of the physics.
+
+`ComponentInfo::Description` is a sentence shown above the fields. The plane and the mesh collider have no fields: what they
+do is all the inspector can say of them, and their section has no table.
 
 The groups of fields are in `FieldInfo::Group`, one for each field, so that a group needs no description of its own: the
 inspector walks the fields in the order they were registered and starts a table under a title where the group changes. So

@@ -1,8 +1,13 @@
 #include "EngineReflection.h"
 
+#include "Components/Physics/BoxCollider.h"
+#include "Components/Physics/CapsuleCollider.h"
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
+#include "Components/Physics/MeshCollider.h"
+#include "Components/Physics/PlaneCollider.h"
 #include "Components/Physics/Rope.h"
+#include "Components/Physics/SphereCollider.h"
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/Reflection/Reflection.h"
 
@@ -36,6 +41,47 @@ void AddCloth(entt::registry& registry, const entt::entity entity) {
 
 void AddLooseParticles(entt::registry& registry, const entt::entity entity) {
     PhysicsFactory::AddLooseParticles(registry, entity);
+}
+
+// The colliders are added with their transform, and those that have a size with a box as large as they are to pick them with.
+void AddSphereCollider(entt::registry& registry, const entt::entity entity) {
+    PhysicsFactory::AddSphereCollider(registry, entity);
+}
+
+void AddBoxCollider(entt::registry& registry, const entt::entity entity) {
+    PhysicsFactory::AddBoxCollider(registry, entity);
+}
+
+void AddCapsuleCollider(entt::registry& registry, const entt::entity entity) {
+    PhysicsFactory::AddCapsuleCollider(registry, entity);
+}
+
+// Of the sizes of the colliders, which are in the space of their entity.
+constexpr const char* EntitySpaceTooltip{"In the space of its entity: as large as its scale makes it"};
+
+void RegisterColliders() {
+    VE::Reflection::RegisterComponent<PlaneCollider, &PhysicsFactory::AddPlaneCollider>("PlaneCollider")
+        .custom<ComponentInfo>(ComponentInfo{.Label = "Plane Collider", .Category = VE::Reflection::ComponentCategory::Physics, .Description = "Through its entity: the particles stay on the side of its Y axis."});
+
+    VE::Reflection::RegisterComponent<SphereCollider, &AddSphereCollider>("SphereCollider")
+        .custom<ComponentInfo>(ComponentInfo{.Label = "Sphere Collider", .Category = VE::Reflection::ComponentCategory::Physics})
+        .data<&SphereCollider::Radius>("Radius")
+        .custom<FieldInfo>(FieldInfo{.Tooltip = EntitySpaceTooltip, .Speed = 0.01f, .Min = 0.001f, .Max = 1000.f});
+
+    VE::Reflection::RegisterComponent<BoxCollider, &AddBoxCollider>("BoxCollider")
+        .custom<ComponentInfo>(ComponentInfo{.Label = "Box Collider", .Category = VE::Reflection::ComponentCategory::Physics})
+        .data<&BoxCollider::HalfSize>("HalfSize")
+        .custom<FieldInfo>(FieldInfo{.Label = "Half size", .Tooltip = EntitySpaceTooltip, .Speed = 0.01f, .Min = 0.001f, .Max = 1000.f});
+
+    VE::Reflection::RegisterComponent<CapsuleCollider, &AddCapsuleCollider>("CapsuleCollider")
+        .custom<ComponentInfo>(ComponentInfo{.Label = "Capsule Collider", .Category = VE::Reflection::ComponentCategory::Physics})
+        .data<&CapsuleCollider::Radius>("Radius")
+        .custom<FieldInfo>(FieldInfo{.Tooltip = EntitySpaceTooltip, .Speed = 0.01f, .Min = 0.001f, .Max = 1000.f})
+        .data<&CapsuleCollider::HalfHeight>("HalfHeight")
+        .custom<FieldInfo>(FieldInfo{.Label = "Half height", .Tooltip = "Half the length of its axis, along the Y of its entity, between the centers of its round ends", .Speed = 0.01f, .Min = 0.f, .Max = 1000.f});
+
+    VE::Reflection::RegisterComponent<MeshCollider, &PhysicsFactory::AddMeshCollider, &PhysicsFactory::CanAddMeshCollider>("MeshCollider")
+        .custom<ComponentInfo>(ComponentInfo{.Label = "Mesh Collider", .Category = VE::Reflection::ComponentCategory::Physics, .Description = "The triangles of its meshes, each with two sides: the particles stay on the side they come from. Nothing is inside."});
 }
 
 uint32_t CountParticles(const LooseParticles& particles) {
@@ -116,6 +162,7 @@ void RegisterEngineComponents() {
     RegisterRope();
     RegisterCloth();
     RegisterLooseParticles();
+    RegisterColliders();
 }
 
 }
