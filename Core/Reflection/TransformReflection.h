@@ -3,7 +3,7 @@
 namespace VE::Reflection {
 
 /**
- * @brief Registers Transform, by its fields, and RelativeTransform, hidden in the inspector.
+ * @brief Registers Transform, by its fields, and RelativeTransform.
  *
  * A RelativeTransform is added and replaced as TransformUtils does it, and cannot be removed.
  */

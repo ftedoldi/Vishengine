@@ -1,9 +1,20 @@
 #pragma once
 
+#include "Core/Reflection/Annotations.h"
+
 #include <entt/entt.hpp>
 
+#include <algorithm>
 #include <concepts>
 #include <cstdint>
+#include <ranges>
+#include <string>
+#include <string_view>
+#include <type_traits>
+
+#if defined(__cpp_impl_reflection)
+#include <meta>
+#endif
 
 /**
  * @brief Runtime descriptions of the components, for code that works with components whose types it does not know.
@@ -23,58 +34,6 @@ inline constexpr entt::id_type AddId{entt::hashed_string::value("Add")};
 
 /** @brief Identifier of the function that tells whether a registered component can be added to an entity. */
 inline constexpr entt::id_type CanAddId{entt::hashed_string::value("CanAdd")};
-
-/**
- * @brief How the editor shows a field of a registered component, and the values it lets the user give it.
- *
- * Attached to a field with custom<FieldInfo>() right after the field is registered. The texts must be string literals.
- */
-struct FieldInfo {
-    /** @brief Shown instead of the name of the field. Null: the name. */
-    const char* Label{};
-    /** @brief What the field is for, shown when the pointer rests on it. Null: nothing. */
-    const char* Tooltip{};
-    /** @brief How much the value changes for each pixel the mouse drags it. */
-    float Speed{0.05f};
-    /** @brief Smallest value the user can give. Min and Max both 0: no limits. Not negative for an unsigned field. */
-    float Min{};
-    /** @brief Largest value the user can give. */
-    float Max{};
-    /** @brief printf format of a floating point value, with its unit: "%.3f kg". */
-    const char* Format{"%.3f"};
-    /** @brief Letters of the axes along which the two coordinates of a glm::vec2 or glm::uvec2 lie, as "XZ". */
-    const char* Axes{"XY"};
-    /** @brief Title of the group the field is shown in, below the fields without one. Null: no group. The fields of a
-     *  group are registered one after the other. */
-    const char* Group{};
-    /** @brief True for a glm::vec3 that is a color, red, green and blue from 0 to 1. */
-    bool IsColor{};
-};
-
-/** @brief What a component is for, which the editor shows with an icon and a color. */
-enum class ComponentCategory : uint8_t {
-    General,
-    Physics,
-    Light,
-};
-
-/**
- * @brief How the editor shows a registered component.
- *
- * Attached to the type with custom<ComponentInfo>() on the factory returned by RegisterComponent, before any field. The
- * texts must be string literals.
- */
-struct ComponentInfo {
-    /** @brief Shown instead of the name of the type. Null: the name. */
-    const char* Label{};
-    /** @brief What the component is for. */
-    ComponentCategory Category{ComponentCategory::General};
-    /** @brief What the component does, shown above its fields. Null: nothing. */
-    const char* Description{};
-    /** @brief True for a component that the inspector neither shows nor offers to add, because the editor shows it in its
-     *  own way. It is still saved with the scene. */
-    bool IsHiddenInInspector{};
-};
 
 /**
  * @brief An action that the editor offers on a registered component, as a button.
@@ -148,17 +107,26 @@ template<typename Operations>
 concept RemovingOperations = requires(entt::registry& registry, entt::entity entity) { Operations::Remove(registry, entity); };
 
 /**
- * @brief Registers a component type, so that it can be found by name, inspected, added, replaced and, if its operations
- * can, removed.
+ * @brief Registers a type by its public fields, each with its own name and the VE::Reflection::FieldInfo it is annotated
+ * with, so that a component whose field has this type can be inspected. The enums of the fields are registered with their
+ * enumerators.
+ * @tparam T Type of the value. Must be copyable.
+ * @return Factory of the type.
+ */
+template<std::copyable T>
+entt::meta_factory<T> RegisterFields();
+
+/**
+ * @brief Registers a component type with its name, the VE::Reflection::ComponentInfo it is annotated with and its fields as
+ * RegisterFields does, so that it can be found by name, inspected, added, replaced and, if its operations can, removed.
  * @tparam T Type of the component. Must be copyable.
  * @tparam Operations What adds, replaces and removes a T on an entity. A component that must be added with what else the
  * entity needs, or changed only in some way, has operations of its own. A component whose operations have no Remove cannot
  * be removed.
- * @param name Name of the type. Must be a string literal.
- * @return Factory to which the fields of the component are added, with names that are string literals.
+ * @return Factory to which more is added, as a field computed from the others, with a name that is a string literal.
  */
 template<std::copyable T, ComponentOperationsOf<T> Operations = ComponentOperations<T>>
-entt::meta_factory<T> RegisterComponent(const char* name);
+entt::meta_factory<T> RegisterComponent();
 
 /**
  * @brief Replaces the component of an entity with a value whose type is known only at runtime.
@@ -223,18 +191,106 @@ void ComponentOperations<T>::Remove(entt::registry& registry, const entt::entity
     registry.remove<T>(entity);
 }
 
-template<std::copyable T, ComponentOperationsOf<T> Operations>
-entt::meta_factory<T> RegisterComponent(const char* const name) {
+// What follows reads the types with the reflection of C++26, which the tools that cannot read it yet do not see: to them
+// the two functions are only declared.
+#if defined(__cpp_impl_reflection)
+
+namespace Detail {
+
+// "HalfSize" as "Half size", or as "Half Size" when each word keeps its capital.
+consteval std::string WordsOf(const std::string_view name, const bool areWordsCapitalized) {
+    std::string words{};
+    for (const auto [index, letter] : std::views::enumerate(name)) {
+        const bool startsAWord{index > 0 && letter >= 'A' && letter <= 'Z' && name[index - 1] >= 'a' && name[index - 1] <= 'z'};
+        if (startsAWord) {
+            words += ' ';
+        }
+        words += startsAWord && !areWordsCapitalized ? static_cast<char>(letter - 'A' + 'a') : letter;
+    }
+    return words;
+}
+
+// A name too long for the array stops the compilation, which does not write outside an array.
+template<std::size_t Size>
+consteval void CopyText(char (&text)[Size], const std::string_view value) {
+    std::ranges::copy(value, text);
+}
+
+// What a declaration is annotated with, or the default.
+template<typename Info>
+consteval Info AnnotationOf(const std::meta::info annotated) {
+    const auto annotations{std::meta::annotations_of_with_type(annotated, ^^Info)};
+    return annotations.empty() ? Info{} : std::meta::extract<Info>(annotations.front());
+}
+
+consteval FieldInfo FieldInfoOf(const std::meta::info field) {
+    FieldInfo info{AnnotationOf<FieldInfo>(field)};
+    if (info.Label[0] == '\0') {
+        CopyText(info.Label, WordsOf(std::meta::identifier_of(field), false));
+    }
+    return info;
+}
+
+consteval ComponentInfo ComponentInfoOf(const std::meta::info type) {
+    ComponentInfo info{AnnotationOf<ComponentInfo>(type)};
+    if (info.Label[0] == '\0') {
+        CopyText(info.Label, WordsOf(std::meta::identifier_of(type), true));
+    }
+    return info;
+}
+
+template<typename Enum>
+    requires std::is_enum_v<Enum>
+void RegisterEnumerators() {
+    entt::meta_factory<Enum> factory{};
+    factory.type(std::define_static_string(std::meta::identifier_of(^^Enum)));
+    template for (constexpr std::meta::info enumerator : std::define_static_array(std::meta::enumerators_of(^^Enum))) {
+        factory.template data<([:enumerator:])>(std::define_static_string(std::meta::identifier_of(enumerator)));
+    }
+}
+
+template<typename T>
+void RegisterFieldsOf(entt::meta_factory<T>& factory) {
+    constexpr auto access{std::meta::access_context::unprivileged()};
+    template for (constexpr std::meta::info field : std::define_static_array(std::meta::nonstatic_data_members_of(^^T, access))) {
+        constexpr FieldInfo info{FieldInfoOf(field)};
+        factory.template data<&[:field:]>(std::define_static_string(std::meta::identifier_of(field))).template custom<FieldInfo>(info);
+        using Field = [:std::meta::type_of(field):];
+        if constexpr (std::is_enum_v<Field>) {
+            RegisterEnumerators<Field>();
+        }
+    }
+}
+
+}
+
+template<std::copyable T>
+entt::meta_factory<T> RegisterFields() {
     entt::meta_factory<T> factory{};
-    factory.type(name)
+    factory.type(std::define_static_string(std::meta::identifier_of(^^T)));
+    Detail::RegisterFieldsOf(factory);
+    return entt::meta_factory<T>{};
+}
+
+template<std::copyable T, ComponentOperationsOf<T> Operations>
+entt::meta_factory<T> RegisterComponent() {
+    constexpr ComponentInfo info{Detail::ComponentInfoOf(^^T)};
+    entt::meta_factory<T> factory{};
+    factory.type(std::define_static_string(std::meta::identifier_of(^^T)))
+        .template custom<ComponentInfo>(info)
         .template func<&Operations::Add>(AddId)
         .template func<&Operations::CanAdd>(CanAddId)
         .template func<&Operations::Replace>(ReplaceId);
     if constexpr (RemovingOperations<Operations>) {
         factory.template func<&Operations::Remove>(RemoveId);
     }
-    // A new factory, so that what is added belongs to the type and not to the function.
+    Detail::RegisterFieldsOf(factory);
+    // A new factory, so that what is added belongs to the type and not to the last field.
     return entt::meta_factory<T>{};
 }
+
+#elif !defined(__clang__)
+#error "The reflection of C++26 is needed: GCC 16 or newer, with -std=c++26 -freflection"
+#endif
 
 }

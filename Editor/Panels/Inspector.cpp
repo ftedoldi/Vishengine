@@ -42,9 +42,14 @@ const VE::Reflection::ComponentInfo& InfoOf(const entt::meta_type type) {
     return registered != nullptr ? *registered : NoComponentInfo;
 }
 
+// The texts of the infos are empty when they say nothing.
+bool IsEmpty(const char* const text) {
+    return text[0] == '\0';
+}
+
 const char* LabelOf(const entt::meta_type type) {
     const char* const label{InfoOf(type).Label};
-    return label != nullptr ? label : ToLabel(type.name());
+    return IsEmpty(label) ? ToLabel(type.name()) : label;
 }
 
 struct Addable {
@@ -79,11 +84,22 @@ bool DrawFields(const entt::meta_type type, entt::meta_any& component) {
         return false;
     }
     bool changed{false};
+    if (EditorWidgets::BeginPropertyTable("Fields")) {
+        for (auto&& [_, field] : type.data()) {
+            if (IsEmpty(InfoOf(field).Group)) {
+                changed |= VE::Inspector::DrawField(field, component);
+            }
+        }
+        EditorWidgets::EndPropertyTable();
+    }
     std::string_view group{};
-    bool isTableOpen{EditorWidgets::BeginPropertyTable("Fields")};
+    bool isTableOpen{false};
     for (auto&& [_, field] : type.data()) {
         const char* const fieldGroup{InfoOf(field).Group};
-        if (fieldGroup != nullptr && fieldGroup != group) {
+        if (IsEmpty(fieldGroup)) {
+            continue;
+        }
+        if (fieldGroup != group) {
             if (isTableOpen) {
                 EditorWidgets::EndPropertyTable();
             }
@@ -176,7 +192,7 @@ namespace VE::Inspector {
 
 bool DrawField(const entt::meta_data field, entt::meta_any& component) {
     const Reflection::FieldInfo& info{InfoOf(field)};
-    const char* const label{info.Label != nullptr ? info.Label : ToLabel(field.name())};
+    const char* const label{IsEmpty(info.Label) ? ToLabel(field.name()) : info.Label};
     entt::meta_any value{field.get(component)};
     bool changed{false};
     if (field.is_const()) {
@@ -205,7 +221,7 @@ bool DrawField(const entt::meta_data field, entt::meta_any& component) {
     } else {
         EditorWidgets::ReadOnlyProperty(label, "No widget for this type");
     }
-    if (info.Tooltip != nullptr) {
+    if (!IsEmpty(info.Tooltip)) {
         ImGui::SetItemTooltip("%s", info.Tooltip);
     }
     return changed && field.set(component, value);
@@ -234,7 +250,7 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
         if (!isOpen) {
             continue;
         }
-        if (info.Description != nullptr) {
+        if (!IsEmpty(info.Description)) {
             DrawDescription(info.Description);
         }
         // original refers to the component; edited is a copy.

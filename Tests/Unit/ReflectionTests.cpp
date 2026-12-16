@@ -23,9 +23,11 @@ struct NeverRegistered {
 };
 
 // Stands in for a component of the game: the engine does not know it.
-struct Worker {
+struct VE_COMPONENT(.Label = "Yard worker", .Category = VE::Reflection::ComponentCategory::Physics) Worker {
+    VE_FIELD(.Label = "Strength left", .Min = 0.f, .Max = 100.f, .Format = "%.1f N")
     float Strength{80.f};
     float Fatigue{0.f};
+    float HoursWorked{0.f};
 };
 
 // What the engine would write once: the names and the values of the fields of any described component.
@@ -106,7 +108,7 @@ struct UpdateListener {
 class ReplaceTest : public testing::Test {
 protected:
     ReplaceTest() {
-        VE::Reflection::RegisterComponent<Worker>("Worker").data<&Worker::Strength>("Strength").data<&Worker::Fatigue>("Fatigue");
+        VE::Reflection::RegisterComponent<Worker>();
         Registry.on_update<Worker>().connect<&UpdateListener::OnUpdate>(Listener);
     }
 
@@ -163,11 +165,7 @@ namespace {
 class FieldInfoTest : public testing::Test {
 protected:
     FieldInfoTest() {
-        // custom<> attaches the info to the field registered just before it.
-        VE::Reflection::RegisterComponent<Worker>("Worker")
-            .data<&Worker::Strength>("Strength")
-            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Label = "Strength left", .Min = 0.f, .Max = 100.f, .Format = "%.1f N"})
-            .data<&Worker::Fatigue>("Fatigue");
+        VE::Reflection::RegisterComponent<Worker>();
     }
 
     ~FieldInfoTest() override { entt::meta_reset<Worker>(); }
@@ -179,15 +177,22 @@ protected:
 
 }
 
-TEST_F(FieldInfoTest, AFieldCarriesTheInfoRegisteredWithIt) {
+TEST_F(FieldInfoTest, AFieldCarriesTheInfoItIsAnnotatedWith) {
     const auto* const info{InfoOf("Strength"_hs)};
     ASSERT_NE(info, nullptr);
     EXPECT_STREQ(info->Label, "Strength left");
     EXPECT_EQ(info->Max, 100.f);
 }
 
-TEST_F(FieldInfoTest, AFieldRegisteredWithoutInfoHasNone) {
-    EXPECT_EQ(InfoOf("Fatigue"_hs), nullptr);
+TEST_F(FieldInfoTest, AFieldWithoutAnnotationHasTheDefaultInfo) {
+    const auto* const info{InfoOf("Fatigue"_hs)};
+    ASSERT_NE(info, nullptr);
+    EXPECT_STREQ(info->Label, "Fatigue");
+    EXPECT_EQ(info->Max, 0.f);
+}
+
+TEST_F(FieldInfoTest, AFieldWithoutALabelIsShownWithTheWordsOfItsName) {
+    EXPECT_STREQ(InfoOf("HoursWorked"_hs)->Label, "Hours worked");
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -244,10 +249,7 @@ namespace {
 class ComponentInfoTest : public testing::Test {
 protected:
     ComponentInfoTest() {
-        // Before any field, custom<> attaches the info to the type.
-        VE::Reflection::RegisterComponent<Worker>("Worker")
-            .custom<VE::Reflection::ComponentInfo>(VE::Reflection::ComponentInfo{.Label = "Yard worker", .Category = VE::Reflection::ComponentCategory::Physics})
-            .data<&Worker::Strength>("Strength");
+        VE::Reflection::RegisterComponent<Worker>();
     }
 
     ~ComponentInfoTest() override { entt::meta_reset<Worker>(); }
@@ -255,7 +257,7 @@ protected:
 
 }
 
-TEST_F(ComponentInfoTest, TheTypeCarriesTheInfoRegisteredBeforeItsFields) {
+TEST_F(ComponentInfoTest, TheTypeCarriesTheInfoItIsAnnotatedWith) {
     const auto* const info{static_cast<const VE::Reflection::ComponentInfo*>(entt::resolve<Worker>().custom())};
     ASSERT_NE(info, nullptr);
     EXPECT_STREQ(info->Label, "Yard worker");
@@ -281,7 +283,7 @@ struct DestroyListener {
 class RemoveTest : public testing::Test {
 protected:
     RemoveTest() {
-        VE::Reflection::RegisterComponent<Worker>("Worker").data<&Worker::Strength>("Strength");
+        VE::Reflection::RegisterComponent<Worker>();
         Registry.on_destroy<Worker>().connect<&DestroyListener::OnDestroy>(Listener);
     }
 
@@ -333,8 +335,7 @@ void Lift(Worker& worker, const float load) {
 class ActionTest : public testing::Test {
 protected:
     ActionTest() {
-        VE::Reflection::RegisterComponent<Worker>("Worker")
-            .data<&Worker::Fatigue>("Fatigue")
+        VE::Reflection::RegisterComponent<Worker>()
             .func<&Rest>("Rest")
             .custom<VE::Reflection::ActionInfo>(VE::Reflection::ActionInfo{.Label = "Rest"})
             .func<&Lift>("Lift")
@@ -379,7 +380,7 @@ struct ConstructListener {
 class AddTest : public testing::Test {
 protected:
     AddTest() {
-        VE::Reflection::RegisterComponent<Worker>("Worker").data<&Worker::Strength>("Strength");
+        VE::Reflection::RegisterComponent<Worker>();
         Registry.on_construct<Worker>().connect<&ConstructListener::OnConstruct>(Listener);
     }
 
@@ -448,7 +449,7 @@ struct HiringOperations {
 
 class OwnOperationsTest : public testing::Test {
 protected:
-    OwnOperationsTest() { VE::Reflection::RegisterComponent<Worker, HiringOperations>("Worker"); }
+    OwnOperationsTest() { VE::Reflection::RegisterComponent<Worker, HiringOperations>(); }
 
     ~OwnOperationsTest() override { entt::meta_reset<Worker>(); }
 
@@ -485,4 +486,51 @@ TEST_F(OwnOperationsTest, DoesNotRemoveAComponentWhoseOperationsHaveNoRemove) {
     ASSERT_TRUE(VE::Reflection::Add(Registry, entity, entt::resolve<Worker>()));
     EXPECT_FALSE(VE::Reflection::Remove(Registry, entity, entt::resolve<Worker>()));
     EXPECT_TRUE(Registry.all_of<Worker>(entity));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Lesson 3.4: the compiler fills the descriptions, from the types and their annotations
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// Nothing annotated: everything comes from the names.
+struct TowerCrane {
+    float ArmLength{40.f};
+    Shift Turn{Shift::Night};
+
+private:
+    float _wear{};
+};
+
+class FilledByTheCompilerTest : public testing::Test {
+protected:
+    FilledByTheCompilerTest() { VE::Reflection::RegisterComponent<TowerCrane>(); }
+
+    ~FilledByTheCompilerTest() override {
+        entt::meta_reset<TowerCrane>();
+        entt::meta_reset<Shift>();
+    }
+};
+
+}
+
+TEST_F(FilledByTheCompilerTest, NamesTheTypeAfterItself) {
+    EXPECT_EQ(entt::resolve("TowerCrane"_hs), entt::resolve<TowerCrane>());
+    const auto* const info{static_cast<const VE::Reflection::ComponentInfo*>(entt::resolve<TowerCrane>().custom())};
+    ASSERT_NE(info, nullptr);
+    EXPECT_STREQ(info->Label, "Tower Crane");
+}
+
+TEST_F(FilledByTheCompilerTest, RegistersThePublicFieldsInTheirOrder) {
+    std::vector<std::string_view> names{};
+    for (auto&& [_, field] : entt::resolve<TowerCrane>().data()) {
+        names.push_back(field.name());
+    }
+    EXPECT_EQ(names, (std::vector<std::string_view>{"ArmLength", "Turn"}));
+}
+
+TEST_F(FilledByTheCompilerTest, RegistersTheEnumOfAFieldWithItsValues) {
+    EXPECT_EQ(entt::resolve<Shift>().data("Day"_hs).get({}).cast<Shift>(), Shift::Day);
+    EXPECT_EQ(entt::resolve<Shift>().data("Night"_hs).get({}).cast<Shift>(), Shift::Night);
 }

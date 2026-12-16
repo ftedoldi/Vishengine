@@ -32,16 +32,8 @@ namespace VE::Reflection {
 
 void RegisterTransform() {
     // Not a component: the value of RelativeTransform.
-    entt::meta_factory<Transform>{}
-        .type("Transform")
-        .data<&Transform::Position>("Position")
-        .data<&Transform::Rotation>("Rotation")
-        .data<&Transform::Scale>("Scale");
-
-    // The editor shows it in its own section, which edits the rotation in degrees.
-    RegisterComponent<RelativeTransform, TransformOperations>("RelativeTransform")
-        .custom<ComponentInfo>(ComponentInfo{.IsHiddenInInspector = true})
-        .data<&RelativeTransform::Value>("Value");
+    RegisterFields<Transform>();
+    RegisterComponent<RelativeTransform, TransformOperations>();
 }
 
 }

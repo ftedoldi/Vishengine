@@ -60,7 +60,7 @@ The newest standard is there to be used: where it says something more directly, 
 | `std::size_t index{0}` | `auto index{0uz}` |
 | `= delete;` with a comment that says why | `= delete("owns an OpenGL framebuffer");`, when the reason helps who gets the error |
 
-**Arrived with GCC 16.2** (checked by compiling and running with GCC 16.2 on 2026-12-16): `std::optional<T&>`, `std::function_ref`, `std::inplace_vector`, `std::mdspan`, and the static reflection, `^^T`, splices `[:r:]`, `template for` and annotations `[[=value]]` (P2996, P3394). The reflection is how the descriptions of the components are filled: see `Docs/Reflection.md`. clang-tidy (LLVM 22) and CLion before 2026.2 cannot parse it, so it stays in the few files that need it, and out of the headers that many files include. A value of an annotation must be usable as a template argument: a string literal in it goes through `std::define_static_string`.
+**Arrived with GCC 16.2** (checked by compiling and running with GCC 16.2 on 2026-12-16): `std::optional<T&>`, `std::function_ref`, `std::inplace_vector`, `std::mdspan`, and the static reflection, `^^T`, splices `[:r:]`, `template for` and annotations `[[=value]]` (P2996, P3394). The reflection is how the descriptions of the components are filled: see `Docs/Reflection.md`. clang-tidy (LLVM 22) and CLion before 2026.2 cannot parse it, so the annotations are written through the macros of `Core/Reflection/Annotations.h` (`VE_FIELD`, `VE_COMPONENT`, `VE_FIELD_AS`), which are empty for them, and `^^`, splices and `template for` only behind `#if defined(__cpp_impl_reflection)`. When Clang reads the reflection, the macros become the annotations. A value of an annotation must be usable as a template argument, which a pointer to a string literal is not: its texts are arrays of characters.
 
 **Not in our compiler yet** (same check). Do not write them, and do not work around them with a library:
 
@@ -126,7 +126,7 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
   - a test that only keeps a division by zero out, when what comes out of a tiny divisor is still good (clamped, or multiplied back by something as small): `lengthSquared == 0.f`, `denominator > 0.f`, as in `Math::FindDistanceBetweenSegments` and `Math::FindDistanceToSegment` (`Math/Geometry.h`, where the geometry that more than one place needs goes). A made-up epsilon there ("shorter than a micrometer is a point") is a unit of measure that nobody chose, and `IsNearlyZero` is not the answer either: its tolerance is for numbers around 1, not for squared lengths;
   - a test that must not accept more than what is true: an entry fits in a cell of the octree only if it really does, or it sticks out of the loose bounds and is culled while visible.
 - "Nothing": `nullptr` for a pointer (ES.47), `entt::null` for an entity, `Handle<T>{}` for an asset, `std::optional<T>` for a value.
-- No C arrays: `std::array` when the size is known, `std::vector` otherwise (SL.con.1).
+- No C arrays: `std::array` when the size is known, `std::vector` otherwise (SL.con.1). The exception: the texts of a value of an annotation (`FieldInfo::Label`), which a string literal initializes as `.Label = "Mass"`; a `std::array` would need `.Label = {"Mass"}`.
 
 ## Functions
 

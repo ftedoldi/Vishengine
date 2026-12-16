@@ -76,15 +76,43 @@ component (`entt/core/any.hpp`, `request::copy`). The inspector changes the copy
 For a type that cannot be copied, that copy silently does nothing, so `RegisterComponent` and `ComponentOperations` take only a
 `std::copyable` type: the mistake is an error of the compiler instead of an inspector that edits nothing.
 
-## Names are string literals
+## The compiler fills the descriptions
 
-EnTT keeps the pointer to the name of a type or a field, not a copy. The inspector passes those names to ImGui as they are,
-so as not to allocate a string for each field in each frame.
+The descriptions were first written by hand, a line for each field (`.data<&Rope::Length>("Length")`) and one for its info
+right after it (`.custom<FieldInfo>(...)`): the name twice, and an info one line too low attached to the wrong field without
+a word from the compiler. Since GCC 16 has the static reflection of C++26 (P2996, with `-freflection`), `RegisterComponent`
+reads the type instead (`Core/Reflection/Reflection.h`): its name (`identifier_of`), its public fields in their order
+(`nonstatic_data_members_of` with `access_context::unprivileged`), the enum of a field with its enumerators
+(`enumerators_of`), and what the type and each field are annotated with (`annotations_of_with_type`, P3394). Chosen with the
+user on 2026-12-16, after asking whether the registration had to be this long; the projects that keep it short have a code
+generator or a language with reflection, and C++ now has one.
+
+The editor's info is written next to what it describes, as an annotation: `VE_COMPONENT(...)` between `struct` and the name,
+`VE_FIELD(...)` before a field, `VE_FIELD_AS(constant)` for an info that several fields share (`Components/Physics/PhysicsFieldInfos.h`).
+They are macros only because clang-tidy, with Clang 22, cannot read an annotation, and stops at the first one with an error
+for the whole file; the components are included almost everywhere, so it would have checked almost nothing. For it the
+macros are empty, and the definitions of `RegisterComponent` and `RegisterFields` are behind `__cpp_impl_reflection`, so
+that it sees them only declared. Upstream Clang is expected to read the reflection around its version 25
+(https://github.com/llvm/llvm-project/issues/148123): then the macros become the annotations they stand for, and nothing
+else changes. The way kept as the alternative wrote the infos beside the registration (`.Field<^^Rope::Length>({...})`),
+with the reflection only in the files of the registrations.
+
+A value of an annotation must be usable as a template argument, which a pointer to a string literal is not, so the texts of
+`FieldInfo` and `ComponentInfo` are arrays of characters, which a string literal initializes; a text too long for its array
+is an error of the compiler. A label not given is the name in words, made while compiling: "HalfSize" is "Half size" for a
+field, "PointLight" is "Point Light" for a component.
+
+The names are made static strings while compiling (`define_static_string`): EnTT keeps the pointer to the name of a type or
+a field, not a copy, and the inspector passes those names to ImGui as they are, so as not to allocate a string for each
+field in each frame.
+
+A field is named in a file after its name in C++, so renaming a field or a component breaks the files saved before. If it
+must happen, the info of the field will carry its former name.
 
 ## What the editor knows of a field travels with its description
 
-A label, a tooltip, the limits and the unit of a field are attached to it with `custom<FieldInfo>()`, where it is registered:
-EnTT keeps any value with any part of a description and gives it back with `field.custom()` (`entt/meta/factory.hpp`). A
+A label, a tooltip, the limits and the unit of a field are attached to its description with `custom<FieldInfo>()`, from its
+annotation: EnTT keeps any value with any part of a description and gives it back with `field.custom()` (`entt/meta/factory.hpp`). A
 table of its own, kept by the editor beside the registrations, would be written by whoever adds a field to a component and
 remembered nowhere else. `FieldInfo` is in `Core` and not in the editor, because the game registers its components, and it
 does not depend on the editor.
@@ -98,9 +126,9 @@ smallest, and the size of a cloth to a centimeter.
 
 ## An enum is the list of its values
 
-C++ does not tell the names of the values of an enum, so they are registered as constants of the enum's meta type:
-`entt::meta_factory<ClothPins>{}.data<ClothPins::Corners>("Corners")`, as the documentation of EnTT does
-(`docs/md/meta.md`, "Named constants and enums"). EnTT keeps them in the order they were registered.
+The values of an enum are registered as constants of the enum's meta type, as the documentation of EnTT does
+(`docs/md/meta.md`, "Named constants and enums"), by `RegisterFields` for the enum of each field, in the order the
+reflection gives them, that of their declaration.
 
 The inspector shows the field as a choice among those names, and finds the chosen one by comparing the value of the field
 with each constant, as `meta_any`s. It never turns a value into a number: an enum whose values are not 0, 1, 2... (a mask,
@@ -126,12 +154,12 @@ axes are those of its entity.
 The inspector written by hand showed how many loose particles there are, which no field holds. It is registered as a field
 with a getter and no setter (`data<nullptr, &CountParticles>`), which EnTT marks as const (`is_const` of `meta_data`), and
 the inspector shows it without a widget to edit it. It is part of the description, and the inspector needs nothing of its
-own for it. A file that saves the components will have to skip it: it is computed from the others.
+own for it. A file that saves the components will have to skip it: it is computed from the others. The reflection does not
+see it, so it is registered by hand on the factory that `RegisterComponent` returns, after the fields.
 
 ## A component says what it is for, the editor how that looks
 
-`ComponentInfo` is attached to the type, with `custom<>()` on the factory that `RegisterComponent` returns, before any
-field: EnTT gives custom data to the last thing registered, and that factory has registered nothing yet. It holds the label
+`ComponentInfo` is the annotation of the type, attached to its description right after its name. It holds the label
 of the section and a `ComponentCategory`, not an icon and a color: `ComponentInfo` is in `Core`, which does not know the
 icons and the colors of the editor, and the game registers its components without depending on the editor. The inspector
 turns the category into an icon and a color (`LookOf` in `Editor/Panels/Inspector.cpp`), those that the inspector written by hand
@@ -146,8 +174,9 @@ A color is a `glm::vec3` with `FieldInfo::IsColor`: the type does not say it, an
 do is all the inspector can say of them, and their section has no table.
 
 The groups of fields are in `FieldInfo::Group`, one for each field, so that a group needs no description of its own: the
-inspector walks the fields in the order they were registered and starts a table under a title where the group changes. So
-the fields of a group are registered one after the other, after the fields without one.
+inspector draws the fields without a group first, then walks the others in the order they are declared and starts a table
+under a title where the group changes. So the fields of a group are declared one after the other, and may come before the
+fields without one (the compliances of `Cloth`).
 
 ## An action changes the component, and the component is replaced
 
