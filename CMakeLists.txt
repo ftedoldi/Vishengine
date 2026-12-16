@@ -38,6 +38,12 @@ if(NOT WIN32)
 endif()
 
 # -----------------------------
+# yyjson: the scene files. See Docs/Serialization.md.
+# -----------------------------
+add_library(yyjson Libs/yyjson/src/yyjson.c)
+target_include_directories(yyjson SYSTEM PUBLIC Libs/yyjson/src)
+
+# -----------------------------
 # ImGui
 # -----------------------------
 add_library(imgui
@@ -181,6 +187,8 @@ target_link_libraries(${PROJECT_NAME}Core PUBLIC
         OpenGL::GL
         Threads::Threads
 )
+# Only the sources of Core see yyjson: the rest reads and writes scenes through Core.
+target_link_libraries(${PROJECT_NAME}Core PRIVATE yyjson)
 
 # -----------------------------
 # Editor library
