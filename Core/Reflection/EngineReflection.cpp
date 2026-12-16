@@ -1,8 +1,13 @@
 #include "EngineReflection.h"
 
 #include "Components/Physics/Cloth.h"
+#include "Components/Physics/LooseParticles.h"
+#include "Components/Physics/Rope.h"
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/Reflection/Reflection.h"
+
+#include <concepts>
+#include <cstdint>
 
 namespace {
 
@@ -14,12 +19,64 @@ using VE::Reflection::FieldInfo;
 constexpr const char* OnGpuTooltip{"Simulated on the GPU, for many particles that the game does not read, as debris or a heap of "
                                    "sand. It then touches the colliders, but not the objects on the CPU"};
 
-// Changes nothing: the replacement that follows is what makes the physics make the cloth again.
-void MakeAgain(Cloth&) {}
+constexpr ActionInfo MakeAgainAction{.Label = "Make again", .Tooltip = "At rest where its entity is, as when it was made: for one that is knotted, which nothing unties"};
 
-// With the transform and the box to pick it with, that a cloth needs.
+// Changes nothing: the replacement that follows is what makes the physics make the object again.
+template<std::copyable ParticleObject>
+void MakeAgain(ParticleObject&) {}
+
+// The objects made of particles are added with the transform and the box to pick them with, that they need.
+void AddRope(entt::registry& registry, const entt::entity entity) {
+    PhysicsFactory::AddRope(registry, entity);
+}
+
 void AddCloth(entt::registry& registry, const entt::entity entity) {
     PhysicsFactory::AddCloth(registry, entity);
+}
+
+void AddLooseParticles(entt::registry& registry, const entt::entity entity) {
+    PhysicsFactory::AddLooseParticles(registry, entity);
+}
+
+uint32_t CountParticles(const LooseParticles& particles) {
+    return particles.Counts.x * particles.Counts.y * particles.Counts.z;
+}
+
+void RegisterRope() {
+    VE::Reflection::RegisterComponent<Rope, &AddRope, &PhysicsFactory::CanAddParticleObject>("Rope")
+        .custom<ComponentInfo>(ComponentInfo{.Category = VE::Reflection::ComponentCategory::Physics})
+        .data<&Rope::Length>("Length")
+        .custom<FieldInfo>(FieldInfo{.Speed = 0.01f, .Min = 0.01f, .Max = 1000.f, .Format = "%.2f m"})
+        .data<&Rope::Segments>("Segments")
+        .custom<FieldInfo>(FieldInfo{.Min = 1.f, .Max = 2000.f})
+        .data<&Rope::Mass>("Mass")
+        .custom<FieldInfo>(FieldInfo{.Speed = 0.01f, .Min = 0.001f, .Max = 10000.f, .Format = "%.3f kg"})
+        .data<&Rope::Compliance>("Compliance")
+        .custom<FieldInfo>(FieldInfo{.Tooltip = "How much each segment stretches: 0 does not", .Speed = 0.0001f, .Min = 0.f, .Max = 100.f, .Format = "%.4f m/N"})
+        .data<&Rope::Radius>("Radius")
+        .custom<FieldInfo>(FieldInfo{.Tooltip = "Half its thickness. 0: it goes through everything", .Speed = 0.001f, .Min = 0.f, .Max = 10.f, .Format = "%.3f m"})
+        .data<&Rope::CollidesWithItself>("CollidesWithItself")
+        .custom<FieldInfo>(FieldInfo{.Label = "Collides with itself", .Tooltip = "Kept out of itself where it coils: it is then as thick as its segments are long there, and no faster than a fifth of a segment in a substep"})
+        .data<&Rope::IsOnGpu>("IsOnGpu")
+        .custom<FieldInfo>(FieldInfo{.Label = "On the GPU", .Tooltip = OnGpuTooltip})
+        .func<&MakeAgain<Rope>>("MakeAgain")
+        .custom<ActionInfo>(MakeAgainAction);
+}
+
+void RegisterLooseParticles() {
+    VE::Reflection::RegisterComponent<LooseParticles, &AddLooseParticles, &PhysicsFactory::CanAddParticleObject>("LooseParticles")
+        .custom<ComponentInfo>(ComponentInfo{.Label = "Loose Particles", .Category = VE::Reflection::ComponentCategory::Physics})
+        .data<&LooseParticles::Counts>("Counts")
+        .custom<FieldInfo>(FieldInfo{.Label = "Particles along", .Tooltip = "The X, Y and Z axes of its entity", .Min = 1.f, .Max = 200.f})
+        .data<nullptr, &CountParticles>("Total")
+        .data<&LooseParticles::Radius>("Radius")
+        .custom<FieldInfo>(FieldInfo{.Tooltip = "Of each particle", .Speed = 0.001f, .Min = 0.001f, .Max = 10.f, .Format = "%.3f m"})
+        .data<&LooseParticles::Mass>("Mass")
+        .custom<FieldInfo>(FieldInfo{.Label = "Mass of each", .Speed = 0.001f, .Min = 0.0001f, .Max = 10000.f, .Format = "%.4f kg"})
+        .data<&LooseParticles::IsOnGpu>("IsOnGpu")
+        .custom<FieldInfo>(FieldInfo{.Label = "On the GPU", .Tooltip = OnGpuTooltip})
+        .func<&MakeAgain<LooseParticles>>("MakeAgain")
+        .custom<ActionInfo>(MakeAgainAction);
 }
 
 void RegisterCloth() {
@@ -47,8 +104,8 @@ void RegisterCloth() {
         .custom<FieldInfo>(FieldInfo{.Label = "Shear", .Tooltip = "Of the diagonals of the squares: how easily a square becomes a rhombus", .Speed = 0.0001f, .Min = 0.f, .Max = 100.f, .Format = "%.4f m/N", .Group = "Compliance"})
         .data<&Cloth::BendCompliance>("BendCompliance")
         .custom<FieldInfo>(FieldInfo{.Label = "Bend", .Tooltip = "How easily it folds", .Speed = 0.01f, .Min = 0.f, .Max = 1000.f, .Format = "%.2f m/N", .Group = "Compliance"})
-        .func<&MakeAgain>("MakeAgain")
-        .custom<ActionInfo>(ActionInfo{.Label = "Make again", .Tooltip = "At rest where its entity is, as when it was made: for one that is knotted, which nothing unties"});
+        .func<&MakeAgain<Cloth>>("MakeAgain")
+        .custom<ActionInfo>(MakeAgainAction);
 }
 
 }
@@ -56,7 +113,9 @@ void RegisterCloth() {
 namespace VE::Reflection {
 
 void RegisterEngineComponents() {
+    RegisterRope();
     RegisterCloth();
+    RegisterLooseParticles();
 }
 
 }

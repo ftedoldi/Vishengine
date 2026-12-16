@@ -3,6 +3,7 @@
 #include "EditorTheme.h"
 
 #include "imgui_internal.h"
+#include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <array>
@@ -11,6 +12,8 @@
 #include <cmath>
 #include <cstring>
 #include <numbers>
+#include <ranges>
+#include <span>
 
 namespace EditorWidgets {
 
@@ -127,6 +130,25 @@ bool UintAxisDrag(const char* const id, const char* const axisLabel, const ImVec
 float AxisFieldWidth(const float count) {
     const float spacing{ImGui::GetStyle().ItemInnerSpacing.x};
     return (ImGui::GetContentRegionAvail().x - spacing * (count - 1.f)) / count;
+}
+
+// A row with a drag field of a whole number for each coordinate, along the axis of its letter in axes.
+bool UintAxesProperty(const char* const label, const std::span<uint32_t> coordinates, const char* const axes,
+                      const uint32_t min, const uint32_t max) {
+    assert(std::strlen(axes) == coordinates.size());
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+    const float fieldWidth{AxisFieldWidth(static_cast<float>(coordinates.size()))};
+    bool changed{false};
+    for (auto&& [axis, coordinate] : std::views::enumerate(coordinates)) {
+        if (axis > 0) {
+            ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
+        }
+        const std::array letter{axes[axis], '\0'};
+        changed |= UintAxisDrag(letter.data(), letter.data(), AxisColor(axes[axis]), coordinate, min, max, fieldWidth);
+    }
+    ImGui::PopID();
+    return changed;
 }
 
 }
@@ -419,20 +441,11 @@ bool Vec2Property(const char* const label, glm::vec2& value, const char* const a
 }
 
 bool Uvec2Property(const char* const label, glm::uvec2& value, const uint32_t min, const uint32_t max, const char* const axes) {
-    assert(std::strlen(axes) == 2);
-    ImGui::PushID(label);
-    BeginPropertyRow(label);
-    const float fieldWidth{AxisFieldWidth(2.f)};
-    bool changed{false};
-    for (glm::length_t axis{0}; axis < 2; ++axis) {
-        if (axis > 0) {
-            ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
-        }
-        const std::array letter{axes[axis], '\0'};
-        changed |= UintAxisDrag(letter.data(), letter.data(), AxisColor(axes[axis]), value[axis], min, max, fieldWidth);
-    }
-    ImGui::PopID();
-    return changed;
+    return UintAxesProperty(label, std::span{glm::value_ptr(value), 2}, axes, min, max);
+}
+
+bool Uvec3Property(const char* const label, glm::uvec3& value, const uint32_t min, const uint32_t max) {
+    return UintAxesProperty(label, std::span{glm::value_ptr(value), 3}, "XYZ", min, max);
 }
 
 bool ColorProperty(const char* const label, glm::vec3& color) {

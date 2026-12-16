@@ -33,12 +33,10 @@ one that tells whether the entity can have it. By default they are `AddComponent
 `CanAddComponent<T>`, which says yes when the entity has no `T`.
 
 A component may need more than itself. A cloth needs a transform and a small box to be picked with, and an entity is at most
-one object made of particles, because its `ParticleBody` says where they are. Other engines say this as data. Unity has
-`[RequireComponent]` for the components that are added with it, and `[DisallowMultipleComponent]`. flecs has the `With`
-trait. Here what is needed comes with values: the box of a cloth is as large as the factory decides. A list of types cannot
-say that, so the type is registered with the functions that already know it. They are `PhysicsFactory::AddCloth` and
-`PhysicsFactory::CanAddParticleObject`, which the hand-written items of Rope and Loose Particles ask too, so the rule is in
-one place.
+one object made of particles, because its `ParticleBody` says where they are. A list of the types that come with a component
+would not be enough: the box of a cloth has a size, which the factory decides. So the type is registered with the functions
+that already know it: `PhysicsFactory::AddRope`, `AddCloth` and `AddLooseParticles`, and
+`PhysicsFactory::CanAddParticleObject` for all three, so the rule is in one place.
 
 They are template arguments of `RegisterComponent`, and not functions registered after it. EnTT keeps a second function
 with the same identifier as an overload of the first (`func` of `basic_meta_factory`), and calls the first whose arguments
@@ -102,6 +100,16 @@ along X, Squares along Z), with each coordinate registered as a field of its own
 functions for one component, and a description, and so a saved file, that is no longer the struct. Chosen with the user on
 2026-12-15.
 
+`LooseParticles::Counts` is a `glm::uvec3`, one row with X, Y and Z. A vector of three has no `FieldInfo::Axes`: the three
+axes are those of its entity.
+
+## A value computed from the fields is a field that can only be read
+
+The inspector written by hand showed how many loose particles there are, which no field holds. It is registered as a field
+with a getter and no setter (`data<nullptr, &CountParticles>`), which EnTT marks as const (`is_const` of `meta_data`), and
+the inspector shows it without a widget to edit it. It is part of the description, and the inspector needs nothing of its
+own for it. A file that saves the components will have to skip it: it is computed from the others.
+
 ## A component says what it is for, the editor how that looks
 
 `ComponentInfo` is attached to the type, with `custom<>()` on the factory that `RegisterComponent` returns, before any
@@ -112,9 +120,9 @@ turns the category into an icon and a color (`LookOf` in `Editor/Panels/Inspecto
 gives to the physics. Only the categories of what is registered exist: a component whose icon differs from the others of its
 kind, as the lights, will need a category of its own or an icon in `ComponentInfo`.
 
-The groups of fields are in `FieldInfo::Group`, one for each field, as `Category` in the `UPROPERTY` of Unreal: the inspector
-walks the fields in the order they were registered and starts a table under a title where the group changes. So the fields
-of a group are registered one after the other, after the fields without one.
+The groups of fields are in `FieldInfo::Group`, one for each field, so that a group needs no description of its own: the
+inspector walks the fields in the order they were registered and starts a table under a title where the group changes. So
+the fields of a group are registered one after the other, after the fields without one.
 
 ## An action changes the component, and the component is replaced
 

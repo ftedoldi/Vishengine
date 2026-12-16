@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -122,6 +123,14 @@ UintLimits ToUintLimits(const VE::Reflection::FieldInfo& info) {
     return UintLimits{.Min = static_cast<uint32_t>(info.Min), .Max = static_cast<uint32_t>(info.Max)};
 }
 
+void DrawReadOnlyField(const char* const label, const entt::meta_any& value) {
+    if (const auto* const count{value.try_cast<uint32_t>()}) {
+        EditorWidgets::ReadOnlyProperty(label, std::to_string(*count).c_str());
+    } else {
+        EditorWidgets::ReadOnlyProperty(label, "No widget for this type");
+    }
+}
+
 bool DrawEnumField(const char* const label, entt::meta_any& value) {
     std::array<entt::meta_data, MaxEnumerators> constants{};
     std::array<const char*, MaxEnumerators> names{};
@@ -159,7 +168,9 @@ bool DrawField(const entt::meta_data field, entt::meta_any& component) {
     const char* const label{info.Label != nullptr ? info.Label : ToLabel(field.name())};
     entt::meta_any value{field.get(component)};
     bool changed{false};
-    if (auto* const number{value.try_cast<float>()}) {
+    if (field.is_const()) {
+        DrawReadOnlyField(label, value);
+    } else if (auto* const number{value.try_cast<float>()}) {
         changed = EditorWidgets::FloatProperty(label, *number, info.Speed, info.Min, info.Max, info.Format);
     } else if (auto* const flag{value.try_cast<bool>()}) {
         changed = EditorWidgets::BoolProperty(label, *flag);
@@ -171,6 +182,9 @@ bool DrawField(const entt::meta_data field, entt::meta_any& component) {
     } else if (auto* const counts{value.try_cast<glm::uvec2>()}) {
         const auto [min, max]{ToUintLimits(info)};
         changed = EditorWidgets::Uvec2Property(label, *counts, min, max, info.Axes);
+    } else if (auto* const threeCounts{value.try_cast<glm::uvec3>()}) {
+        const auto [min, max]{ToUintLimits(info)};
+        changed = EditorWidgets::Uvec3Property(label, *threeCounts, min, max);
     } else if (auto* const vector{value.try_cast<glm::vec3>()}) {
         changed = EditorWidgets::Vec3Property(label, *vector, 0.f, info.Speed, info.Format);
     } else if (value.type().is_enum()) {

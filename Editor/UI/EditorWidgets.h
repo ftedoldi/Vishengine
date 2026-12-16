@@ -108,6 +108,18 @@ bool Vec2Property(const char* label, glm::vec2& value, const char* axes = "XY", 
  */
 bool Uvec2Property(const char* label, glm::uvec2& value, uint32_t min, uint32_t max, const char* axes = "XY");
 
+/**
+ * @brief Adds a row with three drag fields of whole numbers, one for each coordinate, colored like the axes X, Y and Z.
+ *
+ * Clicking the letter of an axis resets that coordinate to min.
+ * @param label Label of the row.
+ * @param value Vector edited by the user.
+ * @param min Smallest value of a coordinate.
+ * @param max Largest value of a coordinate.
+ * @return True if the user changed the vector.
+ */
+bool Uvec3Property(const char* label, glm::uvec3& value, uint32_t min, uint32_t max);
+
 bool ColorProperty(const char* label, glm::vec3& color);
 
 bool TextProperty(const char* label, std::string& text);

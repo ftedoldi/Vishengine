@@ -32,10 +32,6 @@ namespace {
 
 using EditorWidgets::Icon;
 
-// Of the choice of the solver, the same for every object made of particles.
-constexpr const char* OnGpuTooltip{"Simulated on the GPU, for many particles that the game does not read, as debris or a heap of "
-                                   "sand. It then touches the colliders, but not the objects on the CPU"};
-
 bool IsSameRotation(const glm::quat a, const glm::quat b) {
     // q and -q are the same rotation. The dot product is the cosine of half the angle between the two, which near 1
     // changes with the square of the angle: with the default tolerance a turn of half a degree would be missed.
@@ -179,77 +175,6 @@ void DrawCameraComponent(const entt::entity entity, entt::registry& registry) {
     EditorWidgets::EndComponent();
 }
 
-// The objects made of particles. A change gives the object another description (PhysicsFactory): the physics makes it again
-// from it, at rest where its entity is.
-void DrawRopeComponent(const entt::entity entity, entt::registry& registry) {
-    if (!registry.all_of<Rope>(entity)) {
-        return;
-    }
-    bool removeRequested{false};
-    if (EditorWidgets::BeginComponent("Rope", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-        auto rope{registry.get<const Rope>(entity)};
-        bool changed{false};
-        if (EditorWidgets::BeginPropertyTable("RopeProperties")) {
-            changed |= EditorWidgets::FloatProperty("Length", rope.Length, 0.01f, 0.01f, 1000.f, "%.2f m");
-            changed |= EditorWidgets::UintProperty("Segments", rope.Segments, 1, 2000);
-            changed |= EditorWidgets::FloatProperty("Mass", rope.Mass, 0.01f, 0.001f, 10000.f, "%.3f kg");
-            changed |= EditorWidgets::FloatProperty("Compliance", rope.Compliance, 0.0001f, 0.f, 100.f, "%.4f m/N");
-            ImGui::SetItemTooltip("How much each segment stretches: 0 does not");
-            changed |= EditorWidgets::FloatProperty("Radius", rope.Radius, 0.001f, 0.f, 10.f, "%.3f m");
-            ImGui::SetItemTooltip("Half its thickness. 0: it goes through everything");
-            changed |= EditorWidgets::BoolProperty("Collides with itself", rope.CollidesWithItself);
-            ImGui::SetItemTooltip("Kept out of itself where it coils: it is then as thick as its segments are long there, and no faster than a fifth of a segment in a substep");
-            changed |= EditorWidgets::BoolProperty("On the GPU", rope.IsOnGpu);
-            ImGui::SetItemTooltip(OnGpuTooltip);
-            EditorWidgets::EndPropertyTable();
-        }
-        if (ImGui::Button("Make again")) {
-            changed = true;
-        }
-        ImGui::SetItemTooltip("At rest where its entity is, as when it was made: for one that is knotted, which nothing unties");
-        EditorWidgets::EndComponent();
-        if (changed) {
-            PhysicsFactory::AddRope(registry, entity, rope);
-        }
-    }
-    if (removeRequested) {
-        registry.remove<Rope>(entity);
-    }
-}
-
-void DrawLooseParticlesComponent(const entt::entity entity, entt::registry& registry) {
-    if (!registry.all_of<LooseParticles>(entity)) {
-        return;
-    }
-    bool removeRequested{false};
-    if (EditorWidgets::BeginComponent("Loose Particles", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-        auto particles{registry.get<const LooseParticles>(entity)};
-        bool changed{false};
-        if (EditorWidgets::BeginPropertyTable("LooseParticlesProperties")) {
-            changed |= EditorWidgets::UintProperty("Along X", particles.Counts.x, 1, 200);
-            changed |= EditorWidgets::UintProperty("Along Y", particles.Counts.y, 1, 200);
-            changed |= EditorWidgets::UintProperty("Along Z", particles.Counts.z, 1, 200);
-            EditorWidgets::ReadOnlyProperty("Particles", std::to_string(particles.Counts.x * particles.Counts.y * particles.Counts.z).c_str());
-            changed |= EditorWidgets::FloatProperty("Radius", particles.Radius, 0.001f, 0.001f, 10.f, "%.3f m");
-            changed |= EditorWidgets::FloatProperty("Mass of each", particles.Mass, 0.001f, 0.0001f, 10000.f, "%.4f kg");
-            changed |= EditorWidgets::BoolProperty("On the GPU", particles.IsOnGpu);
-            ImGui::SetItemTooltip(OnGpuTooltip);
-            EditorWidgets::EndPropertyTable();
-        }
-        if (ImGui::Button("Make again")) {
-            changed = true;
-        }
-        ImGui::SetItemTooltip("At rest where its entity is, as when it was made: for one that is knotted, which nothing unties");
-        EditorWidgets::EndComponent();
-        if (changed) {
-            PhysicsFactory::AddLooseParticles(registry, entity, particles);
-        }
-    }
-    if (removeRequested) {
-        registry.remove<LooseParticles>(entity);
-    }
-}
-
 // The planes, the spheres and the boxes that stop the particles: read by the physics at every frame.
 void DrawColliderComponents(const entt::entity entity, entt::registry& registry) {
     if (registry.all_of<PlaneCollider>(entity)) {
@@ -349,15 +274,6 @@ void DrawAddComponentButton(const entt::entity entity, entt::registry& registry)
                 LightFactory::AddDirectionalLight(registry, entity);
             }
         }
-        if (PhysicsFactory::CanAddParticleObject(registry, entity)) {
-            hasEntries = true;
-            if (ImGui::MenuItem("Rope")) {
-                PhysicsFactory::AddRope(registry, entity);
-            }
-            if (ImGui::MenuItem("Loose Particles")) {
-                PhysicsFactory::AddLooseParticles(registry, entity);
-            }
-        }
         if (!registry.all_of<PlaneCollider>(entity)) {
             hasEntries = true;
             if (ImGui::MenuItem("Plane Collider")) {
@@ -421,8 +337,6 @@ void InspectorPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
     DrawPointLightComponent(entity, registry);
     DrawDirectionalLightComponent(entity, registry);
     DrawCameraComponent(entity, registry);
-    DrawRopeComponent(entity, registry);
-    DrawLooseParticlesComponent(entity, registry);
     DrawColliderComponents(entity, registry);
     VE::Inspector::DrawComponents(registry, entity);
 

@@ -238,6 +238,21 @@ TEST_F(EditorWidgetsTest, Uvec2PropertyAxisButtonsResetOneCoordinateToTheSmalles
     EXPECT_EQ(value, glm::uvec2(3, 2));
 }
 
+TEST_F(EditorWidgetsTest, Uvec3PropertyKeepsEachCoordinateInsideTheLimits) {
+    glm::uvec3 value{3, 4, 5};
+    Show([&] {
+        if (EditorWidgets::BeginPropertyTable("Table")) {
+            EditorWidgets::Uvec3Property("Boxes", value, 1, 10);
+            EditorWidgets::EndPropertyTable();
+        }
+    });
+    const auto property{Path().Str("Table").Str("Boxes")};
+    Gui.EnterText(property.Str("X").Str("##value"), "0");
+    Gui.EnterText(property.Str("Y").Str("##value"), "7");
+    Gui.EnterText(property.Str("Z").Str("##value"), "50");
+    EXPECT_EQ(value, glm::uvec3(1, 7, 10));
+}
+
 TEST_F(EditorWidgetsTest, TextPropertyIsAppliedOnEnter) {
     std::string text{"before"};
     Show([&] {

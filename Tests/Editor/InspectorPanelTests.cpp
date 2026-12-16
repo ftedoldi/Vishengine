@@ -7,6 +7,7 @@
 #include "Components/Mesh.h"
 #include "Components/Name.h"
 #include "Components/Physics/Cloth.h"
+#include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/Rope.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
@@ -652,18 +653,24 @@ struct ClothListener {
     std::vector<entt::entity> Updated{};
 };
 
-class ClothInspectorTest : public InspectorPanelTest {
+class EngineComponentsTest : public InspectorPanelTest {
+protected:
+    EngineComponentsTest() { VE::Reflection::RegisterEngineComponents(); }
+
+    ~EngineComponentsTest() override {
+        entt::meta_reset<Rope>();
+        entt::meta_reset<Cloth>();
+        entt::meta_reset<ClothPins>();
+        entt::meta_reset<LooseParticles>();
+    }
+};
+
+class ClothInspectorTest : public EngineComponentsTest {
 protected:
     ClothInspectorTest() {
-        VE::Reflection::RegisterEngineComponents();
         ClothEntity = SceneTesting::MakeNode(Registry);
         PhysicsFactory::AddCloth(Registry, ClothEntity);
         Registry.on_update<Cloth>().connect<&ClothListener::OnUpdate>(Listener);
-    }
-
-    ~ClothInspectorTest() override {
-        entt::meta_reset<Cloth>();
-        entt::meta_reset<ClothPins>();
     }
 
     [[nodiscard]] const Cloth& TheCloth() const { return Registry.get<const Cloth>(ClothEntity); }
@@ -732,4 +739,78 @@ TEST_F(ClothInspectorTest, DoesNotAddARopeToACloth) {
     Inspect(ClothEntity);
     AddComponent("Rope");
     EXPECT_FALSE(Registry.all_of<Rope>(ClothEntity));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Rope and loose particles, which the engine registers
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+struct RopeListener {
+    void OnUpdate(entt::registry&, const entt::entity entity) { Updated.push_back(entity); }
+
+    std::vector<entt::entity> Updated{};
+};
+
+}
+
+TEST_F(EngineComponentsTest, EditsTheLengthOfARopeInMeters) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddRope(Registry, entity);
+    Inspect(entity);
+    Gui.EnterText(Property("Rope", "Fields", "Length").Str("##value"), "5");
+    EXPECT_FLOAT_EQ(Registry.get<Rope>(entity).Length, 5.f);
+}
+
+TEST_F(EngineComponentsTest, MakesTheRopeAgainByReplacingIt) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddRope(Registry, entity);
+    RopeListener listener{};
+    Registry.on_update<Rope>().connect<&RopeListener::OnUpdate>(listener);
+    Inspect(entity);
+    ScrollToTheBottom();
+    Gui.Activate(Path().Str("Rope").Str("Make again"));
+    EXPECT_EQ(listener.Updated, std::vector{entity});
+}
+
+TEST_F(EngineComponentsTest, AddsARopeWithWhatItNeeds) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    AddComponent("Rope");
+    EXPECT_TRUE((Registry.all_of<Rope, BoundingBox, RelativeTransform, WorldTransform, Relationship>(entity)));
+}
+
+TEST_F(EngineComponentsTest, EditsHowManyLooseParticlesAreAlongY) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddLooseParticles(Registry, entity);
+    Inspect(entity);
+    Gui.EnterText(Property("Loose Particles", "Fields", "Particles along").Str("Y").Str("##value"), "9");
+    EXPECT_EQ(Registry.get<LooseParticles>(entity).Counts, glm::uvec3(6, 9, 6));
+}
+
+TEST_F(EngineComponentsTest, KeepsTheLooseParticlesInsideTheirLimits) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddLooseParticles(Registry, entity);
+    Inspect(entity);
+    Gui.EnterText(Property("Loose Particles", "Fields", "Particles along").Str("X").Str("##value"), "500");
+    EXPECT_EQ(Registry.get<LooseParticles>(entity).Counts.x, 200u);
+}
+
+TEST_F(EngineComponentsTest, TheTotalOfTheLooseParticlesCanOnlyBeRead) {
+    const entt::meta_data total{entt::resolve<LooseParticles>().data(entt::hashed_string::value("Total"))};
+    ASSERT_TRUE(total);
+    EXPECT_TRUE(total.is_const());
+    entt::meta_any particles{LooseParticles{.Counts{2, 3, 4}}};
+    EXPECT_EQ(total.get(particles).cast<uint32_t>(), 24u);
+    EXPECT_FALSE(total.set(particles, 5u));
+}
+
+TEST_F(EngineComponentsTest, AddsLooseParticlesWithWhatTheyNeed) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    AddComponent("Loose Particles");
+    EXPECT_TRUE((Registry.all_of<LooseParticles, BoundingBox, RelativeTransform, WorldTransform, Relationship>(entity)));
 }
