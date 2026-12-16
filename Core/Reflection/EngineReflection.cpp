@@ -10,10 +10,10 @@
 #include "Components/Physics/PlaneCollider.h"
 #include "Components/Physics/Rope.h"
 #include "Components/Physics/SphereCollider.h"
-#include "Coordinates/Transform.h"
 #include "Core/Factories/LightFactory.h"
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/Reflection/Reflection.h"
+#include "Core/Reflection/TransformReflection.h"
 
 #include <concepts>
 #include <cstdint>
@@ -22,6 +22,7 @@ namespace {
 
 using VE::Reflection::ActionInfo;
 using VE::Reflection::ComponentInfo;
+using VE::Reflection::ComponentOperations;
 using VE::Reflection::FieldInfo;
 
 // Of the choice of the solver, the same for every object made of particles.
@@ -35,75 +36,91 @@ template<std::copyable ParticleObject>
 void MakeAgain(ParticleObject&) {}
 
 // What every entity of a scene has, which the editor shows in its own way: the name in the header of the inspector.
-void RegisterSceneComponents() {
+void RegisterName() {
     VE::Reflection::RegisterComponent<Name>("Name")
         .custom<ComponentInfo>(ComponentInfo{.IsHiddenInInspector = true})
         .data<&Name::Value>("Value");
-
-    // Not a component: the value of RelativeTransform.
-    entt::meta_factory<Transform>{}
-        .type("Transform")
-        .data<&Transform::Position>("Position")
-        .data<&Transform::Rotation>("Rotation")
-        .data<&Transform::Scale>("Scale");
 }
 
-// The objects made of particles are added with the transform and the box to pick them with, that they need.
-void AddRope(entt::registry& registry, const entt::entity entity) {
-    PhysicsFactory::AddRope(registry, entity);
-}
+// Added by a function of PhysicsFactory, with the transform and the box to pick them with that they need, one for each
+// entity.
+template<std::copyable ParticleObject, auto AddWithFactory>
+    requires std::invocable<decltype(AddWithFactory), entt::registry&, entt::entity, const ParticleObject&>
+struct ParticleObjectOperations : ComponentOperations<ParticleObject> {
+    static void Add(entt::registry& registry, const entt::entity entity) {
+        AddWithFactory(registry, entity, ParticleObject{});
+    }
 
-void AddCloth(entt::registry& registry, const entt::entity entity) {
-    PhysicsFactory::AddCloth(registry, entity);
-}
+    [[nodiscard]] static bool CanAdd(const entt::registry& registry, const entt::entity entity) {
+        return PhysicsFactory::CanAddParticleObject(registry, entity);
+    }
+};
 
-void AddLooseParticles(entt::registry& registry, const entt::entity entity) {
-    PhysicsFactory::AddLooseParticles(registry, entity);
-}
+// Added by a function of PhysicsFactory, with their transform and a box as large as they are to pick them with.
+template<std::copyable Collider, auto AddWithFactory>
+    requires std::invocable<decltype(AddWithFactory), entt::registry&, entt::entity, const Collider&>
+struct ColliderOperations : ComponentOperations<Collider> {
+    static void Add(entt::registry& registry, const entt::entity entity) {
+        AddWithFactory(registry, entity, Collider{});
+    }
+};
 
-// The colliders are added with their transform, and those that have a size with a box as large as they are to pick them with.
-void AddSphereCollider(entt::registry& registry, const entt::entity entity) {
-    PhysicsFactory::AddSphereCollider(registry, entity);
-}
+struct PlaneColliderOperations : ComponentOperations<PlaneCollider> {
+    static void Add(entt::registry& registry, const entt::entity entity) {
+        PhysicsFactory::AddPlaneCollider(registry, entity);
+    }
+};
 
-void AddBoxCollider(entt::registry& registry, const entt::entity entity) {
-    PhysicsFactory::AddBoxCollider(registry, entity);
-}
+struct MeshColliderOperations : ComponentOperations<MeshCollider> {
+    static void Add(entt::registry& registry, const entt::entity entity) {
+        PhysicsFactory::AddMeshCollider(registry, entity);
+    }
 
-void AddCapsuleCollider(entt::registry& registry, const entt::entity entity) {
-    PhysicsFactory::AddCapsuleCollider(registry, entity);
-}
+    [[nodiscard]] static bool CanAdd(const entt::registry& registry, const entt::entity entity) {
+        return PhysicsFactory::CanAddMeshCollider(registry, entity);
+    }
+};
+
+struct PointLightOperations : ComponentOperations<PointLight> {
+    static void Add(entt::registry& registry, const entt::entity entity) {
+        LightFactory::AddPointLight(registry, entity);
+    }
+
+    [[nodiscard]] static bool CanAdd(const entt::registry& registry, const entt::entity entity) {
+        return LightFactory::CanAddLight(registry, entity);
+    }
+};
 
 // Of the sizes of the colliders, which are in the space of their entity.
 constexpr const char* EntitySpaceTooltip{"In the space of its entity: as large as its scale makes it"};
 
 void RegisterColliders() {
-    VE::Reflection::RegisterComponent<PlaneCollider, &PhysicsFactory::AddPlaneCollider>("PlaneCollider")
+    VE::Reflection::RegisterComponent<PlaneCollider, PlaneColliderOperations>("PlaneCollider")
         .custom<ComponentInfo>(ComponentInfo{.Label = "Plane Collider", .Category = VE::Reflection::ComponentCategory::Physics, .Description = "Through its entity: the particles stay on the side of its Y axis."});
 
-    VE::Reflection::RegisterComponent<SphereCollider, &AddSphereCollider>("SphereCollider")
+    VE::Reflection::RegisterComponent<SphereCollider, ColliderOperations<SphereCollider, &PhysicsFactory::AddSphereCollider>>("SphereCollider")
         .custom<ComponentInfo>(ComponentInfo{.Label = "Sphere Collider", .Category = VE::Reflection::ComponentCategory::Physics})
         .data<&SphereCollider::Radius>("Radius")
         .custom<FieldInfo>(FieldInfo{.Tooltip = EntitySpaceTooltip, .Speed = 0.01f, .Min = 0.001f, .Max = 1000.f});
 
-    VE::Reflection::RegisterComponent<BoxCollider, &AddBoxCollider>("BoxCollider")
+    VE::Reflection::RegisterComponent<BoxCollider, ColliderOperations<BoxCollider, &PhysicsFactory::AddBoxCollider>>("BoxCollider")
         .custom<ComponentInfo>(ComponentInfo{.Label = "Box Collider", .Category = VE::Reflection::ComponentCategory::Physics})
         .data<&BoxCollider::HalfSize>("HalfSize")
         .custom<FieldInfo>(FieldInfo{.Label = "Half size", .Tooltip = EntitySpaceTooltip, .Speed = 0.01f, .Min = 0.001f, .Max = 1000.f});
 
-    VE::Reflection::RegisterComponent<CapsuleCollider, &AddCapsuleCollider>("CapsuleCollider")
+    VE::Reflection::RegisterComponent<CapsuleCollider, ColliderOperations<CapsuleCollider, &PhysicsFactory::AddCapsuleCollider>>("CapsuleCollider")
         .custom<ComponentInfo>(ComponentInfo{.Label = "Capsule Collider", .Category = VE::Reflection::ComponentCategory::Physics})
         .data<&CapsuleCollider::Radius>("Radius")
         .custom<FieldInfo>(FieldInfo{.Tooltip = EntitySpaceTooltip, .Speed = 0.01f, .Min = 0.001f, .Max = 1000.f})
         .data<&CapsuleCollider::HalfHeight>("HalfHeight")
         .custom<FieldInfo>(FieldInfo{.Label = "Half height", .Tooltip = "Half the length of its axis, along the Y of its entity, between the centers of its round ends", .Speed = 0.01f, .Min = 0.f, .Max = 1000.f});
 
-    VE::Reflection::RegisterComponent<MeshCollider, &PhysicsFactory::AddMeshCollider, &PhysicsFactory::CanAddMeshCollider>("MeshCollider")
+    VE::Reflection::RegisterComponent<MeshCollider, MeshColliderOperations>("MeshCollider")
         .custom<ComponentInfo>(ComponentInfo{.Label = "Mesh Collider", .Category = VE::Reflection::ComponentCategory::Physics, .Description = "The triangles of its meshes, each with two sides: the particles stay on the side they come from. Nothing is inside."});
 }
 
 void RegisterPointLight() {
-    VE::Reflection::RegisterComponent<PointLight, &LightFactory::AddPointLight, &LightFactory::CanAddLight>("PointLight")
+    VE::Reflection::RegisterComponent<PointLight, PointLightOperations>("PointLight")
         .custom<ComponentInfo>(ComponentInfo{.Label = "Point Light", .Category = VE::Reflection::ComponentCategory::Light})
         .data<&PointLight::Diffuse>("Diffuse")
         .custom<FieldInfo>(FieldInfo{.IsColor = true})
@@ -124,7 +141,7 @@ uint32_t CountParticles(const LooseParticles& particles) {
 }
 
 void RegisterRope() {
-    VE::Reflection::RegisterComponent<Rope, &AddRope, &PhysicsFactory::CanAddParticleObject>("Rope")
+    VE::Reflection::RegisterComponent<Rope, ParticleObjectOperations<Rope, &PhysicsFactory::AddRope>>("Rope")
         .custom<ComponentInfo>(ComponentInfo{.Category = VE::Reflection::ComponentCategory::Physics})
         .data<&Rope::Length>("Length")
         .custom<FieldInfo>(FieldInfo{.Speed = 0.01f, .Min = 0.01f, .Max = 1000.f, .Format = "%.2f m"})
@@ -145,7 +162,7 @@ void RegisterRope() {
 }
 
 void RegisterLooseParticles() {
-    VE::Reflection::RegisterComponent<LooseParticles, &AddLooseParticles, &PhysicsFactory::CanAddParticleObject>("LooseParticles")
+    VE::Reflection::RegisterComponent<LooseParticles, ParticleObjectOperations<LooseParticles, &PhysicsFactory::AddLooseParticles>>("LooseParticles")
         .custom<ComponentInfo>(ComponentInfo{.Label = "Loose Particles", .Category = VE::Reflection::ComponentCategory::Physics})
         .data<&LooseParticles::Counts>("Counts")
         .custom<FieldInfo>(FieldInfo{.Label = "Particles along", .Tooltip = "The X, Y and Z axes of its entity", .Min = 1.f, .Max = 200.f})
@@ -163,7 +180,7 @@ void RegisterLooseParticles() {
 void RegisterCloth() {
     entt::meta_factory<ClothPins>{}.type("ClothPins").data<ClothPins::Corners>("Corners").data<ClothPins::Edge>("Edge").data<ClothPins::None>("None");
 
-    VE::Reflection::RegisterComponent<Cloth, &AddCloth, &PhysicsFactory::CanAddParticleObject>("Cloth")
+    VE::Reflection::RegisterComponent<Cloth, ParticleObjectOperations<Cloth, &PhysicsFactory::AddCloth>>("Cloth")
         .custom<ComponentInfo>(ComponentInfo{.Category = VE::Reflection::ComponentCategory::Physics})
         .data<&Cloth::Size>("Size")
         .custom<FieldInfo>(FieldInfo{.Tooltip = "Of the edge at its entity, along X, and from that edge, along Z", .Speed = 0.01f, .Min = 0.01f, .Max = 1000.f, .Format = "%.2f m", .Axes = "XZ"})
@@ -194,7 +211,8 @@ void RegisterCloth() {
 namespace VE::Reflection {
 
 void RegisterEngineComponents() {
-    RegisterSceneComponents();
+    RegisterName();
+    RegisterTransform();
     RegisterRope();
     RegisterCloth();
     RegisterLooseParticles();

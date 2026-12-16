@@ -226,7 +226,8 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
         const Reflection::ComponentInfo& info{InfoOf(type)};
         const auto [icon, color]{LookOf(info.Category)};
         bool removeRequested{false};
-        const bool isOpen{EditorWidgets::BeginComponent(LabelOf(type), icon, color, &removeRequested)};
+        const bool isRemovable{static_cast<bool>(type.func(Reflection::RemoveId))};
+        const bool isOpen{EditorWidgets::BeginComponent(LabelOf(type), icon, color, isRemovable ? &removeRequested : nullptr)};
         if (removeRequested) {
             removed.push_back(type);
         }

@@ -428,36 +428,61 @@ struct Badge {
 // A machine hires nobody.
 struct Machine {};
 
-void Hire(entt::registry& registry, const entt::entity entity) {
-    registry.emplace<Worker>(entity, Worker{.Fatigue = 0.f});
-    registry.emplace<Badge>(entity);
-}
+// A worker is hired rested and with a badge, and stays: no Remove. What is replaced is how tired it is, and the badge counts
+// the replacements.
+struct HiringOperations {
+    static void Add(entt::registry& registry, const entt::entity entity) {
+        registry.emplace<Worker>(entity, Worker{.Fatigue = 0.f});
+        registry.emplace<Badge>(entity);
+    }
 
-bool CanHire(const entt::registry& registry, const entt::entity entity) {
-    return !registry.any_of<Worker, Machine>(entity);
-}
+    [[nodiscard]] static bool CanAdd(const entt::registry& registry, const entt::entity entity) {
+        return !registry.any_of<Worker, Machine>(entity);
+    }
 
-class OwnAddTest : public testing::Test {
+    static void Replace(entt::registry& registry, const entt::entity entity, const Worker& worker) {
+        registry.get<Worker>(entity).Fatigue = worker.Fatigue;
+        ++registry.get<Badge>(entity).Number;
+    }
+};
+
+class OwnOperationsTest : public testing::Test {
 protected:
-    OwnAddTest() { VE::Reflection::RegisterComponent<Worker, &Hire, &CanHire>("Worker"); }
+    OwnOperationsTest() { VE::Reflection::RegisterComponent<Worker, HiringOperations>("Worker"); }
 
-    ~OwnAddTest() override { entt::meta_reset<Worker>(); }
+    ~OwnOperationsTest() override { entt::meta_reset<Worker>(); }
 
     entt::registry Registry{};
 };
 
 }
 
-TEST_F(OwnAddTest, AddsWithTheFunctionItWasRegisteredWith) {
+TEST_F(OwnOperationsTest, AddsWithTheFunctionItWasRegisteredWith) {
     const auto entity{Registry.create()};
     EXPECT_TRUE(VE::Reflection::Add(Registry, entity, entt::resolve<Worker>()));
     EXPECT_TRUE((Registry.all_of<Worker, Badge>(entity)));
 }
 
-TEST_F(OwnAddTest, AsksTheFunctionItWasRegisteredWith) {
+TEST_F(OwnOperationsTest, AsksTheFunctionItWasRegisteredWith) {
     const auto person{Registry.create()};
     const auto machine{Registry.create()};
     Registry.emplace<Machine>(machine);
     EXPECT_TRUE(VE::Reflection::CanAdd(Registry, person, entt::resolve<Worker>()));
     EXPECT_FALSE(VE::Reflection::CanAdd(Registry, machine, entt::resolve<Worker>()));
+}
+
+TEST_F(OwnOperationsTest, ReplacesWithTheFunctionItWasRegisteredWith) {
+    const auto entity{Registry.create()};
+    ASSERT_TRUE(VE::Reflection::Add(Registry, entity, entt::resolve<Worker>()));
+    const entt::meta_any tired{Worker{.Fatigue = 0.8f}};
+    EXPECT_TRUE(VE::Reflection::Replace(Registry, entity, tired));
+    EXPECT_FLOAT_EQ(Registry.get<Worker>(entity).Fatigue, 0.8f);
+    EXPECT_EQ(Registry.get<Badge>(entity).Number, 8u);
+}
+
+TEST_F(OwnOperationsTest, DoesNotRemoveAComponentWhoseOperationsHaveNoRemove) {
+    const auto entity{Registry.create()};
+    ASSERT_TRUE(VE::Reflection::Add(Registry, entity, entt::resolve<Worker>()));
+    EXPECT_FALSE(VE::Reflection::Remove(Registry, entity, entt::resolve<Worker>()));
+    EXPECT_TRUE(Registry.all_of<Worker>(entity));
 }

@@ -91,56 +91,73 @@ struct ActionInfo {
 };
 
 /**
- * @brief Replaces the component of an entity. The listeners of on_update<T> are notified.
- * @tparam T Type of the component. Must be copyable.
- * @param registry Registry of the entity.
- * @param entity Entity that has a T.
- * @param component New value of the component.
+ * @brief The operations that add, replace and remove a registered component, through the registry.
+ *
+ * A component that must be changed in another way is registered with operations of its own, which may derive from these
+ * and hide only those that change. See RegisterComponent.
+ * @tparam T Type of the component.
  */
 template<std::copyable T>
-void ReplaceComponent(entt::registry& registry, entt::entity entity, const T& component);
+struct ComponentOperations {
+    /**
+     * @brief Adds to an entity a T with the values of its default initializers. The listeners of on_construct<T> are
+     * notified.
+     * @param registry Registry of the entity.
+     * @param entity Entity without a T.
+     */
+    static void Add(entt::registry& registry, entt::entity entity)
+        requires std::default_initializable<T>;
+
+    /**
+     * @brief Tells whether a T can be added to an entity.
+     * @param registry Registry of the entity.
+     * @param entity Entity to which the T would be added.
+     * @return True if the entity has no T.
+     */
+    [[nodiscard]] static bool CanAdd(const entt::registry& registry, entt::entity entity);
+
+    /**
+     * @brief Replaces the T of an entity. The listeners of on_update<T> are notified.
+     * @param registry Registry of the entity.
+     * @param entity Entity that has a T.
+     * @param component New value of the component.
+     */
+    static void Replace(entt::registry& registry, entt::entity entity, const T& component);
+
+    /**
+     * @brief Removes the T of an entity. The listeners of on_destroy<T> are notified.
+     * @param registry Registry of the entity.
+     * @param entity Entity that has a T.
+     */
+    static void Remove(entt::registry& registry, entt::entity entity);
+};
 
 /**
- * @brief Removes the component of an entity. The listeners of on_destroy<T> are notified.
- * @tparam T Type of the component.
- * @param registry Registry of the entity.
- * @param entity Entity that has a T.
+ * @brief Operations with which a component can be added and replaced: static functions with the names and the parameters
+ * of those of ComponentOperations<T>, but Remove.
  */
-template<std::movable T>
-void RemoveComponent(entt::registry& registry, entt::entity entity);
+template<typename Operations, typename T>
+concept ComponentOperationsOf = requires(entt::registry& registry, const entt::registry& constRegistry, entt::entity entity, const T& component) {
+    Operations::Add(registry, entity);
+    { Operations::CanAdd(constRegistry, entity) } -> std::convertible_to<bool>;
+    Operations::Replace(registry, entity, component);
+};
+
+/** @brief Operations with which a component can also be removed: they have the Remove of ComponentOperations<T>. */
+template<typename Operations>
+concept RemovingOperations = requires(entt::registry& registry, entt::entity entity) { Operations::Remove(registry, entity); };
 
 /**
- * @brief Adds to an entity a component with the values of its default initializers. The listeners of on_construct<T> are
- * notified.
- * @tparam T Type of the component.
- * @param registry Registry of the entity.
- * @param entity Entity without a T.
- */
-template<std::default_initializable T>
-void AddComponent(entt::registry& registry, entt::entity entity);
-
-/**
- * @brief Tells whether a component can be added to an entity.
- * @tparam T Type of the component.
- * @param registry Registry of the entity.
- * @param entity Entity to which the component would be added.
- * @return True if the entity has no T.
- */
-template<typename T>
-[[nodiscard]] bool CanAddComponent(const entt::registry& registry, entt::entity entity);
-
-/**
- * @brief Registers a component type, so that it can be found by name, inspected, added, replaced and removed.
+ * @brief Registers a component type, so that it can be found by name, inspected, added, replaced and, if its operations
+ * can, removed.
  * @tparam T Type of the component. Must be copyable.
- * @tparam Add Function void(entt::registry&, entt::entity) that adds a T to an entity, with what else the entity needs to
- * have one. By default AddComponent<T>, for a T that can be default-initialized.
- * @tparam CanAdd Function bool(const entt::registry&, entt::entity) that tells whether a T can be added to an entity. False
- * when the entity has a T. By default CanAddComponent<T>.
+ * @tparam Operations What adds, replaces and removes a T on an entity. A component that must be added with what else the
+ * entity needs, or changed only in some way, has operations of its own. A component whose operations have no Remove cannot
+ * be removed.
  * @param name Name of the type. Must be a string literal.
  * @return Factory to which the fields of the component are added, with names that are string literals.
  */
-template<std::copyable T, auto Add = &AddComponent<T>, auto CanAdd = &CanAddComponent<T>>
-    requires std::invocable<decltype(Add), entt::registry&, entt::entity> && std::predicate<decltype(CanAdd), const entt::registry&, entt::entity>
+template<std::copyable T, ComponentOperationsOf<T> Operations = ComponentOperations<T>>
 entt::meta_factory<T> RegisterComponent(const char* name);
 
 /**
@@ -161,7 +178,7 @@ bool Replace(entt::registry& registry, entt::entity entity, const entt::meta_any
  * @param registry Registry of the entity.
  * @param entity Entity that has a component of that type.
  * @param type Type of the component.
- * @return False if the type was not registered with RegisterComponent.
+ * @return False if the type was not registered with RegisterComponent, or its operations cannot remove it.
  */
 bool Remove(entt::registry& registry, entt::entity entity, entt::meta_type type);
 
@@ -185,34 +202,37 @@ bool Add(entt::registry& registry, entt::entity entity, entt::meta_type type);
 [[nodiscard]] bool CanAdd(const entt::registry& registry, entt::entity entity, entt::meta_type type);
 
 template<std::copyable T>
-void ReplaceComponent(entt::registry& registry, const entt::entity entity, const T& component) {
-    registry.replace<T>(entity, component);
-}
-
-template<std::movable T>
-void RemoveComponent(entt::registry& registry, const entt::entity entity) {
-    registry.remove<T>(entity);
-}
-
-template<std::default_initializable T>
-void AddComponent(entt::registry& registry, const entt::entity entity) {
+void ComponentOperations<T>::Add(entt::registry& registry, const entt::entity entity)
+    requires std::default_initializable<T>
+{
     registry.emplace<T>(entity);
 }
 
-template<typename T>
-bool CanAddComponent(const entt::registry& registry, const entt::entity entity) {
+template<std::copyable T>
+bool ComponentOperations<T>::CanAdd(const entt::registry& registry, const entt::entity entity) {
     return !registry.all_of<T>(entity);
 }
 
-template<std::copyable T, auto Add, auto CanAdd>
-    requires std::invocable<decltype(Add), entt::registry&, entt::entity> && std::predicate<decltype(CanAdd), const entt::registry&, entt::entity>
+template<std::copyable T>
+void ComponentOperations<T>::Replace(entt::registry& registry, const entt::entity entity, const T& component) {
+    registry.replace<T>(entity, component);
+}
+
+template<std::copyable T>
+void ComponentOperations<T>::Remove(entt::registry& registry, const entt::entity entity) {
+    registry.remove<T>(entity);
+}
+
+template<std::copyable T, ComponentOperationsOf<T> Operations>
 entt::meta_factory<T> RegisterComponent(const char* const name) {
-    entt::meta_factory<T>{}
-        .type(name)
-        .template func<&ReplaceComponent<T>>(ReplaceId)
-        .template func<&RemoveComponent<T>>(RemoveId)
-        .template func<Add>(AddId)
-        .template func<CanAdd>(CanAddId);
+    entt::meta_factory<T> factory{};
+    factory.type(name)
+        .template func<&Operations::Add>(AddId)
+        .template func<&Operations::CanAdd>(CanAddId)
+        .template func<&Operations::Replace>(ReplaceId);
+    if constexpr (RemovingOperations<Operations>) {
+        factory.template func<&Operations::Remove>(RemoveId);
+    }
     // A new factory, so that what is added belongs to the type and not to the function.
     return entt::meta_factory<T>{};
 }

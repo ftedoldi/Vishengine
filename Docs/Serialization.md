@@ -13,14 +13,32 @@ saved either.
 
 Some components are saved but shown by the editor in its own way: the name in the header of the inspector, the transform
 in a section that edits the rotation in degrees, the hierarchy in its panel. `ComponentInfo::IsHiddenInInspector` keeps the
-inspector from showing them a second time, and from offering them in its menu. `Name` is the first.
+inspector from showing them a second time, and from offering them in its menu: `Name` and `RelativeTransform`.
+
+## The transform: the relative one
+
+What is saved is `RelativeTransform`, the transform relative to the parent, and not `WorldTransform`. The relative one is
+what whoever made the scene decided (the rope three meters under the crane); the world one is computed from it by the
+`TransformSystem`. Saving both would say the same thing twice, and a file corrected by hand could make them disagree. With the
+relative one, moving the parent in the file moves its children, and a piece of a scene can be put under another parent
+without computing anything again. For an entity without a parent the two are the same.
 
 `Transform` is not a component, but the value of `RelativeTransform`: it is registered as a type with its fields, so that
-the file can hold its position, rotation and scale by name.
+the file can hold its position, rotation and scale by name. `RelativeTransform` is registered with operations that go
+through `TransformUtils` (see "The operations of a type are a struct" in `Docs/Reflection.md`). `TransformUtils::AddTransform`
+also adds the `WorldTransform` and the `Relationship` that the `TransformSystem` looks for, and marks the transform to
+compute: the world transforms of what is loaded are computed in the next update, also when a scene is loaded while the
+program runs, after `TransformSystem::Init`.
 
-`RelativeTransform` and `Relationship` are not registered yet. Only `TransformUtils` changes them, because it keeps the
-transforms to compute and the two sides of the hierarchy in step (`Architecture.TransformsAreOnlyChangedByTransformUtils`),
-and the functions that `RegisterComponent` registers by default would change them with the registry directly.
+`Relationship` is not registered yet. Its `Parent` is an entity, whose number is not the same in the file and in the
+registry that loads it, and its `Children` are the other side of the parents, which is not saved twice. Both come with the
+loading.
+
+## What is not saved: the state of the simulation
+
+The particles of a cloth or a rope are made again by the physics, at rest where their entity is, as "Make again" does.
+Saving a simulation halfway (particles, velocities, contacts) is a saved game: it holds what the engine computes, is loaded
+by the same version of the game, and is better binary. It can be built on the same descriptions, if a game needs it.
 
 ## A text file, by name
 

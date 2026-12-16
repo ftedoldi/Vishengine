@@ -14,23 +14,23 @@ written once, in the engine. The components stay plain structs, without a pointe
 
 A component is a description that a system reads when it hears of a change: `PhysicsSystem` makes a cloth again on
 `on_update<Cloth>`, and a field written in place goes unheard. Only code that knows `T` can call `registry.replace<T>`, so each
-type is registered with `ReplaceComponent<T>`, and `VE::Reflection::Replace` calls it by name. It captures nothing and belongs to
+type is registered with a function that replaces it, `ComponentOperations<T>::Replace` by default, and
+`VE::Reflection::Replace` calls it by name. It captures nothing and belongs to
 the type, as an entry of a vtable does; it is not a callback from one system into another. The same scheme, with
 `std::function`, in Hirsch, "C++ Static Reflection, Part 2", 2023 (https://ph3at.github.io/posts/CPP-Static-Reflection-2),
 whose editor writes in place and so would not be heard.
 
 ## Removing goes through a function registered with the type too
 
-Only code that knows `T` can call `registry.remove<T>`, so `RegisterComponent` registers `RemoveComponent<T>` beside
-`ReplaceComponent<T>`, and `VE::Reflection::Remove` calls it by name, for the reason above. Every registered component can
-be removed from the inspector: a component that must not be (a transform) will need a flag in `ComponentInfo`, when one is
-registered.
+Only code that knows `T` can call `registry.remove<T>`, so `RegisterComponent` registers a function that removes it beside
+the one that replaces it, and `VE::Reflection::Remove` calls it by name, for the reason above. A component whose operations
+have no `Remove` cannot be removed, and the inspector does not offer it: see the transform, below.
 
 ## Adding goes through a function registered with the type, and so does the question whether it can
 
 `registry.emplace<T>` too needs `T`, so `RegisterComponent` registers two more functions: one that adds the component, and
-one that tells whether the entity can have it. By default they are `AddComponent<T>`, which emplaces `T{}`, and
-`CanAddComponent<T>`, which says yes when the entity has no `T`.
+one that tells whether the entity can have it. By default `ComponentOperations<T>::Add` emplaces `T{}`, and `CanAdd` says yes
+when the entity has no `T`.
 
 A component may need more than itself. A cloth needs a transform and a small box to be picked with, and an entity is at most
 one object made of particles, because its `ParticleBody` says where they are. A list of the types that come with a component
@@ -38,9 +38,25 @@ would not be enough: the box of a cloth has a size, which the factory decides. S
 that already know it: `PhysicsFactory::AddRope`, `AddCloth` and `AddLooseParticles`, and
 `PhysicsFactory::CanAddParticleObject` for all three, so the rule is in one place.
 
-They are template arguments of `RegisterComponent`, and not functions registered after it. EnTT keeps a second function
-with the same identifier as an overload of the first (`func` of `basic_meta_factory`), and calls the first whose arguments
-match, so the default would win.
+## The operations of a type are a struct
+
+The four functions are the static functions of one struct, a template argument of `RegisterComponent`:
+`ComponentOperations<T>` by default, and for a component that must be changed in another way a struct of its own, which
+derives from it and hides only the functions that change (`ParticleObjectOperations` in `EngineReflection.cpp`). The
+functions are found by name, and a concept (`ComponentOperationsOf`) makes a missing one an error at the call of
+`RegisterComponent`. They were first template arguments one by one (`RegisterComponent<T, Add, CanAdd>`): with one more
+there, nobody could tell which was which, and changing the last meant writing all those before it.
+
+They are template arguments, and not functions registered after `RegisterComponent`. EnTT keeps a second function with the
+same identifier as an overload of the first (`func` of `basic_meta_factory`), and calls the first whose arguments match, so
+the default would win.
+
+The transform is the case that asked for it. Only `TransformUtils` changes it
+(`Architecture.TransformsAreOnlyChangedByTransformUtils`): it marks the transform to compute, without which the
+`TransformSystem`, which computes only the marked ones, leaves the entity where it was; and it keeps the two sides of the
+hierarchy in step. So `TransformOperations` (`TransformReflection.cpp`) does not derive from `ComponentOperations`, whose
+functions would go to the registry: it adds with `TransformUtils::AddTransform`, replaces with `SetRelativeTransform`, and
+has no `Remove`, because `TransformUtils` has no way to take an entity out of the hierarchy.
 
 The menu lists the registered types in the order of their labels. EnTT keeps them in a hash map, whose order changes as types
 are added.
@@ -57,7 +73,7 @@ component that a listener has already taken away, `registry.replace` would asser
 `type.from_void(storage.value(entity))` gives a `meta_any` that refers to the component; copying that `meta_any` copies the
 component (`entt/core/any.hpp`, `request::copy`). The inspector changes the copy and replaces the component with it.
 
-For a type that cannot be copied, that copy silently does nothing, so `RegisterComponent` and `ReplaceComponent` take only a
+For a type that cannot be copied, that copy silently does nothing, so `RegisterComponent` and `ComponentOperations` take only a
 `std::copyable` type: the mistake is an error of the compiler instead of an inspector that edits nothing.
 
 ## Names are string literals

@@ -641,13 +641,43 @@ TEST_F(InspectorPanelTest, NeitherShowsNorOffersAComponentHiddenInTheInspector) 
     EXPECT_FALSE(Registry.all_of<Crane>(withoutCrane));
 }
 
-TEST_F(InspectorPanelTest, ShowsTheNameOnlyInTheHeader) {
+TEST_F(InspectorPanelTest, ShowsTheNameAndTheTransformOnlyInTheirOwnWay) {
     const auto entity{SceneTesting::MakeNode(Registry)};
     Registry.emplace<Name>(entity, "Entity");
     Inspect(entity);
     // The section of a reflected component would be named after its type.
     EXPECT_FALSE(Gui.Hover(Path().Str("Name"), ImGuiHarness::FindWindow("Inspector")));
     EXPECT_TRUE(Gui.Hover(Path().Str("##Name"), ImGuiHarness::FindWindow("Inspector")));
+    EXPECT_FALSE(Gui.Hover(Path().Str("RelativeTransform"), ImGuiHarness::FindWindow("Inspector")));
+    EXPECT_TRUE(Gui.Hover(Path().Str("Transform"), ImGuiHarness::FindWindow("Inspector")));
+}
+
+namespace {
+
+// A crane stays where it is built: no Remove.
+struct BuiltCraneOperations {
+    static void Add(entt::registry& registry, const entt::entity entity) {
+        registry.emplace<Crane>(entity);
+    }
+
+    [[nodiscard]] static bool CanAdd(const entt::registry& registry, const entt::entity entity) {
+        return !registry.all_of<Crane>(entity);
+    }
+
+    static void Replace(entt::registry& registry, const entt::entity entity, const Crane& crane) {
+        registry.replace<Crane>(entity, crane);
+    }
+};
+
+}
+
+TEST_F(InspectorPanelTest, DoesNotOfferToRemoveAComponentWhoseOperationsCannot) {
+    VE::Reflection::RegisterComponent<Crane, BuiltCraneOperations>("Crane").data<&Crane::Height>("Height");
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Crane>(entity);
+    Inspect(entity);
+    EXPECT_TRUE(Gui.Hover(Path().Str("Crane"), ImGuiHarness::FindWindow("Inspector")));
+    EXPECT_FALSE(Gui.Hover(Path().Str("Crane").Str("Crane").Str("##options"), ImGuiHarness::FindWindow("Inspector")));
 }
 
 TEST_F(InfoOfAComponentTest, AddsAComponentItKnowsOnlyByItsDescription) {
