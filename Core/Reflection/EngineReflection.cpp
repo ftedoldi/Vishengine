@@ -1,6 +1,7 @@
 #include "EngineReflection.h"
 
 #include "Components/Lights/PointLight.h"
+#include "Components/Name.h"
 #include "Components/Physics/BoxCollider.h"
 #include "Components/Physics/CapsuleCollider.h"
 #include "Components/Physics/Cloth.h"
@@ -9,6 +10,7 @@
 #include "Components/Physics/PlaneCollider.h"
 #include "Components/Physics/Rope.h"
 #include "Components/Physics/SphereCollider.h"
+#include "Coordinates/Transform.h"
 #include "Core/Factories/LightFactory.h"
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/Reflection/Reflection.h"
@@ -31,6 +33,20 @@ constexpr ActionInfo MakeAgainAction{.Label = "Make again", .Tooltip = "At rest 
 // Changes nothing: the replacement that follows is what makes the physics make the object again.
 template<std::copyable ParticleObject>
 void MakeAgain(ParticleObject&) {}
+
+// What every entity of a scene has, which the editor shows in its own way: the name in the header of the inspector.
+void RegisterSceneComponents() {
+    VE::Reflection::RegisterComponent<Name>("Name")
+        .custom<ComponentInfo>(ComponentInfo{.IsHiddenInInspector = true})
+        .data<&Name::Value>("Value");
+
+    // Not a component: the value of RelativeTransform.
+    entt::meta_factory<Transform>{}
+        .type("Transform")
+        .data<&Transform::Position>("Position")
+        .data<&Transform::Rotation>("Rotation")
+        .data<&Transform::Scale>("Scale");
+}
 
 // The objects made of particles are added with the transform and the box to pick them with, that they need.
 void AddRope(entt::registry& registry, const entt::entity entity) {
@@ -178,6 +194,7 @@ void RegisterCloth() {
 namespace VE::Reflection {
 
 void RegisterEngineComponents() {
+    RegisterSceneComponents();
     RegisterRope();
     RegisterCloth();
     RegisterLooseParticles();

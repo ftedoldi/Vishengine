@@ -22,7 +22,7 @@ namespace VE::Inspector {
 bool DrawField(entt::meta_data field, entt::meta_any& component);
 
 /**
- * @brief Draws an editable section for each registered component of an entity.
+ * @brief Draws an editable section for each registered component of an entity, except those hidden in the inspector.
  *
  * A section has the label of the VE::Reflection::ComponentInfo of its component, the icon and color of its category, and
  * its description above the fields; the fields of a group are under its title, and each function registered with a
@@ -35,8 +35,8 @@ bool DrawField(entt::meta_data field, entt::meta_any& component);
 void DrawComponents(entt::registry& registry, entt::entity entity);
 
 /**
- * @brief Draws a menu item for each registered component that can be added to an entity, in the order of their labels, and
- * adds the one the user chooses.
+ * @brief Draws a menu item for each registered component that can be added to an entity and is not hidden in the
+ * inspector, in the order of their labels, and adds the one the user chooses.
  *
  * To be called inside a popup or a menu.
  * @param registry Registry of the entity.

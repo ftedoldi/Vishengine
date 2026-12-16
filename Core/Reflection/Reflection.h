@@ -71,6 +71,9 @@ struct ComponentInfo {
     ComponentCategory Category{ComponentCategory::General};
     /** @brief What the component does, shown above its fields. Null: nothing. */
     const char* Description{};
+    /** @brief True for a component that the inspector neither shows nor offers to add, because the editor shows it in its
+     *  own way. It is still saved with the scene. */
+    bool IsHiddenInInspector{};
 };
 
 /**

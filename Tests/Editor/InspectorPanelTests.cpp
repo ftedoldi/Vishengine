@@ -42,18 +42,8 @@ class InspectorPanelTest : public PanelTest {
 protected:
     InspectorPanelTest() { VE::Reflection::RegisterEngineComponents(); }
 
-    ~InspectorPanelTest() override {
-        entt::meta_reset<Rope>();
-        entt::meta_reset<Cloth>();
-        entt::meta_reset<ClothPins>();
-        entt::meta_reset<LooseParticles>();
-        entt::meta_reset<PlaneCollider>();
-        entt::meta_reset<SphereCollider>();
-        entt::meta_reset<BoxCollider>();
-        entt::meta_reset<CapsuleCollider>();
-        entt::meta_reset<MeshCollider>();
-        entt::meta_reset<PointLight>();
-    }
+    // Every test registers what it needs: none shares the descriptions with another.
+    ~InspectorPanelTest() override { entt::meta_reset(); }
 
     void Inspect(const entt::entity entity) {
         EditorSelection::Select(Registry, entity);
@@ -634,6 +624,30 @@ TEST_F(InfoOfAComponentTest, RemovesAComponentItKnowsOnlyByItsDescription) {
     Inspect(CraneEntity);
     RemoveComponent("Tower crane");
     EXPECT_FALSE(Registry.all_of<Crane>(CraneEntity));
+}
+
+TEST_F(InspectorPanelTest, NeitherShowsNorOffersAComponentHiddenInTheInspector) {
+    VE::Reflection::RegisterComponent<Crane>("Crane")
+        .custom<VE::Reflection::ComponentInfo>(VE::Reflection::ComponentInfo{.IsHiddenInInspector = true})
+        .data<&Crane::Height>("Height");
+    const auto withCrane{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Crane>(withCrane);
+    Inspect(withCrane);
+    EXPECT_FALSE(Gui.Hover(Path().Str("Crane"), ImGuiHarness::FindWindow("Inspector")));
+
+    const auto withoutCrane{SceneTesting::MakeNode(Registry)};
+    Inspect(withoutCrane);
+    AddComponent("Crane");
+    EXPECT_FALSE(Registry.all_of<Crane>(withoutCrane));
+}
+
+TEST_F(InspectorPanelTest, ShowsTheNameOnlyInTheHeader) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    // The section of a reflected component would be named after its type.
+    EXPECT_FALSE(Gui.Hover(Path().Str("Name"), ImGuiHarness::FindWindow("Inspector")));
+    EXPECT_TRUE(Gui.Hover(Path().Str("##Name"), ImGuiHarness::FindWindow("Inspector")));
 }
 
 TEST_F(InfoOfAComponentTest, AddsAComponentItKnowsOnlyByItsDescription) {

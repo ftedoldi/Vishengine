@@ -220,7 +220,7 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
             continue;
         }
         const entt::meta_type type{entt::resolve(storage.info())};
-        if (!type || !type.func(Reflection::ReplaceId)) {
+        if (!type || !type.func(Reflection::ReplaceId) || InfoOf(type).IsHiddenInInspector) {
             continue;
         }
         const Reflection::ComponentInfo& info{InfoOf(type)};
@@ -258,7 +258,7 @@ bool DrawAddMenuItems(entt::registry& registry, const entt::entity entity) {
     // Gathered only while the menu is open. The order of the registered types is that of a hash map.
     std::vector<Addable> addable{};
     for (auto&& [_, type] : entt::resolve()) {
-        if (Reflection::CanAdd(registry, entity, type)) {
+        if (!InfoOf(type).IsHiddenInInspector && Reflection::CanAdd(registry, entity, type)) {
             addable.push_back(Addable{.Label = LabelOf(type), .Type = type});
         }
     }
