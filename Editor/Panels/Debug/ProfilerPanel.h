@@ -1,6 +1,6 @@
 #pragma once
 
-#include "IPanel.h"
+#include "Editor/Panels/IPanel.h"
 
 #include <array>
 #include <cstddef>

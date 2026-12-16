@@ -14,7 +14,8 @@
 #include "Core/TransformUtils.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
 #include "Platform/Paths.h"
-#include "Resources/DebugLines.h"
+#include "Debug/Draw/DebugLines.h"
+#include "Debug/Draw/DebugShowFlags.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsSettings.h"
 #include "Systems/PhysicsSystem.h"
@@ -85,7 +86,8 @@ protected:
     }
 
     entt::registry Registry{};
-    PhysicsSettings& Settings{Registry.ctx().emplace<PhysicsSettings>(PhysicsSettings{.DrawDebugLines = true})};
+    PhysicsSettings& Settings{Registry.ctx().emplace<PhysicsSettings>()};
+    DebugShowFlags& ShowFlags{Registry.ctx().emplace<DebugShowFlags>(DebugShowFlags{.PhysicsLines = true})};
     DebugLines& Lines{Registry.ctx().emplace<DebugLines>()};
     std::unique_ptr<AssetLibrary> Assets{};
     std::unique_ptr<GpuParticleSolver> GpuSolver{};

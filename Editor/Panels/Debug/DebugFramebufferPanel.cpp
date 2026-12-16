@@ -2,14 +2,15 @@
 
 #include "Camera/CameraFactory.h"
 #include "Components/Camera/Camera.h"
-#include "Editor/Components/EditorCameraTag.h"
 #include "Components/DeadTag.h"
 #include "Components/RenderingComponents.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/TransformUtils.h"
+#include "Debug/Components/DebugView.h"
+#include "Debug/Rendering/CullingOverlayConstants.h"
+#include "Editor/Components/EditorCameraTag.h"
 #include "Editor/UI/EditorTheme.h"
-#include "RenderingComponents/Debug/CullingOverlayConstants.h"
-#include "Resources/CullingCounts.h"
+#include "RenderingComponents/CullingCounts.h"
 #include "Resources/ViewportSizes.h"
 
 #include <algorithm>
@@ -157,6 +158,6 @@ void DebugFramebufferPanel::_createDebugCamera(entt::registry& registry) {
     auto& renderTarget{registry.emplace<RenderTarget>(_debugViewEntity)};
     renderTarget.Output = _viewport;
     renderTarget.Viewpoint = _debugViewEntity;
-    renderTarget.ShownCullingViewpoint = editorCamera;
     renderTarget.Layers = RenderLayers::Of({RenderLayer::SceneMeshes, RenderLayer::DebugFrustumIntersections});
+    registry.emplace<DebugView>(_debugViewEntity, DebugView{.ShownCullingViewpoint = editorCamera});
 }

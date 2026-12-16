@@ -6,12 +6,12 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Core/Raycaster.h"
 #include "DataStructures/Octree.h"
+#include "Debug/Draw/DebugLines.h"
+#include "Debug/Draw/DebugShowFlags.h"
 #include "Editor/Components/EditorCameraTag.h"
-#include "Editor/Resources/DebugDrawSettings.h"
 #include "Editor/Resources/PendingSelection.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Events/WindowEvents.h"
-#include "Resources/DebugLines.h"
 #include "Resources/InputState.h"
 #include "Resources/MeshPicking.h"
 
@@ -87,9 +87,9 @@ void PickRequestSystem::Update(entt::registry& registry) {
     *meshPicking = {.Request = PickRequest{viewTransform.Value, projection.Matrix, *clickedPosition, scenePanel->Size}};
     pendingSelection->BoxHit = octree->Raycast(ray, registry, [&registry](const entt::entity entity) { return !registry.all_of<MeshNode>(entity); });
 
-    const auto* const debugDrawSettings{registry.ctx().find<const DebugDrawSettings>()};
+    const auto* const showFlags{registry.ctx().find<const DebugShowFlags>()};
     auto* const debugLines{registry.ctx().find<DebugLines>()};
-    if (debugLines && debugDrawSettings && debugDrawSettings->ShowPickingRay) {
+    if (debugLines && showFlags && showFlags->PickingRay) {
         debugLines->Add(ray.Origin, ray.Origin + ray.MaxDistance * ray.Direction, PickingRayColor, PickingRaySeconds);
     }
 }

@@ -39,7 +39,7 @@ std::vector<SourceFile> ReadFolders(const std::vector<std::string>& folders) {
 }
 
 std::vector<SourceFile> ReadSystems() {
-    return ReadFolders({"Systems", "Editor/Systems"});
+    return ReadFolders({"Systems", "Editor/Systems", "Debug/Systems"});
 }
 
 #pragma endregion

@@ -1,7 +1,7 @@
 #include "ParticleLineDrawer.h"
 
 #include "Platform/Paths.h"
-#include "Resources/ParticleLines.h"
+#include "Debug/Draw/ParticleLines.h"
 
 namespace {
 

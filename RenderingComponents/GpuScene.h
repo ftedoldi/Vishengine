@@ -6,7 +6,7 @@
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
 #include "Platform/GlBuffer.h"
-#include "Resources/CullingCounts.h"
+#include "RenderingComponents/CullingCounts.h"
 #include "Shaders/Shader.h"
 
 #include <entt/entt.hpp>

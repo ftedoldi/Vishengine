@@ -12,7 +12,7 @@
 #include "Components/RenderingComponents.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "Editor/Panels/ContentBrowserPanel.h"
-#include "Editor/Panels/DebugFramebufferPanel.h"
+#include "Editor/Panels/Debug/DebugFramebufferPanel.h"
 #include "Editor/EditorLayer.h"
 #include "Editor/EditorSelection.h"
 #include "Editor/UI/EditorTheme.h"
@@ -21,7 +21,8 @@
 #include "Editor/EditorEvents.h"
 #include "Events/ApplicationEvents.h"
 #include "Platform/Paths.h"
-#include "Editor/Resources/DebugDrawSettings.h"
+#include "Debug/Components/DebugView.h"
+#include "Debug/Draw/DebugShowFlags.h"
 #include "Resources/ViewportSizes.h"
 #include "Systems/DestroyDeadSystem.h"
 #include "Systems/TransformSystem.h"
@@ -43,7 +44,7 @@ protected:
         if (!HasOpenGL()) {
             return;
         }
-        for (const auto id : {MainView, DebugView}) {
+        for (const auto id : {MainView, DebugOutput}) {
             FramebufferSpec spec{.Width = 64, .Height = 64};
             spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGB8});
             EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(spec)), id);
@@ -80,7 +81,7 @@ protected:
 
     // In the order they are added.
     static constexpr Handle<Framebuffer> MainView{0, 1};
-    static constexpr Handle<Framebuffer> DebugView{1, 1};
+    static constexpr Handle<Framebuffer> DebugOutput{1, 1};
 
     ImGuiHarness Gui{};
     entt::registry Registry{};
@@ -467,7 +468,7 @@ protected:
 
     std::size_t DebugCameraCount() { return Registry.view<GameCameraTag>().size(); }
 
-    DebugFramebufferPanel Panel{&Framebuffers, DebugView};
+    DebugFramebufferPanel Panel{&Framebuffers, DebugOutput};
 };
 
 }
@@ -485,10 +486,9 @@ TEST_F(DebugFramebufferPanelTest, CreatesOneDebugCameraWhenShown) {
     ASSERT_EQ(DebugCameraCount(), 1u);
     const auto camera{Registry.view<GameCameraTag>().front()};
     const auto& target{Registry.get<RenderTarget>(camera)};
-    EXPECT_EQ(target.Output, DebugView);
+    EXPECT_EQ(target.Output, DebugOutput);
     EXPECT_EQ(target.Viewpoint, camera);
-    EXPECT_TRUE(target.ShownCullingViewpoint == entt::null) << "there is no editor camera";
-    EXPECT_TRUE(target.CullingViewpoint == entt::null) << "it draws every mesh that it sees";
+    EXPECT_TRUE(Registry.get<DebugView>(camera).ShownCullingViewpoint == entt::null) << "there is no editor camera";
     EXPECT_TRUE(target.Layers.Contains(RenderLayer::SceneMeshes));
     EXPECT_TRUE(target.Layers.Contains(RenderLayer::DebugFrustumIntersections));
 }
@@ -497,16 +497,14 @@ TEST_F(DebugFramebufferPanelTest, ShowsWhatTheEditorCameraCulls) {
     const auto editorCamera{SceneTesting::MakeActiveEditorCamera(Registry)};
     Panel.IsVisible = true;
     Start();
-    const auto& target{Registry.get<RenderTarget>(Registry.view<GameCameraTag>().front())};
-    EXPECT_EQ(target.ShownCullingViewpoint, editorCamera);
-    EXPECT_TRUE(target.CullingViewpoint == entt::null) << "it draws every mesh that it sees";
+    EXPECT_EQ(Registry.get<DebugView>(Registry.view<GameCameraTag>().front()).ShownCullingViewpoint, editorCamera);
 }
 
 TEST_F(DebugFramebufferPanelTest, AnnouncesItsSize) {
     Panel.IsVisible = true;
     Start();
-    EXPECT_FLOAT_EQ(static_cast<float>(ViewportSize(DebugView).x), ImGuiHarness::FindWindow("Culling Debug View")->Size.x);
-    EXPECT_GT(ViewportSize(DebugView).y, 100);
+    EXPECT_FLOAT_EQ(static_cast<float>(ViewportSize(DebugOutput).x), ImGuiHarness::FindWindow("Culling Debug View")->Size.x);
+    EXPECT_GT(ViewportSize(DebugOutput).y, 100);
 }
 
 TEST_F(DebugFramebufferPanelTest, DestroysTheDebugCameraWhenHidden) {
@@ -544,7 +542,7 @@ protected:
             return;
         }
         SceneTesting::MakeActiveEditorCamera(Registry);
-        Editor = std::make_unique<EditorLayer>(&Framebuffers, EditorViewports{MainView, DebugView}, Assets.Path());
+        Editor = std::make_unique<EditorLayer>(&Framebuffers, EditorViewports{MainView, DebugOutput}, Assets.Path());
         Gui.SetUI([this] {
             Editor->OnRender(Dispatcher, Registry);
             // The end of the frame.
@@ -634,10 +632,16 @@ TEST_F(EditorLayerTest, TheCullingViewIsShownFromTheDebugMenu) {
 }
 
 TEST_F(EditorLayerTest, ThePickingRayIsToggledFromTheDebugMenu) {
-    Gui.ChooseMainMenuItem("Debug", "Show Picking Ray");
-    EXPECT_TRUE(Registry.ctx().get<DebugDrawSettings>().ShowPickingRay);
-    Gui.ChooseMainMenuItem("Debug", "Show Picking Ray");
-    EXPECT_FALSE(Registry.ctx().get<DebugDrawSettings>().ShowPickingRay);
+    Gui.ChooseMainMenuItem("Debug", "Picking Ray");
+    EXPECT_TRUE(Registry.ctx().get<DebugShowFlags>().PickingRay);
+    Gui.ChooseMainMenuItem("Debug", "Picking Ray");
+    EXPECT_FALSE(Registry.ctx().get<DebugShowFlags>().PickingRay);
+}
+
+TEST_F(EditorLayerTest, ThePhysicsLinesAreToggledFromTheDebugMenu) {
+    const auto wereShown{Registry.ctx().get<DebugShowFlags>().PhysicsLines};
+    Gui.ChooseMainMenuItem("Debug", "Physics Lines");
+    EXPECT_NE(Registry.ctx().get<DebugShowFlags>().PhysicsLines, wereShown);
 }
 
 TEST_F(EditorLayerTest, TheControlsAreShownFromTheHelpMenu) {

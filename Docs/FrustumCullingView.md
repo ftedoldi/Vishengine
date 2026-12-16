@@ -2,7 +2,7 @@
 
 The layer `DebugFrustumIntersections` shows, from a camera outside, what another camera culls: each mesh is drawn as usual,
 with a see-through color over it and a soft halo around it, yellow (`VE::Culling::KeptColor`) if the frustum of the
-`ShownCullingViewpoint` keeps it, red (`CulledColor`) if it culls it. `DebugFramebufferPanel` shows the culling of the editor
+`ShownCullingViewpoint` of its `DebugView` keeps it, red (`CulledColor`) if it culls it. `DebugFramebufferPanel` shows the culling of the editor
 camera this way. The look is the one of a culling demo that the user wanted to show in a video.
 
 ## The colors come from the culling itself
@@ -64,8 +64,8 @@ The blur and the overlay draw one triangle with corners (-1, -1), (3, -1), (-1, 
 (common practice, from memory).
 OpenGL still needs a vertex array bound to draw, an empty one.
 
-## Why `ShownCullingViewpoint` and not `CullingViewpoint`
+## Where the shown camera is said
 
-`CullingViewpoint` makes a target draw only what another camera keeps: the culled meshes disappear. Here they must be drawn,
-in red, so the target culls with its own viewpoint and the debug layer reads the other one from a field of its own. The two
-could become one field, if nothing else needs the meshes to disappear.
+The target culls with its own viewpoint, so the culled meshes are still there to be drawn in red, and the debug layer reads the
+other camera from the `DebugView` of the target. A `CullingViewpoint` of `RenderTarget`, which made a target draw only what another
+camera kept, was removed when the debug code was split from the game: see Docs/Debug.md.

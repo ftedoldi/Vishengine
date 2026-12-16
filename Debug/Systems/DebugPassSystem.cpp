@@ -1,19 +1,20 @@
 #include "DebugPassSystem.h"
 
+#include "Debug/Draw/DebugLines.h"
+#include "Debug/Draw/ParticleLines.h"
+#include "Debug/Rendering/CullingOverlayConstants.h"
+#include "Debug/Rendering/DebugPasses.h"
 #include "Platform/Framebuffer.h"
-#include "RenderingComponents/Debug/CullingOverlayConstants.h"
+#include "RenderingComponents/CullingCounts.h"
 #include "RenderingComponents/RenderPasses.h"
-#include "Resources/CullingCounts.h"
-#include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
-#include "Resources/ParticleLines.h"
 
 #include <optional>
 #include <vector>
 
 void DebugPassSystem::Update(entt::registry& registry, RenderContext& context) {
-    RenderPasses::ForEach(registry, context, RenderLayer::DebugFrustumIntersections, [&](entt::entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
-        _drawCullingOverlay(registry, context, target, viewTransform, projectionMatrix);
+    RenderPasses::ForEach(registry, context, RenderLayer::DebugFrustumIntersections, [&](const entt::entity targetEntity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
+        _drawCullingOverlay(registry, context, targetEntity, target, viewTransform, projectionMatrix);
     });
 
     auto* const debugLines{registry.ctx().find<DebugLines>()};
@@ -54,7 +55,7 @@ void DebugPassSystem::Update(entt::registry& registry, RenderContext& context) {
     });
 }
 
-void DebugPassSystem::_drawCullingOverlay(entt::registry& registry, RenderContext& context, const RenderTarget& target,
+void DebugPassSystem::_drawCullingOverlay(entt::registry& registry, RenderContext& context, const entt::entity targetEntity, const RenderTarget& target,
                                           const Transform& viewTransform, const glm::mat4& projectionMatrix) {
     // Not null: ForEach draws only on the targets that have one.
     const auto& framebuffer{*context.Framebuffers.Get(target.Output)};
@@ -64,7 +65,7 @@ void DebugPassSystem::_drawCullingOverlay(entt::registry& registry, RenderContex
     RenderPasses::CullAndBind(registry, context, target, RenderLayer::DebugFrustumIntersections);
     _cullingOverlay.AddToMask(context, VE::Culling::CulledColor);
     const auto keptView{context.Scene.AcquireView()};
-    context.Scene.Cull(keptView, RenderPasses::GetShownCullingFrustum(registry, target), RenderLayer::DebugFrustumIntersections, context.Shaders.Culling);
+    context.Scene.Cull(keptView, VE::DebugPasses::GetShownCullingFrustum(registry, targetEntity, target), RenderLayer::DebugFrustumIntersections, context.Shaders.Culling);
     context.Scene.BindForDrawing(keptView);
     _cullingOverlay.AddToMask(context, VE::Culling::KeptColor);
     _cullingOverlay.Draw(framebuffer);

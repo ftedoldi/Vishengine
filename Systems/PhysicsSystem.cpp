@@ -12,14 +12,16 @@
 #include "Components/Physics/Rope.h"
 #include "Components/Physics/SphereCollider.h"
 #include "Core/TransformUtils.h"
+#include "Debug/Draw/DebugLines.h"
+#include "Debug/Draw/DebugShowFlags.h"
+#include "Debug/Draw/ParticleLines.h"
+#include "Debug/Draw/PhysicsDraw.h"
 #include "Math/Geometry.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
 #include "Physics/Particles/ParticleConstants.h"
 #include "Physics/Colliders/TriangleBvh.h"
 #include "Resources/ClothShapes.h"
-#include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
-#include "Resources/ParticleLines.h"
 #include "Resources/PhysicsSettings.h"
 
 #include <glm/common.hpp>
@@ -33,20 +35,6 @@
 #include <variant>
 
 namespace {
-
-constexpr glm::vec3 ConstraintColor{1.f, 0.6f, 0.1f};
-
-constexpr glm::vec3 ParticleColor{0.3f, 0.8f, 1.f};
-
-constexpr glm::vec3 PlaneColor{0.5f, 0.5f, 0.6f};
-
-// The grid drawn on a plane: lines this far apart, as many on each side of its entity.
-constexpr float PlaneGridSpacing{1.f};
-
-constexpr int PlaneGridHalfLines{5};
-
-// The sides of the circles drawn around a sphere.
-constexpr int SphereCircleSides{24};
 
 // Of what its particles may go in a step: the rest of what the entity did carries the object as a whole.
 constexpr float HeldTravelShare{0.25f};
@@ -102,94 +90,7 @@ Solid PlaceSolid(SolidShape shape, const Transform& world, const glm::vec3 origi
 
 #pragma endregion
 
-#pragma region Drawing the solids
 
-std::array<glm::vec3, 3> FindAxes(const glm::quat rotation) {
-    return {rotation * glm::vec3{1.f, 0.f, 0.f}, rotation * glm::vec3{0.f, 1.f, 0.f}, rotation * glm::vec3{0.f, 0.f, 1.f}};
-}
-
-// A corner of the circle around center in the plane of first and second, of SphereCircleSides corners.
-glm::vec3 FindCircleCorner(const glm::vec3 center, const float radius, const glm::vec3 first, const glm::vec3 second, const int corner) {
-    const auto angle{glm::two_pi<float>() * static_cast<float>(corner) / static_cast<float>(SphereCircleSides)};
-    return center + radius * (std::cos(angle) * first + std::sin(angle) * second);
-}
-
-// Three circles, one around each axis.
-void DrawShape(DebugLines& lines, const Solid& solid, const glm::vec3 center, const SolidSphere& sphere) {
-    const auto axes{FindAxes(solid.Rotation)};
-    for (auto axis{0uz}; axis < 3; ++axis) {
-        const auto first{axes[(axis + 1) % 3]};
-        const auto second{axes[(axis + 2) % 3]};
-        for (int side{0}; side < SphereCircleSides; ++side) {
-            lines.Add(FindCircleCorner(center, sphere.Radius, first, second, side), FindCircleCorner(center, sphere.Radius, first, second, side + 1), PlaneColor);
-        }
-    }
-}
-
-// Its twelve edges.
-void DrawShape(DebugLines& lines, const Solid& solid, const glm::vec3 center, const SolidBox& box) {
-    const auto axes{FindAxes(solid.Rotation)};
-    for (auto axis{0uz}; axis < 3; ++axis) {
-        // The four along this axis.
-        const auto along{axes[axis] * box.HalfExtents[static_cast<glm::length_t>(axis)]};
-        const auto first{axes[(axis + 1) % 3] * box.HalfExtents[static_cast<glm::length_t>((axis + 1) % 3)]};
-        const auto second{axes[(axis + 2) % 3] * box.HalfExtents[static_cast<glm::length_t>((axis + 2) % 3)]};
-        for (const auto firstSide : {-1.f, 1.f}) {
-            for (const auto secondSide : {-1.f, 1.f}) {
-                const auto corner{center + first * firstSide + second * secondSide};
-                lines.Add(corner - along, corner + along, PlaneColor);
-            }
-        }
-    }
-}
-
-// A circle at each end, four lines between them, and two half circles over each end.
-void DrawShape(DebugLines& lines, const Solid& solid, const glm::vec3 center, const SolidCapsule& capsule) {
-    const auto axes{FindAxes(solid.Rotation)};
-    for (const auto end : {-1.f, 1.f}) {
-        const auto endCenter{center + axes[1] * (end * capsule.HalfLength)};
-        for (int side{0}; side < SphereCircleSides; ++side) {
-            lines.Add(FindCircleCorner(endCenter, capsule.Radius, axes[0], axes[2], side), FindCircleCorner(endCenter, capsule.Radius, axes[0], axes[2], side + 1),
-                      PlaneColor);
-        }
-        // Across its X and across its Z.
-        for (const auto across : {axes[0], axes[2]}) {
-            for (int side{0}; side < SphereCircleSides / 2; ++side) {
-                lines.Add(FindCircleCorner(endCenter, capsule.Radius, across, axes[1] * end, side),
-                          FindCircleCorner(endCenter, capsule.Radius, across, axes[1] * end, side + 1), PlaneColor);
-            }
-        }
-    }
-    const auto along{axes[1] * capsule.HalfLength};
-    for (const auto side : {axes[0], -axes[0], axes[2], -axes[2]}) {
-        lines.Add(center + side * capsule.Radius - along, center + side * capsule.Radius + along, PlaneColor);
-    }
-}
-
-// The edges of the box of its triangles, in its space: as large as it is, where it is.
-void DrawShape(DebugLines& lines, const Solid& solid, const glm::vec3 center, const SolidMesh& mesh) {
-    if (!mesh.Triangles) {
-        return;
-    }
-    const auto corner{[&](const glm::vec3 which) {
-        return center + solid.Rotation * (glm::mix(mesh.Triangles->GetLower(), mesh.Triangles->GetUpper(), which) * mesh.Scale);
-    }};
-    for (auto axis{0uz}; axis < 3; ++axis) {
-        // The four along this axis.
-        for (const auto first : {0.f, 1.f}) {
-            for (const auto second : {0.f, 1.f}) {
-                glm::vec3 from{0.f};
-                from[static_cast<glm::length_t>((axis + 1) % 3)] = first;
-                from[static_cast<glm::length_t>((axis + 2) % 3)] = second;
-                auto to{from};
-                to[static_cast<glm::length_t>(axis)] = 1.f;
-                lines.Add(corner(from), corner(to), PlaneColor);
-            }
-        }
-    }
-}
-
-#pragma endregion
 
 }
 
@@ -359,10 +260,12 @@ void PhysicsSystem::Update(entt::registry& registry) {
                                    .Radii = _solver.GetRadii(),
                                    .Constraints = _solver.GetDistanceConstraints()};
     _writeClothShapes(registry, particles, alpha);
-    if (settings.DrawDebugLines) {
+    const auto* const showFlags{registry.ctx().find<const DebugShowFlags>()};
+    const auto areLinesShown{showFlags && showFlags->PhysicsLines};
+    if (areLinesShown) {
         _drawDebugLines(registry, particles, alpha);
     }
-    _writeParticleLines(registry, settings.DrawDebugLines, alpha);
+    _writeParticleLines(registry, areLinesShown, alpha);
 }
 
 const ParticleSolver& PhysicsSystem::GetSolver() const {
@@ -868,41 +771,23 @@ void PhysicsSystem::_drawDebugLines(entt::registry& registry, const DrawnParticl
     if (!debugLines) {
         return;
     }
+    const ParticlesToDraw particles{.Positions = drawn.Positions,
+                                    .PreviousPositions = drawn.PreviousPositions,
+                                    .Radii = drawn.Radii,
+                                    .Constraints = drawn.Constraints,
+                                    .Alpha = alpha,
+                                    .Origin = _origin};
     registry.view<const ParticleBody>().each([&](const ParticleBody& body) {
         // The ones of the GPU are drawn there: see _writeParticleLines().
-        if (body.IsOnGpu) {
-            return;
-        }
-        const auto drawnAt{[&](const uint32_t particle) { return glm::mix(drawn.PreviousPositions[particle], drawn.Positions[particle], alpha) + _origin; }};
-        for (auto i{body.Constraints.First}; i < body.Constraints.First + body.Constraints.Count; ++i) {
-            debugLines->Add(drawnAt(drawn.Constraints[i].First), drawnAt(drawn.Constraints[i].Second), ConstraintColor);
-        }
-        // A cross as large as the sphere of each particle that collides.
-        for (auto i{body.Particles.First}; i < body.Particles.First + body.Particles.Count; ++i) {
-            if (drawn.Radii[i] > 0.f) {
-                const auto center{drawnAt(i)};
-                for (const auto axis : {glm::vec3{1.f, 0.f, 0.f}, glm::vec3{0.f, 1.f, 0.f}, glm::vec3{0.f, 0.f, 1.f}}) {
-                    debugLines->Add(center - axis * drawn.Radii[i], center + axis * drawn.Radii[i], ParticleColor);
-                }
-            }
+        if (!body.IsOnGpu) {
+            VE::PhysicsDraw::AddBody(*debugLines, particles, body);
         }
     });
-
-    // A grid on each plane, around its entity.
-    for (auto plane{0uz}; plane < _planeEntities.size(); ++plane) {
-        const auto world{TransformUtils::ComputeWorldTransform(registry, _planeEntities[plane])};
-        const auto right{world.Rotation * glm::vec3{1.f, 0.f, 0.f}};
-        const auto forward{world.Rotation * glm::vec3{0.f, 0.f, 1.f}};
-        constexpr auto halfSize{PlaneGridSpacing * static_cast<float>(PlaneGridHalfLines)};
-        for (auto line{-PlaneGridHalfLines}; line <= PlaneGridHalfLines; ++line) {
-            const auto offset{PlaneGridSpacing * static_cast<float>(line)};
-            debugLines->Add(world.Position + right * offset - forward * halfSize, world.Position + right * offset + forward * halfSize, PlaneColor);
-            debugLines->Add(world.Position + forward * offset - right * halfSize, world.Position + forward * offset + right * halfSize, PlaneColor);
-        }
+    for (const auto plane : _planeEntities) {
+        VE::PhysicsDraw::AddPlane(*debugLines, TransformUtils::ComputeWorldTransform(registry, plane));
     }
-
     for (const auto& solid : _solids) {
-        std::visit([&](const auto& shape) { DrawShape(*debugLines, solid, solid.Position + _origin, shape); }, solid.Shape);
+        VE::PhysicsDraw::AddSolid(*debugLines, solid, solid.Position + _origin);
     }
 }
 
@@ -911,21 +796,7 @@ void PhysicsSystem::_writeParticleLines(entt::registry& registry, const bool are
     if (!lines) {
         return;
     }
-    *lines = {};
-    if (!areDrawn || !_gpuSolver || _gpuSolver->GetParticleCount() == 0) {
-        return;
-    }
-    // Also the free places: particles that do not collide, constraints of no length.
-    *lines = {.PositionBuffer = _gpuSolver->GetPositionBuffer(),
-              .PreviousPositionBuffer = _gpuSolver->GetPreviousPositionBuffer(),
-              .RadiusBuffer = _gpuSolver->GetVelocityBuffer(),
-              .ConstraintBuffer = _gpuSolver->GetDrawnConstraintBuffer(),
-              .ParticleCount = static_cast<uint32_t>(_gpuSolver->GetParticleCount()),
-              .ConstraintCount = static_cast<uint32_t>(_gpuSolver->GetDistanceConstraints().size()),
-              .Alpha = alpha,
-              .Origin = _origin,
-              .ConstraintColor = ConstraintColor,
-              .ParticleColor = ParticleColor};
+    *lines = areDrawn && _gpuSolver ? VE::PhysicsDraw::MakeParticleLines(*_gpuSolver, alpha, _origin) : ParticleLines{};
 }
 
 #pragma endregion

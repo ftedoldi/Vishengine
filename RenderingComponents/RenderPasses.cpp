@@ -7,16 +7,7 @@ bool RenderPasses::IsViewpoint(const entt::registry& registry, const entt::entit
 }
 
 Frustum RenderPasses::GetCullingFrustum(const entt::registry& registry, const RenderTarget& target) {
-    const auto viewpoint{IsViewpoint(registry, target.CullingViewpoint) ? target.CullingViewpoint : target.Viewpoint};
-    return FrustumUtils::FromMatrix(registry.get<Projection>(viewpoint).Matrix * registry.get<ViewTransform>(viewpoint).Value.ToMatrix());
-}
-
-Frustum RenderPasses::GetShownCullingFrustum(const entt::registry& registry, const RenderTarget& target) {
-    if (!IsViewpoint(registry, target.ShownCullingViewpoint)) {
-        return GetCullingFrustum(registry, target);
-    }
-    return FrustumUtils::FromMatrix(registry.get<Projection>(target.ShownCullingViewpoint).Matrix *
-                                    registry.get<ViewTransform>(target.ShownCullingViewpoint).Value.ToMatrix());
+    return FrustumUtils::FromMatrix(registry.get<Projection>(target.Viewpoint).Matrix * registry.get<ViewTransform>(target.Viewpoint).Value.ToMatrix());
 }
 
 void RenderPasses::CullAndBind(const entt::registry& registry, RenderContext& context, const RenderTarget& target, const RenderLayer layer) {

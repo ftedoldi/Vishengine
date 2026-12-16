@@ -30,8 +30,9 @@
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
 #include "Resources/ClothShapes.h"
-#include "Resources/CullingCounts.h"
-#include "Resources/DebugLines.h"
+#include "RenderingComponents/CullingCounts.h"
+#include "Debug/Components/DebugView.h"
+#include "Debug/Draw/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/MeshPicking.h"
 #include "Resources/PhysicsSettings.h"
@@ -74,7 +75,7 @@ protected:
         }
         Log::Clear();
 
-        for (const auto id : {MainView, DebugView}) {
+        for (const auto id : {MainView, DebugOutput}) {
             FramebufferSpec spec{.Width = ViewSize, .Height = ViewSize};
             spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGB8});
             spec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth24Stencil8, .Storage = AttachmentStorage::Renderbuffer};
@@ -190,7 +191,7 @@ protected:
 
     // In the order they are added.
     static constexpr Handle<Framebuffer> MainView{0, 1};
-    static constexpr Handle<Framebuffer> DebugView{1, 1};
+    static constexpr Handle<Framebuffer> DebugOutput{1, 1};
     static constexpr Handle<Framebuffer> ShadowMap{2, 1};
 
     entt::registry Registry{};
@@ -266,23 +267,6 @@ TEST_F(RenderPipelineTest, OnlyTheMeshesInTheViewAreSubmitted) {
     const auto atTheBorder{AddQuad(Red, {2.5f, 0.f, -2.f})};
     RenderFrame();
     EXPECT_THAT(Renderer->GetGpuScene().ReadVisibleEntities(0), testing::UnorderedElementsAre(visible, atTheBorder));
-}
-
-TEST_F(RenderPipelineTest, ACullingViewpointShowsWhatItCullsFromOutside) {
-    AddAmbientLight();
-    AddQuad(Red, {0.f, 0.f, -2.f});
-    AddQuad(Green, {100.f, 0.f, -2.f});
-    // Looks at the green quad, but shows what the main camera sees.
-    const auto otherCamera{CameraFactory::CreateGameCamera(Registry, {100.f, 0.f, 0.f}, {.FovDegrees = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
-    const auto otherTarget{AddRenderTarget(otherCamera, DebugView, RenderLayer::SceneMeshes)};
-    Registry.emplace<LitPassTag>(otherTarget);
-    Registry.get<RenderTarget>(otherTarget).CullingViewpoint = CameraEntity;
-    EXPECT_TRUE(IsBackground(Render(DebugView).Center()));
-    // A culling viewpoint that no longer exists is ignored.
-    const auto deleted{Registry.create()};
-    Registry.destroy(deleted);
-    Registry.get<RenderTarget>(otherTarget).CullingViewpoint = deleted;
-    EXPECT_EQ(Render(DebugView).Center(), (Pixel{0, 255, 0, 255}));
 }
 
 TEST_F(RenderPipelineTest, MeshesFollowTheirTransform) {
@@ -895,10 +879,10 @@ TEST_F(RenderPipelineTest, EachRenderTargetUsesItsOwnCamera) {
     AddQuad(Red, {0.f, 0.f, -2.f});
     AddQuad(Green, {100.f, 0.f, -2.f});
     const auto otherCamera{CameraFactory::CreateGameCamera(Registry, {100.f, 0.f, 0.f}, {.FovDegrees = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
-    const auto otherTarget{AddRenderTarget(otherCamera, DebugView, RenderLayer::SceneMeshes)};
+    const auto otherTarget{AddRenderTarget(otherCamera, DebugOutput, RenderLayer::SceneMeshes)};
     Registry.emplace<LitPassTag>(otherTarget);
     EXPECT_EQ(Render(MainView).Center(), (Pixel{255, 0, 0, 255}));
-    EXPECT_EQ(Render(DebugView).Center(), (Pixel{0, 255, 0, 255}));
+    EXPECT_EQ(Render(DebugOutput).Center(), (Pixel{0, 255, 0, 255}));
 }
 
 TEST_F(RenderPipelineTest, ADeletedViewpointIsSkipped) {
@@ -996,8 +980,8 @@ protected:
         const auto debugCamera{CameraFactory::CreateGameCamera(Registry, position, {.FovDegrees = fov, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
         auto& target{Registry.emplace<RenderTarget>(debugCamera)};
         target.Viewpoint = debugCamera;
-        target.ShownCullingViewpoint = CameraEntity;
-        target.Output = DebugView;
+        target.Output = DebugOutput;
+        Registry.emplace<DebugView>(debugCamera, DebugView{.ShownCullingViewpoint = CameraEntity});
         target.Layers.Add(RenderLayer::DebugFrustumIntersections);
         return debugCamera;
     }
@@ -1012,7 +996,7 @@ protected:
 TEST_F(CullingDebugViewTest, MeshesKeptByTheEditorCameraAreYellow) {
     AddQuad(White, {0.f, 0.f, -10.f}, 3.f);
     AddDebugCamera({0.f, 0.f, 5.f});
-    const auto image{Render(DebugView)};
+    const auto image{Render(DebugOutput)};
     EXPECT_GT(image.Count(IsKeptColor), 20);
     EXPECT_EQ(image.Count(IsCulledColor), 0);
 }
@@ -1020,7 +1004,7 @@ TEST_F(CullingDebugViewTest, MeshesKeptByTheEditorCameraAreYellow) {
 TEST_F(CullingDebugViewTest, MeshesCulledByTheEditorCameraAreRed) {
     AddQuad(White, {0.f, 0.f, 10.f}, 3.f);
     AddDebugCamera({0.f, 0.f, 30.f});
-    const auto image{Render(DebugView)};
+    const auto image{Render(DebugOutput)};
     EXPECT_GT(image.Count(IsCulledColor), 20);
     EXPECT_EQ(image.Count(IsKeptColor), 0);
 }
@@ -1031,7 +1015,7 @@ TEST_F(CullingDebugViewTest, ACulledMeshIsStillDrawnUnderItsColor) {
     const auto debugCamera{AddDebugCamera({0.f, 0.f, 30.f})};
     Registry.get<RenderTarget>(debugCamera).Layers.Add(RenderLayer::SceneMeshes);
     Registry.emplace<LitPassTag>(debugCamera);
-    const auto center{Render(DebugView).Center()};
+    const auto center{Render(DebugOutput).Center()};
     EXPECT_GT(center.G, 100) << "the green of the quad";
     EXPECT_GT(center.R, 60) << "the red over it";
 }
@@ -1039,7 +1023,7 @@ TEST_F(CullingDebugViewTest, ACulledMeshIsStillDrawnUnderItsColor) {
 TEST_F(CullingDebugViewTest, MeshesUseTheProjectionOfTheDebugCamera) {
     AddQuad(White, {0.f, 0.f, -10.f}, 1.5f);
     AddDebugCamera({0.f, 0.f, 0.f}, 45.f);// the editor camera has a 90 degrees FOV
-    const auto image{Render(DebugView)};
+    const auto image{Render(DebugOutput)};
     // The right edge of the quad is drawn at x = 43.6 with a FOV of 45 degrees, at x = 36.8 with 90: beyond it there is the halo,
     // not the color of the inside.
     EXPECT_EQ(image.At(41, 32), image.Center());
@@ -1051,7 +1035,7 @@ TEST_F(CullingDebugViewTest, CountsWhatTheEditorCameraKeeps) {
     AddQuad(White, {0.f, 0.f, 10.f});
     AddQuad(White, {0.f, 0.f, 20.f});
     AddDebugCamera({0.f, 0.f, 30.f});
-    Render(DebugView);
+    Render(DebugOutput);
     const auto* const counts{Registry.ctx().find<const CullingCounts>()};
     ASSERT_NE(counts, nullptr);
     EXPECT_EQ(counts->Instances, 3u);
@@ -1063,9 +1047,9 @@ TEST_F(CullingDebugViewTest, CountsWhatTheEditorCameraKeeps) {
 TEST_F(CullingDebugViewTest, TheRenderTargetCanBeOnAnotherEntity) {
     AddQuad(White, {0.f, 0.f, -10.f}, 3.f);
     const auto debugCamera{CameraFactory::CreateGameCamera(Registry, {0.f, 0.f, 5.f}, {.FovDegrees = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
-    const auto target{AddRenderTarget(debugCamera, DebugView, RenderLayer::DebugFrustumIntersections)};
-    Registry.get<RenderTarget>(target).ShownCullingViewpoint = CameraEntity;
-    EXPECT_GT(Render(DebugView).Count(IsKeptColor), 20);
+    const auto target{AddRenderTarget(debugCamera, DebugOutput, RenderLayer::DebugFrustumIntersections)};
+    Registry.emplace<DebugView>(target, DebugView{.ShownCullingViewpoint = CameraEntity});
+    EXPECT_GT(Render(DebugOutput).Count(IsKeptColor), 20);
 }
 
 // Debug lines
@@ -1143,17 +1127,17 @@ TEST_F(DebugLineTest, CanLastForever) {
 
 TEST_F(DebugLineTest, IsDrawnOnlyInTheViewsWithTheLayer) {
     AddLine(1.f);
-    AddRenderTarget(CameraEntity, DebugView, RenderLayer::SceneMeshes);
+    AddRenderTarget(CameraEntity, DebugOutput, RenderLayer::SceneMeshes);
     RequestPick(32, 32);
     EXPECT_NEAR(Render().Count(IsLine), 32, 2);
-    EXPECT_EQ(Render(DebugView).Count(IsLine), 0);
+    EXPECT_EQ(Render(DebugOutput).Count(IsLine), 0);
 }
 
 TEST_F(DebugLineTest, IsDrawnInAllTheViewsBeforeItEnds) {
     AddLine();
-    AddRenderTarget(CameraEntity, DebugView, RenderLayer::DebugLines);
+    AddRenderTarget(CameraEntity, DebugOutput, RenderLayer::DebugLines);
     EXPECT_GT(Render().Count(IsLine), 0);
-    EXPECT_GT(ReadTexture(Framebuffers.Get(DebugView)->GetColorAttachmentID()).Count(IsLine), 0);
+    EXPECT_GT(ReadTexture(Framebuffers.Get(DebugOutput)->GetColorAttachmentID()).Count(IsLine), 0);
 }
 
 TEST_F(DebugLineTest, EndsEvenIfNoViewShowsIt) {

@@ -10,13 +10,14 @@
 #include "Platform/Framebuffer.h"
 #include "Platform/Paths.h"
 #include "Core/Factories/RenderTargetFactory.h"
+#include "Debug/Draw/DebugLines.h"
+#include "Debug/Draw/DebugShowFlags.h"
+#include "Debug/Draw/ParticleLines.h"
 #include "Resources/ClothShapes.h"
-#include "Resources/DebugLines.h"
 #include "Resources/DisplaySettings.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
 #include "Resources/MeshPicking.h"
-#include "Resources/ParticleLines.h"
 #include "Resources/PhysicsSettings.h"
 #include "Resources/SimulationSettings.h"
 #include "Resources/TransformChanges.h"
@@ -126,7 +127,7 @@ void Engine::BeginFrame() {
 }
 
 void Engine::Simulate() {
-    // First: the simulated objects move, then the transforms follow them. reads: FrameTime, PhysicsSettings.
+    // First: the simulated objects move, then the transforms follow them. reads: FrameTime, PhysicsSettings, DebugShowFlags.
     // writes: ParticleBody, ClothShapes, DebugLines, ParticleLines
     { PROFILE_SCOPE("Physics");           _physicsSystem.Update(_registry); }
     // After Physics: where the particles of the cloths are. Before Transform: a mesh made now is placed with its node in this frame.
@@ -195,6 +196,7 @@ void Engine::_initResources() {
     context.emplace<InputState>();
     context.emplace<ViewportSizes>();
     context.emplace<TransformChanges>();
+    context.emplace<DebugShowFlags>();
     context.emplace<DebugLines>();
     context.emplace<ParticleLines>();
     context.emplace<ClothShapes>();

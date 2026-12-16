@@ -3,8 +3,8 @@
 #include "Editor/UI/EditorTheme.h"
 #include "Editor/UI/EditorWidgets.h"
 #include "Events/ApplicationEvents.h"
+#include "Debug/Draw/DebugShowFlags.h"
 #include "Editor/Resources/ScenePanelInputState.h"
-#include "Editor/Resources/DebugDrawSettings.h"
 #include "Resources/PhysicsSettings.h"
 
 #include "imgui.h"
@@ -131,16 +131,17 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
         ImGui::MenuItem("Profiler", nullptr, &_profiler.IsVisible);
         ImGui::MenuItem("Culling Debug View", nullptr, &_debugFramebufferPanel.IsVisible);
         ImGui::Separator();
-        auto& debugDrawSettings{registry.ctx().emplace<DebugDrawSettings>()};
-        ImGui::MenuItem("Show Picking Ray", nullptr, &debugDrawSettings.ShowPickingRay);
+        // Like the Show menu of a viewport: what the debug lines show.
+        ImGui::TextDisabled("Show");
+        auto& showFlags{registry.ctx().emplace<DebugShowFlags>()};
+        ImGui::MenuItem("Physics Lines", nullptr, &showFlags.PhysicsLines);
+        ImGui::SetItemTooltip("A line along each constraint, a cross on each particle that collides, the colliders");
+        ImGui::MenuItem("Picking Ray", nullptr, &showFlags.PickingRay);
         ImGui::EndMenu();
     }
 
     // How the physics simulates: read by it at every frame.
     if (auto* const physicsSettings{registry.ctx().find<PhysicsSettings>()}; physicsSettings && ImGui::BeginMenu("Physics")) {
-        ImGui::MenuItem("Debug Lines", nullptr, &physicsSettings->DrawDebugLines);
-        ImGui::SetItemTooltip("A line along each constraint, a cross on each particle that collides, the colliders");
-        ImGui::Separator();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
         ImGui::DragFloat3("Gravity", &physicsSettings->Gravity.x, 0.05f, -100.f, 100.f, "%.2f");
         constexpr uint32_t fewestSubsteps{1};

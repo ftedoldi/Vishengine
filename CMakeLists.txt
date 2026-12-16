@@ -76,6 +76,7 @@ file(GLOB_RECURSE PROJECT_HEADERS CONFIGURE_DEPENDS
         Coordinates/*.h
         Core/*.h
         DataStructures/*.h
+        Debug/*.h
         Events/*.h
         Math/*.h
         Physics/*.h
@@ -95,6 +96,7 @@ file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS
         Coordinates/*.cpp
         Core/*.cpp
         DataStructures/*.cpp
+        Debug/*.cpp
         Events/*.cpp
         Math/*.cpp
         Physics/*.cpp

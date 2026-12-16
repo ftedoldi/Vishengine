@@ -7,7 +7,7 @@
 // The view is the one the user clicked on, i.e. the one drawn by the previous frame: it must run before anything moves the camera.
 // Also shows the ray of the click for a while, if asked.
 // reads: Camera, ViewTransform, Projection, EditorCameraTag, MeshNode, InputState (resource), ScenePanelInputState (resource),
-//        DebugDrawSettings (resource), Octree (resource)
+//        DebugShowFlags (resource), Octree (resource)
 // writes: MeshPicking (resource), PendingSelection (resource), DebugLines (resource)
 namespace PickRequestSystem {
 

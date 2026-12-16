@@ -17,7 +17,7 @@ TEST(Architecture, SystemsDoNotKnowEachOther) {
     const auto files{ReadSystems()};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
-        file.Forbid(R"(#include "(Editor/)?Systems/[^"]*")", "Systems communicate through components and resources.");
+        file.Forbid(R"(#include "(Editor/|Debug/)?Systems/[^"]*")", "Systems communicate through components and resources.");
         // Without a folder, only the header of the same system.
         const std::regex localInclude{R"re(#include "(\w+System)\.h")re"};
         for (std::sregex_iterator it{file.Text.begin(), file.Text.end(), localInclude}; it != std::sregex_iterator{}; ++it) {
@@ -35,12 +35,27 @@ TEST(Architecture, SystemsDoNotKnowTheUserInterfaceNorThePipeline) {
 }
 
 TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
-    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "Platform", "RenderingComponents",
-                                  "Resources", "Shaders", "Systems"})};
+    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Debug", "Events", "Math", "Physics", "Platform",
+                                  "RenderingComponents", "Resources", "Shaders", "Systems"})};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
         file.Forbid(R"(#include "Editor/[^"]*")", "An application can do without the editor.");
         file.Forbid(R"(#include [<"](imgui|ImGuizmo)[^">]*[>"])", "Only the editor has a user interface.");
+    }
+}
+
+// Like the Runtime and the Developer modules of Unreal: the debug code knows the game, the game uses only the debug drawing (as it
+// would DrawDebugHelpers), and can do without the rest. See Docs/Debug.md.
+TEST(Architecture, TheGameDoesNotKnowTheDebugCode) {
+    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "Platform",
+                                  "RenderingComponents", "Resources", "Shaders", "Systems"})};
+    ASSERT_FALSE(files.empty());
+    for (const auto& file : files) {
+        // What runs the pipeline puts the debug part in it.
+        if (file.Path.parent_path().filename() == "App") {
+            continue;
+        }
+        file.Forbid(R"(#include "Debug/(?!Draw/)[^"]*")", "Only the debug drawing is for the game: the rest of the debug code reads the game, not the other way.");
     }
 }
 
@@ -58,7 +73,7 @@ TEST(Architecture, SystemsHaveNoHiddenState) {
 }
 
 TEST(Architecture, ComponentsAndResourcesAreOnlyData) {
-    for (const auto* const folder : {"Components", "Resources", "Editor/Components", "Editor/Resources"}) {
+    for (const auto* const folder : {"Components", "Resources", "Editor/Components", "Editor/Resources", "Debug/Components"}) {
         const auto files{ReadFolder(folder)};
         ASSERT_FALSE(files.empty());
         for (const auto& file : files) {

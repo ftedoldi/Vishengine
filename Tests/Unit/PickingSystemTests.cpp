@@ -5,10 +5,10 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Editor/EditorSelection.h"
 #include "DataStructures/Octree.h"
-#include "Resources/DebugLines.h"
+#include "Debug/Draw/DebugLines.h"
+#include "Debug/Draw/DebugShowFlags.h"
 #include "Resources/InputState.h"
 #include "Resources/MeshPicking.h"
-#include "Editor/Resources/DebugDrawSettings.h"
 #include "Editor/Resources/PendingSelection.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/Systems/PickRequestSystem.h"
@@ -36,7 +36,7 @@ protected:
         scenePanel.Position = {100.f, 50.f};
         scenePanel.Size = {400.f, 400.f};
         Registry.ctx().emplace<InputState>();
-        Registry.ctx().emplace<DebugDrawSettings>();
+        Registry.ctx().emplace<DebugShowFlags>();
         Registry.ctx().emplace<MeshPicking>();
         Registry.ctx().emplace<PendingSelection>();
         Registry.ctx().emplace<DebugLines>();
@@ -399,7 +399,7 @@ TEST_F(PickingSystemTest, ThePickingRayIsShownOnlyWhenAsked) {
     Click(300.f, 250.f);
     EXPECT_TRUE(lines.empty()) << "hidden by default";
 
-    Registry.ctx().get<DebugDrawSettings>().ShowPickingRay = true;
+    Registry.ctx().get<DebugShowFlags>().PickingRay = true;
     Click(300.f, 250.f);
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_VEC3_NEAR(lines[0].Start, glm::vec3{0.f}, 1e-5f);
@@ -408,7 +408,7 @@ TEST_F(PickingSystemTest, ThePickingRayIsShownOnlyWhenAsked) {
     PickRequestSystem::Update(Registry);
     EXPECT_EQ(lines.size(), 1u) << "one for each click";
 
-    Registry.ctx().get<DebugDrawSettings>().ShowPickingRay = false;
+    Registry.ctx().get<DebugShowFlags>().PickingRay = false;
     Click(300.f, 250.f);
     EXPECT_EQ(lines.size(), 1u);
 }

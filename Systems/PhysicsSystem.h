@@ -24,7 +24,7 @@ struct PhysicsSettings;
 // Simulates Rope, Cloth and LooseParticles in fixed steps, against the colliders. Objects are on the CPU solver, or on the GPU
 // one when they ask for it (IsOnGpu). Runs before TransformSystem. See Docs/Physics.md.
 // reads: Rope, Cloth, LooseParticles, PlaneCollider, SphereCollider, BoxCollider, CapsuleCollider, MeshCollider, MeshNode, Mesh, RelativeTransform, Relationship,
-//        FrameTime (resource), PhysicsSettings (resource)
+//        FrameTime (resource), PhysicsSettings (resource), DebugShowFlags (resource)
 // writes: ParticleBody, ClothShapes (resource), DebugLines (resource), ParticleLines (resource)
 class PhysicsSystem {
 public:

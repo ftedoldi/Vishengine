@@ -14,9 +14,10 @@
 #include "Physics/Gpu/GpuParticleSolver.h"
 #include "Platform/Paths.h"
 #include "Resources/ClothShapes.h"
-#include "Resources/DebugLines.h"
+#include "Debug/Draw/DebugLines.h"
+#include "Debug/Draw/DebugShowFlags.h"
 #include "Resources/FrameTime.h"
-#include "Resources/ParticleLines.h"
+#include "Debug/Draw/ParticleLines.h"
 #include "Resources/PhysicsSettings.h"
 #include "Systems/PhysicsSystem.h"
 
@@ -53,7 +54,8 @@ constexpr float Near{1e-4f};
 // A scene, and the system that simulates it.
 struct World {
     entt::registry Registry{};
-    PhysicsSettings& Settings{Registry.ctx().emplace<PhysicsSettings>(PhysicsSettings{.DrawDebugLines = true})};
+    PhysicsSettings& Settings{Registry.ctx().emplace<PhysicsSettings>()};
+    DebugShowFlags& ShowFlags{Registry.ctx().emplace<DebugShowFlags>(DebugShowFlags{.PhysicsLines = true})};
     DebugLines& Debug{Registry.ctx().emplace<DebugLines>()};
     ParticleLines& Lines{Registry.ctx().emplace<ParticleLines>()};
     ClothShapes& Shapes{Registry.ctx().emplace<ClothShapes>()};
@@ -156,6 +158,12 @@ protected:
     void ChangeSettings(const Change& change) {
         for (auto* const world : {&Gpu, &Cpu}) {
             change(world->Settings);
+        }
+    }
+
+    void ShowPhysicsLines(const bool areShown) {
+        for (auto* const world : {&Gpu, &Cpu}) {
+            world->ShowFlags.PhysicsLines = areShown;
         }
     }
 
@@ -956,7 +964,7 @@ TEST_F(GpuPhysicsSystemTest, TheShapesOfTheClothsAreWrittenFromScratch) {
 }
 
 TEST_F(GpuPhysicsSystemTest, TheParticlesAreNotReadBackToDrawTheCloths) {
-    ChangeSettings([](PhysicsSettings& settings) { settings.DrawDebugLines = false; });
+    ShowPhysicsLines(false);
     MakeRope({0.f, 0.f, 0.f});
     MakeCloth(Transform{{5.f, 3.f, 0.f}}, SmallCloth);
     Run(10);
@@ -996,7 +1004,7 @@ TEST_F(GpuPhysicsSystemTest, NothingIsDrawnOfTheParticlesWhenTheLinesAreNotWante
     MakeRope({0.f, 0.f, 0.f});
     Run(2);
     ASSERT_GT(Gpu.Lines.ConstraintCount, 0u);
-    ChangeSettings([](PhysicsSettings& settings) { settings.DrawDebugLines = false; });
+    ShowPhysicsLines(false);
     Frame();
     EXPECT_EQ(Gpu.Lines.ParticleCount, 0u);
     EXPECT_EQ(Gpu.Lines.ConstraintCount, 0u);
@@ -1023,12 +1031,12 @@ TEST_F(GpuPhysicsSystemTest, TheConstraintsThatAreDrawnAreTheOnesOfNow) {
 }
 
 TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnIsDrawnBetweenTheLastTwoSteps) {
-    ChangeSettings([](PhysicsSettings& settings) { settings.DrawDebugLines = false; });
+    ShowPhysicsLines(false);
     MakeRope({0.f, 0.f, 0.f});
     Run(30);
 
     // In a frame without steps too: where the particles were before the last step is kept on the GPU, whoever looks at them.
-    ChangeSettings([](PhysicsSettings& settings) { settings.DrawDebugLines = true; });
+    ShowPhysicsLines(true);
     Frame(0, 0.5f);
     ASSERT_EQ(GpuLines().size(), 4u);
     EXPECT_LT(LargestLineDifference(), Near);

@@ -7,7 +7,7 @@
 #include "Core/Log.h"
 #include "Editor/Panels/ConsolePanel.h"
 #include "Editor/Panels/ContentBrowserPanel.h"
-#include "Editor/Panels/ProfilerPanel.h"
+#include "Editor/Panels/Debug/ProfilerPanel.h"
 #include "Editor/Panels/ToolbarPanel.h"
 #include "Resources/SimulationSettings.h"
 #include "Editor/EditorEvents.h"

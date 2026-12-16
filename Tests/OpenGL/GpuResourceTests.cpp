@@ -18,9 +18,9 @@
 #include "Platform/GlBuffer.h"
 #include "Platform/GpuTimer.h"
 #include "Physics/Constraints/ColoredConstraints.h"
-#include "RenderingComponents/Debug/LineDrawer.h"
-#include "RenderingComponents/Debug/ParticleLineDrawer.h"
-#include "Resources/ParticleLines.h"
+#include "Debug/Rendering/LineDrawer.h"
+#include "Debug/Rendering/ParticleLineDrawer.h"
+#include "Debug/Draw/ParticleLines.h"
 #include "Systems/TransformSystem.h"
 
 #include <assimp/texture.h>

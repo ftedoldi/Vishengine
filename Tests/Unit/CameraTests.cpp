@@ -9,6 +9,8 @@
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
+#include "Debug/Components/DebugView.h"
+#include "Debug/Rendering/DebugPasses.h"
 #include "RenderingComponents/RenderPasses.h"
 #include "Resources/ViewportSizes.h"
 #include "Systems/CameraProjectionSystem.h"
@@ -197,14 +199,23 @@ TEST_F(CullingFrustumTest, FollowsTheCameraRotation) {
     EXPECT_FALSE(IsVisible({0.f, 0.f, -10.f}));
 }
 
-TEST_F(CullingFrustumTest, IsTheOneOfTheCullingViewpoint) {
+TEST_F(CullingFrustumTest, TheShownOneIsTheOneOfTheDebugView) {
     SetUpCamera(Transform{{100.f, 0.f, 0.f}});
-    Target.CullingViewpoint = Entity;
+    const auto shown{Entity};
     SetUpCamera(Transform{});
-    EXPECT_TRUE(IsVisible({100.f, 0.f, -10.f}));
-    EXPECT_FALSE(IsVisible({0.f, 0.f, -10.f}));
-    Registry.destroy(Target.CullingViewpoint);
-    EXPECT_TRUE(IsVisible({0.f, 0.f, -10.f})) << "the one of the viewpoint";
+    const auto targetEntity{Registry.create()};
+    const auto isShown{[&](const glm::vec3 position) {
+        return FrustumUtils::IntersectsFrustum(Box::FromCenterHalfWidth(position, glm::vec3{0.1f}), VE::DebugPasses::GetShownCullingFrustum(Registry, targetEntity, Target));
+    }};
+    EXPECT_TRUE(isShown({0.f, 0.f, -10.f})) << "without a DebugView, the one of the viewpoint";
+
+    Registry.emplace<DebugView>(targetEntity, DebugView{.ShownCullingViewpoint = shown});
+    EXPECT_TRUE(isShown({100.f, 0.f, -10.f}));
+    EXPECT_FALSE(isShown({0.f, 0.f, -10.f}));
+    EXPECT_TRUE(IsVisible({0.f, 0.f, -10.f})) << "it does not change what the target culls";
+
+    Registry.destroy(shown);
+    EXPECT_TRUE(isShown({0.f, 0.f, -10.f})) << "the one of the viewpoint";
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

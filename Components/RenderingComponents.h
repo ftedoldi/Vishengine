@@ -47,16 +47,8 @@ struct RenderLayers {
 struct RenderTarget {
     Handle<Framebuffer> Output{};
 
-    // The viewpoint is the entity (camera, light, etc.) from which the scene is to be drawn.
+    // The viewpoint is the entity (camera, light, etc.) from which the scene is to be drawn, and culled.
     entt::entity Viewpoint{entt::null};
-
-    // Only the meshes in the frustum of this entity are drawn. When null it is the Viewpoint; a different one shows from
-    // outside what it culls.
-    entt::entity CullingViewpoint{entt::null};
-
-    // The layer DebugFrustumIntersections colors each mesh by whether the frustum of this entity keeps it. When null it is
-    // the one that culls this target.
-    entt::entity ShownCullingViewpoint{entt::null};
 
     RenderLayers Layers{};
 };

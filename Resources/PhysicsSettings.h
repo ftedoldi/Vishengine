@@ -24,8 +24,4 @@ struct PhysicsSettings {
 
     // See ParticleSolverSettings.
     float Friction{0.5f};
-
-    // A line along each constraint, a cross on each particle that collides, a grid on each plane, the shape of each solid. In
-    // DebugLines, but for the ones of the particles that are on the GPU, which are drawn from there: see ParticleLines.
-    bool DrawDebugLines{false};
 };

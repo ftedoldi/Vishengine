@@ -8,8 +8,9 @@
 #include "Components/Physics/Rope.h"
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
+#include "Debug/Draw/DebugLines.h"
+#include "Debug/Draw/DebugShowFlags.h"
 #include "Resources/ClothShapes.h"
-#include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsSettings.h"
 #include "Systems/PhysicsSystem.h"
@@ -102,7 +103,8 @@ protected:
     }
 
     entt::registry Registry{};
-    PhysicsSettings& Settings{Registry.ctx().emplace<PhysicsSettings>(PhysicsSettings{.DrawDebugLines = true})};
+    PhysicsSettings& Settings{Registry.ctx().emplace<PhysicsSettings>()};
+    DebugShowFlags& ShowFlags{Registry.ctx().emplace<DebugShowFlags>(DebugShowFlags{.PhysicsLines = true})};
     DebugLines& Debug{Registry.ctx().emplace<DebugLines>()};
     PhysicsSystem System{Registry};
 };
@@ -211,7 +213,7 @@ TEST_F(PhysicsSystemTest, MovingTheOriginDoesNotMoveTheRopes) {
 
 TEST_F(PhysicsSystemTest, TheLinesAreOnlyDrawnWhenAsked) {
     MakeRope(glm::vec3{0.f});
-    Settings.DrawDebugLines = false;
+    ShowFlags.PhysicsLines = false;
     EXPECT_TRUE(Frame(1).empty());
 }
 

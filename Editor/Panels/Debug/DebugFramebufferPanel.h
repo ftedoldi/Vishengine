@@ -1,7 +1,7 @@
 #pragma once
 
 #include "RenderingComponents/FramebufferStore.h"
-#include "IPanel.h"
+#include "Editor/Panels/IPanel.h"
 
 #include "imgui.h"
 

@@ -4,22 +4,20 @@
 #include "Core/Log.h"
 #include "Core/Reflection/RegistryBindings.h"
 #include "Core/Factories/RenderTargetFactory.h"
+#include "Debug/Draw/DebugShowFlags.h"
 #include "Editor/EditorCameraFactory.h"
-#include "Editor/Resources/DebugDrawSettings.h"
 #include "Editor/Resources/PendingSelection.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/Systems/PickRequestSystem.h"
 #include "Editor/Systems/PickSelectionSystem.h"
 #include "Platform/Paths.h"
 #include "Resources/DisplaySettings.h"
-#include "Resources/PhysicsSettings.h"
 #include "Resources/SimulationSettings.h"
 #include "ScopedTimer.h"
 
 EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     auto& registry{_engine.GetRegistry()};
     registry.ctx().emplace<ScenePanelInputState>();
-    registry.ctx().emplace<DebugDrawSettings>();
     registry.ctx().emplace<PendingSelection>();
 
     const auto& window{_engine.GetWindow()};
@@ -33,7 +31,7 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     // The scene is edited first: the simulation starts with Play.
     registry.ctx().get<SimulationSettings>().IsPaused = true;
     // The particles are only drawn with debug lines, for now.
-    registry.ctx().get<PhysicsSettings>().DrawDebugLines = true;
+    registry.ctx().get<DebugShowFlags>().PhysicsLines = true;
     // The times of the profiler are the real ones: with it, who waits for the GPU first also waits for the display. It can be put
     // back from the profiler.
     registry.ctx().get<DisplaySettings>().VSync = false;
