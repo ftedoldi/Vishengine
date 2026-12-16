@@ -4,27 +4,16 @@ The code that exists only to look inside the engine (debug lines, the culling vi
 code of the game. The game does not know it, but for the debug drawing; the debug code reads the game. `ArchitectureTests`
 checks it (`TheGameDoesNotKnowTheDebugCode`).
 
-## What Unreal does
+## Why
 
-Read in the documentation of Unreal Engine 5:
-
-- the code is in modules, and "the most common module types are `Runtime` and `Editor`, which are used for in-game classes and
-  editor-only classes, respectively"
-  ([modules](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-modules));
-- the Shipping configuration "strips out console commands, stats, and profiling tools", and Test is Shipping with some of them
-  back ([build configurations](https://dev.epicgames.com/documentation/en-us/unreal-engine/build-configurations-reference-for-unreal-engine));
-- what a viewport shows is chosen in its Show menu: show flags such as Collision, Bounds and Camera Frustums, and a Developer
-  section with Log Visualizer and Gameplay Debug
-  ([show flags](https://dev.epicgames.com/documentation/en-us/unreal-engine/viewport-show-flags-in-unreal-engine)).
-
-From memory, not read: `DrawDebugLine` and the others of `DrawDebugHelpers.h` can be called from any game code, and are compiled
-to nothing in Shipping.
+Mixed with the game, the debug code made it hard to read: a flag for the lines next to the gravity, a field of the culling view
+in every render target, a hundred lines of drawing in the physics. Apart, each file is either the game or a way to look at it.
 
 ## The folders
 
 | Folder | What | Who may include it |
 |---|---|---|
-| `Debug/Draw/` | What the game may use, as `DrawDebugHelpers`: `DebugLines`, `ParticleLines`, `DebugShowFlags`, `VE::PhysicsDraw` | everybody |
+| `Debug/Draw/` | What the game may use: `DebugLines`, `ParticleLines`, `DebugShowFlags`, `VE::PhysicsDraw` | everybody |
 | `Debug/Components/` | `DebugView`: what the debug layers of a render target show | `Core/App`, `Editor`, `Debug`, the tests |
 | `Debug/Rendering/` | What draws the debug layers: line drawers, `CullingOverlay`, `VE::DebugPasses` | the same |
 | `Debug/Systems/` | `DebugPassSystem` | the same |
@@ -49,10 +38,10 @@ ray): the Show part of the Debug menu of the editor.
 - `CullingCounts` is in `RenderingComponents/`, as the result of `GpuScene::ReadCullingCounts()`, a query of the GPU scene like
   `ReadVisibleEntities()`; the debug pass keeps the last one as a resource.
 
-The profiler (`Platform/Profiler`, `PROFILE_SCOPE`) stays where it is: it is in many places of the game, as the stats of Unreal.
+The profiler (`Platform/Profiler`, `PROFILE_SCOPE`) stays where it is: it is in many places of the game.
 The picking is a tool of the editor, not debug code.
 
 ## Next
 
-An option of CMake that leaves `Debug/` out of the build, as Shipping does: `Debug/Draw/` would then do nothing, and
+An option of CMake that leaves `Debug/` out of the build: `Debug/Draw/` would then do nothing, and
 `DebugPipeline` would not be run. Not done yet.

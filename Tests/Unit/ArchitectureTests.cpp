@@ -44,8 +44,7 @@ TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
     }
 }
 
-// Like the Runtime and the Developer modules of Unreal: the debug code knows the game, the game uses only the debug drawing (as it
-// would DrawDebugHelpers), and can do without the rest. See Docs/Debug.md.
+// The debug code knows the game; the game uses only the debug drawing, and can do without the rest. See Docs/Debug.md.
 TEST(Architecture, TheGameDoesNotKnowTheDebugCode) {
     const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "Platform",
                                   "RenderingComponents", "Resources", "Shaders", "Systems"})};

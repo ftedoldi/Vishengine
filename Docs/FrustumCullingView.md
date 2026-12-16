@@ -30,8 +30,6 @@ The culling compute shader tests a bit of the instance against the layer of the 
 of the shadows (`ShadowCasters`). A model file says it with the `extras` of a glTF node, read by `ModelLoader`:
 `{"HiddenInLayers": "DebugFrustumIntersections"}`, layer names separated by commas.
 
-Unreal has flags of this kind on each primitive, such as whether it casts a shadow (from memory, not read).
-
 ## The counts
 
 `DebugFramebufferPanel` lists, as the demo did, how many meshes and triangles were asked for and how many the culling discarded.
