@@ -1,7 +1,7 @@
 # Frustum culling view
 
 The layer `DebugFrustumIntersections` shows, from a camera outside, what another camera culls: each mesh is drawn as usual,
-with a see-through color over it and a soft halo around it, yellow (`VE::Culling::KeptColor`) if the frustum of the
+with a see-through color over it and a soft halo around it, green (`VE::Culling::KeptColor`) if the frustum of the
 `ShownCullingViewpoint` of its `DebugView` keeps it, red (`CulledColor`) if it culls it. `DebugFramebufferPanel` shows the culling of the editor
 camera this way. The look is the one of a culling demo that the user wanted to show in a video.
 
@@ -10,22 +10,22 @@ camera this way. The look is the one of a culling demo that the user wanted to s
 `CullingOverlay` draws the meshes once more, into a mask of its own, in two passes:
 
 1. every mesh that the target sees (culled by its own viewpoint), in red;
-2. over it, with the depth test `GL_LEQUAL`, the meshes that the culling compute shader keeps for the shown frustum, in yellow.
+2. over it, with the depth test `GL_LEQUAL`, the meshes that the culling compute shader keeps for the shown frustum, in green.
 
 A kept mesh is drawn twice at the same depth, by the same program with the same inputs, and the second one wins; a mesh in front
-of it still covers it. So the yellow is exactly what `CullInstances.glsl` keeps, not a test written again on the CPU or in another
+of it still covers it. So the green is exactly what `CullInstances.glsl` keeps, not a test written again on the CPU or in another
 shader, which could disagree with it at the borders. The previous version drew the `BoundingBox` components on the CPU, which are
 not the bounds that the GPU culls with.
 
 Same program and same inputs giving the same depth is what depth prepasses rely on in practice; GLSL guarantees it only with
-`invariant gl_Position`. If red specks ever show on yellow meshes, that is the first thing to add, to `PickingVertex.glsl`.
+`invariant gl_Position`. If red specks ever show on green meshes, that is the first thing to add, to `PickingVertex.glsl`.
 
 The mask uses `PickingVertex.glsl` and discards the transparent texels as `fragment.glsl` does, so the leaves keep their shape.
 
 ## What is left uncolored
 
 Both passes cull for the layer `DebugFrustumIntersections`, so a mesh whose node has `HiddenInLayers` with it is drawn by the
-scene and not colored. The ground of a forest needs it: one large mesh is in every frustum, and in yellow it covered the image.
+scene and not colored. The ground of a forest needs it: one large mesh is in every frustum, and in green it covered the image.
 The culling compute shader tests a bit of the instance against the layer of the view, so the same component also takes a mesh out
 of the shadows (`ShadowCasters`). A model file says it with the `extras` of a glTF node, read by `ModelLoader`:
 `{"HiddenInLayers": "DebugFrustumIntersections"}`, layer names separated by commas.
