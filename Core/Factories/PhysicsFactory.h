@@ -16,6 +16,14 @@ namespace PhysicsFactory {
 
 #pragma region Particle objects
 
+/**
+ * @brief Tells whether an entity can become an object made of particles.
+ * @param registry Registry of the entity.
+ * @param entity Entity to check.
+ * @return False if the entity already is a rope, a cloth or a block of loose particles.
+ */
+[[nodiscard]] bool CanAddParticleObject(const entt::registry& registry, entt::entity entity);
+
 // Makes entity a rope that hangs from it (see Rope), with its transform and a small box to pick it with.
 void AddRope(entt::registry& registry, entt::entity entity, const Rope& rope = {});
 

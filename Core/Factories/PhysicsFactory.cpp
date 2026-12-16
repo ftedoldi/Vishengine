@@ -15,6 +15,11 @@ namespace PhysicsFactory {
 
 #pragma region Particle objects
 
+bool CanAddParticleObject(const entt::registry& registry, const entt::entity entity) {
+    // One for each entity: its ParticleBody says where the particles are.
+    return !registry.any_of<Rope, Cloth, LooseParticles>(entity);
+}
+
 void AddRope(entt::registry& registry, const entt::entity entity, const Rope& rope) {
     registry.emplace_or_replace<Rope>(entity, rope);
     static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, PickingBox));

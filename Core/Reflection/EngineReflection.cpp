@@ -1,6 +1,7 @@
 #include "EngineReflection.h"
 
 #include "Components/Physics/Cloth.h"
+#include "Core/Factories/PhysicsFactory.h"
 #include "Core/Reflection/Reflection.h"
 
 namespace {
@@ -16,10 +17,15 @@ constexpr const char* OnGpuTooltip{"Simulated on the GPU, for many particles tha
 // Changes nothing: the replacement that follows is what makes the physics make the cloth again.
 void MakeAgain(Cloth&) {}
 
+// With the transform and the box to pick it with, that a cloth needs.
+void AddCloth(entt::registry& registry, const entt::entity entity) {
+    PhysicsFactory::AddCloth(registry, entity);
+}
+
 void RegisterCloth() {
     entt::meta_factory<ClothPins>{}.type("ClothPins").data<ClothPins::Corners>("Corners").data<ClothPins::Edge>("Edge").data<ClothPins::None>("None");
 
-    VE::Reflection::RegisterComponent<Cloth>("Cloth")
+    VE::Reflection::RegisterComponent<Cloth, &AddCloth, &PhysicsFactory::CanAddParticleObject>("Cloth")
         .custom<ComponentInfo>(ComponentInfo{.Category = VE::Reflection::ComponentCategory::Physics})
         .data<&Cloth::Size>("Size")
         .custom<FieldInfo>(FieldInfo{.Tooltip = "Of the edge at its entity, along X, and from that edge, along Z", .Speed = 0.01f, .Min = 0.01f, .Max = 1000.f, .Format = "%.2f m", .Axes = "XZ"})

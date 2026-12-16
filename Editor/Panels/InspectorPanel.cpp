@@ -349,14 +349,10 @@ void DrawAddComponentButton(const entt::entity entity, entt::registry& registry)
                 LightFactory::AddDirectionalLight(registry, entity);
             }
         }
-        // One object made of particles for each entity: its ParticleBody says where they are.
-        if (!registry.any_of<Rope, Cloth, LooseParticles>(entity)) {
+        if (PhysicsFactory::CanAddParticleObject(registry, entity)) {
             hasEntries = true;
             if (ImGui::MenuItem("Rope")) {
                 PhysicsFactory::AddRope(registry, entity);
-            }
-            if (ImGui::MenuItem("Cloth")) {
-                PhysicsFactory::AddCloth(registry, entity);
             }
             if (ImGui::MenuItem("Loose Particles")) {
                 PhysicsFactory::AddLooseParticles(registry, entity);
@@ -393,6 +389,7 @@ void DrawAddComponentButton(const entt::entity entity, entt::registry& registry)
                 PhysicsFactory::AddMeshCollider(registry, entity);
             }
         }
+        hasEntries |= VE::Inspector::DrawAddMenuItems(registry, entity);
         if (!hasEntries) {
             ImGui::TextDisabled("No other component available");
         }

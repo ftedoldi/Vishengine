@@ -363,3 +363,101 @@ TEST_F(ActionTest, OneThatNeedsMoreThanTheComponentIsNotDone) {
     EXPECT_FALSE(entt::resolve<Worker>().func("Lift"_hs).invoke(worker));
     EXPECT_EQ(worker.cast<const Worker&>().Fatigue, 0.8f);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Lesson 2.9: VE::Reflection::Add and CanAdd, through functions registered with the type
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+struct ConstructListener {
+    void OnConstruct(entt::registry&, const entt::entity entity) { Constructed.push_back(entity); }
+
+    std::vector<entt::entity> Constructed{};
+};
+
+class AddTest : public testing::Test {
+protected:
+    AddTest() {
+        VE::Reflection::RegisterComponent<Worker>("Worker").data<&Worker::Strength>("Strength");
+        Registry.on_construct<Worker>().connect<&ConstructListener::OnConstruct>(Listener);
+    }
+
+    ~AddTest() override { entt::meta_reset<Worker>(); }
+
+    entt::registry Registry{};
+    ConstructListener Listener{};
+};
+
+}
+
+TEST_F(AddTest, AddsAComponentWithItsDefaultValues) {
+    const auto entity{Registry.create()};
+    EXPECT_TRUE(VE::Reflection::Add(Registry, entity, entt::resolve("Worker"_hs)));
+    ASSERT_TRUE(Registry.all_of<Worker>(entity));
+    EXPECT_EQ(Registry.get<Worker>(entity).Strength, 80.f);
+}
+
+TEST_F(AddTest, WhoListensHearsTheAddition) {
+    const auto entity{Registry.create()};
+    EXPECT_TRUE(VE::Reflection::Add(Registry, entity, entt::resolve<Worker>()));
+    EXPECT_EQ(Listener.Constructed, std::vector{entity});
+}
+
+TEST_F(AddTest, CanAddAComponentOnlyToAnEntityWithoutOne) {
+    const auto entity{Registry.create()};
+    EXPECT_TRUE(VE::Reflection::CanAdd(Registry, entity, entt::resolve<Worker>()));
+    Registry.emplace<Worker>(entity);
+    EXPECT_FALSE(VE::Reflection::CanAdd(Registry, entity, entt::resolve<Worker>()));
+}
+
+TEST_F(AddTest, DoesNotAddATypeThatWasNotRegistered) {
+    const auto entity{Registry.create()};
+    EXPECT_FALSE(VE::Reflection::CanAdd(Registry, entity, entt::resolve<NeverRegistered>()));
+    EXPECT_FALSE(VE::Reflection::Add(Registry, entity, entt::resolve<NeverRegistered>()));
+    EXPECT_FALSE(Registry.all_of<NeverRegistered>(entity));
+}
+
+namespace {
+
+// A worker that is hired gets a badge too.
+struct Badge {
+    uint32_t Number{7};
+};
+
+// A machine hires nobody.
+struct Machine {};
+
+void Hire(entt::registry& registry, const entt::entity entity) {
+    registry.emplace<Worker>(entity, Worker{.Fatigue = 0.f});
+    registry.emplace<Badge>(entity);
+}
+
+bool CanHire(const entt::registry& registry, const entt::entity entity) {
+    return !registry.any_of<Worker, Machine>(entity);
+}
+
+class OwnAddTest : public testing::Test {
+protected:
+    OwnAddTest() { VE::Reflection::RegisterComponent<Worker, &Hire, &CanHire>("Worker"); }
+
+    ~OwnAddTest() override { entt::meta_reset<Worker>(); }
+
+    entt::registry Registry{};
+};
+
+}
+
+TEST_F(OwnAddTest, AddsWithTheFunctionItWasRegisteredWith) {
+    const auto entity{Registry.create()};
+    EXPECT_TRUE(VE::Reflection::Add(Registry, entity, entt::resolve<Worker>()));
+    EXPECT_TRUE((Registry.all_of<Worker, Badge>(entity)));
+}
+
+TEST_F(OwnAddTest, AsksTheFunctionItWasRegisteredWith) {
+    const auto person{Registry.create()};
+    const auto machine{Registry.create()};
+    Registry.emplace<Machine>(machine);
+    EXPECT_TRUE(VE::Reflection::CanAdd(Registry, person, entt::resolve<Worker>()));
+    EXPECT_FALSE(VE::Reflection::CanAdd(Registry, machine, entt::resolve<Worker>()));
+}

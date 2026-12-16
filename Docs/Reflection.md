@@ -26,6 +26,27 @@ Only code that knows `T` can call `registry.remove<T>`, so `RegisterComponent` r
 be removed from the inspector: a component that must not be (a transform) will need a flag in `ComponentInfo`, when one is
 registered.
 
+## Adding goes through a function registered with the type, and so does the question whether it can
+
+`registry.emplace<T>` too needs `T`, so `RegisterComponent` registers two more functions: one that adds the component, and
+one that tells whether the entity can have it. By default they are `AddComponent<T>`, which emplaces `T{}`, and
+`CanAddComponent<T>`, which says yes when the entity has no `T`.
+
+A component may need more than itself. A cloth needs a transform and a small box to be picked with, and an entity is at most
+one object made of particles, because its `ParticleBody` says where they are. Other engines say this as data. Unity has
+`[RequireComponent]` for the components that are added with it, and `[DisallowMultipleComponent]`. flecs has the `With`
+trait. Here what is needed comes with values: the box of a cloth is as large as the factory decides. A list of types cannot
+say that, so the type is registered with the functions that already know it. They are `PhysicsFactory::AddCloth` and
+`PhysicsFactory::CanAddParticleObject`, which the hand-written items of Rope and Loose Particles ask too, so the rule is in
+one place.
+
+They are template arguments of `RegisterComponent`, and not functions registered after it. EnTT keeps a second function
+with the same identifier as an overload of the first (`func` of `basic_meta_factory`), and calls the first whose arguments
+match, so the default would win.
+
+The menu lists the registered types in the order of their labels. EnTT keeps them in a hash map, whose order changes as types
+are added.
+
 ## The inspector replaces and removes after the walk
 
 `VE::Inspector::DrawComponents` walks the storages of the registry. Whoever hears a replacement or a removal may add a

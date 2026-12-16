@@ -33,4 +33,15 @@ bool DrawField(entt::meta_data field, entt::meta_any& component);
  */
 void DrawComponents(entt::registry& registry, entt::entity entity);
 
+/**
+ * @brief Draws a menu item for each registered component that can be added to an entity, in the order of their labels, and
+ * adds the one the user chooses.
+ *
+ * To be called inside a popup or a menu.
+ * @param registry Registry of the entity.
+ * @param entity Entity to which the components would be added.
+ * @return True if it drew at least one item.
+ */
+bool DrawAddMenuItems(entt::registry& registry, entt::entity entity);
+
 }

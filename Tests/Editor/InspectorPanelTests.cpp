@@ -7,6 +7,7 @@
 #include "Components/Mesh.h"
 #include "Components/Name.h"
 #include "Components/Physics/Cloth.h"
+#include "Components/Physics/Rope.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Coordinates/CoordinateUtils.h"
@@ -58,6 +59,7 @@ protected:
     }
 
     void AddComponent(const char* const component) {
+        ScrollToTheBottom();
         Gui.Activate(Path().Str("Add Component"));
         Gui.ChooseMenuItem(component);
     }
@@ -603,6 +605,14 @@ TEST_F(InfoOfAComponentTest, RemovesAComponentItKnowsOnlyByItsDescription) {
     EXPECT_FALSE(Registry.all_of<Crane>(CraneEntity));
 }
 
+TEST_F(InfoOfAComponentTest, AddsAComponentItKnowsOnlyByItsDescription) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Inspect(entity);
+    AddComponent("Tower crane");
+    ASSERT_TRUE(Registry.all_of<Crane>(entity));
+    EXPECT_FLOAT_EQ(Registry.get<Crane>(entity).Height, 20.f);
+}
+
 TEST_F(ReflectedComponentTest, RemovesOnlyTheComponentItWasAskedTo) {
     Registry.emplace<Crane>(WorkerEntity);
     VE::Reflection::RegisterComponent<Crane>("Crane").data<&Crane::Height>("Height");
@@ -700,4 +710,26 @@ TEST_F(ClothInspectorTest, RemovesTheCloth) {
     Inspect(ClothEntity);
     RemoveComponent("Cloth");
     EXPECT_FALSE(Registry.all_of<Cloth>(ClothEntity));
+}
+
+TEST_F(ClothInspectorTest, AddsAClothWithWhatItNeeds) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    AddComponent("Cloth");
+    EXPECT_TRUE((Registry.all_of<Cloth, BoundingBox, RelativeTransform, WorldTransform, Relationship>(entity)));
+}
+
+TEST_F(ClothInspectorTest, DoesNotAddAClothToARope) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddRope(Registry, entity);
+    Inspect(entity);
+    AddComponent("Cloth");
+    EXPECT_FALSE(Registry.all_of<Cloth>(entity));
+}
+
+TEST_F(ClothInspectorTest, DoesNotAddARopeToACloth) {
+    Inspect(ClothEntity);
+    AddComponent("Rope");
+    EXPECT_FALSE(Registry.all_of<Rope>(ClothEntity));
 }

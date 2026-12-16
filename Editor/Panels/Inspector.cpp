@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 #include "imgui.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +40,16 @@ const VE::Reflection::ComponentInfo& InfoOf(const entt::meta_type type) {
     const auto* const registered{static_cast<const VE::Reflection::ComponentInfo*>(type.custom())};
     return registered != nullptr ? *registered : NoComponentInfo;
 }
+
+const char* LabelOf(const entt::meta_type type) {
+    const char* const label{InfoOf(type).Label};
+    return label != nullptr ? label : ToLabel(type.name());
+}
+
+struct Addable {
+    const char* Label{};
+    entt::meta_type Type{};
+};
 
 struct Look {
     EditorWidgets::Icon Icon{};
@@ -185,10 +196,9 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
         if (!type || !type.func(Reflection::ReplaceId)) {
             continue;
         }
-        const Reflection::ComponentInfo& info{InfoOf(type)};
-        const auto [icon, color]{LookOf(info.Category)};
+        const auto [icon, color]{LookOf(InfoOf(type).Category)};
         bool removeRequested{false};
-        const bool isOpen{EditorWidgets::BeginComponent(info.Label != nullptr ? info.Label : ToLabel(type.name()), icon, color, &removeRequested)};
+        const bool isOpen{EditorWidgets::BeginComponent(LabelOf(type), icon, color, &removeRequested)};
         if (removeRequested) {
             removed.push_back(type);
         }
@@ -211,6 +221,23 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
     for (const auto type : removed) {
         Reflection::Remove(registry, entity, type);
     }
+}
+
+bool DrawAddMenuItems(entt::registry& registry, const entt::entity entity) {
+    // Gathered only while the menu is open. The order of the registered types is that of a hash map.
+    std::vector<Addable> addable{};
+    for (auto&& [_, type] : entt::resolve()) {
+        if (Reflection::CanAdd(registry, entity, type)) {
+            addable.push_back(Addable{.Label = LabelOf(type), .Type = type});
+        }
+    }
+    std::ranges::sort(addable, {}, [](const Addable& item) { return std::string_view{item.Label}; });
+    for (const auto& [label, type] : addable) {
+        if (ImGui::MenuItem(label)) {
+            Reflection::Add(registry, entity, type);
+        }
+    }
+    return !addable.empty();
 }
 
 }
