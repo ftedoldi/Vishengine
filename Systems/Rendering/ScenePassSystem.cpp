@@ -162,7 +162,7 @@ ScenePassSystem::~ScenePassSystem() {
 
 void ScenePassSystem::Update(const entt::registry& registry, RenderContext& context) const {
     RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const entt::entity entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
-        RenderPasses::CullAndBind(registry, context, target);
+        RenderPasses::CullAndBind(registry, context, target, RenderLayer::SceneMeshes);
         context.Shaders.Scene.UseProgram();
         context.Camera.Set(viewTransform, projectionMatrix);
         if (registry.all_of<LitPassTag>(entity)) {

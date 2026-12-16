@@ -1,6 +1,27 @@
 #include "RenderingComponents.h"
 
+#include <algorithm>
+#include <array>
 #include <utility>
+
+namespace {
+
+struct NamedLayer {
+    std::string_view Name{};
+    RenderLayer Layer{};
+};
+
+constexpr std::array NamedLayers{NamedLayer{"SceneMeshes", RenderLayer::SceneMeshes},
+                                 NamedLayer{"ShadowCasters", RenderLayer::ShadowCasters},
+                                 NamedLayer{"DebugFrustumIntersections", RenderLayer::DebugFrustumIntersections},
+                                 NamedLayer{"DebugLines", RenderLayer::DebugLines}};
+
+}
+
+std::optional<RenderLayer> FindRenderLayer(const std::string_view name) {
+    const auto found{std::ranges::find(NamedLayers, name, &NamedLayer::Name)};
+    return found != NamedLayers.end() ? std::optional{found->Layer} : std::nullopt;
+}
 
 RenderLayers RenderLayers::Of(const std::initializer_list<RenderLayer> layers) {
     RenderLayers result{};

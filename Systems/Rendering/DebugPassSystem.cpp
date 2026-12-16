@@ -61,10 +61,10 @@ void DebugPassSystem::_drawCullingOverlay(entt::registry& registry, RenderContex
     context.Camera.Set(viewTransform, projectionMatrix);
     _cullingOverlay.BeginMask(framebuffer.GetSize());
     // Every mesh that the target shows, then over them the ones that the shown frustum keeps.
-    RenderPasses::CullAndBind(registry, context, target);
+    RenderPasses::CullAndBind(registry, context, target, RenderLayer::DebugFrustumIntersections);
     _cullingOverlay.AddToMask(context, VE::Culling::CulledColor);
     const auto keptView{context.Scene.AcquireView()};
-    context.Scene.Cull(keptView, RenderPasses::GetShownCullingFrustum(registry, target), context.Shaders.Culling);
+    context.Scene.Cull(keptView, RenderPasses::GetShownCullingFrustum(registry, target), RenderLayer::DebugFrustumIntersections, context.Shaders.Culling);
     context.Scene.BindForDrawing(keptView);
     _cullingOverlay.AddToMask(context, VE::Culling::KeptColor);
     _cullingOverlay.Draw(framebuffer);

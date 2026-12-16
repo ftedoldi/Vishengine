@@ -2,6 +2,7 @@
 
 #include "AssetStores/MaterialStore.h"
 #include "AssetStores/MeshStore.h"
+#include "Components/RenderingComponents.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
 #include "Platform/GlBuffer.h"
@@ -25,7 +26,7 @@ struct DrawBatch {
     uint32_t CommandCount{};
 };
 
-// The (Mesh, Material, WorldTransform) entities of the registry, mirrored in GPU buffers, so that the GPU itself can decide what to
+// The (Mesh, Material, WorldTransform) entities of the registry, with the HiddenInLayers of them or of their node, mirrored in GPU buffers, so that the GPU itself can decide what to
 // draw: for every view a compute shader tests the bounds of each instance and fills the instance counts of the indirect
 // draw commands. The CPU only sends what changes.
 //
@@ -52,8 +53,9 @@ public:
     // A view that has not been used yet since the last Update(). They are numbered from 0.
     [[nodiscard]] std::size_t AcquireView();
 
-    // Fills the draw commands of a view (any number, starting from 0) with the instances inside frustum.
-    void Cull(std::size_t view, const Frustum& frustum, const Shader& cullingShader);
+    // Fills the draw commands of a view (any number, starting from 0) with the instances inside frustum that layer draws (see
+    // HiddenInLayers).
+    void Cull(std::size_t view, const Frustum& frustum, RenderLayer layer, const Shader& cullingShader);
 
     // Binds the vertex array, the instances, the materials and the draw commands of a view, as filled by the last Cull().
     void BindForDrawing(std::size_t view) const;
@@ -88,9 +90,9 @@ public:
     [[nodiscard]] std::vector<entt::entity> ReadVisibleEntities(std::size_t view) const;
 
     /**
-     * @brief How much of the scene the last culling of a view kept. Slow, it waits for the GPU: for debugging.
+     * @brief How much of what its layer draws the last culling of a view kept. Slow, it waits for the GPU: for debugging.
      * @param view A view culled since the last Update().
-     * @return All zero kept when the view was never culled.
+     * @return All zero kept when the view was never culled; the totals are then of every instance.
      */
     [[nodiscard]] CullingCounts ReadCullingCounts(std::size_t view) const;
 
@@ -125,11 +127,22 @@ private:
     // Its mesh or its material changed.
     void _onDrawableUpdated(entt::registry& registry, entt::entity entity);
 
+    void _onHiddenLayersChanged(entt::registry& registry, entt::entity entity);
+
+    void _onHiddenLayersDestroyed(entt::registry& registry, entt::entity entity);
+
+    // Sets the hidden layers of the instance of entity, and of the ones of its meshes if it is a mesh node. Without leaving
+    // out: the one entity whose HiddenInLayers is being destroyed.
+    void _updateHiddenLayers(entt::entity entity, entt::entity leavingOut);
+
 #pragma endregion
 
 #pragma region Instances and drawables
 
     [[nodiscard]] uint32_t _findSlot(entt::entity entity) const;
+
+    // The bits of the layers that do not draw a mesh entity: its own HiddenInLayers and the one of its node, but leavingOut's.
+    [[nodiscard]] uint32_t _findHiddenLayers(entt::entity meshEntity, entt::entity leavingOut = entt::null) const;
 
     void _add(entt::entity entity);
 

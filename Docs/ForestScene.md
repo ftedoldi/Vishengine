@@ -34,6 +34,9 @@ open, and more for the shadows and the overlay. `make_forest.py` keeps about 25 
 The trees are linked copies in Blender, and the exporter writes their mesh once: the glTF has 1001 nodes and 4 meshes, and
 `ModelLoader` makes one asset for each mesh of the file, so `GpuScene` draws each part of a tree kind (trunk, twigs, leaves) with one command for all its instances.
 
+The ground has `HiddenInLayers` = `DebugFrustumIntersections` in its glTF extras (exported with `export_extras`), so the
+culling view does not color it: see Docs/FrustumCullingView.md.
+
 ## What the scene shows of the engine
 
 Read in the code, not yet seen on screen: the shadow pass draws with `EmptyFrag.glsl`, which does not read the textures, so

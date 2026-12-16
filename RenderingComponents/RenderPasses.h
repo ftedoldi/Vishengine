@@ -45,8 +45,8 @@ void ForEach(const entt::registry& registry, const RenderContext& context, const
  */
 [[nodiscard]] Frustum GetShownCullingFrustum(const entt::registry& registry, const RenderTarget& target);
 
-// Culls the scene, on the GPU, for a target, and binds the result for drawing.
-void CullAndBind(const entt::registry& registry, RenderContext& context, const RenderTarget& target);
+// Culls the scene, on the GPU, for a target, and binds the result for drawing: the meshes that layer draws.
+void CullAndBind(const entt::registry& registry, RenderContext& context, const RenderTarget& target, RenderLayer layer);
 
 #pragma endregion
 

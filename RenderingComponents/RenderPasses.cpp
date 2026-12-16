@@ -19,9 +19,9 @@ Frustum RenderPasses::GetShownCullingFrustum(const entt::registry& registry, con
                                     registry.get<ViewTransform>(target.ShownCullingViewpoint).Value.ToMatrix());
 }
 
-void RenderPasses::CullAndBind(const entt::registry& registry, RenderContext& context, const RenderTarget& target) {
+void RenderPasses::CullAndBind(const entt::registry& registry, RenderContext& context, const RenderTarget& target, const RenderLayer layer) {
     const auto view{context.Scene.AcquireView()};
-    context.Scene.Cull(view, GetCullingFrustum(registry, target), context.Shaders.Culling);
+    context.Scene.Cull(view, GetCullingFrustum(registry, target), layer, context.Shaders.Culling);
     context.Scene.BindForDrawing(view);
 }
 

@@ -2,6 +2,7 @@
 
 #include "Components/Material.h"
 #include "Components/Mesh.h"
+#include "Components/MeshNode.h"
 #include "Components/Transforms/WorldTransform.h"
 
 #include <glad/gl.h>
@@ -49,7 +50,9 @@ struct GpuScene::InstanceData {
     glm::vec4 WorldPositionAndScale{};
     glm::vec4 WorldRotation{};
     uint32_t DrawableID{};
-    std::array<uint32_t, 3> Padding{};
+    // A bit for each RenderLayer that does not draw it.
+    uint32_t HiddenLayers{};
+    std::array<uint32_t, 2> Padding{};
 };
 
 // A mesh with a material: it is drawn by one command.
@@ -90,6 +93,8 @@ struct GpuScene::View {
     // Indices of the visible instances, grouped by drawable.
     GlBuffer VisibleInstanceBuffer{GlBuffer::Create()};
     std::size_t VisibleInstanceCapacity{};
+    // Of the layer of the last culling, for its counts: all of them before it.
+    uint32_t LayerBit{};
 };
 
 struct GpuScene::Drawable {
@@ -115,6 +120,9 @@ GpuScene::GpuScene(entt::registry& registry, const MeshStore& meshes, const Mate
     _registry.on_destroy<Mesh>().connect<&GpuScene::_onComponentDestroyed>(this);
     _registry.on_destroy<Material>().connect<&GpuScene::_onComponentDestroyed>(this);
     _registry.on_destroy<WorldTransform>().connect<&GpuScene::_onComponentDestroyed>(this);
+    _registry.on_construct<HiddenInLayers>().connect<&GpuScene::_onHiddenLayersChanged>(this);
+    _registry.on_update<HiddenInLayers>().connect<&GpuScene::_onHiddenLayersChanged>(this);
+    _registry.on_destroy<HiddenInLayers>().connect<&GpuScene::_onHiddenLayersDestroyed>(this);
 
     for (const auto entity : _registry.view<const Mesh, const Material, const WorldTransform>()) {
         _add(entity);
@@ -131,6 +139,9 @@ GpuScene::~GpuScene() {
     _registry.on_destroy<Mesh>().disconnect(this);
     _registry.on_destroy<Material>().disconnect(this);
     _registry.on_destroy<WorldTransform>().disconnect(this);
+    _registry.on_construct<HiddenInLayers>().disconnect(this);
+    _registry.on_update<HiddenInLayers>().disconnect(this);
+    _registry.on_destroy<HiddenInLayers>().disconnect(this);
 }
 
 #pragma region Frame
@@ -159,7 +170,7 @@ std::size_t GpuScene::AcquireView() {
     return _acquiredViewCount++;
 }
 
-void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Shader& cullingShader) {
+void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const RenderLayer layer, const Shader& cullingShader) {
     while (_views.size() <= view) {
         _views.emplace_back();
     }
@@ -167,7 +178,9 @@ void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Shader
         return;
     }
 
-    auto& [commandBuffer, commandCapacity, visibleInstanceBuffer, visibleInstanceCapacity]{_views[view]};
+    const auto layerBit{uint32_t{1} << std::to_underlying(layer)};
+    _views[view].LayerBit = layerBit;
+    auto& [commandBuffer, commandCapacity, visibleInstanceBuffer, visibleInstanceCapacity, _]{_views[view]};
     commandCapacity = EnsureCapacity(commandBuffer.GetId(), commandCapacity, _commands.size(), sizeof(DrawCommand));
     visibleInstanceCapacity = EnsureCapacity(visibleInstanceBuffer.GetId(), visibleInstanceCapacity, _instances.size(), sizeof(uint32_t));
 
@@ -180,6 +193,7 @@ void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Shader
     std::ranges::transform(frustum.Planes, planes.begin(), [](const Plane& plane) { return glm::vec4{plane.Normal, plane.Distance}; });
     cullingShader.SetUniformVec4Array("Planes", planes);
     cullingShader.SetUniformUint("InstanceCount", GetInstanceCount());
+    cullingShader.SetUniformUint("LayerBit", layerBit);
 
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBinding, _instanceBuffer.GetId());
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VisibleInstanceBinding, visibleInstanceBuffer.GetId());
@@ -282,10 +296,12 @@ std::vector<entt::entity> GpuScene::ReadVisibleEntities(const std::size_t view) 
 
 CullingCounts GpuScene::ReadCullingCounts(const std::size_t view) const {
     CullingCounts counts{};
-    for (const auto& [drawableInfo, drawable] : std::views::zip(_drawableInfos, _drawables)) {
-        if (drawableInfo.CommandIndex != NoCommand) {
-            counts.Instances += drawable.InstanceCount;
-            counts.Triangles += uint64_t{_commands[drawableInfo.CommandIndex].IndexCount / 3} * drawable.InstanceCount;
+    const auto layerBit{view < _views.size() ? _views[view].LayerBit : uint32_t{0}};
+    for (const auto& instance : _instances) {
+        const auto commandIndex{_drawableInfos[instance.DrawableID].CommandIndex};
+        if (commandIndex != NoCommand && (instance.HiddenLayers & layerBit) == 0) {
+            ++counts.Instances;
+            counts.Triangles += _commands[commandIndex].IndexCount / 3;
         }
     }
     if (view >= _views.size() || _commands.empty()) {
@@ -328,6 +344,28 @@ void GpuScene::_onDrawableUpdated(entt::registry&, const entt::entity entity) {
     }
 }
 
+void GpuScene::_onHiddenLayersChanged(entt::registry&, const entt::entity entity) {
+    _updateHiddenLayers(entity, entt::null);
+}
+
+void GpuScene::_onHiddenLayersDestroyed(entt::registry&, const entt::entity entity) {
+    // Still there while its signal is sent.
+    _updateHiddenLayers(entity, entity);
+}
+
+void GpuScene::_updateHiddenLayers(const entt::entity entity, const entt::entity leavingOut) {
+    const auto update{[&](const entt::entity meshEntity) {
+        if (const auto slot{_findSlot(meshEntity)}; slot != NoSlot) {
+            _instances[slot].HiddenLayers = _findHiddenLayers(meshEntity, leavingOut);
+            _markDirty(slot);
+        }
+    }};
+    update(entity);
+    if (const auto* const node{_registry.try_get<const MeshNode>(entity)}) {
+        std::ranges::for_each(node->Meshes, update);
+    }
+}
+
 #pragma endregion
 
 #pragma region Instances and drawables
@@ -335,6 +373,15 @@ void GpuScene::_onDrawableUpdated(entt::registry&, const entt::entity entity) {
 uint32_t GpuScene::_findSlot(const entt::entity entity) const {
     const auto index{static_cast<std::size_t>(entt::to_entity(entity))};
     return index < _slots.size() ? _slots[index] : NoSlot;
+}
+
+uint32_t GpuScene::_findHiddenLayers(const entt::entity meshEntity, const entt::entity leavingOut) const {
+    const auto bitsOf{[&](const entt::entity entity) {
+        const auto* const hidden{entity != leavingOut && _registry.valid(entity) ? _registry.try_get<const HiddenInLayers>(entity) : nullptr};
+        return hidden ? static_cast<uint32_t>(hidden->Layers.Bits.to_ulong()) : uint32_t{0};
+    }};
+    const auto* const owner{_registry.try_get<const MeshOwner>(meshEntity)};
+    return bitsOf(meshEntity) | (owner ? bitsOf(owner->Node) : uint32_t{0});
 }
 
 void GpuScene::_add(const entt::entity entity) {
@@ -349,6 +396,7 @@ void GpuScene::_add(const entt::entity entity) {
     // The transform is read by Update(): it may still change until then.
     InstanceData instance{};
     instance.DrawableID = _addToDrawable({_registry.get<const Mesh>(entity).Value, _registry.get<const Material>(entity).Value});
+    instance.HiddenLayers = _findHiddenLayers(entity);
     _instances.push_back(instance);
     _instanceEntities.push_back(entity);
     _isSlotDirty.push_back(false);

@@ -7,6 +7,8 @@
 #include <bitset>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
+#include <string_view>
 
 class Framebuffer;
 
@@ -19,6 +21,13 @@ enum class RenderLayer : uint8_t {
     DebugFrustumIntersections,
     DebugLines,
 };
+
+/**
+ * @brief The layer whose enumerator is written as name, as in a model file.
+ * @param name The name of an enumerator of RenderLayer, e.g. "DebugFrustumIntersections".
+ * @return Nothing when no layer has that name.
+ */
+[[nodiscard]] std::optional<RenderLayer> FindRenderLayer(std::string_view name);
 
 struct RenderLayers {
     std::bitset<32> Bits{};
@@ -49,6 +58,12 @@ struct RenderTarget {
     // the one that culls this target.
     entt::entity ShownCullingViewpoint{entt::null};
 
+    RenderLayers Layers{};
+};
+
+// On a mesh node, or a mesh entity: the layers that do not draw its meshes, which the others draw. The ground of a forest, for
+// one, is not colored by DebugFrustumIntersections: it is never culled, and would cover the image.
+struct HiddenInLayers {
     RenderLayers Layers{};
 };
 

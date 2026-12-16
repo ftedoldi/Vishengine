@@ -8,7 +8,7 @@
 
 void ShadowPassSystem::Update(const entt::registry& registry, RenderContext& context) {
     RenderPasses::ForEach(registry, context, RenderLayer::ShadowCasters, [&](entt::entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
-        RenderPasses::CullAndBind(registry, context, target);
+        RenderPasses::CullAndBind(registry, context, target, RenderLayer::ShadowCasters);
         const auto& shader{context.Shaders.Shadow};
         shader.UseProgram();
         context.Camera.Set(viewTransform, projectionMatrix);

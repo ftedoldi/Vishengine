@@ -22,11 +22,21 @@ Same program and same inputs giving the same depth is what depth prepasses rely 
 
 The mask uses `PickingVertex.glsl` and discards the transparent texels as `fragment.glsl` does, so the leaves keep their shape.
 
+## What is left uncolored
+
+Both passes cull for the layer `DebugFrustumIntersections`, so a mesh whose node has `HiddenInLayers` with it is drawn by the
+scene and not colored. The ground of a forest needs it: one large mesh is in every frustum, and in yellow it covered the image.
+The culling compute shader tests a bit of the instance against the layer of the view, so the same component also takes a mesh out
+of the shadows (`ShadowCasters`). A model file says it with the `extras` of a glTF node, read by `ModelLoader`:
+`{"HiddenInLayers": "DebugFrustumIntersections"}`, layer names separated by commas.
+
+Unreal has flags of this kind on each primitive, such as whether it casts a shadow (from memory, not read).
+
 ## The counts
 
 `DebugFramebufferPanel` lists, as the demo did, how many meshes and triangles were asked for and how many the culling discarded.
 They are the instance counts that the culling compute shader wrote in the draw commands of the kept view, read back by
-`GpuScene::ReadCullingCounts()`; the totals come from the CPU copy of the drawables. A mesh here is an instance: an entity
+`GpuScene::ReadCullingCounts()`; the totals come from the CPU copy of the instances, counting only the ones that the layer draws. A mesh here is an instance: an entity
 with `Mesh`, `Material` and `WorldTransform`, one draw of one mesh.
 
 Reading a buffer back makes the CPU wait for the GPU to finish everything before it, once per frame while the panel is open.

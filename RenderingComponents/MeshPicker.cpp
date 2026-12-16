@@ -39,7 +39,7 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
     const auto pixelProjectionMatrix{pixelMatrix * projectionMatrix};
     auto& scene{context.Scene};
     const auto view{scene.AcquireView()};
-    scene.Cull(view, FrustumUtils::FromMatrix(pixelProjectionMatrix * viewTransform.ToMatrix()), context.Shaders.Culling);
+    scene.Cull(view, FrustumUtils::FromMatrix(pixelProjectionMatrix * viewTransform.ToMatrix()), RenderLayer::SceneMeshes, context.Shaders.Culling);
 
     // 0 means nothing.
     constexpr std::array<GLuint, 4> noIdentifier{};

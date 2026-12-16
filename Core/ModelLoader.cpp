@@ -1,6 +1,7 @@
 #include "ModelLoader.h"
 
 #include "Components/Name.h"
+#include "Components/RenderingComponents.h"
 #include "Core/Log.h"
 #include "Core/Factories/MeshNodeFactory.h"
 #include "Core/TransformUtils.h"
@@ -8,7 +9,10 @@
 
 #include "assimp/postprocess.h"
 
+#include <algorithm>
 #include <filesystem>
+#include <ranges>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -22,6 +26,29 @@ Transform DecomposeMatrixIntoTransform(const aiMatrix4x4& transformMatrix) {
     return Transform{{aiTranslation.x, aiTranslation.y, aiTranslation.z},
         {aiRotation.x, aiRotation.y, aiRotation.z, aiRotation.w},
         (aiScaling.x + aiScaling.y + aiScaling.z) / 3.f};
+}
+
+// The key, in the extras of a node of a glTF file, of the names of the RenderLayers that do not draw it, separated by commas.
+constexpr std::string_view HiddenInLayersKey{"HiddenInLayers"};
+
+// The layers that node names in its extras: none when it names none.
+RenderLayers ReadHiddenLayers(const aiNode* const node) {
+    RenderLayers layers{};
+    aiString names{};
+    if (!node->mMetaData || !node->mMetaData->Get(std::string{HiddenInLayersKey}, names)) {
+        return layers;
+    }
+    for (const auto part : std::string_view{names.C_Str()} | std::views::split(',')) {
+        auto name{std::string_view{part}};
+        name.remove_prefix(std::min(name.find_first_not_of(' '), name.size()));
+        name = name.substr(0, name.find_last_not_of(' ') + 1);
+        if (const auto layer{FindRenderLayer(name)}) {
+            layers.Add(*layer);
+        } else {
+            Log::Warning("The node '{}' is hidden in '{}', which is not a layer", node->mName.C_Str(), name);
+        }
+    }
+    return layers;
 }
 
 }
@@ -69,6 +96,9 @@ void ModelLoader::_processNode(const aiNode* const node,
         _registry.emplace<Name>(nodeEntity, node->mName.C_Str());
         TransformUtils::AddTransform(_registry, nodeEntity, DecomposeMatrixIntoTransform(worldTransform), parentEntity);
         MeshNodeFactory::AddMeshes(_registry, nodeEntity, _assets.Meshes, parts);
+        if (const auto hiddenLayers{ReadHiddenLayers(node)}; hiddenLayers.Bits.any()) {
+            _registry.emplace<HiddenInLayers>(nodeEntity, hiddenLayers);
+        }
 
         worldTransform = aiMatrix4x4{};
         parentEntity = nodeEntity;

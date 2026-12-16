@@ -10,6 +10,7 @@
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
 #include "Components/Relationship.h"
+#include "Components/RenderingComponents.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
@@ -212,6 +213,24 @@ TEST_F(ModelLoaderTest, ImportsRotations) {
 TEST_F(ModelLoaderTest, NonUniformScalesAreAveraged) {
     ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0, "scale": [1, 2, 3]})"}));
     EXPECT_NEAR(Relative("Quad").Scale, 2.f, 1e-4f);
+}
+
+TEST_F(ModelLoaderTest, ReadsTheLayersANodeIsHiddenInFromItsExtras) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Ground", "mesh": 0, "extras": {"HiddenInLayers": "DebugFrustumIntersections, ShadowCasters"}},
+                                    {"name": "Tree", "mesh": 0})",
+                        .RootNodes = "0, 1"}));
+    const auto* const hidden{Registry.try_get<HiddenInLayers>(Find("Ground"))};
+    ASSERT_NE(hidden, nullptr);
+    EXPECT_TRUE(hidden->Layers.Contains(RenderLayer::DebugFrustumIntersections));
+    EXPECT_TRUE(hidden->Layers.Contains(RenderLayer::ShadowCasters));
+    EXPECT_FALSE(hidden->Layers.Contains(RenderLayer::SceneMeshes));
+    EXPECT_FALSE(Registry.all_of<HiddenInLayers>(Find("Tree")));
+}
+
+TEST_F(ModelLoaderTest, ALayerThatDoesNotExistIsReported) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Ground", "mesh": 0, "extras": {"HiddenInLayers": "Shadows"}})"}));
+    EXPECT_FALSE(Registry.all_of<HiddenInLayers>(Find("Ground")));
+    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Warning, "Shadows"));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

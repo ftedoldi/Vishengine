@@ -260,6 +260,8 @@ def make_ground(sources):
         texcoord.uv = texcoord.uv * repeats
     image = bpy.data.images.load(os.path.join(sources, GROUND_TEXTURE))
     ground.data.materials.append(make_material("ground", image, two_sided=False, with_transparency=False))
+    # Read by ModelLoader: never culled, the ground would cover the culling debug view with its color.
+    ground["HiddenInLayers"] = "DebugFrustumIntersections"
 
 
 def main():
@@ -273,7 +275,7 @@ def main():
     plant(templates, places, rng)
     make_ground(sources)
     print(f"{len(places)} trees")
-    bpy.ops.export_scene.gltf(filepath=output, export_format="GLB", export_image_format="AUTO")
+    bpy.ops.export_scene.gltf(filepath=output, export_format="GLB", export_image_format="AUTO", export_extras=True)
 
 
 main()

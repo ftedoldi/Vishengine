@@ -5,9 +5,10 @@ struct InstanceData {
     vec4 WorldPositionAndScale;
     vec4 WorldRotation;
     uint DrawableID;
+    // A bit for each layer that does not draw it.
+    uint HiddenLayers;
     uint Padding0;
     uint Padding1;
-    uint Padding2;
 };
 
 struct DrawableInfo {

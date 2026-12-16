@@ -1,6 +1,6 @@
 #version 460 core
 
-// Finds the instances inside a frustum: each one is appended to the visible instances of its drawable (a mesh with a
+// Finds the instances inside a frustum that the layer of the view draws: each one is appended to the visible instances of its drawable (a mesh with a
 // material), and counted in the draw command of its drawable. See GpuScene.
 
 #define NO_COMMAND 0xFFFFFFFFu
@@ -11,9 +11,10 @@ struct InstanceData {
     vec4 WorldPositionAndScale;
     vec4 WorldRotation;
     uint DrawableID;
+    // A bit for each layer that does not draw it.
+    uint HiddenLayers;
     uint Padding0;
     uint Padding1;
-    uint Padding2;
 };
 
 struct DrawableInfo {
@@ -52,6 +53,7 @@ layout (std430, binding = 3) buffer CommandBuffer {
 // Normal and distance, pointing inwards.
 uniform vec4 Planes[6];
 uniform uint InstanceCount;
+uniform uint LayerBit;
 
 vec3 RotateVectorByQuaternion(vec4 quaternion, vec3 vector) {
     return vector + 2.0 * cross(quaternion.xyz, cross(quaternion.xyz, vector) + quaternion.w * vector);
@@ -63,6 +65,9 @@ void main() {
         return;
     }
     InstanceData instance = instances[instanceIndex];
+    if ((instance.HiddenLayers & LayerBit) != 0u) {
+        return;
+    }
     DrawableInfo drawableInfo = drawableInfos[instance.DrawableID];
     if (drawableInfo.CommandIndex == NO_COMMAND) {
         return;

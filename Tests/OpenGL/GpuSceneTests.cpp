@@ -8,6 +8,9 @@
 
 #include "AssetStores/AssetLibrary.h"
 #include "Components/Mesh.h"
+#include "Components/MeshNode.h"
+#include "Components/RenderingComponents.h"
+#include "Core/Factories/MeshNodeFactory.h"
 #include "Platform/Paths.h"
 #include "RenderingComponents/GpuScene.h"
 #include "Systems/TransformSystem.h"
@@ -19,6 +22,7 @@
 #include <memory>
 #include <random>
 #include <set>
+#include <tuple>
 #include <vector>
 
 using testing::IsEmpty;
@@ -69,9 +73,9 @@ protected:
         return frustum;
     }
 
-    std::vector<entt::entity> Visible(const Frustum& frustum, const std::size_t view = 0) {
+    std::vector<entt::entity> Visible(const Frustum& frustum, const std::size_t view = 0, const RenderLayer layer = RenderLayer::SceneMeshes) {
         Scene->Update();
-        Scene->Cull(view, frustum, *CullingShader);
+        Scene->Cull(view, frustum, layer, *CullingShader);
         return Scene->ReadVisibleEntities(view);
     }
 
@@ -381,8 +385,8 @@ TEST_F(GpuSceneTest, EveryViewHasItsOwnResult) {
     const auto left{AddInstance(mesh, Transform{{-50.f, 0.f, 0.f}})};
     const auto right{AddInstance(mesh, Transform{{50.f, 0.f, 0.f}})};
     Scene->Update();
-    Scene->Cull(0, MakeFrustum(Box{{-60.f, -5.f, -5.f}, {-40.f, 5.f, 5.f}}), *CullingShader);
-    Scene->Cull(1, MakeFrustum(Box{{40.f, -5.f, -5.f}, {60.f, 5.f, 5.f}}), *CullingShader);
+    Scene->Cull(0, MakeFrustum(Box{{-60.f, -5.f, -5.f}, {-40.f, 5.f, 5.f}}), RenderLayer::SceneMeshes, *CullingShader);
+    Scene->Cull(1, MakeFrustum(Box{{40.f, -5.f, -5.f}, {60.f, 5.f, 5.f}}), RenderLayer::SceneMeshes, *CullingShader);
     EXPECT_THAT(Scene->ReadVisibleEntities(0), UnorderedElementsAre(left));
     EXPECT_THAT(Scene->ReadVisibleEntities(1), UnorderedElementsAre(right));
     EXPECT_THAT(Scene->ReadVisibleEntities(7), IsEmpty()) << "never culled";
@@ -393,6 +397,51 @@ TEST_F(GpuSceneTest, CullingTwiceDoesNotAccumulate) {
     for (int i{0}; i < 3; ++i) {
         EXPECT_THAT(Everything(), UnorderedElementsAre(entity));
     }
+}
+
+TEST_F(GpuSceneTest, ALayerDoesNotKeepTheMeshesHiddenInIt) {
+    const auto mesh{MakeMesh()};
+    const auto shown{AddInstance(mesh)};
+    const auto hidden{AddInstance(mesh)};
+    Registry.emplace<HiddenInLayers>(hidden, RenderLayers::Of({RenderLayer::DebugFrustumIntersections}));
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::DebugFrustumIntersections), UnorderedElementsAre(shown));
+    EXPECT_THAT(Everything(), UnorderedElementsAre(shown, hidden)) << "the other layers draw it";
+
+    Registry.patch<HiddenInLayers>(hidden, [](HiddenInLayers& layers) { layers.Layers = RenderLayers::Of({RenderLayer::ShadowCasters}); });
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::DebugFrustumIntersections), UnorderedElementsAre(shown, hidden));
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::ShadowCasters), UnorderedElementsAre(shown));
+
+    Registry.remove<HiddenInLayers>(hidden);
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::ShadowCasters), UnorderedElementsAre(shown, hidden));
+}
+
+TEST_F(GpuSceneTest, TheMeshesOfANodeAreHiddenWithIt) {
+    const auto mesh{MakeMesh()};
+    const auto node{Registry.create()};
+    MeshNodeFactory::AddMeshes(Registry, node, Assets->Meshes, std::vector<MeshNodeFactory::MeshPart>{{mesh.Shape.Value, mesh.Look.Value}});
+    const auto meshEntity{Registry.get<const MeshNode>(node).Meshes.front()};
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::DebugFrustumIntersections), UnorderedElementsAre(meshEntity));
+
+    Registry.emplace<HiddenInLayers>(node, RenderLayers::Of({RenderLayer::DebugFrustumIntersections}));
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::DebugFrustumIntersections), IsEmpty());
+
+    Registry.remove<HiddenInLayers>(node);
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::DebugFrustumIntersections), UnorderedElementsAre(meshEntity));
+}
+
+TEST_F(GpuSceneTest, TheCountsAreOfWhatTheLayerDraws) {
+    const auto mesh{MakeMesh()};
+    AddInstance(mesh);
+    AddInstance(mesh, Transform{{50.f, 0.f, 0.f}});
+    const auto hidden{AddInstance(mesh)};
+    Registry.emplace<HiddenInLayers>(hidden, RenderLayers::Of({RenderLayer::DebugFrustumIntersections}));
+    std::ignore = Visible(MakeFrustum(Box{glm::vec3{-5.f}, glm::vec3{5.f}}), 0, RenderLayer::DebugFrustumIntersections);
+
+    const auto counts{Scene->ReadCullingCounts(0)};
+    EXPECT_EQ(counts.Instances, 2u) << "the hidden one is not asked for";
+    EXPECT_EQ(counts.KeptInstances, 1u);
+    EXPECT_EQ(counts.Triangles, 4u) << "two triangles each";
+    EXPECT_EQ(counts.KeptTriangles, 2u);
 }
 
 // Around the size of a compute work group.
