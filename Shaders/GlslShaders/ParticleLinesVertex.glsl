@@ -18,14 +18,7 @@ struct DistanceConstraint {
 
 layout (std430, binding = 3) readonly buffer Constraints { DistanceConstraint constraints[]; };
 
-// From the world to the screen.
-uniform mat4 ViewProjection;
-// Where the origin of the particles is, in the world.
-uniform vec3 Origin;
-// How far from where it was to where it is each particle is drawn.
-uniform float Alpha;
-// Whether the vertices are the ones of the crosses, or of the constraints.
-uniform bool AreCrosses;
+#include "ParticleLineConstants.glsl"
 
 vec3 DrawnAt(const uint particle) {
     return mix(previousPositions[particle].xyz, positions[particle].xyz, Alpha) + Origin;
@@ -33,7 +26,7 @@ vec3 DrawnAt(const uint particle) {
 
 void main() {
     vec3 position;
-    if (AreCrosses) {
+    if (AreCrosses != 0u) {
         const uint particle = uint(gl_VertexID) / 6u;
         const uint end = uint(gl_VertexID) % 6u;
         // Along X, Y and Z: one end and then the other. A particle that does not collide has both in the same place, and no line.

@@ -33,6 +33,17 @@ uniform bool Bool;
 void main() { FragColor = Vector4 + Quaternion + vec4(Float) + vec4(Int) + (Bool ? vec4(1.0) : vec4(0.0)); }
 )"};
 
+// The blocks PushConstants of the compute shaders of two tests below (std140).
+struct SumConstants {
+    std::array<glm::vec4, 2> Values{};
+    uint32_t Factor{};
+};
+
+struct SlotConstants {
+    uint32_t Slot{};
+    uint32_t Value{};
+};
+
 class ShaderTest : public OpenGLTest {
 protected:
     void SetUp() override {
@@ -49,19 +60,6 @@ protected:
         GLint program{};
         glGetIntegerv(GL_CURRENT_PROGRAM, &program);
         return static_cast<GLuint>(program);
-    }
-
-    template<int Count>
-    static std::array<float, Count> FloatUniform(const GLuint program, const char* const name) {
-        std::array<float, Count> value{};
-        glGetUniformfv(program, glGetUniformLocation(program, name), value.data());
-        return value;
-    }
-
-    static int IntUniform(const GLuint program, const char* const name) {
-        int value{};
-        glGetUniformiv(program, glGetUniformLocation(program, name), &value);
-        return value;
     }
 
     TempDirectory Directory{};
@@ -108,8 +106,7 @@ TEST_F(ShaderTest, ComputeShadersCanBeDispatched) {
     const Shader shader{Directory.Write("compute.glsl", R"(#version 460 core
 layout (local_size_x = 1) in;
 layout (std430, binding = 0) buffer Output { vec4 result; };
-uniform uint Factor;
-uniform vec4 Values[2];
+layout (std140, binding = 3) uniform PushConstants { vec4 Values[2]; uint Factor; };
 void main() { result = (Values[0] + Values[1]) * float(Factor); }
 )").string()};
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
@@ -119,8 +116,7 @@ void main() { result = (Values[0] + Values[1]) * float(Factor); }
     glNamedBufferData(buffer, 16, nullptr, GL_DYNAMIC_DRAW);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer);
     shader.UseProgram();
-    shader.SetUniformUint("Factor", 3);
-    shader.SetUniformVec4Array("Values", std::array{glm::vec4{1.f, 2.f, 3.f, 4.f}, glm::vec4{10.f, 20.f, 30.f, 40.f}});
+    shader.SetPushConstants(SumConstants{.Values = {glm::vec4{1.f, 2.f, 3.f, 4.f}, glm::vec4{10.f, 20.f, 30.f, 40.f}}, .Factor = 3});
     glDispatchCompute(1, 1, 1);
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
     glm::vec4 result{};
@@ -129,61 +125,36 @@ void main() { result = (Values[0] + Values[1]) * float(Factor); }
     glDeleteBuffers(1, &buffer);
 }
 
+TEST_F(ShaderTest, EachDispatchReadsThePushConstantsSetBeforeIt) {
+    const Shader shader{Directory.Write("compute.glsl", R"(#version 460 core
+layout (local_size_x = 1) in;
+layout (std430, binding = 0) buffer Output { uint results[]; };
+layout (std140, binding = 3) uniform PushConstants { uint Slot; uint Value; };
+void main() { results[Slot] = Value; }
+)")};
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+
+    constexpr uint32_t dispatchCount{8};
+    GLuint buffer{};
+    glCreateBuffers(1, &buffer);
+    glNamedBufferData(buffer, dispatchCount * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, buffer);
+    shader.UseProgram();
+    // All of them are queued before the GPU runs any: each must still find its own numbers.
+    for (uint32_t slot{0}; slot < dispatchCount; ++slot) {
+        shader.SetPushConstants(SlotConstants{.Slot = slot, .Value = 100 + slot});
+        glDispatchCompute(1, 1, 1);
+    }
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    std::array<uint32_t, dispatchCount> results{};
+    glGetNamedBufferSubData(buffer, 0, sizeof(results), results.data());
+    EXPECT_THAT(results, testing::ElementsAre(100u, 101u, 102u, 103u, 104u, 105u, 106u, 107u));
+    glDeleteBuffers(1, &buffer);
+}
+
 TEST_F(ShaderTest, ComputeShaderProblemsAreReported) {
     EXPECT_THROW(Shader{Directory.Path() / "missing.glsl"}, std::runtime_error);
     EXPECT_THROW(Shader{Directory.Write("compute.glsl", "#version 460 core\nthis is not glsl")}, std::runtime_error);
-}
-
-TEST_F(ShaderTest, SetsUniforms) {
-    const auto shader{MakeShader(VertexSource, FragmentSource)};
-    const auto program{ProgramOf(*shader)};
-
-    const auto matrix{glm::translate(glm::mat4{1.f}, glm::vec3{1.f, 2.f, 3.f})};
-    shader->SetUniformMat4("Matrix", matrix);
-    glm::mat4 readMatrix{};
-    glGetUniformfv(program, glGetUniformLocation(program, "Matrix"), &readMatrix[0][0]);
-    EXPECT_MAT4_NEAR(readMatrix, matrix, 0.f);
-
-    shader->SetUniformVec3("Vector3", 1.f, 2.f, 3.f);
-    EXPECT_THAT(FloatUniform<3>(program, "Vector3"), testing::ElementsAre(1.f, 2.f, 3.f));
-    shader->SetUniformVec3("Vector3", glm::vec3{4.f, 5.f, 6.f});
-    EXPECT_THAT(FloatUniform<3>(program, "Vector3"), testing::ElementsAre(4.f, 5.f, 6.f));
-
-    shader->SetUniformVec4("Vector4", 1.f, 2.f, 3.f, 4.f);
-    EXPECT_THAT(FloatUniform<4>(program, "Vector4"), testing::ElementsAre(1.f, 2.f, 3.f, 4.f));
-    shader->SetUniformVec4("Vector4", glm::vec4{5.f, 6.f, 7.f, 8.f});
-    EXPECT_THAT(FloatUniform<4>(program, "Vector4"), testing::ElementsAre(5.f, 6.f, 7.f, 8.f));
-
-    shader->SetUniformFloat("Float", 0.5f);
-    EXPECT_THAT(FloatUniform<1>(program, "Float"), testing::ElementsAre(0.5f));
-
-    shader->SetUniformInt("Int", 7);
-    EXPECT_EQ(IntUniform(program, "Int"), 7);
-
-    shader->SetBool("Bool", true);
-    EXPECT_EQ(IntUniform(program, "Bool"), 1);
-    shader->SetBool("Bool", false);
-    EXPECT_EQ(IntUniform(program, "Bool"), 0);
-}
-
-TEST_F(ShaderTest, QuaternionsAreSentAsXyzw) {
-    const auto shader{MakeShader(VertexSource, FragmentSource)};
-    const auto program{ProgramOf(*shader)};
-    glm::quat quaternion{};
-    quaternion.x = 1.f;
-    quaternion.y = 2.f;
-    quaternion.z = 3.f;
-    quaternion.w = 4.f;
-    shader->SetUniformQuat("Quaternion", quaternion);
-    EXPECT_THAT(FloatUniform<4>(program, "Quaternion"), testing::ElementsAre(1.f, 2.f, 3.f, 4.f));
-}
-
-TEST_F(ShaderTest, UnknownUniformsAreIgnored) {
-    const auto shader{MakeShader(VertexSource, FragmentSource)};
-    shader->UseProgram();
-    shader->SetUniformFloat("DoesNotExist", 1.f);
-    shader->SetUniformFloat("DoesNotExist", 2.f);
-    EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
 }
 
 TEST_F(ShaderTest, ReleasesTheProgram) {
@@ -324,8 +295,21 @@ TEST_F(ShaderTest, TheCullingShaderCompiles) {
     const Shader shader{Paths::GetShadersDirectory() / "CullInstances.glsl"};
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     const auto program{ProgramOf(shader)};
-    EXPECT_NE(glGetUniformLocation(program, "Planes"), -1);
-    EXPECT_NE(glGetUniformLocation(program, "InstanceCount"), -1);
+    // The block is where Shader::SetPushConstants binds its buffer, and its members are where CullConstants (GpuScene.cpp) has them.
+    const auto block{glGetProgramResourceIndex(program, GL_UNIFORM_BLOCK, "PushConstants")};
+    ASSERT_NE(block, GL_INVALID_INDEX);
+    constexpr GLenum bindingProperty{GL_BUFFER_BINDING};
+    GLint binding{-1};
+    glGetProgramResourceiv(program, GL_UNIFORM_BLOCK, block, 1, &bindingProperty, 1, nullptr, &binding);
+    EXPECT_EQ(binding, static_cast<GLint>(VE::PushConstants::Binding));
+    for (const auto& [interface, name, offset] : {EngineBlockMember{GL_UNIFORM, "Planes[0]", 0}, EngineBlockMember{GL_UNIFORM, "InstanceCount", 96}}) {
+        const auto index{glGetProgramResourceIndex(program, interface, name)};
+        ASSERT_NE(index, GL_INVALID_INDEX) << name;
+        constexpr GLenum offsetProperty{GL_OFFSET};
+        GLint value{-1};
+        glGetProgramResourceiv(program, interface, index, 1, &offsetProperty, 1, nullptr, &value);
+        EXPECT_EQ(value, offset) << name;
+    }
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -349,6 +333,16 @@ INSTANTIATE_TEST_SUITE_P(
                         EngineShader{"Picking", "PickingVertex.glsl", "PickingFragment.glsl", {"TextureDiffuse0"},
                                      {{GL_UNIFORM_BLOCK, "Camera", 1}, {GL_SHADER_STORAGE_BLOCK, "MaterialBuffer", 4}},
                                      {{GL_BUFFER_VARIABLE, "materials[0].HasTextureDiffuse", 28}}},
-                        EngineShader{"Debug", "debug_vertex.glsl", "debug_fragment.glsl", {"Projection", "DebugColor"}},
+                        // The offsets are the ones of DebugLineConstants (LineDrawer.cpp) and ParticleLineConstants (ParticleLineDrawer.cpp).
+                        EngineShader{"Debug", "debug_vertex.glsl", "debug_fragment.glsl", {},
+                                     {{GL_UNIFORM_BLOCK, "PushConstants", VE::PushConstants::Binding}},
+                                     {{GL_UNIFORM, "Projection", 0}, {GL_UNIFORM, "DebugColor", 64}}},
+                        EngineShader{"ParticleLines", "ParticleLinesVertex.glsl", "ParticleLinesFragment.glsl", {},
+                                     {{GL_UNIFORM_BLOCK, "PushConstants", VE::PushConstants::Binding}},
+                                     {{GL_UNIFORM, "ViewProjection", 0},
+                                      {GL_UNIFORM, "Origin", 64},
+                                      {GL_UNIFORM, "Alpha", 76},
+                                      {GL_UNIFORM, "DebugColor", 80},
+                                      {GL_UNIFORM, "AreCrosses", 92}}},
                         EngineShader{"Screen", "ScreenVertexShader.glsl", "ScreenFragmentShader.glsl", {"screenTexture"}}),
         [](const auto& info) { return std::string{info.param.Name}; });

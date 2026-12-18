@@ -11,6 +11,14 @@
 
 namespace {
 
+// The block PushConstants of DebugLineConstants.glsl (std140).
+struct DebugLineConstants {
+    glm::mat4 Projection{};
+    glm::vec3 DebugColor{};
+};
+
+static_assert(offsetof(DebugLineConstants, DebugColor) == 64);
+
 void AppendCircle(const glm::vec3 center,
                   const float radius,
                   const glm::vec3 axis0,
@@ -144,8 +152,7 @@ void LineDrawer::_submit(const glm::mat4& projectionMatrix,
                          const std::span<const glm::vec3> viewSpaceVertices) const {
 
     _shader.UseProgram();
-    _shader.SetUniformMat4("Projection", projectionMatrix);
-    _shader.SetUniformVec3("DebugColor", color.r, color.g, color.b);
+    _shader.SetPushConstants(DebugLineConstants{.Projection = projectionMatrix, .DebugColor = color});
 
     glBindVertexArray(_vao);
     glBindBuffer(GL_ARRAY_BUFFER, _vbo.GetId());

@@ -4,10 +4,21 @@
 
 #include <glad/gl.h>
 
+#include <cstddef>
+#include <cstdint>
+
 namespace {
 
 // What the shader reads each as.
 static_assert(sizeof(DistanceConstraint) == 16);
+
+// The block PushConstants of ParticleConstraints.glsl (std140): the constraints of a dispatch, where they begin and how many.
+struct SolveConstants {
+    uint32_t FirstConstraint{};
+    uint32_t ConstraintCount{};
+};
+
+static_assert(offsetof(SolveConstants, FirstConstraint) == 0 && offsetof(SolveConstants, ConstraintCount) == 4);
 
 }
 
@@ -51,16 +62,14 @@ uint32_t GpuConstraints::Solve() {
     _shader.UseProgram();
     for (uint32_t color{0}; color < VE::Constraint::SerialColor; ++color) {
         if (const auto count{colorStarts[color + 1] - colorStarts[color]}; count > 0) {
-            _shader.SetUniformUint("FirstConstraint", colorStarts[color]);
-            _shader.SetUniformUint("ConstraintCount", count);
+            _shader.SetPushConstants(SolveConstants{.FirstConstraint = colorStarts[color], .ConstraintCount = count});
             VE::GpuParticle::Dispatch(count);
             ++dispatchCount;
         }
     }
     // The ones of the serial color share particles: one after the other.
     for (auto constraint{colorStarts[VE::Constraint::SerialColor]}; constraint < colorStarts[VE::Constraint::SerialColor + 1]; ++constraint) {
-        _shader.SetUniformUint("FirstConstraint", constraint);
-        _shader.SetUniformUint("ConstraintCount", 1);
+        _shader.SetPushConstants(SolveConstants{.FirstConstraint = constraint, .ConstraintCount = 1});
         VE::GpuParticle::Dispatch(1);
         ++dispatchCount;
     }

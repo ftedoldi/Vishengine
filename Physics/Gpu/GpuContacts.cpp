@@ -29,6 +29,16 @@ constexpr GLsizeiptr MovedParticleBytes{4 * 16 + 16 * 4};
 constexpr uint32_t SlotsPerParticle{2};
 constexpr uint32_t MinSlotCount{64};
 
+// The blocks PushConstants of ParticleRegions.glsl and ParticlePairs.glsl (std140).
+struct RegionConstants {
+    // 1 in the first run, 0 in the second.
+    uint32_t IsMarking{};
+};
+
+struct ContactConstants {
+    uint32_t ReadCrowding{};
+};
+
 }
 
 GpuContacts::GpuContacts(const std::filesystem::path& shadersDirectory)
@@ -116,7 +126,7 @@ uint32_t GpuContacts::FindSearchingParticles(const uint32_t particleCount) {
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::GpuParticle::RegionBinding, _regionBuffer.GetId());
     _regionShader.UseProgram();
     for (const auto isMarking : {true, false}) {
-        _regionShader.SetBool("IsMarking", isMarking);
+        _regionShader.SetPushConstants(RegionConstants{.IsMarking = isMarking ? 1u : 0u});
         Dispatch(particleCount);
     }
     return 2;
@@ -133,10 +143,10 @@ uint32_t GpuContacts::Solve(GpuParticleBuffers& particles) {
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::GpuParticle::MovedBinding, _movedBuffer.GetId());
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::GpuParticle::ContactPositionBinding, particles.GetNextPositionBuffer());
     _contactShader.UseProgram();
-    _contactShader.SetUniformUint("ReadCrowding", _readCrowding);
+    _contactShader.SetPushConstants(ContactConstants{.ReadCrowding = _readCrowding});
     Dispatch(particleCount);
     _contactVelocityShader.UseProgram();
-    _contactVelocityShader.SetUniformUint("ReadCrowding", _readCrowding);
+    _contactVelocityShader.SetPushConstants(ContactConstants{.ReadCrowding = _readCrowding});
     Dispatch(particleCount);
 
     // The written positions are read, and the crowding of this substep is read in the next.

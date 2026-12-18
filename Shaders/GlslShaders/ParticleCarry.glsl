@@ -10,12 +10,16 @@ layout (std430, binding = 0) buffer Positions { vec4 positions[]; };
 // xyz: velocity. w: radius.
 layout (std430, binding = 1) buffer Velocities { vec4 velocities[]; };
 
-uniform uint FirstParticle;
-uniform uint ParticleCount;
-uniform vec3 Pivot;
-// A quaternion: x, y, z, w.
-uniform vec4 Rotation;
-uniform vec3 Translation;
+// As CarryConstants of GpuParticleSolver.cpp; the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
+// A number fits in the four bytes after a vec3 (std140).
+layout (std140, binding = 3) uniform PushConstants {
+    vec3 Pivot;
+    uint FirstParticle;
+    vec3 Translation;
+    uint ParticleCount;
+    // A quaternion: x, y, z, w.
+    vec4 Rotation;
+};
 
 vec3 Rotate(const vec4 rotation, const vec3 vector) {
     return vector + 2.0 * cross(rotation.xyz, cross(rotation.xyz, vector) + rotation.w * vector);

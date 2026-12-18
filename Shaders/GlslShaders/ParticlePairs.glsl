@@ -1,8 +1,11 @@
 // Whether two particles touch, and how a contact is shared, for ParticleContacts.glsl and ParticleContactVelocities.glsl, which
 // include it after ParticleCells.glsl and declare positions (xyz, inverse mass) and RadiusOf(particle).
 
-// Which of the two crowdings of each particle (LinkCrowding) is of the substep before.
-uniform uint ReadCrowding;
+// As ContactConstants of GpuContacts.cpp; the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
+layout (std140, binding = 3) uniform PushConstants {
+    // Which of the two crowdings of each particle (LinkCrowding) is of the substep before.
+    uint ReadCrowding;
+};
 
 // At rest, in units of SelfDistance: no further than this, two particles of a self object are next to each other.
 const float NextToEachOther = 1.001;

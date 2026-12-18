@@ -29,6 +29,12 @@ constexpr uint32_t NumbersInABox{6};
 // What the shader reads a cloth as.
 static_assert(sizeof(ClothToWrite) == 80);
 
+// The block PushConstants of ClothVertices.glsl (std140).
+struct WriteConstants {
+    float Alpha{};
+    uint32_t FirstCloth{};
+};
+
 // The float that the shader made this integer of: see Sortable() there.
 float FromSortable(const uint32_t sortable) {
     return std::bit_cast<float>((sortable & 0x80000000u) != 0u ? sortable ^ 0x80000000u : ~sortable);
@@ -71,10 +77,9 @@ void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const 
     const auto groupsForACloth{(mostVertices + GroupSize - 1) / GroupSize};
     assert(groupsForACloth <= MaxGroups);
     _shader.UseProgram();
-    _shader.SetUniformFloat("Alpha", particles.Alpha);
     const auto clothCount{static_cast<uint32_t>(cloths.size())};
     for (uint32_t first{0}; first < clothCount; first += MaxGroups) {
-        _shader.SetUniformUint("FirstCloth", first);
+        _shader.SetPushConstants(WriteConstants{.Alpha = particles.Alpha, .FirstCloth = first});
         glDispatchCompute(groupsForACloth, std::min(MaxGroups, clothCount - first), 1);
     }
     // What is drawn, read back or sent next sees what it wrote.

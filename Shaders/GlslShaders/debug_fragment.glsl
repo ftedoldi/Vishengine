@@ -1,8 +1,8 @@
 #version 460 core
 
-out vec4 FragColor;
+#include "DebugLineConstants.glsl"
 
-uniform vec3 DebugColor;
+out vec4 FragColor;
 
 void main() {
     FragColor = vec4(DebugColor, 1.0);

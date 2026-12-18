@@ -27,11 +27,13 @@ layout (std430, binding = 4) writeonly buffer Normals { float normals[]; };
 // makes of them, so that many invocations can look for them at once with atomicMin and atomicMax.
 layout (std430, binding = 5) buffer Bounds { uint bounds[]; };
 
-// How far from where the particles were to where they are they are drawn.
-uniform float Alpha;
-
-// The cloth of the invocations with y = 0.
-uniform uint FirstCloth;
+// As WriteConstants of ClothVertexWriter.cpp; the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
+layout (std140, binding = 3) uniform PushConstants {
+    // How far from where the particles were to where they are they are drawn.
+    float Alpha;
+    // The cloth of the invocations with y = 0.
+    uint FirstCloth;
+};
 
 // An unsigned integer that is larger when the float is: the bits of a positive float already are, after the ones of the negative
 // floats, which are the other way around.

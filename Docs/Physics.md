@@ -330,8 +330,8 @@ nine tests.
   buffer textures. A mesh stays there once it is sent, until the solver goes.
 - The values of a step that the shaders share (counts, substep, gravity, restitution, friction, grid sizes) are one
   uniform buffer, `StepUniforms` / the `Step` block of `ParticleStep.glsl` (std140), written once in a step and bound for
-  all the shaders. Only what changes within a step stays a plain uniform: `Progress`, `FirstConstraint`/`ConstraintCount`,
-  `ReadCrowding`, `IsMarking`. The constants are GLSL `const`s with a `static_assert` on the C++ side, and the samplers
+  all the shaders. What changes within a step (`Progress`, `ReadCrowding`, `IsMarking`, `FirstConstraint`/`ConstraintCount`) is a
+  `PushConstants` block of the shader, written before each dispatch (`Shader::SetPushConstants`, see `Docs/Vulkan.md`). The constants are GLSL `const`s with a `static_assert` on the C++ side, and the samplers
   of the meshes have their texture units as `layout (binding = ...)`.
 - The CPU keeps a mirror of the particles: the positions of the fixed ones are always where they are, the others where
   they were when they were last read back.

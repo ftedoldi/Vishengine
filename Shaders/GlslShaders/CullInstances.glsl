@@ -49,9 +49,12 @@ layout (std430, binding = 3) buffer CommandBuffer {
     DrawCommand commands[];
 };
 
-// Normal and distance, pointing inwards.
-uniform vec4 Planes[6];
-uniform uint InstanceCount;
+// As CullConstants of GpuScene.cpp; the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
+layout (std140, binding = 3) uniform PushConstants {
+    // Normal and distance, pointing inwards.
+    vec4 Planes[6];
+    uint InstanceCount;
+};
 
 vec3 RotateVectorByQuaternion(vec4 quaternion, vec3 vector) {
     return vector + 2.0 * cross(quaternion.xyz, cross(quaternion.xyz, vector) + quaternion.w * vector);

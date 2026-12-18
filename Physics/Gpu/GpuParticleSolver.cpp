@@ -15,6 +15,23 @@ namespace {
 // Of VE::Particle::LeavingSubsteps, for the overlaps between particles. See Docs/Physics.md.
 constexpr float LeavingShare{0.25f};
 
+// The blocks PushConstants of ParticleAnchors.glsl and ParticleCarry.glsl (std140).
+struct AnchorConstants {
+    float Progress{};
+};
+
+// A number takes the four bytes after a vec3, as in the block.
+struct CarryConstants {
+    glm::vec3 Pivot{};
+    uint32_t FirstParticle{};
+    glm::vec3 Translation{};
+    uint32_t ParticleCount{};
+    glm::quat Rotation{};
+};
+
+static_assert(offsetof(CarryConstants, FirstParticle) == 12 && offsetof(CarryConstants, Translation) == 16 &&
+              offsetof(CarryConstants, ParticleCount) == 28 && offsetof(CarryConstants, Rotation) == 32 && sizeof(CarryConstants) == 48);
+
 }
 
 GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirectory, const ParticleSolverSettings settings)
@@ -157,7 +174,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
         const auto progress{static_cast<float>(substep + 1) / static_cast<float>(_settings.Substeps)};
         if (moveCount > 0) {
             _anchorShader.UseProgram();
-            _anchorShader.SetUniformFloat("Progress", progress);
+            _anchorShader.SetPushConstants(AnchorConstants{.Progress = progress});
             _dispatch(moveCount);
         }
         _colliders.Advance(progress);
@@ -210,11 +227,8 @@ void GpuParticleSolver::CarryParticles(const ParticleRange particles, const glm:
     }));
     _particles.Bind();
     _carryShader.UseProgram();
-    _carryShader.SetUniformUint("FirstParticle", particles.First);
-    _carryShader.SetUniformUint("ParticleCount", particles.Count);
-    _carryShader.SetUniformVec3("Pivot", pivot);
-    _carryShader.SetUniformQuat("Rotation", rotation);
-    _carryShader.SetUniformVec3("Translation", translation);
+    _carryShader.SetPushConstants(CarryConstants{
+        .Pivot = pivot, .FirstParticle = particles.First, .Translation = translation, .ParticleCount = particles.Count, .Rotation = rotation});
     _dispatch(particles.Count);
     // What is read back, or sent, afterwards sees what it wrote.
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);

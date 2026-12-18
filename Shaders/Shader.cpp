@@ -10,14 +10,12 @@
 #include <ranges>
 #include <sstream>
 #include <stdexcept>
-#include <type_traits>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace {
-
-// The header uses its own types, so that it needs no OpenGL: these are the same as the ones of OpenGL.
-static_assert(std::is_same_v<GLint, int32_t>);
 
 GLenum ToGl(const ShaderStage stage) {
     switch (stage) {
@@ -111,69 +109,6 @@ void Shader::DeleteProgram() const {
 
 #pragma endregion
 
-#pragma region Uniforms
-
-void Shader::SetUniformVec3(const std::string_view uniformName, const float x, const float y, const float z) const {
-    glUniform3f(_uniformLocation(uniformName), x, y, z);
-}
-
-void Shader::SetUniformVec3(const std::string_view uniformName, const glm::vec3 vector) const {
-    glUniform3fv(_uniformLocation(uniformName), static_cast<GLsizei>(1), &vector.x);
-}
-
-void Shader::SetUniformVec4(const std::string_view uniformName, const float x, const float y, const float z, const float w) const {
-    glUniform4f(_uniformLocation(uniformName), x, y, z, w);
-}
-
-void Shader::SetUniformVec4(const std::string_view uniformName, const glm::vec4 vector) const {
-    glUniform4fv(_uniformLocation(uniformName), static_cast<GLsizei>(1), &vector.x);
-}
-
-void Shader::SetUniformQuat(const std::string_view uniformName, const glm::quat quaternion) const {
-    glUniform4fv(_uniformLocation(uniformName), static_cast<GLsizei>(1), &quaternion.x);
-}
-
-void Shader::SetUniformMat4(const std::string_view uniformName, const glm::mat4& matrix) const {
-    glUniformMatrix4fv(_uniformLocation(uniformName), static_cast<GLsizei>(1), false, &matrix[0][0]);
-}
-
-void Shader::SetUniformFloat(const std::string_view uniformName, const float value) const {
-    glUniform1f(_uniformLocation(uniformName), value);
-}
-
-void Shader::SetUniformInt(const std::string_view uniformName, const int value) const {
-    glUniform1i(_uniformLocation(uniformName), value);
-}
-
-void Shader::SetUniformUint(const std::string_view uniformName, const uint32_t value) const {
-    glUniform1ui(_uniformLocation(uniformName), value);
-}
-
-void Shader::SetUniformVec4Array(const std::string_view uniformName, const std::span<const glm::vec4> vectors) const {
-    glUniform4fv(_uniformLocation(uniformName), static_cast<GLsizei>(vectors.size()), &vectors.front().x);
-}
-
-void Shader::SetBool(const std::string_view uniformName, const bool value) const {
-    glUniform1i(_uniformLocation(uniformName), value);
-}
-
-#pragma endregion
-
-uint64_t Shader::UniformNameHash::operator()(const std::string_view name) const noexcept {
-    return ankerl::unordered_dense::hash<std::string_view>{}(name);
-}
-
-int32_t Shader::_uniformLocation(const std::string_view name) const {
-    if (const auto it{_locationCache.find(name)}; it != _locationCache.end()) {
-        return it->second;
-    }
-    // Only the first time: OpenGL wants a name that ends with a zero, and the cache keeps it.
-    std::string ownedName{name};
-    const GLint location{glGetUniformLocation(_programID, ownedName.c_str())};
-    _locationCache.emplace(std::move(ownedName), location);
-    return location;
-}
-
 void Shader::_link(const std::initializer_list<std::pair<ShaderStage, std::filesystem::path>> stages) {
     // Every file is read before creating anything on the GPU: a missing one throws from here.
     std::vector<std::string> sources{};
@@ -219,4 +154,14 @@ void Shader::_link(const std::initializer_list<std::pair<ShaderStage, std::files
         _programID = 0;
         throw std::runtime_error{error};
     }
+}
+
+void Shader::_sendPushConstants(const std::span<const std::byte> bytes) const {
+    if (_pushConstantsBuffer.GetId() == 0) {
+        _pushConstantsBuffer = GlBuffer::Create();
+        // Always the largest size: the block of the shader is never larger than the buffer.
+        glNamedBufferData(_pushConstantsBuffer.GetId(), VE::PushConstants::MaxBytes, nullptr, GL_DYNAMIC_DRAW);
+    }
+    glNamedBufferSubData(_pushConstantsBuffer.GetId(), 0, static_cast<GLsizeiptr>(bytes.size()), bytes.data());
+    glBindBufferBase(GL_UNIFORM_BUFFER, VE::PushConstants::Binding, _pushConstantsBuffer.GetId());
 }

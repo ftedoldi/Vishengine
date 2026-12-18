@@ -18,8 +18,11 @@ struct FixedMove {
 layout (std430, binding = 0) buffer Positions { vec4 positions[]; };
 layout (std430, binding = 4) readonly buffer FixedMoves { FixedMove moves[]; };
 
-// 0: where they were when the step began. 1: where they are when it ends.
-uniform float Progress;
+// As AnchorConstants of GpuParticleSolver.cpp; the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
+layout (std140, binding = 3) uniform PushConstants {
+    // 0: where they were when the step began. 1: where they are when it ends.
+    float Progress;
+};
 
 void main() {
     const uint index = gl_GlobalInvocationID.x;

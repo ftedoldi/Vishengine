@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cstddef>
 #include <map>
 #include <ranges>
 
@@ -22,6 +23,14 @@ constexpr GLuint CommandBinding{3};
 constexpr GLuint MaterialBinding{4};
 
 constexpr uint32_t CullingGroupSize{64};
+
+// The block PushConstants of CullInstances.glsl (std140): a vec4 for each plane of the frustum, and the count after the six.
+struct CullConstants {
+    std::array<glm::vec4, 6> Planes{};
+    uint32_t InstanceCount{};
+};
+
+static_assert(sizeof(CullConstants) == 100 && offsetof(CullConstants, InstanceCount) == 96);
 
 // Elements: a vector, a span, an array.
 template<std::ranges::contiguous_range Elements>
@@ -176,10 +185,9 @@ void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Shader
     glCopyNamedBufferSubData(_commandTemplateBuffer.GetId(), commandBuffer.GetId(), 0, 0, static_cast<GLsizeiptr>(_commands.size() * sizeof(DrawCommand)));
 
     cullingShader.UseProgram();
-    std::array<glm::vec4, 6> planes{};
-    std::ranges::transform(frustum.Planes, planes.begin(), [](const Plane& plane) { return glm::vec4{plane.Normal, plane.Distance}; });
-    cullingShader.SetUniformVec4Array("Planes", planes);
-    cullingShader.SetUniformUint("InstanceCount", GetInstanceCount());
+    CullConstants constants{.InstanceCount = GetInstanceCount()};
+    std::ranges::transform(frustum.Planes, constants.Planes.begin(), [](const Plane& plane) { return glm::vec4{plane.Normal, plane.Distance}; });
+    cullingShader.SetPushConstants(constants);
 
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBinding, _instanceBuffer.GetId());
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VisibleInstanceBinding, visibleInstanceBuffer.GetId());

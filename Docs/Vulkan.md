@@ -28,3 +28,27 @@ done and why.
 - Not done here: the y axis. In Vulkan clip space y points down, which a negative viewport height solves without touching the
   shaders (phase 3 and 4).
 - Tried in the editor.
+
+## Phase 0.3: the values of a dispatch as one struct
+
+- Vulkan GLSL has no loose `uniform`. What changes from one dispatch to the next becomes one struct of at most 128 bytes
+  (`VE::PushConstants::MaxBytes`, what every device accepts), a push constants block in Vulkan.
+- `Shader::SetPushConstants<T>(const T&)` is the one function the code calls. In OpenGL it writes a small uniform buffer
+  (made by the first call) and binds it to `VE::PushConstants::Binding`; the shader declares
+  `layout (std140, binding = 3) uniform PushConstants { ... }`. In Vulkan the same call will record `vkCmdPushConstants`, and only the
+  qualifier of the block changes. The members keep their names, so the body of the shader does not change.
+- Temporary: one buffer written before each dispatch only works in OpenGL because the driver keeps the older value for the
+  dispatches already queued (copies of the buffer, or a wait; not measured here). In Vulkan the dispatches would all read the last
+  value. It is the simplest thing to write and to delete (phase 8). If it is measured slower than `glUniform1ui`, the inside of
+  `SetPushConstants` changes to one buffer with a slot for each dispatch (`glBindBufferRange`), not its callers.
+- The struct of the C++ side is defined next to its caller (`SolveConstants` in `GpuConstraints.cpp`), with a `static_assert` on
+  its offsets. Where a number can fill the four bytes after a vec3, the struct is packed as std140 does (`CarryConstants`).
+- A `bool` has no layout in a block for Vulkan: it is a `uint` (`IsMarking`), compared with 0 in the shader.
+- Done: `ParticleConstraints`, `ParticleAnchors`, `ParticleCarry`, `ParticleRegions`, the two contact shaders (the block is in
+  `ParticlePairs.glsl`), `ClothVertices`, `CullInstances`, and the two programs that draw lines (`LineDrawer`, `ParticleLineDrawer`).
+- A block must be the same in every stage of a program, and Vulkan has one push constants block for a pipeline. So the vertex
+  and the fragment shader of a program include the same file (`DebugLineConstants.glsl`, `ParticleLineConstants.glsl`), and the
+  particle lines have a fragment shader of their own instead of sharing `debug_fragment.glsl`.
+- The `Shader::SetUniform*` setters and the cache of locations are gone: nothing sets a loose uniform any more.
+- With this, the only loose uniform left is the sampler `screenTexture` of `ScreenFragmentShader.glsl`, which has no binding yet
+  (phase 0.4).

@@ -20,9 +20,12 @@ layout (std430, binding = 2) buffer Corrections { vec4 corrections[]; };
 // Sorted by color.
 layout (std430, binding = 3) readonly buffer Constraints { DistanceConstraint constraints[]; };
 
-// The constraints of the color: where they begin, and how many they are.
-uniform uint FirstConstraint;
-uniform uint ConstraintCount;
+// The constraints of the color: where they begin, and how many they are. In the order of GpuConstraints.cpp (SolveConstants);
+// the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
+layout (std140, binding = 3) uniform PushConstants {
+    uint FirstConstraint;
+    uint ConstraintCount;
+};
 
 void main() {
     if (gl_GlobalInvocationID.x >= ConstraintCount) {
