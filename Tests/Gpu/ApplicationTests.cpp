@@ -1,12 +1,14 @@
 // End-to-end: runs the real applications (the editor, and the game without it) for a moment.
 
 #include "Support/GlfwInput.h"
+#include "Support/GpuTest.h"
 #include "Support/LogTesting.h"
-#include "Support/OpenGLTest.h"
 #include "Support/TempDirectory.h"
 #include "Support/TestAssets.h"
 
 #include "Components/OctreeLocation.h"
+#include "Platform/Framebuffer.h"
+#include "Platform/GpuDevice.h"
 #include "Core/Game.h"
 #include "Editor/EditorApplication.h"
 #include "Platform/Paths.h"
@@ -30,17 +32,14 @@ using testing::IsEmpty;
 
 namespace {
 
-// The base fixture is only used to check that OpenGL is available: the game creates its own window.
-class ApplicationTest : public OpenGLTest {
+// The base fixture is only used to check that there is a GPU: the applications make their own window and device.
+class ApplicationTest : public GpuTest {
 protected:
     void SetUp() override {
-        OpenGLTest::SetUp();
-        if (!HasOpenGL()) {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
             return;
         }
-        glfwDestroyWindow(OpenGLTest::Window);
-        OpenGLTest::Window = nullptr;
-        glfwTerminate();
         Log::Clear();
         // The layout saved by a previous run must not affect this one.
         RemoveLayout();
@@ -59,7 +58,7 @@ protected:
     // Runs the main loop until duration has passed. Closing a window is one of the few GLFW operations allowed from any thread.
     template<typename Application>
     static void Run(Application& application, const std::chrono::milliseconds duration = std::chrono::milliseconds{700}) {
-        auto* const window{glfwGetCurrentContext()};
+        auto* const window{application.GetEngine().GetWindow().GetGLFWWindow()};
         ASSERT_NE(window, nullptr);
         const std::jthread closer{[window, duration] {
             std::this_thread::sleep_for(duration);
@@ -69,23 +68,26 @@ protected:
         application.Run();
     }
 
-    // Whether the color is visible in the viewport. The framebuffers are internal to the game, but its context is still
-    // current: look for them among the textures.
-    template<typename Predicate>
-    static bool IsColorVisible(Predicate predicate) {
-        for (GLuint texture{1}; texture < 256; ++texture) {
-            if (glIsTexture(texture) && TextureParameter(texture, GL_TEXTURE_INTERNAL_FORMAT) == GL_RGB8 &&
-                ReadTexture(texture).Count(predicate) > 100) {
-                return true;
-            }
-        }
-        return false;
+    // What the last frame drew in the view of the application: the image of its main framebuffer.
+    template<typename Application>
+    static PixelImage ReadView(Application& application) {
+        auto& engine{application.GetEngine()};
+        // Not null: nothing removes the main framebuffer.
+        const auto* const framebuffer{engine.GetFramebuffers().Get(engine.GetMainFramebuffer())};
+        return ReadPixels(framebuffer->GetColorImage(), engine.GetDevice());
+    }
+
+    // Whether the color is visible in the view.
+    template<typename Application, typename Predicate>
+    static bool IsColorVisible(Application& application, Predicate predicate) {
+        return ReadView(application).Count(predicate) > 100;
     }
 
     // The default scene has a red cube and a blue pillar.
-    static bool IsDefaultSceneVisible() {
-        return IsColorVisible([](const Pixel& pixel) { return pixel.R > 60 && pixel.R > 2 * pixel.G && pixel.R > 2 * pixel.B; }) &&
-               IsColorVisible([](const Pixel& pixel) { return pixel.B > 60 && pixel.B > 2 * pixel.R; });
+    template<typename Application>
+    static bool IsDefaultSceneVisible(Application& application) {
+        return IsColorVisible(application, [](const Pixel& pixel) { return pixel.R > 60 && pixel.R > 2 * pixel.G && pixel.R > 2 * pixel.B; }) &&
+               IsColorVisible(application, [](const Pixel& pixel) { return pixel.B > 60 && pixel.B > 2 * pixel.R; });
     }
 };
 
@@ -95,7 +97,7 @@ TEST_F(ApplicationTest, RunsTheDefaultSceneWithoutProblems) {
     {
         EditorApplication editor{};
         Run(editor);
-        EXPECT_TRUE(IsDefaultSceneVisible());
+        EXPECT_TRUE(IsDefaultSceneVisible(editor));
     }
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
@@ -107,7 +109,7 @@ TEST_F(ApplicationTest, EverySystemRunsEachFrame) {
         Run(editor);
     }
     for (const auto* const scope : {"Pick Request", "EditorCam", "Physics", "Cloth meshes", "Transform", "Directional Light", "Projection", "Spatial", "Cleanup", "GPU scene update", "GUI Begin", "Renderer", "Picking", "GUI Draw", "GUI Render",
-                                    "SwapBuffers", "Scene pass (CPU)", "Shadow pass (CPU)", "Debug pass (CPU)", "Renderer (GPU)"}) {
+                                    "Present", "Scene pass (CPU)", "Shadow pass (CPU)", "Debug pass (CPU)", "Renderer (GPU)"}) {
         const auto& entries{Profiler::GetEntries()};
         EXPECT_NE(std::ranges::find(entries, scope, &ProfilerEntry::Name), entries.end()) << scope;
     }
@@ -122,8 +124,8 @@ TEST_F(ApplicationTest, LoadsTheModelGivenOnTheCommandLine) {
     {
         EditorApplication editor{directory.Write("model.gltf", model.ToJson()).string()};
         Run(editor);
-        EXPECT_TRUE(IsColorVisible([](const Pixel& pixel) { return pixel.G > 100 && pixel.R < 60 && pixel.B < 60; }));
-        EXPECT_FALSE(IsDefaultSceneVisible());
+        EXPECT_TRUE(IsColorVisible(editor, [](const Pixel& pixel) { return pixel.G > 100 && pixel.R < 60 && pixel.B < 60; }));
+        EXPECT_FALSE(IsDefaultSceneVisible(editor));
     }
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     EXPECT_FALSE(LogTesting::HasMessage(LogLevel::Warning, "Falling back"));
@@ -133,7 +135,7 @@ TEST_F(ApplicationTest, FallsBackToTheDefaultScene) {
     {
         EditorApplication editor{"this_model_does_not_exist.obj"};
         Run(editor, std::chrono::milliseconds{300});
-        EXPECT_TRUE(IsDefaultSceneVisible());
+        EXPECT_TRUE(IsDefaultSceneVisible(editor));
     }
     EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "this_model_does_not_exist.obj"));
     EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Warning, "Falling back to the default scene"));
@@ -150,7 +152,7 @@ TEST_F(ApplicationTest, CanBeStartedAgain) {
 
 TEST_F(ApplicationTest, ClosesImmediatelyWhenAsked) {
     EditorApplication editor{};
-    glfwSetWindowShouldClose(glfwGetCurrentContext(), GLFW_TRUE);
+    glfwSetWindowShouldClose(editor.GetEngine().GetWindow().GetGLFWWindow(), GLFW_TRUE);
     EXPECT_NO_FATAL_FAILURE(editor.Run());
 }
 
@@ -235,7 +237,7 @@ TEST_F(ApplicationTest, TheGameRunsWithoutTheEditor) {
         Game game{};
         Run(game);
         EXPECT_EQ(ImGui::GetCurrentContext(), nullptr);
-        EXPECT_TRUE(IsDefaultSceneVisible());
+        EXPECT_TRUE(IsDefaultSceneVisible(game));
     }
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
@@ -244,16 +246,14 @@ TEST_F(ApplicationTest, TheGameRunsWithoutTheEditor) {
 
 TEST_F(ApplicationTest, TheViewOfTheGameFillsTheWindow) {
     Game game{};
-    glfwSetWindowSize(glfwGetCurrentContext(), 900, 600);
+    auto* const window{game.GetEngine().GetWindow().GetGLFWWindow()};
+    glfwSetWindowSize(window, 900, 600);
     Run(game, std::chrono::milliseconds{400});
     int width{}, height{};
-    glfwGetFramebufferSize(glfwGetCurrentContext(), &width, &height);
-    bool isFound{false};
-    for (GLuint texture{1}; texture < 256; ++texture) {
-        isFound |= glIsTexture(texture) && TextureParameter(texture, GL_TEXTURE_INTERNAL_FORMAT) == GL_RGB8 && TextureParameter(texture, GL_TEXTURE_WIDTH) == width &&
-                   TextureParameter(texture, GL_TEXTURE_HEIGHT) == height;
-    }
-    EXPECT_TRUE(isFound);
+    glfwGetFramebufferSize(window, &width, &height);
+    const auto view{ReadView(game)};
+    EXPECT_EQ(view.Width, width);
+    EXPECT_EQ(view.Height, height);
 }
 
 TEST_F(ApplicationTest, TheGameLoadsTheModelGivenOnTheCommandLine) {
@@ -262,5 +262,5 @@ TEST_F(ApplicationTest, TheGameLoadsTheModelGivenOnTheCommandLine) {
                                       .Materials = R"({"pbrMetallicRoughness": {"baseColorFactor": [0, 1, 0, 1]}})"};
     Game game{directory.Write("model.gltf", model.ToJson()).string()};
     Run(game, std::chrono::milliseconds{400});
-    EXPECT_TRUE(IsColorVisible([](const Pixel& pixel) { return pixel.G > 100 && pixel.R < 60 && pixel.B < 60; }));
+    EXPECT_TRUE(IsColorVisible(game, [](const Pixel& pixel) { return pixel.G > 100 && pixel.R < 60 && pixel.B < 60; }));
 }

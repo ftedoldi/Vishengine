@@ -1,7 +1,7 @@
 // The meshes of the cloths: made once, with a vertex for each particle, and moved at every frame where ClothShapes says the particles are.
 
 #include "Support/GlmTesting.h"
-#include "Support/OpenGLTest.h"
+#include "Support/GpuTest.h"
 
 #include "AssetStores/AssetLibrary.h"
 #include "AssetStores/MeshShapes.h"
@@ -19,6 +19,8 @@
 #include "Core/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
+#include "Platform/GpuBuffer.h"
+#include "Platform/GpuDevice.h"
 #include "Platform/Paths.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/FrameTime.h"
@@ -45,15 +47,15 @@ constexpr uint32_t SmallClothColumns{5};
 
 constexpr uint32_t SmallClothRows{3};
 
-class ClothMeshSystemTest : public OpenGLTest {
+class ClothMeshSystemTest : public GpuTest {
 protected:
     void SetUp() override {
-        OpenGLTest::SetUp();
-        if (!HasOpenGL()) {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
             return;
         }
-        Assets = std::make_unique<AssetLibrary>(Registry);
-        System = std::make_unique<ClothMeshSystem>(Assets->Meshes, Assets->Materials, Paths::GetShadersDirectory());
+        Assets = std::make_unique<AssetLibrary>(Registry, Device());
+        System = std::make_unique<ClothMeshSystem>(Device(), Assets->Meshes, Assets->Materials, Paths::GetSpirvDirectory());
         Transforms.Init(Registry);
     }
 
@@ -91,8 +93,11 @@ protected:
     // What the physics would write for a cloth whose particles are in buffers of the GPU, after the ones already there: where they are
     // and where they were before the last step, relative to Shapes.GpuOrigin.
     void AddGpuShape(const entt::entity entity, const std::vector<glm::vec3>& positions, const std::vector<glm::vec3>& previousPositions) {
-        if (ParticleBuffers[0] == 0) {
-            glCreateBuffers(2, ParticleBuffers.data());
+        if (ParticleBuffers.empty()) {
+            // Their addresses are kept in Shapes: no more than these two.
+            ParticleBuffers.reserve(2);
+            ParticleBuffers.emplace_back(Device(), GpuBufferUsage::Storage);
+            ParticleBuffers.emplace_back(Device(), GpuBufferUsage::Storage);
         }
         if (Shapes.GpuShapes.empty()) {
             GpuParticles = {};
@@ -105,10 +110,10 @@ protected:
             GpuParticles[1].emplace_back(position, 1.f);
         }
         for (const auto buffer : {0uz, 1uz}) {
-            glNamedBufferData(ParticleBuffers[buffer], static_cast<GLsizeiptr>(GpuParticles[buffer].size() * sizeof(glm::vec4)), GpuParticles[buffer].data(), GL_DYNAMIC_DRAW);
+            ParticleBuffers[buffer].SetData(GpuParticles[buffer]);
         }
-        Shapes.GpuPositionBuffer = ParticleBuffers[0];
-        Shapes.GpuPreviousPositionBuffer = ParticleBuffers[1];
+        Shapes.GpuPositionBuffer = &ParticleBuffers[0];
+        Shapes.GpuPreviousPositionBuffer = &ParticleBuffers[1];
     }
 
     const Box& BoundsOf(const entt::entity cloth) { return Assets->Meshes.Get(Registry.get<ClothMesh>(cloth).Shape)->Bounds; }
@@ -120,7 +125,7 @@ protected:
     TransformSystem Transforms{};
 
     // The buffers of AddGpuShape(), and what they hold: where the particles are, and where they were.
-    std::array<GLuint, 2> ParticleBuffers{};
+    std::vector<GpuBuffer> ParticleBuffers{};
     std::array<std::vector<glm::vec4>, 2> GpuParticles{};
 };
 
@@ -424,7 +429,7 @@ TEST_F(ClothMeshSystemTest, DrawsTheClothThatThePhysicsSimulates) {
 // The same when the physics simulates the cloth on the GPU: what is read back from there is what is drawn.
 TEST_F(ClothMeshSystemTest, DrawsTheClothThatThePhysicsSimulatesOnTheGpu) {
     Registry.ctx().emplace<PhysicsSettings>();
-    GpuParticleSolver solver{Paths::GetShadersDirectory()};
+    GpuParticleSolver solver{Device(), Paths::GetSpirvDirectory()};
     PhysicsSystem physics{Registry, &solver};
     const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f})};
     const auto cloth{MakeCloth(transform, {.Size = {1.f, 1.f}, .Segments = {6, 6}, .IsOnGpu = true})};
@@ -568,7 +573,7 @@ TEST_F(ClothMeshSystemTest, TheBoxOfAClothOnTheGpuIsReadWhenTheGpuHasMadeIt) {
         Shapes.GpuShapes.clear();
         AddGpuShape(cloth, particles, particles);
         System->Update(Registry);
-        glFinish();
+        Device().FlushAndWait();
     }};
     frame();
     const Box expected{particles};
@@ -620,6 +625,8 @@ TEST_F(ClothMeshSystemTest, TheBoxOfAClothOnTheGpuComesWithoutWaitingForIt) {
         Shapes.GpuShapes.clear();
         AddGpuShape(cloth, particles, particles);
         System->Update(Registry);
+        // The end of a frame: what was asked of the GPU is sent, not waited for.
+        Device().Submit();
     }
     EXPECT_LT(frames, 10000);
     // The vertices are written in every frame, also in the ones whose box nobody asked for.
@@ -637,7 +644,7 @@ TEST_F(ClothMeshSystemTest, TheBoxOfAClothThatIsGoneIsNotGivenToAnother) {
     AddGpuShape(gone, goneParticles, goneParticles);
     AddGpuShape(cloth, particles, particles);
     System->Update(Registry);
-    glFinish();
+    Device().FlushAndWait();
 
     // While the boxes of the two are awaited.
     EntityUtils::DestroyHierarchy(Registry, gone);
@@ -645,7 +652,7 @@ TEST_F(ClothMeshSystemTest, TheBoxOfAClothThatIsGoneIsNotGivenToAnother) {
         Shapes.GpuShapes.clear();
         AddGpuShape(cloth, particles, particles);
         System->Update(Registry);
-        glFinish();
+        Device().FlushAndWait();
     }
     const Box expected{particles};
     EXPECT_VEC3_NEAR(BoundsOf(cloth).Min, expected.Min, 1e-6f);

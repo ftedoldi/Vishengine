@@ -1,13 +1,14 @@
 // The GPU copy of the scene and the culling done by the compute shader.
 
 #include "Support/GlmTesting.h"
+#include "Support/GpuTest.h"
 #include "Support/LogTesting.h"
-#include "Support/OpenGLTest.h"
 #include "Support/SceneTesting.h"
 #include "Support/TestDrawable.h"
 
 #include "AssetStores/AssetLibrary.h"
 #include "Components/Mesh.h"
+#include "Platform/GpuPipeline.h"
 #include "Platform/Paths.h"
 #include "RenderingComponents/GpuScene.h"
 #include "Systems/TransformSystem.h"
@@ -27,18 +28,18 @@ using testing::UnorderedElementsAreArray;
 
 namespace {
 
-class GpuSceneTest : public OpenGLTest {
+class GpuSceneTest : public GpuTest {
 protected:
     void SetUp() override {
-        OpenGLTest::SetUp();
-        if (!HasOpenGL()) {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
             return;
         }
         Log::Clear();
-        Assets = std::make_unique<AssetLibrary>(Registry);
-        CullingShader = std::make_unique<Shader>(Paths::GetShadersDirectory() / "CullInstances.glsl");
+        Assets = std::make_unique<AssetLibrary>(Registry, Device());
+        CullingShader = std::make_unique<GpuPipeline>(GpuPipeline::Compute(Device(), Paths::GetSpirvDirectory() / "CullInstances.spv"));
         ASSERT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
-        Scene = std::make_unique<GpuScene>(Registry, Assets->Meshes, Assets->Materials);
+        Scene = std::make_unique<GpuScene>(Registry, Device(), Assets->Meshes, Assets->Materials);
     }
 
     Mesh MakeShape(const glm::vec3 min = glm::vec3{-1.f}, const glm::vec3 max = glm::vec3{1.f}) {
@@ -82,7 +83,7 @@ protected:
 
     entt::registry Registry{};
     std::unique_ptr<AssetLibrary> Assets{};
-    std::unique_ptr<Shader> CullingShader{};
+    std::unique_ptr<GpuPipeline> CullingShader{};
     std::unique_ptr<GpuScene> Scene{};
 };
 
@@ -117,7 +118,7 @@ TEST_F(GpuSceneTest, FollowsEntitiesAddedInAnyOrderOfComponents) {
 
 TEST_F(GpuSceneTest, IncludesTheEntitiesThatAlreadyExist) {
     const auto entity{AddInstance(MakeMesh())};
-    Scene = std::make_unique<GpuScene>(Registry, Assets->Meshes, Assets->Materials);
+    Scene = std::make_unique<GpuScene>(Registry, Device(), Assets->Meshes, Assets->Materials);
     EXPECT_THAT(Everything(), UnorderedElementsAre(entity));
 }
 

@@ -2,7 +2,7 @@
 // meshes, which is on the GPU, and gives them to its solver, the one on the GPU or the one on the CPU.
 
 #include "Support/GlmTesting.h"
-#include "Support/OpenGLTest.h"
+#include "Support/GpuTest.h"
 
 #include "AssetStores/AssetLibrary.h"
 #include "AssetStores/MeshShapes.h"
@@ -31,16 +31,16 @@ namespace {
 constexpr float Step{1.f / 60.f};
 
 // With the solver on the GPU, and with the one on the CPU.
-class MeshColliders : public OpenGLTest, public testing::WithParamInterface<bool> {
+class MeshColliders : public GpuTest, public testing::WithParamInterface<bool> {
 protected:
     void SetUp() override {
-        OpenGLTest::SetUp();
-        if (!HasOpenGL()) {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
             return;
         }
-        Assets = std::make_unique<AssetLibrary>(Registry);
+        Assets = std::make_unique<AssetLibrary>(Registry, Device());
         if (GetParam()) {
-            GpuSolver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+            GpuSolver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
         }
         System = std::make_unique<PhysicsSystem>(Registry, GpuSolver.get(), &Assets->Meshes);
     }
@@ -97,7 +97,6 @@ INSTANTIATE_TEST_SUITE_P(Solvers, MeshColliders, testing::Bool(), [](const auto&
 }
 
 TEST_P(MeshColliders, WhatFallsOnTheMeshOfAMeshColliderLiesOnItWhereItsEntityIsAndAsLargeAsItIs) {
-    if (!HasOpenGL()) { return; }
     // Twice as large: 4 m by 4, a meter up and away.
     const auto ground{MakeGround(Transform{{3.f, 1.f, -2.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 2.f})};
     PhysicsFactory::AddMeshCollider(Registry, ground);
@@ -110,7 +109,6 @@ TEST_P(MeshColliders, WhatFallsOnTheMeshOfAMeshColliderLiesOnItWhereItsEntityIsA
 }
 
 TEST_P(MeshColliders, AMeshStopsNothingWithoutAMeshCollider) {
-    if (!HasOpenGL()) { return; }
     const auto ground{MakeGround(Transform{{0.f, 1.f, 0.f}})};
     const auto ball{MakeBall({0.3f, 2.f, 0.2f})};
     Run(60);
@@ -127,7 +125,6 @@ TEST_P(MeshColliders, AMeshStopsNothingWithoutAMeshCollider) {
 }
 
 TEST_P(MeshColliders, AMeshColliderFollowsItsEntityAndCarriesWhatLiesOnIt) {
-    if (!HasOpenGL()) { return; }
     const auto ground{MakeGround(Transform{{0.f, 1.f, 0.f}})};
     PhysicsFactory::AddMeshCollider(Registry, ground);
     const auto ball{MakeBall({0.f, 1.1f, 0.f})};
@@ -142,7 +139,6 @@ TEST_P(MeshColliders, AMeshColliderFollowsItsEntityAndCarriesWhatLiesOnIt) {
 }
 
 TEST_P(MeshColliders, EachMeshOfANodeIsASurface) {
-    if (!HasOpenGL()) { return; }
     const auto ground{MakeGround(Transform{{0.f, 1.f, 0.f}}, true)};
     PhysicsFactory::AddMeshCollider(Registry, ground);
     const auto onTheFirst{MakeBall({0.5f, 2.f, 0.f})};
@@ -155,7 +151,6 @@ TEST_P(MeshColliders, EachMeshOfANodeIsASurface) {
 }
 
 TEST_P(MeshColliders, TheLinesOfAMeshColliderAreTheBoxOfItsTriangles) {
-    if (!HasOpenGL()) { return; }
     const auto ground{MakeGround(Transform{{3.f, 1.f, -2.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 2.f})};
     PhysicsFactory::AddMeshCollider(Registry, ground);
     Run(1);
@@ -171,7 +166,6 @@ TEST_P(MeshColliders, TheLinesOfAMeshColliderAreTheBoxOfItsTriangles) {
 }
 
 TEST_P(MeshColliders, TheNodesThatShareAMeshShareItsTriangles) {
-    if (!HasOpenGL()) { return; }
     // Two nodes with the same mesh, each with its collider, at two heights.
     const auto look{Assets->Materials.FindOrAdd({.ColorDiffuse = glm::vec4{1.f}})};
     const auto shape{Assets->Meshes.Add(MeshShapes::MakePlane({1.f, 1.f}))};

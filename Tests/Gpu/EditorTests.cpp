@@ -1,8 +1,8 @@
 // The editor panels that display framebuffers, and the whole editor.
 
 #include "Support/GlmTesting.h"
+#include "Support/GpuTest.h"
 #include "Support/ImGuiHarness.h"
-#include "Support/OpenGLTest.h"
 #include "Support/SceneTesting.h"
 #include "Support/TempDirectory.h"
 
@@ -16,11 +16,15 @@
 #include "Editor/EditorLayer.h"
 #include "Editor/EditorSelection.h"
 #include "Editor/EditorTheme.h"
+#include "Editor/ImGuiVulkanBackend.h"
+#include "Editor/ImageTextures.h"
 #include "Editor/ScenePanel.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/EditorEvents.h"
 #include "Events/ApplicationEvents.h"
+#include "Platform/GpuDevice.h"
 #include "Platform/Paths.h"
+#include "Platform/RenderFormats.h"
 #include "Editor/Resources/DebugDrawSettings.h"
 #include "Resources/ViewportSizes.h"
 #include "Systems/DestroyDeadSystem.h"
@@ -36,23 +40,35 @@
 
 namespace {
 
-class EditorTest : public OpenGLTest {
+class EditorTest : public GpuTest {
 protected:
     void SetUp() override {
-        OpenGLTest::SetUp();
-        if (!HasOpenGL()) {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
             return;
         }
         for (const auto id : {MainView, DebugView}) {
             FramebufferSpec spec{.Width = 64, .Height = 64};
             spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGB8});
-            EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(spec)), id);
+            EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(Device(), spec)), id);
         }
         EditorTheme::LoadFonts();
         EditorTheme::Apply(1.f);
+        // The panels show the framebuffers as the backend of ImGui does: nothing is drawn here, but its textures are made.
+        ImGuiVulkanBackend::Init(Device(), ColorFormat);
+        Textures = std::make_unique<ImageTextures>(Device());
 
         Dispatcher.sink<ApplicationEvents::ExitRequestedEvent>().connect<&EditorTest::OnExitRequested>(this);
         Dispatcher.sink<EditorEvents::ImportModelRequestedEvent>().connect<&EditorTest::OnImportRequested>(this);
+    }
+
+    void TearDown() override {
+        if (Textures) {
+            // Before the backend that owns their descriptors.
+            Textures->Release();
+            ImGuiVulkanBackend::Shutdown();
+        }
+        GpuTest::TearDown();
     }
 
     void OnExitRequested(const ApplicationEvents::ExitRequestedEvent&) { ++ExitRequests; }
@@ -86,6 +102,9 @@ protected:
     entt::registry Registry{};
     entt::dispatcher Dispatcher{};
     FramebufferStore Framebuffers{};
+    std::unique_ptr<ImageTextures> Textures{};
+    // What the backend of ImGui keeps a pointer to.
+    VkFormat ColorFormat{VE::RenderFormats::Color};
 
     std::vector<std::filesystem::path> ImportRequests{};
     int ExitRequests{};
@@ -103,14 +122,15 @@ class ScenePanelTest : public EditorTest {
 protected:
     void SetUp() override {
         EditorTest::SetUp();
-        if (!HasOpenGL()) {
+        if (IsSkipped()) {
             return;
         }
+        Panel = std::make_unique<ScenePanel>(&Framebuffers, Textures.get(), MainView, State);
         CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
         Gui.SetUI([this] {
             ImGui::SetNextWindowPos(WindowPosition);
             ImGui::SetNextWindowSize(WindowSize);
-            Panel.OnRender(Dispatcher, Registry);
+            Panel->OnRender(Dispatcher, Registry);
         });
         UpdateTransforms();
         Gui.Frame(3);
@@ -157,7 +177,7 @@ protected:
     ImVec2 WindowPosition{100.f, 50.f};
     ImVec2 WindowSize{500.f, 500.f};
     EditorState State{};
-    ScenePanel Panel{&Framebuffers, MainView, State};
+    std::unique_ptr<ScenePanel> Panel{};
     entt::entity CameraEntity{};
 };
 
@@ -271,7 +291,7 @@ TEST_F(ScenePanelTest, ShortcutsNeedTheViewport) {
     Gui.SetUI([this] {
         ImGui::SetNextWindowPos(WindowPosition);
         ImGui::SetNextWindowSize(WindowSize);
-        Panel.OnRender(Dispatcher, Registry);
+        Panel->OnRender(Dispatcher, Registry);
         ImGui::SetNextWindowPos(ImVec2{700.f, 50.f});
         ImGui::SetNextWindowSize(ImVec2{200.f, 200.f});
         ImGui::Begin("Other");
@@ -354,10 +374,11 @@ protected:
         SceneTesting::MakeActiveEditorCamera(Registry);
         TransformSystem{}.Update(Registry);
         Browser = std::make_unique<ContentBrowserPanel>(Assets.Path());
+        Scene = std::make_unique<ScenePanel>(&Framebuffers, Textures.get(), MainView, State);
         Gui.SetUI([this] {
             ImGui::SetNextWindowPos(ImVec2{0.f, 0.f});
             ImGui::SetNextWindowSize(ImVec2{400.f, 400.f});
-            Scene.OnRender(Dispatcher, Registry);
+            Scene->OnRender(Dispatcher, Registry);
             ImGui::SetNextWindowPos(ImVec2{420.f, 0.f});
             ImGui::SetNextWindowSize(ImVec2{800.f, 400.f});
             Browser->OnRender(Dispatcher, Registry);
@@ -370,7 +391,7 @@ protected:
 
     TempDirectory Assets{};
     EditorState State{};
-    ScenePanel Scene{&Framebuffers, MainView, State};
+    std::unique_ptr<ScenePanel> Scene{};
     std::unique_ptr<ContentBrowserPanel> Browser{};
 };
 
@@ -453,12 +474,20 @@ namespace {
 
 class DebugFramebufferPanelTest : public EditorTest {
 protected:
+    void SetUp() override {
+        EditorTest::SetUp();
+        if (IsSkipped()) {
+            return;
+        }
+        Panel = std::make_unique<DebugFramebufferPanel>(&Framebuffers, Textures.get(), DebugView);
+    }
+
     void Start() {
         Gui.SetUI([this] {
-            if (Panel.IsVisible) {
-                Panel.OnRender(Dispatcher, Registry);
+            if (Panel->IsVisible) {
+                Panel->OnRender(Dispatcher, Registry);
             }
-            Panel.Update(Registry);
+            Panel->Update(Registry);
             // The end of the frame.
             DestroyDeadSystem::Update(Registry);
         });
@@ -467,19 +496,19 @@ protected:
 
     std::size_t DebugCameraCount() { return Registry.view<GameCameraTag>().size(); }
 
-    DebugFramebufferPanel Panel{&Framebuffers, DebugView};
+    std::unique_ptr<DebugFramebufferPanel> Panel{};
 };
 
 }
 
 TEST_F(DebugFramebufferPanelTest, IsHiddenByDefaultAndCostsNothing) {
-    EXPECT_FALSE(Panel.IsVisible);
+    EXPECT_FALSE(Panel->IsVisible);
     Start();
     EXPECT_EQ(DebugCameraCount(), 0u);
 }
 
 TEST_F(DebugFramebufferPanelTest, CreatesOneDebugCameraWhenShown) {
-    Panel.IsVisible = true;
+    Panel->IsVisible = true;
     Start();
     Gui.Frame(5);
     ASSERT_EQ(DebugCameraCount(), 1u);
@@ -494,33 +523,33 @@ TEST_F(DebugFramebufferPanelTest, CreatesOneDebugCameraWhenShown) {
 
 TEST_F(DebugFramebufferPanelTest, ShowsWhatTheEditorCameraCulls) {
     const auto editorCamera{SceneTesting::MakeActiveEditorCamera(Registry)};
-    Panel.IsVisible = true;
+    Panel->IsVisible = true;
     Start();
     EXPECT_EQ(Registry.get<RenderTarget>(Registry.view<GameCameraTag>().front()).CullingViewpoint, editorCamera);
 }
 
 TEST_F(DebugFramebufferPanelTest, AnnouncesItsSize) {
-    Panel.IsVisible = true;
+    Panel->IsVisible = true;
     Start();
     EXPECT_FLOAT_EQ(static_cast<float>(ViewportSize(DebugView).x), ImGuiHarness::FindWindow("Culling Debug View")->Size.x);
     EXPECT_GT(ViewportSize(DebugView).y, 100);
 }
 
 TEST_F(DebugFramebufferPanelTest, DestroysTheDebugCameraWhenHidden) {
-    Panel.IsVisible = true;
+    Panel->IsVisible = true;
     Start();
-    Panel.IsVisible = false;
+    Panel->IsVisible = false;
     Gui.Frame();
     EXPECT_EQ(DebugCameraCount(), 0u);
     EXPECT_TRUE(Registry.view<RenderTarget>().empty());
 
-    Panel.IsVisible = true;
+    Panel->IsVisible = true;
     Gui.Frame(2);
     EXPECT_EQ(DebugCameraCount(), 1u);
 }
 
 TEST_F(DebugFramebufferPanelTest, RecreatesADeletedDebugCamera) {
-    Panel.IsVisible = true;
+    Panel->IsVisible = true;
     Start();
     Registry.destroy(Registry.view<GameCameraTag>().front());
     Gui.Frame(2);
@@ -537,11 +566,11 @@ class EditorLayerTest : public EditorTest {
 protected:
     void SetUp() override {
         EditorTest::SetUp();
-        if (!HasOpenGL()) {
+        if (IsSkipped()) {
             return;
         }
         SceneTesting::MakeActiveEditorCamera(Registry);
-        Editor = std::make_unique<EditorLayer>(&Framebuffers, EditorViewports{MainView, DebugView}, Assets.Path());
+        Editor = std::make_unique<EditorLayer>(&Framebuffers, Textures.get(), EditorViewports{MainView, DebugView}, Assets.Path());
         Gui.SetUI([this] {
             Editor->OnRender(Dispatcher, Registry);
             // The end of the frame.

@@ -1,8 +1,8 @@
 // Renders small scenes and checks the resulting pixels.
 
 #include "Support/GlmTesting.h"
+#include "Support/GpuTest.h"
 #include "Support/LogTesting.h"
-#include "Support/OpenGLTest.h"
 #include "Support/SceneTesting.h"
 #include "Support/TempDirectory.h"
 #include "Support/TestAssets.h"
@@ -46,8 +46,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
-#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -64,11 +62,11 @@ const glm::vec4 Green{0.f, 1.f, 0.f, 1.f};
 const glm::vec4 White{1.f};
 
 // The main camera is at the origin, looks down -Z and has a 90 degrees FOV: at distance d it sees [-d, d] on both axes.
-class RenderPipelineTest : public OpenGLTest {
+class RenderPipelineTest : public GpuTest {
 protected:
     void SetUp() override {
-        OpenGLTest::SetUp();
-        if (!HasOpenGL()) {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
             return;
         }
         Log::Clear();
@@ -78,16 +76,16 @@ protected:
             spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGB8});
             spec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth24Stencil8, .Storage = AttachmentStorage::Renderbuffer};
             spec.ClearColor = glm::vec4{0.f, 0.f, 1.f, 1.f};
-            EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(spec)), id);
+            EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(Device(), spec)), id);
         }
         FramebufferSpec shadowSpec{.Width = 1024, .Height = 1024};
         shadowSpec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth32F};
         shadowSpec.ResizableWithViewport = false;
-        EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(shadowSpec)), ShadowMap);
+        EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(Device(), shadowSpec)), ShadowMap);
 
-        Shaders = std::make_unique<RenderShaders>(Paths::GetShadersDirectory());
-        Assets = std::make_unique<AssetLibrary>(Registry);
-        Renderer = std::make_unique<RenderPipeline>(Registry, *Assets, *Shaders, Framebuffers);
+        Shaders = std::make_unique<RenderShaders>(Device(), Paths::GetSpirvDirectory());
+        Assets = std::make_unique<AssetLibrary>(Registry, Device());
+        Renderer = std::make_unique<RenderPipeline>(Registry, Device(), *Assets, *Shaders, Framebuffers);
 
         CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
         TargetEntity = AddRenderTarget(CameraEntity, MainView, RenderLayer::SceneMeshes);
@@ -96,7 +94,7 @@ protected:
 
     void TearDown() override {
         EXPECT_THAT(LogTesting::Messages(LogLevel::Error), testing::IsEmpty());
-        OpenGLTest::TearDown();
+        GpuTest::TearDown();
     }
 
     entt::entity AddRenderTarget(const entt::entity viewpoint, const Handle<Framebuffer> framebuffer, const RenderLayer layer) {
@@ -161,7 +159,7 @@ protected:
 
     PixelImage Render(const Handle<Framebuffer> framebuffer = MainView) {
         RenderFrame();
-        return ReadTexture(Framebuffers.Get(framebuffer)->GetColorAttachmentID());
+        return ReadPixels(Framebuffers.Get(framebuffer)->GetColorImage());
     }
 
     MeshPicking& Picking() { return Registry.ctx().emplace<MeshPicking>(); }
@@ -679,7 +677,7 @@ class ShadowTest : public RenderPipelineTest {
 protected:
     void SetUp() override {
         RenderPipelineTest::SetUp();
-        if (!HasOpenGL()) {
+        if (IsSkipped()) {
             return;
         }
         Light = AddDirectionalLight({1.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
@@ -772,25 +770,12 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
                               1.f + 8.f * std::abs(unit(random))});
     }
 
-    // A renderer whose culling shader accepts everything.
-    std::ifstream file{Paths::GetShadersDirectory() / "CullInstances.glsl"};
-    std::string source{std::istreambuf_iterator<char>{file}, {}};
-    const std::string test{"+ Planes[i].w < 0.0"};
-    ASSERT_NE(source.find(test), std::string::npos);
-    source.replace(source.find(test), test.size(), "+ Planes[i].w < -1e30");
-    const TempDirectory directory{};
-    // The copy includes Bindings.h from its own folder.
-    std::ifstream bindings{Paths::GetShadersDirectory() / "Bindings.h"};
-    static_cast<void>(directory.Write("Bindings.h", std::string{std::istreambuf_iterator<char>{bindings}, {}}));
-    const RenderShaders everythingShaders{Paths::GetShadersDirectory(), directory.Write("cull.glsl", source)};
-    RenderPipeline everythingRenderer{Registry, *Assets, everythingShaders, Framebuffers};
+    // A renderer whose culling shader accepts everything: the one of the engine with the test of the planes that always passes, which the
+    // build compiles (Tests/CMakeLists.txt).
+    const RenderShaders everythingShaders{Device(), Paths::GetSpirvDirectory(), ShaderFile("CullEverything.spv")};
+    RenderPipeline everythingRenderer{Registry, Device(), *Assets, everythingShaders, Framebuffers};
 
-    const auto readShadowMap{[this] {
-        std::vector<float> depth(1024 * 1024);
-        glGetTextureImage(Framebuffers.Get(ShadowMap)->GetDepthAttachmentID(), 0, GL_DEPTH_COMPONENT, GL_FLOAT,
-                          static_cast<GLsizei>(depth.size() * sizeof(float)), depth.data());
-        return depth;
-    }};
+    const auto readShadowMap{[this] { return ReadDepths(Framebuffers.Get(ShadowMap)->GetDepthImage()); }};
 
     const auto culledImage{Render()};
     const auto culledShadowMap{readShadowMap()};
@@ -801,7 +786,7 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
 
     everythingRenderer.Update(Registry);
     EXPECT_EQ(everythingRenderer.GetGpuScene().ReadVisibleEntities(0).size(), 3000u);
-    const auto image{ReadTexture(Framebuffers.Get(MainView)->GetColorAttachmentID())};
+    const auto image{ReadPixels(Framebuffers.Get(MainView)->GetColorImage())};
     const auto shadowMap{readShadowMap()};
     ASSERT_GT(std::ranges::count_if(shadowMap, [](const float depth) { return depth < 1.f; }), 10000) << "the test needs something in the shadow map";
 
@@ -917,7 +902,7 @@ TEST_F(RenderPipelineTest, ViewportResizesAreAppliedByTheNextFrame) {
     RenderFrame();
     const auto* const framebuffer{Framebuffers.Get(MainView)};
     ResizeViewport(MainView, {100, 40});
-    EXPECT_EQ(TextureParameter(framebuffer->GetColorAttachmentID(), GL_TEXTURE_WIDTH), ViewSize) << "the current image is still being displayed";
+    EXPECT_EQ(framebuffer->GetColorImage().GetWidth(), static_cast<uint32_t>(ViewSize)) << "the current image is still being displayed";
     const auto image{Render()};
     EXPECT_EQ(image.Width, 100);
     EXPECT_EQ(image.Height, 40);
@@ -940,7 +925,7 @@ TEST_F(RenderPipelineTest, InvalidSizesAreIgnored) {
 TEST_F(RenderPipelineTest, TheShadowMapIsNeverResized) {
     ResizeViewport(ShadowMap, {100, 40});
     RenderFrame();
-    EXPECT_EQ(TextureParameter(Framebuffers.Get(ShadowMap)->GetDepthAttachmentID(), GL_TEXTURE_WIDTH), 1024);
+    EXPECT_EQ(Framebuffers.Get(ShadowMap)->GetDepthImage().GetWidth(), 1024u);
 }
 
 TEST_F(RenderPipelineTest, ATargetWithoutAFramebufferIsSkipped) {
@@ -953,8 +938,8 @@ TEST_F(RenderPipelineTest, ATargetWithoutAFramebufferIsSkipped) {
 
 TEST_F(RenderPipelineTest, AnEmptySceneCanBeRendered) {
     entt::registry registry{};
-    const AssetLibrary assets{registry};
-    RenderPipeline pipeline{registry, assets, *Shaders, Framebuffers};
+    const AssetLibrary assets{registry, Device()};
+    RenderPipeline pipeline{registry, Device(), assets, *Shaders, Framebuffers};
     EXPECT_NO_FATAL_FAILURE(pipeline.Update(registry));
 }
 
@@ -976,7 +961,7 @@ TEST_F(RenderPipelineTest, AllTheLayersOfATargetAreDrawnIntoIt) {
 TEST_F(RenderPipelineTest, GpuTimingsAreRecorded) {
     for (int frame{0}; frame < 3; ++frame) {
         RenderFrame();
-        glFinish();
+        Device().FlushAndWait();
     }
     const auto& entries{Profiler::GetEntries()};
     // A string_view: C++26 no longer compares arrays, and a string literal is one.
@@ -1053,7 +1038,7 @@ class DebugLineTest : public RenderPipelineTest {
 protected:
     void SetUp() override {
         RenderPipelineTest::SetUp();
-        if (!HasOpenGL()) {
+        if (IsSkipped()) {
             return;
         }
         Registry.get<RenderTarget>(TargetEntity).Layers.Add(RenderLayer::DebugLines);
@@ -1129,7 +1114,7 @@ TEST_F(DebugLineTest, IsDrawnInAllTheViewsBeforeItEnds) {
     AddLine();
     AddRenderTarget(CameraEntity, DebugView, RenderLayer::DebugLines);
     EXPECT_GT(Render().Count(IsLine), 0);
-    EXPECT_GT(ReadTexture(Framebuffers.Get(DebugView)->GetColorAttachmentID()).Count(IsLine), 0);
+    EXPECT_GT(ReadPixels(Framebuffers.Get(DebugView)->GetColorImage()).Count(IsLine), 0);
 }
 
 TEST_F(DebugLineTest, EndsEvenIfNoViewShowsIt) {
@@ -1342,9 +1327,9 @@ TEST_F(RenderPipelineTest, AClothThatFallsOnTheGpuIsDrawnWhenItComesIntoView) {
     AddAmbientLight();
     Registry.ctx().emplace<PhysicsSettings>();
     Registry.ctx().emplace<ClothShapes>();
-    GpuParticleSolver solver{Paths::GetShadersDirectory()};
+    GpuParticleSolver solver{Device(), Paths::GetSpirvDirectory()};
     PhysicsSystem physics{Registry, &solver};
-    ClothMeshSystem clothMeshes{Assets->Meshes, Assets->Materials, Paths::GetShadersDirectory()};
+    ClothMeshSystem clothMeshes{Device(), Assets->Meshes, Assets->Materials, Paths::GetSpirvDirectory()};
 
     // 2 m wide and tall, upright 2 m in front of the camera, which sees 2 m above and below itself there: the cloth is from 19 to 21 m
     // above it, and nothing holds it.

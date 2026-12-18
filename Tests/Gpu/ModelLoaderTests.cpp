@@ -1,6 +1,6 @@
 #include "Support/GlmTesting.h"
+#include "Support/GpuTest.h"
 #include "Support/LogTesting.h"
-#include "Support/OpenGLTest.h"
 #include "Support/TempDirectory.h"
 #include "Support/TestAssets.h"
 
@@ -34,15 +34,15 @@ using testing::UnorderedElementsAre;
 
 namespace {
 
-class ModelLoaderTest : public OpenGLTest {
+class ModelLoaderTest : public GpuTest {
 protected:
     void SetUp() override {
-        OpenGLTest::SetUp();
-        if (!HasOpenGL()) {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
             return;
         }
         Log::Clear();
-        Assets = std::make_unique<AssetLibrary>(Registry);
+        Assets = std::make_unique<AssetLibrary>(Registry, Device());
         Loader = std::make_unique<ModelLoader>(Registry, *Assets);
     }
 
@@ -92,7 +92,7 @@ class DefaultSceneTest : public ModelLoaderTest {
 protected:
     void SetUp() override {
         ModelLoaderTest::SetUp();
-        if (!HasOpenGL()) {
+        if (IsSkipped()) {
             return;
         }
         ASSERT_TRUE(Loader->ImportModel((Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf").string()));
@@ -297,7 +297,7 @@ TEST_F(ModelLoaderTest, LoadsTexturesNextToTheModel) {
     ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})", .Materials = TexturedMaterial, .ImageUri = "image.bmp"}));
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     ASSERT_NE(TextureOf("Quad"), nullptr);
-    EXPECT_EQ(ReadTexture(TextureID(*TextureOf("Quad"))).Height, 2);
+    EXPECT_EQ(TextureOf("Quad")->GetImage().GetHeight(), 2u);
 }
 
 TEST_F(ModelLoaderTest, LoadsEmbeddedTextures) {
@@ -306,7 +306,7 @@ TEST_F(ModelLoaderTest, LoadsEmbeddedTextures) {
                         .ImageUri = "data:image/bmp;base64," + TestAssets::Base64(ImageFile())}));
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     ASSERT_NE(TextureOf("Quad"), nullptr);
-    EXPECT_EQ(ReadTexture(TextureID(*TextureOf("Quad"))).Height, 2);
+    EXPECT_EQ(TextureOf("Quad")->GetImage().GetHeight(), 2u);
 }
 
 TEST_F(ModelLoaderTest, TexturesAreSharedBetweenMaterials) {
@@ -358,24 +358,21 @@ TEST_F(ModelLoaderTest, DeletingAModelReleasesEverything) {
     const GltfQuads model{.Nodes = R"({"name": "Quad", "mesh": 0})", .Materials = TexturedMaterial, .ImageUri = "image.bmp"};
     ASSERT_TRUE(Import(model));
     ASSERT_TRUE(Import(model));
-    const auto texture{TextureID(*TextureOf("Quad"))};
     const std::vector<entt::entity> nodes{Registry.view<MeshNode>().begin(), Registry.view<MeshNode>().end()};
     ASSERT_EQ(nodes.size(), 2u);
 
     EntityUtils::DestroyHierarchy(Registry, nodes[0]);
     EXPECT_EQ(Assets->Materials.GetCount(), 1u) << "still used by the other model";
     EXPECT_EQ(Assets->Textures.GetCount(), 1u);
-    EXPECT_EQ(glIsTexture(texture), GL_TRUE);
 
     EntityUtils::DestroyHierarchy(Registry, nodes[1]);
     EXPECT_EQ(Assets->Meshes.GetCount(), 0u);
     EXPECT_EQ(Assets->Materials.GetCount(), 0u);
     EXPECT_EQ(Assets->Textures.GetCount(), 0u);
-    EXPECT_EQ(glIsTexture(texture), GL_FALSE);
 
     // It can be loaded again.
     ASSERT_TRUE(Import(model));
-    EXPECT_NE(TextureID(*TextureOf("Quad")), 0u);
+    EXPECT_FALSE(TextureOf("Quad")->IsEmpty());
 }
 
 TEST_F(ModelLoaderTest, AMissingTextureDoesNotPreventLoading) {
@@ -420,9 +417,7 @@ TEST_F(ModelLoaderTest, FileAndEmbeddedTexturesHaveTheSameOrientation) {
     ASSERT_TRUE(Import({.Nodes = R"({"name": "Embedded", "mesh": 0})",
                         .Materials = TexturedMaterial,
                         .ImageUri = "data:image/bmp;base64," + TestAssets::Base64(ImageFile())}));
-    const auto file{ReadTexture(TextureID(*TextureOf("File")))};
-    const auto embedded{ReadTexture(TextureID(*TextureOf("Embedded")))};
-    EXPECT_EQ(file.Pixels, embedded.Pixels);
+    EXPECT_EQ(ReadTexels(TextureOf("File")->GetImage()), ReadTexels(TextureOf("Embedded")->GetImage()));
 }
 
 TEST_F(ModelLoaderTest, LoadsModelsAndTexturesWithUnicodeNames) {
@@ -432,7 +427,7 @@ TEST_F(ModelLoaderTest, LoadsModelsAndTexturesWithUnicodeNames) {
     ASSERT_TRUE(Loader->ImportModel(Directory.Write(folder / std::filesystem::path{u8"\u30E2\u30C7\u30EB.gltf"}, model.ToJson())));
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     ASSERT_NE(TextureOf("Quad"), nullptr);
-    EXPECT_NE(TextureID(*TextureOf("Quad")), 0u);
+    EXPECT_FALSE(TextureOf("Quad")->IsEmpty());
 }
 
 TEST_F(ModelLoaderTest, AMissingFileWithAUnicodeNameIsReported) {

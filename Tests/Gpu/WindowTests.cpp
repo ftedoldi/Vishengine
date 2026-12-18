@@ -1,6 +1,6 @@
 #include "Support/GlfwInput.h"
+#include "Support/GpuTest.h"
 #include "Support/LogTesting.h"
-#include "Support/OpenGLTest.h"
 
 #include "Core/Window.h"
 #include "Events/ApplicationEvents.h"
@@ -14,16 +14,14 @@
 
 namespace {
 
-// The base fixture is only used to check that OpenGL is available: Window manages GLFW and its context on its own.
-class WindowTest : public OpenGLTest {
+// The base fixture is only used to check that there is a GPU and a display: Window manages GLFW on its own.
+class WindowTest : public GpuTest {
 protected:
     void SetUp() override {
-        OpenGLTest::SetUp();
-        if (!HasOpenGL()) {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
             return;
         }
-        glfwDestroyWindow(OpenGLTest::Window);
-        OpenGLTest::Window = nullptr;
         Log::Clear();
 
         EngineWindow = std::make_unique<::Window>(Dispatcher, 900, 600, "Window test");
@@ -51,30 +49,8 @@ TEST_F(WindowTest, HasTheRequestedSize) {
     EXPECT_FALSE(EngineWindow->IsMinimized());
 }
 
-TEST_F(WindowTest, CreatesAnOpenGL46CoreContext) {
-    EXPECT_EQ(glfwGetCurrentContext(), Handle());
-    GLint major{}, minor{}, profile{};
-    glGetIntegerv(GL_MAJOR_VERSION, &major);
-    glGetIntegerv(GL_MINOR_VERSION, &minor);
-    glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
-    EXPECT_EQ(major * 10 + minor, 46);
-    EXPECT_NE(profile & GL_CONTEXT_CORE_PROFILE_BIT, 0);
-    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Info, "OpenGL 4.6"));
-}
-
-TEST_F(WindowTest, SetsUpTheOpenGLState) {
-    EXPECT_EQ(glIsEnabled(GL_DEPTH_TEST), GL_TRUE);
-    EXPECT_EQ(glIsEnabled(GL_CULL_FACE), GL_TRUE);
-    EXPECT_EQ(glIsEnabled(GL_DEBUG_OUTPUT), GL_TRUE);
-}
-
-TEST_F(WindowTest, OpenGLErrorsAreLogged) {
-    glDebugMessageInsert(GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_ERROR, 1, GL_DEBUG_SEVERITY_HIGH, -1, "test error");
-    glDebugMessageInsert(GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_PERFORMANCE, 2, GL_DEBUG_SEVERITY_MEDIUM, -1, "test warning");
-    glDebugMessageInsert(GL_DEBUG_SOURCE_APPLICATION, GL_DEBUG_TYPE_OTHER, 4, GL_DEBUG_SEVERITY_NOTIFICATION, -1, "test notification");
-    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Error, "OpenGL Application error (1): test error"));
-    EXPECT_TRUE(LogTesting::HasMessage(LogLevel::Warning, "OpenGL Application performance (2): test warning"));
-    EXPECT_FALSE(LogTesting::HasMessage(LogLevel::Info, "test notification")) << "notifications are too verbose";
+TEST_F(WindowTest, HasNoGraphicsApiOfItsOwn) {
+    EXPECT_EQ(glfwGetWindowAttrib(Handle(), GLFW_CLIENT_API), GLFW_NO_API) << "Vulkan makes the surface of the window";
 }
 
 TEST_F(WindowTest, MouseButtonEventsAreDispatched) {
@@ -136,12 +112,6 @@ TEST_F(WindowTest, RefreshCallbackIsCalledWhenTheContentMustBeRedrawn) {
     EngineWindow->SetRefreshCallback({});
     _glfwInputWindowDamage(Handle());
     EXPECT_EQ(calls, 1);
-}
-
-TEST_F(WindowTest, SwapsBuffers) {
-    glClear(GL_COLOR_BUFFER_BIT);
-    EXPECT_NO_FATAL_FAILURE(EngineWindow->Update());
-    EXPECT_EQ(glfwGetError(nullptr), GLFW_NO_ERROR);
 }
 
 TEST_F(WindowTest, StopsListeningToTheDispatcherWhenDestroyed) {

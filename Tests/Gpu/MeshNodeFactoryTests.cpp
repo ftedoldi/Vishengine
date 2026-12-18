@@ -1,7 +1,7 @@
 // The objects made from code: the same components as the loaded models, which use the same factory.
 
 #include "Support/GlmTesting.h"
-#include "Support/OpenGLTest.h"
+#include "Support/GpuTest.h"
 #include "Support/SceneTesting.h"
 
 #include "AssetStores/AssetLibrary.h"
@@ -31,14 +31,14 @@ using testing::ElementsAre;
 
 namespace {
 
-class MeshNodeFactoryTest : public OpenGLTest {
+class MeshNodeFactoryTest : public GpuTest {
 protected:
     void SetUp() override {
-        OpenGLTest::SetUp();
-        if (!HasOpenGL()) {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
             return;
         }
-        Assets = std::make_unique<AssetLibrary>(Registry);
+        Assets = std::make_unique<AssetLibrary>(Registry, Device());
         Red = Assets->Materials.Add({.ColorDiffuse = {1.f, 0.f, 0.f, 1.f}});
         Green = Assets->Materials.Add({.ColorDiffuse = {0.f, 1.f, 0.f, 1.f}});
         Cube = Assets->Meshes.Add(MeshShapes::MakeBox(glm::vec3{1.f}));

@@ -66,6 +66,20 @@ foreach(shader ${TEST_SHADER_SOURCES})
     )
     list(APPEND TEST_SPIRV ${TEST_SHADER_DIRECTORY}/${shaderName}.spv)
 endforeach()
+
+# The culling shader of the engine with the test of the planes that always passes: a test compares what is drawn with and without culling.
+set(CULLING_SHADER ${CMAKE_SOURCE_DIR}/Shaders/GlslShaders/CullInstances.glsl)
+add_custom_command(
+        OUTPUT ${TEST_SHADER_DIRECTORY}/CullEverything.spv
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${TEST_SHADER_DIRECTORY}
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${CULLING_SHADER} -DOUTPUT=${TEST_SHADER_DIRECTORY}/CullEverything.glsl -P ${CMAKE_CURRENT_SOURCE_DIR}/MakeCullEverything.cmake
+        COMMAND Vulkan::glslc --target-env=vulkan1.3 -fshader-stage=compute -I ${CMAKE_SOURCE_DIR}/Shaders/GlslShaders
+                -o ${TEST_SHADER_DIRECTORY}/CullEverything.spv ${TEST_SHADER_DIRECTORY}/CullEverything.glsl
+        DEPENDS ${CULLING_SHADER} ${CMAKE_CURRENT_SOURCE_DIR}/MakeCullEverything.cmake
+        COMMENT "Compiling CullEverything to SPIR-V"
+        VERBATIM
+)
+list(APPEND TEST_SPIRV ${TEST_SHADER_DIRECTORY}/CullEverything.spv)
 add_custom_target(VishengineTestShaders DEPENDS ${TEST_SPIRV})
 
 vishengine_add_tests(VishengineUnitTests ${SUPPORT_FILES} ${UNIT_TESTS})

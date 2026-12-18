@@ -1,10 +1,11 @@
 // The solver on the GPU: it moves its particles as the one on the CPU does, which is tested against the physics (ParticleSolverTests).
 
 #include "Support/GlmTesting.h"
+#include "Support/GpuTest.h"
 #include "Support/LogTesting.h"
-#include "Support/OpenGLTest.h"
 
 #include "Physics/Gpu/GpuParticleSolver.h"
+#include "Platform/GpuCommands.h"
 #include "Physics/Particles/ParticleSolver.h"
 #include "Physics/Particles/ParticleConstants.h"
 #include "Physics/Colliders/TriangleBvh.h"
@@ -16,6 +17,7 @@
 #include <cmath>
 #include <memory>
 #include <random>
+#include <span>
 #include <vector>
 
 using testing::IsEmpty;
@@ -98,22 +100,22 @@ ParticleRange AddCloth(Solver& solver, const glm::vec3 position, const uint32_t 
     return particles;
 }
 
-class GpuParticleSolverTest : public OpenGLTest {
+class GpuParticleSolverTest : public GpuTest {
 protected:
     void SetUp() override {
-        OpenGLTest::SetUp();
-        if (!HasOpenGL()) {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
             return;
         }
         Log::Clear();
-        Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        Solver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
         ASSERT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     }
 
     void TearDown() override {
-        // Before the context goes.
+        // Before the device is used by another test.
         Solver.reset();
-        OpenGLTest::TearDown();
+        GpuTest::TearDown();
     }
 
     // Does the same to the solver on the GPU and to the one on the CPU.
@@ -179,7 +181,6 @@ protected:
 // ---------------------------------------------------------------------------------------------------------------------
 
 TEST_F(GpuParticleSolverTest, AFreeParticleFallsLikeABody) {
-    if (!HasOpenGL()) { return; }
     const auto particle{AddParticle(*Solver, glm::vec3{0.f}, 1.f)};
     for (int frame{0}; frame < 60; ++frame) {
         Solver->Step(Step);
@@ -191,7 +192,6 @@ TEST_F(GpuParticleSolverTest, AFreeParticleFallsLikeABody) {
 }
 
 TEST_F(GpuParticleSolverTest, AnEmptySolverStepsAndReadsNothing) {
-    if (!HasOpenGL()) { return; }
     Solver->SetPlanes(std::vector{Floor});
     Solver->Step(Step);
     Solver->Translate({1.f, 2.f, 3.f});
@@ -201,7 +201,6 @@ TEST_F(GpuParticleSolverTest, AnEmptySolverStepsAndReadsNothing) {
 }
 
 TEST_F(GpuParticleSolverTest, AFixedParticleDoesNotMove) {
-    if (!HasOpenGL()) { return; }
     const auto anchor{AddParticle(*Solver, {1.f, 2.f, 3.f}, 0.f)};
     const auto weight{AddParticle(*Solver, {2.f, 2.f, 3.f}, 5.f)};
     static_cast<void>(AddRod(*Solver, anchor, weight, 1.f));
@@ -214,7 +213,6 @@ TEST_F(GpuParticleSolverTest, AFixedParticleDoesNotMove) {
 }
 
 TEST_F(GpuParticleSolverTest, ARodKeepsItsLength) {
-    if (!HasOpenGL()) { return; }
     const auto anchor{AddParticle(*Solver, glm::vec3{0.f}, 0.f)};
     // A pendulum let go horizontally.
     const auto bob{AddParticle(*Solver, {1.f, 0.f, 0.f}, 1.f)};
@@ -226,7 +224,6 @@ TEST_F(GpuParticleSolverTest, ARodKeepsItsLength) {
 }
 
 TEST_F(GpuParticleSolverTest, NoTimeNoMotion) {
-    if (!HasOpenGL()) { return; }
     const auto particle{AddParticle(*Solver, {1.f, 2.f, 3.f}, 1.f)};
     Solver->Step(0.f);
     Solver->SetSettings({.Substeps = 0});
@@ -235,7 +232,6 @@ TEST_F(GpuParticleSolverTest, NoTimeNoMotion) {
 }
 
 TEST_F(GpuParticleSolverTest, ARopeMovesAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     OnBoth([](auto& solver) { static_cast<void>(AddRope(solver, glm::vec3{0.f}, 20)); });
     Simulate(1.f);
     // Measured: 5e-6 m. The two do the same sums, in a different order within a color.
@@ -246,7 +242,6 @@ TEST_F(GpuParticleSolverTest, ARopeMovesAsOnTheCpu) {
 }
 
 TEST_F(GpuParticleSolverTest, AClothMovesAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     OnBoth([](auto& solver) { static_cast<void>(AddCloth(solver, glm::vec3{0.f}, 21, true)); });
     EXPECT_EQ(Solver->GetConstraintColorCount(), Reference.GetConstraintColorCount());
     Simulate(1.f);
@@ -256,7 +251,6 @@ TEST_F(GpuParticleSolverTest, AClothMovesAsOnTheCpu) {
 }
 
 TEST_F(GpuParticleSolverTest, ASpringIsAsSoftAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     OnBoth([](auto& solver) {
         const auto anchor{AddParticle(solver, glm::vec3{0.f}, 0.f)};
         const auto weight{AddParticle(solver, {0.f, -1.f, 0.f}, 2.f)};
@@ -269,7 +263,6 @@ TEST_F(GpuParticleSolverTest, ASpringIsAsSoftAsOnTheCpu) {
 }
 
 TEST_F(GpuParticleSolverTest, TheConstraintsBeyondTheColorsAreSolvedOneAfterTheOther) {
-    if (!HasOpenGL()) { return; }
     // A hub that 100 rods move, each to a weight a meter from it: 63 colors, and the serial one for the other 37.
     SetSettings({.Gravity = glm::vec3{0.f}});
     OnBoth([](auto& solver) {
@@ -294,7 +287,6 @@ TEST_F(GpuParticleSolverTest, TheConstraintsBeyondTheColorsAreSolvedOneAfterTheO
 // ---------------------------------------------------------------------------------------------------------------------
 
 TEST_F(GpuParticleSolverTest, ARemovedObjectGivesItsPlaceToTheNextOne) {
-    if (!HasOpenGL()) { return; }
     const auto first{AddRope(*Solver, glm::vec3{0.f}, 4)};
     const auto second{AddRope(*Solver, {0.f, 0.f, 1.f}, 4)};
     EXPECT_EQ(first.First, 0u);
@@ -307,7 +299,6 @@ TEST_F(GpuParticleSolverTest, ARemovedObjectGivesItsPlaceToTheNextOne) {
 }
 
 TEST_F(GpuParticleSolverTest, RemovedParticlesStayStillAndRemovedConstraintsDoNothing) {
-    if (!HasOpenGL()) { return; }
     const auto anchor{AddParticle(*Solver, glm::vec3{0.f}, 0.f)};
     const auto bob{AddParticle(*Solver, {1.f, 0.f, 0.f}, 1.f)};
     const auto rod{AddRod(*Solver, anchor, bob, 1.f)};
@@ -325,7 +316,6 @@ TEST_F(GpuParticleSolverTest, RemovedParticlesStayStillAndRemovedConstraintsDoNo
 }
 
 TEST_F(GpuParticleSolverTest, GrowingKeepsTheMotion) {
-    if (!HasOpenGL()) { return; }
     OnBoth([](auto& solver) { static_cast<void>(AddRope(solver, glm::vec3{0.f}, 10)); });
     Simulate(0.5f);
     // Many more than there is room for: the buffers are made again.
@@ -336,7 +326,6 @@ TEST_F(GpuParticleSolverTest, GrowingKeepsTheMotion) {
 }
 
 TEST_F(GpuParticleSolverTest, ConstraintsAddedAndRemovedBetweenTwoStepsAreTheOnesThatAreSolved) {
-    if (!HasOpenGL()) { return; }
     const auto anchor{AddParticle(*Solver, glm::vec3{0.f}, 0.f)};
     const auto first{AddParticle(*Solver, {1.f, 0.f, 0.f}, 1.f)};
     const auto second{AddParticle(*Solver, {-1.f, 0.f, 0.f}, 1.f)};
@@ -354,7 +343,6 @@ TEST_F(GpuParticleSolverTest, ConstraintsAddedAndRemovedBetweenTwoStepsAreTheOne
 }
 
 TEST_F(GpuParticleSolverTest, AStepIsAsManyDispatchesAsItsColorsHoweverManyTheObjects) {
-    if (!HasOpenGL()) { return; }
     static_cast<void>(AddCloth(*Solver, glm::vec3{0.f}, 21, true));
     const auto colors{Solver->GetConstraintColorCount()};
     Solver->Step(Step);
@@ -372,7 +360,6 @@ TEST_F(GpuParticleSolverTest, AStepIsAsManyDispatchesAsItsColorsHoweverManyTheOb
 // ---------------------------------------------------------------------------------------------------------------------
 
 TEST_F(GpuParticleSolverTest, AFixedParticleMovedDuringAStepPullsAtItsVelocity) {
-    if (!HasOpenGL()) { return; }
     Solver->SetSettings({.Gravity = glm::vec3{0.f}});
     const auto anchor{AddParticle(*Solver, glm::vec3{0.f}, 0.f)};
     const auto bob{AddParticle(*Solver, {0.f, -1.f, 0.f}, 1.f)};
@@ -387,7 +374,6 @@ TEST_F(GpuParticleSolverTest, AFixedParticleMovedDuringAStepPullsAtItsVelocity) 
 }
 
 TEST_F(GpuParticleSolverTest, ARopeWhoseEndIsMovedAroundMovesAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     OnBoth([](auto& solver) { static_cast<void>(AddRope(solver, glm::vec3{0.f}, 20)); });
     for (int frame{1}; frame <= 60; ++frame) {
         const auto angle{0.1f * static_cast<float>(frame)};
@@ -400,7 +386,6 @@ TEST_F(GpuParticleSolverTest, ARopeWhoseEndIsMovedAroundMovesAsOnTheCpu) {
 }
 
 TEST_F(GpuParticleSolverTest, ParticlesThatAreCarriedMoveAsAWholeWithTheirVelocitiesAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     SetSettings({.Gravity = glm::vec3{0.f}});
     // Two ropes: the second one is carried, a quarter of a turn around Z about its fixed end and then 3 m along Z.
     const auto turn{glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f})};
@@ -427,7 +412,6 @@ TEST_F(GpuParticleSolverTest, ParticlesThatAreCarriedMoveAsAWholeWithTheirVeloci
 }
 
 TEST_F(GpuParticleSolverTest, AFixedParticleThatStaysWhereItIsRunsNoShader) {
-    if (!HasOpenGL()) { return; }
     static_cast<void>(AddRope(*Solver, {1.f, 2.f, 3.f}, 4));
     Solver->MoveFixedParticle(0, {1.f, 2.f, 3.f});
     Solver->Step(Step);
@@ -444,7 +428,6 @@ TEST_F(GpuParticleSolverTest, AFixedParticleThatStaysWhereItIsRunsNoShader) {
 }
 
 TEST_F(GpuParticleSolverTest, TranslatingKeepsTheMotion) {
-    if (!HasOpenGL()) { return; }
     OnBoth([](auto& solver) { static_cast<void>(AddRope(solver, glm::vec3{0.f}, 10)); });
     Simulate(0.5f);
     OnBoth([](auto& solver) { solver.Translate({3.f, -2.f, 5.f}); });
@@ -459,7 +442,6 @@ TEST_F(GpuParticleSolverTest, TranslatingKeepsTheMotion) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 TEST_F(GpuParticleSolverTest, ASphereRestsOnAPlane) {
-    if (!HasOpenGL()) { return; }
     Solver->SetPlanes(std::vector{Floor});
     const auto ball{AddParticle(*Solver, {0.f, 1.f, 0.f}, 1.f, 0.1f)};
     for (int frame{0}; frame < 180; ++frame) {
@@ -470,7 +452,6 @@ TEST_F(GpuParticleSolverTest, ASphereRestsOnAPlane) {
 }
 
 TEST_F(GpuParticleSolverTest, AParticleWithoutARadiusGoesThroughThePlanes) {
-    if (!HasOpenGL()) { return; }
     Solver->SetPlanes(std::vector{Floor});
     const auto point{AddParticle(*Solver, {0.f, 1.f, 0.f}, 1.f)};
     for (int frame{0}; frame < 60; ++frame) {
@@ -480,7 +461,6 @@ TEST_F(GpuParticleSolverTest, AParticleWithoutARadiusGoesThroughThePlanes) {
 }
 
 TEST_F(GpuParticleSolverTest, ASphereDoesNotGoThroughAPlaneAtAnySpeed) {
-    if (!HasOpenGL()) { return; }
     Solver->SetPlanes(std::vector{Floor});
     const auto ball{AddParticle(*Solver, {0.f, 1.f, 0.f}, 1.f, 0.1f)};
     Solver->SetVelocity(ball, {0.f, -500.f, 0.f});
@@ -491,7 +471,6 @@ TEST_F(GpuParticleSolverTest, ASphereDoesNotGoThroughAPlaneAtAnySpeed) {
 }
 
 TEST_F(GpuParticleSolverTest, ASphereBouncesAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     SetSettings({.Restitution = 0.5f});
     OnBoth([](auto& solver) {
         solver.SetPlanes(std::vector{Floor});
@@ -512,7 +491,6 @@ TEST_F(GpuParticleSolverTest, ASphereBouncesAsOnTheCpu) {
 }
 
 TEST_F(GpuParticleSolverTest, AClothFallsOntoAFloorAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     OnBoth([](auto& solver) {
         solver.SetPlanes(std::vector{Floor});
         static_cast<void>(AddCloth(solver, {0.f, 0.5f, 0.f}, 11, false, 0.02f));
@@ -526,7 +504,6 @@ TEST_F(GpuParticleSolverTest, AClothFallsOntoAFloorAsOnTheCpu) {
 }
 
 TEST_F(GpuParticleSolverTest, APlaneThatRisesCarriesWhatRestsOnItAndThrowsItWhenItStops) {
-    if (!HasOpenGL()) { return; }
     OnBoth([](auto& solver) {
         solver.SetPlanes(std::vector{Floor});
         static_cast<void>(AddParticle(solver, {0.f, 0.1f, 0.f}, 1.f, 0.1f));
@@ -555,7 +532,6 @@ TEST_F(GpuParticleSolverTest, APlaneThatRisesCarriesWhatRestsOnItAndThrowsItWhen
 }
 
 TEST_F(GpuParticleSolverTest, APlanePutAtOnceTakesOutWhatIsUnderItWithoutThrowingIt) {
-    if (!HasOpenGL()) { return; }
     Solver->SetPlanes(std::vector{Floor});
     const auto cloth{AddCloth(*Solver, {0.f, 0.02f, 0.f}, 11, false, 0.02f)};
     for (int frame{0}; frame < 30; ++frame) {
@@ -579,7 +555,6 @@ TEST_F(GpuParticleSolverTest, APlanePutAtOnceTakesOutWhatIsUnderItWithoutThrowin
 }
 
 TEST_F(GpuParticleSolverTest, APlaneThatMovesWhileThereAreNoParticlesIsThereForTheOnesThatCome) {
-    if (!HasOpenGL()) { return; }
     // 2 m higher in a step that has nothing to simulate.
     OnBoth([](auto& solver) {
         solver.SetPlanes(std::vector{Floor});
@@ -597,7 +572,6 @@ TEST_F(GpuParticleSolverTest, APlaneThatMovesWhileThereAreNoParticlesIsThereForT
 }
 
 TEST_F(GpuParticleSolverTest, APlaneThatTurnsLiftsWhatIsFurtherFromTheHingeFaster) {
-    if (!HasOpenGL()) { return; }
     OnBoth([](auto& solver) {
         solver.SetPlanes(std::vector{Floor});
         // One object: its particles do not collide with each other, on the CPU either.
@@ -626,7 +600,6 @@ TEST_F(GpuParticleSolverTest, APlaneThatTurnsLiftsWhatIsFurtherFromTheHingeFaste
 }
 
 TEST_F(GpuParticleSolverTest, ASphereBetweenTwoPlanesRestsOnBoth) {
-    if (!HasOpenGL()) { return; }
     // A gutter: two planes at a right angle, that meet along the Z axis.
     const auto slope{std::sqrt(0.5f)};
     OnBoth([&](auto& solver) {
@@ -642,7 +615,6 @@ TEST_F(GpuParticleSolverTest, ASphereBetweenTwoPlanesRestsOnBoth) {
 }
 
 TEST_F(GpuParticleSolverTest, ASphereThatTouchesTwoPlanesAtOnceBouncesAndIsTakenOutAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     // A narrow gutter: its sides are 60 degrees from each other, so what one does to the sphere changes what the other sees.
     const auto gutter{[](const float height) {
         constexpr glm::vec3 left{0.5f, 0.8660254f, 0.f};
@@ -677,7 +649,6 @@ TEST_F(GpuParticleSolverTest, ASphereThatTouchesTwoPlanesAtOnceBouncesAndIsTaken
 }
 
 TEST_F(GpuParticleSolverTest, TranslatingMovesThePlanesWithTheParticles) {
-    if (!HasOpenGL()) { return; }
     Solver->SetPlanes(std::vector{Floor});
     const auto ball{AddParticle(*Solver, {0.f, 0.1f, 0.f}, 1.f, 0.1f)};
     for (int frame{0}; frame < 30; ++frame) {
@@ -696,7 +667,6 @@ TEST_F(GpuParticleSolverTest, TranslatingMovesThePlanesWithTheParticles) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 TEST_F(GpuParticleSolverTest, WhereTheParticlesWereBeforeTheLastStepIsKept) {
-    if (!HasOpenGL()) { return; }
     static_cast<void>(AddRope(*Solver, {0.f, 0.f, 0.f}, 8));
     // Nothing before: where they are.
     EXPECT_TRUE(std::ranges::equal(Solver->ReadPreviousPositions(), Solver->ReadPositions()));
@@ -709,16 +679,15 @@ TEST_F(GpuParticleSolverTest, WhereTheParticlesWereBeforeTheLastStepIsKept) {
     EXPECT_LT(Solver->ReadPositions()[8].y, before[8].y) << "and they went on";
 
     // In buffers of the GPU, for who draws them without reading them back.
-    EXPECT_NE(Solver->GetPositionBuffer(), 0u);
-    EXPECT_NE(Solver->GetPreviousPositionBuffer(), 0u);
-    EXPECT_NE(Solver->GetPositionBuffer(), Solver->GetPreviousPositionBuffer());
+    EXPECT_TRUE(Solver->GetPositionBuffer().HasStorage());
+    EXPECT_TRUE(Solver->GetPreviousPositionBuffer().HasStorage());
+    EXPECT_NE(Solver->GetPositionBuffer().GetHandle(), Solver->GetPreviousPositionBuffer().GetHandle());
 }
 
 TEST_F(GpuParticleSolverTest, AddingParticlesKeepsWhereTheOthersWere) {
-    if (!HasOpenGL()) { return; }
     // Whether the CPU already knows where the particles were, or they are only on the GPU.
     for (const auto wereRead : {false, true}) {
-        Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        Solver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
         static_cast<void>(AddRope(*Solver, {0.f, 0.f, 0.f}, 8));
         for (int step{0}; step < 10; ++step) {
             Solver->Step(Step);
@@ -743,7 +712,6 @@ TEST_F(GpuParticleSolverTest, AddingParticlesKeepsWhereTheOthersWere) {
 }
 
 TEST_F(GpuParticleSolverTest, TranslatingMovesWhereTheParticlesWere) {
-    if (!HasOpenGL()) { return; }
     static_cast<void>(AddRope(*Solver, {0.f, 0.f, 0.f}, 8));
     for (int step{0}; step < 10; ++step) {
         Solver->Step(Step);
@@ -760,7 +728,6 @@ TEST_F(GpuParticleSolverTest, TranslatingMovesWhereTheParticlesWere) {
 }
 
 TEST_F(GpuParticleSolverTest, AfterAStepThatMovesNothingTheParticlesWereWhereTheyAre) {
-    if (!HasOpenGL()) { return; }
     static_cast<void>(AddRope(*Solver, {0.f, 0.f, 0.f}, 8));
     for (int step{0}; step < 10; ++step) {
         Solver->Step(Step);
@@ -831,7 +798,6 @@ float ClosestTwo(GpuParticleSolver& solver, const ParticleRange range) {
 }
 
 TEST_F(GpuParticleSolverTest, TwoOverlappingSpheresArePushedApartAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     SetSettings(WithoutGravity);
     OnBoth([](auto& solver) {
         static_cast<void>(AddParticle(solver, {0.f, 0.f, 0.f}, 1.f, 0.5f));
@@ -849,10 +815,9 @@ TEST_F(GpuParticleSolverTest, TwoOverlappingSpheresArePushedApartAsOnTheCpu) {
 }
 
 TEST_F(GpuParticleSolverTest, AHeadOnCollisionGoesAsOnTheCpuAndKeepsTheMomentum) {
-    if (!HasOpenGL()) { return; }
     for (const auto restitution : {0.f, 0.8f}) {
         SCOPED_TRACE(restitution);
-        Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        Solver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
         Reference = ParticleSolver{};
         SetSettings({.Gravity = glm::vec3{0.f}, .Restitution = restitution});
         OnBoth([](auto& solver) {
@@ -874,7 +839,6 @@ TEST_F(GpuParticleSolverTest, AHeadOnCollisionGoesAsOnTheCpuAndKeepsTheMomentum)
 }
 
 TEST_F(GpuParticleSolverTest, TwoSpheresThatOverlapAndGoApartGoOnAsTheyWere) {
-    if (!HasOpenGL()) { return; }
     // Taken out of each other, which neither adds to what they were doing nor stops it.
     SetSettings(WithoutGravity);
     OnBoth([](auto& solver) {
@@ -892,7 +856,6 @@ TEST_F(GpuParticleSolverTest, TwoSpheresThatOverlapAndGoApartGoOnAsTheyWere) {
 }
 
 TEST_F(GpuParticleSolverTest, ASphereThatAnotherPushesIntoTheFloorIsStoppedByIt) {
-    if (!HasOpenGL()) { return; }
     // The lower one does not touch the floor until the upper one, which overlaps it, pushes it down: the floor then stops it,
     // and the two end where two that lie on each other are.
     Solver->SetPlanes(std::vector{Floor});
@@ -915,7 +878,6 @@ TEST_F(GpuParticleSolverTest, ASphereThatAnotherPushesIntoTheFloorIsStoppedByIt)
 }
 
 TEST_F(GpuParticleSolverTest, TheParticlesOfAnObjectDoNotCollideWithEachOther) {
-    if (!HasOpenGL()) { return; }
     SetSettings(WithoutGravity);
     // Thicker than its segments are long: the spheres of neighbours overlap.
     const std::vector positions{glm::vec3{0.f}, glm::vec3{0.1f, 0.f, 0.f}, glm::vec3{0.2f, 0.f, 0.f}};
@@ -937,7 +899,6 @@ TEST_F(GpuParticleSolverTest, TheParticlesOfAnObjectDoNotCollideWithEachOther) {
 }
 
 TEST_F(GpuParticleSolverTest, TwoObjectsCollideWithEachOther) {
-    if (!HasOpenGL()) { return; }
     SetSettings(WithoutGravity);
     const std::vector first{glm::vec3{0.f}, glm::vec3{0.1f, 0.f, 0.f}};
     const std::vector second{glm::vec3{0.f, 0.15f, 0.f}, glm::vec3{0.1f, 0.15f, 0.f}};
@@ -951,7 +912,6 @@ TEST_F(GpuParticleSolverTest, TwoObjectsCollideWithEachOther) {
 }
 
 TEST_F(GpuParticleSolverTest, RemovedParticlesDoNotCollide) {
-    if (!HasOpenGL()) { return; }
     SetSettings(WithoutGravity);
     const auto kept{AddParticle(*Solver, {0.f, 0.f, 0.f}, 1.f, 0.5f)};
     const auto removed{AddParticle(*Solver, {0.6f, 0.f, 0.f}, 1.f, 0.5f)};
@@ -963,7 +923,6 @@ TEST_F(GpuParticleSolverTest, RemovedParticlesDoNotCollide) {
 }
 
 TEST_F(GpuParticleSolverTest, WhatTakesThePlaceOfARemovedObjectCollidesAsItIsToldTo) {
-    if (!HasOpenGL()) { return; }
     SetSettings(WithoutGravity);
     // Two spheres that collide with everything, then in their places two of an object, which do not collide with each other.
     const std::vector positions{glm::vec3{0.f}, glm::vec3{0.15f, 0.f, 0.f}};
@@ -980,7 +939,6 @@ TEST_F(GpuParticleSolverTest, WhatTakesThePlaceOfARemovedObjectCollidesAsItIsTol
 }
 
 TEST_F(GpuParticleSolverTest, TwoSpheresInTheSamePlaceAreTakenApart) {
-    if (!HasOpenGL()) { return; }
     // Where a plane that is put over a pile leaves the spheres of each of its columns.
     Solver->SetPlanes(std::vector{Floor});
     const auto first{AddParticle(*Solver, {0.f, 0.1f, 0.f}, 1.f, 0.1f)};
@@ -997,7 +955,6 @@ TEST_F(GpuParticleSolverTest, TwoSpheresInTheSamePlaceAreTakenApart) {
 }
 
 TEST_F(GpuParticleSolverTest, ASphereRestsOnAFixedOneOfAnotherSize) {
-    if (!HasOpenGL()) { return; }
     const auto rock{AddParticle(*Solver, {0.f, 0.f, 0.f}, 0.f, 1.f)};
     const auto ball{AddParticle(*Solver, {0.f, 1.5f, 0.f}, 1.f, 0.05f)};
     for (int frame{0}; frame < 120; ++frame) {
@@ -1010,7 +967,6 @@ TEST_F(GpuParticleSolverTest, ASphereRestsOnAFixedOneOfAnotherSize) {
 }
 
 TEST_F(GpuParticleSolverTest, APileOfSpheresDoesNotSinkIntoItselfNorIntoTheFloor) {
-    if (!HasOpenGL()) { return; }
     Solver->SetPlanes(std::vector{Floor});
     constexpr float radius{0.1f};
     std::vector<glm::vec3> positions{};
@@ -1034,7 +990,6 @@ TEST_F(GpuParticleSolverTest, APileOfSpheresDoesNotSinkIntoItselfNorIntoTheFloor
 }
 
 TEST_F(GpuParticleSolverTest, ATallColumnRestsOnItsOwnWeight) {
-    if (!HasOpenGL()) { return; }
     // What holds each sphere up is the little by which the sphere under it pushes more than the one above it, however much the
     // two push: that must count as a motion, or the column sinks into itself (measured: its top at 2.16 m of 3.9 after 5 s, when
     // each push counted on its own, up to the limit of the solver on the CPU).
@@ -1051,7 +1006,6 @@ TEST_F(GpuParticleSolverTest, ATallColumnRestsOnItsOwnWeight) {
 }
 
 TEST_F(GpuParticleSolverTest, AColumnOfFiftySpheresStands) {
-    if (!HasOpenGL()) { return; }
     // On the CPU it sinks into itself: its top is at 7.5 m of 9.9 after 5 s (measured). Here it goes up and down by a few
     // centimeters for a while, between 9.72 and 9.86.
     Solver->SetPlanes(std::vector{Floor});
@@ -1067,7 +1021,6 @@ TEST_F(GpuParticleSolverTest, AColumnOfFiftySpheresStands) {
 }
 
 TEST_F(GpuParticleSolverTest, AColumnThatLandsDoesNotGoThroughItself) {
-    if (!HasOpenGL()) { return; }
     // 3.3 cm in a substep: less than a sphere, or the contacts would not be found (see the class).
     Solver->SetPlanes(std::vector{Floor});
     const auto column{AddBlock(*Solver, {0.f, 3.f, 0.f}, {1, 8, 1})};
@@ -1091,7 +1044,6 @@ TEST_F(GpuParticleSolverTest, AColumnThatLandsDoesNotGoThroughItself) {
 }
 
 TEST_F(GpuParticleSolverTest, WhatAnImpactLeavesOverlappingIsNotThrownBack) {
-    if (!HasOpenGL()) { return; }
     // A column at rest on the floor, hit from above at 36 m/s: 6 cm in a substep, which the spheres under it cannot make room for.
     // Being taken out of each other afterwards is not a motion: counted as one, it throws them back up.
     Solver->SetPlanes(std::vector{Floor});
@@ -1115,7 +1067,6 @@ TEST_F(GpuParticleSolverTest, WhatAnImpactLeavesOverlappingIsNotThrownBack) {
 }
 
 TEST_F(GpuParticleSolverTest, ContactsNeverAddEnergy) {
-    if (!HasOpenGL()) { return; }
     // A pile that is not in order, so that the impacts push sideways too. Energy only leaves through the impacts that do not
     // bounce: if it grew, the contacts would be pushing harder than they are pushed, and the pile would sooner or later explode.
     Solver->SetPlanes(std::vector{Floor});
@@ -1149,7 +1100,6 @@ TEST_F(GpuParticleSolverTest, ContactsNeverAddEnergy) {
 }
 
 TEST_F(GpuParticleSolverTest, TheContactsOfManyParticlesAtOnceDoNotChangeTheMomentum) {
-    if (!HasOpenGL()) { return; }
     // A cloud that falls into itself, with nothing else: each sphere touches several, of other masses.
     SetSettings(WithoutGravity);
     std::mt19937 random{5};
@@ -1187,7 +1137,6 @@ TEST_F(GpuParticleSolverTest, TheContactsOfManyParticlesAtOnceDoNotChangeTheMome
 class GpuManyTouches : public GpuParticleSolverTest, public testing::WithParamInterface<uint32_t> {};
 
 TEST_P(GpuManyTouches, ASphereHitByManyAtOnceIsPushedByAllOfThemAndTheMomentumIsKept) {
-    if (!HasOpenGL()) { return; }
     // They bounce, and go on pushing: what sets the speeds along the contacts, which is what goes through the particles that
     // were touched again, then has the most to do.
     SetSettings({.Gravity = glm::vec3{0.f}, .Restitution = 0.5f});
@@ -1234,7 +1183,6 @@ TEST_P(GpuManyTouches, ASphereHitByManyAtOnceIsPushedByAllOfThemAndTheMomentumIs
 INSTANTIATE_TEST_SUITE_P(Counts, GpuManyTouches, testing::Values(16u, 17u, 40u));
 
 TEST_F(GpuParticleSolverTest, EachContactIsFoundOnceWhateverTheSlotsOfTheCellsAround) {
-    if (!HasOpenGL()) { return; }
     // Pairs of spheres that overlap, each pair far from the others, anywhere: the cells around some of them share a slot, and
     // what is in it must not be found twice. Found once, a pair alone is taken apart exactly.
     SetSettings(WithoutGravity);
@@ -1253,7 +1201,6 @@ TEST_F(GpuParticleSolverTest, EachContactIsFoundOnceWhateverTheSlotsOfTheCellsAr
 }
 
 TEST_F(GpuParticleSolverTest, AParticleWithoutARadiusGoesThroughTheOthers) {
-    if (!HasOpenGL()) { return; }
     SetSettings(WithoutGravity);
     const auto ball{AddParticle(*Solver, {0.f, 0.f, 0.f}, 1.f, 0.1f)};
     const auto point{AddParticle(*Solver, {0.05f, 0.f, 0.f}, 1.f)};
@@ -1266,7 +1213,6 @@ TEST_F(GpuParticleSolverTest, AParticleWithoutARadiusGoesThroughTheOthers) {
 }
 
 TEST_F(GpuParticleSolverTest, TheParticlesThatCanTouchEachOtherTouchThePlanesAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     // What the planes do is in the shaders of the contacts between particles too: two spheres far from each other fall, bounce
     // on a floor that rises under them, and come to rest.
     SetSettings({.Restitution = 0.5f});
@@ -1288,7 +1234,6 @@ TEST_F(GpuParticleSolverTest, TheParticlesThatCanTouchEachOtherTouchThePlanesAsO
 }
 
 TEST_F(GpuParticleSolverTest, ParticlesFarApartDoNotPushEachOtherWhateverTheSlotsTheyShare) {
-    if (!HasOpenGL()) { return; }
     Solver->SetPlanes(std::vector{Floor});
     // Many more cells than the table has slots: several share each. A sphere among them falls and rests as one alone does.
     std::vector<glm::vec3> positions{};
@@ -1311,7 +1256,6 @@ TEST_F(GpuParticleSolverTest, ParticlesFarApartDoNotPushEachOtherWhateverTheSlot
 }
 
 TEST_F(GpuParticleSolverTest, ASphereThatFallsOnAClothThatLiesOnTheFloorRestsOnIt) {
-    if (!HasOpenGL()) { return; }
     Solver->SetPlanes(std::vector{Floor});
     const auto cloth{AddCloth(*Solver, {0.f, 0.02f, 0.f}, 11, false, 0.02f)};
     // Over the particle in the middle of the cloth.
@@ -1325,7 +1269,6 @@ TEST_F(GpuParticleSolverTest, ASphereThatFallsOnAClothThatLiesOnTheFloorRestsOnI
 }
 
 TEST_F(GpuParticleSolverTest, TheContactsAreLookedForOnlyWhenTwoParticlesCanTouch) {
-    if (!HasOpenGL()) { return; }
     // An object alone, or what does not collide: the substeps end with the planes alone.
     static_cast<void>(AddCloth(*Solver, glm::vec3{0.f}, 5, true, 0.02f));
     static_cast<void>(AddRope(*Solver, {0.f, 3.f, 0.f}, 4));
@@ -1354,7 +1297,6 @@ TEST_F(GpuParticleSolverTest, TheContactsAreLookedForOnlyWhenTwoParticlesCanTouc
 }
 
 TEST_F(GpuParticleSolverTest, ParticlesThatCollideWithEverythingAreAllLookedFor) {
-    if (!HasOpenGL()) { return; }
     const auto block{AddBlock(*Solver, {0.f, 5.f, 0.f}, {3, 3, 3})};
     Solver->Step(Step);
     EXPECT_EQ(Solver->ReadSearchedParticleCount(), block.Count);
@@ -1363,7 +1305,6 @@ TEST_F(GpuParticleSolverTest, ParticlesThatCollideWithEverythingAreAllLookedFor)
 }
 
 TEST_F(GpuParticleSolverTest, OnlyTheParticlesOfAnObjectThatAreNearSomethingElseAreLookedFor) {
-    if (!HasOpenGL()) { return; }
     SetSettings(WithoutGravity);
     // Two cloths of 3 m, 10 m apart: they could touch, and none of their particles has anything to.
     const auto cloth{AddCloth(*Solver, {0.f, 1.f, 0.f}, 31, false, 0.02f)};
@@ -1386,7 +1327,6 @@ TEST_F(GpuParticleSolverTest, OnlyTheParticlesOfAnObjectThatAreNearSomethingElse
 }
 
 TEST_F(GpuParticleSolverTest, WhatComesFastIsLookedForBeforeItArrives) {
-    if (!HasOpenGL()) { return; }
     SetSettings(WithoutGravity);
     const auto wall{AddParticle(*Solver, {0.f, 0.f, 0.f}, 0.f, 0.1f)};
     // Places for many particles, so that the table has many slots: with few, the regions of the two would share one anyway.
@@ -1406,7 +1346,6 @@ TEST_F(GpuParticleSolverTest, WhatComesFastIsLookedForBeforeItArrives) {
 }
 
 TEST_F(GpuParticleSolverTest, WhatStartsToFallIsLookedForWhereTheGravityTakesIt) {
-    if (!HasOpenGL()) { return; }
     // A sphere at rest half a millimeter over a region (they are a meter large, from 0), and a fixed one just under it, in that
     // region: in a step the gravity takes the first 1.5 mm down, 0.8 into the other.
     const auto under{AddParticle(*Solver, {0.f, 0.8998f, 0.f}, 0.f, 0.1f)};
@@ -1418,7 +1357,6 @@ TEST_F(GpuParticleSolverTest, WhatStartsToFallIsLookedForWhereTheGravityTakesIt)
 }
 
 TEST_F(GpuParticleSolverTest, WithAnOddNumberOfSubstepsThePositionsAreStillWhereTheyAreRead) {
-    if (!HasOpenGL()) { return; }
     // The contacts write the positions in another buffer in every substep: after three, the one that was the other.
     SetSettings({.Substeps = 3});
     OnBoth([](auto& solver) {
@@ -1436,7 +1374,7 @@ TEST_F(GpuParticleSolverTest, WithAnOddNumberOfSubstepsThePositionsAreStillWhere
 
         // What who draws the particles finds in the buffers.
         std::vector<glm::vec4> drawn(Solver->GetParticleCount());
-        glGetNamedBufferSubData(Solver->GetPositionBuffer(), 0, static_cast<GLsizeiptr>(drawn.size() * sizeof(glm::vec4)), drawn.data());
+        Device().GetCommands().Read(Solver->GetPositionBuffer(), 0, std::as_writable_bytes(std::span{drawn}));
         for (auto i{0uz}; i < drawn.size(); ++i) {
             ASSERT_EQ(glm::vec3{drawn[i]}, Solver->ReadPositions()[i]) << "frame " << frame << ", particle " << i;
         }
@@ -1469,7 +1407,6 @@ ParticleRange AddTwoLayers(Solver& solver, const float lowerHeight, const float 
 }
 
 TEST_F(GpuParticleSolverTest, TheParticlesOfAnObjectAreKeptApartByItsSelfDistanceAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     SetSettings(WithoutGravity);
     // 30 cm apart when the object is at rest, and coming together. Nothing else: an object alone can touch itself.
     OnBoth([](auto& solver) {
@@ -1489,7 +1426,6 @@ TEST_F(GpuParticleSolverTest, TheParticlesOfAnObjectAreKeptApartByItsSelfDistanc
 }
 
 TEST_F(GpuParticleSolverTest, TwoParticlesThatAreNextToEachOtherAtRestGoThroughEachOther) {
-    if (!HasOpenGL()) { return; }
     SetSettings(WithoutGravity);
     // 5 cm apart at rest, closer than the object is kept out of itself: what links them holds them, and here nothing does. And
     // a third one, 20 cm from the first, which is kept out.
@@ -1505,10 +1441,9 @@ TEST_F(GpuParticleSolverTest, TwoParticlesThatAreNextToEachOtherAtRestGoThroughE
 }
 
 TEST_F(GpuParticleSolverTest, ALayerOfAnObjectThatIsKeptOutOfItselfLiesOnAnotherOne) {
-    if (!HasOpenGL()) { return; }
     for (const auto selfDistance : {0.1f, 0.f}) {
         SCOPED_TRACE(selfDistance);
-        Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        Solver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
         const auto layers{AddTwoLayers(*Solver, 0.f, 0.5f, 4, {.SelfDistance = selfDistance})};
         EXPECT_EQ(Solver->CanParticlesTouch(), selfDistance > 0.f);
         for (int frame{0}; frame < 60; ++frame) {
@@ -1527,7 +1462,6 @@ TEST_F(GpuParticleSolverTest, ALayerOfAnObjectThatIsKeptOutOfItselfLiesOnAnother
 }
 
 TEST_F(GpuParticleSolverTest, AnObjectKeptOutOfItselfTouchesTheOthersAtItsRadius) {
-    if (!HasOpenGL()) { return; }
     const std::vector positions{glm::vec3{0.f}, glm::vec3{0.3f, 0.f, 0.f}};
     const auto object{Solver->AddParticles(positions, std::vector<float>(2, 0.f), {.Radius = 0.02f, .SelfDistance = 0.2f})};
     const auto ball{AddParticle(*Solver, {0.f, 0.5f, 0.f}, 1.f, 0.1f)};
@@ -1549,7 +1483,6 @@ TEST_F(GpuParticleSolverTest, AnObjectKeptOutOfItselfTouchesTheOthersAtItsRadius
 }
 
 TEST_F(GpuParticleSolverTest, AParticleOfAnObjectKeptOutOfItselfGoesNoFurtherThanAPartOfThatInASubstepAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     // Far from each other: nothing touches. One too fast, one slow enough, and one that is not kept out of anything; then they fall.
     OnBoth([](auto& solver) {
         const std::vector positions{glm::vec3{0.f}, glm::vec3{0.f, 50.f, 0.f}};
@@ -1572,7 +1505,6 @@ TEST_F(GpuParticleSolverTest, AParticleOfAnObjectKeptOutOfItselfGoesNoFurtherTha
 }
 
 TEST_F(GpuParticleSolverTest, WhatIsKeptOutOfItselfLeavesWhatItIsInAsFastAsItMayGoAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     SetSettings({.Gravity = glm::vec3{0.f}});
     // A meter under a floor that is put on them, and one in a box: of an object that is kept out of itself, far from each other.
     // And one that is not, under the floor.
@@ -1596,7 +1528,6 @@ TEST_F(GpuParticleSolverTest, WhatIsKeptOutOfItselfLeavesWhatItIsInAsFastAsItMay
 }
 
 TEST_F(GpuParticleSolverTest, WhatTakesThePlaceOfAnObjectKeptOutOfItselfIsNot) {
-    if (!HasOpenGL()) { return; }
     SetSettings(WithoutGravity);
     const std::vector positions{glm::vec3{0.f}, glm::vec3{0.3f, 0.f, 0.f}};
     const auto object{Solver->AddParticles(positions, std::vector<float>(2, 1.f), {.SelfDistance = 0.2f})};
@@ -1614,7 +1545,6 @@ TEST_F(GpuParticleSolverTest, WhatTakesThePlaceOfAnObjectKeptOutOfItselfIsNot) {
 }
 
 TEST_F(GpuParticleSolverTest, AClothThatIsKeptOutOfItselfDoesNotFallIntoItself) {
-    if (!HasOpenGL()) { return; }
     // A cloth that hangs by two corners, half of it on the floor: it folds onto itself there. No two of its particles closer
     // than its threads are long, but the ones that a thread links.
     constexpr uint32_t side{11};
@@ -1708,12 +1638,11 @@ ParticleRange AddUnevenBlock(Solver& solver, const glm::uvec3 counts) {
 }
 
 TEST_F(GpuParticleSolverTest, WhatSlidesOnThePlanesIsHeldByTheFrictionAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     for (const auto canTouch : {false, true}) {
         SCOPED_TRACE(canTouch ? "with the contacts between particles" : "with the planes alone");
         // A sphere on a plane, with a friction of 0.5, for a second and a half: where it is then, the same as on the CPU.
         const auto slide{[&](const Plane& plane, const glm::vec3 velocity) {
-            Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+            Solver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
             Reference = ParticleSolver{};
             SetSettings({.Friction = 0.5f});
             OnBoth([&](auto& solver) {
@@ -1742,12 +1671,11 @@ TEST_F(GpuParticleSolverTest, WhatSlidesOnThePlanesIsHeldByTheFrictionAsOnTheCpu
 }
 
 TEST_F(GpuParticleSolverTest, ASphereStaysOnAnotherOneWhenTheFrictionHoldsIt) {
-    if (!HasOpenGL()) { return; }
     // On a fixed sphere of half a meter, 10 degrees from its top: a tangent of 0.18.
     const glm::vec3 start{0.6f * std::sin(glm::radians(10.f)), 0.6f * std::cos(glm::radians(10.f)), 0.f};
     for (const auto friction : {0.5f, 0.f}) {
         SCOPED_TRACE(friction);
-        Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        Solver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
         Solver->SetSettings({.Friction = friction});
         static_cast<void>(AddParticle(*Solver, glm::vec3{0.f}, 0.f, 0.5f));
         const auto ball{AddParticle(*Solver, start, 1.f, 0.1f)};
@@ -1763,12 +1691,11 @@ TEST_F(GpuParticleSolverTest, ASphereStaysOnAnotherOneWhenTheFrictionHoldsIt) {
 }
 
 TEST_F(GpuParticleSolverTest, FrictionBetweenParticlesSlowsWhatSlidesAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     // Two spheres that meet off their centers: each goes on along the other, less fast when they hold each other.
     auto speedAlong{0.f};
     for (const auto friction : {0.f, 0.8f}) {
         SCOPED_TRACE(friction);
-        Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        Solver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
         Reference = ParticleSolver{};
         SetSettings({.Gravity = glm::vec3{0.f}, .Friction = friction});
         OnBoth([](auto& solver) {
@@ -1791,10 +1718,9 @@ TEST_F(GpuParticleSolverTest, FrictionBetweenParticlesSlowsWhatSlidesAsOnTheCpu)
 }
 
 TEST_F(GpuParticleSolverTest, SpheresMakeAHeapWithFrictionAndALayerWithout) {
-    if (!HasOpenGL()) { return; }
     for (const auto friction : {0.5f, 0.f}) {
         SCOPED_TRACE(friction);
-        Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        Solver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
         Solver->SetSettings({.Friction = friction});
         Solver->SetPlanes(std::vector{Floor});
         const auto block{AddUnevenBlock(*Solver, {4, 6, 4})};
@@ -1828,12 +1754,11 @@ TEST_F(GpuParticleSolverTest, SpheresMakeAHeapWithFrictionAndALayerWithout) {
 }
 
 TEST_F(GpuParticleSolverTest, ASphereThatSlidesIntoACornerIsHeldByBothPlanesAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     // A floor and a wall that leans over it, with friction and a bounce: the sphere slides on the first into the second, and each
     // holds what slides along it. With the contacts between particles too, which find the planes again to set the speeds.
     for (const auto canTouch : {false, true}) {
         SCOPED_TRACE(canTouch ? "with the contacts between particles" : "with the planes alone");
-        Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        Solver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
         Reference = ParticleSolver{};
         SetSettings({.Restitution = 0.5f, .Friction = 0.4f});
         OnBoth([&](auto& solver) {
@@ -1857,7 +1782,6 @@ TEST_F(GpuParticleSolverTest, ASphereThatSlidesIntoACornerIsHeldByBothPlanesAsOn
 }
 
 TEST_F(GpuParticleSolverTest, FrictionTakesNothingFromWhatAContactDoesAlongItsNormalAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     // A ball that falls on a floor going sideways, and bounces: as on the CPU, where it bounces as high as without friction.
     SetSettings({.Restitution = 0.8f, .Friction = 0.5f});
     OnBoth([](auto& solver) {
@@ -1893,7 +1817,7 @@ protected:
     // Makes the two solvers again, and when the contacts between particles are wanted adds what makes them be looked for: another
     // sphere, far away.
     void Begin(const ParticleSolverSettings settings) {
-        Solver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        Solver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
         Reference = ParticleSolver{};
         SetSettings(settings);
         if (GetParam()) {
@@ -1909,7 +1833,6 @@ protected:
 INSTANTIATE_TEST_SUITE_P(Contacts, GpuSolids, testing::Bool(), [](const auto& info) { return info.param ? "BetweenParticlesToo" : "WithTheSolidsAlone"; });
 
 TEST_P(GpuSolids, ASphereRestsOnASolid) {
-    if (!HasOpenGL()) { return; }
     Begin({});
     auto rock{Rock};
     rock.Position = {5.f, 0.f, 0.f};
@@ -1928,7 +1851,6 @@ TEST_P(GpuSolids, ASphereRestsOnASolid) {
 }
 
 TEST_P(GpuSolids, ASphereRestsOnACapsuleAndIsTakenOutOfIt) {
-    if (!HasOpenGL()) { return; }
     Begin({});
     // Half a meter thick around an axis of 2 m along X, which a quarter of a turn around Z makes of its Y.
     const Solid lying{.Shape = SolidCapsule{.Radius = 0.5f, .HalfLength = 1.f},
@@ -1981,7 +1903,6 @@ TriangleBvh MakeHillsMesh() {
 }
 
 TEST_P(GpuSolids, ASphereRestsOnAMeshAndFallsPastItsEdge) {
-    if (!HasOpenGL()) { return; }
     Begin({});
     const auto square{MakeSquareMesh()};
     OnBoth([&](auto& solver) {
@@ -1997,7 +1918,6 @@ TEST_P(GpuSolids, ASphereRestsOnAMeshAndFallsPastItsEdge) {
 }
 
 TEST_P(GpuSolids, AMeshHasTwoSidesAndWhatGoesThroughATriangleIsTakenBack) {
-    if (!HasOpenGL()) { return; }
     Begin(WithoutGravity);
     const auto square{MakeSquareMesh()};
     OnBoth([&](auto& solver) {
@@ -2021,7 +1941,6 @@ TEST_P(GpuSolids, AMeshHasTwoSidesAndWhatGoesThroughATriangleIsTakenBack) {
 }
 
 TEST_P(GpuSolids, MeshesAreWhereTheirSolidsAreAsLargeAsTheySayAndCarryWhatLiesOnThem) {
-    if (!HasOpenGL()) { return; }
     Begin({.Friction = 0.5f});
     const auto square{MakeSquareMesh()};
     const auto hills{MakeHillsMesh()};
@@ -2066,7 +1985,6 @@ TEST_P(GpuSolids, MeshesAreWhereTheirSolidsAreAsLargeAsTheySayAndCarryWhatLiesOn
 }
 
 TEST_P(GpuSolids, ASphereBouncesAndSlidesOnASolidAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     Begin({.Restitution = 0.5f, .Friction = 0.3f});
     OnBoth([&](auto& solver) {
         solver.SetSolids(std::vector{Table});
@@ -2081,7 +1999,6 @@ TEST_P(GpuSolids, ASphereBouncesAndSlidesOnASolidAsOnTheCpu) {
 }
 
 TEST_P(GpuSolids, ASphereSlidesOffASolidSphereUnlessTheFrictionHoldsIt) {
-    if (!HasOpenGL()) { return; }
     // 10 degrees from the top of the rock: a tangent of 0.18.
     const glm::vec3 start{0.6f * std::sin(glm::radians(10.f)), 0.6f * std::cos(glm::radians(10.f)), 0.f};
     for (const auto friction : {0.5f, 0.f}) {
@@ -2106,7 +2023,6 @@ TEST_P(GpuSolids, ASphereSlidesOffASolidSphereUnlessTheFrictionHoldsIt) {
 }
 
 TEST_P(GpuSolids, WhatIsInsideASolidIsTakenOutOfTheNearestSideWithoutBeingThrown) {
-    if (!HasOpenGL()) { return; }
     Begin({.Gravity = glm::vec3{0.f}});
     auto rock{Rock};
     rock.Position = {20.f, 0.f, 0.f};
@@ -2132,7 +2048,6 @@ TEST_P(GpuSolids, WhatIsInsideASolidIsTakenOutOfTheNearestSideWithoutBeingThrown
 }
 
 TEST_P(GpuSolids, ASolidThatMovesCarriesWhatLiesOnItAsOnTheCpu) {
-    if (!HasOpenGL()) { return; }
     Begin({.Friction = 0.5f});
     OnBoth([&](auto& solver) {
         solver.SetSolids(std::vector{Table});
@@ -2161,7 +2076,6 @@ TEST_P(GpuSolids, ASolidThatMovesCarriesWhatLiesOnItAsOnTheCpu) {
 }
 
 TEST_P(GpuSolids, WhatLiesOnABoxThatLeansSlidesDownItsFace) {
-    if (!HasOpenGL()) { return; }
     // 30 degrees around Z, without friction: along the face, at half the gravity.
     Begin({});
     auto ramp{Table};
@@ -2180,7 +2094,6 @@ TEST_P(GpuSolids, WhatLiesOnABoxThatLeansSlidesDownItsFace) {
 }
 
 TEST_F(GpuParticleSolverTest, TranslatingMovesTheSolidsWithTheParticles) {
-    if (!HasOpenGL()) { return; }
     OnBoth([&](auto& solver) {
         solver.SetSolids(std::vector{Table});
         static_cast<void>(AddParticle(solver, {0.f, 0.1f, 0.f}, 1.f, 0.1f));
@@ -2194,7 +2107,6 @@ TEST_F(GpuParticleSolverTest, TranslatingMovesTheSolidsWithTheParticles) {
 }
 
 TEST_F(GpuParticleSolverTest, ASolidThatMovesWhileThereAreNoParticlesIsThereForTheOnesThatCome) {
-    if (!HasOpenGL()) { return; }
     Solver->SetSolids(std::vector{Table});
     auto table{Table};
     table.Position.y = 2.f;
@@ -2210,7 +2122,6 @@ TEST_F(GpuParticleSolverTest, ASolidThatMovesWhileThereAreNoParticlesIsThereForT
 }
 
 TEST_F(GpuParticleSolverTest, AClothThatFallsOnASolidLiesOnIt) {
-    if (!HasOpenGL()) { return; }
     // Over a rock of half a meter, on a floor: no particle of the cloth in the rock, and the middle of it on its top.
     Solver->SetSettings({.Friction = 0.5f});
     Solver->SetPlanes(std::vector{Plane{.Normal = {0.f, 1.f, 0.f}, .Distance = 0.5f}});

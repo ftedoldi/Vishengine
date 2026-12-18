@@ -3,7 +3,7 @@
 // do when they touch each other, which the two solvers do in different ways: see GpuParticleSolver.
 
 #include "Support/GlmTesting.h"
-#include "Support/OpenGLTest.h"
+#include "Support/GpuTest.h"
 
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
@@ -12,6 +12,8 @@
 #include "Core/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
+#include "Platform/GpuBuffer.h"
+#include "Platform/GpuCommands.h"
 #include "Platform/Paths.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
@@ -62,14 +64,14 @@ struct World {
     std::unique_ptr<PhysicsSystem> System{};
 };
 
-class GpuPhysicsSystemTest : public OpenGLTest {
+class GpuPhysicsSystemTest : public GpuTest {
 protected:
     void SetUp() override {
-        OpenGLTest::SetUp();
-        if (!HasOpenGL()) {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
             return;
         }
-        GpuSolver = std::make_unique<GpuParticleSolver>(Paths::GetShadersDirectory());
+        GpuSolver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
         Gpu.System = std::make_unique<PhysicsSystem>(Gpu.Registry, GpuSolver.get());
         Cpu.System = std::make_unique<PhysicsSystem>(Cpu.Registry);
     }
@@ -184,13 +186,13 @@ protected:
             std::vector<glm::vec4> now(drawn.ParticleCount);
             std::vector<glm::vec4> before(drawn.ParticleCount);
             std::vector<glm::vec4> radii(drawn.ParticleCount);
-            const auto size{static_cast<GLsizeiptr>(drawn.ParticleCount * sizeof(glm::vec4))};
-            glGetNamedBufferSubData(drawn.PositionBuffer, 0, size, now.data());
-            glGetNamedBufferSubData(drawn.PreviousPositionBuffer, 0, size, before.data());
-            glGetNamedBufferSubData(drawn.RadiusBuffer, 0, size, radii.data());
+            auto& commands{Device().GetCommands()};
+            commands.Read(*drawn.PositionBuffer, 0, std::as_writable_bytes(std::span{now}));
+            commands.Read(*drawn.PreviousPositionBuffer, 0, std::as_writable_bytes(std::span{before}));
+            commands.Read(*drawn.RadiusBuffer, 0, std::as_writable_bytes(std::span{radii}));
             std::vector<DistanceConstraint> constraints(drawn.ConstraintCount);
             if (drawn.ConstraintCount > 0) {
-                glGetNamedBufferSubData(drawn.ConstraintBuffer, 0, static_cast<GLsizeiptr>(constraints.size() * sizeof(DistanceConstraint)), constraints.data());
+                commands.Read(*drawn.ConstraintBuffer, 0, std::as_writable_bytes(std::span{constraints}));
             }
             const auto drawnAt{[&](const uint32_t particle) { return glm::mix(glm::vec3{before[particle]}, glm::vec3{now[particle]}, drawn.Alpha) + drawn.Origin; }};
             Gpu.Registry.view<const ParticleBody>().each([&](const ParticleBody& body) {
@@ -233,10 +235,9 @@ protected:
         for (const auto& [_, first, count] : shapes.GpuShapes) {
             std::vector<glm::vec4> now(count);
             std::vector<glm::vec4> before(count);
-            const auto offset{static_cast<GLintptr>(first * sizeof(glm::vec4))};
-            const auto size{static_cast<GLsizeiptr>(count * sizeof(glm::vec4))};
-            glGetNamedBufferSubData(shapes.GpuPositionBuffer, offset, size, now.data());
-            glGetNamedBufferSubData(shapes.GpuPreviousPositionBuffer, offset, size, before.data());
+            const auto offset{first * sizeof(glm::vec4)};
+            Device().GetCommands().Read(*shapes.GpuPositionBuffer, offset, std::as_writable_bytes(std::span{now}));
+            Device().GetCommands().Read(*shapes.GpuPreviousPositionBuffer, offset, std::as_writable_bytes(std::span{before}));
             for (uint32_t i{0}; i < count; ++i) {
                 positions.push_back(glm::mix(glm::vec3{before[i]}, glm::vec3{now[i]}, shapes.GpuAlpha) + shapes.GpuOrigin);
             }
@@ -367,7 +368,6 @@ TEST_F(GpuPhysicsSystemTest, TheSettingsGoToTheSolverOnTheGpu) {
 }
 
 TEST_F(GpuPhysicsSystemTest, TheSubstepsOfAStepWithAFastColliderGoToTheSolverOnTheGpu) {
-    if (!HasOpenGL()) { return; }
     // Kept out of itself, of particles 12.5 cm from each other: they go 2.5 cm in a substep at the most.
     auto kept{SmallCloth};
     kept.CollidesWithItself = true;
@@ -931,17 +931,17 @@ TEST_F(GpuPhysicsSystemTest, TheShapesSayWhereTheParticlesOfTheClothsAreOnTheGpu
     EXPECT_EQ(Gpu.Shapes.GpuShapes[0].Entity, cloth);
     EXPECT_EQ(Gpu.Shapes.GpuShapes[0].First, 5u) << "after the rope";
     EXPECT_EQ(Gpu.Shapes.GpuShapes[0].Count, 81u);
-    EXPECT_NE(Gpu.Shapes.GpuPositionBuffer, 0u);
-    EXPECT_EQ(Gpu.Shapes.GpuPositionBuffer, GpuSolver->GetPositionBuffer());
-    EXPECT_EQ(Gpu.Shapes.GpuPreviousPositionBuffer, GpuSolver->GetPreviousPositionBuffer());
+    EXPECT_NE(Gpu.Shapes.GpuPositionBuffer, nullptr);
+    EXPECT_EQ(Gpu.Shapes.GpuPositionBuffer, &GpuSolver->GetPositionBuffer());
+    EXPECT_EQ(Gpu.Shapes.GpuPreviousPositionBuffer, &GpuSolver->GetPreviousPositionBuffer());
     EXPECT_EQ(Gpu.Shapes.GpuAlpha, 0.25f);
     EXPECT_EQ(Gpu.Shapes.GpuOrigin, glm::vec3(1.f, 2.f, 3.f));
     EXPECT_LT(LargestShapeDifference(), Near);
 
     // Without a solver on the GPU there is nothing there.
     EXPECT_TRUE(Cpu.Shapes.GpuShapes.empty());
-    EXPECT_EQ(Cpu.Shapes.GpuPositionBuffer, 0u);
-    EXPECT_EQ(Cpu.Shapes.GpuPreviousPositionBuffer, 0u);
+    EXPECT_EQ(Cpu.Shapes.GpuPositionBuffer, nullptr);
+    EXPECT_EQ(Cpu.Shapes.GpuPreviousPositionBuffer, nullptr);
 }
 
 TEST_F(GpuPhysicsSystemTest, TheShapesOfTheClothsAreWrittenFromScratch) {
@@ -976,10 +976,10 @@ TEST_F(GpuPhysicsSystemTest, TheDebugLinesAreDrawnWhereTheParticlesAreWithoutRea
     EXPECT_EQ(Gpu.Debug.Lines.size(), 22u);
     EXPECT_EQ(Cpu.Debug.Lines.size(), 22u + 4u + 5u * 3u);
     // Who draws them is told where they are: all the particles and the constraints of the solver, in its buffers.
-    EXPECT_EQ(Gpu.Lines.PositionBuffer, GpuSolver->GetPositionBuffer());
-    EXPECT_EQ(Gpu.Lines.PreviousPositionBuffer, GpuSolver->GetPreviousPositionBuffer());
-    EXPECT_EQ(Gpu.Lines.RadiusBuffer, GpuSolver->GetVelocityBuffer());
-    EXPECT_NE(Gpu.Lines.ConstraintBuffer, 0u);
+    EXPECT_EQ(Gpu.Lines.PositionBuffer, &GpuSolver->GetPositionBuffer());
+    EXPECT_EQ(Gpu.Lines.PreviousPositionBuffer, &GpuSolver->GetPreviousPositionBuffer());
+    EXPECT_EQ(Gpu.Lines.RadiusBuffer, &GpuSolver->GetVelocityBuffer());
+    EXPECT_NE(Gpu.Lines.ConstraintBuffer, nullptr);
     EXPECT_EQ(Gpu.Lines.ParticleCount, GpuSolver->GetParticleCount());
     EXPECT_EQ(Gpu.Lines.ConstraintCount, GpuSolver->GetDistanceConstraints().size());
     EXPECT_EQ(Gpu.Lines.Alpha, 0.25f);
@@ -1158,7 +1158,7 @@ protected:
     // frame, given its number.
     template<typename Change>
     void RunScene(const char* const name, const entt::entity cloth, const int frames, const Change& change) {
-        if (!HasOpenGL()) {
+        if (IsSkipped()) {
             return;
         }
         ThroughItself gpu{};

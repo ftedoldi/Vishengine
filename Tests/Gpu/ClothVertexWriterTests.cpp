@@ -2,28 +2,35 @@
 // meshes. What it writes for a cloth is tested where it is used (ClothMeshSystemTests).
 
 #include "Support/GlmTesting.h"
-#include "Support/OpenGLTest.h"
+#include "Support/GpuTest.h"
 
+#include "Platform/GpuBuffer.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
 #include "Platform/Paths.h"
 #include "RenderingComponents/ClothVertexWriter.h"
 
 #include <entt/entt.hpp>
 
-#include <array>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace {
 
-class ClothVertexWriterTest : public OpenGLTest {
+constexpr std::size_t BufferCount{4};
+
+class ClothVertexWriterTest : public GpuTest {
 protected:
     void SetUp() override {
-        OpenGLTest::SetUp();
-        if (!HasOpenGL()) {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
             return;
         }
-        Writer = std::make_unique<ClothVertexWriter>(Paths::GetShadersDirectory());
-        glCreateBuffers(static_cast<GLsizei>(Buffers.size()), Buffers.data());
+        Writer = std::make_unique<ClothVertexWriter>(Device(), Paths::GetSpirvDirectory());
+        for (auto buffer{0uz}; buffer < BufferCount; ++buffer) {
+            Buffers.emplace_back(Device(), GpuBufferUsage::Storage);
+        }
     }
 
     // The particles are there, and were there before: one after the other. As many vertices, anywhere.
@@ -33,12 +40,12 @@ protected:
         for (const auto position : positions) {
             particles.emplace_back(position, 1.f);
         }
-        for (const auto buffer : {Buffers[0], Buffers[1]}) {
-            glNamedBufferData(buffer, static_cast<GLsizeiptr>(particles.size() * sizeof(glm::vec4)), particles.data(), GL_DYNAMIC_DRAW);
+        for (const auto buffer : {0uz, 1uz}) {
+            Buffers[buffer].SetData(particles);
         }
         const std::vector<glm::vec3> nowhere(positions.size(), glm::vec3{-1000.f});
-        for (const auto buffer : {Buffers[2], Buffers[3]}) {
-            glNamedBufferData(buffer, static_cast<GLsizeiptr>(nowhere.size() * sizeof(glm::vec3)), nowhere.data(), GL_DYNAMIC_DRAW);
+        for (const auto buffer : {2uz, 3uz}) {
+            Buffers[buffer].SetData(nowhere);
         }
     }
 
@@ -48,14 +55,14 @@ protected:
 
     std::vector<glm::vec3> ReadVertices(const std::size_t count) {
         std::vector<glm::vec3> vertices(count);
-        glGetNamedBufferSubData(Buffers[2], 0, static_cast<GLsizeiptr>(count * sizeof(glm::vec3)), vertices.data());
+        Device().GetCommands().Read(Buffers[2], 0, std::as_writable_bytes(std::span{vertices}));
         return vertices;
     }
 
     std::unique_ptr<ClothVertexWriter> Writer{};
 
     // Where the particles are, where they were, the positions and the normals of the vertices.
-    std::array<GLuint, 4> Buffers{};
+    std::vector<GpuBuffer> Buffers{};
 };
 
 // A square of four particles, flat, from corner.
@@ -79,7 +86,7 @@ TEST_F(ClothVertexWriterTest, MoreClothsThanADispatchHasRowsAreAllWritten) {
     }
     SetParticles(particles);
     Write(cloths, owners);
-    glFinish();
+    Device().FlushAndWait();
 
     const auto vertices{ReadVertices(count)};
     const auto bounds{Writer->TakeBounds()};
@@ -106,7 +113,7 @@ TEST_F(ClothVertexWriterTest, TheBoxesThatComeAreTheOnesOfTheCallThatAskedForThe
     Write(two, owners);
     // While the boxes of the first call are still to come: this one asks for none, and writes its vertices all the same.
     Write(another, otherOwners);
-    glFinish();
+    Device().FlushAndWait();
     {
         const auto bounds{Writer->TakeBounds()};
         ASSERT_EQ(bounds.size(), 2u);
@@ -122,7 +129,7 @@ TEST_F(ClothVertexWriterTest, TheBoxesThatComeAreTheOnesOfTheCallThatAskedForThe
 
     // None are awaited any more: the next call asks for its own.
     Write(another, otherOwners);
-    glFinish();
+    Device().FlushAndWait();
     const auto bounds{Writer->TakeBounds()};
     ASSERT_EQ(bounds.size(), 1u);
     EXPECT_EQ(bounds[0].Owner, entt::entity{5});
@@ -132,6 +139,6 @@ TEST_F(ClothVertexWriterTest, TheBoxesThatComeAreTheOnesOfTheCallThatAskedForThe
 
 TEST_F(ClothVertexWriterTest, WithoutClothsNothingIsAskedOfTheGpu) {
     Write({}, {});
-    glFinish();
+    Device().FlushAndWait();
     EXPECT_TRUE(Writer->TakeBounds().empty());
 }
