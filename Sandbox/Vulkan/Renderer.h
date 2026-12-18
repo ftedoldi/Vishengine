@@ -4,13 +4,15 @@
 
 #include <vulkan/vulkan.h>
 
+#include <array>
 #include <cstdint>
 
 class Context;
 class Swapchain;
 
-// Draws one frame at a time: records its commands in a command buffer, sends them to the queue and has the image shown. OpenGL has
-// the driver do it as each gl call is made, and glfwSwapBuffers show the image (Core/Window.cpp:152).
+// Draws frames: records the commands of each in a command buffer, sends them to the queue and has the image shown. OpenGL has the
+// driver do it as each gl call is made, and glfwSwapBuffers show the image (Core/Window.cpp:152). Two frames are in flight: the CPU
+// records one while the GPU runs the other.
 class Renderer {
 public:
     // The swapchain is only looked at to know the format of its images.
@@ -30,20 +32,31 @@ public:
     [[nodiscard]] bool Draw(const Swapchain& swapchain);
 
 private:
-    void _record(const Swapchain& swapchain, uint32_t imageIndex);
+    // What the GPU reads and writes while a frame runs: each frame in flight has its own, so that recording the next frame does not
+    // touch what the running one uses.
+    struct Frame {
+        VkCommandBuffer commandBuffer{};
+
+        // Signalled when the swapchain has an image ready to draw on.
+        VkSemaphore imageAvailable{};
+
+        // Signalled when the GPU is done with the frame: until then nothing above is touched.
+        VkFence done{};
+    };
+
+    static constexpr uint32_t FramesInFlight{2};
+
+    void _record(const Swapchain& swapchain, uint32_t imageIndex, const Frame& frame);
 
     const Context& _context;
 
     Pipeline _pipeline;
 
-    // Where the command buffer is allocated from, for one queue family.
+    // Where the command buffers are allocated from, for one queue family.
     VkCommandPool _commandPool{};
 
-    VkCommandBuffer _commandBuffer{};
+    std::array<Frame, FramesInFlight> _frames{};
 
-    // Signalled when the swapchain has an image ready to draw on.
-    VkSemaphore _imageAvailable{};
-
-    // Signalled when the GPU is done with the last frame: until then the command buffer is not touched.
-    VkFence _frameDone{};
+    // The frame that the next call of Draw records.
+    uint32_t _frameIndex{};
 };

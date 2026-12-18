@@ -148,7 +148,10 @@ done and why.
   SPIR-V by `glslc` at build time. The commands of a frame are recorded in a command buffer and then sent to the queue; the image goes
   through acquire, draw, present, ordered by two semaphores and a fence. The viewport has a negative height, so that y points up as in
   OpenGL, and the triangle has the same winding and culling as the engine's OpenGL.
-- One frame is in flight: the CPU waits for the fence of the last frame at the start of `Renderer::Draw`. Two frames in flight come next.
+- Session 4, two frames in flight: what the GPU uses while a frame runs (command buffer, "image ready" semaphore, "frame done"
+  fence) is made twice, in the slots of `Renderer::Frame`. `Draw` waits only for the fence of its slot, so the CPU records one frame
+  while the GPU runs the other. The "drawing done" semaphores stay one for each swapchain image, and the swapchain waits for the
+  whole GPU when it is made again (rare). Deferred destruction of buffers is for phase 2.
 - The sandbox follows `claude-skills/cpp-modern-ecs`, since phases 1-4 are written from it: `Log` and `Paths` of the engine are
   compiled into it, helpers are functions, a constructor that throws ends the program.
-- Next: two frames in flight, then a compute shader that writes a buffer that the triangle reads.
+- Next: a compute shader that writes a buffer that the triangle reads.
