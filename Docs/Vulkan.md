@@ -186,3 +186,18 @@ done and why.
   The executable is `VishengineGpuTests` (`Tests/Gpu/`), with shaders in `Tests/Shaders/` that glslc compiles when it is built.
 - The device is `VISHENGINE_VULKAN_VALIDATION=0` to run without the validation layer (the benchmarks).
 
+## Phase 2: images, render targets, draws, the swapchain
+
+- `Platform/GpuImage` (a 2D image and its view, as a texture or a renderbuffer), `GpuSampler` (the settings of a sampler: the device keeps one
+  for each, `GpuDevice::GetSampler`), `GpuPipeline::Graphics` (vertex and fragment SPIR-V, the layout of the vertices, the formats of the
+  images drawn on), `GpuSwapchain` (the images of a window; `GetImage()` takes the one of the frame, `Present()` sends the frame and shows it).
+- `GpuCommands` keeps the render target as `glBindFramebuffer` did: `SetRenderTarget`, `SetViewport`, `ClearRenderTarget`, `SetCullBackFaces`,
+  `Draw`, `DrawIndexedIndirect`. The scope of a render target (`vkCmdBeginRendering`) is begun by the first draw and ended by anything that cannot
+  be inside it: a copy, a dispatch, a barrier, another target. The images that were drawn on are then in the layout for the shaders, so
+  sampling one needs nothing. Layouts are known by the commands, by the handle of the image, and change when they must.
+- A draw has the y up of OpenGL: the viewport has a negative height, so what is drawn is stored from the top row, and the textures that are
+  read in the shaders from a framebuffer, and the images shown by the editor, are not flipped (Phase 0.2).
+- Dynamic state: viewport, scissor and the culling of back faces, so that one pipeline does for materials of one side and of two.
+- A binding that has nothing (a sampler number before something is bound) holds a white texel or a far depth: a shader never reads a
+  descriptor that does not exist.
+

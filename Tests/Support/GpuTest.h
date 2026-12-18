@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -12,6 +13,10 @@
 #include <vector>
 
 class GpuBuffer;
+class GpuImage;
+
+// A texel of a 4-channel image of 8 bits.
+using Texel = std::array<uint8_t, 4>;
 
 // Gives every test the one GpuDevice of the test program, without a window. The test fails if the Vulkan validation layer says anything
 // while it runs, and everything it sent to the GPU is done when it ends.
@@ -34,4 +39,7 @@ protected:
 
     // A buffer of the words, for the shaders to read and write.
     [[nodiscard]] static GpuBuffer MakeWords(std::span<const uint32_t> words);
+
+    // The texels of an image of 4 channels of 8 bits, the rows from the top one.
+    [[nodiscard]] static std::vector<Texel> ReadTexels(const GpuImage& image);
 };

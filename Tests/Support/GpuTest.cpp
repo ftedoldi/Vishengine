@@ -3,6 +3,7 @@
 #include "Core/Log.h"
 #include "Platform/GpuBuffer.h"
 #include "Platform/GpuCommands.h"
+#include "Platform/GpuImage.h"
 #include "Platform/Paths.h"
 
 #include <cstdlib>
@@ -79,4 +80,10 @@ GpuBuffer GpuTest::MakeWords(const std::span<const uint32_t> words) {
     GpuBuffer buffer{Device(), GpuBufferUsage::Storage};
     buffer.SetData(words);
     return buffer;
+}
+
+std::vector<Texel> GpuTest::ReadTexels(const GpuImage& image) {
+    std::vector<Texel> texels(static_cast<std::size_t>(image.GetWidth()) * image.GetHeight());
+    Device().GetCommands().ReadImage(image, 0, 0, image.GetWidth(), image.GetHeight(), std::as_writable_bytes(std::span{texels}));
+    return texels;
 }

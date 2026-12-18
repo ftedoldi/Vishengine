@@ -6,6 +6,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -46,6 +47,11 @@ VkShaderModule CreateShaderModule(const VkDevice device, const std::filesystem::
     return module;
 }
 
+
+VkPipelineShaderStageCreateInfo ShaderStage(const VkShaderStageFlagBits stage, const VkShaderModule module) {
+    return {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = stage, .module = module, .pName = "main"};
+}
+
 }
 
 GpuPipeline::GpuPipeline(GpuDevice& device, const VkPipeline pipeline, const VkPipelineBindPoint bindPoint)
@@ -63,6 +69,102 @@ GpuPipeline GpuPipeline::Compute(GpuDevice& device, const std::filesystem::path&
     vkDestroyShaderModule(device.GetDevice(), shader, nullptr);
     Check(result, std::format("vkCreateComputePipelines for {}", Paths::ToUtf8(spirvFile)));
     return GpuPipeline{device, pipeline, VK_PIPELINE_BIND_POINT_COMPUTE};
+}
+
+GpuPipeline GpuPipeline::Graphics(GpuDevice& device, const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile,
+                                  const GpuGraphicsState& state) {
+    const VkDevice vkDevice{device.GetDevice()};
+    const VkShaderModule vertexShader{CreateShaderModule(vkDevice, vertexFile)};
+    const VkShaderModule fragmentShader{CreateShaderModule(vkDevice, fragmentFile)};
+    const std::array stages{ShaderStage(VK_SHADER_STAGE_VERTEX_BIT, vertexShader), ShaderStage(VK_SHADER_STAGE_FRAGMENT_BIT, fragmentShader)};
+
+    // The meshes have a buffer for each of their three attributes.
+    constexpr std::array<VkVertexInputBindingDescription, 3> meshBindings{{{0, 12, VK_VERTEX_INPUT_RATE_VERTEX},
+                                                                           {1, 8, VK_VERTEX_INPUT_RATE_VERTEX},
+                                                                           {2, 12, VK_VERTEX_INPUT_RATE_VERTEX}}};
+    constexpr std::array<VkVertexInputAttributeDescription, 3> meshAttributes{{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+                                                                               {1, 1, VK_FORMAT_R32G32_SFLOAT, 0},
+                                                                               {2, 2, VK_FORMAT_R32G32B32_SFLOAT, 0}}};
+    VkPipelineVertexInputStateCreateInfo vertexInput{.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    if (state.VertexLayout != GpuVertexLayout::None) {
+        const bool isMesh{state.VertexLayout == GpuVertexLayout::Meshes};
+        vertexInput.vertexBindingDescriptionCount = isMesh ? 3u : 1u;
+        vertexInput.pVertexBindingDescriptions = meshBindings.data();
+        vertexInput.vertexAttributeDescriptionCount = isMesh ? 3u : 1u;
+        vertexInput.pVertexAttributeDescriptions = meshAttributes.data();
+    }
+    const VkPipelineInputAssemblyStateCreateInfo inputAssembly{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+        .topology = state.Topology == GpuTopology::Lines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+    };
+    // One viewport and one scissor, whose values are set when drawing (dynamic state below).
+    const VkPipelineViewportStateCreateInfo viewport{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+        .viewportCount = 1,
+        .scissorCount = 1,
+    };
+    // As the OpenGL of the engine: a front face is counter-clockwise.
+    const VkPipelineRasterizationStateCreateInfo rasterization{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+        .polygonMode = VK_POLYGON_MODE_FILL,
+        .cullMode = VK_CULL_MODE_BACK_BIT,
+        .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
+        .lineWidth = 1.f,
+    };
+    const VkPipelineMultisampleStateCreateInfo multisample{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
+    };
+    const bool hasDepth{state.DepthFormat != VK_FORMAT_UNDEFINED};
+    const VkPipelineDepthStencilStateCreateInfo depthStencil{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+        .depthTestEnable = hasDepth ? VK_TRUE : VK_FALSE,
+        .depthWriteEnable = hasDepth ? VK_TRUE : VK_FALSE,
+        .depthCompareOp = VK_COMPARE_OP_LESS,
+    };
+    // No blending: what is drawn replaces what was there.
+    const std::vector<VkPipelineColorBlendAttachmentState> blendAttachments(
+        state.ColorFormats.size(), VkPipelineColorBlendAttachmentState{.blendEnable = VK_FALSE,
+                                                                       .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                                                                         VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT});
+    const VkPipelineColorBlendStateCreateInfo blend{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+        .attachmentCount = static_cast<uint32_t>(blendAttachments.size()),
+        .pAttachments = blendAttachments.data(),
+    };
+    constexpr std::array dynamicStates{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE};
+    const VkPipelineDynamicStateCreateInfo dynamic{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+        .dynamicStateCount = static_cast<uint32_t>(dynamicStates.size()),
+        .pDynamicStates = dynamicStates.data(),
+    };
+    const VkPipelineRenderingCreateInfo rendering{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
+        .colorAttachmentCount = static_cast<uint32_t>(state.ColorFormats.size()),
+        .pColorAttachmentFormats = state.ColorFormats.data(),
+        .depthAttachmentFormat = state.DepthFormat,
+    };
+    const VkGraphicsPipelineCreateInfo info{
+        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+        .pNext = &rendering,
+        .stageCount = static_cast<uint32_t>(stages.size()),
+        .pStages = stages.data(),
+        .pVertexInputState = &vertexInput,
+        .pInputAssemblyState = &inputAssembly,
+        .pViewportState = &viewport,
+        .pRasterizationState = &rasterization,
+        .pMultisampleState = &multisample,
+        .pDepthStencilState = &depthStencil,
+        .pColorBlendState = &blend,
+        .pDynamicState = &dynamic,
+        .layout = device.GetPipelineLayout(),
+    };
+    VkPipeline pipeline{};
+    const VkResult result{vkCreateGraphicsPipelines(vkDevice, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline)};
+    vkDestroyShaderModule(vkDevice, vertexShader, nullptr);
+    vkDestroyShaderModule(vkDevice, fragmentShader, nullptr);
+    Check(result, std::format("vkCreateGraphicsPipelines for {}", Paths::ToUtf8(vertexFile)));
+    return GpuPipeline{device, pipeline, VK_PIPELINE_BIND_POINT_GRAPHICS};
 }
 
 GpuPipeline::~GpuPipeline() {

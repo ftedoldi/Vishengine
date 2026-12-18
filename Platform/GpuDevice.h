@@ -1,11 +1,14 @@
 #pragma once
 
+#include "Platform/GpuSampler.h"
+
 #include <vulkan/vulkan_core.h>
 
 #include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 struct VmaAllocator_T;
@@ -78,6 +81,9 @@ public:
     uint64_t EndFrame(const GpuSubmitSync& sync = {});
 
 #pragma endregion
+
+    // The sampler with these settings: made the first time, and kept until the device is destroyed.
+    [[nodiscard]] VkSampler GetSampler(const GpuSamplerDesc& description);
 
     // Destroys something when the commands recorded until now are done: it may be in use until then.
     void Retire(std::move_only_function<void()> destroy);
@@ -153,6 +159,8 @@ private:
     std::vector<VkCommandBuffer> _freeCommandBuffers{};
 
     std::vector<SentCommandBuffer> _sentCommandBuffers{};
+
+    std::vector<std::pair<GpuSamplerDesc, VkSampler>> _samplers{};
 
     VkDescriptorSetLayout _descriptorSetLayout{};
 

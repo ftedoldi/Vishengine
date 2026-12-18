@@ -1,0 +1,239 @@
+#include "GpuSwapchain.h"
+
+#include "Core/Log.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/VulkanCheck.h"
+
+#include <vulkan/vulkan.h>
+
+#include <GLFW/glfw3.h>
+
+#include <algorithm>
+#include <limits>
+#include <vector>
+
+namespace {
+
+using VE::Vulkan::Check;
+
+// The images are not read as sampled or copied from: they are drawn on and copied to.
+constexpr VkImageUsageFlags ImageUsage{VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT};
+
+// UNORM: the engine does no gamma work, and an _SRGB format would convert on every write.
+constexpr VkFormat PreferredFormat{VK_FORMAT_B8G8R8A8_UNORM};
+
+VkSemaphore MakeSemaphore(const VkDevice device) {
+    const VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    VkSemaphore semaphore{};
+    Check(vkCreateSemaphore(device, &info, nullptr, &semaphore), "vkCreateSemaphore");
+    return semaphore;
+}
+
+VkSurfaceFormatKHR ChooseFormat(const VkPhysicalDevice physicalDevice, const VkSurfaceKHR surface) {
+    uint32_t count{};
+    Check(vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &count, nullptr), "vkGetPhysicalDeviceSurfaceFormatsKHR");
+    std::vector<VkSurfaceFormatKHR> formats(count);
+    Check(vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &count, formats.data()), "vkGetPhysicalDeviceSurfaceFormatsKHR");
+    const auto preferred{std::ranges::find_if(formats, [](const VkSurfaceFormatKHR& format) {
+        return format.format == PreferredFormat && format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+    })};
+    return preferred != formats.end() ? *preferred : formats.front();
+}
+
+// FIFO waits for the display: glfwSwapInterval(1), and every GPU has it. Without that, the image is shown at once if the GPU can.
+VkPresentModeKHR ChoosePresentMode(const VkPhysicalDevice physicalDevice, const VkSurfaceKHR surface, const bool isVSyncOn) {
+    if (isVSyncOn) {
+        return VK_PRESENT_MODE_FIFO_KHR;
+    }
+    uint32_t count{};
+    Check(vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, &count, nullptr), "vkGetPhysicalDeviceSurfacePresentModesKHR");
+    std::vector<VkPresentModeKHR> modes(count);
+    Check(vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, &count, modes.data()), "vkGetPhysicalDeviceSurfacePresentModesKHR");
+    return std::ranges::contains(modes, VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
+}
+
+}
+
+GpuSwapchain::GpuSwapchain(GpuDevice& device, GLFWwindow* const window, const bool isVSyncOn) : _device{device}, _window{window}, _isVSyncOn{isVSyncOn} {
+    Check(glfwCreateWindowSurface(_device.GetInstance(), _window, nullptr, &_surface), "glfwCreateWindowSurface");
+    for (auto& semaphore : _imageAvailable) {
+        semaphore = MakeSemaphore(_device.GetDevice());
+    }
+    _create();
+}
+
+GpuSwapchain::~GpuSwapchain() {
+    _device.FlushAndWait();
+    _destroyImages();
+    if (_swapchain != VK_NULL_HANDLE) {
+        vkDestroySwapchainKHR(_device.GetDevice(), _swapchain, nullptr);
+    }
+    for (const auto semaphore : _imageAvailable) {
+        vkDestroySemaphore(_device.GetDevice(), semaphore, nullptr);
+    }
+    vkDestroySurfaceKHR(_device.GetInstance(), _surface, nullptr);
+}
+
+const GpuImage* GpuSwapchain::GetImage() {
+    if (_hasImage) {
+        return &_images[_imageIndex];
+    }
+    // Made again when the window changes size, or when the mode is not the wanted one.
+    for (int attempt{0}; attempt < 3; ++attempt) {
+        if (_swapchain == VK_NULL_HANDLE || _isStale) {
+            if (!_create()) {
+                return nullptr;
+            }
+        }
+        const VkResult acquired{vkAcquireNextImageKHR(_device.GetDevice(), _swapchain, std::numeric_limits<uint64_t>::max(), _imageAvailable[_frameSlot],
+                                                      VK_NULL_HANDLE, &_imageIndex)};
+        if (acquired == VK_ERROR_OUT_OF_DATE_KHR) {
+            _isStale = true;
+            continue;
+        }
+        if (acquired == VK_SUBOPTIMAL_KHR) {
+            // It gives an image all the same: the next one is of the new size.
+            _isStale = true;
+        } else {
+            Check(acquired, "vkAcquireNextImageKHR");
+        }
+        _hasImage = true;
+        // What the image holds does not matter: the first thing done with it makes it what it needs.
+        _device.GetCommands().ForgetImage(_handles[_imageIndex], _views[_imageIndex]);
+        return &_images[_imageIndex];
+    }
+    return nullptr;
+}
+
+void GpuSwapchain::SetVSync(const bool isOn) {
+    if (isOn != _isVSyncOn) {
+        _isVSyncOn = isOn;
+        _isStale = true;
+    }
+}
+
+void GpuSwapchain::Present() {
+    if (!_hasImage) {
+        _device.EndFrame();
+        return;
+    }
+    _device.GetCommands().Transition(_images[_imageIndex], VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    const VkSemaphore renderFinished{_renderFinished[_imageIndex]};
+    _device.EndFrame({.ImageAvailable = _imageAvailable[_frameSlot], .RenderFinished = renderFinished});
+
+    const VkPresentInfoKHR info{
+        .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+        .waitSemaphoreCount = 1,
+        .pWaitSemaphores = &renderFinished,
+        .swapchainCount = 1,
+        .pSwapchains = &_swapchain,
+        .pImageIndices = &_imageIndex,
+    };
+    const VkResult presented{vkQueuePresentKHR(_device.GetQueue(), &info)};
+    if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR) {
+        _isStale = true;
+    } else {
+        Check(presented, "vkQueuePresentKHR");
+    }
+    _frameSlot = (_frameSlot + 1) % GpuDevice::FramesInFlight;
+    _hasImage = false;
+}
+
+VkFormat GpuSwapchain::GetFormat() const {
+    return _format;
+}
+
+VkExtent2D GpuSwapchain::GetExtent() const {
+    return _extent;
+}
+
+bool GpuSwapchain::_create() {
+    int width{};
+    int height{};
+    glfwGetFramebufferSize(_window, &width, &height);
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    const VkPhysicalDevice physicalDevice{_device.GetPhysicalDevice()};
+    VkSurfaceCapabilitiesKHR capabilities{};
+    Check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, _surface, &capabilities), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
+    // A minimized window has a surface of no size, and no swapchain can have that size.
+    if (capabilities.currentExtent.width == 0 || capabilities.currentExtent.height == 0) {
+        return false;
+    }
+    const VkSurfaceFormatKHR format{ChooseFormat(physicalDevice, _surface)};
+    const VkExtent2D extent{capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()
+                                ? capabilities.currentExtent
+                                : VkExtent2D{std::clamp(static_cast<uint32_t>(width), capabilities.minImageExtent.width, capabilities.maxImageExtent.width),
+                                             std::clamp(static_cast<uint32_t>(height), capabilities.minImageExtent.height, capabilities.maxImageExtent.height)}};
+    uint32_t imageCount{capabilities.minImageCount + 1};
+    if (capabilities.maxImageCount > 0) {
+        imageCount = std::min(imageCount, capabilities.maxImageCount);
+    }
+
+    // The images that go are used by the frames in flight until the GPU is done with them.
+    _device.FlushAndWait();
+    const VkSwapchainCreateInfoKHR info{
+        .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
+        .surface = _surface,
+        .minImageCount = imageCount,
+        .imageFormat = format.format,
+        .imageColorSpace = format.colorSpace,
+        .imageExtent = extent,
+        .imageArrayLayers = 1,
+        .imageUsage = ImageUsage,
+        .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .preTransform = capabilities.currentTransform,
+        .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+        .presentMode = ChoosePresentMode(physicalDevice, _surface, _isVSyncOn),
+        .clipped = VK_TRUE,
+        .oldSwapchain = _swapchain,
+    };
+    VkSwapchainKHR swapchain{};
+    Check(vkCreateSwapchainKHR(_device.GetDevice(), &info, nullptr, &swapchain), "vkCreateSwapchainKHR");
+    _destroyImages();
+    if (_swapchain != VK_NULL_HANDLE) {
+        vkDestroySwapchainKHR(_device.GetDevice(), _swapchain, nullptr);
+    }
+    _swapchain = swapchain;
+    _format = format.format;
+    _extent = extent;
+    _isStale = false;
+    _hasImage = false;
+
+    uint32_t actualCount{};
+    Check(vkGetSwapchainImagesKHR(_device.GetDevice(), _swapchain, &actualCount, nullptr), "vkGetSwapchainImagesKHR");
+    _handles.resize(actualCount);
+    Check(vkGetSwapchainImagesKHR(_device.GetDevice(), _swapchain, &actualCount, _handles.data()), "vkGetSwapchainImagesKHR");
+    for (const VkImage handle : _handles) {
+        const VkImageViewCreateInfo viewInfo{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+            .image = handle,
+            .viewType = VK_IMAGE_VIEW_TYPE_2D,
+            .format = _format,
+            .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
+        };
+        VkImageView view{};
+        Check(vkCreateImageView(_device.GetDevice(), &viewInfo, nullptr, &view), "vkCreateImageView");
+        _views.push_back(view);
+        _images.push_back(GpuImage::Wrap(handle, view, _format, _extent.width, _extent.height));
+        _renderFinished.push_back(MakeSemaphore(_device.GetDevice()));
+    }
+    Log::Info("Swapchain {}x{}, {} images, {}", _extent.width, _extent.height, actualCount, _isVSyncOn ? "with vsync" : "without vsync");
+    return true;
+}
+
+void GpuSwapchain::_destroyImages() {
+    // The GPU was waited for.
+    for (auto index{0uz}; index < _handles.size(); ++index) {
+        _device.GetCommands().ForgetImage(_handles[index], _views[index]);
+        vkDestroyImageView(_device.GetDevice(), _views[index], nullptr);
+    }
+    for (const auto semaphore : _renderFinished) {
+        vkDestroySemaphore(_device.GetDevice(), semaphore, nullptr);
+    }
+    _handles.clear();
+    _views.clear();
+    _images.clear();
+    _renderFinished.clear();
+}

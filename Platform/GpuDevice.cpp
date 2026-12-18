@@ -395,6 +395,9 @@ GpuDevice::~GpuDevice() {
         retired.Destroy();
     }
     _retired.clear();
+    for (const auto& [description, sampler] : _samplers) {
+        vkDestroySampler(_device, sampler, nullptr);
+    }
     vkDestroyPipelineLayout(_device, _pipelineLayout, nullptr);
     vkDestroyDescriptorSetLayout(_device, _descriptorSetLayout, nullptr);
     vkDestroyCommandPool(_device, _commandPool, nullptr);
@@ -502,6 +505,30 @@ uint64_t GpuDevice::EndFrame(const GpuSubmitSync& sync) {
 }
 
 #pragma endregion
+
+VkSampler GpuDevice::GetSampler(const GpuSamplerDesc& description) {
+    if (const auto found{std::ranges::find(_samplers, description, &std::pair<GpuSamplerDesc, VkSampler>::first)}; found != _samplers.end()) {
+        return found->second;
+    }
+    const VkSamplerCreateInfo info{
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .magFilter = description.MagFilter,
+        .minFilter = description.MinFilter,
+        .mipmapMode = description.MipmapMode,
+        .addressModeU = description.WrapU,
+        .addressModeV = description.WrapV,
+        .addressModeW = description.WrapV,
+        .compareEnable = description.Compare ? VK_TRUE : VK_FALSE,
+        .compareOp = VK_COMPARE_OP_LESS_OR_EQUAL,
+        .minLod = 0.f,
+        .maxLod = description.UsesMipmaps ? VK_LOD_CLAMP_NONE : 0.f,
+        .borderColor = description.Border,
+    };
+    VkSampler sampler{};
+    Check(vkCreateSampler(_device, &info, nullptr, &sampler), "vkCreateSampler");
+    _samplers.emplace_back(description, sampler);
+    return sampler;
+}
 
 void GpuDevice::Retire(std::move_only_function<void()> destroy) {
     _retired.push_back({.Serial = _nextSerial, .Destroy = std::move(destroy)});

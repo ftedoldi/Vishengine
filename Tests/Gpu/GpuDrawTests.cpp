@@ -1,0 +1,251 @@
+#include "Platform/GpuBuffer.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
+#include "Platform/GpuImage.h"
+#include "Platform/GpuPipeline.h"
+#include "Shaders/GlslShaders/Bindings.h"
+#include "Support/GpuTest.h"
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+namespace {
+
+// The block PushConstants of the test shaders (std140).
+struct DrawConstants {
+    std::array<float, 4> Color{};
+    float Depth{0.f};
+    float Lod{0.f};
+};
+
+constexpr VkFormat ColorFormat{VK_FORMAT_R8G8B8A8_UNORM};
+constexpr uint32_t Size{8};
+
+GpuImageSpec ColorSpec(const uint32_t width = Size, const uint32_t height = Size) {
+    return {.Width = width, .Height = height, .Format = ColorFormat, .MipLevels = 1, .Usage = GpuImageUsage::ColorAttachment | GpuImageUsage::Sampled};
+}
+
+constexpr GpuImageSpec DepthSpec{.Width = Size, .Height = Size, .Format = VK_FORMAT_D32_SFLOAT, .MipLevels = 1,
+                                 .Usage = GpuImageUsage::DepthAttachment | GpuImageUsage::Sampled};
+
+GpuClear ClearTo(const float red, const float green, const float blue, const float alpha) {
+    return {.Color = VkClearColorValue{.float32 = {red, green, blue, alpha}}, .Depth = 1.f};
+}
+
+}
+
+class GpuDrawTest : public GpuTest {
+protected:
+    [[nodiscard]] static GpuPipeline SolidPipeline(const bool hasDepth = false) {
+        return GpuPipeline::Graphics(Device(), ShaderFile("Fullscreen.vert.spv"), ShaderFile("SolidColor.frag.spv"),
+                                     {.ColorFormats = {ColorFormat}, .DepthFormat = hasDepth ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_UNDEFINED});
+    }
+
+    static void Target(const GpuImage& color, const GpuImage* const depth = nullptr) {
+        const std::array colors{&color};
+        Device().GetCommands().SetRenderTarget(colors, depth);
+    }
+};
+
+TEST_F(GpuDrawTest, AnImageIsClearedToAColor) {
+    const GpuImage image{Device(), ColorSpec()};
+    Target(image);
+    Device().GetCommands().ClearRenderTarget(ClearTo(1.f, 0.f, 0.f, 1.f));
+    for (const auto& texel : ReadTexels(image)) {
+        EXPECT_EQ(texel, (Texel{255, 0, 0, 255}));
+    }
+}
+
+TEST_F(GpuDrawTest, ATriangleFillsATarget) {
+    auto pipeline{SolidPipeline()};
+    const GpuImage image{Device(), ColorSpec()};
+    auto& commands{Device().GetCommands()};
+    Target(image);
+    commands.ClearRenderTarget(ClearTo(0.f, 0.f, 0.f, 1.f));
+    commands.Use(pipeline);
+    commands.SetPushConstants(DrawConstants{.Color = {1.f, 0.4f, 0.f, 1.f}});
+    commands.Draw(3);
+    for (const auto& texel : ReadTexels(image)) {
+        EXPECT_EQ(texel, (Texel{255, 102, 0, 255}));
+    }
+}
+
+TEST_F(GpuDrawTest, TheDepthTestKeepsTheNearest) {
+    auto pipeline{SolidPipeline(true)};
+    const GpuImage image{Device(), ColorSpec()};
+    const GpuImage depth{Device(), DepthSpec};
+    auto& commands{Device().GetCommands()};
+    for (const bool isNearFirst : {true, false}) {
+        Target(image, &depth);
+        commands.ClearRenderTarget(ClearTo(0.f, 0.f, 0.f, 1.f));
+        commands.Use(pipeline);
+        const DrawConstants near{.Color = {0.f, 1.f, 0.f, 1.f}, .Depth = 0.25f};
+        const DrawConstants far{.Color = {1.f, 0.f, 0.f, 1.f}, .Depth = 0.75f};
+        commands.SetPushConstants(isNearFirst ? near : far);
+        commands.Draw(3);
+        commands.SetPushConstants(isNearFirst ? far : near);
+        commands.Draw(3);
+        for (const auto& texel : ReadTexels(image)) {
+            EXPECT_EQ(texel, (Texel{0, 255, 0, 255})) << (isNearFirst ? "near first" : "far first");
+        }
+    }
+}
+
+TEST_F(GpuDrawTest, ATextureIsSampledAfterItWasUploaded) {
+    // 2 x 2 texels, the first row of the image is the top row of the texture.
+    const std::vector<Texel> texels{{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}, {255, 255, 255, 255}};
+    const GpuImage texture{Device(), {.Width = 2, .Height = 2, .Format = ColorFormat, .MipLevels = 1, .Usage = GpuImageUsage::Sampled}};
+    auto& commands{Device().GetCommands()};
+    commands.Update(texture, 0, std::as_bytes(std::span{texels}));
+
+    auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Fullscreen.vert.spv"), ShaderFile("SampleTexture.frag.spv"), {.ColorFormats = {ColorFormat}})};
+    const GpuImage image{Device(), ColorSpec(2, 2)};
+    Target(image);
+    commands.ClearRenderTarget(ClearTo(0.f, 0.f, 0.f, 1.f));
+    commands.Use(pipeline);
+    commands.BindTexture(VE::Bindings::TextureDiffuseBinding, texture, Device().GetSampler({.MinFilter = VK_FILTER_NEAREST, .MagFilter = VK_FILTER_NEAREST}));
+    commands.SetPushConstants(DrawConstants{});
+    commands.Draw(3);
+    // The target has y up as in OpenGL: the rows of the texture come in the other order.
+    const auto result{ReadTexels(image)};
+    EXPECT_EQ(result[0], texels[2]);
+    EXPECT_EQ(result[1], texels[3]);
+    EXPECT_EQ(result[2], texels[0]);
+    EXPECT_EQ(result[3], texels[1]);
+}
+
+TEST_F(GpuDrawTest, MipmapsAreMadeFromTheFirstLevel) {
+    // 4 x 4 texels, the left half white and the right half black.
+    std::vector<Texel> texels(16);
+    for (uint32_t i{0}; i < 16; ++i) {
+        texels[i] = i % 4 < 2 ? Texel{255, 255, 255, 255} : Texel{0, 0, 0, 255};
+    }
+    const GpuImage texture{Device(), {.Width = 4, .Height = 4, .Format = ColorFormat, .MipLevels = 3, .Usage = GpuImageUsage::Sampled}};
+    auto& commands{Device().GetCommands()};
+    commands.Update(texture, 0, std::as_bytes(std::span{texels}));
+    commands.GenerateMipmaps(texture);
+
+    auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Fullscreen.vert.spv"), ShaderFile("SampleTexture.frag.spv"), {.ColorFormats = {ColorFormat}})};
+    const GpuImage image{Device(), ColorSpec(2, 2)};
+    Target(image);
+    commands.Use(pipeline);
+    commands.BindTexture(VE::Bindings::TextureDiffuseBinding, texture, Device().GetSampler({.MinFilter = VK_FILTER_NEAREST, .MagFilter = VK_FILTER_NEAREST, .UsesMipmaps = true}));
+    // The first mip level is 2 x 2: white on the left, black on the right.
+    commands.SetPushConstants(DrawConstants{.Lod = 1.f});
+    commands.Draw(3);
+    auto result{ReadTexels(image)};
+    EXPECT_EQ(result[0], (Texel{255, 255, 255, 255}));
+    EXPECT_EQ(result[1], (Texel{0, 0, 0, 255}));
+    // The last level is the average of all: half.
+    commands.SetPushConstants(DrawConstants{.Lod = 2.f});
+    commands.Draw(3);
+    result = ReadTexels(image);
+    EXPECT_NEAR(result[0][0], 128, 1);
+}
+
+TEST_F(GpuDrawTest, TheVerticesComeFromABuffer) {
+    auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Positions.vert.spv"), ShaderFile("SolidColor.frag.spv"),
+                                        {.VertexLayout = GpuVertexLayout::Positions, .ColorFormats = {ColorFormat}})};
+    const std::vector<std::array<float, 3>> corners{{-0.5f, -0.5f, 0.f}, {0.5f, -0.5f, 0.f}, {0.f, 0.5f, 0.f}};
+    GpuBuffer vertices{Device(), GpuBufferUsage::Vertex};
+    vertices.SetData(corners);
+    const GpuImage image{Device(), ColorSpec()};
+    auto& commands{Device().GetCommands()};
+    Target(image);
+    commands.ClearRenderTarget(ClearTo(0.f, 0.f, 0.f, 1.f));
+    commands.Use(pipeline);
+    commands.BindVertexBuffer(0, vertices);
+    commands.SetPushConstants(DrawConstants{.Color = {1.f, 1.f, 1.f, 1.f}});
+    commands.Draw(3);
+    const auto texels{ReadTexels(image)};
+    EXPECT_EQ(texels[4 * Size + 4], (Texel{255, 255, 255, 255})) << "the middle";
+    EXPECT_EQ(texels[0], (Texel{0, 0, 0, 255})) << "a corner";
+    // The base of the triangle is the lower one, as in OpenGL: the row 5 is just above it, the row 6 below it, the row 1 above its tip.
+    EXPECT_EQ(texels[5 * Size + 4], (Texel{255, 255, 255, 255}));
+    EXPECT_EQ(texels[6 * Size + 4], (Texel{0, 0, 0, 255}));
+    EXPECT_EQ(texels[1 * Size + 4], (Texel{0, 0, 0, 255}));
+}
+
+TEST_F(GpuDrawTest, ATriangleThatShowsItsBackIsLeftOutUnlessCullingIsOff) {
+    auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Positions.vert.spv"), ShaderFile("SolidColor.frag.spv"),
+                                        {.VertexLayout = GpuVertexLayout::Positions, .ColorFormats = {ColorFormat}})};
+    // Clockwise.
+    const std::vector<std::array<float, 3>> corners{{-0.5f, -0.5f, 0.f}, {0.f, 0.5f, 0.f}, {0.5f, -0.5f, 0.f}};
+    GpuBuffer vertices{Device(), GpuBufferUsage::Vertex};
+    vertices.SetData(corners);
+    const GpuImage image{Device(), ColorSpec()};
+    auto& commands{Device().GetCommands()};
+    Target(image);
+    commands.Use(pipeline);
+    commands.BindVertexBuffer(0, vertices);
+    commands.SetPushConstants(DrawConstants{.Color = {1.f, 1.f, 1.f, 1.f}});
+    for (const bool culls : {true, false}) {
+        commands.ClearRenderTarget(ClearTo(0.f, 0.f, 0.f, 1.f));
+        commands.SetCullBackFaces(culls);
+        commands.Draw(3);
+        EXPECT_EQ(ReadTexels(image)[4 * Size + 4], culls ? (Texel{0, 0, 0, 255}) : (Texel{255, 255, 255, 255}));
+    }
+}
+
+TEST_F(GpuDrawTest, AnIndexedIndirectDrawUsesTheCommandsOfABuffer) {
+    auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Positions.vert.spv"), ShaderFile("SolidColor.frag.spv"),
+                                        {.VertexLayout = GpuVertexLayout::Positions, .ColorFormats = {ColorFormat}})};
+    const std::vector<std::array<float, 3>> corners{{0.f, 0.f, 0.f}, {-0.5f, -0.5f, 0.f}, {0.5f, -0.5f, 0.f}, {0.f, 0.5f, 0.f}};
+    // Two triangles with the corner of the middle, the second with no instance: only the first is drawn.
+    const std::vector<uint32_t> indices{1, 2, 3, 0, 1, 2};
+    struct Command {
+        uint32_t IndexCount{};
+        uint32_t InstanceCount{};
+        uint32_t FirstIndex{};
+        int32_t BaseVertex{};
+        uint32_t BaseInstance{};
+    };
+    const std::vector<Command> drawCommands{{3, 1, 0, 0, 0}, {3, 0, 3, 0, 0}};
+    GpuBuffer vertices{Device(), GpuBufferUsage::Vertex};
+    vertices.SetData(corners);
+    GpuBuffer indexBuffer{Device(), GpuBufferUsage::Index};
+    indexBuffer.SetData(indices);
+    GpuBuffer commandBuffer{Device(), GpuBufferUsage::Indirect};
+    commandBuffer.SetData(drawCommands);
+    const GpuImage image{Device(), ColorSpec()};
+    auto& commands{Device().GetCommands()};
+    Target(image);
+    commands.ClearRenderTarget(ClearTo(0.f, 0.f, 0.f, 1.f));
+    commands.Use(pipeline);
+    commands.BindVertexBuffer(0, vertices);
+    commands.BindIndexBuffer(indexBuffer);
+    commands.SetPushConstants(DrawConstants{.Color = {1.f, 1.f, 1.f, 1.f}});
+    commands.DrawIndexedIndirect(commandBuffer, 0, 2);
+    EXPECT_EQ(ReadTexels(image)[4 * Size + 4], (Texel{255, 255, 255, 255}));
+}
+
+TEST_F(GpuDrawTest, WhatAComputeShaderWroteIsDrawnWithoutAnyoneSayingSo) {
+    auto compute{GpuPipeline::Compute(Device(), ShaderFile("WriteCorners.comp.spv"))};
+    auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("FromBuffer.vert.spv"), ShaderFile("SolidColor.frag.spv"), {.ColorFormats = {ColorFormat}})};
+    const GpuBuffer corners{Device(), GpuBufferUsage::Storage, 3 * 4 * sizeof(float)};
+    const GpuImage image{Device(), ColorSpec()};
+    auto& commands{Device().GetCommands()};
+    Target(image);
+    commands.ClearRenderTarget(ClearTo(0.f, 0.f, 0.f, 1.f));
+    commands.BindStorageBuffer(0, corners);
+    commands.Use(compute);
+    commands.Dispatch(1);
+    commands.Use(pipeline);
+    commands.SetPushConstants(DrawConstants{.Color = {1.f, 1.f, 1.f, 1.f}});
+    commands.Draw(3);
+    EXPECT_EQ(ReadTexels(image)[4 * Size + 4], (Texel{255, 255, 255, 255}));
+}
+
+TEST_F(GpuDrawTest, AnImageIsBlittedToAnotherOfAnotherSize) {
+    const GpuImage source{Device(), ColorSpec(2, 2)};
+    const GpuImage target{Device(), {.Width = 8, .Height = 4, .Format = VK_FORMAT_B8G8R8A8_UNORM, .MipLevels = 1, .Usage = GpuImageUsage::Sampled}};
+    auto& commands{Device().GetCommands()};
+    Target(source);
+    commands.ClearRenderTarget(ClearTo(1.f, 0.f, 0.f, 1.f));
+    commands.Blit(source, target);
+    // Red in a format of the order blue, green, red: the same color.
+    for (const auto& texel : ReadTexels(target)) {
+        EXPECT_EQ(texel, (Texel{0, 0, 255, 255})) << "as it is stored: blue, green, red, alpha";
+    }
+}

@@ -1,0 +1,98 @@
+#pragma once
+
+#include <vulkan/vulkan_core.h>
+
+#include <cstdint>
+
+struct VmaAllocation_T;
+
+class GpuDevice;
+
+// What an image is used for. It can always be copied from and to.
+enum class GpuImageUsage : uint32_t {
+    Sampled = 1,
+    ColorAttachment = 2,
+    DepthAttachment = 4,
+};
+
+[[nodiscard]] constexpr GpuImageUsage operator|(const GpuImageUsage first, const GpuImageUsage second) {
+    return static_cast<GpuImageUsage>(static_cast<uint32_t>(first) | static_cast<uint32_t>(second));
+}
+
+struct GpuImageSpec {
+    uint32_t Width{};
+    uint32_t Height{};
+    VkFormat Format{VK_FORMAT_R8G8B8A8_UNORM};
+    // The levels of its mipmap chain, the first one included.
+    uint32_t MipLevels{1};
+    GpuImageUsage Usage{GpuImageUsage::Sampled};
+};
+
+// A 2D image on the GPU, and a view of all of it. One made by default holds none. The commands know its layout (how the GPU arranges its
+// texels for a use: drawing on it, sampling it, copying it). OpenGL: a texture or a renderbuffer.
+class GpuImage {
+public:
+    GpuImage() = default;
+
+    // Holds nothing known.
+    GpuImage(GpuDevice& device, const GpuImageSpec& spec);
+
+    // An image that something else owns, e.g. one of a swapchain: it is not destroyed with this.
+    [[nodiscard]] static GpuImage Wrap(VkImage image, VkImageView view, VkFormat format, uint32_t width, uint32_t height);
+
+    ~GpuImage();
+
+    GpuImage(const GpuImage&) = delete("an image has one owner");
+
+    GpuImage& operator=(const GpuImage&) = delete("an image has one owner");
+
+    GpuImage(GpuImage&& other) noexcept;
+
+    GpuImage& operator=(GpuImage&& other) noexcept;
+
+#pragma region Getters
+
+    [[nodiscard]] VkImage GetHandle() const;
+
+    [[nodiscard]] VkImageView GetView() const;
+
+    [[nodiscard]] VkFormat GetFormat() const;
+
+    [[nodiscard]] uint32_t GetWidth() const;
+
+    [[nodiscard]] uint32_t GetHeight() const;
+
+    [[nodiscard]] uint32_t GetMipLevels() const;
+
+    [[nodiscard]] bool IsDepth() const;
+
+    [[nodiscard]] VkImageAspectFlags GetAspect() const;
+
+    // Whether a shader can read it: the commands leave an image that is drawn on in a layout for it.
+    [[nodiscard]] bool IsSampled() const;
+
+    [[nodiscard]] bool IsEmpty() const;
+
+#pragma endregion
+
+private:
+    void _retire();
+
+    GpuDevice* _device{nullptr};
+
+    VkImage _image{};
+
+    VkImageView _view{};
+
+    VmaAllocation_T* _allocation{nullptr};
+
+    VkFormat _format{VK_FORMAT_UNDEFINED};
+
+    uint32_t _width{0};
+
+    uint32_t _height{0};
+
+    uint32_t _mipLevels{1};
+
+    bool _isSampled{false};
+};

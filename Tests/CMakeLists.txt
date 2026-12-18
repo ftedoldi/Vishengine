@@ -60,7 +60,7 @@ foreach(shader ${TEST_SHADER_SOURCES})
     add_custom_command(
             OUTPUT ${TEST_SHADER_DIRECTORY}/${shaderName}.spv
             COMMAND ${CMAKE_COMMAND} -E make_directory ${TEST_SHADER_DIRECTORY}
-            COMMAND Vulkan::glslc --target-env=vulkan1.3 -o ${TEST_SHADER_DIRECTORY}/${shaderName}.spv ${shader}
+            COMMAND Vulkan::glslc --target-env=vulkan1.3 -I ${CMAKE_CURRENT_SOURCE_DIR}/Shaders -o ${TEST_SHADER_DIRECTORY}/${shaderName}.spv ${shader}
             DEPENDS ${shader}
             COMMENT "Compiling ${shaderName} to SPIR-V"
             VERBATIM
