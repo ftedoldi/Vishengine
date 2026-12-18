@@ -17,7 +17,8 @@ namespace {
 
 constexpr const char* ValidationLayer{"VK_LAYER_KHRONOS_validation"};
 
-constexpr std::array DeviceExtensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+// Push descriptors: the resources of a shader are given in the command buffer, as glBindBufferBase does.
+constexpr std::array DeviceExtensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
 
 struct ChosenDevice {
     VkPhysicalDevice device{};
@@ -72,14 +73,23 @@ VkInstance CreateInstance(const bool hasValidation) {
     std::vector<const char*> extensions(windowExtensionNames.begin(), windowExtensionNames.end());
     if (hasValidation) {
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        extensions.push_back(VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME);
     }
 
     // Chained to the instance, the messenger also reports the problems of vkCreateInstance and vkDestroyInstance.
     const VkDebugUtilsMessengerCreateInfoEXT messengerInfo{MessengerInfo()};
+    // Synchronization validation: finds the barriers that are missing, which the layer does not look for by default.
+    constexpr std::array enabledFeatures{VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT};
+    const VkValidationFeaturesEXT validationFeatures{
+        .sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT,
+        .pNext = &messengerInfo,
+        .enabledValidationFeatureCount = static_cast<uint32_t>(enabledFeatures.size()),
+        .pEnabledValidationFeatures = enabledFeatures.data(),
+    };
     const std::array layers{ValidationLayer};
     const VkInstanceCreateInfo info{
         .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
-        .pNext = hasValidation ? &messengerInfo : nullptr,
+        .pNext = hasValidation ? &validationFeatures : nullptr,
         .pApplicationInfo = &application,
         .enabledLayerCount = hasValidation ? static_cast<uint32_t>(layers.size()) : 0,
         .ppEnabledLayerNames = layers.data(),

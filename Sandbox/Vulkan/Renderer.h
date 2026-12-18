@@ -1,6 +1,8 @@
 #pragma once
 
-#include "Pipeline.h"
+#include "Buffer.h"
+#include "ComputePipeline.h"
+#include "GraphicsPipeline.h"
 
 #include <vulkan/vulkan.h>
 
@@ -28,8 +30,9 @@ public:
 
     Renderer& operator=(Renderer&&) = delete("owns the Vulkan objects");
 
-    // Draws a frame and has it shown. False when the swapchain no longer fits the window: make it again.
-    [[nodiscard]] bool Draw(const Swapchain& swapchain);
+    // Draws a frame and has it shown: a compute shader turns the triangle to where it is at elapsedSeconds, and the draw reads it.
+    // False when the swapchain no longer fits the window: make it again.
+    [[nodiscard]] bool Draw(const Swapchain& swapchain, float elapsedSeconds);
 
 private:
     // What the GPU reads and writes while a frame runs: each frame in flight has its own, so that recording the next frame does not
@@ -46,11 +49,25 @@ private:
 
     static constexpr uint32_t FramesInFlight{2};
 
-    void _record(const Swapchain& swapchain, uint32_t imageIndex, const Frame& frame);
+    void _record(const Swapchain& swapchain, uint32_t imageIndex, const Frame& frame, float elapsedSeconds);
+
+    // Gives the shaders of a pipeline the buffer of the corners, at the binding 0 that they name.
+    void _pushCorners(VkCommandBuffer commandBuffer, VkPipelineBindPoint bindPoint, VkPipelineLayout layout) const;
 
     const Context& _context;
 
-    Pipeline _pipeline;
+    // Says which resources the shaders of both pipelines read.
+    VkDescriptorSetLayout _descriptorSetLayout{};
+
+    GraphicsPipeline _graphicsPipeline;
+
+    ComputePipeline _computePipeline;
+
+    // The corners of the triangle: written by the compute shader, read by the vertex shader.
+    Buffer _corners;
+
+    // A function of an extension, asked for by name.
+    PFN_vkCmdPushDescriptorSetKHR _pushDescriptorSet{};
 
     // Where the command buffers are allocated from, for one queue family.
     VkCommandPool _commandPool{};

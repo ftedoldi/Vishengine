@@ -1,49 +1,13 @@
-#include "Pipeline.h"
+#include "GraphicsPipeline.h"
 
 #include "Check.h"
 #include "Context.h"
-#include "Platform/Paths.h"
+#include "ShaderModule.h"
 
 #include <array>
-#include <cstddef>
 #include <cstdint>
-#include <filesystem>
-#include <format>
-#include <fstream>
-#include <stdexcept>
-#include <string_view>
-#include <vector>
 
 namespace {
-
-// The SPIR-V of a shader, compiled when the sandbox is built, in the Shaders folder next to the executable.
-std::vector<uint32_t> ReadSpirv(const std::filesystem::path& path) {
-    std::ifstream stream{path, std::ios::binary | std::ios::ate};
-    if (!stream) {
-        throw std::runtime_error(std::format("Cannot open {}", Paths::ToUtf8(path)));
-    }
-    const auto bytes{static_cast<std::size_t>(stream.tellg())};
-    if (bytes == 0 || bytes % sizeof(uint32_t) != 0) {
-        throw std::runtime_error(std::format("{} is not SPIR-V: its size is not a number of 32-bit words", Paths::ToUtf8(path)));
-    }
-    std::vector<uint32_t> words(bytes / sizeof(uint32_t));
-    stream.seekg(0);
-    stream.read(reinterpret_cast<char*>(words.data()), static_cast<std::streamsize>(bytes));
-    return words;
-}
-
-// A shader as the driver takes it. Only needed while the pipeline is made.
-VkShaderModule CreateShaderModule(const VkDevice device, const std::string_view file) {
-    const std::vector<uint32_t> code{ReadSpirv(Paths::GetExecutableDirectory() / "Shaders" / file)};
-    const VkShaderModuleCreateInfo info{
-        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-        .codeSize = code.size() * sizeof(uint32_t),
-        .pCode = code.data(),
-    };
-    VkShaderModule module{};
-    Check(vkCreateShaderModule(device, &info, nullptr, &module), "vkCreateShaderModule");
-    return module;
-}
 
 VkPipelineShaderStageCreateInfo ShaderStage(const VkShaderStageFlagBits stage, const VkShaderModule module) {
     return {
@@ -130,17 +94,31 @@ VkPipeline CreateGraphicsPipeline(const VkDevice device, const VkPipelineLayout 
 
 }
 
-Pipeline::Pipeline(const Context& context, const VkFormat colorFormat) : _context{context} {
-    const VkPipelineLayoutCreateInfo layoutInfo{.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+GraphicsPipeline::GraphicsPipeline(const Context& context, const VkDescriptorSetLayout descriptorSetLayout, const VkFormat colorFormat)
+    : _context{context} {
+    // The layout of the pipeline: the sets of resources that its shaders read (the push constants would be here too).
+    const VkPipelineLayoutCreateInfo layoutInfo{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = 1,
+        .pSetLayouts = &descriptorSetLayout,
+    };
     Check(vkCreatePipelineLayout(_context.GetDevice(), &layoutInfo, nullptr, &_layout), "vkCreatePipelineLayout");
     _pipeline = CreateGraphicsPipeline(_context.GetDevice(), _layout, colorFormat);
 }
 
-Pipeline::~Pipeline() {
+GraphicsPipeline::~GraphicsPipeline() {
     vkDestroyPipeline(_context.GetDevice(), _pipeline, nullptr);
     vkDestroyPipelineLayout(_context.GetDevice(), _layout, nullptr);
 }
 
-VkPipeline Pipeline::GetHandle() const {
+#pragma region Getters
+
+VkPipeline GraphicsPipeline::GetHandle() const {
     return _pipeline;
 }
+
+VkPipelineLayout GraphicsPipeline::GetLayout() const {
+    return _layout;
+}
+
+#pragma endregion

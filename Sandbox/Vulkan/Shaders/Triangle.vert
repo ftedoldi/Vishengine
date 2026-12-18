@@ -2,12 +2,15 @@
 
 layout (location = 0) out vec3 color;
 
-// The corners are in the shader: this draw has no vertex buffer. Counter-clockwise, y up, as OpenGL.
-const vec2 positions[3] = vec2[](vec2(-0.5, -0.5), vec2(0.5, -0.5), vec2(0.0, 0.5));
+// Written by Corners.comp. There is no vertex buffer: the shader reads the corners as it reads any storage buffer.
+layout (std430, binding = 0) readonly buffer Corners {
+    vec4 corners[3];
+};
+
 const vec3 colors[3] = vec3[](vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0));
 
 void main() {
     // gl_VertexIndex is what Vulkan calls the gl_VertexID of OpenGL.
-    gl_Position = vec4(positions[gl_VertexIndex], 0.0, 1.0);
+    gl_Position = corners[gl_VertexIndex];
     color = colors[gl_VertexIndex];
 }

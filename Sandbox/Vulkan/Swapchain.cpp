@@ -23,6 +23,12 @@ constexpr VkFormat PreferredFormat{VK_FORMAT_B8G8R8A8_UNORM};
 // To draw on, and to copy to: the blit of Framebuffer::PresentToWindow (Platform/Framebuffer.cpp:125-127).
 constexpr VkImageUsageFlags ImageUsage{VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT};
 
+VkSurfaceCapabilitiesKHR GetCapabilities(const VkPhysicalDevice physicalDevice, const VkSurfaceKHR surface) {
+    VkSurfaceCapabilitiesKHR capabilities{};
+    Check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface, &capabilities), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
+    return capabilities;
+}
+
 VkSurfaceFormatKHR ChooseFormat(const VkPhysicalDevice physicalDevice, const VkSurfaceKHR surface) {
     uint32_t count{};
     Check(vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &count, nullptr), "vkGetPhysicalDeviceSurfaceFormatsKHR");
@@ -92,6 +98,12 @@ Swapchain::~Swapchain() {
 }
 
 void Swapchain::Recreate(const VkExtent2D framebufferSize) {
+    // A minimized window has no surface of any size, and no swapchain can have one of 0: it stays as it is until the window is back.
+    const VkExtent2D surfaceExtent{GetCapabilities(_context.GetPhysicalDevice(), _context.GetSurface()).currentExtent};
+    if (surfaceExtent.width == 0 || surfaceExtent.height == 0) {
+        return;
+    }
+
     // The GPU may still draw on the images that go. Waiting for all of it is the slow way: with frames in flight, a fence says when
     // an image is free.
     Check(vkDeviceWaitIdle(_context.GetDevice()), "vkDeviceWaitIdle");
@@ -132,8 +144,7 @@ void Swapchain::_create(const VkExtent2D framebufferSize) {
     const VkPhysicalDevice physicalDevice{_context.GetPhysicalDevice()};
     const VkSurfaceKHR surface{_context.GetSurface()};
 
-    VkSurfaceCapabilitiesKHR capabilities{};
-    Check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface, &capabilities), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
+    const VkSurfaceCapabilitiesKHR capabilities{GetCapabilities(physicalDevice, surface)};
     if ((capabilities.supportedUsageFlags & ImageUsage) != ImageUsage) {
         throw std::runtime_error("The images of the swapchain cannot be drawn on and copied to");
     }

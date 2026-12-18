@@ -24,7 +24,7 @@ endif()
 
 # The shaders are compiled to SPIR-V by glslc when the sandbox is built, into the Shaders folder next to the executable.
 set(SANDBOX_SHADER_DIRECTORY ${CMAKE_BINARY_DIR}/Sandbox/Shaders)
-set(SANDBOX_SHADERS Triangle.vert Triangle.frag)
+set(SANDBOX_SHADERS Corners.comp Triangle.vert Triangle.frag)
 foreach(shader ${SANDBOX_SHADERS})
     add_custom_command(
             OUTPUT ${SANDBOX_SHADER_DIRECTORY}/${shader}.spv
@@ -43,14 +43,20 @@ add_executable(VulkanSandbox
         ${CMAKE_SOURCE_DIR}/Core/Log.cpp
         ${CMAKE_SOURCE_DIR}/Platform/Paths.cpp
         main.cpp
+        Buffer.cpp
+        Buffer.h
         Check.cpp
         Check.h
+        ComputePipeline.cpp
+        ComputePipeline.h
         Context.cpp
         Context.h
-        Pipeline.cpp
-        Pipeline.h
+        GraphicsPipeline.cpp
+        GraphicsPipeline.h
         Renderer.cpp
         Renderer.h
+        ShaderModule.cpp
+        ShaderModule.h
         Swapchain.cpp
         Swapchain.h
         ${SANDBOX_SHADER_SOURCES}

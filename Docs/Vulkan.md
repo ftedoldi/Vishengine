@@ -154,4 +154,15 @@ done and why.
   whole GPU when it is made again (rare). Deferred destruction of buffers is for phase 2.
 - The sandbox follows `claude-skills/cpp-modern-ecs`, since phases 1-4 are written from it: `Log` and `Paths` of the engine are
   compiled into it, helpers are functions, a constructor that throws ends the program.
-- Next: a compute shader that writes a buffer that the triangle reads.
+- Session 5, compute: a compute shader (`Corners.comp`) writes the three corners of the triangle into a buffer, turning it with the time
+  (a push constant), and the vertex shader of the draw reads them from the same buffer. New: `Buffer` (a buffer and its memory, two
+  objects in Vulkan), `ComputePipeline`, push descriptors (`VK_KHR_push_descriptor`: the buffer is given in the command buffer as
+  `glBindBufferBase` does), and two buffer barriers (compute write to vertex read; vertex read of the previous frame to compute write,
+  as two frames are in flight). This is what `GpuParticleShaders.cpp:14-15` (`glDispatchCompute` and `glMemoryBarrier`) become.
+- Synchronization validation is on (`VK_EXT_validation_features` in `Context.cpp`). It found two bugs of the earlier sessions:
+  - The transition of the image to `PRESENT_SRC` had no destination stage, and the presentation was not ordered after it (`PRESENT_AFTER_WRITE`
+    hazard). `dstStageMask = ALL_COMMANDS` fixes it; the stage of the semaphore signal can stay `ALL_GRAPHICS`.
+  - A minimized window has a surface of 0x0 and no swapchain can have that size: `Swapchain::Recreate` leaves it as it is until the window is back.
+- The layer did not report the buffer barriers when they were taken out (tried), maybe because the buffer comes through a push descriptor: it
+  cannot be trusted for them, so they are written from the rules. Not verified further.
+- The sandbox is done (phase 0b of the plan). Next: phase 1, the core in the engine (`GpuDevice`); and the validator step of 0.4.

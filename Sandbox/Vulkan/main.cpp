@@ -65,7 +65,7 @@ void Run() {
         // OpenGL gives the window's framebuffer its new size by itself (Core/Window.cpp:194-203 only takes note of it). A swapchain has the
         // size it was made with, and is made again when it is not the window's or when drawing says that it does not fit any more.
         const VkExtent2D current{swapchain.GetExtent()};
-        if (size.width != current.width || size.height != current.height || !renderer.Draw(swapchain)) {
+        if (size.width != current.width || size.height != current.height || !renderer.Draw(swapchain, static_cast<float>(glfwGetTime()))) {
             swapchain.Recreate(size);
         }
     }
