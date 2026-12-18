@@ -1,6 +1,6 @@
 # Study plan: the Vulkan sandbox
 
-A reading path through `Sandbox/Vulkan` (target `VulkanSandbox`, about 1,300 lines), from `main.cpp` down. It is written for the
+A reading path through `Sandbox/Vulkan` (target `VulkanSandbox`, about 1,500 lines), from `main.cpp` down. It is written for the
 person who wants to understand the code before the port to Vulkan goes on (`Docs/Vulkan.md`, phases 1 to 9). Line numbers are the ones
 of commit `09b3dbd`: they move when the code does, the function names do not.
 
@@ -41,8 +41,9 @@ changes size.
 OpenGL did instead: `Window::Window` (`Core/Window.cpp:51-131`) made the window and the context in one go, and `glfwSwapBuffers`
 (`Core/Window.cpp:152`) showed the frame.
 
-Try: close the window with the cross, and then change the order of the declarations at `:51-53` and read what the validation says
-(objects must be destroyed in the reverse order of their making).
+Try: put a `Log::Info` at the start of `~Renderer`, `~Swapchain` and `~Context`, rebuild, and close the window: the objects are
+destroyed in the reverse order of their making, and that order is not a choice (the surface cannot outlive the window, the device
+cannot be destroyed before what it made).
 
 Check yourself: why is the `Context` made first? What decides, at `:68`, that the swapchain is made again? What does `glfwTerminate` at
 `:85` have to wait for?
@@ -59,8 +60,8 @@ the connection to it (device and queue).
 OpenGL did instead: `Core/Window.cpp:56-58` (version) and `:78-103` (context and debug output): the driver chose the GPU, the queue and the
 features.
 
-Try: take `.dynamicRendering = VK_TRUE` out of `CreateDevice` (`:226`) and run: the validation layer says what is wrong when the first frame
-is recorded. Put it back. Then read the list of GPUs and queue families that the program prints: which family is the compute-only one?
+Try: take `.dynamicRendering = VK_TRUE` out of `CreateDevice` (`:226`) and run: the validation layer should say what is wrong when the
+first frame is recorded. Put it back. Then read the list of GPUs and queue families that the program prints: which family is the compute-only one?
 
 Check yourself: what is the difference between a physical device and a device? Why is the surface made before the GPU is chosen? Why is a
 function that returns a list called twice?
