@@ -51,7 +51,7 @@ Ask the opposite too: a simplification that makes a system call another one is n
 ### Architecture (blocking)
 - A system calls, includes or knows another system, also through callbacks.
 - Order decided outside of the pipeline.
-- `static`/global state, or implicit OpenGL state, as a channel between systems.
+- `static`/global state, or what a system leaves in `GpuCommands` (pipeline, bindings, render target), as a channel between systems.
 - Real work inside GLFW, dispatcher or signal callbacks.
 - Components with logic, pointers to the registry, `shared_ptr` to assets.
 - The same data in two places; a derived value with several writers, or written by the UI too.

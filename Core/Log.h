@@ -50,7 +50,7 @@ private:
 };
 
 // Engine-wide log. Messages are kept in memory for the editor console and echoed to stdout/stderr.
-// Thread-safe: OpenGL debug messages may be reported from driver threads.
+// Thread-safe: the messages of the validation layer may be reported from driver threads.
 class Log {
 public:
 #pragma region Writing

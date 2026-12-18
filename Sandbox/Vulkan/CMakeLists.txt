@@ -17,7 +17,7 @@ foreach(shader ${SANDBOX_SHADERS})
     list(APPEND SANDBOX_SHADER_SOURCES Shaders/${shader})
 endforeach()
 
-# The log and the paths of the engine, which do not depend on OpenGL.
+# The log and the paths of the engine, which need no GPU.
 add_executable(VulkanSandbox
         ${CMAKE_SOURCE_DIR}/Core/Log.cpp
         ${CMAKE_SOURCE_DIR}/Platform/Paths.cpp
@@ -47,6 +47,8 @@ target_include_directories(VulkanSandbox PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_definitions(VulkanSandbox PRIVATE
         VULKAN_LAYER_DIRECTORY="${VULKAN_LAYER_DIRECTORY}"
         PROJECT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+        # Paths.cpp names it, though the sandbox looks for its shaders next to its executable.
+        VISHENGINE_SPIRV_DIRECTORY="${CMAKE_BINARY_DIR}/Spirv"
 )
 
 if(MSVC)

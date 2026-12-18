@@ -111,7 +111,7 @@ public:
         _spawnMilliseconds = MillisecondsSince(start);
 
         // As fast as possible, not at the pace of the screen.
-        glfwSwapInterval(0);
+        _engine.GetSwapchain().SetVSync(false);
     }
 
     [[nodiscard]] double GetSpawnMilliseconds() const { return _spawnMilliseconds; }

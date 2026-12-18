@@ -1,7 +1,7 @@
 # Vulkan port
 
 The port from OpenGL 4.6 to Vulkan 1.3 is done step by step, as a study path. Each step leaves a short section here: what was
-done and why.
+done and why. The engine draws and simulates with Vulkan since phase 3; OpenGL is gone from the project.
 
 ## Phase 0.1: no OpenGL in the headers
 
@@ -71,13 +71,13 @@ done and why.
   A number is not used for two kinds, so it is unique in every program. The same number can be two different buffers in two programs
   (0 is `Positions` in one and `InstanceBuffer` in another): only one program is bound at a time.
 - The numbers are written once, in `Shaders/GlslShaders/Bindings.h`, with a name for each (`ParticlePositionBinding`,
-  `CameraBinding`, `TextureDiffuseBinding`, ...). A shader does `#include "Bindings.h"` (expanded by `Shader.cpp` like any include) and
+  `CameraBinding`, `TextureDiffuseBinding`, ...). A shader does `#include "Bindings.h"` (glslc finds it with `-I`) and
   writes `layout (std430, binding = ParticlePositionBinding)`; C++ includes the same file and reads `VE::Bindings::ParticlePositionBinding`.
   The file is valid in both languages: `const int`, because GLSL has no `constexpr`; `#ifndef` guards, because GLSL has no
   `#pragma once` and a program includes it from several files; `#ifdef __cplusplus` around the namespace. The constants that were
   in `GpuParticleShaders.h`, `CameraBuffer.cpp`, `ClothVertexWriter.cpp`, `GpuScene.cpp`, `ParticleLineDrawer.cpp`,
   `ScenePassSystem.cpp`, `MeshPicker.cpp` and `PushConstants.h` are gone. A constant expression in `layout (binding = ...)` needs
-  GLSL 4.40 or later; the tests compile every program, so a driver that refuses it shows at once.
+  GLSL 4.40 or later; glslc compiles every program when the engine is built, so a shader that breaks it shows at once.
 - Not in the file: the places of the vertex attributes of the meshes (`MeshStore.cpp`, `vertex.glsl`), which are not resources.
 - The two `samplerBuffer` of the trees of the meshes are storage buffers now (`GpuColliders.cpp`): the buffers were already there,
   only their view as a texture is gone. Vulkan has texel buffers, but they need a buffer view and another type of descriptor.
@@ -85,9 +85,10 @@ done and why.
   limit of this GPU was not queried; desktop Vulkan devices report far more (from memory).
 - `screenTexture` has binding 17. No C++ code binds a texture to it: `ScreenVertexShader.glsl` and `ScreenFragmentShader.glsl` are
   only in the tests.
-- Tests: `ProgramNumbers.EveryResourceHasItsOwnNumber` asks OpenGL for the blocks and samplers of every program and fails when two
-  have the same number; `EngineShaders` checks the units of the samplers and the bindings of the blocks against the C++ constants.
-- Not done yet: the build step with `glslangValidator`, and the explicit binding of anything else (nothing else is left without).
+- Tests: it was `ProgramNumbers.EveryResourceHasItsOwnNumber`, which asked OpenGL for the blocks and samplers of every program. Since phase 3
+  there is no program to ask: `Tests/Unit/ShaderSourceTests.cpp` reads the shaders as text and checks that every number is a constant of
+  `Bindings.h`, that a stage does not use one twice, and that each kind has the numbers of its range.
+- The validator step: glslc compiles every stage in the build (phase 3), which is the validation; `glslangValidator` was not needed.
 
 ## Phase 0.5: the reads of the GPU in one place
 
@@ -201,3 +202,50 @@ done and why.
 - A binding that has nothing (a sampler number before something is bound) holds a white texel or a far depth: a shader never reads a
   descriptor that does not exist.
 
+## Phase 3: the engine draws and simulates with Vulkan
+
+What changed, in the order the work was done (one commit, `Draw the engine with Vulkan`, because nothing runs half way):
+
+- **Shaders.** The GLSL is for Vulkan only, with no `#ifdef`: `layout (location = N)` on every `in` and `out`, `gl_VertexIndex` and `gl_InstanceIndex`
+  (which already include the base vertex and the base instance, so the extension of draw parameters is gone), the push constants are a
+  `layout (std140, push_constant)` block, and the lookup of the shadow map turns y over (`projCoords.y = 1.0 - projCoords.y`) because the images are
+  stored from their top row. The stages are compiled by `glslc --target-env=vulkan1.3` when the engine is built (the list is in the root
+  `CMakeLists.txt`), into `<build>/Spirv/<name>.spv`, with a dependency file so that a change in an included file builds again what includes it. The
+  executables have them next to them, in `Spirv/` (`Paths::GetSpirvDirectory()`); the GLSL is only in the source tree now.
+  `ScreenVertexShader.glsl` and `ScreenFragmentShader.glsl` were used by nobody and went.
+- **The window and the frame.** `Window` has no graphics API (`GLFW_NO_API`): no context, no `glfwSwapBuffers`. `Engine` has a `GpuDevice` made to present
+  and a `GpuSwapchain`, declared after the window and before everything that uses the GPU. A frame is `device.BeginFrame()` (waits for the frame that used the
+  slot two before, and frees what that one used) and `swapchain.Present()` (submits, shows). `Game` and the benchmarks copy the main framebuffer to the
+  image of the window with a blit (`Framebuffer::PresentToWindow`); the editor draws its interface on that image.
+- **Formats.** `Platform/RenderFormats.h`: the views are RGBA8 and D32 float (the 3 channels of RGB8 and the 24 bits of depth are not on every GPU, and a
+  view is always sampled), what the picker writes is R32 uint. A framebuffer and the pipelines that draw on it share them.
+- **The state machine.** Every class that called OpenGL (`GpuScene`, the passes, `LineDrawer`, `ParticleLineDrawer`, `MeshPicker`, `ClothVertexWriter`,
+  the parts of `GpuParticleSolver`, `MeshStore`, `Texture`, `GpuTimer`) now records into `GpuCommands`: the same calls in the same order, with `GpuBuffer`
+  for `GlBuffer`, `GpuPipeline` for `Shader`, `GpuImage` for the textures. The resources that name buffers (`ParticleLines`, `ClothShapes`) point at the
+  `GpuBuffer` (the address does not change when it gets new storage, or when two are swapped). `GpuReadRequest` is the read that does not wait.
+- **Vertex layouts.** A pipeline takes what its shader reads: `Meshes` (position, texture coordinates, normal), `PositionsAndTextureCoords` (the picker),
+  `Positions` (the shadow pass and the debug lines), `None` (the lines of the particles find their ends from the number of the vertex). With more
+  than the shader reads, the validation layer warns.
+- **The editor.** `ImGuiVulkanBackend` starts the backend of ImGui for dynamic rendering (no render pass) and `ImageTextures` gives ImGui a descriptor set
+  for each image it shows (retired when the image is made again). `GUIDrawer::Render` sets the image of the window as the target, clears it, and lets
+  ImGui record into the scope that `GpuCommands::BeginRenderingForOthers()` has begun. The views are shown with uv from {0, 0} to {1, 1}: they are not flipped.
+- **Removed.** `Libs/glad`, `GlBuffer`, `GlFence`, `Shader`, `ShaderUtils`, `GpuReadback` (the one of OpenGL), the OpenGL test fixture and the executable
+  `VishengineOpenGLTests`, `ScreenVertexShader.glsl` and `ScreenFragmentShader.glsl`.
+
+What the validation layer found while the engine ran, and was fixed:
+
+- The first barrier of the image of the window had no source stage, and the submission waits for the image at the stages of a copy or of drawing: the layout
+  change could come before the display let go. `GpuSubmitSync::ImageFirstUse` names those stages, and a barrier from `UNDEFINED` starts there.
+- A copy reads its source, and a write that comes after it (an update, a clear) must wait: a copy was not counted among the reads that a write waits for.
+- `discard` becomes `OpDemoteToHelperInvocation`, which is a feature of the device (`shaderDemoteToHelperInvocation`): it is asked for and required.
+- What the loader says (`Loader Message`) is about how Vulkan is installed, not about the engine: it is logged as information. An SDK that is only unpacked,
+  as it is on this computer, says that it found no layer in the registry at every start.
+
+Tests: `VishengineGpuTests` has everything that needed OpenGL (`Tests/Gpu/`, 564 tests, 563 pass); `VishengineUnitTests` (922) needs no GPU, and has
+`ShaderSourceTests` now. The copy of the culling shader that accepts everything, which a test made at run time, is compiled by the build
+(`Tests/MakeCullEverything.cmake`). `GpuTest` fails a test if the validation layer logged anything. What `ShaderTests` checked by asking OpenGL for
+the offsets of the members of the blocks is not checked any more (the sizes of the blocks still have a `static_assert` in C++).
+
+- The test that fails is `GpuPhysicsSystemTest.ARopeThatCollidesWithItselfDoesNotFallIntoItself` (0.7358 where it expects more than 0.8): it did the same, with
+  OpenGL, on the commit before the port; the threshold was measured on another GPU.
+- Not done: phase 9 (what Vulkan allows and OpenGL did not: asynchronous compute, the frames recorded on other threads).

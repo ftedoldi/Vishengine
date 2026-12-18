@@ -14,7 +14,7 @@ namespace {
 // As local_size_x in the shader.
 constexpr uint32_t GroupSize{64};
 
-// The groups that a dispatch can have in each direction, on any OpenGL 4.6.
+// The groups that a dispatch can have in each direction, on any device (Vulkan guarantees 65,535).
 constexpr uint32_t MaxGroups{65535};
 
 // The smallest three and the largest three.

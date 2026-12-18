@@ -33,7 +33,7 @@ struct GpuGraphicsState {
 };
 
 // The shaders of a dispatch or a draw, as one object made once. Every pipeline has the same layout: the resources at the numbers of
-// Bindings.h and 128 bytes of push constants. OpenGL: Shader, a program that is used with glUseProgram.
+// Bindings.h and 128 bytes of push constants. OpenGL: a program that is used with glUseProgram.
 class GpuPipeline {
 public:
     // A compute shader: the SPIR-V in the file, which glslc made when the engine was built. Throws if it cannot be read or used.

@@ -256,7 +256,7 @@ void EditorLayer::_drawAboutPopup() {
         ImGui::PushFont(nullptr, EditorTheme::FontSize * 1.6f);
         ImGui::TextUnformatted("Vishengine");
         ImGui::PopFont();
-        ImGui::TextColored(EditorTheme::Colors::TextMuted, "A C++20 / OpenGL 4.6 engine with an ECS architecture.");
+        ImGui::TextColored(EditorTheme::Colors::TextMuted, "A C++26 / Vulkan 1.3 engine with an ECS architecture.");
         ImGui::Spacing();
         ImGui::Text("Dear ImGui %s", IMGUI_VERSION);
         ImGui::TextColored(EditorTheme::Colors::TextMuted, "Built with EnTT, GLFW, GLM, Assimp, ImGuizmo and stb.");

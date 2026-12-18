@@ -173,7 +173,7 @@ contacts undoing what the constraints did, and a step cost twice as much.
 
 The `ParticleSolver` on the GPU: the same substeps, in compute shaders, with the particles and the constraints in GPU
 buffers. Its interface is the one of `ParticleSolver`, so that who uses both does it the same way. What differs: the
-positions are on the GPU, and reading them (`ReadPositions`) waits for it. It needs an OpenGL 4.6 context from when it is
+positions are on the GPU, and reading them (`ReadPositions`) waits for it. It needs the `GpuDevice` from when it is
 made to when it is destroyed.
 
 ### Parts

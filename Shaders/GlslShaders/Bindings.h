@@ -1,7 +1,7 @@
 // The number of each buffer and texture that a shader reads, for the shaders and for the C++ code that binds them: one file, so
-// that the two cannot differ. The shaders #include it (Shader.cpp expands that) and C++ reads it as VE::Bindings.
-// OpenGL numbers the storage buffers, the uniform blocks and the texture units each from 0; a Vulkan pipeline has one list, so no
-// number is used for two resources of one program. The kinds have ranges: storage buffers 0 to 9, uniform blocks 10 to 13, samplers
+// that the two cannot differ. The shaders #include it (glslc finds it with -I) and C++ reads it as VE::Bindings.
+// A Vulkan pipeline has one list of numbers for its buffers and images, where OpenGL numbered the storage buffers, the uniform blocks and
+// the texture units each from 0: so no number is used for two resources of one program. The kinds have ranges: storage buffers 0 to 9, uniform blocks 10 to 13, samplers
 // 14 to 17. One number can be two buffers of two programs: only one program is in use at a time. See "Phase 0.4" in Docs/Vulkan.md.
 // It is const and not constexpr, and it has guards and not pragma once, because GLSL has neither.
 #ifndef VE_BINDINGS_H

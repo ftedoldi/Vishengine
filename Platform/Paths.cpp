@@ -56,7 +56,7 @@ std::filesystem::path GetExecutableDirectory() {
 const std::filesystem::path& GetResourceRoot() {
     static const std::filesystem::path resourceRoot{[] {
         auto executableDirectory{GetExecutableDirectory()};
-        if (std::error_code error{}; std::filesystem::is_directory(executableDirectory / "Shaders", error)) {
+        if (std::error_code error{}; std::filesystem::is_directory(executableDirectory / "Assets", error)) {
             return executableDirectory;
         }
         return std::filesystem::path{PROJECT_SOURCE_DIR};
@@ -65,7 +65,7 @@ const std::filesystem::path& GetResourceRoot() {
 }
 
 std::filesystem::path GetShadersDirectory() {
-    return GetResourceRoot() / "Shaders" / "GlslShaders";
+    return std::filesystem::path{PROJECT_SOURCE_DIR} / "Shaders" / "GlslShaders";
 }
 
 std::filesystem::path GetSpirvDirectory() {

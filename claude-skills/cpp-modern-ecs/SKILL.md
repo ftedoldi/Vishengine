@@ -58,7 +58,7 @@ The newest standard is there to be used: where it says something more directly, 
 | a `default:` that only exists to silence a `switch` over all the enumerators | no `default`, and `std::unreachable()` after the `switch`: a new enumerator is then a warning there |
 | a name made up for a binding that is not used | `_`: `for (const auto [entity, _] : view.each())` |
 | `std::size_t index{0}` | `auto index{0uz}` |
-| `= delete;` with a comment that says why | `= delete("owns an OpenGL framebuffer");`, when the reason helps who gets the error |
+| `= delete;` with a comment that says why | `= delete("owns images of the GPU");`, when the reason helps who gets the error |
 
 **Not in our compiler yet** (checked by compiling with GCC 15.2 on 2026-12-02). Do not write them, and do not work around them with a library:
 
@@ -99,7 +99,7 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
 - Braces everywhere (ES.23): `const auto size{view.size()};`, `uint32_t index{};`. They refuse narrowing conversions.
 - Every member has a default initializer, also `{}` (ES.20, C.48): an aggregate is never half initialized, and `T{}` is always a valid value. The one exception: a container of a private struct defined in the `.cpp` (see "Classes and ownership").
 - `const` unless it changes (ES.25, Con.1): locals, by-value parameters in the definition (not in the declaration, where it means nothing), `const auto* const` for a pointer that neither moves nor writes.
-- Member functions are `const` unless they change the object (Con.2). `mutable` only for a cache, or a buffer made at the first use, that does not change what the object means (`Shader::_pushConstantsBuffer`).
+- Member functions are `const` unless they change the object (Con.2). `mutable` only for a cache, or a buffer made at the first use, that does not change what the object means (`LineDrawer::_vertexBuffer`).
 - What is known at compile time is `constexpr`, with a name (Con.5, ES.45): in the unnamed namespace of the `.cpp` when only that file uses it; when more files do (the other solver, a shader that is given it, a system, the tests), in a header of its own under a namespace (`VE::Particle` in `Physics/Particles/ParticleConstants.h`), not as `static constexpr` members of a class: they are not its interface and only fill it. A value that the class gives back goes there too (`VE::Constraint::NoColor` in `ConstraintConstants.h`, not `ColoredConstraints::NoColor`). So does a limit of its own that its tests check (`VE::Collider::BvhLeafSize`, `VE::Frame::MaxStepsPerFrame`): no public constant is a member of a class. A `static constexpr` stays in a class only when it is private and the inline code of its header needs it (`SpatialHash::MaxCellsPerAxis`). A number in the middle of the code needs a name or a comment; 0, 1 and what the line itself explains do not.
 - A value that needs a few statements to compute, and never changes afterwards, comes from a lambda called on the spot (ES.28).
 - Aggregates with several fields are built with designated initializers: `Job{.Invoke = ..., .Count = count}`.
@@ -109,7 +109,7 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
 - Fixed sizes for what is stored many times or goes to the GPU: `uint32_t` indices, `enum class X : uint8_t`. `std::size_t` for the sizes of containers (its literal is `0uz`). `int` where a library speaks `int` (GLFW keys, ImGui), converted at the border.
 - `enum class`, never a plain `enum` (Enum.3). Its number is `std::to_underlying(value)`.
 - Conversions that may lose something are written, with `static_cast` (ES.46). No C casts, no `float(x)` (ES.48).
-- `reinterpret_cast` only at the border with a C library: OpenGL offsets, `glGetString`, the bytes of a file. No `const_cast` (ES.50): the const and the non-const version of a function are one function with an explicit object (`this Self& self`). The only one left is where a C library hands back a `const void*` that was ours.
+- `reinterpret_cast` only at the border with a C library: the handle of a Vulkan descriptor set as an ImGui texture id, the bytes of a file. No `const_cast` (ES.50): the const and the non-const version of a function are one function with an explicit object (`this Self& self`). The only one left is where a C library hands back a `const void*` that was ours.
 - Do not mix signed and unsigned in arithmetic and comparisons (ES.100). A warning is fixed, not silenced.
 - Floats that were computed are not compared with `==`, `<=`, `>=`, nor with an epsilon written in the middle of the code: `Math::IsNearlyEqual`, `IsNearlyZero`, `IsGreaterOrEqual`, `IsLesserOrEqual` (`Math/Math.h`). `Math::Tolerance` is 1e-5, absolute up to 1 and relative above, because the distance between two consecutive floats grows with them; pass another one only with a comment that says why (`IsSameRotation`). The exact comparison stays where it is the right one:
   - a value that is assigned and never computed: a 0 that means "no limit", an input that did not move, a color to batch by;
@@ -127,7 +127,7 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
   - `const&` the rest: `glm::mat4`, `Transform`, `Box`, `Ray`, containers, strings;
   - `std::span<const T>` for a contiguous sequence, not `const std::vector<T>&`: the caller may have an array, a part of a vector, a storage;
   - `std::string_view` for text that is only read, also when it is looked up in a map of strings: give the map a transparent hash (`is_transparent`), so that a literal does not become a `std::string` at every call. `const std::string&` only if the function needs the final zero for a C library (`Window`);
-  - `std::filesystem::path` for a path (`Shader`, `Texture::FromFile`), never its `.string()`, which loses what is not in the code page on Windows. It is turned into text with `Paths::ToUtf8` only to show it;
+  - `std::filesystem::path` for a path (`GpuPipeline`, `Texture::FromFile`), never its `.string()`, which loses what is not in the code page on Windows. It is turned into text with `Paths::ToUtf8` only to show it;
   - by value, then `std::move`, what the function keeps (`explicit Framebuffer(FramebufferSpec spec)`, `SlotMap::Add(T value)`).
 - Reference: it is always there. Pointer: it may be missing (`ThreadPool* threadPool = nullptr`, what `ctx().find` returns). A raw pointer or a reference never owns (R.3, I.11).
 - Results are returned (F.20): a value, a `struct` with names for several values (`RaycastHit`, F.21), a `std::optional` when there may be none, a `std::expected` when it may fail. One exception: a buffer that the caller reuses from frame to frame so that nothing is allocated, as an output parameter, with a comment saying so.
@@ -146,10 +146,10 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
 - A class declares no public types: a struct that its functions take or give back (`SurfacePoint`, `BvhNode`, `ClothToWrite`) is declared beside it in the header, at namespace scope, with a name that stands on its own. Not nested: the header reads as the types, then the class, and the callers do not write `TriangleBvh::Closest`. The exceptions are the traits that a template reads by name (`Traits<Plane>::Motion`) and the types inside a `struct` of data (`DebugLines::Line`).
 - A private struct that only the `.cpp` reads is declared in the class (`struct Row;`) and defined in the `.cpp` (`struct HierarchyPanel::Row {...};`), so the header shows only what the class is. Its constructor and destructor must then be defined in the `.cpp`, where the struct is complete: a class without them (rule of zero) keeps its private structs in the header rather than declare them only for this. A private struct that is a member by value, or that the header itself uses (a template, an inline function), stays in the header. A `static_assert` on its size goes in a member function, the constructor: outside the class its name is private. The members that hold it are written without `{}` (`std::vector<Row> _rows;`, still empty): with it GCC 15 builds the vector where the header is read, and needs the struct complete there.
 - Rule of zero first (C.20): members that manage themselves, nothing declared.
-- A class that owns something the compiler does not know (an OpenGL id, a thread) declares all five (C.21), so that nobody has to remember which ones the compiler takes away:
-  - it stays where it is made: destructor, and the four others `= delete` (`Framebuffer`, `Shader`);
+- A class that owns something the compiler does not know (a handle of the GPU, a thread) declares all five (C.21), so that nobody has to remember which ones the compiler takes away:
+  - it stays where it is made: destructor, and the four others `= delete` (`Framebuffer`, `GpuTimer`);
   - it lives in a container: move operations with `std::exchange` and `noexcept`, copies deleted (`Texture`, `AssetHolder`).
-  A default copy of a class with an OpenGL id deletes the object twice.
+  A default copy of a class with a handle of the GPU destroys the object twice.
 - Constructors with one argument, and conversion operators, are `explicit` (C.46): `explicit operator bool`.
 - A constructor leaves the object ready, or throws (C.41). A separate `Init()` only when it needs something that does not exist yet when the object is built, e.g. the registry for the signals of a system. A constructor that only stores its arguments, followed by an `Initialize()` that does the work, forces the owner to hold the object through a pointer.
 - Ownership, from the first that is enough (R.5, R.21):
@@ -157,7 +157,7 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
   2. an element of a container or of a store, referred to with an index or a `Handle<T>`;
   3. `std::unique_ptr`, with `std::make_unique`, when the object must keep its address while its owner moves it around, or is built later than its owner (the framebuffers in their store). An order of construction and destruction is not a reason: members are built in the order they are declared, as in `Engine`.
   No `new`, `delete`, `malloc` (R.10, R.11). No `unique_ptr` in components and resources: a test forbids it.
-- Members are destroyed in the reverse order of their declaration. When that order matters (the stores after what refers to them, everything OpenGL before the window), say it in a comment next to the members.
+- Members are destroyed in the reverse order of their declaration. When that order matters (the stores after what refers to them, the window and the device before everything that uses the GPU), say it in a comment next to the members.
 - No global or `static` variables that change (I.2). The state of a system is its private members, the shared one is a resource. `Log` and `Profiler` are the two that exist for the whole process, for diagnostics; do not add a third without asking.
 
 ## Data that scales
@@ -177,7 +177,7 @@ One strategy (E.1), chosen by what failed:
 | What happened | Do | Example |
 |---|---|---|
 | The caller broke the contract: a bug | `assert` | `assert(referenceCount > 0)` |
-| The application cannot start: no window, no OpenGL, no shader file | `throw std::runtime_error{"what, and which file"}`; nobody catches it, it ends the program | `Window.cpp`, `Shader.cpp` |
+| The application cannot start: no window, no GPU that can run it, no shader file | `throw std::runtime_error{"what, and which file"}`; nobody catches it, it ends the program | `Window.cpp`, `GpuDevice.cpp`, `GpuPipeline.cpp` |
 | Something outside the program failed while running: a file of the user, an import | return `std::expected<T, std::string>` with the reason; the caller, who knows what the user was doing, logs it with `Log::Error` or shows it, and goes on | `Texture::FromFile`, logged by `TextureStore`. `ModelLoader` is older: it logs by itself and returns a `bool`. Change it when you touch it |
 | Something odd that has a fallback | `Log::Warning`, and the fallback | the font of the editor, the default scene |
 | It may simply not be there, and no reason is needed | `std::optional`, a null pointer, `entt::null`, a null handle | `Octree::Raycast`, `ctx().find` |

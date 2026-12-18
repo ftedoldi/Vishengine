@@ -10,7 +10,7 @@
 
 namespace {
 
-// The formats that every GPU draws on, for what OpenGL had as RGB8 and 24 bits of depth.
+// The formats that every GPU draws on, for RGB8 and 24 bits of depth.
 VkFormat ToVulkan(const AttachmentFormat format) {
     switch (format) {
         case AttachmentFormat::RGB8:

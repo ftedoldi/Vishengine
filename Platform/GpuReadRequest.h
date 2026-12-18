@@ -15,7 +15,7 @@ class GpuDevice;
 
 // A read of a buffer that does not wait: the GPU copies bytes of it where the CPU can read them, and the CPU takes them when the GPU has got
 // there, frames later. The copy is what the buffer held at the time of the request. In Vulkan the CPU cannot read the memory of the GPU where
-// it is: it has to be copied, and the CPU has to know that the GPU has done it. OpenGL: GpuReadback in the past, with glGetNamedBufferSubData.
+// it is: it has to be copied, and the CPU has to know that the GPU has done it. OpenGL: a fence and glGetNamedBufferSubData.
 class GpuReadRequest {
 public:
     explicit GpuReadRequest(GpuDevice& device);

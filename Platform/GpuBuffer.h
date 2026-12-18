@@ -27,7 +27,7 @@ enum class GpuBufferUsage : uint32_t {
 
 // A block of GPU memory that the shaders read and write, and the CPU only reaches with the commands of GpuCommands. One made by default
 // holds none; one that was made with a device has no storage until it is given some. What a buffer holds is lost when it is given
-// another storage. OpenGL: GlBuffer.
+// another storage. OpenGL: a buffer object.
 class GpuBuffer {
 public:
     GpuBuffer() = default;

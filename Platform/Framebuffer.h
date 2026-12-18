@@ -57,7 +57,7 @@ struct FramebufferSpec {
 };
 
 // The images that a view is drawn on. The 3 channels of RGB8 are stored in 4, and the 24 bits of the depth in 32 floats: the GPUs do not
-// all draw on the others. The scene is drawn with y up, as OpenGL did, and the images are stored from their top row.
+// all draw on the others. The scene is drawn with y up, and the images are stored from their top row.
 class Framebuffer {
 public:
     Framebuffer(GpuDevice& device, FramebufferSpec spec);

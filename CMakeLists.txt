@@ -295,12 +295,9 @@ endif()
 # -----------------------------
 # Runtime resources
 # -----------------------------
-# Copy the shaders and assets next to the executable so the build output is self-contained (see Platform/Paths.h).
+# Copy the compiled shaders and the assets next to the executable so the build output is self-contained (see Platform/Paths.h).
 # A custom target runs on every build, so editing a shader alone is enough to refresh the copy.
 add_custom_target(${PROJECT_NAME}Resources
-        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-                ${CMAKE_SOURCE_DIR}/Shaders/GlslShaders
-                $<TARGET_FILE_DIR:${PROJECT_NAME}>/Shaders/GlslShaders
         COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
                 ${CMAKE_BINARY_DIR}/Spirv
                 $<TARGET_FILE_DIR:${PROJECT_NAME}>/Spirv
@@ -313,7 +310,7 @@ add_custom_target(${PROJECT_NAME}Resources
                 ${CMAKE_SOURCE_DIR}/Libs/imgui/misc/fonts/Roboto-Medium.ttf
                 ${CMAKE_SOURCE_DIR}/Libs/imgui/misc/fonts/Cousine-Regular.ttf
                 $<TARGET_FILE_DIR:${PROJECT_NAME}>/Fonts
-        COMMENT "Copying shaders, assets and fonts next to ${PROJECT_NAME}"
+        COMMENT "Copying the compiled shaders, assets and fonts next to ${PROJECT_NAME}"
         VERBATIM
 )
 add_dependencies(${PROJECT_NAME}Resources ${PROJECT_NAME}Shaders)

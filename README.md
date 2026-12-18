@@ -1,6 +1,6 @@
 # Vishengine
 
-A 3D engine written in modern C++26, built on OpenGL with an
+A 3D engine written in modern C++26, built on Vulkan 1.3 with an
 entity–component–system (ECS) architecture, its own XPBD particle physics on the CPU
 and on the GPU, and an integrated ImGui-based editor. It is made for simple games and
 physics simulations with a very large number of entities.
@@ -9,7 +9,8 @@ physics simulations with a very large number of entities.
 
 ## Features
 
-- **OpenGL 4.x renderer** via the [GLAD](https://github.com/Dav1dde/glad) loader
+- **Vulkan 1.3 renderer** (dynamic rendering, synchronization2, timeline semaphores, push descriptors), with
+  [VMA](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) for the memory
 - **Entity–Component–System** architecture powered by [EnTT](https://github.com/skypjack/entt)
 - **GPU-driven rendering**: instances are culled by a compute shader and drawn with
   multi-draw indirect, one call per material. The camera, the lights and the materials
@@ -33,7 +34,7 @@ physics simulations with a very large number of entities.
 - **Component library** covering cameras, lights, transforms, meshes, materials,
   physics objects and colliders
 - **Benchmarks** for the frame with many moving objects and for the physics solver alone
-- **GLSL shader pipeline** with automatic shader copying on build
+- **GLSL shader pipeline**: the shaders are compiled to SPIR-V by `glslc` when the engine is built
 
 ## Project layout
 
@@ -94,14 +95,16 @@ application (`EditorApplication` or `Game`).
 
 - A C++26 compiler: built and tested with GCC 15.2 (MinGW)
 - [CMake](https://cmake.org/) **3.28** or newer
-- An OpenGL 4.x capable GPU and up-to-date drivers
+- A GPU with Vulkan 1.3 and up-to-date drivers
+- The [Vulkan SDK](https://vulkan.lunarg.com/) (the compiler `glslc`, the headers and the validation layer). CMake finds it through
+  `VULKAN_SDK`, or `VISHENGINE_VULKAN_SDK` for one that is only unpacked
 - Git (with submodule support)
 
 On Linux you will also need the usual GLFW build dependencies, e.g. on
 Debian/Ubuntu:
 
 ```bash
-sudo apt install build-essential cmake xorg-dev libgl1-mesa-dev
+sudo apt install build-essential cmake xorg-dev libvulkan-dev glslc
 ```
 
 ## Building
@@ -139,7 +142,7 @@ The executables are placed in `build/Vishengine/` (with `.exe` on Windows):
 The benchmarks are meant to be run in Release; the numbers they take as arguments are
 described at the top of their sources in `Benchmarks/`.
 
-Every build copies `Shaders/GlslShaders/`, `Assets/` and the editor fonts next
+Every build copies the compiled shaders (`Spirv/`), `Assets/` and the editor fonts next
 to the executable (and, on Windows, the shared libraries it depends on), so the output folder can
 be moved or shipped on its own. At runtime the engine looks for these resources
 next to the executable first and falls back to the source tree it was built from.
@@ -229,14 +232,14 @@ ctest --test-dir build -C Debug -j 8 --output-on-failure
 
 | Executable              | CTest label | Contents                                                                                      |
 | ----------------------- | ----------- | --------------------------------------------------------------------------------------------- |
-| `VishengineUnitTests`   | `unit`      | Engine logic and editor panels. Needs neither a GPU nor a display                             |
-| `VishengineOpenGLTests` | `opengl`    | GPU resources, rendering (checks the pixels), window, whole editor and the whole application  |
+| `VishengineUnitTests`   | `unit`      | Engine logic, editor panels and the numbers in the shader sources. Needs neither a GPU nor a display |
+| `VishengineGpuTests`    | `gpu`       | GPU resources, rendering (checks the pixels), physics on the GPU, window, whole editor and the whole application |
 
-Run a single group with `ctest -L unit` or `ctest -L opengl`, or run the
+Run a single group with `ctest -L unit` or `ctest -L gpu`, or run the
 executables under `build/Tests` directly (e.g. with `--gtest_filter=OctreeTest.*`).
-The OpenGL tests briefly open some windows; they are skipped when an OpenGL 4.6
-context is not available, unless the environment variable
-`VISHENGINE_REQUIRE_OPENGL` is set to `1`.
+The GPU tests run with the Vulkan validation layer, and a test fails if the layer says anything. Some of them briefly open
+windows; they are skipped when there is no GPU that can run the engine, unless the environment variable
+`VISHENGINE_REQUIRE_GPU` is set to `1`.
 
 The code is checked with clang-tidy, configured in `.clang-tidy` (CLion reads it), and
 has no warning.
@@ -252,7 +255,7 @@ All third-party code is vendored as a submodule under `Libs/`:
 | Library    | Purpose                          |
 | ---------- | -------------------------------- |
 | GLFW       | Windowing & input                |
-| GLAD       | OpenGL function loader           |
+| VMA        | Vulkan memory allocator          |
 | GLM        | Math (vectors, matrices, quats)  |
 | Assimp     | Model importing                  |
 | EnTT       | Entity–component–system          |

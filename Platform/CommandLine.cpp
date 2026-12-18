@@ -5,7 +5,7 @@
     #ifndef NOMINMAX
         #define NOMINMAX
     #endif
-    // Before the OpenGL headers, which define some of its macros when they are missing.
+    // Before the headers of the graphics libraries, which define some of its macros when they are missing.
     #include <windows.h>
 
     #include <shellapi.h>

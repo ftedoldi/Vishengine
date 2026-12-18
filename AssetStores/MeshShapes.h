@@ -8,7 +8,7 @@
 #include <cstdint>
 
 // The geometry of simple shapes centered on the origin, to be added to MeshStore once and shared by all the entities that
-// look like them. Seen from outside, the triangles are counterclockwise: the side that OpenGL draws.
+// look like them. Seen from outside, the triangles are counterclockwise: the side that the pipelines draw.
 // The texture coordinates have their origin at the top left, like the ones of the loaded models.
 namespace MeshShapes {
 
