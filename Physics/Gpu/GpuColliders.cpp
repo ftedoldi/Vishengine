@@ -2,6 +2,7 @@
 
 #include "Physics/Colliders/TriangleBvh.h"
 #include "Physics/Gpu/GpuParticleShaders.h"
+#include "Shaders/GlslShaders/Bindings.h"
 
 #include <glad/gl.h>
 
@@ -11,10 +12,6 @@
 #include <variant>
 
 namespace {
-
-// As the bindings of MeshNodes and MeshVertices in ParticleColliders.glsl.
-constexpr GLuint MeshNodeUnit{0};
-constexpr GLuint MeshVertexUnit{1};
 
 // As ParticleColliders.glsl reads the kinds and their sizes.
 static_assert(std::is_same_v<std::variant_alternative_t<0, SolidShape>, SolidSphere> &&
@@ -32,12 +29,6 @@ struct Overloaded : Visits... {
 
 GpuColliders::GpuColliders() {
     glNamedBufferData(_colliderBuffer.GetId(), VE::GpuParticle::PlaceholderBytes, nullptr, GL_DYNAMIC_DRAW);
-}
-
-GpuColliders::~GpuColliders() {
-    for (const auto texture : {_meshNodeTexture, _meshVertexTexture}) {
-        glDeleteTextures(1, &texture);
-    }
 }
 
 #pragma region Colliders
@@ -87,10 +78,10 @@ void GpuColliders::EndStep() {
 }
 
 void GpuColliders::Bind() const {
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::GpuParticle::ColliderBinding, _colliderBuffer.GetId());
-    if (_meshNodeTexture != 0) {
-        glBindTextureUnit(MeshNodeUnit, _meshNodeTexture);
-        glBindTextureUnit(MeshVertexUnit, _meshVertexTexture);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleColliderBinding, _colliderBuffer.GetId());
+    if (_meshNodeBuffer.GetId() != 0) {
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleMeshNodeBinding, _meshNodeBuffer.GetId());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleMeshVertexBinding, _meshVertexBuffer.GetId());
     }
 }
 
@@ -171,13 +162,9 @@ uint32_t GpuColliders::_findMeshRoot(const TriangleBvh& shape) {
     if (_meshNodeBuffer.GetId() == 0) {
         _meshNodeBuffer = GlBuffer::Create();
         _meshVertexBuffer = GlBuffer::Create();
-        glCreateTextures(GL_TEXTURE_BUFFER, 1, &_meshNodeTexture);
-        glCreateTextures(GL_TEXTURE_BUFFER, 1, &_meshVertexTexture);
     }
     VE::GpuParticle::Send<glm::vec4>(_meshNodeBuffer.GetId(), _meshNodes);
     VE::GpuParticle::Send<glm::vec4>(_meshVertexBuffer.GetId(), _meshVertices);
-    glTextureBuffer(_meshNodeTexture, GL_RGBA32F, _meshNodeBuffer.GetId());
-    glTextureBuffer(_meshVertexTexture, GL_RGBA32F, _meshVertexBuffer.GetId());
     _meshRoots.emplace_back(&shape, firstNode);
     return firstNode;
 }

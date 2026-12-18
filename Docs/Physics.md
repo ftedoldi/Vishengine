@@ -185,7 +185,7 @@ data goes in as references and spans:
 - `GpuConstraints`: the distance constraints, sorted by color on the GPU, and their shader;
 - `GpuColliders`: the moving planes and solids, their buffer and the trees of the meshes;
 - `GpuContacts`: the regions, the grid and the contacts between particles, with their shaders and buffers;
-- `GpuParticleShaders.h`: what the parts and the shaders agree on (bindings, constants, `Dispatch`).
+- `GpuParticleShaders.h`: what the parts and the shaders agree on (constants, `Dispatch`; the bindings are in `Shaders/GlslShaders/Bindings.h`).
 
 `GpuParticleSolver` adds and removes, fills the step uniform buffer and runs the substeps. The contact shaders reuse the
 bindings of the constraints and of the fixed moves, so the solver binds everything again after them.
@@ -327,12 +327,11 @@ nine tests.
 - The constraints sorted by color, sent again when any is added or removed; a second buffer holds all of them in their
   places, for who draws them.
 - The meshes of the solids: their trees one after the other, two vec4 for each node, and the corners of the triangles, in
-  buffer textures. A mesh stays there once it is sent, until the solver goes.
+  two storage buffers (bindings 8 and 9 of `ParticleColliders.glsl`). A mesh stays there once it is sent, until the solver goes.
 - The values of a step that the shaders share (counts, substep, gravity, restitution, friction, grid sizes) are one
   uniform buffer, `StepUniforms` / the `Step` block of `ParticleStep.glsl` (std140), written once in a step and bound for
   all the shaders. What changes within a step (`Progress`, `ReadCrowding`, `IsMarking`, `FirstConstraint`/`ConstraintCount`) is a
-  `PushConstants` block of the shader, written before each dispatch (`Shader::SetPushConstants`, see `Docs/Vulkan.md`). The constants are GLSL `const`s with a `static_assert` on the C++ side, and the samplers
-  of the meshes have their texture units as `layout (binding = ...)`.
+  `PushConstants` block of the shader, written before each dispatch (`Shader::SetPushConstants`, see `Docs/Vulkan.md`). The constants are GLSL `const`s with a `static_assert` on the C++ side.
 - The CPU keeps a mirror of the particles: the positions of the fixed ones are always where they are, the others where
   they were when they were last read back.
 

@@ -1,4 +1,5 @@
 #version 460 core
+#include "Bindings.h"
 
 // The first part of a substep: the particles move freely, with their velocity and the gravity. See GpuParticleSolver.
 
@@ -7,11 +8,11 @@ layout (local_size_x = 64) in;
 #include "ParticleStep.glsl"
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
-layout (std430, binding = 0) buffer Positions { vec4 positions[]; };
+layout (std430, binding = ParticlePositionBinding) buffer Positions { vec4 positions[]; };
 // xyz: velocity. w: radius.
-layout (std430, binding = 1) buffer Velocities { vec4 velocities[]; };
+layout (std430, binding = ParticleVelocityBinding) buffer Velocities { vec4 velocities[]; };
 // xyz: how much the constraints moved the particle in this substep.
-layout (std430, binding = 2) writeonly buffer Corrections { vec4 corrections[]; };
+layout (std430, binding = ParticleCorrectionBinding) writeonly buffer Corrections { vec4 corrections[]; };
 
 #include "ParticleCells.glsl"
 

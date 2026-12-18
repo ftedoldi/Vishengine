@@ -2,6 +2,7 @@
 
 #include "Platform/Paths.h"
 #include "Resources/ParticleLines.h"
+#include "Shaders/GlslShaders/Bindings.h"
 
 #include <glad/gl.h>
 
@@ -9,12 +10,6 @@
 #include <cstdint>
 
 namespace {
-
-// Where the shader finds each buffer.
-constexpr GLuint PositionBinding{0};
-constexpr GLuint PreviousPositionBinding{1};
-constexpr GLuint RadiusBinding{2};
-constexpr GLuint ConstraintBinding{3};
 
 // The ends of the line of a constraint, and of the three lines of the cross of a particle.
 constexpr uint32_t VerticesPerConstraint{2};
@@ -48,10 +43,10 @@ void ParticleLineDrawer::Draw(const ParticleLines& lines, const Transform& viewT
     if (lines.PositionBuffer == 0 || (lines.ParticleCount == 0 && lines.ConstraintCount == 0)) {
         return;
     }
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PositionBinding, lines.PositionBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PreviousPositionBinding, lines.PreviousPositionBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, RadiusBinding, lines.RadiusBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ConstraintBinding, lines.ConstraintBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleLinePositionBinding, lines.PositionBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleLinePreviousPositionBinding, lines.PreviousPositionBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleLineRadiusBinding, lines.RadiusBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleLineConstraintBinding, lines.ConstraintBuffer);
 
     _shader.UseProgram();
     ParticleLineConstants constants{.ViewProjection = projectionMatrix * viewTransform.ToMatrix(), .Origin = lines.Origin, .Alpha = lines.Alpha};

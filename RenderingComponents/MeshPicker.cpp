@@ -1,19 +1,13 @@
 #include "MeshPicker.h"
 
 #include "DataStructures/Frustum.h"
+#include "Shaders/GlslShaders/Bindings.h"
 
 #include <glad/gl.h>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <array>
 #include <cassert>
-
-namespace {
-
-// The one of TextureDiffuse0 in PickingFragment.glsl.
-constexpr int DiffuseTextureUnit{0};
-
-}
 
 MeshPicker::MeshPicker() {
     glCreateTextures(GL_TEXTURE_2D, 1, &_identifierTexture);
@@ -58,7 +52,7 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
         const auto* const material{context.Assets.Materials.Get(batch.Material)};
         assert(material);
         if (const auto* const textureDiffuse{context.Assets.Textures.Get(material->TextureDiffuse)}) {
-            textureDiffuse->BindTexture(DiffuseTextureUnit);
+            textureDiffuse->BindTexture(VE::Bindings::TextureDiffuseBinding);
         }
         GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
     }

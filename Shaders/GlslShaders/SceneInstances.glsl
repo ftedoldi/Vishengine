@@ -1,6 +1,8 @@
 // The instances of GpuScene, for the shaders that draw them: the same layout as in GpuScene.cpp (std430). Needs
 // GL_ARB_shader_draw_parameters.
 
+#include "Bindings.h"
+
 struct InstanceData {
     vec4 WorldPositionAndScale;
     vec4 WorldRotation;
@@ -20,16 +22,16 @@ struct DrawableInfo {
     uint Padding;
 };
 
-layout (std430, binding = 0) readonly buffer InstanceBuffer {
+layout (std430, binding = SceneInstanceBinding) readonly buffer InstanceBuffer {
     InstanceData instances[];
 };
 
 // Filled by CullInstances.glsl.
-layout (std430, binding = 1) readonly buffer VisibleInstanceBuffer {
+layout (std430, binding = SceneVisibleInstanceBinding) readonly buffer VisibleInstanceBuffer {
     uint visibleInstances[];
 };
 
-layout (std430, binding = 2) readonly buffer DrawableInfoBuffer {
+layout (std430, binding = SceneDrawableInfoBinding) readonly buffer DrawableInfoBuffer {
     DrawableInfo drawableInfos[];
 };
 

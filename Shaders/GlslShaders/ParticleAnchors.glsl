@@ -1,4 +1,5 @@
 #version 460 core
+#include "Bindings.h"
 
 // Puts the fixed particles that are being moved a part of their way, in a substep: what they hold is pulled as by a real motion.
 // See GpuParticleSolver.
@@ -15,11 +16,11 @@ struct FixedMove {
 };
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
-layout (std430, binding = 0) buffer Positions { vec4 positions[]; };
-layout (std430, binding = 4) readonly buffer FixedMoves { FixedMove moves[]; };
+layout (std430, binding = ParticlePositionBinding) buffer Positions { vec4 positions[]; };
+layout (std430, binding = ParticleFixedMoveBinding) readonly buffer FixedMoves { FixedMove moves[]; };
 
-// As AnchorConstants of GpuParticleSolver.cpp; the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
-layout (std140, binding = 3) uniform PushConstants {
+// As AnchorConstants of GpuParticleSolver.cpp; the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
+layout (std140, binding = PushConstantsBinding) uniform PushConstants {
     // 0: where they were when the step began. 1: where they are when it ends.
     float Progress;
 };

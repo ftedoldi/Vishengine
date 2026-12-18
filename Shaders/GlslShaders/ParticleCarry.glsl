@@ -1,4 +1,5 @@
 #version 460 core
+#include "Bindings.h"
 
 // Moves some particles as a whole, with their velocities: turned around a point, and then moved. Not a motion: nothing is pushed,
 // pulled or met on the way. See GpuParticleSolver::CarryParticles().
@@ -6,13 +7,13 @@
 layout (local_size_x = 64) in;
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
-layout (std430, binding = 0) buffer Positions { vec4 positions[]; };
+layout (std430, binding = ParticlePositionBinding) buffer Positions { vec4 positions[]; };
 // xyz: velocity. w: radius.
-layout (std430, binding = 1) buffer Velocities { vec4 velocities[]; };
+layout (std430, binding = ParticleVelocityBinding) buffer Velocities { vec4 velocities[]; };
 
-// As CarryConstants of GpuParticleSolver.cpp; the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
+// As CarryConstants of GpuParticleSolver.cpp; the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
 // A number fits in the four bytes after a vec3 (std140).
-layout (std140, binding = 3) uniform PushConstants {
+layout (std140, binding = PushConstantsBinding) uniform PushConstants {
     vec3 Pivot;
     uint FirstParticle;
     vec3 Translation;

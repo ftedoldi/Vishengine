@@ -1,4 +1,5 @@
 #version 460 core
+#include "Bindings.h"
 
 // Puts the particles that collide and have something to touch in the grid, all at once. The table must hold NoParticle
 // everywhere before. See ParticleCells.glsl.
@@ -8,9 +9,9 @@ layout (local_size_x = 64) in;
 #include "ParticleStep.glsl"
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
-layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
+layout (std430, binding = ParticlePositionBinding) readonly buffer Positions { vec4 positions[]; };
 // xyz: velocity. w: radius, 0 for a particle that does not collide.
-layout (std430, binding = 1) readonly buffer Velocities { vec4 velocities[]; };
+layout (std430, binding = ParticleVelocityBinding) readonly buffer Velocities { vec4 velocities[]; };
 
 #include "ParticleCells.glsl"
 

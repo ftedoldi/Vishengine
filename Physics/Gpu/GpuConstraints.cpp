@@ -1,6 +1,7 @@
 #include "GpuConstraints.h"
 
 #include "Physics/Gpu/GpuParticleShaders.h"
+#include "Shaders/GlslShaders/Bindings.h"
 
 #include <glad/gl.h>
 
@@ -53,7 +54,7 @@ void GpuConstraints::Upload() {
 }
 
 void GpuConstraints::Bind() const {
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::GpuParticle::ConstraintBinding, _sortedBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleConstraintBinding, _sortedBuffer.GetId());
 }
 
 uint32_t GpuConstraints::Solve() {

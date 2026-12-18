@@ -10,9 +10,6 @@ namespace VE::PushConstants {
 // What every Vulkan device accepts.
 constexpr uint32_t MaxBytes{128};
 
-// As in the shaders: layout (std140, binding = 3) uniform PushConstants { ... }.
-constexpr uint32_t Binding{3};
-
 // A struct that is copied into the buffer as it is. Its members are in the order of the block of the shader, at the offsets of
 // std140: the code that defines the struct checks them with a static_assert.
 template<typename Constants>

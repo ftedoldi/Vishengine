@@ -779,6 +779,9 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
     ASSERT_NE(source.find(test), std::string::npos);
     source.replace(source.find(test), test.size(), "+ Planes[i].w < -1e30");
     const TempDirectory directory{};
+    // The copy includes Bindings.h from its own folder.
+    std::ifstream bindings{Paths::GetShadersDirectory() / "Bindings.h"};
+    static_cast<void>(directory.Write("Bindings.h", std::string{std::istreambuf_iterator<char>{bindings}, {}}));
     const RenderShaders everythingShaders{Paths::GetShadersDirectory(), directory.Write("cull.glsl", source)};
     RenderPipeline everythingRenderer{Registry, *Assets, everythingShaders, Framebuffers};
 

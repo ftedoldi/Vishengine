@@ -3,6 +3,7 @@
 #include "Components/Material.h"
 #include "Components/Mesh.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Shaders/GlslShaders/Bindings.h"
 
 #include <glad/gl.h>
 
@@ -14,13 +15,6 @@
 #include <ranges>
 
 namespace {
-
-// Bindings of the shader storage buffers, see the shaders.
-constexpr GLuint InstanceBinding{0};
-constexpr GLuint VisibleInstanceBinding{1};
-constexpr GLuint DrawableInfoBinding{2};
-constexpr GLuint CommandBinding{3};
-constexpr GLuint MaterialBinding{4};
 
 constexpr uint32_t CullingGroupSize{64};
 
@@ -189,10 +183,10 @@ void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Shader
     std::ranges::transform(frustum.Planes, constants.Planes.begin(), [](const Plane& plane) { return glm::vec4{plane.Normal, plane.Distance}; });
     cullingShader.SetPushConstants(constants);
 
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBinding, _instanceBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VisibleInstanceBinding, visibleInstanceBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, DrawableInfoBinding, _drawableInfoBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, CommandBinding, commandBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::SceneInstanceBinding, _instanceBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::SceneVisibleInstanceBinding, visibleInstanceBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::SceneDrawableInfoBinding, _drawableInfoBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::SceneCommandBinding, commandBuffer.GetId());
     glDispatchCompute((GetInstanceCount() + CullingGroupSize - 1) / CullingGroupSize, 1, 1);
 
     glMemoryBarrier(GL_COMMAND_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
@@ -202,10 +196,10 @@ void GpuScene::BindForDrawing(const std::size_t view) const {
     assert(view < _views.size());
     glBindVertexArray(_meshes.GetVertexArray());
     glBindBuffer(GL_DRAW_INDIRECT_BUFFER, _views[view].CommandBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, InstanceBinding, _instanceBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VisibleInstanceBinding, _views[view].VisibleInstanceBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, DrawableInfoBinding, _drawableInfoBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, MaterialBinding, _materialBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::SceneInstanceBinding, _instanceBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::SceneVisibleInstanceBinding, _views[view].VisibleInstanceBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::SceneDrawableInfoBinding, _drawableInfoBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::SceneMaterialBinding, _materialBuffer.GetId());
 }
 
 void GpuScene::DrawCommands(const uint32_t firstCommand, const uint32_t commandCount, const bool areTwoSided) {

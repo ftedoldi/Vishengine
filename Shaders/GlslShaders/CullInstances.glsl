@@ -1,4 +1,5 @@
 #version 460 core
+#include "Bindings.h"
 
 // Finds the instances inside a frustum: each one is appended to the visible instances of its drawable (a mesh with a
 // material), and counted in the draw command of its drawable. See GpuScene.
@@ -33,24 +34,24 @@ struct DrawCommand {
     uint BaseInstance;
 };
 
-layout (std430, binding = 0) readonly buffer InstanceBuffer {
+layout (std430, binding = SceneInstanceBinding) readonly buffer InstanceBuffer {
     InstanceData instances[];
 };
 
-layout (std430, binding = 1) writeonly buffer VisibleInstanceBuffer {
+layout (std430, binding = SceneVisibleInstanceBinding) writeonly buffer VisibleInstanceBuffer {
     uint visibleInstances[];
 };
 
-layout (std430, binding = 2) readonly buffer DrawableInfoBuffer {
+layout (std430, binding = SceneDrawableInfoBinding) readonly buffer DrawableInfoBuffer {
     DrawableInfo drawableInfos[];
 };
 
-layout (std430, binding = 3) buffer CommandBuffer {
+layout (std430, binding = SceneCommandBinding) buffer CommandBuffer {
     DrawCommand commands[];
 };
 
-// As CullConstants of GpuScene.cpp; the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
-layout (std140, binding = 3) uniform PushConstants {
+// As CullConstants of GpuScene.cpp; the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
+layout (std140, binding = PushConstantsBinding) uniform PushConstants {
     // Normal and distance, pointing inwards.
     vec4 Planes[6];
     uint InstanceCount;

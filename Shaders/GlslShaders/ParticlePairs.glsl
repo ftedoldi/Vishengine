@@ -1,8 +1,10 @@
 // Whether two particles touch, and how a contact is shared, for ParticleContacts.glsl and ParticleContactVelocities.glsl, which
 // include it after ParticleCells.glsl and declare positions (xyz, inverse mass) and RadiusOf(particle).
 
-// As ContactConstants of GpuContacts.cpp; the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
-layout (std140, binding = 3) uniform PushConstants {
+#include "Bindings.h"
+
+// As ContactConstants of GpuContacts.cpp; the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
+layout (std140, binding = PushConstantsBinding) uniform PushConstants {
     // Which of the two crowdings of each particle (LinkCrowding) is of the substep before.
     uint ReadCrowding;
 };

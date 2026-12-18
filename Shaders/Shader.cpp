@@ -2,6 +2,7 @@
 
 #include "Platform/Paths.h"
 #include "ShaderUtils.h"
+#include "Shaders/GlslShaders/Bindings.h"
 
 #include <glad/gl.h>
 
@@ -163,5 +164,5 @@ void Shader::_sendPushConstants(const std::span<const std::byte> bytes) const {
         glNamedBufferData(_pushConstantsBuffer.GetId(), VE::PushConstants::MaxBytes, nullptr, GL_DYNAMIC_DRAW);
     }
     glNamedBufferSubData(_pushConstantsBuffer.GetId(), 0, static_cast<GLsizeiptr>(bytes.size()), bytes.data());
-    glBindBufferBase(GL_UNIFORM_BUFFER, VE::PushConstants::Binding, _pushConstantsBuffer.GetId());
+    glBindBufferBase(GL_UNIFORM_BUFFER, VE::Bindings::PushConstantsBinding, _pushConstantsBuffer.GetId());
 }

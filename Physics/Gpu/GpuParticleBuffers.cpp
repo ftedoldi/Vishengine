@@ -1,6 +1,7 @@
 #include "GpuParticleBuffers.h"
 
 #include "Physics/Gpu/GpuParticleShaders.h"
+#include "Shaders/GlslShaders/Bindings.h"
 
 #include <glad/gl.h>
 
@@ -12,13 +13,13 @@
 
 namespace {
 
-using VE::GpuParticle::CorrectionBinding;
-using VE::GpuParticle::LinkBinding;
+using VE::Bindings::ParticleCorrectionBinding;
+using VE::Bindings::ParticleLinkBinding;
+using VE::Bindings::ParticlePositionBinding;
+using VE::Bindings::ParticleVelocityBinding;
 using VE::GpuParticle::LinksPerParticle;
 using VE::GpuParticle::NoParticle;
-using VE::GpuParticle::PositionBinding;
 using VE::GpuParticle::SearchesBit;
-using VE::GpuParticle::VelocityBinding;
 
 static_assert(sizeof(glm::vec4) == 16);
 
@@ -86,10 +87,10 @@ void GpuParticleBuffers::Remove(const ParticleRange particles) {
 }
 
 void GpuParticleBuffers::Bind() const {
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PositionBinding, _positionBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VelocityBinding, _velocityBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, CorrectionBinding, _correctionBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, LinkBinding, _linkBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ParticlePositionBinding, _positionBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ParticleVelocityBinding, _velocityBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ParticleCorrectionBinding, _correctionBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ParticleLinkBinding, _linkBuffer.GetId());
 }
 
 #pragma region Moving
@@ -117,7 +118,7 @@ void GpuParticleBuffers::MarkMoved() {
 
 void GpuParticleBuffers::SwapPositions() {
     std::swap(_positionBuffer, _nextPositionBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PositionBinding, _positionBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ParticlePositionBinding, _positionBuffer.GetId());
 }
 
 void GpuParticleBuffers::Translate(const glm::vec3 offset) {

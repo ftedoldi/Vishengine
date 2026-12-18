@@ -2,6 +2,7 @@
 
 #include "Physics/Gpu/GpuParticleShaders.h"
 #include "Physics/Particles/ParticleConstants.h"
+#include "Shaders/GlslShaders/Bindings.h"
 
 #include <glad/gl.h>
 #include <glm/geometric.hpp>
@@ -164,7 +165,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
         _stepUniforms.InverseRegionSize = sizes.InverseRegionSize;
     }
     glNamedBufferSubData(_stepBuffer.GetId(), 0, sizeof(StepUniforms), &_stepUniforms);
-    glBindBufferBase(GL_UNIFORM_BUFFER, VE::GpuParticle::StepBinding, _stepBuffer.GetId());
+    glBindBufferBase(GL_UNIFORM_BUFFER, VE::Bindings::StepBinding, _stepBuffer.GetId());
     if (canParticlesTouch) {
         _dispatchCount += _contacts.FindSearchingParticles(particleCount);
         _bind();
@@ -353,7 +354,7 @@ void GpuParticleSolver::_dispatch(const uint32_t count) {
 void GpuParticleSolver::_bind() const {
     _particles.Bind();
     _constraints.Bind();
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::GpuParticle::FixedMoveBinding, _fixedMoveBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleFixedMoveBinding, _fixedMoveBuffer.GetId());
     _colliders.Bind();
     _contacts.Bind();
 }

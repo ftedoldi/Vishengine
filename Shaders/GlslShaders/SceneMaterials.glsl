@@ -1,5 +1,7 @@
 // The materials of the batches of GpuScene, by the MaterialIndex of their drawables: the same layout as in GpuScene.cpp (std430).
 
+#include "Bindings.h"
+
 struct Material {
     vec4 DiffuseColor;
     vec3 SpecularColor;
@@ -11,6 +13,6 @@ struct Material {
     uint Padding2;
 };
 
-layout (std430, binding = 4) readonly buffer MaterialBuffer {
+layout (std430, binding = SceneMaterialBinding) readonly buffer MaterialBuffer {
     Material materials[];
 };

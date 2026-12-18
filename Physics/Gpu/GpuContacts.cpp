@@ -3,6 +3,7 @@
 #include "Physics/Gpu/GpuParticleBuffers.h"
 #include "Physics/Gpu/GpuParticleShaders.h"
 #include "Physics/Particles/ParticleConstants.h"
+#include "Shaders/GlslShaders/Bindings.h"
 
 #include <glad/gl.h>
 
@@ -111,7 +112,7 @@ ContactStepSizes GpuContacts::PrepareStep(const std::span<const float> radii, co
 }
 
 void GpuContacts::Bind() const {
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::GpuParticle::HeadBinding, _headBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleHeadBinding, _headBuffer.GetId());
 }
 
 uint32_t GpuContacts::FindSearchingParticles(const uint32_t particleCount) {
@@ -123,7 +124,7 @@ uint32_t GpuContacts::FindSearchingParticles(const uint32_t particleCount) {
     constexpr std::array<uint32_t, 2> unmarked{0xFFFFFFFF, 0};
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
     glClearNamedBufferData(_regionBuffer.GetId(), GL_RG32UI, GL_RG_INTEGER, GL_UNSIGNED_INT, unmarked.data());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::GpuParticle::RegionBinding, _regionBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleRegionBinding, _regionBuffer.GetId());
     _regionShader.UseProgram();
     for (const auto isMarking : {true, false}) {
         _regionShader.SetPushConstants(RegionConstants{.IsMarking = isMarking ? 1u : 0u});
@@ -140,8 +141,8 @@ uint32_t GpuContacts::Solve(GpuParticleBuffers& particles) {
     _gridShader.UseProgram();
     Dispatch(particleCount);
 
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::GpuParticle::MovedBinding, _movedBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::GpuParticle::ContactPositionBinding, particles.GetNextPositionBuffer());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleMovedBinding, _movedBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleContactPositionBinding, particles.GetNextPositionBuffer());
     _contactShader.UseProgram();
     _contactShader.SetPushConstants(ContactConstants{.ReadCrowding = _readCrowding});
     Dispatch(particleCount);

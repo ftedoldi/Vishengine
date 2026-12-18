@@ -1,10 +1,11 @@
 #version 460 core
+#include "Bindings.h"
 
 out vec4 FragColor;
 
 in vec2 TexCoords;
 
-uniform sampler2D screenTexture;
+layout (binding = ScreenTextureBinding) uniform sampler2D screenTexture;
 
 void main()
 {

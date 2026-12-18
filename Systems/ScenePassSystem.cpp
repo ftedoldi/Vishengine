@@ -8,6 +8,7 @@
 #include "Components/Transforms/WorldTransform.h"
 #include "Platform/Framebuffer.h"
 #include "RenderingComponents/RenderPasses.h"
+#include "Shaders/GlslShaders/Bindings.h"
 #include "Shaders/Shader.h"
 
 #include <glad/gl.h>
@@ -18,14 +19,6 @@
 #include <cstdint>
 
 namespace {
-
-// The units of the samplers of fragment.glsl.
-constexpr int DiffuseTextureUnit{0};
-constexpr int SpecularTextureUnit{1};
-constexpr int ShadowTextureUnit{8};
-
-// See Lights.glsl.
-constexpr GLuint LightsBinding{2};
 
 // The sizes of the arrays of lights in Lights.glsl (MAX_DIR_LIGHTS, MAX_POINT_LIGHTS).
 constexpr std::size_t MaxDirectionalLights{4};
@@ -70,10 +63,10 @@ static_assert(offsetof(LightsData, DirectionalLights) == 64 && offsetof(LightsDa
 
 void BindTextures(const MaterialAsset& material, const TextureStore& textures) {
     if (const auto* const textureDiffuse{textures.Get(material.TextureDiffuse)}) {
-        textureDiffuse->BindTexture(DiffuseTextureUnit);
+        textureDiffuse->BindTexture(VE::Bindings::TextureDiffuseBinding);
     }
     if (const auto* const textureSpecular{textures.Get(material.TextureSpecular)}) {
-        textureSpecular->BindTexture(SpecularTextureUnit);
+        textureSpecular->BindTexture(VE::Bindings::TextureSpecularBinding);
     }
 }
 
@@ -126,8 +119,8 @@ void SetupLighting(const GlBuffer& lightBuffer, const Transform& viewTransform, 
     glNamedBufferSubData(lightBuffer.GetId(), 0, sizeof(lights), &lights);
 
     // The sampler2DShadow must always be bound to a depth texture with comparison enabled, even when unused.
-    glBindTextureUnit(ShadowTextureUnit, shadowFramebuffer ? shadowFramebuffer->GetDepthAttachmentID() : noShadowTexture);
-    glBindSampler(ShadowTextureUnit, shadowMapSampler);
+    glBindTextureUnit(VE::Bindings::ShadowMapBinding, shadowFramebuffer ? shadowFramebuffer->GetDepthAttachmentID() : noShadowTexture);
+    glBindSampler(VE::Bindings::ShadowMapBinding, shadowMapSampler);
 }
 
 }
@@ -168,7 +161,7 @@ void ScenePassSystem::Update(const entt::registry& registry, RenderContext& cont
         if (registry.all_of<LitPassTag>(entity)) {
             SetupLighting(_lightBuffer, viewTransform, _shadowMapSampler, _noShadowTexture, context, registry);
         }
-        glBindBufferBase(GL_UNIFORM_BUFFER, LightsBinding, _lightBuffer.GetId());
+        glBindBufferBase(GL_UNIFORM_BUFFER, VE::Bindings::LightsBinding, _lightBuffer.GetId());
 
         for (const auto& batch : context.Scene.GetBatches()) {
             // Not null: GpuScene makes no batch for a material that has been released.

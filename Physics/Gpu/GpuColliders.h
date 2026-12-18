@@ -16,20 +16,10 @@
 class TriangleBvh;
 
 // The planes and the solids of a GpuParticleSolver, and where they are in the current substep, on the GPU: one buffer, as
-// ParticleColliders.glsl reads it, and the trees of the meshes in buffer textures.
+// ParticleColliders.glsl reads it, and the trees of the meshes in two more.
 class GpuColliders {
 public:
     GpuColliders();
-
-    ~GpuColliders();
-
-    GpuColliders(const GpuColliders&) = delete("owns OpenGL textures");
-
-    GpuColliders& operator=(const GpuColliders&) = delete("owns OpenGL textures");
-
-    GpuColliders(GpuColliders&&) = delete("owns OpenGL textures");
-
-    GpuColliders& operator=(GpuColliders&&) = delete("owns OpenGL textures");
 
 #pragma region Colliders
 
@@ -91,10 +81,6 @@ private:
     GlBuffer _meshNodeBuffer{};
 
     GlBuffer _meshVertexBuffer{};
-
-    uint32_t _meshNodeTexture{};
-
-    uint32_t _meshVertexTexture{};
 
     std::vector<std::pair<const TriangleBvh*, uint32_t>> _meshRoots{};
 

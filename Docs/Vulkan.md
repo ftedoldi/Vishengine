@@ -34,8 +34,8 @@ done and why.
 - Vulkan GLSL has no loose `uniform`. What changes from one dispatch to the next becomes one struct of at most 128 bytes
   (`VE::PushConstants::MaxBytes`, what every device accepts), a push constants block in Vulkan.
 - `Shader::SetPushConstants<T>(const T&)` is the one function the code calls. In OpenGL it writes a small uniform buffer
-  (made by the first call) and binds it to `VE::PushConstants::Binding`; the shader declares
-  `layout (std140, binding = 3) uniform PushConstants { ... }`. In Vulkan the same call will record `vkCmdPushConstants`, and only the
+  (made by the first call) and binds it to `VE::Bindings::PushConstantsBinding`; the shader declares
+  `layout (std140, binding = PushConstantsBinding) uniform PushConstants { ... }`. In Vulkan the same call will record `vkCmdPushConstants`, and only the
   qualifier of the block changes. The members keep their names, so the body of the shader does not change.
 - Temporary: one buffer written before each dispatch only works in OpenGL because the driver keeps the older value for the
   dispatches already queued (copies of the buffer, or a wait; not measured here). In Vulkan the dispatches would all read the last
@@ -50,5 +50,41 @@ done and why.
   and the fragment shader of a program include the same file (`DebugLineConstants.glsl`, `ParticleLineConstants.glsl`), and the
   particle lines have a fragment shader of their own instead of sharing `debug_fragment.glsl`.
 - The `Shader::SetUniform*` setters and the cache of locations are gone: nothing sets a loose uniform any more.
-- With this, the only loose uniform left is the sampler `screenTexture` of `ScreenFragmentShader.glsl`, which has no binding yet
+- With this, the only loose uniform left was the sampler `screenTexture` of `ScreenFragmentShader.glsl`, which had no binding
   (phase 0.4).
+
+## Phase 0.4: one number for each resource of a program
+
+- In OpenGL the uniform blocks, the storage blocks and the texture units are three lists, each numbered from 0, so one program can
+  have a block `Step` at 0, a buffer `Positions` at 0 and a sampler at 0 (`ParticleStep.glsl`, `ParticleConstraints.glsl`,
+  `ParticleColliders.glsl` before this step). A Vulkan descriptor set is one list: each resource of a pipeline has a number of its
+  own, with one type (from memory of the specification, not re-read). A push descriptor set is one set, so the plan's "push descriptors
+  with today's numbers" did not hold.
+- The numbers now, the same in every program that has the resource:
+
+  | Kind | Numbers |
+  |---|---|
+  | Storage buffers | 0 to 9 as they were; the trees of the meshes are 8 (`MeshNodes`) and 9 (`MeshVertices`) |
+  | Uniform blocks | 10 `Step`, 11 `Camera`, 12 `Lights`, 13 `PushConstants` (not a descriptor in Vulkan, but a number of its own, so that a validator does not see a clash) |
+  | Samplers | 14 `TextureDiffuse0`, 15 `TextureSpecular0`, 16 `ShadowMap`, 17 `screenTexture` |
+
+  A number is not used for two kinds, so it is unique in every program. The same number can be two different buffers in two programs
+  (0 is `Positions` in one and `InstanceBuffer` in another): only one program is bound at a time.
+- The numbers are written once, in `Shaders/GlslShaders/Bindings.h`, with a name for each (`ParticlePositionBinding`,
+  `CameraBinding`, `TextureDiffuseBinding`, ...). A shader does `#include "Bindings.h"` (expanded by `Shader.cpp` like any include) and
+  writes `layout (std430, binding = ParticlePositionBinding)`; C++ includes the same file and reads `VE::Bindings::ParticlePositionBinding`.
+  The file is valid in both languages: `const int`, because GLSL has no `constexpr`; `#ifndef` guards, because GLSL has no
+  `#pragma once` and a program includes it from several files; `#ifdef __cplusplus` around the namespace. The constants that were
+  in `GpuParticleShaders.h`, `CameraBuffer.cpp`, `ClothVertexWriter.cpp`, `GpuScene.cpp`, `ParticleLineDrawer.cpp`,
+  `ScenePassSystem.cpp`, `MeshPicker.cpp` and `PushConstants.h` are gone. A constant expression in `layout (binding = ...)` needs
+  GLSL 4.40 or later; the tests compile every program, so a driver that refuses it shows at once.
+- Not in the file: the places of the vertex attributes of the meshes (`MeshStore.cpp`, `vertex.glsl`), which are not resources.
+- The two `samplerBuffer` of the trees of the meshes are storage buffers now (`GpuColliders.cpp`): the buffers were already there,
+  only their view as a texture is gone. Vulkan has texel buffers, but they need a buffer view and another type of descriptor.
+  The cost is that the contact shaders use ten storage buffers; OpenGL guarantees 8, and that was the reason for the textures. The
+  limit of this GPU was not queried; desktop Vulkan devices report far more (from memory).
+- `screenTexture` has binding 17. No C++ code binds a texture to it: `ScreenVertexShader.glsl` and `ScreenFragmentShader.glsl` are
+  only in the tests.
+- Tests: `ProgramNumbers.EveryResourceHasItsOwnNumber` asks OpenGL for the blocks and samplers of every program and fails when two
+  have the same number; `EngineShaders` checks the units of the samplers and the bindings of the blocks against the C++ constants.
+- Not done yet: the build step with `glslangValidator`, and the explicit binding of anything else (nothing else is left without).

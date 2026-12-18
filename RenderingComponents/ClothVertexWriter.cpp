@@ -1,5 +1,7 @@
 #include "ClothVertexWriter.h"
 
+#include "Shaders/GlslShaders/Bindings.h"
+
 #include <glad/gl.h>
 
 #include <algorithm>
@@ -14,14 +16,6 @@ constexpr uint32_t GroupSize{64};
 
 // The groups that a dispatch can have in each direction, on any OpenGL 4.6.
 constexpr uint32_t MaxGroups{65535};
-
-// Where the shader finds each buffer.
-constexpr GLuint PositionBinding{0};
-constexpr GLuint PreviousPositionBinding{1};
-constexpr GLuint ClothBinding{2};
-constexpr GLuint VertexBinding{3};
-constexpr GLuint NormalBinding{4};
-constexpr GLuint BoundsBinding{5};
 
 // The smallest three and the largest three.
 constexpr uint32_t NumbersInABox{6};
@@ -64,12 +58,12 @@ void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const 
     const auto boundsBytes{static_cast<GLsizeiptr>(_sortableBounds.size() * sizeof(uint32_t))};
     glNamedBufferData(_boundsBuffer.GetId(), boundsBytes, _sortableBounds.data(), GL_DYNAMIC_COPY);
 
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PositionBinding, particles.Positions);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PreviousPositionBinding, particles.PreviousPositions);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ClothBinding, _clothBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VertexBinding, vertices.Positions);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, NormalBinding, vertices.Normals);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BoundsBinding, _boundsBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ClothWriterPositionBinding, particles.Positions);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ClothWriterPreviousPositionBinding, particles.PreviousPositions);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ClothWriterClothBinding, _clothBuffer.GetId());
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ClothWriterVertexBinding, vertices.Positions);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ClothWriterNormalBinding, vertices.Normals);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ClothWriterBoundsBinding, _boundsBuffer.GetId());
 
     // A row of invocations for each cloth, as long as the cloth with the most vertices needs.
     const auto mostVertices{std::ranges::max(cloths, {}, &ClothToWrite::VertexCount).VertexCount};

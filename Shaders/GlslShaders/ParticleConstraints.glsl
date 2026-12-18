@@ -1,4 +1,5 @@
 #version 460 core
+#include "Bindings.h"
 
 // Solves the distance constraints of one color at once (XPBD): no two of them move the same particle. See ColoredConstraints.
 
@@ -14,15 +15,15 @@ struct DistanceConstraint {
 };
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
-layout (std430, binding = 0) buffer Positions { vec4 positions[]; };
+layout (std430, binding = ParticlePositionBinding) buffer Positions { vec4 positions[]; };
 // xyz: how much the constraints moved the particle in this substep.
-layout (std430, binding = 2) buffer Corrections { vec4 corrections[]; };
+layout (std430, binding = ParticleCorrectionBinding) buffer Corrections { vec4 corrections[]; };
 // Sorted by color.
-layout (std430, binding = 3) readonly buffer Constraints { DistanceConstraint constraints[]; };
+layout (std430, binding = ParticleConstraintBinding) readonly buffer Constraints { DistanceConstraint constraints[]; };
 
 // The constraints of the color: where they begin, and how many they are. In the order of GpuConstraints.cpp (SolveConstants);
-// the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
-layout (std140, binding = 3) uniform PushConstants {
+// the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
+layout (std140, binding = PushConstantsBinding) uniform PushConstants {
     uint FirstConstraint;
     uint ConstraintCount;
 };

@@ -1,6 +1,9 @@
 // The values of a step that the particle shaders share, sent once in a step: GpuParticleSolver::StepUniforms, in the same order.
 // Include it once, before the other Particle*.glsl files.
-layout (std140, binding = 0) uniform Step {
+
+#include "Bindings.h"
+
+layout (std140, binding = StepBinding) uniform Step {
     vec3 Gravity;
     float SubstepSeconds;
     uint ParticleCount;

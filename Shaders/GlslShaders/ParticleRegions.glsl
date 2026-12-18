@@ -1,4 +1,5 @@
 #version 460 core
+#include "Bindings.h"
 
 // Once in a step: which particles of the objects have something to touch. Run twice: mark the regions, then look at them.
 // See Docs/Physics.md.
@@ -8,16 +9,16 @@ layout (local_size_x = 64) in;
 #include "ParticleStep.glsl"
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
-layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
+layout (std430, binding = ParticlePositionBinding) readonly buffer Positions { vec4 positions[]; };
 // xyz: velocity. w: radius, 0 for a particle that does not collide.
-layout (std430, binding = 1) readonly buffer Velocities { vec4 velocities[]; };
+layout (std430, binding = ParticleVelocityBinding) readonly buffer Velocities { vec4 velocities[]; };
 // For each slot: the smallest and the largest group that marked it. The largest number and 0 before any does.
-layout (std430, binding = 3) buffer Regions { uint regions[]; };
+layout (std430, binding = ParticleRegionBinding) buffer Regions { uint regions[]; };
 
 #include "ParticleCells.glsl"
 
-// As RegionConstants of GpuContacts.cpp; the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
-layout (std140, binding = 3) uniform PushConstants {
+// As RegionConstants of GpuContacts.cpp; the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
+layout (std140, binding = PushConstantsBinding) uniform PushConstants {
     // 1 in the first run, 0 in the second. A bool has no layout in a block for Vulkan.
     uint IsMarking;
 };

@@ -1,13 +1,14 @@
 #version 460 core
+#include "Bindings.h"
 
 // The ends of the debug lines of the particles that are in buffers of the GPU, found from the number of the vertex: two for each
 // distance constraint, or six for each particle, the ends of a cross as large as its sphere. See ParticleLineDrawer.
 
 // xyz: where each particle is after the last step of the physics, and where it was before it.
-layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
-layout (std430, binding = 1) readonly buffer PreviousPositions { vec4 previousPositions[]; };
+layout (std430, binding = ParticleLinePositionBinding) readonly buffer Positions { vec4 positions[]; };
+layout (std430, binding = ParticleLinePreviousPositionBinding) readonly buffer PreviousPositions { vec4 previousPositions[]; };
 // w: the radius of each particle, 0 for the ones that do not collide.
-layout (std430, binding = 2) readonly buffer Radii { vec4 radii[]; };
+layout (std430, binding = ParticleLineRadiusBinding) readonly buffer Radii { vec4 radii[]; };
 
 struct DistanceConstraint {
     uint First;
@@ -16,7 +17,7 @@ struct DistanceConstraint {
     float Compliance;
 };
 
-layout (std430, binding = 3) readonly buffer Constraints { DistanceConstraint constraints[]; };
+layout (std430, binding = ParticleLineConstraintBinding) readonly buffer Constraints { DistanceConstraint constraints[]; };
 
 #include "ParticleLineConstants.glsl"
 

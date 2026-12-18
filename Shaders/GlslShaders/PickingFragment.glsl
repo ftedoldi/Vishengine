@@ -1,4 +1,5 @@
 #version 460 core
+#include "Bindings.h"
 
 #include "SceneMaterials.glsl"
 
@@ -9,7 +10,7 @@ flat in uint MaterialIndex;
 // 0 means nothing.
 out uint Identifier;
 
-layout (binding = 0) uniform sampler2D TextureDiffuse0;
+layout (binding = TextureDiffuseBinding) uniform sampler2D TextureDiffuse0;
 
 void main() {
     const Material material = materials[MaterialIndex];

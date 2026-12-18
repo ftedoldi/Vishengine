@@ -1,4 +1,5 @@
 #version 460 core
+#include "Bindings.h"
 
 #include "Lights.glsl"
 #include "SceneMaterials.glsl"
@@ -12,10 +13,10 @@ flat in uint MaterialIndex;
 out vec4 FragColor;
 
 // The texture units: see ScenePassSystem.
-layout (binding = 0) uniform sampler2D TextureDiffuse0;
-layout (binding = 1) uniform sampler2D TextureSpecular0;
+layout (binding = TextureDiffuseBinding) uniform sampler2D TextureDiffuse0;
+layout (binding = TextureSpecularBinding) uniform sampler2D TextureSpecular0;
 // Depth comparison sampler: texture() returns how lit the fragment is (1 = fully lit).
-layout (binding = 8) uniform sampler2DShadow ShadowMap;
+layout (binding = ShadowMapBinding) uniform sampler2DShadow ShadowMap;
 
 vec3 CalculateDirectionalLight(vec4 diffuse, vec3 specular, float shininess, vec3 normal, DirectionalLight light, vec3 viewDirection, float shadow);
 vec3 CalculatePointLight(vec3 diffuse, vec3 specular, float shininess, vec3 normal, PointLight light, vec3 viewDirection);

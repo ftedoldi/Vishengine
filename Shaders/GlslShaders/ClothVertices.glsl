@@ -1,4 +1,5 @@
 #version 460 core
+#include "Bindings.h"
 
 // Moves the vertices of the meshes of the cloths where their particles are drawn, with the normals of the surface they make, and
 // finds the box that holds the vertices of each cloth. An invocation for each vertex (x) of each cloth (y). See ClothVertexWriter.
@@ -17,18 +18,18 @@ struct Cloth {
 };
 
 // xyz: where each particle is after the last step of the physics, and where it was before it.
-layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
-layout (std430, binding = 1) readonly buffer PreviousPositions { vec4 previousPositions[]; };
-layout (std430, binding = 2) readonly buffer Cloths { Cloth cloths[]; };
+layout (std430, binding = ClothWriterPositionBinding) readonly buffer Positions { vec4 positions[]; };
+layout (std430, binding = ClothWriterPreviousPositionBinding) readonly buffer PreviousPositions { vec4 previousPositions[]; };
+layout (std430, binding = ClothWriterClothBinding) readonly buffer Cloths { Cloth cloths[]; };
 // Three floats for each vertex of all the meshes: a vec3 would take four.
-layout (std430, binding = 3) writeonly buffer Vertices { float vertices[]; };
-layout (std430, binding = 4) writeonly buffer Normals { float normals[]; };
+layout (std430, binding = ClothWriterVertexBinding) writeonly buffer Vertices { float vertices[]; };
+layout (std430, binding = ClothWriterNormalBinding) writeonly buffer Normals { float normals[]; };
 // Six numbers for each cloth: the smallest x, y, z of its vertices and the largest ones, as the unsigned integers that Sortable()
 // makes of them, so that many invocations can look for them at once with atomicMin and atomicMax.
-layout (std430, binding = 5) buffer Bounds { uint bounds[]; };
+layout (std430, binding = ClothWriterBoundsBinding) buffer Bounds { uint bounds[]; };
 
-// As WriteConstants of ClothVertexWriter.cpp; the binding is VE::PushConstants::Binding. Vulkan will read the block as push constants.
-layout (std140, binding = 3) uniform PushConstants {
+// As WriteConstants of ClothVertexWriter.cpp; the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
+layout (std140, binding = PushConstantsBinding) uniform PushConstants {
     // How far from where the particles were to where they are they are drawn.
     float Alpha;
     // The cloth of the invocations with y = 0.

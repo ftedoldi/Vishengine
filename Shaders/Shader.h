@@ -40,7 +40,7 @@ public:
 
 #pragma region Push constants
 
-    // Sends the values of the block PushConstants of the shader (VE::PushConstants::Binding): the next dispatch reads them.
+    // Sends the values of the block PushConstants of the shader (VE::Bindings::PushConstantsBinding): the next dispatch reads them.
     template<VE::PushConstants::Block Constants>
     void SetPushConstants(const Constants& constants) const;
 
