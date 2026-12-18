@@ -234,6 +234,8 @@ void GpuCommands::Copy(const GpuBuffer& source, const std::size_t sourceOffset, 
     const VkBufferCopy region{.srcOffset = sourceOffset, .dstOffset = destinationOffset, .size = bytes};
     vkCmdCopyBuffer(commandBuffer, source.GetHandle(), destination.GetHandle(), 1, &region);
     _hasPendingWrites = true;
+    // The source was read: a write to it waits for the copy.
+    _hasPendingReads = true;
 }
 
 void GpuCommands::Clear(const GpuBuffer& buffer, const std::size_t offset, const std::size_t bytes, const std::span<const uint32_t> pattern) {
@@ -289,6 +291,8 @@ void GpuCommands::CopyToHost(const GpuBuffer& source, const std::size_t sourceOf
     };
     const VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &barrier};
     vkCmdPipelineBarrier2(commandBuffer, &dependency);
+    // The source was read: a write to it waits for the copy.
+    _hasPendingReads = true;
 }
 
 #pragma endregion
@@ -642,8 +646,9 @@ void GpuCommands::_beforeAccess(const bool writes) {
         sourceAccesses |= BufferWrites;
     }
     if (_hasPendingReads) {
+        // What read it, which a write must not overtake: shaders, the draws, and the copies that take its bytes.
         sourceStages |= VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
-                        VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
+                        VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_TRANSFER_BIT;
         sourceAccesses |= BufferReads & ~VK_ACCESS_2_TRANSFER_READ_BIT;
     }
     const VkMemoryBarrier2 barrier{

@@ -12,6 +12,9 @@ public:
     // Runs the main loop until the window is closed.
     void Run();
 
+    // For who looks at what the game did, as the tests do.
+    [[nodiscard]] Engine& GetEngine();
+
 private:
     // The pipeline of the game.
     void _tick();

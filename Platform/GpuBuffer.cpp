@@ -81,6 +81,11 @@ void GpuBuffer::Reallocate(const std::size_t bytes) {
 }
 
 void GpuBuffer::SetData(const std::span<const std::byte> bytes) {
+    if (bytes.empty()) {
+        // A buffer of no bytes has no storage: what is bound to it is the placeholder that Vulkan needs in an unbound number.
+        _free();
+        return;
+    }
     Reallocate(bytes.size());
     Update(0, bytes);
 }

@@ -21,6 +21,9 @@ public:
     // Runs the main loop until the window is closed.
     void Run();
 
+    // For who looks at what the editor did, as the tests do.
+    [[nodiscard]] Engine& GetEngine();
+
 private:
     // The pipeline of the editor: the only place that knows its systems, and the order they run in.
     void _tick();

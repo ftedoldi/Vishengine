@@ -20,6 +20,10 @@ void Game::Run() {
     _engine.Run([this] { _tick(); });
 }
 
+Engine& Game::GetEngine() {
+    return _engine;
+}
+
 void Game::_tick() {
     _engine.BeginFrame();
 

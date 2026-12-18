@@ -1,11 +1,11 @@
 #include "GUIDrawer.h"
 
 #include "Editor/EditorTheme.h"
+#include "Editor/ImGuiVulkanBackend.h"
 #include "Platform/GpuCommands.h"
 #include "Platform/GpuDevice.h"
 #include "Platform/GpuSwapchain.h"
 #include "Platform/Paths.h"
-#include "Platform/VulkanCheck.h"
 
 #include "backends/imgui_impl_glfw.h"
 #include "backends/imgui_impl_vulkan.h"
@@ -14,20 +14,6 @@
 
 #include <algorithm>
 #include <array>
-
-namespace {
-
-// The descriptors that the backend of ImGui can hand out for images: one for each texture of the editor, and the font.
-constexpr uint32_t DescriptorCount{64};
-
-// The frames of the backend that can be drawn at once.
-constexpr uint32_t BackendFrames{3};
-
-void CheckBackend(const VkResult result) {
-    VE::Vulkan::Check(result, "ImGui Vulkan backend");
-}
-
-}
 
 GUIDrawer::GUIDrawer(GpuDevice& device,
                      GpuSwapchain& swapchain,
@@ -63,33 +49,13 @@ GUIDrawer::GUIDrawer(GpuDevice& device,
 
     ImGui_ImplGlfw_InitForVulkan(window, true);
 
-    // ImGui draws inside a rendering scope that GpuCommands begins on the image of the window: no render pass, only the format.
-    const VkPipelineRenderingCreateInfo rendering{
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
-        .colorAttachmentCount = 1,
-        .pColorAttachmentFormats = &_colorFormat,
-    };
-    ImGui_ImplVulkan_InitInfo info{};
-    info.ApiVersion = VK_API_VERSION_1_3;
-    info.Instance = device.GetInstance();
-    info.PhysicalDevice = device.GetPhysicalDevice();
-    info.Device = device.GetDevice();
-    info.QueueFamily = device.GetQueueFamily();
-    info.Queue = device.GetQueue();
-    info.DescriptorPoolSize = DescriptorCount;
-    info.MinImageCount = 2;
-    info.ImageCount = BackendFrames;
-    info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
-    info.PipelineInfoMain.PipelineRenderingCreateInfo = rendering;
-    info.UseDynamicRendering = true;
-    info.CheckVkResultFn = CheckBackend;
-    ImGui_ImplVulkan_Init(&info);
+    ImGuiVulkanBackend::Init(device, _colorFormat);
 }
 
 GUIDrawer::~GUIDrawer() {
     // Its descriptors are the backend's: freed before it goes.
     _textures.Release();
-    ImGui_ImplVulkan_Shutdown();
+    ImGuiVulkanBackend::Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
 }

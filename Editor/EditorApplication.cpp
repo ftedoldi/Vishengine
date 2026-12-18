@@ -50,6 +50,10 @@ void EditorApplication::Run() {
     _engine.Run([this] { _tick(); });
 }
 
+Engine& EditorApplication::GetEngine() {
+    return _engine;
+}
+
 void EditorApplication::_tick() {
     auto& registry{_engine.GetRegistry()};
 

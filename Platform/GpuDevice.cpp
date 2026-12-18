@@ -43,7 +43,11 @@ struct ChosenDevice {
 
 VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(const VkDebugUtilsMessageSeverityFlagBitsEXT severity, const VkDebugUtilsMessageTypeFlagsEXT,
                                              const VkDebugUtilsMessengerCallbackDataEXT* const data, void* const) {
-    if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
+    // What the loader says is about how Vulkan is installed on the computer (an SDK that was only unpacked has no registry entries): not a
+    // warning of the engine.
+    if (data->pMessageIdName != nullptr && std::string_view{data->pMessageIdName} == "Loader Message" && severity < VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
+        Log::Info("Vulkan loader: {}", data->pMessage);
+    } else if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
         Log::Error("Vulkan: {}", data->pMessage);
     } else {
         Log::Warning("Vulkan: {}", data->pMessage);
