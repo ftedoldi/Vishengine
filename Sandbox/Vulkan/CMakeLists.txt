@@ -40,6 +40,8 @@ endif()
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     # The part of std::print that writes to a Windows terminal is in libstdc++exp, which GCC does not link by itself.
     target_link_libraries(VulkanSandbox PRIVATE stdc++exp)
+    # The runtime inside the program, as the engine has it through assimp: with the DLLs, a run from CLion loads the older ones of its own MinGW.
+    target_link_options(VulkanSandbox PRIVATE -static)
 endif()
 
 set_target_properties(VulkanSandbox PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/Sandbox)
