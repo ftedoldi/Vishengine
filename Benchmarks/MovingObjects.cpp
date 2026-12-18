@@ -12,6 +12,7 @@
 #include "Core/TransformUtils.h"
 #include "Platform/Framebuffer.h"
 #include "Platform/Profiler.h"
+#include "Resources/DisplaySettings.h"
 #include "Resources/ViewportSizes.h"
 
 #include <GLFW/glfw3.h>
@@ -110,8 +111,8 @@ public:
         _runFrame();
         _spawnMilliseconds = MillisecondsSince(start);
 
-        // As fast as possible, not at the pace of the screen.
-        _engine.GetSwapchain().SetVSync(false);
+        // As fast as possible, not at the pace of the screen: the engine applies it at the end of the next frame.
+        _engine.GetRegistry().ctx().get<DisplaySettings>().VSync = false;
     }
 
     [[nodiscard]] double GetSpawnMilliseconds() const { return _spawnMilliseconds; }
