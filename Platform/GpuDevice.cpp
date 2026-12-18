@@ -1,0 +1,584 @@
+#include "GpuDevice.h"
+
+#include "Core/Log.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/VulkanCheck.h"
+#include "Shaders/GlslShaders/Bindings.h"
+#include "Shaders/PushConstants.h"
+
+#include <vulkan/vulkan.h>
+
+#include <GLFW/glfw3.h>
+#include <vk_mem_alloc.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <limits>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+using VE::Vulkan::Check;
+
+constexpr const char* ValidationLayer{"VK_LAYER_KHRONOS_validation"};
+
+constexpr std::array DeviceExtensions{VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
+
+constexpr std::array PresentationExtensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+
+// The bindings of Bindings.h: storage buffers 0 to 9, uniform blocks 10 to 13, samplers 14 to 17.
+constexpr uint32_t BindingCount{VE::Bindings::ScreenTextureBinding + 1};
+
+struct ChosenDevice {
+    VkPhysicalDevice device{};
+    uint32_t queueFamily{};
+};
+
+#pragma region The instance and its debug messenger
+
+VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(const VkDebugUtilsMessageSeverityFlagBitsEXT severity, const VkDebugUtilsMessageTypeFlagsEXT,
+                                             const VkDebugUtilsMessengerCallbackDataEXT* const data, void* const) {
+    if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
+        Log::Error("Vulkan: {}", data->pMessage);
+    } else {
+        Log::Warning("Vulkan: {}", data->pMessage);
+    }
+    // False: the call that caused the message goes on.
+    return VK_FALSE;
+}
+
+VkDebugUtilsMessengerCreateInfoEXT MessengerInfo() {
+    return {
+        .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
+        .messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+        .messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                       VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
+        .pfnUserCallback = DebugCallback,
+    };
+}
+
+// An SDK that is only unpacked registered no validation layer: the loader is told where it is. Windows only.
+void AddLayerPath() {
+    const std::string_view layerDirectory{VULKAN_LAYER_DIRECTORY};
+    if (!layerDirectory.empty() && std::getenv("VK_ADD_LAYER_PATH") == nullptr) {
+        _putenv_s("VK_ADD_LAYER_PATH", layerDirectory.data());
+    }
+}
+
+bool HasLayer(const std::string_view name) {
+    uint32_t count{};
+    Check(vkEnumerateInstanceLayerProperties(&count, nullptr), "vkEnumerateInstanceLayerProperties");
+    std::vector<VkLayerProperties> layers(count);
+    Check(vkEnumerateInstanceLayerProperties(&count, layers.data()), "vkEnumerateInstanceLayerProperties");
+    return std::ranges::any_of(layers, [name](const VkLayerProperties& layer) { return layer.layerName == name; });
+}
+
+// On unless VISHENGINE_VULKAN_VALIDATION is 0 (it slows the CPU a lot: the benchmarks switch it off), and only if the layer is there.
+bool UseValidation() {
+    const char* const value{std::getenv("VISHENGINE_VULKAN_VALIDATION")};
+    if (value != nullptr && std::string_view{value} == "0") {
+        return false;
+    }
+    AddLayerPath();
+    if (!HasLayer(ValidationLayer)) {
+        Log::Warning("{} not found: nothing checks the Vulkan calls", ValidationLayer);
+        return false;
+    }
+    return true;
+}
+
+VkInstance CreateInstance(const bool canPresent, const bool hasValidation) {
+    const VkApplicationInfo application{
+        .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+        .pApplicationName = "Vishengine",
+        .applicationVersion = VK_MAKE_API_VERSION(0, 0, 1, 0),
+        .pEngineName = "Vishengine",
+        .engineVersion = VK_MAKE_API_VERSION(0, 0, 1, 0),
+        .apiVersion = VK_API_VERSION_1_3,
+    };
+
+    std::vector<const char*> extensions{};
+    if (canPresent) {
+        // What the window system needs to show images in a window: GLFW knows which.
+        uint32_t windowExtensionCount{};
+        const char* const* const windowExtensions{glfwGetRequiredInstanceExtensions(&windowExtensionCount)};
+        if (windowExtensions == nullptr) {
+            throw std::runtime_error("GLFW cannot find the Vulkan loader (vulkan-1.dll)");
+        }
+        extensions.assign(windowExtensions, windowExtensions + windowExtensionCount);
+    }
+    if (hasValidation) {
+        extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        extensions.push_back(VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME);
+    }
+
+    // Chained to the instance, the messenger also reports the problems of vkCreateInstance and vkDestroyInstance.
+    const VkDebugUtilsMessengerCreateInfoEXT messengerInfo{MessengerInfo()};
+    // Synchronization validation finds the barriers that are missing, which the layer does not look for by default.
+    constexpr std::array enabledFeatures{VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT};
+    const VkValidationFeaturesEXT validationFeatures{
+        .sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT,
+        .pNext = &messengerInfo,
+        .enabledValidationFeatureCount = static_cast<uint32_t>(enabledFeatures.size()),
+        .pEnabledValidationFeatures = enabledFeatures.data(),
+    };
+    const std::array layers{ValidationLayer};
+    const VkInstanceCreateInfo info{
+        .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+        .pNext = hasValidation ? &validationFeatures : nullptr,
+        .pApplicationInfo = &application,
+        .enabledLayerCount = hasValidation ? static_cast<uint32_t>(layers.size()) : 0,
+        .ppEnabledLayerNames = layers.data(),
+        .enabledExtensionCount = static_cast<uint32_t>(extensions.size()),
+        .ppEnabledExtensionNames = extensions.data(),
+    };
+
+    VkInstance instance{};
+    Check(vkCreateInstance(&info, nullptr, &instance), "vkCreateInstance");
+    return instance;
+}
+
+// The functions of an extension are not in the loader: they are asked for by name.
+VkDebugUtilsMessengerEXT CreateMessenger(const VkInstance instance) {
+    const auto create{reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(instance, "vkCreateDebugUtilsMessengerEXT"))};
+    const VkDebugUtilsMessengerCreateInfoEXT info{MessengerInfo()};
+    VkDebugUtilsMessengerEXT messenger{};
+    Check(create(instance, &info, nullptr, &messenger), "vkCreateDebugUtilsMessengerEXT");
+    return messenger;
+}
+
+void DestroyMessenger(const VkInstance instance, const VkDebugUtilsMessengerEXT messenger) {
+    const auto destroy{reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(instance, "vkDestroyDebugUtilsMessengerEXT"))};
+    destroy(instance, messenger, nullptr);
+}
+
+#pragma endregion
+
+#pragma region The GPU
+
+// A family whose queues take graphics and compute commands, and can present to a window when that is needed.
+std::optional<uint32_t> FindQueueFamily(const VkInstance instance, const VkPhysicalDevice device, const bool canPresent) {
+    uint32_t count{};
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(count);
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
+    constexpr VkQueueFlags required{VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT};
+    for (uint32_t index{0}; index < count; ++index) {
+        if ((families[index].queueFlags & required) == required && (!canPresent || glfwGetPhysicalDevicePresentationSupport(instance, device, index) == GLFW_TRUE)) {
+            return index;
+        }
+    }
+    return std::nullopt;
+}
+
+bool HasExtensions(const VkPhysicalDevice device, const std::span<const char* const> wanted) {
+    uint32_t count{};
+    Check(vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr), "vkEnumerateDeviceExtensionProperties");
+    std::vector<VkExtensionProperties> available(count);
+    Check(vkEnumerateDeviceExtensionProperties(device, nullptr, &count, available.data()), "vkEnumerateDeviceExtensionProperties");
+    return std::ranges::all_of(wanted, [&available](const std::string_view name) {
+        return std::ranges::any_of(available, [name](const VkExtensionProperties& extension) { return extension.extensionName == name; });
+    });
+}
+
+// What the engine asks of a device, and so what it needs the GPU to have.
+struct Features {
+    VkPhysicalDeviceVulkan13Features Vulkan13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+    VkPhysicalDeviceVulkan12Features Vulkan12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+    VkPhysicalDeviceVulkan11Features Vulkan11{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};
+    VkPhysicalDeviceFeatures2 Core{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+
+    Features() {
+        Vulkan12.pNext = &Vulkan13;
+        Vulkan11.pNext = &Vulkan12;
+        Core.pNext = &Vulkan11;
+    }
+
+    // The first member of a chain: what vkGetPhysicalDeviceFeatures2 fills, and vkCreateDevice takes.
+    Features(const Features&) = delete("the chain points into it");
+
+    Features& operator=(const Features&) = delete("the chain points into it");
+
+    // Whether what is asked for is what the GPU has.
+    [[nodiscard]] bool IsComplete() const {
+        return Vulkan13.synchronization2 == VK_TRUE && Vulkan13.dynamicRendering == VK_TRUE && Vulkan12.timelineSemaphore == VK_TRUE &&
+               Vulkan11.shaderDrawParameters == VK_TRUE && Core.features.multiDrawIndirect == VK_TRUE && Core.features.drawIndirectFirstInstance == VK_TRUE;
+    }
+};
+
+bool CanRunTheEngine(const VkInstance instance, const VkPhysicalDevice device, const bool canPresent) {
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(device, &properties);
+    Features supported{};
+    vkGetPhysicalDeviceFeatures2(device, &supported.Core);
+    return properties.apiVersion >= VK_API_VERSION_1_3 && FindQueueFamily(instance, device, canPresent) && HasExtensions(device, DeviceExtensions) &&
+           (!canPresent || HasExtensions(device, PresentationExtensions)) && supported.IsComplete() &&
+           properties.limits.maxPushConstantsSize >= VE::PushConstants::MaxBytes && properties.limits.maxPerStageDescriptorStorageBuffers >= 10;
+}
+
+// The first discrete GPU that can run the engine, else the first other that can.
+ChosenDevice ChoosePhysicalDevice(const VkInstance instance, const bool canPresent) {
+    uint32_t count{};
+    Check(vkEnumeratePhysicalDevices(instance, &count, nullptr), "vkEnumeratePhysicalDevices");
+    std::vector<VkPhysicalDevice> devices(count);
+    Check(vkEnumeratePhysicalDevices(instance, &count, devices.data()), "vkEnumeratePhysicalDevices");
+
+    std::optional<ChosenDevice> chosen;
+    bool isChosenDiscrete{false};
+    for (const VkPhysicalDevice device : devices) {
+        if (!CanRunTheEngine(instance, device, canPresent)) {
+            continue;
+        }
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(device, &properties);
+        const bool isDiscrete{properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU};
+        if (!chosen || (isDiscrete && !isChosenDiscrete)) {
+            chosen = ChosenDevice{device, *FindQueueFamily(instance, device, canPresent)};
+            isChosenDiscrete = isDiscrete;
+        }
+    }
+    if (!chosen) {
+        throw std::runtime_error("No GPU can run the engine: it needs Vulkan 1.3, push descriptors, timeline semaphores, dynamic rendering, "
+                                 "synchronization2, multi draw indirect and a queue for graphics and compute (and for presenting)");
+    }
+    return *chosen;
+}
+
+VkDevice CreateDevice(const VkPhysicalDevice physicalDevice, const uint32_t queueFamily, const bool canPresent) {
+    constexpr float priority{1.0f};
+    const VkDeviceQueueCreateInfo queueInfo{
+        .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+        .queueFamilyIndex = queueFamily,
+        .queueCount = 1,
+        .pQueuePriorities = &priority,
+    };
+
+    // A feature is off until the device is asked for it, also one that the GPU has.
+    Features features{};
+    features.Vulkan13.synchronization2 = VK_TRUE;
+    features.Vulkan13.dynamicRendering = VK_TRUE;
+    features.Vulkan12.timelineSemaphore = VK_TRUE;
+    features.Vulkan11.shaderDrawParameters = VK_TRUE;
+    features.Core.features.multiDrawIndirect = VK_TRUE;
+    features.Core.features.drawIndirectFirstInstance = VK_TRUE;
+
+    std::vector<const char*> extensions{DeviceExtensions.begin(), DeviceExtensions.end()};
+    if (canPresent) {
+        extensions.insert(extensions.end(), PresentationExtensions.begin(), PresentationExtensions.end());
+    }
+    const VkDeviceCreateInfo info{
+        .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+        .pNext = &features.Core,
+        .queueCreateInfoCount = 1,
+        .pQueueCreateInfos = &queueInfo,
+        .enabledExtensionCount = static_cast<uint32_t>(extensions.size()),
+        .ppEnabledExtensionNames = extensions.data(),
+    };
+
+    VkDevice device{};
+    Check(vkCreateDevice(physicalDevice, &info, nullptr, &device), "vkCreateDevice");
+    return device;
+}
+
+#pragma endregion
+
+VmaAllocator CreateAllocator(const VkInstance instance, const VkPhysicalDevice physicalDevice, const VkDevice device) {
+    const VmaAllocatorCreateInfo info{
+        .physicalDevice = physicalDevice,
+        .device = device,
+        .instance = instance,
+        .vulkanApiVersion = VK_API_VERSION_1_3,
+    };
+    VmaAllocator allocator{};
+    Check(vmaCreateAllocator(&info, &allocator), "vmaCreateAllocator");
+    return allocator;
+}
+
+// A timeline semaphore starts at 0 and only goes up: it counts the submissions that the GPU has finished.
+VkSemaphore CreateTimelineSemaphore(const VkDevice device) {
+    const VkSemaphoreTypeCreateInfo typeInfo{
+        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
+        .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
+        .initialValue = 0,
+    };
+    const VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, .pNext = &typeInfo};
+    VkSemaphore semaphore{};
+    Check(vkCreateSemaphore(device, &info, nullptr, &semaphore), "vkCreateSemaphore");
+    return semaphore;
+}
+
+// The one list of resources of every pipeline: a number for each, from Bindings.h. Pushed in the command buffer, as glBindBufferBase did.
+VkDescriptorSetLayout CreateDescriptorSetLayout(const VkDevice device) {
+    constexpr VkShaderStageFlags stages{VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT};
+    std::array<VkDescriptorSetLayoutBinding, BindingCount> bindings{};
+    for (uint32_t binding{0}; binding < BindingCount; ++binding) {
+        VkDescriptorType type{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
+        if (binding >= VE::Bindings::TextureDiffuseBinding) {
+            type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        } else if (binding >= VE::Bindings::StepBinding) {
+            type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        }
+        bindings[binding] = {.binding = binding, .descriptorType = type, .descriptorCount = 1, .stageFlags = stages};
+    }
+    const VkDescriptorSetLayoutCreateInfo info{
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR,
+        .bindingCount = static_cast<uint32_t>(bindings.size()),
+        .pBindings = bindings.data(),
+    };
+    VkDescriptorSetLayout layout{};
+    Check(vkCreateDescriptorSetLayout(device, &info, nullptr, &layout), "vkCreateDescriptorSetLayout");
+    return layout;
+}
+
+VkPipelineLayout CreatePipelineLayout(const VkDevice device, const VkDescriptorSetLayout descriptorSetLayout) {
+    const VkPushConstantRange pushConstants{
+        .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+        .offset = 0,
+        .size = VE::PushConstants::MaxBytes,
+    };
+    const VkPipelineLayoutCreateInfo info{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = 1,
+        .pSetLayouts = &descriptorSetLayout,
+        .pushConstantRangeCount = 1,
+        .pPushConstantRanges = &pushConstants,
+    };
+    VkPipelineLayout layout{};
+    Check(vkCreatePipelineLayout(device, &info, nullptr, &layout), "vkCreatePipelineLayout");
+    return layout;
+}
+
+}
+
+GpuDevice::GpuDevice(const bool canPresent) {
+    const bool hasValidation{UseValidation()};
+    _instance = CreateInstance(canPresent, hasValidation);
+    if (hasValidation) {
+        _messenger = CreateMessenger(_instance);
+    }
+    const ChosenDevice chosen{ChoosePhysicalDevice(_instance, canPresent)};
+    _physicalDevice = chosen.device;
+    _queueFamily = chosen.queueFamily;
+    vkGetPhysicalDeviceProperties(_physicalDevice, &_properties);
+    _device = CreateDevice(_physicalDevice, _queueFamily, canPresent);
+    vkGetDeviceQueue(_device, _queueFamily, 0, &_queue);
+    _allocator = CreateAllocator(_instance, _physicalDevice, _device);
+    _timeline = CreateTimelineSemaphore(_device);
+
+    const VkCommandPoolCreateInfo poolInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
+        .queueFamilyIndex = _queueFamily,
+    };
+    Check(vkCreateCommandPool(_device, &poolInfo, nullptr, &_commandPool), "vkCreateCommandPool");
+
+    _descriptorSetLayout = CreateDescriptorSetLayout(_device);
+    _pipelineLayout = CreatePipelineLayout(_device, _descriptorSetLayout);
+    _pushDescriptorFunction = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(_device, "vkCmdPushDescriptorSetKHR"));
+
+    _commands = std::make_unique<GpuCommands>(*this);
+    Log::Info("Vulkan {}.{}.{} on {}{}", VK_API_VERSION_MAJOR(_properties.apiVersion), VK_API_VERSION_MINOR(_properties.apiVersion),
+              VK_API_VERSION_PATCH(_properties.apiVersion), _properties.deviceName, hasValidation ? ", with validation" : "");
+}
+
+GpuDevice::~GpuDevice() {
+    // A constructor that threw leaves the rest to the end of the program.
+    vkDeviceWaitIdle(_device);
+    _commands.reset();
+    for (auto& retired : _retired) {
+        retired.Destroy();
+    }
+    _retired.clear();
+    vkDestroyPipelineLayout(_device, _pipelineLayout, nullptr);
+    vkDestroyDescriptorSetLayout(_device, _descriptorSetLayout, nullptr);
+    vkDestroyCommandPool(_device, _commandPool, nullptr);
+    vkDestroySemaphore(_device, _timeline, nullptr);
+    vmaDestroyAllocator(_allocator);
+    vkDestroyDevice(_device, nullptr);
+    if (_messenger != VK_NULL_HANDLE) {
+        DestroyMessenger(_instance, _messenger);
+    }
+    vkDestroyInstance(_instance, nullptr);
+}
+
+#pragma region Commands
+
+GpuCommands& GpuDevice::GetCommands() {
+    return *_commands;
+}
+
+uint64_t GpuDevice::Submit(const GpuSubmitSync& sync) {
+    const VkCommandBuffer commandBuffer{_commands->End()};
+    const uint64_t serial{_nextSerial++};
+
+    std::vector<VkSemaphoreSubmitInfo> waits{};
+    if (sync.ImageAvailable != VK_NULL_HANDLE) {
+        // The image is first written by a copy or by drawing.
+        waits.push_back({.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+                         .semaphore = sync.ImageAvailable,
+                         .stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT});
+    }
+    std::vector<VkSemaphoreSubmitInfo> signals{{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+                                                .semaphore = _timeline,
+                                                .value = serial,
+                                                .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT}};
+    if (sync.RenderFinished != VK_NULL_HANDLE) {
+        signals.push_back({.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = sync.RenderFinished, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT});
+    }
+
+    const VkCommandBufferSubmitInfo commandBufferInfo{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = commandBuffer};
+    const VkSubmitInfo2 info{
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+        .waitSemaphoreInfoCount = static_cast<uint32_t>(waits.size()),
+        .pWaitSemaphoreInfos = waits.data(),
+        .commandBufferInfoCount = commandBuffer != VK_NULL_HANDLE ? 1u : 0u,
+        .pCommandBufferInfos = &commandBufferInfo,
+        .signalSemaphoreInfoCount = static_cast<uint32_t>(signals.size()),
+        .pSignalSemaphoreInfos = signals.data(),
+    };
+    Check(vkQueueSubmit2(_queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2");
+
+    _commands->OnSubmitted(serial);
+    if (commandBuffer != VK_NULL_HANDLE) {
+        _sentCommandBuffers.push_back({commandBuffer, serial});
+    }
+    return serial;
+}
+
+void GpuDevice::FlushAndWait() {
+    WaitFor(Submit());
+    CollectGarbage();
+}
+
+#pragma endregion
+
+#pragma region Time
+
+uint64_t GpuDevice::GetCurrentSerial() const {
+    return _nextSerial;
+}
+
+uint64_t GpuDevice::GetCompletedSerial() const {
+    uint64_t value{};
+    Check(vkGetSemaphoreCounterValue(_device, _timeline, &value), "vkGetSemaphoreCounterValue");
+    return value;
+}
+
+bool GpuDevice::IsComplete(const uint64_t serial) const {
+    return GetCompletedSerial() >= serial;
+}
+
+void GpuDevice::WaitFor(const uint64_t serial) {
+    const VkSemaphoreWaitInfo info{
+        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
+        .semaphoreCount = 1,
+        .pSemaphores = &_timeline,
+        .pValues = &serial,
+    };
+    Check(vkWaitSemaphores(_device, &info, std::numeric_limits<uint64_t>::max()), "vkWaitSemaphores");
+}
+
+#pragma endregion
+
+#pragma region Frames
+
+void GpuDevice::BeginFrame() {
+    // The frame that used this slot, two before: its commands are done, and what it used can be used again.
+    WaitFor(_frameSerials[_frameIndex]);
+    CollectGarbage();
+}
+
+uint64_t GpuDevice::EndFrame(const GpuSubmitSync& sync) {
+    const uint64_t serial{Submit(sync)};
+    _frameSerials[_frameIndex] = serial;
+    _frameIndex = (_frameIndex + 1) % FramesInFlight;
+    return serial;
+}
+
+#pragma endregion
+
+void GpuDevice::Retire(std::move_only_function<void()> destroy) {
+    _retired.push_back({.Serial = _nextSerial, .Destroy = std::move(destroy)});
+}
+
+void GpuDevice::CollectGarbage() {
+    const uint64_t completed{GetCompletedSerial()};
+    std::erase_if(_retired, [completed](Retired& retired) {
+        if (retired.Serial > completed) {
+            return false;
+        }
+        retired.Destroy();
+        return true;
+    });
+    std::erase_if(_sentCommandBuffers, [this, completed](const SentCommandBuffer& sent) {
+        if (sent.Serial > completed) {
+            return false;
+        }
+        _freeCommandBuffers.push_back(sent.CommandBuffer);
+        return true;
+    });
+}
+
+#pragma region Getters
+
+VkInstance GpuDevice::GetInstance() const {
+    return _instance;
+}
+
+VkPhysicalDevice GpuDevice::GetPhysicalDevice() const {
+    return _physicalDevice;
+}
+
+VkDevice GpuDevice::GetDevice() const {
+    return _device;
+}
+
+VkQueue GpuDevice::GetQueue() const {
+    return _queue;
+}
+
+uint32_t GpuDevice::GetQueueFamily() const {
+    return _queueFamily;
+}
+
+VmaAllocator_T* GpuDevice::GetAllocator() const {
+    return _allocator;
+}
+
+const VkPhysicalDeviceProperties& GpuDevice::GetProperties() const {
+    return _properties;
+}
+
+VkPipelineLayout GpuDevice::GetPipelineLayout() const {
+    return _pipelineLayout;
+}
+
+PFN_vkCmdPushDescriptorSetKHR GpuDevice::GetPushDescriptorFunction() const {
+    return _pushDescriptorFunction;
+}
+
+#pragma endregion
+
+VkCommandBuffer GpuDevice::_acquireCommandBuffer() {
+    if (_freeCommandBuffers.empty()) {
+        const VkCommandBufferAllocateInfo allocateInfo{
+            .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+            .commandPool = _commandPool,
+            .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+            .commandBufferCount = 1,
+        };
+        VkCommandBuffer commandBuffer{};
+        Check(vkAllocateCommandBuffers(_device, &allocateInfo, &commandBuffer), "vkAllocateCommandBuffers");
+        return commandBuffer;
+    }
+    const VkCommandBuffer commandBuffer{_freeCommandBuffers.back()};
+    _freeCommandBuffers.pop_back();
+    Check(vkResetCommandBuffer(commandBuffer, 0), "vkResetCommandBuffer");
+    return commandBuffer;
+}

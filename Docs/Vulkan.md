@@ -167,3 +167,22 @@ done and why.
   cannot be trusted for them, so they are written from the rules. Not verified further.
 - The sandbox is done (phase 0b of the plan). A reading plan for it, from `main.cpp` down, is in `Docs/VulkanSandboxStudy.md`.
 - Next: phase 1, the core in the engine (`GpuDevice`); and the validator step of 0.4.
+
+## Phase 1: the device, the commands, the buffers
+
+- `Platform/GpuDevice`: the instance, the device, the queue, the memory allocator (VMA, `Libs/VulkanMemoryAllocator`) and a
+  timeline semaphore that counts the submissions. Each submission has a serial; the GPU says which it has finished. An object that the GPU may
+  still use is retired with the serial of the commands recorded so far (`Retire`), and destroyed when the GPU has passed it. `BeginFrame` waits for
+  the frame that came two before; `EndFrame` submits.
+- `Platform/GpuCommands`: what is asked of the GPU, recorded as it is asked, in the command buffer of the device. It has the state that
+  OpenGL had in the context: the buffers at the numbers of `Bindings.h` (one push descriptor set, with all the bindings, that every
+  pipeline has), the pipeline in use, the push constants (real ones, 128 bytes), and they stay when a command buffer ends. A binding stays when
+  its buffer gets new storage (`GpuBuffer::Reallocate`), as in OpenGL; one that is destroyed is bound to zeros.
+- Barriers are made as they are needed, for buffers: something wrote (a copy, an update, a dispatch) and nothing has said so yet, or a
+  draw read and a write follows. One memory barrier names the stages and the accesses of buffers (not all commands). `Read` waits.
+- Staging memory: chunks of 16 MB that the CPU writes, kept while a submission reads them, reused after. Small updates go inside the command buffer.
+- `Platform/GpuBuffer` (as `GlBuffer`), `Platform/GpuPipeline` (compute for now, as `Shader`): the pipelines have one layout.
+- Tests: `Tests/Support/GpuTest` gives every test one `GpuDevice` without a window and fails the test if the validation layer says anything.
+  The executable is `VishengineGpuTests` (`Tests/Gpu/`), with shaders in `Tests/Shaders/` that glslc compiles when it is built.
+- The device is `VISHENGINE_VULKAN_VALIDATION=0` to run without the validation layer (the benchmarks).
+

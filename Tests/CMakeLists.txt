@@ -50,6 +50,24 @@ endfunction()
 file(GLOB SUPPORT_FILES CONFIGURE_DEPENDS Support/*.h Support/*.cpp)
 file(GLOB UNIT_TESTS CONFIGURE_DEPENDS Unit/*.cpp Editor/*.cpp)
 file(GLOB OPENGL_TESTS CONFIGURE_DEPENDS OpenGL/*.cpp)
+file(GLOB GPU_TESTS CONFIGURE_DEPENDS Gpu/*.cpp)
+
+# The shaders of the tests are compiled to SPIR-V by glslc when the tests are built, into the Shaders folder next to the executables.
+set(TEST_SHADER_DIRECTORY ${CMAKE_BINARY_DIR}/Tests/Shaders)
+file(GLOB TEST_SHADER_SOURCES CONFIGURE_DEPENDS Shaders/*.comp Shaders/*.vert Shaders/*.frag)
+foreach(shader ${TEST_SHADER_SOURCES})
+    get_filename_component(shaderName ${shader} NAME)
+    add_custom_command(
+            OUTPUT ${TEST_SHADER_DIRECTORY}/${shaderName}.spv
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${TEST_SHADER_DIRECTORY}
+            COMMAND Vulkan::glslc --target-env=vulkan1.3 -o ${TEST_SHADER_DIRECTORY}/${shaderName}.spv ${shader}
+            DEPENDS ${shader}
+            COMMENT "Compiling ${shaderName} to SPIR-V"
+            VERBATIM
+    )
+    list(APPEND TEST_SPIRV ${TEST_SHADER_DIRECTORY}/${shaderName}.spv)
+endforeach()
+add_custom_target(VishengineTestShaders DEPENDS ${TEST_SPIRV})
 
 vishengine_add_tests(VishengineUnitTests ${SUPPORT_FILES} ${UNIT_TESTS})
 gtest_discover_tests(VishengineUnitTests
@@ -61,3 +79,11 @@ gtest_discover_tests(VishengineOpenGLTests
         DISCOVERY_TIMEOUT 60
         # One at a time: they share the GPU, the window system and the keyboard focus.
         PROPERTIES LABELS opengl TIMEOUT 180 RESOURCE_LOCK opengl)
+
+# Everything that needs a GPU that runs Vulkan, with no window: the buffers, the pipelines, the physics and the scene that run on it.
+vishengine_add_tests(VishengineGpuTests ${SUPPORT_FILES} ${GPU_TESTS})
+add_dependencies(VishengineGpuTests VishengineTestShaders)
+gtest_discover_tests(VishengineGpuTests
+        DISCOVERY_TIMEOUT 60
+        # One at a time: they share the GPU.
+        PROPERTIES LABELS gpu TIMEOUT 180 RESOURCE_LOCK gpu)

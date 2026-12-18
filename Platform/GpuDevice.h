@@ -1,0 +1,175 @@
+#pragma once
+
+#include <vulkan/vulkan_core.h>
+
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <vector>
+
+struct VmaAllocator_T;
+
+class GpuCommands;
+
+// The semaphores of a swapchain image that a submission waits for and signals.
+struct GpuSubmitSync {
+    // Signalled when the image can be written.
+    VkSemaphore ImageAvailable{};
+
+    // Signalled when the commands are done: what presenting the image waits for.
+    VkSemaphore RenderFinished{};
+};
+
+// The GPU as the engine uses it: the link with the driver, the device, the queue and the memory allocator, and the clock of what was
+// sent to the GPU. A resource of the engine, that lives longer than every object made with it. OpenGL has all of it in the context
+// of the window.
+// What is sent is counted: each submission has a serial, and the GPU says which it has finished (a timeline semaphore). What the
+// GPU may still use is not destroyed but retired, with the serial of the commands that may use it. See "Phase 1" in Docs/Vulkan.md.
+class GpuDevice {
+public:
+    // canPresent: the device must be able to show images in a window (GLFW must be initialized). Throws when there is no GPU that can run
+    // the engine.
+    explicit GpuDevice(bool canPresent = false);
+
+    ~GpuDevice();
+
+    GpuDevice(const GpuDevice&) = delete("owns the Vulkan device");
+
+    GpuDevice& operator=(const GpuDevice&) = delete("owns the Vulkan device");
+
+    GpuDevice(GpuDevice&&) = delete("the objects made with it refer to it");
+
+    GpuDevice& operator=(GpuDevice&&) = delete("the objects made with it refer to it");
+
+#pragma region Commands
+
+    // Where what is asked of the GPU is recorded. Nothing is sent until Submit().
+    [[nodiscard]] GpuCommands& GetCommands();
+
+    // Sends what was recorded since the last time. Does not wait. Returns its serial. Also with nothing recorded: the serial goes on.
+    uint64_t Submit(const GpuSubmitSync& sync = {});
+
+    // Sends what was recorded and waits until the GPU has done everything.
+    void FlushAndWait();
+
+#pragma endregion
+
+#pragma region Time
+
+    // The serial of what is recorded now: it is done when GetCompletedSerial() is that or more.
+    [[nodiscard]] uint64_t GetCurrentSerial() const;
+
+    [[nodiscard]] uint64_t GetCompletedSerial() const;
+
+    [[nodiscard]] bool IsComplete(uint64_t serial) const;
+
+    void WaitFor(uint64_t serial);
+
+#pragma endregion
+
+#pragma region Frames
+
+    // At the start of a frame: waits until the GPU is done with the frame that came two before, so that the CPU is not more than two
+    // frames ahead, and frees what was retired and is done.
+    void BeginFrame();
+
+    // At the end of a frame: Submit(), and the frame is remembered for BeginFrame().
+    uint64_t EndFrame(const GpuSubmitSync& sync = {});
+
+#pragma endregion
+
+    // Destroys something when the commands recorded until now are done: it may be in use until then.
+    void Retire(std::move_only_function<void()> destroy);
+
+    // Destroys what was retired and is done. BeginFrame() does it.
+    void CollectGarbage();
+
+#pragma region Getters
+
+    [[nodiscard]] VkInstance GetInstance() const;
+
+    [[nodiscard]] VkPhysicalDevice GetPhysicalDevice() const;
+
+    [[nodiscard]] VkDevice GetDevice() const;
+
+    [[nodiscard]] VkQueue GetQueue() const;
+
+    [[nodiscard]] uint32_t GetQueueFamily() const;
+
+    [[nodiscard]] VmaAllocator_T* GetAllocator() const;
+
+    [[nodiscard]] const VkPhysicalDeviceProperties& GetProperties() const;
+
+    // The one layout of every pipeline: the bindings of Bindings.h as a push descriptor set, and 128 bytes of push constants.
+    [[nodiscard]] VkPipelineLayout GetPipelineLayout() const;
+
+    // The function of the extension that gives the shaders their resources in the command buffer.
+    [[nodiscard]] PFN_vkCmdPushDescriptorSetKHR GetPushDescriptorFunction() const;
+
+#pragma endregion
+
+    // How many frames the CPU may be ahead of the GPU.
+    static constexpr uint32_t FramesInFlight{2};
+
+private:
+    struct Retired {
+        uint64_t Serial{};
+        std::move_only_function<void()> Destroy{};
+    };
+
+    // A command buffer that was sent, and may be used again when the GPU is done with it.
+    struct SentCommandBuffer {
+        VkCommandBuffer CommandBuffer{};
+        uint64_t Serial{};
+    };
+
+    friend class GpuCommands;
+
+    // The command buffer where GpuCommands records: a recycled one, or a new one.
+    [[nodiscard]] VkCommandBuffer _acquireCommandBuffer();
+
+    VkInstance _instance{};
+
+    VkDebugUtilsMessengerEXT _messenger{};
+
+    VkPhysicalDevice _physicalDevice{};
+
+    VkPhysicalDeviceProperties _properties{};
+
+    uint32_t _queueFamily{};
+
+    VkDevice _device{};
+
+    VkQueue _queue{};
+
+    VmaAllocator_T* _allocator{};
+
+    // Counts the submissions: its value is the serial of the last one that the GPU finished.
+    VkSemaphore _timeline{};
+
+    VkCommandPool _commandPool{};
+
+    std::vector<VkCommandBuffer> _freeCommandBuffers{};
+
+    std::vector<SentCommandBuffer> _sentCommandBuffers{};
+
+    VkDescriptorSetLayout _descriptorSetLayout{};
+
+    VkPipelineLayout _pipelineLayout{};
+
+    PFN_vkCmdPushDescriptorSetKHR _pushDescriptorFunction{};
+
+    // The serial of the next submission.
+    uint64_t _nextSerial{1};
+
+    // The serial of the last submission of each frame in flight.
+    std::array<uint64_t, FramesInFlight> _frameSerials{};
+
+    uint32_t _frameIndex{0};
+
+    std::vector<Retired> _retired{};
+
+    // Last: it uses everything above, and is destroyed before it.
+    std::unique_ptr<GpuCommands> _commands{};
+};

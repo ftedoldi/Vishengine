@@ -28,6 +28,28 @@ find_package(OpenGL REQUIRED)
 find_package(Threads REQUIRED)
 
 # -----------------------------
+# Vulkan
+# -----------------------------
+# The Vulkan SDK is found through the VULKAN_SDK environment variable, or through VISHENGINE_VULKAN_SDK for an SDK that is only unpacked.
+# With neither, the folder build/toolchain/VulkanSDK (ignored by git, next to the compiler) is used if it exists.
+# glslc compiles the shaders to SPIR-V when the engine is built.
+set(VISHENGINE_VULKAN_SDK "" CACHE PATH "Folder of the Vulkan SDK, when the VULKAN_SDK environment variable does not name it")
+set(UNPACKED_VULKAN_SDK "${CMAKE_SOURCE_DIR}/build/toolchain/VulkanSDK")
+if(VISHENGINE_VULKAN_SDK)
+    list(APPEND CMAKE_PREFIX_PATH "${VISHENGINE_VULKAN_SDK}")
+elseif(NOT DEFINED ENV{VULKAN_SDK} AND EXISTS "${UNPACKED_VULKAN_SDK}")
+    list(APPEND CMAKE_PREFIX_PATH "${UNPACKED_VULKAN_SDK}")
+endif()
+find_package(Vulkan REQUIRED COMPONENTS glslc)
+
+# An SDK that was not installed (so not registered) keeps its validation layer in Bin: the engine tells the loader where it is.
+get_filename_component(VULKAN_SDK_ROOT "${Vulkan_INCLUDE_DIR}/.." ABSOLUTE)
+set(VULKAN_LAYER_DIRECTORY "")
+if(EXISTS "${VULKAN_SDK_ROOT}/Bin/VkLayer_khronos_validation.json")
+    set(VULKAN_LAYER_DIRECTORY "${VULKAN_SDK_ROOT}/Bin")
+endif()
+
+# -----------------------------
 # GLAD
 # -----------------------------
 add_library(glad Libs/glad/src/gl.c)
@@ -163,7 +185,8 @@ if(MSVC)
     # /utf-8: sources are UTF-8 (e.g. the degree sign shown in the inspector).
     target_compile_options(${PROJECT_NAME}Core PUBLIC /W4 /utf-8)
 else()
-    target_compile_options(${PROJECT_NAME}Core PUBLIC -Wall -Wextra -Wpedantic)
+    # A Vulkan struct is filled by the names of the fields it needs (designated initializers), the others are 0 on purpose.
+    target_compile_options(${PROJECT_NAME}Core PUBLIC -Wall -Wextra -Wpedantic -Wno-missing-field-initializers)
 endif()
 
 # -----------------------------
@@ -175,6 +198,7 @@ target_compile_definitions(${PROJECT_NAME}Core PUBLIC
         GLM_FORCE_QUAT_DATA_XYZW
         # Clip space depth from 0 to 1, as Vulkan has it: see glClipControl in Window.cpp.
         GLM_FORCE_DEPTH_ZERO_TO_ONE
+        VULKAN_LAYER_DIRECTORY="${VULKAN_LAYER_DIRECTORY}"
 )
 
 # -----------------------------
@@ -186,8 +210,12 @@ target_link_libraries(${PROJECT_NAME}Core PUBLIC
         EnTT::EnTT
         glad
         OpenGL::GL
+        Vulkan::Vulkan
         Threads::Threads
 )
+
+# The memory allocator: one header, whose implementation is in Platform/VulkanMemoryAllocator.cpp. A system include: its warnings are not ours.
+target_include_directories(${PROJECT_NAME}Core SYSTEM PRIVATE Libs/VulkanMemoryAllocator/include)
 
 # -----------------------------
 # Editor library
@@ -285,7 +313,7 @@ endif()
 # -----------------------------
 # Vulkan sandbox
 # -----------------------------
-# A program outside the engine to learn Vulkan (see Docs/Vulkan.md). It is built when the Vulkan SDK is found.
+# A program outside the engine to learn Vulkan (see Docs/Vulkan.md).
 option(VISHENGINE_BUILD_SANDBOX "Build the Vulkan sandbox (requires the Vulkan SDK)" ${PROJECT_IS_TOP_LEVEL})
 if(VISHENGINE_BUILD_SANDBOX)
     add_subdirectory(Sandbox/Vulkan)

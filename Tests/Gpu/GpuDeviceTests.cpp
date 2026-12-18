@@ -1,0 +1,260 @@
+#include "Platform/GpuBuffer.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
+#include "Platform/GpuPipeline.h"
+#include "Shaders/GlslShaders/Bindings.h"
+#include "Support/GpuTest.h"
+
+#include <algorithm>
+#include <numeric>
+#include <span>
+#include <vector>
+
+namespace {
+
+struct CountConstants {
+    uint32_t Count{};
+};
+
+struct ScaleConstants {
+    uint32_t Count{};
+    uint32_t Factor{};
+};
+
+constexpr uint32_t GroupSize{64};
+
+uint32_t GroupsFor(const uint32_t count) {
+    return (count + GroupSize - 1) / GroupSize;
+}
+
+std::vector<uint32_t> Iota(const uint32_t count, const uint32_t first = 0) {
+    std::vector<uint32_t> words(count);
+    std::iota(words.begin(), words.end(), first);
+    return words;
+}
+
+}
+
+class GpuDeviceTest : public GpuTest {};
+
+TEST_F(GpuDeviceTest, FindsAGpu) {
+    EXPECT_NE(Device().GetPhysicalDevice(), VkPhysicalDevice{});
+    EXPECT_GE(Device().GetProperties().apiVersion, VK_API_VERSION_1_3);
+    EXPECT_GE(Device().GetProperties().limits.maxPushConstantsSize, 128u);
+}
+
+TEST_F(GpuDeviceTest, SerialsGoOnWithEverySubmission) {
+    auto& device{Device()};
+    const auto first{device.GetCurrentSerial()};
+    const auto submitted{device.Submit()};
+    EXPECT_EQ(submitted, first);
+    EXPECT_EQ(device.GetCurrentSerial(), first + 1);
+    device.WaitFor(submitted);
+    EXPECT_TRUE(device.IsComplete(submitted));
+    EXPECT_GE(device.GetCompletedSerial(), submitted);
+}
+
+TEST_F(GpuDeviceTest, ARetiredObjectIsDestroyedOnceTheGpuHasPassedIt) {
+    auto& device{Device()};
+    int destroyed{0};
+    device.Retire([&destroyed] { ++destroyed; });
+    device.CollectGarbage();
+    EXPECT_EQ(destroyed, 0) << "the commands that may use it were not sent";
+    device.FlushAndWait();
+    EXPECT_EQ(destroyed, 1);
+}
+
+TEST_F(GpuDeviceTest, FramesWaitForTheOnesBefore) {
+    auto& device{Device()};
+    for (uint32_t frame{0}; frame < GpuDevice::FramesInFlight * 3; ++frame) {
+        device.BeginFrame();
+        device.EndFrame();
+    }
+    device.FlushAndWait();
+}
+
+TEST_F(GpuDeviceTest, ABufferHoldsWhatItWasGiven) {
+    const auto words{Iota(100, 7)};
+    const auto buffer{MakeWords(words)};
+    EXPECT_EQ(buffer.GetBytes(), words.size() * sizeof(uint32_t));
+    EXPECT_EQ(ReadWords(buffer, words.size()), words);
+}
+
+TEST_F(GpuDeviceTest, UpdateWritesAPartOfABuffer) {
+    const auto buffer{MakeWords(Iota(32))};
+    const std::vector<uint32_t> patch{900, 901, 902};
+    buffer.Update(10, patch);
+    auto expected{Iota(32)};
+    std::ranges::copy(patch, expected.begin() + 10);
+    EXPECT_EQ(ReadWords(buffer, 32), expected);
+}
+
+TEST_F(GpuDeviceTest, AnUpdateTooLargeToBeSentInTheCommandsGoesThroughStagingMemory) {
+    constexpr uint32_t count{1u << 20};
+    const auto words{Iota(count, 3)};
+    GpuBuffer buffer{Device(), GpuBufferUsage::Storage, count * sizeof(uint32_t)};
+    buffer.Update(0, words);
+    EXPECT_EQ(ReadWords(buffer, count), words);
+}
+
+TEST_F(GpuDeviceTest, ManyLargeUpdatesNeedMoreThanOneChunkOfStagingMemory) {
+    constexpr uint32_t count{1u << 20};
+    constexpr uint32_t buffersCount{10};
+    std::vector<GpuBuffer> buffers{};
+    for (uint32_t i{0}; i < buffersCount; ++i) {
+        GpuBuffer buffer{Device(), GpuBufferUsage::Storage, count * sizeof(uint32_t)};
+        buffer.Update(0, Iota(count, i * 1000));
+        buffers.push_back(std::move(buffer));
+    }
+    for (uint32_t i{0}; i < buffersCount; ++i) {
+        EXPECT_EQ(ReadWords(buffers[i], 4), (std::vector<uint32_t>{i * 1000, i * 1000 + 1, i * 1000 + 2, i * 1000 + 3}));
+    }
+}
+
+TEST_F(GpuDeviceTest, CopyCopiesAPartOfABufferToAnother) {
+    const auto source{MakeWords(Iota(16, 100))};
+    const auto target{MakeWords(std::vector<uint32_t>(16, 0))};
+    Device().GetCommands().Copy(source, 4 * sizeof(uint32_t), target, 2 * sizeof(uint32_t), 5 * sizeof(uint32_t));
+    std::vector<uint32_t> expected(16, 0);
+    for (uint32_t i{0}; i < 5; ++i) {
+        expected[2 + i] = 104 + i;
+    }
+    EXPECT_EQ(ReadWords(target, 16), expected);
+}
+
+TEST_F(GpuDeviceTest, ClearFillsWithAWordOrAPattern) {
+    const auto buffer{MakeWords(Iota(16))};
+    auto& commands{Device().GetCommands()};
+    commands.Clear(buffer, 0, 8 * sizeof(uint32_t), std::vector<uint32_t>{0xABCD});
+    const std::vector<uint32_t> pair{1, 2};
+    commands.Clear(buffer, 8 * sizeof(uint32_t), 8 * sizeof(uint32_t), pair);
+    const auto words{ReadWords(buffer, 16)};
+    for (uint32_t i{0}; i < 8; ++i) {
+        EXPECT_EQ(words[i], 0xABCDu);
+        EXPECT_EQ(words[8 + i], i % 2 == 0 ? 1u : 2u);
+    }
+}
+
+TEST_F(GpuDeviceTest, AComputeShaderChangesABuffer) {
+    constexpr uint32_t count{1000};
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("AddOne.comp.spv"))};
+    const auto buffer{MakeWords(Iota(count))};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.BindStorageBuffer(VE::Bindings::ParticlePositionBinding, buffer);
+    commands.SetPushConstants(CountConstants{.Count = count});
+    commands.Dispatch(GroupsFor(count));
+    EXPECT_EQ(ReadWords(buffer, count), Iota(count, 1));
+}
+
+TEST_F(GpuDeviceTest, DispatchesOneAfterTheOtherSeeWhatTheOnesBeforeWrote) {
+    constexpr uint32_t count{500};
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("AddOne.comp.spv"))};
+    const auto buffer{MakeWords(Iota(count))};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.BindStorageBuffer(0, buffer);
+    commands.SetPushConstants(CountConstants{.Count = count});
+    for (int i{0}; i < 50; ++i) {
+        commands.Dispatch(GroupsFor(count));
+    }
+    EXPECT_EQ(ReadWords(buffer, count), Iota(count, 50));
+}
+
+TEST_F(GpuDeviceTest, ADispatchReadsWhatAnUpdateWroteBeforeIt) {
+    constexpr uint32_t count{256};
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("Scale.comp.spv"))};
+    const auto source{MakeWords(std::vector<uint32_t>(count, 1))};
+    const GpuBuffer target{Device(), GpuBufferUsage::Storage, count * sizeof(uint32_t)};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.BindStorageBuffer(0, source);
+    commands.BindStorageBuffer(1, target);
+    for (uint32_t factor{2}; factor < 6; ++factor) {
+        source.Update(0, Iota(count, factor));
+        commands.SetPushConstants(ScaleConstants{.Count = count, .Factor = factor});
+        commands.Dispatch(GroupsFor(count));
+    }
+    auto expected{Iota(count, 5)};
+    std::ranges::transform(expected, expected.begin(), [](const uint32_t word) { return word * 5; });
+    EXPECT_EQ(ReadWords(target, count), expected);
+}
+
+TEST_F(GpuDeviceTest, AnUpdateAfterADispatchDoesNotLoseToIt) {
+    constexpr uint32_t count{128};
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("AddOne.comp.spv"))};
+    const auto buffer{MakeWords(Iota(count))};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.BindStorageBuffer(0, buffer);
+    commands.SetPushConstants(CountConstants{.Count = count});
+    commands.Dispatch(GroupsFor(count));
+    buffer.Update(0, std::vector<uint32_t>(count, 40));
+    commands.Dispatch(GroupsFor(count));
+    EXPECT_EQ(ReadWords(buffer, count), std::vector<uint32_t>(count, 41));
+}
+
+TEST_F(GpuDeviceTest, ABufferThatGetsNewStorageStaysBound) {
+    constexpr uint32_t count{64};
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("AddOne.comp.spv"))};
+    auto buffer{MakeWords(Iota(count))};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.BindStorageBuffer(0, buffer);
+    commands.SetPushConstants(CountConstants{.Count = count});
+    commands.Dispatch(1);
+    // As glNamedBufferData on a buffer that is bound.
+    buffer.SetData(std::vector<uint32_t>(count, 10));
+    commands.Dispatch(1);
+    EXPECT_EQ(ReadWords(buffer, count), std::vector<uint32_t>(count, 11));
+}
+
+TEST_F(GpuDeviceTest, ABufferThatIsMovedStaysBound) {
+    constexpr uint32_t count{64};
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("AddOne.comp.spv"))};
+    auto buffer{MakeWords(Iota(count))};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.BindStorageBuffer(0, buffer);
+    commands.SetPushConstants(CountConstants{.Count = count});
+    commands.Dispatch(1);
+    GpuBuffer moved{std::move(buffer)};
+    commands.Dispatch(1);
+    EXPECT_EQ(ReadWords(moved, count), Iota(count, 2));
+}
+
+TEST_F(GpuDeviceTest, ABufferThatIsDestroyedWhileBoundDoesNotBreakTheNextDispatch) {
+    constexpr uint32_t count{64};
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("AddOne.comp.spv"))};
+    const auto kept{MakeWords(Iota(count))};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.SetPushConstants(CountConstants{.Count = 0});
+    {
+        const auto doomed{MakeWords(Iota(count))};
+        commands.BindStorageBuffer(0, doomed);
+        commands.Dispatch(1);
+    }
+    // Bound to nothing: the shader finds zeros, and writes none (count is 0).
+    commands.Dispatch(1);
+    commands.BindStorageBuffer(0, kept);
+    commands.SetPushConstants(CountConstants{.Count = count});
+    commands.Dispatch(1);
+    EXPECT_EQ(ReadWords(kept, count), Iota(count, 1));
+}
+
+TEST_F(GpuDeviceTest, ManyBuffersCanBeMadeAndFreedWhileTheGpuWorks) {
+    constexpr uint32_t count{64};
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("AddOne.comp.spv"))};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.SetPushConstants(CountConstants{.Count = count});
+    for (int i{0}; i < 200; ++i) {
+        const auto buffer{MakeWords(Iota(count))};
+        commands.BindStorageBuffer(0, buffer);
+        commands.Dispatch(1);
+        if (i % 50 == 49) {
+            Device().FlushAndWait();
+        }
+    }
+}
