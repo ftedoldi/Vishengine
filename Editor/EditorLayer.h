@@ -6,6 +6,7 @@
 #include "DebugFramebufferPanel.h"
 #include "EditorState.h"
 #include "EditorViewports.h"
+#include "ImageTextures.h"
 #include "HierarchyPanel.h"
 #include "InspectorPanel.h"
 #include "ProfilerPanel.h"
@@ -18,7 +19,7 @@
 // The editor UI: main menu, toolbar, dock space and every panel.
 class EditorLayer {
 public:
-    EditorLayer(const FramebufferStore* framebuffers, const EditorViewports& viewports, const std::filesystem::path& assetsRoot);
+    EditorLayer(const FramebufferStore* framebuffers, ImageTextures* textures, const EditorViewports& viewports, const std::filesystem::path& assetsRoot);
 
     void OnRender(entt::dispatcher& dispatcher, entt::registry& registry);
 

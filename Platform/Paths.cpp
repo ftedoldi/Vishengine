@@ -68,6 +68,14 @@ std::filesystem::path GetShadersDirectory() {
     return GetResourceRoot() / "Shaders" / "GlslShaders";
 }
 
+std::filesystem::path GetSpirvDirectory() {
+    auto copiedDirectory{GetExecutableDirectory() / "Spirv"};
+    if (std::error_code error{}; std::filesystem::is_directory(copiedDirectory, error)) {
+        return copiedDirectory;
+    }
+    return std::filesystem::path{VISHENGINE_SPIRV_DIRECTORY};
+}
+
 std::filesystem::path GetAssetsDirectory() {
     return GetResourceRoot() / "Assets";
 }

@@ -12,6 +12,7 @@
 #include <optional>
 #include <vector>
 
+class GpuDevice;
 class MaterialStore;
 class MeshStore;
 struct ClothShapes;
@@ -32,8 +33,8 @@ struct MeshAsset;
 //         Relationship
 class ClothMeshSystem {
 public:
-    // shadersDirectory: where the compute shader of ClothVertexWriter is.
-    ClothMeshSystem(MeshStore& meshes, MaterialStore& materials, const std::filesystem::path& shadersDirectory);
+    // spirvDirectory: where the compute shader of ClothVertexWriter is.
+    ClothMeshSystem(GpuDevice& device, MeshStore& meshes, MaterialStore& materials, const std::filesystem::path& spirvDirectory);
 
     void Update(entt::registry& registry);
 

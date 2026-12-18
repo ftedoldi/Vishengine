@@ -11,9 +11,9 @@ layout (std430, binding = ParticlePositionBinding) buffer Positions { vec4 posit
 // xyz: velocity. w: radius.
 layout (std430, binding = ParticleVelocityBinding) buffer Velocities { vec4 velocities[]; };
 
-// As CarryConstants of GpuParticleSolver.cpp; the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
+// As CarryConstants of GpuParticleSolver.cpp; the block is the push constants of the pipeline.
 // A number fits in the four bytes after a vec3 (std140).
-layout (std140, binding = PushConstantsBinding) uniform PushConstants {
+layout (std140, push_constant) uniform PushConstants {
     vec3 Pivot;
     uint FirstParticle;
     vec3 Translation;

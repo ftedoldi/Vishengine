@@ -13,6 +13,8 @@
 #include <optional>
 #include <vector>
 
+DebugPassSystem::DebugPassSystem(GpuDevice& device) : _lineDrawer{device}, _particleLineDrawer{device} {}
+
 void DebugPassSystem::Update(entt::registry& registry, const RenderContext& context) const {
     RenderPasses::ForEach(registry, context, RenderLayer::DebugFrustumIntersections, [&](entt::entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
         const auto cullingFrustum{RenderPasses::GetCullingFrustum(registry, target)};

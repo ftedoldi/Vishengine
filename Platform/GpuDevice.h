@@ -17,6 +17,10 @@ class GpuCommands;
 
 // The semaphores of a swapchain image that a submission waits for and signals.
 struct GpuSubmitSync {
+    // The stages that first write the image: a copy, or drawing. The submission waits for ImageAvailable before them, and the first barrier
+    // of the image waits for them too: without it the layout change could happen before the display has let go of the image.
+    static constexpr VkPipelineStageFlags2 ImageFirstUse{VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT};
+
     // Signalled when the image can be written.
     VkSemaphore ImageAvailable{};
 
@@ -67,6 +71,7 @@ public:
 
     [[nodiscard]] bool IsComplete(uint64_t serial) const;
 
+    // Waits until the GPU has done the commands of a serial. If they are not sent yet, they are.
     void WaitFor(uint64_t serial);
 
 #pragma endregion

@@ -27,7 +27,7 @@ private:
 
     void _onImportModelRequested(const EditorEvents::ImportModelRequestedEvent& importModelRequestedEvent);
 
-    // Declared first so it is destroyed last: the user interface needs the window and its GL context.
+    // Declared first so it is destroyed last: the user interface needs the window and the device.
     Engine _engine{};
 
     EditorCameraMoveSystem _editorCameraMoveSystem{};

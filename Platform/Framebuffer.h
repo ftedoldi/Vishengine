@@ -1,11 +1,15 @@
 #pragma once
 
-#include "glm/vec4.hpp"
+#include "Platform/GpuImage.h"
+
+#include <glm/vec4.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
+
+class GpuDevice;
 
 enum class AttachmentFormat : uint8_t {
     RGB8,
@@ -14,6 +18,7 @@ enum class AttachmentFormat : uint8_t {
     Depth32F,
 };
 
+// What an attachment is stored as. Every one is an image that can be sampled: the value is kept for what asks for a renderbuffer.
 enum class AttachmentStorage : uint8_t {
     Texture,
     Renderbuffer,
@@ -51,23 +56,23 @@ struct FramebufferSpec {
     bool ResizableWithViewport{true};
 };
 
+// The images that a view is drawn on. The 3 channels of RGB8 are stored in 4, and the 24 bits of the depth in 32 floats: the GPUs do not
+// all draw on the others. The scene is drawn with y up, as OpenGL did, and the images are stored from their top row.
 class Framebuffer {
 public:
-    explicit Framebuffer(FramebufferSpec spec);
+    Framebuffer(GpuDevice& device, FramebufferSpec spec);
 
-    ~Framebuffer();
+    Framebuffer(const Framebuffer&) = delete("owns images of the GPU");
 
-    Framebuffer(const Framebuffer&) = delete;
+    Framebuffer& operator=(const Framebuffer&) = delete("owns images of the GPU");
 
-    Framebuffer& operator=(const Framebuffer&) = delete;
+    Framebuffer(Framebuffer&&) = delete("it is kept by its address");
 
-    Framebuffer(Framebuffer&&) = delete;
-
-    Framebuffer& operator=(Framebuffer&&) = delete;
+    Framebuffer& operator=(Framebuffer&&) = delete("it is kept by its address");
 
 #pragma region Binding
 
-    // Binds it for drawing, and clears it.
+    // The next draws are into it, and it is cleared.
     void Bind() const;
 
     void BindWithoutClearing() const;
@@ -76,27 +81,33 @@ public:
 
 #pragma region Getters
 
-    [[nodiscard]] uint32_t GetColorAttachmentID(size_t index = 0) const;
+    [[nodiscard]] const GpuImage& GetColorImage(std::size_t index = 0) const;
 
-    [[nodiscard]] uint32_t GetDepthAttachmentID() const;
+    // The image of the depth attachment. It has one.
+    [[nodiscard]] const GpuImage& GetDepthImage() const;
+
+    [[nodiscard]] bool HasDepth() const;
+
+    // How the shaders and the editor read an attachment: as its spec says.
+    [[nodiscard]] VkSampler GetColorSampler(std::size_t index = 0) const;
+
+    [[nodiscard]] VkSampler GetDepthSampler() const;
 
 #pragma endregion
 
     void Resize(int32_t width, int32_t height);
 
-    // Copies the first color attachment to the whole window, which has the given size in pixels.
-    void PresentToWindow(int32_t windowWidth, int32_t windowHeight) const;
+    // Copies the first color attachment to the whole image of a window.
+    void PresentToWindow(const GpuImage& windowImage) const;
 
 private:
     void _createAttachments();
 
-    void _destroyAttachments();
+    GpuDevice& _device;
 
     FramebufferSpec _spec{};
 
-    uint32_t _framebuffer{};
+    std::vector<GpuImage> _colorAttachments{};
 
-    std::vector<uint32_t> _colorAttachments{};
-
-    uint32_t _depthAttachment{};
+    GpuImage _depthAttachment{};
 };

@@ -1,7 +1,7 @@
 #include "MeshStore.h"
 
-#include "Platform/GpuReadback.h"
-#include "glad/gl.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
 
 #include <algorithm>
 #include <cassert>
@@ -10,19 +10,14 @@
 
 namespace {
 
-constexpr uint32_t PositionBinding{0};
-constexpr uint32_t TextureCoordBinding{1};
-constexpr uint32_t NormalBinding{2};
-
 constexpr uint32_t InitialVertexCapacity{1u << 16};
 constexpr uint32_t InitialIndexCapacity{1u << 18};
 
 // A larger buffer with the same contents.
-[[nodiscard]] GlBuffer GrowBuffer(const GlBuffer& buffer, const std::size_t oldSizeBytes, const std::size_t newSizeBytes) {
-    auto newBuffer{GlBuffer::Create()};
-    glNamedBufferStorage(newBuffer.GetId(), static_cast<GLsizeiptr>(newSizeBytes), nullptr, GL_DYNAMIC_STORAGE_BIT);
-    if (buffer.GetId() != 0) {
-        glCopyNamedBufferSubData(buffer.GetId(), newBuffer.GetId(), 0, 0, static_cast<GLsizeiptr>(oldSizeBytes));
+[[nodiscard]] GpuBuffer GrowBuffer(GpuDevice& device, const GpuBuffer& buffer, const GpuBufferUsage usage, const std::size_t oldSizeBytes, const std::size_t newSizeBytes) {
+    GpuBuffer newBuffer{device, usage, newSizeBytes};
+    if (buffer.HasStorage()) {
+        device.GetCommands().Copy(buffer, 0, newBuffer, 0, oldSizeBytes);
     }
     return newBuffer;
 }
@@ -34,21 +29,13 @@ uint32_t GetGrownCapacity(const uint32_t capacity, const uint32_t initialCapacit
 // Elements: a vector, a span, an array.
 template<std::ranges::contiguous_range Elements>
     requires std::ranges::sized_range<Elements>
-void Upload(const GlBuffer& buffer, const uint32_t firstElement, const Elements& elements) {
-    constexpr auto elementSize{sizeof(std::ranges::range_value_t<Elements>)};
-    glNamedBufferSubData(buffer.GetId(), static_cast<GLintptr>(firstElement * elementSize), static_cast<GLsizeiptr>(std::ranges::size(elements) * elementSize),
-                         std::ranges::data(elements));
+void Upload(const GpuBuffer& buffer, const uint32_t firstElement, const Elements& elements) {
+    buffer.Update(firstElement, elements);
 }
 
 }
 
-MeshStore::MeshStore(entt::registry& registry) : _references{registry, *this} {}
-
-MeshStore::~MeshStore() {
-    if (_vertexArray != 0) {
-        glDeleteVertexArrays(1, &_vertexArray);
-    }
-}
+MeshStore::MeshStore(entt::registry& registry, GpuDevice& device) : _device{device}, _references{registry, *this} {}
 
 #pragma region Meshes
 
@@ -94,10 +81,11 @@ RawMeshData MeshStore::Read(const Handle<MeshAsset> handle) const {
     rawMeshData.TextureCoords.resize(mesh.VertexCount);
     rawMeshData.Normals.resize(mesh.VertexCount);
     rawMeshData.Indices.resize(mesh.IndexCount);
-    GpuReadback::ReadBuffer(_positionBuffer, mesh.BaseVertex, std::span{rawMeshData.Vertices});
-    GpuReadback::ReadBuffer(_textureCoordBuffer, mesh.BaseVertex, std::span{rawMeshData.TextureCoords});
-    GpuReadback::ReadBuffer(_normalBuffer, mesh.BaseVertex, std::span{rawMeshData.Normals});
-    GpuReadback::ReadBuffer(_indexBuffer, mesh.FirstIndex, std::span{rawMeshData.Indices});
+    auto& commands{_device.GetCommands()};
+    commands.Read(_positionBuffer, mesh.BaseVertex * sizeof(glm::vec3), std::as_writable_bytes(std::span{rawMeshData.Vertices}));
+    commands.Read(_textureCoordBuffer, mesh.BaseVertex * sizeof(glm::vec2), std::as_writable_bytes(std::span{rawMeshData.TextureCoords}));
+    commands.Read(_normalBuffer, mesh.BaseVertex * sizeof(glm::vec3), std::as_writable_bytes(std::span{rawMeshData.Normals}));
+    commands.Read(_indexBuffer, mesh.FirstIndex * sizeof(uint32_t), std::as_writable_bytes(std::span{rawMeshData.Indices}));
     return rawMeshData;
 }
 
@@ -113,20 +101,24 @@ std::size_t MeshStore::GetCount() const {
     return _meshes.GetCount();
 }
 
-uint32_t MeshStore::GetPositionBuffer() const {
-    return _positionBuffer.GetId();
+const GpuBuffer& MeshStore::GetPositionBuffer() const {
+    return _positionBuffer;
 }
 
-uint32_t MeshStore::GetNormalBuffer() const {
-    return _normalBuffer.GetId();
+const GpuBuffer& MeshStore::GetTextureCoordBuffer() const {
+    return _textureCoordBuffer;
+}
+
+const GpuBuffer& MeshStore::GetNormalBuffer() const {
+    return _normalBuffer;
+}
+
+const GpuBuffer& MeshStore::GetIndexBuffer() const {
+    return _indexBuffer;
 }
 
 uint32_t MeshStore::GetBoundsVersion() const {
     return _boundsVersion;
-}
-
-uint32_t MeshStore::GetVertexArray() const {
-    return _vertexArray;
 }
 
 const RangeAllocator& MeshStore::GetVertexRanges() const {
@@ -170,15 +162,12 @@ uint32_t MeshStore::_allocateVertices(const uint32_t count) {
 
     const std::size_t oldCapacity{_vertexRanges.GetCapacity()};
     const std::size_t newCapacity{GetGrownCapacity(_vertexRanges.GetCapacity(), InitialVertexCapacity, count)};
-    _positionBuffer = GrowBuffer(_positionBuffer, oldCapacity * sizeof(glm::vec3), newCapacity * sizeof(glm::vec3));
-    _textureCoordBuffer = GrowBuffer(_textureCoordBuffer, oldCapacity * sizeof(glm::vec2), newCapacity * sizeof(glm::vec2));
-    _normalBuffer = GrowBuffer(_normalBuffer, oldCapacity * sizeof(glm::vec3), newCapacity * sizeof(glm::vec3));
+    // The positions and the normals are also written by a compute shader that moves cloths.
+    constexpr auto written{GpuBufferUsage::Vertex | GpuBufferUsage::Storage};
+    _positionBuffer = GrowBuffer(_device, _positionBuffer, written, oldCapacity * sizeof(glm::vec3), newCapacity * sizeof(glm::vec3));
+    _textureCoordBuffer = GrowBuffer(_device, _textureCoordBuffer, GpuBufferUsage::Vertex, oldCapacity * sizeof(glm::vec2), newCapacity * sizeof(glm::vec2));
+    _normalBuffer = GrowBuffer(_device, _normalBuffer, written, oldCapacity * sizeof(glm::vec3), newCapacity * sizeof(glm::vec3));
     _vertexRanges.Grow(static_cast<uint32_t>(newCapacity));
-
-    _createVertexArray();
-    glVertexArrayVertexBuffer(_vertexArray, PositionBinding, _positionBuffer.GetId(), 0, sizeof(glm::vec3));
-    glVertexArrayVertexBuffer(_vertexArray, TextureCoordBinding, _textureCoordBuffer.GetId(), 0, sizeof(glm::vec2));
-    glVertexArrayVertexBuffer(_vertexArray, NormalBinding, _normalBuffer.GetId(), 0, sizeof(glm::vec3));
     return *_vertexRanges.Allocate(count);
 }
 
@@ -189,23 +178,7 @@ uint32_t MeshStore::_allocateIndices(const uint32_t count) {
 
     const std::size_t oldCapacity{_indexRanges.GetCapacity()};
     const std::size_t newCapacity{GetGrownCapacity(_indexRanges.GetCapacity(), InitialIndexCapacity, count)};
-    _indexBuffer = GrowBuffer(_indexBuffer, oldCapacity * sizeof(uint32_t), newCapacity * sizeof(uint32_t));
+    _indexBuffer = GrowBuffer(_device, _indexBuffer, GpuBufferUsage::Index, oldCapacity * sizeof(uint32_t), newCapacity * sizeof(uint32_t));
     _indexRanges.Grow(static_cast<uint32_t>(newCapacity));
-
-    _createVertexArray();
-    glVertexArrayElementBuffer(_vertexArray, _indexBuffer.GetId());
     return *_indexRanges.Allocate(count);
-}
-
-void MeshStore::_createVertexArray() {
-    if (_vertexArray != 0) {
-        return;
-    }
-    // Modern openGL: see https://github.com/fendevel/Guide-to-Modern-OpenGL-Functions for reference
-    glCreateVertexArrays(1, &_vertexArray);
-    for (const auto attribute : {PositionBinding, TextureCoordBinding, NormalBinding}) {
-        glEnableVertexArrayAttrib(_vertexArray, attribute);
-        glVertexArrayAttribFormat(_vertexArray, attribute, attribute == TextureCoordBinding ? 2 : 3, GL_FLOAT, GL_FALSE, 0);
-        glVertexArrayAttribBinding(_vertexArray, attribute, attribute);
-    }
 }

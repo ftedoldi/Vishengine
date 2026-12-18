@@ -206,7 +206,8 @@ struct Features {
 
     // Whether what is asked for is what the GPU has.
     [[nodiscard]] bool IsComplete() const {
-        return Vulkan13.synchronization2 == VK_TRUE && Vulkan13.dynamicRendering == VK_TRUE && Vulkan12.timelineSemaphore == VK_TRUE &&
+        return Vulkan13.synchronization2 == VK_TRUE && Vulkan13.dynamicRendering == VK_TRUE && Vulkan13.shaderDemoteToHelperInvocation == VK_TRUE &&
+               Vulkan12.timelineSemaphore == VK_TRUE &&
                Vulkan11.shaderDrawParameters == VK_TRUE && Core.features.multiDrawIndirect == VK_TRUE && Core.features.drawIndirectFirstInstance == VK_TRUE;
     }
 };
@@ -244,7 +245,7 @@ ChosenDevice ChoosePhysicalDevice(const VkInstance instance, const bool canPrese
     }
     if (!chosen) {
         throw std::runtime_error("No GPU can run the engine: it needs Vulkan 1.3, push descriptors, timeline semaphores, dynamic rendering, "
-                                 "synchronization2, multi draw indirect and a queue for graphics and compute (and for presenting)");
+                                 "synchronization2, demote to helper invocation, multi draw indirect and a queue for graphics and compute (and for presenting)");
     }
     return *chosen;
 }
@@ -262,6 +263,8 @@ VkDevice CreateDevice(const VkPhysicalDevice physicalDevice, const uint32_t queu
     Features features{};
     features.Vulkan13.synchronization2 = VK_TRUE;
     features.Vulkan13.dynamicRendering = VK_TRUE;
+    // What discard becomes in the shaders: the invocation goes on as a helper, so that the derivatives of its neighbours stay right.
+    features.Vulkan13.shaderDemoteToHelperInvocation = VK_TRUE;
     features.Vulkan12.timelineSemaphore = VK_TRUE;
     features.Vulkan11.shaderDrawParameters = VK_TRUE;
     features.Core.features.multiDrawIndirect = VK_TRUE;
@@ -422,10 +425,7 @@ uint64_t GpuDevice::Submit(const GpuSubmitSync& sync) {
 
     std::vector<VkSemaphoreSubmitInfo> waits{};
     if (sync.ImageAvailable != VK_NULL_HANDLE) {
-        // The image is first written by a copy or by drawing.
-        waits.push_back({.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-                         .semaphore = sync.ImageAvailable,
-                         .stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT});
+        waits.push_back({.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = sync.ImageAvailable, .stageMask = GpuSubmitSync::ImageFirstUse});
     }
     std::vector<VkSemaphoreSubmitInfo> signals{{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
                                                 .semaphore = _timeline,
@@ -478,6 +478,10 @@ bool GpuDevice::IsComplete(const uint64_t serial) const {
 }
 
 void GpuDevice::WaitFor(const uint64_t serial) {
+    // What is still recorded is never done: it is sent first.
+    if (serial >= _nextSerial) {
+        Submit();
+    }
     const VkSemaphoreWaitInfo info{
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO,
         .semaphoreCount = 1,

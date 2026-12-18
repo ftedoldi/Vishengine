@@ -1,8 +1,8 @@
 #include "ClothVertexWriter.h"
 
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
-
-#include <glad/gl.h>
 
 #include <algorithm>
 #include <bit>
@@ -36,7 +36,12 @@ float FromSortable(const uint32_t sortable) {
 
 }
 
-ClothVertexWriter::ClothVertexWriter(const std::filesystem::path& shadersDirectory) : _shader{shadersDirectory / "ClothVertices.glsl"} {}
+ClothVertexWriter::ClothVertexWriter(GpuDevice& device, const std::filesystem::path& spirvDirectory)
+    : _device{device},
+      _pipeline{GpuPipeline::Compute(device, spirvDirectory / "ClothVertices.spv")},
+      _clothBuffer{device, GpuBufferUsage::Storage},
+      _boundsBuffer{device, GpuBufferUsage::Storage},
+      _boundsReadback{device} {}
 
 #pragma region Writing
 
@@ -46,7 +51,7 @@ void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const 
     if (cloths.empty()) {
         return;
     }
-    glNamedBufferData(_clothBuffer.GetId(), static_cast<GLsizeiptr>(cloths.size_bytes()), cloths.data(), GL_DYNAMIC_DRAW);
+    _clothBuffer.SetData(cloths);
 
     // Every vertex makes the box of its cloth smaller than the largest and larger than the smallest: it starts inside out.
     _sortableBounds.resize(cloths.size() * NumbersInABox);
@@ -55,28 +60,26 @@ void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const 
         std::ranges::fill(box.first(3), std::numeric_limits<uint32_t>::max());
         std::ranges::fill(box.last(3), 0u);
     }
-    const auto boundsBytes{static_cast<GLsizeiptr>(_sortableBounds.size() * sizeof(uint32_t))};
-    glNamedBufferData(_boundsBuffer.GetId(), boundsBytes, _sortableBounds.data(), GL_DYNAMIC_COPY);
+    _boundsBuffer.SetData(_sortableBounds);
 
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ClothWriterPositionBinding, particles.Positions);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ClothWriterPreviousPositionBinding, particles.PreviousPositions);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ClothWriterClothBinding, _clothBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ClothWriterVertexBinding, vertices.Positions);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ClothWriterNormalBinding, vertices.Normals);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ClothWriterBoundsBinding, _boundsBuffer.GetId());
+    auto& commands{_device.GetCommands()};
+    commands.BindStorageBuffer(VE::Bindings::ClothWriterPositionBinding, particles.Positions);
+    commands.BindStorageBuffer(VE::Bindings::ClothWriterPreviousPositionBinding, particles.PreviousPositions);
+    commands.BindStorageBuffer(VE::Bindings::ClothWriterClothBinding, _clothBuffer);
+    commands.BindStorageBuffer(VE::Bindings::ClothWriterVertexBinding, vertices.Positions);
+    commands.BindStorageBuffer(VE::Bindings::ClothWriterNormalBinding, vertices.Normals);
+    commands.BindStorageBuffer(VE::Bindings::ClothWriterBoundsBinding, _boundsBuffer);
 
     // A row of invocations for each cloth, as long as the cloth with the most vertices needs.
     const auto mostVertices{std::ranges::max(cloths, {}, &ClothToWrite::VertexCount).VertexCount};
     const auto groupsForACloth{(mostVertices + GroupSize - 1) / GroupSize};
     assert(groupsForACloth <= MaxGroups);
-    _shader.UseProgram();
+    commands.Use(_pipeline);
     const auto clothCount{static_cast<uint32_t>(cloths.size())};
     for (uint32_t first{0}; first < clothCount; first += MaxGroups) {
-        _shader.SetPushConstants(WriteConstants{.Alpha = particles.Alpha, .FirstCloth = first});
-        glDispatchCompute(groupsForACloth, std::min(MaxGroups, clothCount - first), 1);
+        commands.SetPushConstants(WriteConstants{.Alpha = particles.Alpha, .FirstCloth = first});
+        commands.Dispatch(groupsForACloth, std::min(MaxGroups, clothCount - first), 1);
     }
-    // What is drawn, read back or sent next sees what it wrote.
-    glMemoryBarrier(GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
 
     // Some boxes are awaited already: the ones of this call are not asked for.
     if (!_boundsReadback.IsPending()) {

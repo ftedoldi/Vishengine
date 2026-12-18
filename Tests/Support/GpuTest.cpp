@@ -67,7 +67,7 @@ GpuDevice& GpuTest::Device() {
 }
 
 std::filesystem::path GpuTest::ShaderFile(const std::string_view name) {
-    return Paths::GetExecutableDirectory() / "Shaders" / name;
+    return Paths::GetExecutableDirectory() / "TestSpirv" / name;
 }
 
 std::vector<uint32_t> GpuTest::ReadWords(const GpuBuffer& buffer, const std::size_t count) {

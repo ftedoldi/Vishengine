@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <vector>
 
+class GpuBuffer;
+
 // Where the particles of the cloths are drawn in this frame: between the last two steps of the physics. Written from scratch by
 // PhysicsSystem at every update; read by ClothMeshSystem, which moves the vertices of their meshes there.
 // A cloth is in one of the two lists: the ones simulated on the CPU, whose particles are here, and the ones simulated on the GPU,
@@ -28,11 +30,11 @@ struct ClothShapes {
     // The cloths whose particles are in the two buffers of the GPU, relative to GpuOrigin.
     std::vector<Shape> GpuShapes{};
 
-    // The names of two OpenGL buffers with a vec4 for each particle, of which xyz is where it is after the last step of the physics,
-    // and where it was before it: a particle is drawn GpuAlpha of the way from the second to the first. 0 when there are none.
-    uint32_t GpuPositionBuffer{};
+    // Two buffers with a vec4 for each particle, of which xyz is where it is after the last step of the physics, and where it was before
+    // it: a particle is drawn GpuAlpha of the way from the second to the first. Null when there are none.
+    const GpuBuffer* GpuPositionBuffer{nullptr};
 
-    uint32_t GpuPreviousPositionBuffer{};
+    const GpuBuffer* GpuPreviousPositionBuffer{nullptr};
 
     float GpuAlpha{1.f};
 

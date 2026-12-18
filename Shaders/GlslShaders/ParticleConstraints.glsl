@@ -22,8 +22,8 @@ layout (std430, binding = ParticleCorrectionBinding) buffer Corrections { vec4 c
 layout (std430, binding = ParticleConstraintBinding) readonly buffer Constraints { DistanceConstraint constraints[]; };
 
 // The constraints of the color: where they begin, and how many they are. In the order of GpuConstraints.cpp (SolveConstants);
-// the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
-layout (std140, binding = PushConstantsBinding) uniform PushConstants {
+// the block is the push constants of the pipeline.
+layout (std140, push_constant) uniform PushConstants {
     uint FirstConstraint;
     uint ConstraintCount;
 };

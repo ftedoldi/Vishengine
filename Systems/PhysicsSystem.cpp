@@ -845,8 +845,8 @@ void PhysicsSystem::_writeClothShapes(entt::registry& registry, const DrawnParti
     shapes->Shapes.clear();
     shapes->Positions.clear();
     shapes->GpuShapes.clear();
-    shapes->GpuPositionBuffer = _gpuSolver ? _gpuSolver->GetPositionBuffer() : 0;
-    shapes->GpuPreviousPositionBuffer = _gpuSolver ? _gpuSolver->GetPreviousPositionBuffer() : 0;
+    shapes->GpuPositionBuffer = _gpuSolver ? &_gpuSolver->GetPositionBuffer() : nullptr;
+    shapes->GpuPreviousPositionBuffer = _gpuSolver ? &_gpuSolver->GetPreviousPositionBuffer() : nullptr;
     shapes->GpuAlpha = alpha;
     shapes->GpuOrigin = _origin;
     registry.view<const Cloth, const ParticleBody>().each([&](const entt::entity entity, const Cloth&, const ParticleBody& body) {
@@ -916,10 +916,10 @@ void PhysicsSystem::_writeParticleLines(entt::registry& registry, const bool are
         return;
     }
     // Also the free places: particles that do not collide, constraints of no length.
-    *lines = {.PositionBuffer = _gpuSolver->GetPositionBuffer(),
-              .PreviousPositionBuffer = _gpuSolver->GetPreviousPositionBuffer(),
-              .RadiusBuffer = _gpuSolver->GetVelocityBuffer(),
-              .ConstraintBuffer = _gpuSolver->GetDrawnConstraintBuffer(),
+    *lines = {.PositionBuffer = &_gpuSolver->GetPositionBuffer(),
+              .PreviousPositionBuffer = &_gpuSolver->GetPreviousPositionBuffer(),
+              .RadiusBuffer = &_gpuSolver->GetVelocityBuffer(),
+              .ConstraintBuffer = &_gpuSolver->GetDrawnConstraintBuffer(),
               .ParticleCount = static_cast<uint32_t>(_gpuSolver->GetParticleCount()),
               .ConstraintCount = static_cast<uint32_t>(_gpuSolver->GetDistanceConstraints().size()),
               .Alpha = alpha,

@@ -17,8 +17,8 @@ layout (std430, binding = ParticleRegionBinding) buffer Regions { uint regions[]
 
 #include "ParticleCells.glsl"
 
-// As RegionConstants of GpuContacts.cpp; the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
-layout (std140, binding = PushConstantsBinding) uniform PushConstants {
+// As RegionConstants of GpuContacts.cpp; the block is the push constants of the pipeline.
+layout (std140, push_constant) uniform PushConstants {
     // 1 in the first run, 0 in the second. A bool has no layout in a block for Vulkan.
     uint IsMarking;
 };

@@ -8,10 +8,13 @@
 
 #include <entt/entt.hpp>
 
+class GpuDevice;
+
 // The rendering part of the pipeline: the only place that knows the rendering systems, and the order they run in.
 class RenderPipeline {
 public:
     RenderPipeline(entt::registry& registry,
+                   GpuDevice& device,
                    const AssetLibrary& assets,
                    const RenderShaders& shaders,
                    FramebufferStore& framebuffers);
@@ -23,11 +26,11 @@ public:
 private:
     RenderContext _context;
 
-    ScenePassSystem _scenePassSystem{};
+    ScenePassSystem _scenePassSystem;
 
-    DebugPassSystem _debugPassSystem{};
+    DebugPassSystem _debugPassSystem;
 
-    MeshPickSystem _meshPickSystem{};
+    MeshPickSystem _meshPickSystem;
 
-    GpuTimer _gpuTimer{};
+    GpuTimer _gpuTimer;
 };

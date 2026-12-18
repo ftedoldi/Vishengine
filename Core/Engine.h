@@ -5,6 +5,8 @@
 #include "FrameClock.h"
 #include "InputManager.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
+#include "Platform/GpuDevice.h"
+#include "Platform/GpuSwapchain.h"
 #include "RenderPipeline.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
@@ -78,6 +80,11 @@ public:
 
     [[nodiscard]] const Window& GetWindow() const;
 
+    // The GPU, and the images of the window that the frame is shown on.
+    [[nodiscard]] GpuDevice& GetDevice();
+
+    [[nodiscard]] GpuSwapchain& GetSwapchain();
+
     [[nodiscard]] const FramebufferStore& GetFramebuffers() const;
 
     // Where the application draws its main view.
@@ -96,15 +103,19 @@ private:
     void _onMouseScrolled(const WindowsEvents::MouseScrolledEvent& mouseScrolledEvent);
 
     // Declared first so they are destroyed last: everything below refers to the registry and the dispatcher,
-    // and releases GL resources that need the window's GL context.
+    // and releases resources of the GPU that need the device.
     entt::registry _registry{};
 
     // In the registry context, as the other resources.
     entt::dispatcher& _dispatcher{_registry.ctx().emplace<entt::dispatcher>()};
 
-    // The members are values: built in this order by the constructor, destroyed in the opposite one. The window comes before
-    // everything that uses OpenGL, the stores before what refers to them.
+    // The members are values: built in this order by the constructor, destroyed in the opposite one. The window and the device come
+    // before everything that uses the GPU, the stores before what refers to them.
     Window _window;
+
+    GpuDevice _device{true};
+
+    GpuSwapchain _swapchain;
 
     // Prevents re-entrant frames (the window refresh callback can fire while events are being polled).
     bool _isRenderingFrame{false};

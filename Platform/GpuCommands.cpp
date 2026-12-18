@@ -68,6 +68,9 @@ LayoutScope ScopeOf(const VkImageLayout layout) {
         case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
             // What presenting waits for is everything that was written.
             return {VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, 0};
+        case VK_IMAGE_LAYOUT_UNDEFINED:
+            // Nothing is kept: what it follows is the acquire of an image of the window, which the submission waits for before these stages.
+            return {GpuSubmitSync::ImageFirstUse, 0, 0};
         default:
             return {};
     }
@@ -267,6 +270,25 @@ void GpuCommands::Read(const GpuBuffer& buffer, const std::size_t offset, const 
     const VkBufferCopy region{.srcOffset = offset, .dstOffset = 0, .size = bytes.size()};
     vkCmdCopyBuffer(commandBuffer, buffer.GetHandle(), _readbackBuffer, 1, &region);
     _finishRead(bytes);
+}
+
+void GpuCommands::CopyToHost(const GpuBuffer& source, const std::size_t sourceOffset, const VkBuffer hostBuffer, const std::size_t bytes) {
+    assert(source.HasStorage() && sourceOffset + bytes <= source.GetBytes() && bytes > 0);
+    const VkCommandBuffer commandBuffer{GetCommandBuffer()};
+    _endRendering();
+    _beforeAccess(false);
+    const VkBufferCopy region{.srcOffset = sourceOffset, .dstOffset = 0, .size = bytes};
+    vkCmdCopyBuffer(commandBuffer, source.GetHandle(), hostBuffer, 1, &region);
+    // What the copy wrote is there for the CPU when the GPU is done.
+    const VkMemoryBarrier2 barrier{
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+        .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
+        .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT,
+    };
+    const VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &barrier};
+    vkCmdPipelineBarrier2(commandBuffer, &dependency);
 }
 
 #pragma endregion
@@ -473,6 +495,10 @@ void GpuCommands::DrawIndexedIndirect(const GpuBuffer& commands, const std::size
     const VkCommandBuffer commandBuffer{GetCommandBuffer()};
     _prepareToDraw();
     vkCmdDrawIndexedIndirect(commandBuffer, commands.GetHandle(), offset, drawCount, 20);
+}
+
+void GpuCommands::EndRendering() {
+    _endRendering();
 }
 
 VkCommandBuffer GpuCommands::BeginRenderingForOthers() {

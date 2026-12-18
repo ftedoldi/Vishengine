@@ -63,6 +63,10 @@ public:
     // Fills bytes with what the buffer holds from offset. Waits for the GPU, which does everything that was recorded.
     void Read(const GpuBuffer& buffer, std::size_t offset, std::span<std::byte> bytes);
 
+    // Copies bytes of a buffer to memory that the CPU reads (made by whoever asks), and does not wait: it is there when the commands that
+    // are recorded now are done.
+    void CopyToHost(const GpuBuffer& source, std::size_t sourceOffset, VkBuffer hostBuffer, std::size_t bytes);
+
 #pragma endregion
 
 #pragma region Images
@@ -133,6 +137,9 @@ public:
 
     // drawCount commands of the buffer, one after the other from offset, each five integers of indexed drawing: glMultiDrawElementsIndirect.
     void DrawIndexedIndirect(const GpuBuffer& commands, std::size_t offset, uint32_t drawCount);
+
+    // Ends the scope of the render target, if one is begun: for what cannot be inside it, like a reset of queries.
+    void EndRendering();
 
     // The command buffer, with the render target begun: for what draws with commands of its own (the interface of the editor). What it
     // leaves bound is not known after: the next draw binds everything again.

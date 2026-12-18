@@ -1,13 +1,14 @@
 #pragma once
 
 #include "Physics/Particles/ParticleSolver.h"
-#include "Platform/GlBuffer.h"
-#include "Shaders/Shader.h"
+#include "Platform/GpuBuffer.h"
+#include "Platform/GpuPipeline.h"
 
 #include <cstdint>
 #include <filesystem>
 #include <span>
 
+class GpuDevice;
 class GpuParticleBuffers;
 
 // What the shaders of a step need of the grid: see ParticleStep.glsl.
@@ -23,8 +24,8 @@ struct ContactStepSizes {
 // ParticleContactVelocities.glsl). See Docs/Physics.md.
 class GpuContacts {
 public:
-    // shadersDirectory: where its compute shaders are.
-    explicit GpuContacts(const std::filesystem::path& shadersDirectory);
+    // spirvDirectory: where its compute shaders are.
+    GpuContacts(GpuDevice& device, const std::filesystem::path& spirvDirectory);
 
 #pragma region Objects
 
@@ -61,22 +62,24 @@ public:
 #pragma endregion
 
 private:
-    Shader _regionShader;
+    GpuDevice& _device;
 
-    Shader _gridShader;
+    GpuPipeline _regionShader;
 
-    Shader _contactShader;
+    GpuPipeline _gridShader;
 
-    Shader _contactVelocityShader;
+    GpuPipeline _contactShader;
+
+    GpuPipeline _contactVelocityShader;
 
     // What the contact shader leaves of each particle to the velocity shader: see ParticleMoved.glsl.
-    GlBuffer _movedBuffer{};
+    GpuBuffer _movedBuffer;
 
     // The first particle of each slot of the grid.
-    GlBuffer _headBuffer{};
+    GpuBuffer _headBuffer;
 
     // See ParticleRegions.glsl. As many slots as the grid.
-    GlBuffer _regionBuffer{};
+    GpuBuffer _regionBuffer;
 
     uint32_t _slotCount{0};
 

@@ -3,12 +3,12 @@
 
 #include "SceneMaterials.glsl"
 
-in vec2 TexCoord;
-flat in uint InstanceIndex;
-flat in uint MaterialIndex;
+layout (location = 0) in vec2 TexCoord;
+layout (location = 1) flat in uint InstanceIndex;
+layout (location = 2) flat in uint MaterialIndex;
 
 // 0 means nothing.
-out uint Identifier;
+layout (location = 0) out uint Identifier;
 
 layout (binding = TextureDiffuseBinding) uniform sampler2D TextureDiffuse0;
 

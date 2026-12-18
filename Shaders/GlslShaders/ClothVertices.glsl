@@ -28,8 +28,8 @@ layout (std430, binding = ClothWriterNormalBinding) writeonly buffer Normals { f
 // makes of them, so that many invocations can look for them at once with atomicMin and atomicMax.
 layout (std430, binding = ClothWriterBoundsBinding) buffer Bounds { uint bounds[]; };
 
-// As WriteConstants of ClothVertexWriter.cpp; the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
-layout (std140, binding = PushConstantsBinding) uniform PushConstants {
+// As WriteConstants of ClothVertexWriter.cpp; the block is the push constants of the pipeline.
+layout (std140, push_constant) uniform PushConstants {
     // How far from where the particles were to where they are they are drawn.
     float Alpha;
     // The cloth of the invocations with y = 0.

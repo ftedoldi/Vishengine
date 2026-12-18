@@ -1,10 +1,13 @@
 #include "LineDrawer.h"
 
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
 #include "Platform/Paths.h"
+#include "Platform/RenderFormats.h"
 
-#include <glad/gl.h>
 #include <glm/gtc/constants.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <utility>
@@ -128,20 +131,14 @@ LineBatch::LineBatch(const LineDrawer* owner,
     _vertices.reserve(256);
 }
 
-LineDrawer::LineDrawer()
-    : _shader{Paths::GetShadersDirectory() / "debug_vertex.glsl", Paths::GetShadersDirectory() / "debug_fragment.glsl"} {
-    glGenVertexArrays(1, &_vao);
-
-    glBindVertexArray(_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, _vbo.GetId());
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), nullptr);
-    glBindVertexArray(0);
-}
-
-LineDrawer::~LineDrawer() {
-    glDeleteVertexArrays(1, &_vao);
-}
+LineDrawer::LineDrawer(GpuDevice& device)
+    : _device{device},
+      _pipeline{GpuPipeline::Graphics(device, Paths::GetSpirvDirectory() / "debug_vertex.spv", Paths::GetSpirvDirectory() / "debug_fragment.spv",
+                                      {.VertexLayout = GpuVertexLayout::Positions,
+                                       .Topology = GpuTopology::Lines,
+                                       .ColorFormats = {VE::RenderFormats::Color},
+                                       .DepthFormat = VE::RenderFormats::Depth})},
+      _vertexBuffer{device, GpuBufferUsage::Vertex} {}
 
 LineBatch LineDrawer::BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, const glm::vec3 color) const {
     return LineBatch{this, viewTransform, projectionMatrix, color};
@@ -150,17 +147,15 @@ LineBatch LineDrawer::BeginBatch(const Transform& viewTransform, const glm::mat4
 void LineDrawer::_submit(const glm::mat4& projectionMatrix,
                          const glm::vec3 color,
                          const std::span<const glm::vec3> viewSpaceVertices) const {
+    auto& commands{_device.GetCommands()};
+    commands.Use(_pipeline);
+    commands.SetPushConstants(DebugLineConstants{.Projection = projectionMatrix, .DebugColor = color});
 
-    _shader.UseProgram();
-    _shader.SetPushConstants(DebugLineConstants{.Projection = projectionMatrix, .DebugColor = color});
-
-    glBindVertexArray(_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, _vbo.GetId());
-    glBufferData(GL_ARRAY_BUFFER,
-                 static_cast<GLsizeiptr>(viewSpaceVertices.size() * sizeof(glm::vec3)),
-                 viewSpaceVertices.data(),
-                 GL_DYNAMIC_DRAW);
-
-    glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(viewSpaceVertices.size()));
-    glBindVertexArray(0);
+    // The largest batch so far fits: the next ones overwrite it, after the draws that read it.
+    if (_vertexBuffer.GetBytes() < viewSpaceVertices.size_bytes()) {
+        _vertexBuffer.Reallocate(std::max(viewSpaceVertices.size_bytes(), _vertexBuffer.GetBytes() * 2));
+    }
+    _vertexBuffer.Update(0, viewSpaceVertices);
+    commands.BindVertexBuffer(0, _vertexBuffer);
+    commands.Draw(static_cast<uint32_t>(viewSpaceVertices.size()));
 }

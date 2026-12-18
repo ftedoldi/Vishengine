@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <span>
 
 namespace {
@@ -57,8 +58,8 @@ struct ClothMeshSystem::DrawnCloth {
     uint32_t Columns{};
 };
 
-ClothMeshSystem::ClothMeshSystem(MeshStore& meshes, MaterialStore& materials, const std::filesystem::path& shadersDirectory)
-    : _meshes{meshes}, _materials{materials}, _writer{shadersDirectory} {}
+ClothMeshSystem::ClothMeshSystem(GpuDevice& device, MeshStore& meshes, MaterialStore& materials, const std::filesystem::path& spirvDirectory)
+    : _meshes{meshes}, _materials{materials}, _writer{device, spirvDirectory} {}
 
 void ClothMeshSystem::Update(entt::registry& registry) {
     const auto* const shapes{registry.ctx().find<const ClothShapes>()};
@@ -142,9 +143,13 @@ void ClothMeshSystem::_moveOnGpu(entt::registry& registry, const ClothShapes& sh
             _gpuEntities.push_back(entity);
         }
     }
+    if (_gpuCloths.empty()) {
+        return;
+    }
     // The buffers of the meshes are asked for now: making a mesh may have changed them.
+    assert(shapes.GpuPositionBuffer != nullptr && shapes.GpuPreviousPositionBuffer != nullptr);
     _writer.Write(_gpuCloths, _gpuEntities,
-                  {.Positions = shapes.GpuPositionBuffer, .PreviousPositions = shapes.GpuPreviousPositionBuffer, .Alpha = shapes.GpuAlpha},
+                  {.Positions = *shapes.GpuPositionBuffer, .PreviousPositions = *shapes.GpuPreviousPositionBuffer, .Alpha = shapes.GpuAlpha},
                   {.Positions = _meshes.GetPositionBuffer(), .Normals = _meshes.GetNormalBuffer()});
 }
 

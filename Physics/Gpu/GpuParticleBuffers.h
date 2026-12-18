@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Physics/Particles/ParticleRange.h"
-#include "Platform/GlBuffer.h"
+#include "Platform/GpuBuffer.h"
 
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -11,10 +11,14 @@
 #include <span>
 #include <vector>
 
+class GpuDevice;
+
 // The particles of a GpuParticleSolver: their buffers on the GPU, an element for each place, and what the CPU knows of them.
 // Positions: xyz and the inverse mass. Velocities: xyz and the radius. Links: see ParticleCells.glsl.
 class GpuParticleBuffers {
 public:
+    explicit GpuParticleBuffers(GpuDevice& device);
+
     // The new places are still, fixed particles that do not collide.
     void Grow(uint32_t capacity);
 
@@ -82,14 +86,14 @@ public:
 
     [[nodiscard]] std::span<const float> GetSelfDistances() const;
 
-    [[nodiscard]] uint32_t GetPositionBuffer() const;
+    [[nodiscard]] const GpuBuffer& GetPositionBuffer() const;
 
-    [[nodiscard]] uint32_t GetPreviousPositionBuffer() const;
+    [[nodiscard]] const GpuBuffer& GetPreviousPositionBuffer() const;
 
-    [[nodiscard]] uint32_t GetVelocityBuffer() const;
+    [[nodiscard]] const GpuBuffer& GetVelocityBuffer() const;
 
     // Where the contacts write the positions.
-    [[nodiscard]] uint32_t GetNextPositionBuffer() const;
+    [[nodiscard]] const GpuBuffer& GetNextPositionBuffer() const;
 
     // How many times the positions were read back.
     [[nodiscard]] uint32_t GetReadCount() const;
@@ -100,17 +104,19 @@ private:
     // Sends the particles of a range, as the mirror has them.
     void _upload(ParticleRange particles);
 
-    GlBuffer _positionBuffer{};
+    GpuDevice& _device;
 
-    GlBuffer _previousPositionBuffer{};
+    GpuBuffer _positionBuffer;
 
-    GlBuffer _velocityBuffer{};
+    GpuBuffer _previousPositionBuffer;
 
-    GlBuffer _correctionBuffer{};
+    GpuBuffer _velocityBuffer;
 
-    GlBuffer _nextPositionBuffer{};
+    GpuBuffer _correctionBuffer;
 
-    GlBuffer _linkBuffer{};
+    GpuBuffer _nextPositionBuffer;
+
+    GpuBuffer _linkBuffer;
 
     // The CPU mirror.
     std::vector<glm::vec3> _positions{};

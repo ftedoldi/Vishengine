@@ -1,10 +1,12 @@
 #include "ParticleLineDrawer.h"
 
+#include "Platform/GpuBuffer.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
 #include "Platform/Paths.h"
+#include "Platform/RenderFormats.h"
 #include "Resources/ParticleLines.h"
 #include "Shaders/GlslShaders/Bindings.h"
-
-#include <glad/gl.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -30,38 +32,35 @@ static_assert(offsetof(ParticleLineConstants, Origin) == 64 && offsetof(Particle
 
 }
 
-ParticleLineDrawer::ParticleLineDrawer()
-    : _shader{Paths::GetShadersDirectory() / "ParticleLinesVertex.glsl", Paths::GetShadersDirectory() / "ParticleLinesFragment.glsl"} {
-    glCreateVertexArrays(1, &_vao);
-}
-
-ParticleLineDrawer::~ParticleLineDrawer() {
-    glDeleteVertexArrays(1, &_vao);
-}
+ParticleLineDrawer::ParticleLineDrawer(GpuDevice& device)
+    : _device{device},
+      _pipeline{GpuPipeline::Graphics(device, Paths::GetSpirvDirectory() / "ParticleLinesVertex.spv", Paths::GetSpirvDirectory() / "ParticleLinesFragment.spv",
+                                      {.Topology = GpuTopology::Lines, .ColorFormats = {VE::RenderFormats::Color}, .DepthFormat = VE::RenderFormats::Depth})} {}
 
 void ParticleLineDrawer::Draw(const ParticleLines& lines, const Transform& viewTransform, const glm::mat4& projectionMatrix) const {
-    if (lines.PositionBuffer == 0 || (lines.ParticleCount == 0 && lines.ConstraintCount == 0)) {
+    if (lines.PositionBuffer == nullptr || (lines.ParticleCount == 0 && lines.ConstraintCount == 0)) {
         return;
     }
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleLinePositionBinding, lines.PositionBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleLinePreviousPositionBinding, lines.PreviousPositionBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleLineRadiusBinding, lines.RadiusBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleLineConstraintBinding, lines.ConstraintBuffer);
+    auto& commands{_device.GetCommands()};
+    commands.BindStorageBuffer(VE::Bindings::ParticleLinePositionBinding, *lines.PositionBuffer);
+    commands.BindStorageBuffer(VE::Bindings::ParticleLinePreviousPositionBinding, *lines.PreviousPositionBuffer);
+    commands.BindStorageBuffer(VE::Bindings::ParticleLineRadiusBinding, *lines.RadiusBuffer);
+    if (lines.ConstraintBuffer != nullptr) {
+        commands.BindStorageBuffer(VE::Bindings::ParticleLineConstraintBinding, *lines.ConstraintBuffer);
+    }
 
-    _shader.UseProgram();
+    commands.Use(_pipeline);
     ParticleLineConstants constants{.ViewProjection = projectionMatrix * viewTransform.ToMatrix(), .Origin = lines.Origin, .Alpha = lines.Alpha};
-    glBindVertexArray(_vao);
-    if (lines.ConstraintCount > 0 && lines.ConstraintBuffer != 0) {
+    if (lines.ConstraintCount > 0 && lines.ConstraintBuffer != nullptr) {
         constants.AreCrosses = 0;
         constants.DebugColor = lines.ConstraintColor;
-        _shader.SetPushConstants(constants);
-        glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(lines.ConstraintCount * VerticesPerConstraint));
+        commands.SetPushConstants(constants);
+        commands.Draw(lines.ConstraintCount * VerticesPerConstraint);
     }
     if (lines.ParticleCount > 0) {
         constants.AreCrosses = 1;
         constants.DebugColor = lines.ParticleColor;
-        _shader.SetPushConstants(constants);
-        glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(lines.ParticleCount * VerticesPerParticle));
+        commands.SetPushConstants(constants);
+        commands.Draw(lines.ParticleCount * VerticesPerParticle);
     }
-    glBindVertexArray(0);
 }

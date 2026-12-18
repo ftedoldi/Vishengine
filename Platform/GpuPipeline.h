@@ -8,11 +8,13 @@
 class GpuDevice;
 
 // How the vertices of a draw come from the buffers that GpuCommands::BindVertexBuffer binds: the meshes of MeshStore (positions, texture
-// coordinates and normals in three buffers), or only positions in the first, or none (the shader finds them itself).
+// coordinates and normals in three buffers), or the first of them only, or the first two, or none (the shader finds them itself). A
+// pipeline takes what its shader reads: a layout with more makes the validation layer warn.
 enum class GpuVertexLayout {
     None,
     Meshes,
     Positions,
+    PositionsAndTextureCoords,
 };
 
 enum class GpuTopology {

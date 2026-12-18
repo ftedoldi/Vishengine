@@ -1,17 +1,19 @@
 #pragma once
 
-#include "Shaders/Shader.h"
+#include "Platform/GpuPipeline.h"
 
 #include <filesystem>
 
-// The shaders of the rendering systems.
-struct RenderShaders {
-    // folder: where the shaders are. cullingShader: to use another one, instead of the one in the folder.
-    explicit RenderShaders(const std::filesystem::path& folder, const std::filesystem::path& cullingShader = {});
+class GpuDevice;
 
-    Shader Scene;
-    Shader Shadow;
+// The pipelines of the rendering systems.
+struct RenderShaders {
+    // spirvDirectory: where the compiled shaders are. cullingShader: to use another one, instead of the one in the folder.
+    RenderShaders(GpuDevice& device, const std::filesystem::path& spirvDirectory, const std::filesystem::path& cullingShader = {});
+
+    GpuPipeline Scene;
+    GpuPipeline Shadow;
     // Compute shader.
-    Shader Culling;
-    Shader Picking;
+    GpuPipeline Culling;
+    GpuPipeline Picking;
 };

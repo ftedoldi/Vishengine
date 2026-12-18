@@ -2,19 +2,21 @@
 
 #include "Physics/Constraints/ColoredConstraints.h"
 #include "Physics/Particles/ParticleRange.h"
-#include "Platform/GlBuffer.h"
-#include "Shaders/Shader.h"
+#include "Platform/GpuBuffer.h"
+#include "Platform/GpuPipeline.h"
 
 #include <cstdint>
 #include <filesystem>
 #include <span>
 
+class GpuDevice;
+
 // The distance constraints of a GpuParticleSolver: sorted by color on the GPU, and solved there a color at a time
 // (ParticleConstraints.glsl).
 class GpuConstraints {
 public:
-    // shadersDirectory: where its compute shader is.
-    explicit GpuConstraints(const std::filesystem::path& shadersDirectory);
+    // spirvDirectory: where its compute shader is.
+    GpuConstraints(GpuDevice& device, const std::filesystem::path& spirvDirectory);
 
 #pragma region Constraints
 
@@ -48,20 +50,22 @@ public:
     [[nodiscard]] uint32_t GetColorCount() const;
 
     // All the constraints, in their places, for drawing. Sent now if they changed.
-    [[nodiscard]] uint32_t GetDrawnBuffer();
+    [[nodiscard]] const GpuBuffer& GetDrawnBuffer();
 
 #pragma endregion
 
 private:
-    Shader _shader;
+    GpuDevice& _device;
+
+    GpuPipeline _pipeline;
 
     ColoredConstraints _constraints{};
 
     // Sorted by color.
-    GlBuffer _sortedBuffer{GlBuffer::Create()};
+    GpuBuffer _sortedBuffer;
 
     // In their places, for drawing.
-    GlBuffer _drawnBuffer{};
+    GpuBuffer _drawnBuffer;
 
     bool _isDrawnBufferStale{true};
 };

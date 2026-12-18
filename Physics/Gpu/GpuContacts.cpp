@@ -3,9 +3,9 @@
 #include "Physics/Gpu/GpuParticleBuffers.h"
 #include "Physics/Gpu/GpuParticleShaders.h"
 #include "Physics/Particles/ParticleConstants.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
-
-#include <glad/gl.h>
 
 #include <algorithm>
 #include <array>
@@ -24,7 +24,7 @@ constexpr float MinRegionSize{1.f};
 constexpr float RegionSizeInRadii{2.f};
 
 // Of a MovedParticle of the shaders of the contacts (ParticleMoved.glsl): four vec4, and the 16 particles it touched.
-constexpr GLsizeiptr MovedParticleBytes{4 * 16 + 16 * 4};
+constexpr std::size_t MovedParticleBytes{4 * 16 + 16 * 4};
 
 // Few cells share a slot.
 constexpr uint32_t SlotsPerParticle{2};
@@ -42,11 +42,15 @@ struct ContactConstants {
 
 }
 
-GpuContacts::GpuContacts(const std::filesystem::path& shadersDirectory)
-    : _regionShader{shadersDirectory / "ParticleRegions.glsl"},
-      _gridShader{shadersDirectory / "ParticleGrid.glsl"},
-      _contactShader{shadersDirectory / "ParticleContacts.glsl"},
-      _contactVelocityShader{shadersDirectory / "ParticleContactVelocities.glsl"} {
+GpuContacts::GpuContacts(GpuDevice& device, const std::filesystem::path& spirvDirectory)
+    : _device{device},
+      _regionShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleRegions.spv")},
+      _gridShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleGrid.spv")},
+      _contactShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleContacts.spv")},
+      _contactVelocityShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleContactVelocities.spv")},
+      _movedBuffer{device, GpuBufferUsage::Storage},
+      _headBuffer{device, GpuBufferUsage::Storage},
+      _regionBuffer{device, GpuBufferUsage::Storage} {
     static_assert(VE::Particle::NextToEachOther == 1.001f, "as in ParticlePairs.glsl");
     static_assert(VE::Particle::SelfTravelShare == 0.2f, "as in ParticleCells.glsl");
 }
@@ -56,11 +60,10 @@ GpuContacts::GpuContacts(const std::filesystem::path& shadersDirectory)
 void GpuContacts::Grow(const uint32_t capacity) {
     // Written from scratch in every substep: nothing to keep.
     _slotCount = std::max(std::bit_ceil(capacity * SlotsPerParticle), MinSlotCount);
-    for (const auto& [buffer, bytes] : {std::pair{&_movedBuffer, static_cast<GLsizeiptr>(capacity) * MovedParticleBytes},
-                                       std::pair{&_headBuffer, static_cast<GLsizeiptr>(_slotCount * sizeof(uint32_t))},
-                                       std::pair{&_regionBuffer, static_cast<GLsizeiptr>(_slotCount * 2 * sizeof(uint32_t))}}) {
-        *buffer = GlBuffer::Create();
-        glNamedBufferStorage(buffer->GetId(), bytes, nullptr, 0);
+    for (const auto& [buffer, bytes] : {std::pair{&_movedBuffer, static_cast<std::size_t>(capacity) * MovedParticleBytes},
+                                       std::pair{&_headBuffer, static_cast<std::size_t>(_slotCount) * sizeof(uint32_t)},
+                                       std::pair{&_regionBuffer, static_cast<std::size_t>(_slotCount) * 2 * sizeof(uint32_t)}}) {
+        *buffer = GpuBuffer{_device, GpuBufferUsage::Storage, bytes};
     }
 }
 
@@ -112,7 +115,7 @@ ContactStepSizes GpuContacts::PrepareStep(const std::span<const float> radii, co
 }
 
 void GpuContacts::Bind() const {
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleHeadBinding, _headBuffer.GetId());
+    _device.GetCommands().BindStorageBuffer(VE::Bindings::ParticleHeadBinding, _headBuffer);
 }
 
 uint32_t GpuContacts::FindSearchingParticles(const uint32_t particleCount) {
@@ -122,33 +125,33 @@ uint32_t GpuContacts::FindSearchingParticles(const uint32_t particleCount) {
     }
     // No group marked any region: the smallest is the largest number, the largest is 0.
     constexpr std::array<uint32_t, 2> unmarked{0xFFFFFFFF, 0};
-    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-    glClearNamedBufferData(_regionBuffer.GetId(), GL_RG32UI, GL_RG_INTEGER, GL_UNSIGNED_INT, unmarked.data());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleRegionBinding, _regionBuffer.GetId());
-    _regionShader.UseProgram();
+    auto& commands{_device.GetCommands()};
+    commands.Clear(_regionBuffer, 0, _regionBuffer.GetBytes(), unmarked);
+    commands.BindStorageBuffer(VE::Bindings::ParticleRegionBinding, _regionBuffer);
+    commands.Use(_regionShader);
     for (const auto isMarking : {true, false}) {
-        _regionShader.SetPushConstants(RegionConstants{.IsMarking = isMarking ? 1u : 0u});
-        Dispatch(particleCount);
+        commands.SetPushConstants(RegionConstants{.IsMarking = isMarking ? 1u : 0u});
+        Dispatch(commands, particleCount);
     }
     return 2;
 }
 
 uint32_t GpuContacts::Solve(GpuParticleBuffers& particles) {
     const auto particleCount{static_cast<uint32_t>(particles.GetCount())};
+    auto& commands{_device.GetCommands()};
     // The grid, from scratch: the particles are not where they were in the substep before.
-    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-    glClearNamedBufferData(_headBuffer.GetId(), GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT, &NoParticle);
-    _gridShader.UseProgram();
-    Dispatch(particleCount);
+    commands.Clear(_headBuffer, 0, _headBuffer.GetBytes(), std::array{NoParticle});
+    commands.Use(_gridShader);
+    Dispatch(commands, particleCount);
 
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleMovedBinding, _movedBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleContactPositionBinding, particles.GetNextPositionBuffer());
-    _contactShader.UseProgram();
-    _contactShader.SetPushConstants(ContactConstants{.ReadCrowding = _readCrowding});
-    Dispatch(particleCount);
-    _contactVelocityShader.UseProgram();
-    _contactVelocityShader.SetPushConstants(ContactConstants{.ReadCrowding = _readCrowding});
-    Dispatch(particleCount);
+    commands.BindStorageBuffer(VE::Bindings::ParticleMovedBinding, _movedBuffer);
+    commands.BindStorageBuffer(VE::Bindings::ParticleContactPositionBinding, particles.GetNextPositionBuffer());
+    commands.Use(_contactShader);
+    commands.SetPushConstants(ContactConstants{.ReadCrowding = _readCrowding});
+    Dispatch(commands, particleCount);
+    commands.Use(_contactVelocityShader);
+    commands.SetPushConstants(ContactConstants{.ReadCrowding = _readCrowding});
+    Dispatch(commands, particleCount);
 
     // The written positions are read, and the crowding of this substep is read in the next.
     particles.SwapPositions();

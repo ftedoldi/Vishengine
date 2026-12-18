@@ -3,7 +3,7 @@
 #include "DataStructures/Plane.h"
 #include "Physics/Colliders/MovingPlanes.h"
 #include "Physics/Colliders/MovingSolids.h"
-#include "Platform/GlBuffer.h"
+#include "Platform/GpuBuffer.h"
 
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -13,13 +13,14 @@
 #include <utility>
 #include <vector>
 
+class GpuDevice;
 class TriangleBvh;
 
 // The planes and the solids of a GpuParticleSolver, and where they are in the current substep, on the GPU: one buffer, as
 // ParticleColliders.glsl reads it, and the trees of the meshes in two more.
 class GpuColliders {
 public:
-    GpuColliders();
+    explicit GpuColliders(GpuDevice& device);
 
 #pragma region Colliders
 
@@ -67,20 +68,22 @@ private:
     // Sends the mesh the first time it is asked for. Returns its first node.
     [[nodiscard]] uint32_t _findMeshRoot(const TriangleBvh& shape);
 
+    GpuDevice& _device;
+
     MovingPlanes _planes{};
 
     MovingSolids _solids{};
 
-    GlBuffer _colliderBuffer{GlBuffer::Create()};
+    GpuBuffer _colliderBuffer;
 
     // Two vec4 for each node, three for each triangle, numbered across all the meshes. Never removed.
     std::vector<glm::vec4> _meshNodes{};
 
     std::vector<glm::vec4> _meshVertices{};
 
-    GlBuffer _meshNodeBuffer{};
+    GpuBuffer _meshNodeBuffer;
 
-    GlBuffer _meshVertexBuffer{};
+    GpuBuffer _meshVertexBuffer;
 
     std::vector<std::pair<const TriangleBvh*, uint32_t>> _meshRoots{};
 

@@ -1,7 +1,7 @@
 # Two executables, so the tests that need no GPU can run anywhere (e.g. a CI machine without a display):
-#   VishengineUnitTests   - engine logic and editor panels, driven headlessly (GLFW null platform, ImGui without renderer)
-#   VishengineOpenGLTests - everything that needs a real OpenGL 4.6 context, up to running the whole application
-# The OpenGL tests are skipped when a context cannot be created, unless VISHENGINE_REQUIRE_OPENGL=1 is in the environment.
+#   VishengineUnitTests - engine logic and editor panels, driven headlessly (GLFW null platform, ImGui without renderer)
+#   VishengineGpuTests  - everything that needs a GPU that runs Vulkan, up to running the whole application
+# The GPU tests are skipped when there is none, unless VISHENGINE_REQUIRE_GPU=1 is in the environment.
 
 set(INSTALL_GTEST OFF CACHE BOOL "Install GoogleTest")
 set(BUILD_GMOCK ON CACHE BOOL "Build GoogleMock")
@@ -49,11 +49,10 @@ endfunction()
 
 file(GLOB SUPPORT_FILES CONFIGURE_DEPENDS Support/*.h Support/*.cpp)
 file(GLOB UNIT_TESTS CONFIGURE_DEPENDS Unit/*.cpp Editor/*.cpp)
-file(GLOB OPENGL_TESTS CONFIGURE_DEPENDS OpenGL/*.cpp)
 file(GLOB GPU_TESTS CONFIGURE_DEPENDS Gpu/*.cpp)
 
-# The shaders of the tests are compiled to SPIR-V by glslc when the tests are built, into the Shaders folder next to the executables.
-set(TEST_SHADER_DIRECTORY ${CMAKE_BINARY_DIR}/Tests/Shaders)
+# The shaders of the tests are compiled to SPIR-V by glslc when the tests are built, into the TestSpirv folder next to the executables.
+set(TEST_SHADER_DIRECTORY ${CMAKE_BINARY_DIR}/Tests/TestSpirv)
 file(GLOB TEST_SHADER_SOURCES CONFIGURE_DEPENDS Shaders/*.comp Shaders/*.vert Shaders/*.frag)
 foreach(shader ${TEST_SHADER_SOURCES})
     get_filename_component(shaderName ${shader} NAME)
@@ -73,12 +72,6 @@ vishengine_add_tests(VishengineUnitTests ${SUPPORT_FILES} ${UNIT_TESTS})
 gtest_discover_tests(VishengineUnitTests
         DISCOVERY_TIMEOUT 60
         PROPERTIES LABELS unit TIMEOUT 120)
-
-vishengine_add_tests(VishengineOpenGLTests ${SUPPORT_FILES} ${OPENGL_TESTS})
-gtest_discover_tests(VishengineOpenGLTests
-        DISCOVERY_TIMEOUT 60
-        # One at a time: they share the GPU, the window system and the keyboard focus.
-        PROPERTIES LABELS opengl TIMEOUT 180 RESOURCE_LOCK opengl)
 
 # Everything that needs a GPU that runs Vulkan, with no window: the buffers, the pipelines, the physics and the scene that run on it.
 vishengine_add_tests(VishengineGpuTests ${SUPPORT_FILES} ${GPU_TESTS})

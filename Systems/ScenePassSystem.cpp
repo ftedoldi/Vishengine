@@ -7,14 +7,15 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Platform/Framebuffer.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
+#include "Platform/RenderFormats.h"
 #include "RenderingComponents/RenderPasses.h"
 #include "Shaders/GlslShaders/Bindings.h"
-#include "Shaders/Shader.h"
-
-#include <glad/gl.h>
 
 #include <array>
 #include <cassert>
+#include <span>
 #include <cstddef>
 #include <cstdint>
 
@@ -61,12 +62,12 @@ static_assert(sizeof(DirectionalLightData) == 64 && sizeof(PointLightData) == 64
 static_assert(offsetof(LightsData, DirectionalLights) == 64 && offsetof(LightsData, PointLights) == 320 && offsetof(LightsData, DirectionalLightCount) == 1344,
               "LightsData must match its std140 layout in Lights.glsl");
 
-void BindTextures(const MaterialAsset& material, const TextureStore& textures) {
+void BindTextures(GpuCommands& commands, const MaterialAsset& material, const TextureStore& textures) {
     if (const auto* const textureDiffuse{textures.Get(material.TextureDiffuse)}) {
-        textureDiffuse->BindTexture(VE::Bindings::TextureDiffuseBinding);
+        textureDiffuse->Bind(commands, VE::Bindings::TextureDiffuseBinding);
     }
     if (const auto* const textureSpecular{textures.Get(material.TextureSpecular)}) {
-        textureSpecular->BindTexture(VE::Bindings::TextureSpecularBinding);
+        textureSpecular->Bind(commands, VE::Bindings::TextureSpecularBinding);
     }
 }
 
@@ -103,7 +104,7 @@ LightsData FindLights(const entt::registry& registry, const Transform& viewTrans
     return lights;
 }
 
-void SetupLighting(const GlBuffer& lightBuffer, const Transform& viewTransform, const uint32_t shadowMapSampler, const uint32_t noShadowTexture,
+void SetupLighting(const GpuBuffer& lightBuffer, const Transform& viewTransform, const VkSampler shadowMapSampler, const GpuImage& noShadowImage,
                    const RenderContext& context, const entt::registry& registry) {
     // The shadow-casting light is the viewpoint of the target that fills the shadow map.
     entt::entity shadowLight{entt::null};
@@ -116,60 +117,54 @@ void SetupLighting(const GlBuffer& lightBuffer, const Transform& viewTransform, 
         }
     }
     const auto lights{FindLights(registry, viewTransform, shadowLight)};
-    glNamedBufferSubData(lightBuffer.GetId(), 0, sizeof(lights), &lights);
+    lightBuffer.Update(0, std::span{&lights, 1});
 
-    // The sampler2DShadow must always be bound to a depth texture with comparison enabled, even when unused.
-    glBindTextureUnit(VE::Bindings::ShadowMapBinding, shadowFramebuffer ? shadowFramebuffer->GetDepthAttachmentID() : noShadowTexture);
-    glBindSampler(VE::Bindings::ShadowMapBinding, shadowMapSampler);
+    // The sampler2DShadow must always be bound to a depth image with comparison enabled, even when unused.
+    context.Device.GetCommands().BindTexture(VE::Bindings::ShadowMapBinding, shadowFramebuffer ? shadowFramebuffer->GetDepthImage() : noShadowImage, shadowMapSampler);
 }
 
 }
 
-ScenePassSystem::ScenePassSystem() {
-    // Sampler used to read the shadow map in the lit pass. Keeping these states on a sampler object (instead of the
-    // depth texture itself) lets the same texture still be displayed as a plain depth image, e.g. in a debug view.
-    glCreateSamplers(1, &_shadowMapSampler);
-    // Hardware depth comparison: sampling returns the lit fraction, bilinearly filtered over 2x2 texels (free PCF).
-    glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
-    glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
-    glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    // Outside the shadow map everything is lit: the border depth is the far plane, and PCF taps no longer wrap around.
-    glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
-    glSamplerParameteri(_shadowMapSampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
-    constexpr std::array borderDepth{1.f, 1.f, 1.f, 1.f};
-    glSamplerParameterfv(_shadowMapSampler, GL_TEXTURE_BORDER_COLOR, borderDepth.data());
-
-    glCreateTextures(GL_TEXTURE_2D, 1, &_noShadowTexture);
-    glTextureStorage2D(_noShadowTexture, 1, GL_DEPTH_COMPONENT32F, 1, 1);
+ScenePassSystem::ScenePassSystem(GpuDevice& device)
+    // Hardware depth comparison: sampling returns the lit fraction, bilinearly filtered over 2x2 texels (free PCF). The sampler is apart from
+    // the image so that the same image can still be displayed as a plain depth image, e.g. in a debug view. Outside the shadow map everything is
+    // lit: the border depth is the far plane, and PCF taps no longer wrap around.
+    : _shadowMapSampler{device.GetSampler({.MinFilter = VK_FILTER_LINEAR,
+                                           .MagFilter = VK_FILTER_LINEAR,
+                                           .WrapU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
+                                           .WrapV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
+                                           .Border = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE,
+                                           .Compare = true})},
+      _noShadowImage{device, {.Width = 1, .Height = 1, .Format = VE::RenderFormats::Depth, .MipLevels = 1,
+                              .Usage = GpuImageUsage::Sampled | GpuImageUsage::DepthAttachment}},
+      _lightBuffer{device, GpuBufferUsage::Uniform} {
+    // The far plane: nothing is in shadow.
+    auto& commands{device.GetCommands()};
+    commands.SetRenderTarget({}, &_noShadowImage);
+    commands.ClearRenderTarget({.Depth = 1.f});
 
     // No lights, until a lit pass finds them.
     const LightsData noLights{};
-    glNamedBufferStorage(_lightBuffer.GetId(), sizeof(noLights), &noLights, GL_DYNAMIC_STORAGE_BIT);
-}
-
-ScenePassSystem::~ScenePassSystem() {
-    glDeleteSamplers(1, &_shadowMapSampler);
-    glDeleteTextures(1, &_noShadowTexture);
+    _lightBuffer.SetData(std::span{&noLights, 1});
 }
 
 void ScenePassSystem::Update(const entt::registry& registry, RenderContext& context) const {
+    auto& commands{context.Device.GetCommands()};
     RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const entt::entity entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
         RenderPasses::CullAndBind(registry, context, target);
-        context.Shaders.Scene.UseProgram();
+        commands.Use(context.Shaders.Scene);
         context.Camera.Set(viewTransform, projectionMatrix);
         if (registry.all_of<LitPassTag>(entity)) {
-            SetupLighting(_lightBuffer, viewTransform, _shadowMapSampler, _noShadowTexture, context, registry);
+            SetupLighting(_lightBuffer, viewTransform, _shadowMapSampler, _noShadowImage, context, registry);
         }
-        glBindBufferBase(GL_UNIFORM_BUFFER, VE::Bindings::LightsBinding, _lightBuffer.GetId());
+        commands.BindUniformBuffer(VE::Bindings::LightsBinding, _lightBuffer);
 
         for (const auto& batch : context.Scene.GetBatches()) {
             // Not null: GpuScene makes no batch for a material that has been released.
             const auto* const material{context.Assets.Materials.Get(batch.Material)};
             assert(material);
-            BindTextures(*material, context.Assets.Textures);
-            GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
+            BindTextures(commands, *material, context.Assets.Textures);
+            context.Scene.DrawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
         }
-        glBindVertexArray(0);
     });
 }

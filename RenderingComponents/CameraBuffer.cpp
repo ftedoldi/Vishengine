@@ -1,8 +1,10 @@
 #include "CameraBuffer.h"
 
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
-#include <glad/gl.h>
+#include <span>
 
 namespace {
 
@@ -16,12 +18,10 @@ static_assert(sizeof(CameraData) == 128, "CameraData must match its std140 layou
 
 }
 
-CameraBuffer::CameraBuffer() {
-    glNamedBufferStorage(_buffer.GetId(), sizeof(CameraData), nullptr, GL_DYNAMIC_STORAGE_BIT);
-}
+CameraBuffer::CameraBuffer(GpuDevice& device) : _device{device}, _buffer{device, GpuBufferUsage::Uniform, sizeof(CameraData)} {}
 
 void CameraBuffer::Set(const Transform& viewTransform, const glm::mat4& projectionMatrix) {
     const CameraData camera{.Projection = projectionMatrix, .View = viewTransform.ToMatrix()};
-    glNamedBufferSubData(_buffer.GetId(), 0, sizeof(camera), &camera);
-    glBindBufferBase(GL_UNIFORM_BUFFER, VE::Bindings::CameraBinding, _buffer.GetId());
+    _buffer.Update(0, std::span{&camera, 1});
+    _device.GetCommands().BindUniformBuffer(VE::Bindings::CameraBinding, _buffer);
 }

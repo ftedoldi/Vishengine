@@ -10,8 +10,8 @@
 
 #include <cmath>
 
-DebugFramebufferPanel::DebugFramebufferPanel(const FramebufferStore* const framebuffers, const Handle<Framebuffer> viewport)
-    : _framebuffers{framebuffers}, _viewport{viewport} {
+DebugFramebufferPanel::DebugFramebufferPanel(const FramebufferStore* const framebuffers, ImageTextures* const textures, const Handle<Framebuffer> viewport)
+    : _framebuffers{framebuffers}, _textures{textures}, _viewport{viewport} {
     IsVisible = false;
 }
 
@@ -40,7 +40,7 @@ void DebugFramebufferPanel::OnRender(entt::dispatcher&, entt::registry& registry
                                                                                          static_cast<int>(std::round(size.y * scale.y))};
 
         const auto* const framebuffer{_framebuffers->Get(_viewport)};
-        ImGui::Image(static_cast<ImTextureID>(framebuffer->GetColorAttachmentID()), size, ImVec2{0.f, 1.f}, ImVec2{1.f, 0.f});
+        ImGui::Image(_textures->Get(framebuffer->GetColorImage()), size, ImVec2{0.f, 0.f}, ImVec2{1.f, 1.f});
 
         // Legend.
         auto* const drawList{ImGui::GetWindowDrawList()};

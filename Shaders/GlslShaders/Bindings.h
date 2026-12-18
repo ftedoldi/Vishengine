@@ -50,11 +50,10 @@ const int SceneDrawableInfoBinding = 2;
 const int SceneCommandBinding = 3;
 const int SceneMaterialBinding = 4;
 
-// Uniform blocks. PushConstants is a block in OpenGL and push constants in Vulkan, which have no number.
+// Uniform blocks. The push constants of a pipeline have no number: they are not in the list.
 const int StepBinding = 10;
 const int CameraBinding = 11;
 const int LightsBinding = 12;
-const int PushConstantsBinding = 13;
 
 // Samplers: the texture unit that each is bound to.
 const int TextureDiffuseBinding = 14;

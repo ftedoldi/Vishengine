@@ -4,8 +4,8 @@
 #include "AssetStores/MeshStore.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
-#include "Platform/GlBuffer.h"
-#include "Shaders/Shader.h"
+#include "Platform/GpuBuffer.h"
+#include "Platform/GpuPipeline.h"
 
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
@@ -15,6 +15,8 @@
 #include <cstdint>
 #include <map>
 #include <vector>
+
+class GpuDevice;
 
 // Commands with the same material, drawn by a single multi-draw call. The material is on the GPU, at the place of its batch
 // (SceneMaterials.glsl): only its textures are bound for it.
@@ -31,7 +33,8 @@ struct DrawBatch {
 // Changes are noticed through the registry signals: the components must be changed with registry.patch() or replace().
 class GpuScene {
 public:
-    GpuScene(entt::registry& registry, const MeshStore& meshes, const MaterialStore& materials);
+    // The buffers are made on the device, which outlives the scene.
+    GpuScene(entt::registry& registry, GpuDevice& device, const MeshStore& meshes, const MaterialStore& materials);
 
     ~GpuScene();
 
@@ -52,13 +55,13 @@ public:
     [[nodiscard]] std::size_t AcquireView();
 
     // Fills the draw commands of a view (any number, starting from 0) with the instances inside frustum.
-    void Cull(std::size_t view, const Frustum& frustum, const Shader& cullingShader);
+    void Cull(std::size_t view, const Frustum& frustum, const GpuPipeline& cullingShader);
 
-    // Binds the vertex array, the instances, the materials and the draw commands of a view, as filled by the last Cull().
-    void BindForDrawing(std::size_t view) const;
+    // Binds the vertices, the instances, the materials and the draw commands of a view, as filled by the last Cull().
+    void BindForDrawing(std::size_t view);
 
     // Draws part of the commands of the view that is bound: the front of their triangles, or both sides (see MaterialAsset::IsTwoSided).
-    static void DrawCommands(uint32_t firstCommand, uint32_t commandCount, bool areTwoSided = false);
+    void DrawCommands(uint32_t firstCommand, uint32_t commandCount, bool areTwoSided = false) const;
 
     // Draws all the commands of the view that is bound, each with the sides that its material shows: for the passes that do not need
     // the materials. A draw call for the one-sided ones and one for the others, as the batches are in that order.
@@ -153,6 +156,8 @@ private:
 
     entt::registry& _registry;
 
+    GpuDevice& _device;
+
     const MeshStore& _meshes;
 
     const MaterialStore& _materials;
@@ -188,17 +193,20 @@ private:
 
     std::vector<DrawBatch> _batches{};
 
-    GlBuffer _instanceBuffer{GlBuffer::Create()};
+    GpuBuffer _instanceBuffer;
     std::size_t _instanceCapacity{0};
 
-    GlBuffer _drawableInfoBuffer{GlBuffer::Create()};
+    GpuBuffer _drawableInfoBuffer;
 
-    GlBuffer _commandTemplateBuffer{GlBuffer::Create()};
+    GpuBuffer _commandTemplateBuffer;
 
     // One for each batch, in their order.
-    GlBuffer _materialBuffer{GlBuffer::Create()};
+    GpuBuffer _materialBuffer;
 
     std::vector<View> _views;
+
+    // The draw commands of the view that BindForDrawing bound.
+    const GpuBuffer* _boundCommands{nullptr};
 
     std::size_t _acquiredViewCount{0};
 

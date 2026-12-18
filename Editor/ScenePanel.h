@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Editor/ImageTextures.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "EditorState.h"
 #include "IPanel.h"
@@ -14,7 +15,7 @@
 // The framebuffer is kept at the panel's size in pixels, so the image is never stretched.
 class ScenePanel final : public IPanel {
 public:
-    ScenePanel(const FramebufferStore* framebuffers, Handle<Framebuffer> viewport, EditorState& editorState);
+    ScenePanel(const FramebufferStore* framebuffers, ImageTextures* textures, Handle<Framebuffer> viewport, EditorState& editorState);
 
     void OnRender(entt::dispatcher& dispatcher, entt::registry& registry) override;
 
@@ -29,6 +30,8 @@ private:
     void _drawOverlay(ImVec2 position, const entt::registry& registry) const;
 
     const FramebufferStore* _framebuffers{};
+
+    ImageTextures* _textures{};
 
     Handle<Framebuffer> _viewport{};
 

@@ -1,5 +1,4 @@
 #version 460 core
-#extension GL_ARB_shader_draw_parameters : require
 
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec2 aTexCoord;
@@ -9,11 +8,11 @@ layout (location = 2) in vec3 aNormal;
 #include "Lights.glsl"
 #include "SceneInstances.glsl"
 
-out vec2 TexCoord;
-out vec3 FragViewPosition;
-out vec3 NormalViewDirection;
-out vec4 FragLightSpacePosition;
-flat out uint MaterialIndex;
+layout (location = 0) out vec2 TexCoord;
+layout (location = 1) out vec3 FragViewPosition;
+layout (location = 2) out vec3 NormalViewDirection;
+layout (location = 3) out vec4 FragLightSpacePosition;
+layout (location = 4) flat out uint MaterialIndex;
 
 void main() {
     TexCoord = aTexCoord;

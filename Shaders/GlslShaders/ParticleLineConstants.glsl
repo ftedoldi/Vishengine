@@ -1,9 +1,8 @@
 #include "Bindings.h"
 
-// As ParticleLineConstants of ParticleLineDrawer.cpp; the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push
-// constants. Both stages include it: the vertex shader reads all but DebugColor, the fragment shader DebugColor. A number takes the
+// As ParticleLineConstants of ParticleLineDrawer.cpp; the block is the push constants of the pipeline. Both stages include it: the vertex shader reads all but DebugColor, the fragment shader DebugColor. A number takes the
 // four bytes after a vec3 (std140).
-layout (std140, binding = PushConstantsBinding) uniform PushConstants {
+layout (std140, push_constant) uniform PushConstants {
     // From the world to the screen.
     mat4 ViewProjection;
     // Where the origin of the particles is, in the world.

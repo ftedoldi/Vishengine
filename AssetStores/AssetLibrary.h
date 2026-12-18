@@ -6,11 +6,13 @@
 
 #include <entt/entt.hpp>
 
-// Everything the scene is drawn with. It needs an OpenGL context as long as it exists.
-struct AssetLibrary {
-    explicit AssetLibrary(entt::registry& registry);
+class GpuDevice;
 
-    TextureStore Textures{};
+// Everything the scene is drawn with. It needs the device as long as it exists.
+struct AssetLibrary {
+    AssetLibrary(entt::registry& registry, GpuDevice& device);
+
+    TextureStore Textures;
     MaterialStore Materials;
     MeshStore Meshes;
 };

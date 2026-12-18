@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Editor/ImageTextures.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "IPanel.h"
 
@@ -11,7 +12,7 @@
 // camera's frustum culling (red inside, green outside).
 class DebugFramebufferPanel final : public IPanel {
 public:
-    DebugFramebufferPanel(const FramebufferStore* framebuffers, Handle<Framebuffer> viewport);
+    DebugFramebufferPanel(const FramebufferStore* framebuffers, ImageTextures* textures, Handle<Framebuffer> viewport);
 
 #pragma region Frame
 
@@ -26,6 +27,8 @@ private:
     void _createDebugCamera(entt::registry& registry);
 
     const FramebufferStore* _framebuffers{};
+
+    ImageTextures* _textures{};
 
     Handle<Framebuffer> _viewport{};
 

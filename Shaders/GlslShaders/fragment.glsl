@@ -4,13 +4,13 @@
 #include "Lights.glsl"
 #include "SceneMaterials.glsl"
 
-in vec2 TexCoord;
-in vec3 FragViewPosition;
-in vec3 NormalViewDirection;
-in vec4 FragLightSpacePosition;
-flat in uint MaterialIndex;
+layout (location = 0) in vec2 TexCoord;
+layout (location = 1) in vec3 FragViewPosition;
+layout (location = 2) in vec3 NormalViewDirection;
+layout (location = 3) in vec4 FragLightSpacePosition;
+layout (location = 4) flat in uint MaterialIndex;
 
-out vec4 FragColor;
+layout (location = 0) out vec4 FragColor;
 
 // The texture units: see ScenePassSystem.
 layout (binding = TextureDiffuseBinding) uniform sampler2D TextureDiffuse0;
@@ -100,8 +100,9 @@ vec3 CalculatePointLight(vec3 diffuse, vec3 specular, float shininess, vec3 norm
 
 float ShadowCalculation(vec4 lightSpacePos, vec3 normal, vec3 lightDir) {
     vec3 projCoords = lightSpacePos.xyz / lightSpacePos.w;
-    // The depth is already from 0 to 1.
+    // The depth is already from 0 to 1. The shadow map was drawn with y up and is stored from its top row: the row is counted from there.
     projCoords.xy = projCoords.xy * 0.5 + 0.5;
+    projCoords.y = 1.0 - projCoords.y;
 
     // Beyond the light's far plane: not in shadow. Outside the map's x/y range the sampler's border (depth 1) keeps it lit.
     if (projCoords.z > 1.0) {

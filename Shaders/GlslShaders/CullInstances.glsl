@@ -50,8 +50,8 @@ layout (std430, binding = SceneCommandBinding) buffer CommandBuffer {
     DrawCommand commands[];
 };
 
-// As CullConstants of GpuScene.cpp; the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
-layout (std140, binding = PushConstantsBinding) uniform PushConstants {
+// As CullConstants of GpuScene.cpp; the block is the push constants of the pipeline.
+layout (std140, push_constant) uniform PushConstants {
     // Normal and distance, pointing inwards.
     vec4 Planes[6];
     uint InstanceCount;

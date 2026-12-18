@@ -13,9 +13,14 @@
 
 struct aiTexture;
 
+class GpuDevice;
+
 // Owns the textures: each image is loaded once, whatever uses it and however many times it is imported.
 class TextureStore {
 public:
+    // The textures are made on the device, which outlives the store.
+    explicit TextureStore(GpuDevice& device);
+
 #pragma region Loading
 
     // The texture of an image file. The same file gives the same texture, unless it changed in the meantime.
@@ -48,6 +53,8 @@ private:
     // The texture of the key, loaded with loadTexture() if there is none yet. A failure is logged, and leaves an empty texture.
     template<std::invocable LoadTexture>
     Handle<Texture> _load(std::string key, const LoadTexture& loadTexture);
+
+    GpuDevice& _device;
 
     SlotMap<Texture> _textures{};
 

@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Coordinates/Transform.h"
-#include "Platform/GlBuffer.h"
-#include "Shaders/Shader.h"
+#include "Platform/GpuBuffer.h"
+#include "Platform/GpuPipeline.h"
 
 #include <glm/glm.hpp>
 
@@ -10,6 +10,7 @@
 #include <span>
 #include <vector>
 
+class GpuDevice;
 class LineDrawer;
 
 // The lines of one draw of a LineDrawer, made by its BeginBatch(). Accumulates geometry in world space and flushes on destruction.
@@ -61,9 +62,7 @@ private:
 // Draws lines into the framebuffer that is bound.
 class LineDrawer {
 public:
-    LineDrawer();
-
-    ~LineDrawer();
+    explicit LineDrawer(GpuDevice& device);
 
     LineDrawer(const LineDrawer&) = delete;
 
@@ -82,9 +81,10 @@ private:
 
     void _submit(const glm::mat4& projectionMatrix, glm::vec3 color, std::span<const glm::vec3> viewSpaceVertices) const;
 
-    Shader _shader;
+    GpuDevice& _device;
 
-    uint32_t _vao{0};
+    GpuPipeline _pipeline;
 
-    GlBuffer _vbo{GlBuffer::Create()};
+    // The vertices of the batch being drawn: it holds the largest so far, and a batch rewrites it.
+    mutable GpuBuffer _vertexBuffer;
 };

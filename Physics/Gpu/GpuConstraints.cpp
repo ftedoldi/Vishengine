@@ -1,9 +1,9 @@
 #include "GpuConstraints.h"
 
 #include "Physics/Gpu/GpuParticleShaders.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
-
-#include <glad/gl.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -23,9 +23,11 @@ static_assert(offsetof(SolveConstants, FirstConstraint) == 0 && offsetof(SolveCo
 
 }
 
-GpuConstraints::GpuConstraints(const std::filesystem::path& shadersDirectory) : _shader{shadersDirectory / "ParticleConstraints.glsl"} {
-    glNamedBufferData(_sortedBuffer.GetId(), VE::GpuParticle::PlaceholderBytes, nullptr, GL_DYNAMIC_DRAW);
-}
+GpuConstraints::GpuConstraints(GpuDevice& device, const std::filesystem::path& spirvDirectory)
+    : _device{device},
+      _pipeline{GpuPipeline::Compute(device, spirvDirectory / "ParticleConstraints.spv")},
+      _sortedBuffer{device, GpuBufferUsage::Storage, VE::GpuParticle::PlaceholderBytes},
+      _drawnBuffer{device, GpuBufferUsage::Storage} {}
 
 #pragma region Constraints
 
@@ -49,29 +51,30 @@ void GpuConstraints::FreeParticleColors(const ParticleRange particles) {
 
 void GpuConstraints::Upload() {
     if (const auto sorted{_constraints.SortByColor()}; sorted.WasSortedNow && !sorted.Constraints.empty()) {
-        VE::GpuParticle::Send(_sortedBuffer.GetId(), sorted.Constraints);
+        _sortedBuffer.SetData(sorted.Constraints);
     }
 }
 
 void GpuConstraints::Bind() const {
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleConstraintBinding, _sortedBuffer.GetId());
+    _device.GetCommands().BindStorageBuffer(VE::Bindings::ParticleConstraintBinding, _sortedBuffer);
 }
 
 uint32_t GpuConstraints::Solve() {
     const auto colorStarts{_constraints.SortByColor().ColorStarts};
     uint32_t dispatchCount{0};
-    _shader.UseProgram();
+    auto& commands{_device.GetCommands()};
+    commands.Use(_pipeline);
     for (uint32_t color{0}; color < VE::Constraint::SerialColor; ++color) {
         if (const auto count{colorStarts[color + 1] - colorStarts[color]}; count > 0) {
-            _shader.SetPushConstants(SolveConstants{.FirstConstraint = colorStarts[color], .ConstraintCount = count});
-            VE::GpuParticle::Dispatch(count);
+            commands.SetPushConstants(SolveConstants{.FirstConstraint = colorStarts[color], .ConstraintCount = count});
+            VE::GpuParticle::Dispatch(commands, count);
             ++dispatchCount;
         }
     }
     // The ones of the serial color share particles: one after the other.
     for (auto constraint{colorStarts[VE::Constraint::SerialColor]}; constraint < colorStarts[VE::Constraint::SerialColor + 1]; ++constraint) {
-        _shader.SetPushConstants(SolveConstants{.FirstConstraint = constraint, .ConstraintCount = 1});
-        VE::GpuParticle::Dispatch(1);
+        commands.SetPushConstants(SolveConstants{.FirstConstraint = constraint, .ConstraintCount = 1});
+        VE::GpuParticle::Dispatch(commands, 1);
         ++dispatchCount;
     }
     return dispatchCount;
@@ -89,15 +92,12 @@ uint32_t GpuConstraints::GetColorCount() const {
     return _constraints.GetColorCount();
 }
 
-uint32_t GpuConstraints::GetDrawnBuffer() {
+const GpuBuffer& GpuConstraints::GetDrawnBuffer() {
     if (_isDrawnBufferStale) {
-        if (_drawnBuffer.GetId() == 0) {
-            _drawnBuffer = GlBuffer::Create();
-        }
-        VE::GpuParticle::Send(_drawnBuffer.GetId(), _constraints.Get());
+        _drawnBuffer.SetData(_constraints.Get());
         _isDrawnBufferStale = false;
     }
-    return _drawnBuffer.GetId();
+    return _drawnBuffer;
 }
 
 #pragma endregion

@@ -28,8 +28,8 @@
 #include <cmath>
 #include <format>
 
-ScenePanel::ScenePanel(const FramebufferStore* const framebuffers, const Handle<Framebuffer> viewport, EditorState& editorState)
-    : _framebuffers{framebuffers}, _viewport{viewport}, _editorState{editorState} {}
+ScenePanel::ScenePanel(const FramebufferStore* const framebuffers, ImageTextures* const textures, const Handle<Framebuffer> viewport, EditorState& editorState)
+    : _framebuffers{framebuffers}, _textures{textures}, _viewport{viewport}, _editorState{editorState} {}
 
 void ScenePanel::OnRender(entt::dispatcher& dispatcher, entt::registry& registry) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.f, 0.f});
@@ -51,8 +51,7 @@ void ScenePanel::OnRender(entt::dispatcher& dispatcher, entt::registry& registry
     _updateViewportSize(contentSize, registry);
 
     const auto* const framebuffer{_framebuffers->Get(_viewport)};
-    // OpenGL textures start at the bottom-left corner: flip vertically.
-    ImGui::Image(static_cast<ImTextureID>(framebuffer->GetColorAttachmentID()), contentSize, ImVec2{0.f, 1.f}, ImVec2{1.f, 0.f});
+    ImGui::Image(_textures->Get(framebuffer->GetColorImage()), contentSize, ImVec2{0.f, 0.f}, ImVec2{1.f, 1.f});
 
     auto& inputState{registry.ctx().emplace<ScenePanelInputState>()};
     inputState.IsHovered = ImGui::IsItemHovered();

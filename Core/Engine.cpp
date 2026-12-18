@@ -31,15 +31,16 @@
 
 Engine::Engine()
     : _window{_dispatcher},
-      _assets{_registry},
-      _shaders{Paths::GetShadersDirectory()},
+      _swapchain{_device, _window.GetGLFWWindow(), true},
+      _assets{_registry, _device},
+      _shaders{_device, Paths::GetSpirvDirectory()},
       _mainFramebuffer{AddViewportFramebuffer()},
-      _renderPipeline{_registry, _assets, _shaders, _framebuffers},
+      _renderPipeline{_registry, _device, _assets, _shaders, _framebuffers},
       _inputManager{_window.GetGLFWWindow()},
       _transformSystem{&_threadPool},
-      _gpuParticleSolver{Paths::GetShadersDirectory()},
+      _gpuParticleSolver{_device, Paths::GetSpirvDirectory()},
       _physicsSystem{_registry, &_gpuParticleSolver, &_assets.Meshes},
-      _clothMeshSystem{_assets.Meshes, _assets.Materials, Paths::GetShadersDirectory()} {
+      _clothMeshSystem{_device, _assets.Meshes, _assets.Materials, Paths::GetSpirvDirectory()} {
     _dispatcher.sink<WindowsEvents::MousePressedEvent>().connect<&Engine::_onMousePressed>(this);
     _dispatcher.sink<WindowsEvents::MouseScrolledEvent>().connect<&Engine::_onMouseScrolled>(this);
     _initResources();
@@ -108,7 +109,7 @@ Handle<Framebuffer> Engine::AddViewportFramebuffer() {
     spec.DepthAttachment = AttachmentSpec{
         .Format = AttachmentFormat::Depth24Stencil8,
         .Storage = AttachmentStorage::Renderbuffer};
-    return _framebuffers.Add(std::make_unique<Framebuffer>(std::move(spec)));
+    return _framebuffers.Add(std::make_unique<Framebuffer>(_device, std::move(spec)));
 }
 
 #pragma endregion
@@ -116,6 +117,8 @@ Handle<Framebuffer> Engine::AddViewportFramebuffer() {
 #pragma region Frame phases
 
 void Engine::BeginFrame() {
+    // The slot of this frame: waits for the frame that used it two before, and frees what that one used.
+    _device.BeginFrame();
     // Before the events: the ones of the mouse buttons and of the wheel are added to it.
     _registry.ctx().get<InputState>() = _inputManager.Update();
     _dispatcher.update();
@@ -146,8 +149,8 @@ void Engine::EndFrame() {
     // After every system: none of them has an entity disappear while it uses it.
     { PROFILE_SCOPE("Cleanup"); DestroyDeadSystem::Update(_registry); }
     // reads: DisplaySettings
-    _window.SetVSync(_registry.ctx().get<DisplaySettings>().VSync);
-    { PROFILE_SCOPE("SwapBuffers"); _window.Update(); }
+    _swapchain.SetVSync(_registry.ctx().get<DisplaySettings>().VSync);
+    { PROFILE_SCOPE("Present"); _swapchain.Present(); }
 }
 
 #pragma endregion
@@ -172,6 +175,14 @@ entt::dispatcher& Engine::GetDispatcher() const {
 
 const Window& Engine::GetWindow() const {
     return _window;
+}
+
+GpuDevice& Engine::GetDevice() {
+    return _device;
+}
+
+GpuSwapchain& Engine::GetSwapchain() {
+    return _swapchain;
 }
 
 const FramebufferStore& Engine::GetFramebuffers() const {
@@ -225,7 +236,7 @@ void Engine::_addDefaultLights() {
         .WrapS = TextureWrap::ClampToEdge,
         .WrapT = TextureWrap::ClampToEdge};
     shadowSpec.ResizableWithViewport = false;
-    const auto shadowMap{_framebuffers.Add(std::make_unique<Framebuffer>(std::move(shadowSpec)))};
+    const auto shadowMap{_framebuffers.Add(std::make_unique<Framebuffer>(_device, std::move(shadowSpec)))};
     RenderTargetFactory::CreateShadowMap(_registry, dirLightEntity, shadowMap);
 }
 

@@ -177,7 +177,9 @@ private:
         _engine.GetRegistry().ctx().get<ViewportSizes>().Sizes[_engine.GetMainFramebuffer()] = {window.GetWidth(), window.GetHeight()};
         _engine.Simulate();
         _engine.Render();
-        _engine.GetFramebuffers().Get(_engine.GetMainFramebuffer())->PresentToWindow(window.GetWidth(), window.GetHeight());
+        if (const auto* const windowImage{_engine.GetSwapchain().GetImage()}) {
+            _engine.GetFramebuffers().Get(_engine.GetMainFramebuffer())->PresentToWindow(*windowImage);
+        }
         _engine.EndFrame();
     }
 

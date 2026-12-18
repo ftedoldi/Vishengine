@@ -13,10 +13,12 @@
 // writes: Framebuffer (GPU), DebugLines (resource)
 class DebugPassSystem {
 public:
+    explicit DebugPassSystem(GpuDevice& device);
+
     void Update(entt::registry& registry, const RenderContext& context) const;
 
 private:
-    LineDrawer _lineDrawer{};
+    LineDrawer _lineDrawer;
 
-    ParticleLineDrawer _particleLineDrawer{};
+    ParticleLineDrawer _particleLineDrawer;
 };

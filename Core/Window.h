@@ -12,8 +12,8 @@
 
 class Window {
 public:
-    // Opens the window and makes its OpenGL context current: throws if it cannot. A size of 0 picks a size proportional to the
-    // primary monitor's work area, and centers the window.
+    // Opens the window, without a graphics API: throws if it cannot. A size of 0 picks a size proportional to the primary monitor's
+    // work area, and centers the window.
     explicit Window(entt::dispatcher& eventDispatcher, int width = 0, int height = 0, const std::string& windowName = "Vishengine");
 
     ~Window();
@@ -35,12 +35,7 @@ public:
 
 #pragma endregion
 
-    void Update() const;
-
 #pragma region Setters
-
-    // Whether Update() waits for the display, see DisplaySettings. It does when the window is made.
-    void SetVSync(bool isOn);
 
     void SetWidth(int32_t width);
 
@@ -80,6 +75,4 @@ private:
     int32_t _width{};
 
     int32_t _height{};
-
-    bool _isVSyncOn{true};
 };

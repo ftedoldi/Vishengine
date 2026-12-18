@@ -2,7 +2,7 @@
 
 #include "DebugLineConstants.glsl"
 
-out vec4 FragColor;
+layout (location = 0) out vec4 FragColor;
 
 void main() {
     FragColor = vec4(DebugColor, 1.0);

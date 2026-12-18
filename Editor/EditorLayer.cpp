@@ -59,11 +59,12 @@ void ControlRow(const char* const action, const char* const keys) {
 
 }
 
-EditorLayer::EditorLayer(const FramebufferStore* const framebuffers, const EditorViewports& viewports, const std::filesystem::path& assetsRoot)
+EditorLayer::EditorLayer(const FramebufferStore* const framebuffers, ImageTextures* const textures, const EditorViewports& viewports,
+                         const std::filesystem::path& assetsRoot)
     : _toolbar{_editorState},
-      _scene{framebuffers, viewports.Scene, _editorState},
+      _scene{framebuffers, textures, viewports.Scene, _editorState},
       _contentBrowser{assetsRoot},
-      _debugFramebufferPanel{framebuffers, viewports.CullingDebug} {}
+      _debugFramebufferPanel{framebuffers, textures, viewports.CullingDebug} {}
 
 void EditorLayer::OnRender(entt::dispatcher& dispatcher, entt::registry& registry) {
     // The scene panel sets them again if it is visible.

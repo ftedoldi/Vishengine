@@ -35,7 +35,10 @@ void Game::_tick() {
     // Not null: nothing removes the main framebuffer.
     const auto* const mainFramebuffer{_engine.GetFramebuffers().Get(_engine.GetMainFramebuffer())};
     assert(mainFramebuffer);
-    mainFramebuffer->PresentToWindow(window.GetWidth(), window.GetHeight());
+    // None while the window has no size.
+    if (const auto* const windowImage{_engine.GetSwapchain().GetImage()}) {
+        mainFramebuffer->PresentToWindow(*windowImage);
+    }
 
     _engine.EndFrame();
 }

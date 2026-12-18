@@ -28,15 +28,15 @@ vec3 DrawnAt(const uint particle) {
 void main() {
     vec3 position;
     if (AreCrosses != 0u) {
-        const uint particle = uint(gl_VertexID) / 6u;
-        const uint end = uint(gl_VertexID) % 6u;
+        const uint particle = uint(gl_VertexIndex) / 6u;
+        const uint end = uint(gl_VertexIndex) % 6u;
         // Along X, Y and Z: one end and then the other. A particle that does not collide has both in the same place, and no line.
         vec3 along = vec3(0.0);
         along[end / 2u] = (end & 1u) == 0u ? -1.0 : 1.0;
         position = DrawnAt(particle) + along * radii[particle].w;
     } else {
-        const DistanceConstraint constraint = constraints[gl_VertexID / 2];
-        position = DrawnAt((gl_VertexID & 1) == 0 ? constraint.First : constraint.Second);
+        const DistanceConstraint constraint = constraints[gl_VertexIndex / 2];
+        position = DrawnAt((gl_VertexIndex & 1) == 0 ? constraint.First : constraint.Second);
     }
     gl_Position = ViewProjection * vec4(position, 1.0);
 }

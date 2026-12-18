@@ -1,4 +1,5 @@
 #include "Support/GlmTesting.h"
+#include "Support/GpuTest.h"
 
 #include "AssetStores/MaterialStore.h"
 
@@ -12,9 +13,18 @@ namespace {
 const MaterialAsset Red{.ColorDiffuse = {1.f, 0.f, 0.f, 1.f}};
 const MaterialAsset Green{.ColorDiffuse = {0.f, 1.f, 0.f, 1.f}};
 
-// No OpenGL is needed as long as there are no textures.
-class MaterialStoreTest : public testing::Test {
+// The store of the textures needs the device, though no texture is loaded here.
+class MaterialStoreTest : public GpuTest {
 protected:
+    void SetUp() override {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
+            return;
+        }
+        Textures = std::make_unique<TextureStore>(Device());
+        Materials = std::make_unique<MaterialStore>(Registry, *Textures);
+    }
+
     entt::entity MakeEntity(const Handle<MaterialAsset> material) {
         const auto entity{Registry.create()};
         Registry.emplace<Material>(entity, material);
@@ -22,8 +32,8 @@ protected:
     }
 
     entt::registry Registry{};
-    TextureStore Textures{};
-    std::unique_ptr<MaterialStore> Materials{std::make_unique<MaterialStore>(Registry, Textures)};
+    std::unique_ptr<TextureStore> Textures{};
+    std::unique_ptr<MaterialStore> Materials{};
 };
 
 }
@@ -86,7 +96,7 @@ TEST_F(MaterialStoreTest, CountsTheEntitiesThatAlreadyExist) {
     Materials.reset();
     const auto entity{Registry.create()};
     Registry.emplace<Material>(entity);
-    Materials = std::make_unique<MaterialStore>(Registry, Textures);
+    Materials = std::make_unique<MaterialStore>(Registry, *Textures);
     EXPECT_NO_FATAL_FAILURE(Registry.destroy(entity));
 }
 

@@ -18,6 +18,9 @@ namespace Paths {
 
 [[nodiscard]] std::filesystem::path GetShadersDirectory();
 
+// The compiled shaders: copied next to the executable by the build, otherwise where the build made them.
+[[nodiscard]] std::filesystem::path GetSpirvDirectory();
+
 [[nodiscard]] std::filesystem::path GetAssetsDirectory();
 
 // The editor fonts: copied next to the executable by the build, otherwise taken from the ImGui sources.

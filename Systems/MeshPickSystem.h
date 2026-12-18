@@ -10,8 +10,10 @@
 // writes: MeshPicking (resource)
 class MeshPickSystem {
 public:
+    explicit MeshPickSystem(GpuDevice& device);
+
     void Update(entt::registry& registry, RenderContext& context) const;
 
 private:
-    MeshPicker _meshPicker{};
+    MeshPicker _meshPicker;
 };

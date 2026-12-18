@@ -2,9 +2,9 @@
 
 #include "Physics/Colliders/TriangleBvh.h"
 #include "Physics/Gpu/GpuParticleShaders.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
-
-#include <glad/gl.h>
 
 #include <algorithm>
 #include <limits>
@@ -27,9 +27,9 @@ struct Overloaded : Visits... {
 
 }
 
-GpuColliders::GpuColliders() {
-    glNamedBufferData(_colliderBuffer.GetId(), VE::GpuParticle::PlaceholderBytes, nullptr, GL_DYNAMIC_DRAW);
-}
+GpuColliders::GpuColliders(GpuDevice& device)
+    : _device{device}, _colliderBuffer{device, GpuBufferUsage::Storage, VE::GpuParticle::PlaceholderBytes}, _meshNodeBuffer{device, GpuBufferUsage::Storage},
+      _meshVertexBuffer{device, GpuBufferUsage::Storage} {}
 
 #pragma region Colliders
 
@@ -78,10 +78,11 @@ void GpuColliders::EndStep() {
 }
 
 void GpuColliders::Bind() const {
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleColliderBinding, _colliderBuffer.GetId());
-    if (_meshNodeBuffer.GetId() != 0) {
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleMeshNodeBinding, _meshNodeBuffer.GetId());
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleMeshVertexBinding, _meshVertexBuffer.GetId());
+    auto& commands{_device.GetCommands()};
+    commands.BindStorageBuffer(VE::Bindings::ParticleColliderBinding, _colliderBuffer);
+    if (_meshNodeBuffer.HasStorage()) {
+        commands.BindStorageBuffer(VE::Bindings::ParticleMeshNodeBinding, _meshNodeBuffer);
+        commands.BindStorageBuffer(VE::Bindings::ParticleMeshVertexBinding, _meshVertexBuffer);
     }
 }
 
@@ -122,7 +123,7 @@ void GpuColliders::_upload() {
         _transfer.emplace_back(motions[solid].Velocity, 0.f);
         _transfer.emplace_back(motions[solid].AngularVelocity, 0.f);
     }
-    VE::GpuParticle::Send<glm::vec4>(_colliderBuffer.GetId(), _transfer);
+    _colliderBuffer.SetData(_transfer);
 }
 
 glm::vec4 GpuColliders::_packSizes(const Solid& solid) {
@@ -159,12 +160,8 @@ uint32_t GpuColliders::_findMeshRoot(const TriangleBvh& shape) {
         _meshNodes.emplace_back(nowhere, 1.f);
         _meshVertices.insert(_meshVertices.end(), 3, glm::vec4{0.f});
     }
-    if (_meshNodeBuffer.GetId() == 0) {
-        _meshNodeBuffer = GlBuffer::Create();
-        _meshVertexBuffer = GlBuffer::Create();
-    }
-    VE::GpuParticle::Send<glm::vec4>(_meshNodeBuffer.GetId(), _meshNodes);
-    VE::GpuParticle::Send<glm::vec4>(_meshVertexBuffer.GetId(), _meshVertices);
+    _meshNodeBuffer.SetData(_meshNodes);
+    _meshVertexBuffer.SetData(_meshVertices);
     _meshRoots.emplace_back(&shape, firstNode);
     return firstNode;
 }

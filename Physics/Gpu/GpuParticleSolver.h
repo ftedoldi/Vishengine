@@ -8,8 +8,8 @@
 #include "Physics/Gpu/GpuParticleBuffers.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Physics/Particles/ParticleSolver.h"
-#include "Platform/GlBuffer.h"
-#include "Shaders/Shader.h"
+#include "Platform/GpuBuffer.h"
+#include "Platform/GpuPipeline.h"
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
@@ -20,12 +20,14 @@
 #include <span>
 #include <vector>
 
-// The ParticleSolver on the GPU, in compute shaders: it runs the substeps on its parts. Needs an OpenGL 4.6 context for its
-// whole life. See Docs/Physics.md.
+class GpuDevice;
+
+// The ParticleSolver on the GPU, in compute shaders: it runs the substeps on its parts. Needs the device for its whole life.
+// See Docs/Physics.md.
 class GpuParticleSolver {
 public:
-    // shadersDirectory: where its compute shaders are.
-    explicit GpuParticleSolver(const std::filesystem::path& shadersDirectory, ParticleSolverSettings settings = {});
+    // spirvDirectory: where its compute shaders are.
+    GpuParticleSolver(GpuDevice& device, const std::filesystem::path& spirvDirectory, ParticleSolverSettings settings = {});
 
 #pragma region Particles
 
@@ -98,15 +100,15 @@ public:
     [[nodiscard]] std::span<const Solid> GetSolids() const;
 
     // A vec4 for each particle: xyz and the inverse mass. Changes at any step: ask at every frame. 0 before the first particles.
-    [[nodiscard]] uint32_t GetPositionBuffer() const;
+    [[nodiscard]] const GpuBuffer& GetPositionBuffer() const;
 
-    [[nodiscard]] uint32_t GetPreviousPositionBuffer() const;
+    [[nodiscard]] const GpuBuffer& GetPreviousPositionBuffer() const;
 
     // A vec4 for each particle: xyz and the radius.
-    [[nodiscard]] uint32_t GetVelocityBuffer() const;
+    [[nodiscard]] const GpuBuffer& GetVelocityBuffer() const;
 
     // All the constraints, as GetDistanceConstraints(). Sent now if they changed.
-    [[nodiscard]] uint32_t GetDrawnConstraintBuffer();
+    [[nodiscard]] const GpuBuffer& GetDrawnConstraintBuffer();
 
     [[nodiscard]] std::span<const float> GetRadii() const;
 
@@ -171,31 +173,33 @@ private:
     // Binds the buffers of the parts, as the shaders of a substep find them.
     void _bind() const;
 
+    GpuDevice& _device;
+
     ParticleSolverSettings _settings{};
 
-    GpuParticleBuffers _particles{};
+    GpuParticleBuffers _particles;
 
     GpuConstraints _constraints;
 
-    GpuColliders _colliders{};
+    GpuColliders _colliders;
 
     GpuContacts _contacts;
 
-    Shader _carryShader;
+    GpuPipeline _carryShader;
 
-    Shader _anchorShader;
+    GpuPipeline _anchorShader;
 
-    Shader _integrateShader;
+    GpuPipeline _integrateShader;
 
-    Shader _velocityShader;
+    GpuPipeline _velocityShader;
 
     StepUniforms _stepUniforms{};
 
-    GlBuffer _stepBuffer{GlBuffer::Create()};
+    GpuBuffer _stepBuffer;
 
     std::vector<FixedMove> _fixedMoves{};
 
-    GlBuffer _fixedMoveBuffer{GlBuffer::Create()};
+    GpuBuffer _fixedMoveBuffer;
 
     uint32_t _nextGroup{1};
 

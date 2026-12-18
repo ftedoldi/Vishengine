@@ -1,10 +1,9 @@
 #include "GpuParticleBuffers.h"
 
 #include "Physics/Gpu/GpuParticleShaders.h"
-#include "Platform/GpuReadback.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
-
-#include <glad/gl.h>
 
 #include <algorithm>
 #include <array>
@@ -25,37 +24,43 @@ using VE::GpuParticle::SearchesBit;
 static_assert(sizeof(glm::vec4) == 16);
 
 // Sends the elements of a buffer of the particles from first on.
-void SendParticles(const GlBuffer& buffer, const uint32_t first, const std::span<const glm::vec4> elements) {
-    glNamedBufferSubData(buffer.GetId(), static_cast<GLintptr>(first * sizeof(glm::vec4)), static_cast<GLsizeiptr>(elements.size_bytes()), elements.data());
+void SendParticles(const GpuBuffer& buffer, const uint32_t first, const std::span<const glm::vec4> elements) {
+    buffer.Update(first, elements);
 }
 
 // A buffer of newBytes with the oldBytes of buffer, and the rest cleared to zeros.
-GlBuffer Grown(const GlBuffer& buffer, const GLsizeiptr oldBytes, const GLsizeiptr newBytes, const GLenum format, const GLenum dataFormat,
-               const GLenum dataType) {
-    auto grown{GlBuffer::Create()};
-    glNamedBufferStorage(grown.GetId(), newBytes, nullptr, GL_DYNAMIC_STORAGE_BIT);
+GpuBuffer Grown(GpuDevice& device, const GpuBuffer& buffer, const std::size_t oldBytes, const std::size_t newBytes) {
+    GpuBuffer grown{device, GpuBufferUsage::Storage, newBytes};
+    auto& commands{device.GetCommands()};
     if (oldBytes > 0) {
-        glCopyNamedBufferSubData(buffer.GetId(), grown.GetId(), 0, 0, oldBytes);
+        commands.Copy(buffer, 0, grown, 0, oldBytes);
     }
-    glClearNamedBufferSubData(grown.GetId(), format, oldBytes, newBytes - oldBytes, dataFormat, dataType, nullptr);
+    commands.Clear(grown, oldBytes, newBytes - oldBytes, std::array{0u});
     return grown;
 }
 
 }
 
+GpuParticleBuffers::GpuParticleBuffers(GpuDevice& device)
+    : _device{device},
+      _positionBuffer{device, GpuBufferUsage::Storage},
+      _previousPositionBuffer{device, GpuBufferUsage::Storage},
+      _velocityBuffer{device, GpuBufferUsage::Storage},
+      _correctionBuffer{device, GpuBufferUsage::Storage},
+      _nextPositionBuffer{device, GpuBufferUsage::Storage},
+      _linkBuffer{device, GpuBufferUsage::Storage} {}
+
 void GpuParticleBuffers::Grow(const uint32_t capacity) {
-    const auto oldBytes{static_cast<GLsizeiptr>(_positions.size() * sizeof(glm::vec4))};
-    const auto newBytes{static_cast<GLsizeiptr>(capacity * sizeof(glm::vec4))};
+    const auto oldBytes{_positions.size() * sizeof(glm::vec4)};
+    const auto newBytes{capacity * sizeof(glm::vec4)};
     // Zeros: still, fixed particles that do not collide.
     for (auto* const buffer : {&_positionBuffer, &_previousPositionBuffer, &_velocityBuffer, &_correctionBuffer}) {
-        *buffer = Grown(*buffer, oldBytes, newBytes, GL_RGBA32F, GL_RGBA, GL_FLOAT);
+        *buffer = Grown(_device, *buffer, oldBytes, newBytes);
     }
     // Zeros, which nothing reads of a particle that does not collide.
-    _linkBuffer = Grown(_linkBuffer, static_cast<GLsizeiptr>(_positions.size() * LinksPerParticle * sizeof(uint32_t)),
-                        static_cast<GLsizeiptr>(capacity * LinksPerParticle * sizeof(uint32_t)), GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT);
+    _linkBuffer = Grown(_device, _linkBuffer, _positions.size() * LinksPerParticle * sizeof(uint32_t), capacity * LinksPerParticle * sizeof(uint32_t));
     // Written from scratch in every substep: nothing to keep.
-    _nextPositionBuffer = GlBuffer::Create();
-    glNamedBufferStorage(_nextPositionBuffer.GetId(), newBytes, nullptr, 0);
+    _nextPositionBuffer = GpuBuffer{_device, GpuBufferUsage::Storage, newBytes};
     _positions.resize(capacity, glm::vec3{0.f});
     _previousPositions.resize(capacity, glm::vec3{0.f});
     _inverseMasses.resize(capacity, 0.f);
@@ -88,10 +93,11 @@ void GpuParticleBuffers::Remove(const ParticleRange particles) {
 }
 
 void GpuParticleBuffers::Bind() const {
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ParticlePositionBinding, _positionBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ParticleVelocityBinding, _velocityBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ParticleCorrectionBinding, _correctionBuffer.GetId());
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ParticleLinkBinding, _linkBuffer.GetId());
+    auto& commands{_device.GetCommands()};
+    commands.BindStorageBuffer(ParticlePositionBinding, _positionBuffer);
+    commands.BindStorageBuffer(ParticleVelocityBinding, _velocityBuffer);
+    commands.BindStorageBuffer(ParticleCorrectionBinding, _correctionBuffer);
+    commands.BindStorageBuffer(ParticleLinkBinding, _linkBuffer);
 }
 
 #pragma region Moving
@@ -109,7 +115,7 @@ void GpuParticleBuffers::SetFixedPosition(const uint32_t particle, const glm::ve
 }
 
 void GpuParticleBuffers::KeepPreviousPositions() {
-    glCopyNamedBufferSubData(_positionBuffer.GetId(), _previousPositionBuffer.GetId(), 0, 0, static_cast<GLsizeiptr>(_positions.size() * sizeof(glm::vec4)));
+    _device.GetCommands().Copy(_positionBuffer, 0, _previousPositionBuffer, 0, _positions.size() * sizeof(glm::vec4));
     _arePreviousPositionsStale = true;
 }
 
@@ -119,7 +125,7 @@ void GpuParticleBuffers::MarkMoved() {
 
 void GpuParticleBuffers::SwapPositions() {
     std::swap(_positionBuffer, _nextPositionBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ParticlePositionBinding, _positionBuffer.GetId());
+    _device.GetCommands().BindStorageBuffer(ParticlePositionBinding, _positionBuffer);
 }
 
 void GpuParticleBuffers::Translate(const glm::vec3 offset) {
@@ -149,7 +155,7 @@ void GpuParticleBuffers::Translate(const glm::vec3 offset) {
 std::span<const glm::vec3> GpuParticleBuffers::ReadPositions() {
     if (_arePositionsStale) {
         _transfer.resize(_positions.size());
-        GpuReadback::ReadBuffer(_positionBuffer, 0, std::span{_transfer});
+        _device.GetCommands().Read(_positionBuffer, 0, std::as_writable_bytes(std::span{_transfer}));
         std::ranges::transform(_transfer, _positions.begin(), [](const glm::vec4 positionAndWeight) { return glm::vec3{positionAndWeight}; });
         _arePositionsStale = false;
         ++_readCount;
@@ -160,7 +166,7 @@ std::span<const glm::vec3> GpuParticleBuffers::ReadPositions() {
 std::span<const glm::vec3> GpuParticleBuffers::ReadPreviousPositions() {
     if (_arePreviousPositionsStale) {
         _transfer.resize(_previousPositions.size());
-        GpuReadback::ReadBuffer(_previousPositionBuffer, 0, std::span{_transfer});
+        _device.GetCommands().Read(_previousPositionBuffer, 0, std::as_writable_bytes(std::span{_transfer}));
         std::ranges::transform(_transfer, _previousPositions.begin(), [](const glm::vec4 positionAndWeight) { return glm::vec3{positionAndWeight}; });
         _arePreviousPositionsStale = false;
         ++_readCount;
@@ -171,7 +177,7 @@ std::span<const glm::vec3> GpuParticleBuffers::ReadPreviousPositions() {
 std::vector<glm::vec3> GpuParticleBuffers::ReadVelocities() const {
     std::vector<glm::vec4> velocitiesAndRadii(_positions.size());
     if (!velocitiesAndRadii.empty()) {
-        GpuReadback::ReadBuffer(_velocityBuffer, 0, std::span{velocitiesAndRadii});
+        _device.GetCommands().Read(_velocityBuffer, 0, std::as_writable_bytes(std::span{velocitiesAndRadii}));
     }
     std::vector<glm::vec3> velocities(velocitiesAndRadii.size());
     std::ranges::transform(velocitiesAndRadii, velocities.begin(), [](const glm::vec4 velocityAndRadius) { return glm::vec3{velocityAndRadius}; });
@@ -181,7 +187,7 @@ std::vector<glm::vec3> GpuParticleBuffers::ReadVelocities() const {
 std::vector<uint32_t> GpuParticleBuffers::ReadLinks() const {
     std::vector<uint32_t> links(_positions.size() * LinksPerParticle);
     if (!links.empty()) {
-        GpuReadback::ReadBuffer(_linkBuffer, 0, std::span{links});
+        _device.GetCommands().Read(_linkBuffer, 0, std::as_writable_bytes(std::span{links}));
     }
     return links;
 }
@@ -214,20 +220,20 @@ std::span<const float> GpuParticleBuffers::GetSelfDistances() const {
     return _selfDistances;
 }
 
-uint32_t GpuParticleBuffers::GetPositionBuffer() const {
-    return _positionBuffer.GetId();
+const GpuBuffer& GpuParticleBuffers::GetPositionBuffer() const {
+    return _positionBuffer;
 }
 
-uint32_t GpuParticleBuffers::GetPreviousPositionBuffer() const {
-    return _previousPositionBuffer.GetId();
+const GpuBuffer& GpuParticleBuffers::GetPreviousPositionBuffer() const {
+    return _previousPositionBuffer;
 }
 
-uint32_t GpuParticleBuffers::GetVelocityBuffer() const {
-    return _velocityBuffer.GetId();
+const GpuBuffer& GpuParticleBuffers::GetVelocityBuffer() const {
+    return _velocityBuffer;
 }
 
-uint32_t GpuParticleBuffers::GetNextPositionBuffer() const {
-    return _nextPositionBuffer.GetId();
+const GpuBuffer& GpuParticleBuffers::GetNextPositionBuffer() const {
+    return _nextPositionBuffer;
 }
 
 uint32_t GpuParticleBuffers::GetReadCount() const {
@@ -259,6 +265,5 @@ void GpuParticleBuffers::_upload(const ParticleRange particles) {
                                               std::bit_cast<uint32_t>(_positions[i].x), std::bit_cast<uint32_t>(_positions[i].y),
                                               std::bit_cast<uint32_t>(_positions[i].z), std::bit_cast<uint32_t>(_selfDistances[i])});
     }
-    glNamedBufferSubData(_linkBuffer.GetId(), static_cast<GLintptr>(particles.First * LinksPerParticle * sizeof(uint32_t)),
-                         static_cast<GLsizeiptr>(_linkTransfer.size() * sizeof(uint32_t)), _linkTransfer.data());
+    _linkBuffer.Update(particles.First * LinksPerParticle, std::span<const uint32_t>{_linkTransfer});
 }

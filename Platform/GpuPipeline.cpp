@@ -87,10 +87,11 @@ GpuPipeline GpuPipeline::Graphics(GpuDevice& device, const std::filesystem::path
                                                                                {2, 2, VK_FORMAT_R32G32B32_SFLOAT, 0}}};
     VkPipelineVertexInputStateCreateInfo vertexInput{.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     if (state.VertexLayout != GpuVertexLayout::None) {
-        const bool isMesh{state.VertexLayout == GpuVertexLayout::Meshes};
-        vertexInput.vertexBindingDescriptionCount = isMesh ? 3u : 1u;
+        // The first one, two or three, which are the same for every layout.
+        const uint32_t count{state.VertexLayout == GpuVertexLayout::Meshes ? 3u : (state.VertexLayout == GpuVertexLayout::PositionsAndTextureCoords ? 2u : 1u)};
+        vertexInput.vertexBindingDescriptionCount = count;
         vertexInput.pVertexBindingDescriptions = meshBindings.data();
-        vertexInput.vertexAttributeDescriptionCount = isMesh ? 3u : 1u;
+        vertexInput.vertexAttributeDescriptionCount = count;
         vertexInput.pVertexAttributeDescriptions = meshAttributes.data();
     }
     const VkPipelineInputAssemblyStateCreateInfo inputAssembly{

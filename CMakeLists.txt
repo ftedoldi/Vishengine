@@ -24,7 +24,6 @@ add_subdirectory(Libs/glfw)
 add_subdirectory(Libs/assimp)
 add_subdirectory(Libs/entt)
 
-find_package(OpenGL REQUIRED)
 find_package(Threads REQUIRED)
 
 # -----------------------------
@@ -50,16 +49,6 @@ if(EXISTS "${VULKAN_SDK_ROOT}/Bin/VkLayer_khronos_validation.json")
 endif()
 
 # -----------------------------
-# GLAD
-# -----------------------------
-add_library(glad Libs/glad/src/gl.c)
-target_include_directories(glad PUBLIC Libs/glad/include)
-
-if(NOT WIN32)
-    target_link_libraries(glad PUBLIC dl)
-endif()
-
-# -----------------------------
 # ImGui
 # -----------------------------
 add_library(imgui
@@ -73,10 +62,10 @@ target_include_directories(imgui PUBLIC Libs/imgui)
 
 target_sources(imgui PRIVATE
         Libs/imgui/backends/imgui_impl_glfw.cpp
-        Libs/imgui/backends/imgui_impl_opengl3.cpp
+        Libs/imgui/backends/imgui_impl_vulkan.cpp
 )
 
-target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
+target_link_libraries(imgui PUBLIC glfw Vulkan::Vulkan)
 
 # -----------------------------
 # ImGuizmo
@@ -116,7 +105,6 @@ file(GLOB PROJECT_SOURCES CONFIGURE_DEPENDS
         AssetStores/*.cpp
         Camera/*.cpp
         Core/*.cpp
-        Shaders/*.cpp
         Platform/*.cpp
         Components/*.cpp
         Components/Camera/*.cpp
@@ -164,6 +152,36 @@ add_library(${PROJECT_NAME}Core STATIC
 )
 
 # -----------------------------
+# Shaders
+# -----------------------------
+# Compiled to SPIR-V by glslc when the engine is built, into Spirv/ of the build folder; the build also copies them next to the executables
+# (see Platform/Paths.h). A shader is recompiled when a file that it includes changes (glslc writes the list of them).
+set(SHADER_DIRECTORY ${CMAKE_SOURCE_DIR}/Shaders/GlslShaders)
+set(SPIRV_DIRECTORY ${CMAKE_BINARY_DIR}/Spirv)
+set(COMPUTE_SHADERS ParticleConstraints ParticleRegions ParticleGrid ParticleContacts ParticleContactVelocities ParticleCarry ParticleAnchors
+        ParticleIntegrate ParticleVelocities ClothVertices CullInstances)
+set(VERTEX_SHADERS debug_vertex ParticleLinesVertex vertex ShadowVertex PickingVertex)
+set(FRAGMENT_SHADERS debug_fragment ParticleLinesFragment fragment EmptyFrag PickingFragment)
+foreach(stageName compute vertex fragment)
+    string(TOUPPER ${stageName} stageUpper)
+    foreach(shader ${${stageUpper}_SHADERS})
+        add_custom_command(
+                OUTPUT ${SPIRV_DIRECTORY}/${shader}.spv
+                COMMAND ${CMAKE_COMMAND} -E make_directory ${SPIRV_DIRECTORY}
+                COMMAND Vulkan::glslc -fshader-stage=${stageName} --target-env=vulkan1.3 -I ${SHADER_DIRECTORY}
+                        -MD -MF ${SPIRV_DIRECTORY}/${shader}.spv.d -o ${SPIRV_DIRECTORY}/${shader}.spv ${SHADER_DIRECTORY}/${shader}.glsl
+                DEPENDS ${SHADER_DIRECTORY}/${shader}.glsl
+                DEPFILE ${SPIRV_DIRECTORY}/${shader}.spv.d
+                COMMENT "Compiling ${shader}.glsl to SPIR-V"
+                VERBATIM
+        )
+        list(APPEND SPIRV_FILES ${SPIRV_DIRECTORY}/${shader}.spv)
+    endforeach()
+endforeach()
+add_custom_target(${PROJECT_NAME}Shaders DEPENDS ${SPIRV_FILES})
+add_dependencies(${PROJECT_NAME}Core ${PROJECT_NAME}Shaders)
+
+# -----------------------------
 # Include directories
 # -----------------------------
 target_include_directories(${PROJECT_NAME}Core PUBLIC
@@ -196,9 +214,10 @@ target_compile_definitions(${PROJECT_NAME}Core PUBLIC
         GLFW_INCLUDE_NONE
         PROJECT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
         GLM_FORCE_QUAT_DATA_XYZW
-        # Clip space depth from 0 to 1, as Vulkan has it: see glClipControl in Window.cpp.
+        # Clip space depth from 0 to 1, as Vulkan has it.
         GLM_FORCE_DEPTH_ZERO_TO_ONE
         VULKAN_LAYER_DIRECTORY="${VULKAN_LAYER_DIRECTORY}"
+        VISHENGINE_SPIRV_DIRECTORY="${CMAKE_BINARY_DIR}/Spirv"
 )
 
 # -----------------------------
@@ -208,8 +227,6 @@ target_link_libraries(${PROJECT_NAME}Core PUBLIC
         assimp
         glfw
         EnTT::EnTT
-        glad
-        OpenGL::GL
         Vulkan::Vulkan
         Threads::Threads
 )
@@ -285,6 +302,9 @@ add_custom_target(${PROJECT_NAME}Resources
                 ${CMAKE_SOURCE_DIR}/Shaders/GlslShaders
                 $<TARGET_FILE_DIR:${PROJECT_NAME}>/Shaders/GlslShaders
         COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+                ${CMAKE_BINARY_DIR}/Spirv
+                $<TARGET_FILE_DIR:${PROJECT_NAME}>/Spirv
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
                 ${CMAKE_SOURCE_DIR}/Assets
                 $<TARGET_FILE_DIR:${PROJECT_NAME}>/Assets
         # Editor fonts (Apache 2.0, shipped with Dear ImGui).
@@ -296,6 +316,7 @@ add_custom_target(${PROJECT_NAME}Resources
         COMMENT "Copying shaders, assets and fonts next to ${PROJECT_NAME}"
         VERBATIM
 )
+add_dependencies(${PROJECT_NAME}Resources ${PROJECT_NAME}Shaders)
 add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}Resources)
 add_dependencies(${PROJECT_NAME}Player ${PROJECT_NAME}Resources)
 add_dependencies(${PROJECT_NAME}Benchmarks ${PROJECT_NAME}Resources)

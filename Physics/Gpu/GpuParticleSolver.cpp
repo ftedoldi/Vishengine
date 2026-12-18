@@ -2,14 +2,16 @@
 
 #include "Physics/Gpu/GpuParticleShaders.h"
 #include "Physics/Particles/ParticleConstants.h"
+#include "Platform/GpuCommands.h"
+#include "Platform/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
-#include <glad/gl.h>
 #include <glm/geometric.hpp>
 
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <span>
 
 namespace {
 
@@ -35,21 +37,23 @@ static_assert(offsetof(CarryConstants, FirstParticle) == 12 && offsetof(CarryCon
 
 }
 
-GpuParticleSolver::GpuParticleSolver(const std::filesystem::path& shadersDirectory, const ParticleSolverSettings settings)
-    : _settings{settings},
-      _constraints{shadersDirectory},
-      _contacts{shadersDirectory},
-      _carryShader{shadersDirectory / "ParticleCarry.glsl"},
-      _anchorShader{shadersDirectory / "ParticleAnchors.glsl"},
-      _integrateShader{shadersDirectory / "ParticleIntegrate.glsl"},
-      _velocityShader{shadersDirectory / "ParticleVelocities.glsl"} {
+GpuParticleSolver::GpuParticleSolver(GpuDevice& device, const std::filesystem::path& spirvDirectory, const ParticleSolverSettings settings)
+    : _device{device},
+      _settings{settings},
+      _particles{device},
+      _constraints{device, spirvDirectory},
+      _colliders{device},
+      _contacts{device, spirvDirectory},
+      _carryShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleCarry.spv")},
+      _anchorShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleAnchors.spv")},
+      _integrateShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleIntegrate.spv")},
+      _velocityShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleVelocities.spv")},
+      _stepBuffer{device, GpuBufferUsage::Uniform, sizeof(StepUniforms)},
+      _fixedMoveBuffer{device, GpuBufferUsage::Storage, VE::GpuParticle::PlaceholderBytes} {
     static_assert(sizeof(FixedMove) == 32);
     static_assert(sizeof(StepUniforms) == 80 && offsetof(StepUniforms, ParticleCount) == 16 && offsetof(StepUniforms, StepSlack) == 76,
                   "as the std140 layout of the Step block of ParticleStep.glsl");
     static_assert(VE::Particle::SamePlaceDistance == 1e-9f, "as in ParticleStep.glsl");
-    // So that they can always be bound.
-    glNamedBufferData(_fixedMoveBuffer.GetId(), VE::GpuParticle::PlaceholderBytes, nullptr, GL_DYNAMIC_DRAW);
-    glNamedBufferData(_stepBuffer.GetId(), sizeof(StepUniforms), nullptr, GL_DYNAMIC_DRAW);
     SetSettings(settings);
 }
 
@@ -137,7 +141,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
     _constraints.Upload();
     const auto moveCount{static_cast<uint32_t>(_fixedMoves.size())};
     if (moveCount > 0) {
-        VE::GpuParticle::Send<FixedMove>(_fixedMoveBuffer.GetId(), _fixedMoves);
+        _fixedMoveBuffer.SetData(_fixedMoves);
     }
     _colliders.BeginStep(deltaSeconds);
     _bind();
@@ -164,8 +168,9 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
         _stepUniforms.LargestRadius = sizes.LargestRadius;
         _stepUniforms.InverseRegionSize = sizes.InverseRegionSize;
     }
-    glNamedBufferSubData(_stepBuffer.GetId(), 0, sizeof(StepUniforms), &_stepUniforms);
-    glBindBufferBase(GL_UNIFORM_BUFFER, VE::Bindings::StepBinding, _stepBuffer.GetId());
+    auto& commands{_device.GetCommands()};
+    _stepBuffer.Update(0, std::span{&_stepUniforms, 1});
+    commands.BindUniformBuffer(VE::Bindings::StepBinding, _stepBuffer);
     if (canParticlesTouch) {
         _dispatchCount += _contacts.FindSearchingParticles(particleCount);
         _bind();
@@ -174,13 +179,13 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
     for (uint32_t substep{0}; substep < _settings.Substeps; ++substep) {
         const auto progress{static_cast<float>(substep + 1) / static_cast<float>(_settings.Substeps)};
         if (moveCount > 0) {
-            _anchorShader.UseProgram();
-            _anchorShader.SetPushConstants(AnchorConstants{.Progress = progress});
+            commands.Use(_anchorShader);
+            commands.SetPushConstants(AnchorConstants{.Progress = progress});
             _dispatch(moveCount);
         }
         _colliders.Advance(progress);
 
-        _integrateShader.UseProgram();
+        commands.Use(_integrateShader);
         _dispatch(particleCount);
 
         _dispatchCount += _constraints.Solve();
@@ -189,12 +194,10 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
             _dispatchCount += _contacts.Solve(_particles);
             _bind();
         } else {
-            _velocityShader.UseProgram();
+            commands.Use(_velocityShader);
             _dispatch(particleCount);
         }
     }
-    // What is read back, or sent, after the step sees what it wrote.
-    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 
     _colliders.EndStep();
     // The fixed particles that moved are where they had to go: the mirror knows it without reading them back.
@@ -226,13 +229,12 @@ void GpuParticleSolver::CarryParticles(const ParticleRange particles, const glm:
     assert(std::ranges::none_of(_fixedMoves, [&](const FixedMove& move) {
         return move.Particle >= particles.First && move.Particle < particles.First + particles.Count;
     }));
+    auto& commands{_device.GetCommands()};
     _particles.Bind();
-    _carryShader.UseProgram();
-    _carryShader.SetPushConstants(CarryConstants{
+    commands.Use(_carryShader);
+    commands.SetPushConstants(CarryConstants{
         .Pivot = pivot, .FirstParticle = particles.First, .Translation = translation, .ParticleCount = particles.Count, .Rotation = rotation});
     _dispatch(particles.Count);
-    // What is read back, or sent, afterwards sees what it wrote.
-    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
     // The fixed ones are known here without reading them back: where they are moved from.
     const auto inverseMasses{_particles.GetInverseMasses()};
     const auto positions{_particles.GetKnownPositions()};
@@ -285,19 +287,19 @@ std::span<const Solid> GpuParticleSolver::GetSolids() const {
     return _colliders.GetSolids();
 }
 
-uint32_t GpuParticleSolver::GetPositionBuffer() const {
+const GpuBuffer& GpuParticleSolver::GetPositionBuffer() const {
     return _particles.GetPositionBuffer();
 }
 
-uint32_t GpuParticleSolver::GetPreviousPositionBuffer() const {
+const GpuBuffer& GpuParticleSolver::GetPreviousPositionBuffer() const {
     return _particles.GetPreviousPositionBuffer();
 }
 
-uint32_t GpuParticleSolver::GetVelocityBuffer() const {
+const GpuBuffer& GpuParticleSolver::GetVelocityBuffer() const {
     return _particles.GetVelocityBuffer();
 }
 
-uint32_t GpuParticleSolver::GetDrawnConstraintBuffer() {
+const GpuBuffer& GpuParticleSolver::GetDrawnConstraintBuffer() {
     return _constraints.GetDrawnBuffer();
 }
 
@@ -347,14 +349,14 @@ void GpuParticleSolver::SetSettings(const ParticleSolverSettings settings) {
 }
 
 void GpuParticleSolver::_dispatch(const uint32_t count) {
-    VE::GpuParticle::Dispatch(count);
+    VE::GpuParticle::Dispatch(_device.GetCommands(), count);
     ++_dispatchCount;
 }
 
 void GpuParticleSolver::_bind() const {
     _particles.Bind();
     _constraints.Bind();
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VE::Bindings::ParticleFixedMoveBinding, _fixedMoveBuffer.GetId());
+    _device.GetCommands().BindStorageBuffer(VE::Bindings::ParticleFixedMoveBinding, _fixedMoveBuffer);
     _colliders.Bind();
     _contacts.Bind();
 }

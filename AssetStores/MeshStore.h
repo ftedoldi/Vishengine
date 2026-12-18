@@ -5,7 +5,7 @@
 #include "Components/Mesh.h"
 #include "DataStructures/RangeAllocator.h"
 #include "MeshAsset.h"
-#include "Platform/GlBuffer.h"
+#include "Platform/GpuBuffer.h"
 #include "SlotMap.h"
 
 #include "glm/vec2.hpp"
@@ -18,6 +18,8 @@
 #include <cstdint>
 #include <span>
 #include <vector>
+
+class GpuDevice;
 
 // CPU-side geometry, only used to create a mesh: it is not kept once uploaded to the GPU.
 struct RawMeshData {
@@ -32,9 +34,8 @@ struct RawMeshData {
 // All the meshes live in the same buffers, so that a single (indirect) draw call can draw many of them.
 class MeshStore {
 public:
-    explicit MeshStore(entt::registry& registry);
-
-    ~MeshStore();
+    // The buffers are made on the device, which outlives the store.
+    MeshStore(entt::registry& registry, GpuDevice& device);
 
     MeshStore(const MeshStore&) = delete;
 
@@ -64,19 +65,21 @@ public:
 
     [[nodiscard]] std::size_t GetCount() const;
 
-    // For who moves the vertices of a mesh on the GPU, without bringing them to the CPU: the names of the OpenGL buffers with the
-    // positions and the normals of all the meshes, three floats for each vertex, where the ones of a mesh start at its BaseVertex.
-    // They change when a mesh is added: ask again at every frame. Who writes there says where the vertices are now with SetBounds().
-    [[nodiscard]] uint32_t GetPositionBuffer() const;
+    // The buffers with the vertices of all the meshes, where the ones of a mesh start at its BaseVertex: three floats for each position and
+    // each normal, two for each texture coordinate, a 32-bit integer for each index (from its FirstIndex). Without storage until the
+    // first mesh is added. They change when a mesh is added: ask again at every frame.
+    // For who moves the vertices of a mesh on the GPU, without bringing them to the CPU: it writes the positions and the normals, and says
+    // where the vertices are now with SetBounds().
+    [[nodiscard]] const GpuBuffer& GetPositionBuffer() const;
 
-    [[nodiscard]] uint32_t GetNormalBuffer() const;
+    [[nodiscard]] const GpuBuffer& GetTextureCoordBuffer() const;
+
+    [[nodiscard]] const GpuBuffer& GetNormalBuffer() const;
+
+    [[nodiscard]] const GpuBuffer& GetIndexBuffer() const;
 
     // Another number whenever the bounds of a mesh change (see Update, SetBounds): for what keeps a copy of them, as GpuScene.
     [[nodiscard]] uint32_t GetBoundsVersion() const;
-
-    // The vertex array with the buffers of all the meshes (0 until the first mesh is created).
-    // Attributes: 0 position, 1 texture coordinates, 2 normal.
-    [[nodiscard]] uint32_t GetVertexArray() const;
 
     [[nodiscard]] const RangeAllocator& GetVertexRanges() const;
 
@@ -102,19 +105,17 @@ private:
 
     [[nodiscard]] uint32_t _allocateIndices(uint32_t count);
 
-    void _createVertexArray();
+    GpuDevice& _device;
 
     SlotMap<MeshAsset> _meshes{};
 
-    uint32_t _vertexArray{0};
+    GpuBuffer _positionBuffer{};
 
-    GlBuffer _positionBuffer{};
+    GpuBuffer _textureCoordBuffer{};
 
-    GlBuffer _textureCoordBuffer{};
+    GpuBuffer _normalBuffer{};
 
-    GlBuffer _normalBuffer{};
-
-    GlBuffer _indexBuffer{};
+    GpuBuffer _indexBuffer{};
 
     RangeAllocator _vertexRanges{};
 

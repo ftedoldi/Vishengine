@@ -42,7 +42,8 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     SpatialSystem::Init(registry);
 
     _engine.GetDispatcher().sink<EditorEvents::ImportModelRequestedEvent>().connect<&EditorApplication::_onImportModelRequested>(this);
-    _guiDrawer = std::make_unique<GUIDrawer>(window.GetGLFWWindow(), &_engine.GetFramebuffers(), viewports, Paths::GetAssetsDirectory());
+    _guiDrawer = std::make_unique<GUIDrawer>(_engine.GetDevice(), _engine.GetSwapchain(), window.GetGLFWWindow(), &_engine.GetFramebuffers(), viewports,
+                                             Paths::GetAssetsDirectory());
 }
 
 void EditorApplication::Run() {

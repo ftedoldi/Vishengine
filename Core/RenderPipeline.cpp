@@ -6,10 +6,15 @@
 #include "Systems/ShadowPassSystem.h"
 
 RenderPipeline::RenderPipeline(entt::registry& registry,
+                               GpuDevice& device,
                                const AssetLibrary& assets,
                                const RenderShaders& shaders,
                                FramebufferStore& framebuffers)
-    : _context{assets, shaders, framebuffers, {registry, assets.Meshes, assets.Materials}} {}
+    : _context{device, assets, shaders, framebuffers, {registry, device, assets.Meshes, assets.Materials}, CameraBuffer{device}},
+      _scenePassSystem{device},
+      _debugPassSystem{device},
+      _meshPickSystem{device},
+      _gpuTimer{device} {}
 
 void RenderPipeline::Update(entt::registry& registry) {
     // Before drawing anything: resizing a framebuffer loses its contents.

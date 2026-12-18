@@ -3,8 +3,8 @@
 
 #include "Bindings.h"
 
-// As ContactConstants of GpuContacts.cpp; the binding is PushConstantsBinding of Bindings.h. Vulkan will read the block as push constants.
-layout (std140, binding = PushConstantsBinding) uniform PushConstants {
+// As ContactConstants of GpuContacts.cpp; the block is the push constants of the pipeline.
+layout (std140, push_constant) uniform PushConstants {
     // Which of the two crowdings of each particle (LinkCrowding) is of the substep before.
     uint ReadCrowding;
 };

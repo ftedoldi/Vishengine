@@ -1,5 +1,4 @@
-// The instances of GpuScene, for the shaders that draw them: the same layout as in GpuScene.cpp (std430). Needs
-// GL_ARB_shader_draw_parameters.
+// The instances of GpuScene, for the shaders that draw them: the same layout as in GpuScene.cpp (std430).
 
 #include "Bindings.h"
 
@@ -37,7 +36,8 @@ layout (std430, binding = SceneDrawableInfoBinding) readonly buffer DrawableInfo
 
 // The index in instances of the one this vertex is of.
 uint FindInstance() {
-    return visibleInstances[gl_InstanceID + gl_BaseInstanceARB];
+    // Counted from the first instance of the draw command: that number is already added.
+    return visibleInstances[gl_InstanceIndex];
 }
 
 vec3 RotateVectorByQuaternion(vec4 quaternion, vec3 vector) {
