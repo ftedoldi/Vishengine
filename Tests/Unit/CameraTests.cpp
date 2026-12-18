@@ -49,7 +49,8 @@ TEST(Camera, ProjectionMapsTheClipPlanesToTheDepthRange) {
     const auto projection{MakeCamera(60.f, 1.f, 50.f).GetProjectionMatrix(1.f)};
     const auto nearPoint{projection * glm::vec4{0.f, 0.f, -1.f, 1.f}};
     const auto farPoint{projection * glm::vec4{0.f, 0.f, -50.f, 1.f}};
-    EXPECT_NEAR(nearPoint.z / nearPoint.w, -1.f, 1e-4f);
+    // From 0 to 1 as in Vulkan (GLM_FORCE_DEPTH_ZERO_TO_ONE): see Docs/Vulkan.md.
+    EXPECT_NEAR(nearPoint.z / nearPoint.w, 0.f, 1e-4f);
     EXPECT_NEAR(farPoint.z / farPoint.w, 1.f, 1e-4f);
 }
 
