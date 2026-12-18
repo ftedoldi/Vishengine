@@ -3,6 +3,7 @@
 #include "Components/Material.h"
 #include "Components/Mesh.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Platform/GpuReadback.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <glad/gl.h>
@@ -13,6 +14,7 @@
 #include <cstddef>
 #include <map>
 #include <ranges>
+#include <span>
 
 namespace {
 
@@ -267,11 +269,10 @@ std::vector<entt::entity> GpuScene::ReadVisibleEntities(const std::size_t view) 
     if (view >= _views.size() || _commands.empty()) {
         return {};
     }
-    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
     std::vector<DrawCommand> commands(_commands.size());
     std::vector<uint32_t> visibleInstances(_instances.size());
-    glGetNamedBufferSubData(_views[view].CommandBuffer.GetId(), 0, static_cast<GLsizeiptr>(commands.size() * sizeof(DrawCommand)), commands.data());
-    glGetNamedBufferSubData(_views[view].VisibleInstanceBuffer.GetId(), 0, static_cast<GLsizeiptr>(visibleInstances.size() * sizeof(uint32_t)), visibleInstances.data());
+    GpuReadback::ReadBuffer(_views[view].CommandBuffer, 0, std::span{commands});
+    GpuReadback::ReadBuffer(_views[view].VisibleInstanceBuffer, 0, std::span{visibleInstances});
 
     std::vector<entt::entity> entities{};
     for (const auto& command : commands) {

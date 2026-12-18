@@ -1,5 +1,6 @@
 #include "MeshStore.h"
 
+#include "Platform/GpuReadback.h"
 #include "glad/gl.h"
 
 #include <algorithm>
@@ -37,12 +38,6 @@ void Upload(const GlBuffer& buffer, const uint32_t firstElement, const Elements&
     constexpr auto elementSize{sizeof(std::ranges::range_value_t<Elements>)};
     glNamedBufferSubData(buffer.GetId(), static_cast<GLintptr>(firstElement * elementSize), static_cast<GLsizeiptr>(std::ranges::size(elements) * elementSize),
                          std::ranges::data(elements));
-}
-
-// Fills elements, which already has the size to read.
-template<typename T>
-void Download(const GlBuffer& buffer, const uint32_t firstElement, const std::span<T> elements) {
-    glGetNamedBufferSubData(buffer.GetId(), static_cast<GLintptr>(firstElement * sizeof(T)), static_cast<GLsizeiptr>(elements.size_bytes()), elements.data());
 }
 
 }
@@ -99,10 +94,10 @@ RawMeshData MeshStore::Read(const Handle<MeshAsset> handle) const {
     rawMeshData.TextureCoords.resize(mesh.VertexCount);
     rawMeshData.Normals.resize(mesh.VertexCount);
     rawMeshData.Indices.resize(mesh.IndexCount);
-    Download(_positionBuffer, mesh.BaseVertex, std::span{rawMeshData.Vertices});
-    Download(_textureCoordBuffer, mesh.BaseVertex, std::span{rawMeshData.TextureCoords});
-    Download(_normalBuffer, mesh.BaseVertex, std::span{rawMeshData.Normals});
-    Download(_indexBuffer, mesh.FirstIndex, std::span{rawMeshData.Indices});
+    GpuReadback::ReadBuffer(_positionBuffer, mesh.BaseVertex, std::span{rawMeshData.Vertices});
+    GpuReadback::ReadBuffer(_textureCoordBuffer, mesh.BaseVertex, std::span{rawMeshData.TextureCoords});
+    GpuReadback::ReadBuffer(_normalBuffer, mesh.BaseVertex, std::span{rawMeshData.Normals});
+    GpuReadback::ReadBuffer(_indexBuffer, mesh.FirstIndex, std::span{rawMeshData.Indices});
     return rawMeshData;
 }
 

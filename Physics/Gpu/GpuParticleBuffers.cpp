@@ -1,6 +1,7 @@
 #include "GpuParticleBuffers.h"
 
 #include "Physics/Gpu/GpuParticleShaders.h"
+#include "Platform/GpuReadback.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <glad/gl.h>
@@ -148,7 +149,7 @@ void GpuParticleBuffers::Translate(const glm::vec3 offset) {
 std::span<const glm::vec3> GpuParticleBuffers::ReadPositions() {
     if (_arePositionsStale) {
         _transfer.resize(_positions.size());
-        glGetNamedBufferSubData(_positionBuffer.GetId(), 0, static_cast<GLsizeiptr>(_transfer.size() * sizeof(glm::vec4)), _transfer.data());
+        GpuReadback::ReadBuffer(_positionBuffer, 0, std::span{_transfer});
         std::ranges::transform(_transfer, _positions.begin(), [](const glm::vec4 positionAndWeight) { return glm::vec3{positionAndWeight}; });
         _arePositionsStale = false;
         ++_readCount;
@@ -159,7 +160,7 @@ std::span<const glm::vec3> GpuParticleBuffers::ReadPositions() {
 std::span<const glm::vec3> GpuParticleBuffers::ReadPreviousPositions() {
     if (_arePreviousPositionsStale) {
         _transfer.resize(_previousPositions.size());
-        glGetNamedBufferSubData(_previousPositionBuffer.GetId(), 0, static_cast<GLsizeiptr>(_transfer.size() * sizeof(glm::vec4)), _transfer.data());
+        GpuReadback::ReadBuffer(_previousPositionBuffer, 0, std::span{_transfer});
         std::ranges::transform(_transfer, _previousPositions.begin(), [](const glm::vec4 positionAndWeight) { return glm::vec3{positionAndWeight}; });
         _arePreviousPositionsStale = false;
         ++_readCount;
@@ -170,7 +171,7 @@ std::span<const glm::vec3> GpuParticleBuffers::ReadPreviousPositions() {
 std::vector<glm::vec3> GpuParticleBuffers::ReadVelocities() const {
     std::vector<glm::vec4> velocitiesAndRadii(_positions.size());
     if (!velocitiesAndRadii.empty()) {
-        glGetNamedBufferSubData(_velocityBuffer.GetId(), 0, static_cast<GLsizeiptr>(velocitiesAndRadii.size() * sizeof(glm::vec4)), velocitiesAndRadii.data());
+        GpuReadback::ReadBuffer(_velocityBuffer, 0, std::span{velocitiesAndRadii});
     }
     std::vector<glm::vec3> velocities(velocitiesAndRadii.size());
     std::ranges::transform(velocitiesAndRadii, velocities.begin(), [](const glm::vec4 velocityAndRadius) { return glm::vec3{velocityAndRadius}; });
@@ -180,7 +181,7 @@ std::vector<glm::vec3> GpuParticleBuffers::ReadVelocities() const {
 std::vector<uint32_t> GpuParticleBuffers::ReadLinks() const {
     std::vector<uint32_t> links(_positions.size() * LinksPerParticle);
     if (!links.empty()) {
-        glGetNamedBufferSubData(_linkBuffer.GetId(), 0, static_cast<GLsizeiptr>(links.size() * sizeof(uint32_t)), links.data());
+        GpuReadback::ReadBuffer(_linkBuffer, 0, std::span{links});
     }
     return links;
 }

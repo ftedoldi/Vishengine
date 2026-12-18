@@ -2,7 +2,7 @@
 
 #include "DataStructures/Box.h"
 #include "Platform/GlBuffer.h"
-#include "Platform/GlFence.h"
+#include "Platform/GpuReadback.h"
 #include "Shaders/Shader.h"
 
 #include <entt/entt.hpp>
@@ -10,7 +10,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <optional>
 #include <span>
 #include <vector>
 
@@ -62,13 +61,13 @@ public:
     // shadersDirectory: where its compute shader is.
     explicit ClothVertexWriter(const std::filesystem::path& shadersDirectory);
 
-    ClothVertexWriter(const ClothVertexWriter&) = delete("owns an OpenGL fence");
+    ClothVertexWriter(const ClothVertexWriter&) = delete("owns a read of the GPU");
 
-    ClothVertexWriter& operator=(const ClothVertexWriter&) = delete("owns an OpenGL fence");
+    ClothVertexWriter& operator=(const ClothVertexWriter&) = delete("owns a read of the GPU");
 
-    ClothVertexWriter(ClothVertexWriter&&) = delete("owns an OpenGL fence");
+    ClothVertexWriter(ClothVertexWriter&&) = delete("owns a read of the GPU");
 
-    ClothVertexWriter& operator=(ClothVertexWriter&&) = delete("owns an OpenGL fence");
+    ClothVertexWriter& operator=(ClothVertexWriter&&) = delete("owns a read of the GPU");
 
 #pragma region Writing
 
@@ -92,13 +91,9 @@ private:
     // What the shader finds of the boxes: see Bounds in the shader. It stays on the GPU: only the copy of it is read.
     GlBuffer _boundsBuffer{GlBuffer::Create()};
 
-    // The boxes that are awaited, copied from _boundsBuffer. Reading a buffer waits for everything that writes it, so this one is
-    // written by nothing else: the GPU may go on with the next calls while the boxes wait here. It is made for reading, so that the
-    // driver keeps it in memory of the CPU from the start (a buffer that the shader writes and the CPU reads is moved there by it).
-    GlBuffer _readbackBuffer{GlBuffer::Create()};
-
-    // Signalled when the GPU has made the boxes that are awaited. None when none are.
-    std::optional<GlFence> _boundsFence{};
+    // The request of the boxes that are awaited, which copies _boundsBuffer. Reading a buffer waits for everything that writes it, so
+    // the copy is what is read: the GPU may go on with the next calls while the boxes wait there. Pending when some are awaited.
+    GpuReadback _boundsReadback{};
 
     // Whose the boxes that are awaited are.
     std::vector<entt::entity> _awaitedOwners{};

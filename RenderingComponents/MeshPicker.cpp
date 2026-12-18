@@ -1,6 +1,7 @@
 #include "MeshPicker.h"
 
 #include "DataStructures/Frustum.h"
+#include "Platform/GpuReadback.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <glad/gl.h>
@@ -59,14 +60,12 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
     glBindVertexArray(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-    GLuint identifier{};
-    glGetTextureImage(_identifierTexture, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, sizeof(identifier), &identifier);
+    const auto identifier{GpuReadback::ReadTexel<uint32_t>(_identifierTexture, GpuReadback::TexelFormat::UnsignedInteger)};
     if (identifier == 0) {
         return std::nullopt;
     }
 
-    float depth{};
-    glGetTextureImage(_depthTexture, 0, GL_DEPTH_COMPONENT, GL_FLOAT, sizeof(depth), &depth);
+    const auto depth{GpuReadback::ReadTexel<float>(_depthTexture, GpuReadback::TexelFormat::Depth)};
     const auto viewPosition{glm::inverse(projectionMatrix) * glm::vec4{position, depth, 1.f}};
     const glm::vec3 point{viewTransform.Invert().TransformPosition(glm::vec3{viewPosition} / viewPosition.w)};
     return RaycastHit{scene.GetInstanceEntity(identifier - 1), glm::length(glm::vec3{viewPosition} / viewPosition.w), point};

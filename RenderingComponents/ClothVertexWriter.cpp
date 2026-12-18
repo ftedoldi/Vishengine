@@ -79,10 +79,8 @@ void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const 
     glMemoryBarrier(GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
 
     // Some boxes are awaited already: the ones of this call are not asked for.
-    if (!_boundsFence) {
-        glNamedBufferData(_readbackBuffer.GetId(), boundsBytes, nullptr, GL_STREAM_READ);
-        glCopyNamedBufferSubData(_boundsBuffer.GetId(), _readbackBuffer.GetId(), 0, 0, boundsBytes);
-        _boundsFence = GlFence::Insert();
+    if (!_boundsReadback.IsPending()) {
+        _boundsReadback.Request(_boundsBuffer, 0, _sortableBounds.size() * sizeof(uint32_t));
         _awaitedOwners.assign(owners.begin(), owners.end());
     }
 }
@@ -90,13 +88,11 @@ void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const 
 std::span<const ClothBounds> ClothVertexWriter::TakeBounds() {
     _bounds.clear();
     // Asked without waiting.
-    if (!_boundsFence || !_boundsFence->IsSignalled()) {
+    if (!_boundsReadback.IsReady()) {
         return {};
     }
-    _boundsFence.reset();
-
     _sortableBounds.resize(_awaitedOwners.size() * NumbersInABox);
-    glGetNamedBufferSubData(_readbackBuffer.GetId(), 0, static_cast<GLsizeiptr>(_sortableBounds.size() * sizeof(uint32_t)), _sortableBounds.data());
+    _boundsReadback.Take(std::span{_sortableBounds});
     for (auto cloth{0uz}; cloth < _awaitedOwners.size(); ++cloth) {
         const auto* const numbers{_sortableBounds.data() + cloth * NumbersInABox};
         _bounds.push_back({.Owner = _awaitedOwners[cloth],

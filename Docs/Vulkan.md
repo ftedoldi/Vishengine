@@ -88,3 +88,38 @@ done and why.
 - Tests: `ProgramNumbers.EveryResourceHasItsOwnNumber` asks OpenGL for the blocks and samplers of every program and fails when two
   have the same number; `EngineShaders` checks the units of the samplers and the bindings of the blocks against the C++ constants.
 - Not done yet: the build step with `glslangValidator`, and the explicit binding of anything else (nothing else is left without).
+
+## Phase 0.5: the reads of the GPU in one place
+
+- In OpenGL the CPU reads a buffer or a texture where it is (`glGetNamedBufferSubData`, `glGetTextureImage`) and the driver waits for
+  the GPU by itself. In Vulkan (from memory of the specification) a buffer in the memory of the GPU cannot be read by the CPU: after a
+  barrier the GPU copies it (`vkCmdCopyBuffer`) into a buffer in memory that the CPU can map, and the CPU waits for a fence before it
+  looks at that memory. A texture is copied to such a buffer too. Reading is then a request that takes some time.
+- Every read of the engine goes through `GpuReadback` (`Platform/GpuReadback.h`), so that the Vulkan version is one class. Two kinds:
+  - A read that waits: `GpuReadback::ReadBuffer(buffer, firstElement, span)` and `ReadTexel<T>(texture, format)`. For what is not asked
+    every frame. The barrier that the shaders' writes need is inside (it was in `GpuScene::ReadVisibleEntities` only).
+  - A read that does not wait: `Request(buffer, offset, bytes)`, then `IsReady()` in a later frame, then `Take(span)`. It owns the copy
+    buffer and the fence. The copy is of the buffer as it was at the `Request` (a test checks it), as the copy command of Vulkan is.
+- The places, with what each was:
+
+  | Where | Used by | Waits? |
+  |---|---|---|
+  | `GpuParticleBuffers.cpp:152,163` `ReadPositions`, `ReadPreviousPositions` (when stale) | `Translate`, which `PhysicsSystem.cpp:306` calls when the origin moves; tests | yes |
+  | `GpuParticleBuffers.cpp:174,184` `ReadVelocities`, `ReadLinks` | tests, `ReadSearchedParticleCount` | yes |
+  | `MeshStore.cpp:97-100` `Read` (its `Download` helper is gone) | tests | yes |
+  | `GpuScene.cpp:274-275` `ReadVisibleEntities` | tests | yes |
+  | `MeshPicker.cpp:63,68` `Pick` (the texel of the identifier and of the depth) | `MeshPickSystem`, on a click | yes |
+  | `ClothVertexWriter.cpp:82-95` the boxes of the cloths | `ClothMeshSystem` every frame | no: `Request`, `IsReady`, `Take` |
+
+- Not through it: `GpuTimer` (query results, which Vulkan reads from a query pool in its own way) and the reads of the tests, which
+  still call OpenGL directly (they change with the tests, phase 7).
+- What the plan had wrong: it listed the reads of positions, velocities and links as made "when an object moves between solvers". No
+  such code exists yet; `ReadPositions` and `ReadPreviousPositions` run in the engine only for the move of the origin.
+- The picker waits, and in Vulkan it will wait for a whole frame to be submitted. A click can wait for a frame or two, so it can become
+  a read that does not wait: `MeshPickSystem.cpp` already works as a request and a result (`MeshPicking` in `registry.ctx()`), so it would
+  keep the read pending and set the result in a later frame. Not done: the picker draws into one framebuffer, which must not be drawn
+  into again before the texels are taken.
+- Tests: `GpuReadbackTest` (`Tests/OpenGL/GpuReadbackTests.cpp`): buffers, from an element on, what a shader wrote with no barrier of the
+  caller (on this driver it also works without one; the test is for the day it does not), the request and the take, the snapshot, the
+  two texel formats. The reads that moved are covered by the tests that already used them (picking in `RenderPipelineTests`, the boxes in
+  `ClothVertexWriterTests`, the rest in the solver, scene and model tests).
