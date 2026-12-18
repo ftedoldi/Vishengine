@@ -138,4 +138,9 @@ done and why.
   2 has 8 queues for compute and transfer only (what async compute will use, phase 9); families 1, 3, 4 and 5 are for transfer only.
 - The loader warns that it found no layer manifest in the registry: expected with an SDK that is unpacked and not installed.
   `VK_ADD_LAYER_PATH`, set in `main.cpp`, is what makes it find the validation layer.
-- Next: swapchain, pipeline, command buffers, synchronization.
+- Session 2, `Swapchain`: the images shown in the window, and a view of each. OpenGL has them in the default framebuffer of the
+  window and resizes it by itself (`Core/Window.cpp:152`, `:194-203`); in Vulkan the program makes them (format, size, number,
+  present mode) and makes them again when the window changes size. FIFO is `glfwSwapInterval(1)`; the format is UNORM because the
+  engine does no gamma work; the images can be drawn on and copied to, for the blit of `Framebuffer::PresentToWindow`.
+  Run: 3 images, resizes to the new size, a minimized window is skipped, no validation message.
+- Next: pipeline, command buffers, synchronization.

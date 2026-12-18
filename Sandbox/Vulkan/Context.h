@@ -24,6 +24,16 @@ public:
 
     Context& operator=(Context&&) = delete("owns the Vulkan objects");
 
+#pragma region Getters
+
+    [[nodiscard]] VkPhysicalDevice GetPhysicalDevice() const;
+
+    [[nodiscard]] VkSurfaceKHR GetSurface() const;
+
+    [[nodiscard]] VkDevice GetDevice() const;
+
+#pragma endregion
+
 private:
     void _destroy();
 

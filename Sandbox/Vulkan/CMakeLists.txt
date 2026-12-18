@@ -24,8 +24,12 @@ endif()
 
 add_executable(VulkanSandbox
         main.cpp
+        Check.cpp
+        Check.h
         Context.cpp
         Context.h
+        Swapchain.cpp
+        Swapchain.h
 )
 target_link_libraries(VulkanSandbox PRIVATE Vulkan::Vulkan glfw)
 target_compile_features(VulkanSandbox PRIVATE cxx_std_26)

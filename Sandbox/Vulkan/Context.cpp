@@ -1,12 +1,11 @@
 #include "Context.h"
 
-#include <vulkan/vk_enum_string_helper.h>
+#include "Check.h"
 
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
 #include <array>
-#include <format>
 #include <optional>
 #include <print>
 #include <span>
@@ -24,13 +23,6 @@ struct ChosenDevice {
     VkPhysicalDevice device{};
     uint32_t queueFamily{};
 };
-
-// Most Vulkan functions return a result, and nothing happens by itself when it is not a success.
-void Check(const VkResult result, const std::string_view call) {
-    if (result != VK_SUCCESS) {
-        throw std::runtime_error(std::format("{} failed: {}", call, string_VkResult(result)));
-    }
-}
 
 #pragma region The instance and its debug messenger
 
@@ -273,6 +265,22 @@ Context::Context(GLFWwindow* const window) {
 Context::~Context() {
     _destroy();
 }
+
+#pragma region Getters
+
+VkPhysicalDevice Context::GetPhysicalDevice() const {
+    return _physicalDevice;
+}
+
+VkSurfaceKHR Context::GetSurface() const {
+    return _surface;
+}
+
+VkDevice Context::GetDevice() const {
+    return _device;
+}
+
+#pragma endregion
 
 void Context::_destroy() {
     if (_device) {

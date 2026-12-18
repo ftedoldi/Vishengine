@@ -1,9 +1,11 @@
 #include "Context.h"
+#include "Swapchain.h"
 
 #include <vulkan/vulkan.h>
 
 #include <GLFW/glfw3.h>
 
+#include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <print>
@@ -19,6 +21,14 @@ void AddLayerPath() {
     if (!layerDirectory.empty() && std::getenv("VK_ADD_LAYER_PATH") == nullptr) {
         _putenv_s("VK_ADD_LAYER_PATH", layerDirectory.data());
     }
+}
+
+// The size of the window's framebuffer in pixels: 0 while the window is minimized.
+VkExtent2D FramebufferSize(GLFWwindow* const window) {
+    int width{};
+    int height{};
+    glfwGetFramebufferSize(window, &width, &height);
+    return {static_cast<uint32_t>(width), static_cast<uint32_t>(height)};
 }
 
 void Run() {
@@ -39,9 +49,19 @@ void Run() {
     }
 
     const Context context{window};
+    Swapchain swapchain{context, FramebufferSize(window)};
 
     while (glfwWindowShouldClose(window) == GLFW_FALSE) {
         glfwWaitEvents();
+
+        // OpenGL gives the window's framebuffer its new size by itself (Core/Window.cpp:194-203 only takes note of it). A swapchain has the
+        // size it was made with. With a minimized window there is nothing to make. Once frames are drawn, a present or an acquire that
+        // says the swapchain is out of date will replace this look at the size.
+        const VkExtent2D size{FramebufferSize(window)};
+        const VkExtent2D current{swapchain.GetExtent()};
+        if (size.width > 0 && size.height > 0 && (size.width != current.width || size.height != current.height)) {
+            swapchain.Recreate(size);
+        }
     }
 }
 
