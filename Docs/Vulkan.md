@@ -165,4 +165,5 @@ done and why.
   - A minimized window has a surface of 0x0 and no swapchain can have that size: `Swapchain::Recreate` leaves it as it is until the window is back.
 - The layer did not report the buffer barriers when they were taken out (tried), maybe because the buffer comes through a push descriptor: it
   cannot be trusted for them, so they are written from the rules. Not verified further.
-- The sandbox is done (phase 0b of the plan). Next: phase 1, the core in the engine (`GpuDevice`); and the validator step of 0.4.
+- The sandbox is done (phase 0b of the plan). A reading plan for it, from `main.cpp` down, is in `Docs/VulkanSandboxStudy.md`.
+- Next: phase 1, the core in the engine (`GpuDevice`); and the validator step of 0.4.
