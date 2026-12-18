@@ -1,4 +1,6 @@
 #include "Context.h"
+#include "Core/Log.h"
+#include "Renderer.h"
 #include "Swapchain.h"
 
 #include <vulkan/vulkan.h>
@@ -8,14 +10,12 @@
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
-#include <print>
 #include <stdexcept>
 #include <string_view>
 
 namespace {
 
-// The loader looks for the validation layer in the places the SDK registered. An SDK that is only unpacked (build/toolchain) did not
-// register anything: this tells the loader where the layer is. Windows only.
+// An SDK that is only unpacked (build/toolchain) registered no validation layer: this tells the loader where it is. Windows only.
 void AddLayerPath() {
     const std::string_view layerDirectory{VULKAN_LAYER_DIRECTORY};
     if (!layerDirectory.empty() && std::getenv("VK_ADD_LAYER_PATH") == nullptr) {
@@ -50,16 +50,22 @@ void Run() {
 
     const Context context{window};
     Swapchain swapchain{context, FramebufferSize(window)};
+    Renderer renderer{context, swapchain};
 
     while (glfwWindowShouldClose(window) == GLFW_FALSE) {
-        glfwWaitEvents();
+        glfwPollEvents();
+
+        // A minimized window has no framebuffer: there is nothing to draw until it is back.
+        const VkExtent2D size{FramebufferSize(window)};
+        if (size.width == 0 || size.height == 0) {
+            glfwWaitEvents();
+            continue;
+        }
 
         // OpenGL gives the window's framebuffer its new size by itself (Core/Window.cpp:194-203 only takes note of it). A swapchain has the
-        // size it was made with. With a minimized window there is nothing to make. Once frames are drawn, a present or an acquire that
-        // says the swapchain is out of date will replace this look at the size.
-        const VkExtent2D size{FramebufferSize(window)};
+        // size it was made with, and is made again when it is not the window's or when drawing says that it does not fit any more.
         const VkExtent2D current{swapchain.GetExtent()};
-        if (size.width > 0 && size.height > 0 && (size.width != current.width || size.height != current.height)) {
+        if (size.width != current.width || size.height != current.height || !renderer.Draw(swapchain)) {
             swapchain.Recreate(size);
         }
     }
@@ -68,12 +74,12 @@ void Run() {
 }
 
 int main() {
-    int exitCode{0};
+    int exitCode{EXIT_SUCCESS};
     try {
         Run();
     } catch (const std::exception& exception) {
-        std::println(stderr, "{}", exception.what());
-        exitCode = 1;
+        Log::Error("{}", exception.what());
+        exitCode = EXIT_FAILURE;
     }
     // Also destroys the window, after the Context that holds its surface.
     glfwTerminate();

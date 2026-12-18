@@ -1,13 +1,13 @@
 #include "Context.h"
 
 #include "Check.h"
+#include "Core/Log.h"
 
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
 #include <array>
 #include <optional>
-#include <print>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -28,8 +28,11 @@ struct ChosenDevice {
 
 VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(const VkDebugUtilsMessageSeverityFlagBitsEXT severity, const VkDebugUtilsMessageTypeFlagsEXT,
                                              const VkDebugUtilsMessengerCallbackDataEXT* const data, void* const) {
-    const char* const name{severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT ? "error" : "warning"};
-    std::println(stderr, "Vulkan {}: {}", name, data->pMessage);
+    if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
+        Log::Error("Vulkan: {}", data->pMessage);
+    } else {
+        Log::Warning("Vulkan: {}", data->pMessage);
+    }
     // False: the call that caused the message goes on.
     return VK_FALSE;
 }
@@ -62,7 +65,7 @@ VkInstance CreateInstance(const bool hasValidation) {
         .apiVersion = VK_API_VERSION_1_3,
     };
 
-    // What the window system needs to show Vulkan images in a window: GLFW knows which ones.
+    // The extensions that the window system needs to show images in a window: GLFW knows which.
     uint32_t windowExtensionCount{};
     const char* const* const windowExtensions{glfwGetRequiredInstanceExtensions(&windowExtensionCount)};
     const std::span windowExtensionNames{windowExtensions, windowExtensionCount};
@@ -145,7 +148,7 @@ bool HasDeviceExtensions(const VkPhysicalDevice device) {
     });
 }
 
-// What the sandbox will ask the device for: dynamic rendering (no render pass objects) and synchronization2 (the barriers of Vulkan 1.3).
+// Dynamic rendering (no render pass objects) and synchronization2 (the barriers of Vulkan 1.3): what the sandbox asks the device for.
 bool HasFeatures(const VkPhysicalDevice device) {
     VkPhysicalDeviceVulkan13Features features13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &features13};
@@ -157,9 +160,9 @@ void PrintQueueFamilies(const VkPhysicalDevice device) {
     const std::vector<VkQueueFamilyProperties> families{GetQueueFamilies(device)};
     for (uint32_t index{0}; index < families.size(); ++index) {
         const VkQueueFlags flags{families[index].queueFlags};
-        std::println("      family {}: {} queue(s){}{}{}{}", index, families[index].queueCount,
-                     (flags & VK_QUEUE_GRAPHICS_BIT) ? ", graphics" : "", (flags & VK_QUEUE_COMPUTE_BIT) ? ", compute" : "",
-                     (flags & VK_QUEUE_TRANSFER_BIT) ? ", transfer" : "", (flags & VK_QUEUE_SPARSE_BINDING_BIT) ? ", sparse binding" : "");
+        Log::Info("      family {}: {} queue(s){}{}{}{}", index, families[index].queueCount, (flags & VK_QUEUE_GRAPHICS_BIT) ? ", graphics" : "",
+                  (flags & VK_QUEUE_COMPUTE_BIT) ? ", compute" : "", (flags & VK_QUEUE_TRANSFER_BIT) ? ", transfer" : "",
+                  (flags & VK_QUEUE_SPARSE_BINDING_BIT) ? ", sparse binding" : "");
     }
 }
 
@@ -179,9 +182,9 @@ ChosenDevice ChoosePhysicalDevice(const VkInstance instance, const VkSurfaceKHR 
         const bool isSuitable{properties.apiVersion >= VK_API_VERSION_1_3 && queueFamily && HasDeviceExtensions(device) && HasFeatures(device)};
         const bool isDiscrete{properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU};
 
-        std::println("  {}, Vulkan {}.{}.{}, {}", properties.deviceName, VK_API_VERSION_MAJOR(properties.apiVersion),
-                     VK_API_VERSION_MINOR(properties.apiVersion), VK_API_VERSION_PATCH(properties.apiVersion),
-                     isSuitable ? "can run the sandbox" : "cannot run the sandbox");
+        Log::Info("  {}, Vulkan {}.{}.{}, {}", properties.deviceName, VK_API_VERSION_MAJOR(properties.apiVersion),
+                  VK_API_VERSION_MINOR(properties.apiVersion), VK_API_VERSION_PATCH(properties.apiVersion),
+                  isSuitable ? "can run the sandbox" : "cannot run the sandbox");
         PrintQueueFamilies(device);
 
         if (isSuitable && (!chosen || (isDiscrete && !isChosenDiscrete))) {
@@ -229,41 +232,40 @@ VkDevice CreateDevice(const VkPhysicalDevice physicalDevice, const uint32_t queu
 }
 
 Context::Context(GLFWwindow* const window) {
-    try {
-        uint32_t loaderVersion{};
-        Check(vkEnumerateInstanceVersion(&loaderVersion), "vkEnumerateInstanceVersion");
-        std::println("Vulkan loader {}.{}.{}", VK_API_VERSION_MAJOR(loaderVersion), VK_API_VERSION_MINOR(loaderVersion),
-                     VK_API_VERSION_PATCH(loaderVersion));
+    uint32_t loaderVersion{};
+    Check(vkEnumerateInstanceVersion(&loaderVersion), "vkEnumerateInstanceVersion");
+    Log::Info("Vulkan loader {}.{}.{}", VK_API_VERSION_MAJOR(loaderVersion), VK_API_VERSION_MINOR(loaderVersion), VK_API_VERSION_PATCH(loaderVersion));
 
-        const bool hasValidation{HasLayer(ValidationLayer)};
-        if (!hasValidation) {
-            std::println(stderr, "{} not found: nothing checks the Vulkan calls", ValidationLayer);
-        }
-        _instance = CreateInstance(hasValidation);
-        if (hasValidation) {
-            _debugMessenger = CreateMessenger(_instance);
-        }
-        _surface = CreateSurface(_instance, window);
-
-        std::println("GPUs:");
-        const ChosenDevice chosen{ChoosePhysicalDevice(_instance, _surface)};
-        _physicalDevice = chosen.device;
-        _queueFamily = chosen.queueFamily;
-        _device = CreateDevice(_physicalDevice, _queueFamily);
-        vkGetDeviceQueue(_device, _queueFamily, 0, &_queue);
-
-        VkPhysicalDeviceProperties properties{};
-        vkGetPhysicalDeviceProperties(_physicalDevice, &properties);
-        std::println("Using {}, queue family {}", properties.deviceName, _queueFamily);
-    } catch (...) {
-        // The destructor does not run for a constructor that throws.
-        _destroy();
-        throw;
+    const bool hasValidation{HasLayer(ValidationLayer)};
+    if (!hasValidation) {
+        Log::Warning("{} not found: nothing checks the Vulkan calls", ValidationLayer);
     }
+    _instance = CreateInstance(hasValidation);
+    if (hasValidation) {
+        _debugMessenger = CreateMessenger(_instance);
+    }
+    _surface = CreateSurface(_instance, window);
+
+    Log::Info("GPUs:");
+    const ChosenDevice chosen{ChoosePhysicalDevice(_instance, _surface)};
+    _physicalDevice = chosen.device;
+    _queueFamily = chosen.queueFamily;
+    _device = CreateDevice(_physicalDevice, _queueFamily);
+    vkGetDeviceQueue(_device, _queueFamily, 0, &_queue);
+
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(_physicalDevice, &properties);
+    Log::Info("Using {}, queue family {}", properties.deviceName, _queueFamily);
 }
 
 Context::~Context() {
-    _destroy();
+    // Reverse order of creation. A constructor that threw leaves the rest to the end of the program.
+    vkDestroyDevice(_device, nullptr);
+    vkDestroySurfaceKHR(_instance, _surface, nullptr);
+    if (_debugMessenger != VK_NULL_HANDLE) {
+        DestroyMessenger(_instance, _debugMessenger);
+    }
+    vkDestroyInstance(_instance, nullptr);
 }
 
 #pragma region Getters
@@ -280,19 +282,12 @@ VkDevice Context::GetDevice() const {
     return _device;
 }
 
-#pragma endregion
-
-void Context::_destroy() {
-    if (_device) {
-        vkDestroyDevice(_device, nullptr);
-    }
-    if (_surface) {
-        vkDestroySurfaceKHR(_instance, _surface, nullptr);
-    }
-    if (_debugMessenger) {
-        DestroyMessenger(_instance, _debugMessenger);
-    }
-    if (_instance) {
-        vkDestroyInstance(_instance, nullptr);
-    }
+uint32_t Context::GetQueueFamily() const {
+    return _queueFamily;
 }
+
+VkQueue Context::GetQueue() const {
+    return _queue;
+}
+
+#pragma endregion

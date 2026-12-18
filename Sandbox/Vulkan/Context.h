@@ -6,9 +6,8 @@
 
 struct GLFWwindow;
 
-// What Vulkan needs before anything is drawn: the link with the driver (instance), the window's surface, the GPU chosen, the
-// connection to it (device) and the queue where its commands are sent. OpenGL does all of this inside the context that GLFW makes
-// (Core/Window.cpp). See "Phase 0b" in Docs/Vulkan.md.
+// What Vulkan needs before anything is drawn: the instance, the surface, the GPU, the device and its queue. OpenGL has all of it
+// inside the context that GLFW makes (Core/Window.cpp). See "Phase 0b" in Docs/Vulkan.md.
 class Context {
 public:
     // Throws if no GPU can do what the sandbox needs.
@@ -32,11 +31,13 @@ public:
 
     [[nodiscard]] VkDevice GetDevice() const;
 
+    [[nodiscard]] uint32_t GetQueueFamily() const;
+
+    [[nodiscard]] VkQueue GetQueue() const;
+
 #pragma endregion
 
 private:
-    void _destroy();
-
     VkInstance _instance{};
 
     // None when the validation layer is not found.

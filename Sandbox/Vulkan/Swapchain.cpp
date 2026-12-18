@@ -2,28 +2,25 @@
 
 #include "Check.h"
 #include "Context.h"
+#include "Core/Log.h"
 
 #include <vulkan/vk_enum_string_helper.h>
 
 #include <algorithm>
 #include <cstdint>
 #include <limits>
-#include <print>
 #include <stdexcept>
 #include <vector>
 
 namespace {
 
-// FIFO is the one mode that every GPU has: an image waits its turn and is shown at the next refresh of the display. It is what
-// glfwSwapInterval(1) asks for (Core/Window.cpp:98); SetVSync(false) there is IMMEDIATE here.
+// FIFO is the one mode every GPU has: what glfwSwapInterval(1) asks for (Core/Window.cpp:98).
 constexpr VkPresentModeKHR PresentMode{VK_PRESENT_MODE_FIFO_KHR};
 
-// Written to the images and to the shader outputs, and shown, as they are: UNORM. The engine does no gamma work anywhere, as the
-// default framebuffer of OpenGL does none unless GL_FRAMEBUFFER_SRGB is on, and it is not. An _SRGB format would convert on every write.
+// UNORM, as the engine does no gamma work: an _SRGB format would convert on every write.
 constexpr VkFormat PreferredFormat{VK_FORMAT_B8G8R8A8_UNORM};
 
-// Written with commands that draw (COLOR_ATTACHMENT) and with the commands that copy (TRANSFER_DST): the engine draws its scene into a
-// framebuffer of its own, and Framebuffer::PresentToWindow blits it onto the window (Platform/Framebuffer.cpp:125-127).
+// To draw on, and to copy to: the blit of Framebuffer::PresentToWindow (Platform/Framebuffer.cpp:125-127).
 constexpr VkImageUsageFlags ImageUsage{VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT};
 
 VkSurfaceFormatKHR ChooseFormat(const VkPhysicalDevice physicalDevice, const VkSurfaceKHR surface) {
@@ -44,14 +41,13 @@ void PrintPresentModes(const VkPhysicalDevice physicalDevice, const VkSurfaceKHR
     std::vector<VkPresentModeKHR> modes(count);
     Check(vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, &count, modes.data()), "vkGetPhysicalDeviceSurfacePresentModesKHR");
 
-    std::println("Present modes:");
+    Log::Info("Present modes:");
     for (const VkPresentModeKHR mode : modes) {
-        std::println("  {}{}", string_VkPresentModeKHR(mode), mode == PresentMode ? " (used)" : "");
+        Log::Info("  {}{}", string_VkPresentModeKHR(mode), mode == PresentMode ? " (used)" : "");
     }
 }
 
-// The window system may fix the size of the images to the one of the window, or leave it to the program: then it says so with the
-// largest value in both directions.
+// The window system either fixes the size of the images to the window's, or leaves it to us with the largest value in both directions.
 VkExtent2D ChooseExtent(const VkSurfaceCapabilitiesKHR& capabilities, const VkExtent2D framebufferSize) {
     if (capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()) {
         return capabilities.currentExtent;
@@ -76,34 +72,60 @@ VkImageView CreateImageView(const VkDevice device, const VkImage image, const Vk
     return view;
 }
 
+VkSemaphore MakeSemaphore(const VkDevice device) {
+    const VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    VkSemaphore semaphore{};
+    Check(vkCreateSemaphore(device, &info, nullptr, &semaphore), "vkCreateSemaphore");
+    return semaphore;
+}
+
 }
 
 Swapchain::Swapchain(const Context& context, const VkExtent2D framebufferSize) : _context{context} {
-    try {
-        PrintPresentModes(_context.GetPhysicalDevice(), _context.GetSurface());
-        _create(framebufferSize);
-    } catch (...) {
-        // The destructor does not run for a constructor that throws.
-        _destroy();
-        throw;
-    }
+    PrintPresentModes(_context.GetPhysicalDevice(), _context.GetSurface());
+    _create(framebufferSize);
 }
 
 Swapchain::~Swapchain() {
-    _destroy();
+    _destroyPerImageObjects();
+    vkDestroySwapchainKHR(_context.GetDevice(), _swapchain, nullptr);
 }
 
 void Swapchain::Recreate(const VkExtent2D framebufferSize) {
-    // The GPU may still be drawing on the images that go. Nothing is submitted yet, so this is only a habit; when frames are in
-    // flight, a fence per frame says when an image is free, and waiting for everything becomes the slow way to do it.
+    // The GPU may still draw on the images that go. Waiting for all of it is the slow way: with frames in flight, a fence says when
+    // an image is free.
     Check(vkDeviceWaitIdle(_context.GetDevice()), "vkDeviceWaitIdle");
-    _destroyImageViews();
+    _destroyPerImageObjects();
     _create(framebufferSize);
+}
+
+#pragma region Getters
+
+VkSwapchainKHR Swapchain::GetHandle() const {
+    return _swapchain;
 }
 
 VkExtent2D Swapchain::GetExtent() const {
     return _extent;
 }
+
+VkFormat Swapchain::GetFormat() const {
+    return _format;
+}
+
+VkImage Swapchain::GetImage(const uint32_t index) const {
+    return _images[index];
+}
+
+VkImageView Swapchain::GetImageView(const uint32_t index) const {
+    return _imageViews[index];
+}
+
+VkSemaphore Swapchain::GetRenderFinishedSemaphore(const uint32_t index) const {
+    return _renderFinished[index];
+}
+
+#pragma endregion
 
 void Swapchain::_create(const VkExtent2D framebufferSize) {
     const VkDevice device{_context.GetDevice()};
@@ -119,8 +141,7 @@ void Swapchain::_create(const VkExtent2D framebufferSize) {
     const VkSurfaceFormatKHR format{ChooseFormat(physicalDevice, surface)};
     const VkExtent2D extent{ChooseExtent(capabilities, framebufferSize)};
 
-    // One more than the least, so that the program is not made to wait for the display to give an image back. maxImageCount is 0
-    // when there is no largest number.
+    // One more than the least, so that the program is not made to wait for the display. maxImageCount is 0 when there is no largest.
     uint32_t imageCount{capabilities.minImageCount + 1};
     if (capabilities.maxImageCount > 0) {
         imageCount = std::min(imageCount, capabilities.maxImageCount);
@@ -142,18 +163,19 @@ void Swapchain::_create(const VkExtent2D framebufferSize) {
         .presentMode = PresentMode,
         // Pixels hidden by another window need not be drawn.
         .clipped = VK_TRUE,
-        // The swapchain that this one replaces, none the first time: the driver can reuse what it holds.
+        // The swapchain that this one replaces (none the first time): the driver can reuse what it holds.
         .oldSwapchain = _swapchain,
     };
 
     VkSwapchainKHR swapchain{};
     Check(vkCreateSwapchainKHR(device, &info, nullptr, &swapchain), "vkCreateSwapchainKHR");
-    // A swapchain that was handed over as the old one still exists, and is destroyed by hand.
+    // The old one was only handed over: it is destroyed by hand.
     if (_swapchain != VK_NULL_HANDLE) {
         vkDestroySwapchainKHR(device, _swapchain, nullptr);
     }
     _swapchain = swapchain;
     _extent = extent;
+    _format = format.format;
 
     uint32_t actualCount{};
     Check(vkGetSwapchainImagesKHR(device, _swapchain, &actualCount, nullptr), "vkGetSwapchainImagesKHR");
@@ -162,22 +184,20 @@ void Swapchain::_create(const VkExtent2D framebufferSize) {
 
     for (const VkImage image : _images) {
         _imageViews.push_back(CreateImageView(device, image, format.format));
+        _renderFinished.push_back(MakeSemaphore(device));
     }
 
-    std::println("Swapchain {}x{}, {}, {}, {} images", _extent.width, _extent.height, string_VkFormat(format.format),
-                 string_VkPresentModeKHR(PresentMode), _images.size());
+    Log::Info("Swapchain {}x{}, {}, {}, {} images", _extent.width, _extent.height, string_VkFormat(format.format), string_VkPresentModeKHR(PresentMode),
+              _images.size());
 }
 
-void Swapchain::_destroyImageViews() {
+void Swapchain::_destroyPerImageObjects() {
     for (const VkImageView view : _imageViews) {
         vkDestroyImageView(_context.GetDevice(), view, nullptr);
     }
     _imageViews.clear();
-}
-
-void Swapchain::_destroy() {
-    _destroyImageViews();
-    if (_swapchain != VK_NULL_HANDLE) {
-        vkDestroySwapchainKHR(_context.GetDevice(), _swapchain, nullptr);
+    for (const VkSemaphore semaphore : _renderFinished) {
+        vkDestroySemaphore(_context.GetDevice(), semaphore, nullptr);
     }
+    _renderFinished.clear();
 }

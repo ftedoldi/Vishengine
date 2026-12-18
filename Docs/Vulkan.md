@@ -143,4 +143,12 @@ done and why.
   present mode) and makes them again when the window changes size. FIFO is `glfwSwapInterval(1)`; the format is UNORM because the
   engine does no gamma work; the images can be drawn on and copied to, for the blit of `Framebuffer::PresentToWindow`.
   Run: 3 images, resizes to the new size, a minimized window is skipped, no validation message.
-- Next: pipeline, command buffers, synchronization.
+- Session 3, `Pipeline` and `Renderer`: the triangle. A pipeline is the shaders and all the state of a draw as one object, made once
+  (OpenGL sets that state with `glEnable` and the like before each draw, `Core/Window.cpp:105-109`). The shaders are GLSL compiled to
+  SPIR-V by `glslc` at build time. The commands of a frame are recorded in a command buffer and then sent to the queue; the image goes
+  through acquire, draw, present, ordered by two semaphores and a fence. The viewport has a negative height, so that y points up as in
+  OpenGL, and the triangle has the same winding and culling as the engine's OpenGL.
+- One frame is in flight: the CPU waits for the fence of the last frame at the start of `Renderer::Draw`. Two frames in flight come next.
+- The sandbox follows `claude-skills/cpp-modern-ecs`, since phases 1-4 are written from it: `Log` and `Paths` of the engine are
+  compiled into it, helpers are functions, a constructor that throws ends the program.
+- Next: two frames in flight, then a compute shader that writes a buffer that the triangle reads.
