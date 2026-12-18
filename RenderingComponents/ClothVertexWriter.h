@@ -89,12 +89,13 @@ private:
     // The cloths of the last Write().
     GlBuffer _clothBuffer{GlBuffer::Create()};
 
-    // What the shader finds of the boxes that are awaited: see Bounds in the shader.
+    // What the shader finds of the boxes: see Bounds in the shader. It stays on the GPU: only the copy of it is read.
     GlBuffer _boundsBuffer{GlBuffer::Create()};
 
-    // What it writes while the boxes of an earlier call are awaited, which nobody reads: reading a buffer waits for everything that
-    // writes it, also what was asked after the boxes that are wanted.
-    GlBuffer _unreadBoundsBuffer{GlBuffer::Create()};
+    // The boxes that are awaited, copied from _boundsBuffer. Reading a buffer waits for everything that writes it, so this one is
+    // written by nothing else: the GPU may go on with the next calls while the boxes wait here. It is made for reading, so that the
+    // driver keeps it in memory of the CPU from the start (a buffer that the shader writes and the CPU reads is moved there by it).
+    GlBuffer _readbackBuffer{GlBuffer::Create()};
 
     // Signalled when the GPU has made the boxes that are awaited. None when none are.
     std::optional<GlFence> _boundsFence{};

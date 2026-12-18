@@ -61,16 +61,15 @@ void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const 
         std::ranges::fill(box.first(3), std::numeric_limits<uint32_t>::max());
         std::ranges::fill(box.last(3), 0u);
     }
-    const auto areBoundsAwaited{_boundsFence.has_value()};
-    const auto boundsBuffer{areBoundsAwaited ? _unreadBoundsBuffer.GetId() : _boundsBuffer.GetId()};
-    glNamedBufferData(boundsBuffer, static_cast<GLsizeiptr>(_sortableBounds.size() * sizeof(uint32_t)), _sortableBounds.data(), GL_DYNAMIC_READ);
+    const auto boundsBytes{static_cast<GLsizeiptr>(_sortableBounds.size() * sizeof(uint32_t))};
+    glNamedBufferData(_boundsBuffer.GetId(), boundsBytes, _sortableBounds.data(), GL_DYNAMIC_COPY);
 
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PositionBinding, particles.Positions);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PreviousPositionBinding, particles.PreviousPositions);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ClothBinding, _clothBuffer.GetId());
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, VertexBinding, vertices.Positions);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, NormalBinding, vertices.Normals);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BoundsBinding, boundsBuffer);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, BoundsBinding, _boundsBuffer.GetId());
 
     // A row of invocations for each cloth, as long as the cloth with the most vertices needs.
     const auto mostVertices{std::ranges::max(cloths, {}, &ClothToWrite::VertexCount).VertexCount};
@@ -85,7 +84,10 @@ void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const 
     // What is drawn, read back or sent next sees what it wrote.
     glMemoryBarrier(GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
 
-    if (!areBoundsAwaited) {
+    // Some boxes are awaited already: the ones of this call are not asked for.
+    if (!_boundsFence) {
+        glNamedBufferData(_readbackBuffer.GetId(), boundsBytes, nullptr, GL_STREAM_READ);
+        glCopyNamedBufferSubData(_boundsBuffer.GetId(), _readbackBuffer.GetId(), 0, 0, boundsBytes);
         _boundsFence = GlFence::Insert();
         _awaitedOwners.assign(owners.begin(), owners.end());
     }
@@ -100,7 +102,7 @@ std::span<const ClothBounds> ClothVertexWriter::TakeBounds() {
     _boundsFence.reset();
 
     _sortableBounds.resize(_awaitedOwners.size() * NumbersInABox);
-    glGetNamedBufferSubData(_boundsBuffer.GetId(), 0, static_cast<GLsizeiptr>(_sortableBounds.size() * sizeof(uint32_t)), _sortableBounds.data());
+    glGetNamedBufferSubData(_readbackBuffer.GetId(), 0, static_cast<GLsizeiptr>(_sortableBounds.size() * sizeof(uint32_t)), _sortableBounds.data());
     for (auto cloth{0uz}; cloth < _awaitedOwners.size(); ++cloth) {
         const auto* const numbers{_sortableBounds.data() + cloth * NumbersInABox};
         _bounds.push_back({.Owner = _awaitedOwners[cloth],
