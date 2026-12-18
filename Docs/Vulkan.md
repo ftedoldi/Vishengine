@@ -123,3 +123,19 @@ done and why.
   caller (on this driver it also works without one; the test is for the day it does not), the request and the take, the snapshot, the
   two texel formats. The reads that moved are covered by the tests that already used them (picking in `RenderPipelineTests`, the boxes in
   `ClothVertexWriterTests`, the rest in the solver, scene and model tests).
+
+## Phase 0b: the Vulkan sandbox
+
+- `Sandbox/Vulkan` (target `VulkanSandbox`) is a program outside the engine, to write Vulkan from the start. It is built when the
+  Vulkan SDK is found: `VULKAN_SDK`, `VISHENGINE_VULKAN_SDK`, or an unpacked SDK in `build/toolchain/VulkanSDK`.
+- Session 1, `Context`: instance (with the validation layer and a debug messenger), surface, physical device, device, queue.
+  OpenGL does all of it inside the context that GLFW makes (`Core/Window.cpp`): the driver chooses the GPU, makes the one queue
+  and switches on every feature of 4.6. In Vulkan each step is written, the features are asked for by name, and what was
+  created is destroyed in the reverse order (the validation layer reports what is left).
+- A function that returns a list is called twice (the count, then the list); a create info struct starts with `sType` and
+  `pNext`, a chain of structs extends it (`VkPhysicalDeviceVulkan13Features` after `VkPhysicalDeviceFeatures2`).
+- Run on the RTX 4050 Laptop: one GPU with six queue families. Family 0 has 16 queues for graphics, compute and transfer; family
+  2 has 8 queues for compute and transfer only (what async compute will use, phase 9); families 1, 3, 4 and 5 are for transfer only.
+- The loader warns that it found no layer manifest in the registry: expected with an SDK that is unpacked and not installed.
+  `VK_ADD_LAYER_PATH`, set in `main.cpp`, is what makes it find the validation layer.
+- Next: swapchain, pipeline, command buffers, synchronization.
