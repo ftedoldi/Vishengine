@@ -47,8 +47,8 @@ constexpr std::array PresentationExtensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 using VE::Bindings::BindingCount;
 
 struct ChosenDevice {
-    VkPhysicalDevice device{};
-    uint32_t queueFamily{};
+    VkPhysicalDevice Device{};
+    uint32_t QueueFamily{};
 };
 
 #pragma region The instance and its debug messenger
@@ -265,7 +265,7 @@ ChosenDevice ChoosePhysicalDevice(const VkInstance instance, const bool canPrese
         vkGetPhysicalDeviceProperties(device, &properties);
         const bool isDiscrete{properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU};
         if (!chosen || (isDiscrete && !isChosenDiscrete)) {
-            chosen = ChosenDevice{device, *FindQueueFamily(instance, device, canPresent)};
+            chosen = ChosenDevice{.Device = device, .QueueFamily = *FindQueueFamily(instance, device, canPresent)};
             isChosenDiscrete = isDiscrete;
         }
     }
@@ -386,8 +386,8 @@ GpuDevice::GpuDevice(const bool canPresent) {
         _messenger = CreateMessenger(_instance);
     }
     const ChosenDevice chosen{ChoosePhysicalDevice(_instance, canPresent)};
-    _physicalDevice = chosen.device;
-    _queueFamily = chosen.queueFamily;
+    _physicalDevice = chosen.Device;
+    _queueFamily = chosen.QueueFamily;
     vkGetPhysicalDeviceProperties(_physicalDevice, &_properties);
     _device = CreateDevice(_physicalDevice, _queueFamily, canPresent);
     vkGetDeviceQueue(_device, _queueFamily, 0, &_queue);
@@ -532,7 +532,7 @@ void GpuDevice::BeginFrame() {
 uint64_t GpuDevice::EndFrame(const VkSemaphore signalWhenDone) {
     const uint64_t serial{Submit(signalWhenDone)};
     _frameSerials[_frameIndex] = serial;
-    _frameIndex = (_frameIndex + 1) % FramesInFlight;
+    _frameIndex = (_frameIndex + 1) % VE::Gpu::FramesInFlight;
     return serial;
 }
 

@@ -17,7 +17,7 @@ using VE::Vulkan::Check;
 
 VkImageUsageFlags ToVulkan(const GpuImageUsage usage) {
     VkImageUsageFlags flags{VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT};
-    const auto has{[usage](const GpuImageUsage wanted) { return (static_cast<uint32_t>(usage) & static_cast<uint32_t>(wanted)) != 0; }};
+    const auto has{[usage](const GpuImageUsage wanted) { return (std::to_underlying(usage) & std::to_underlying(wanted)) != 0; }};
     flags |= has(GpuImageUsage::Sampled) ? VK_IMAGE_USAGE_SAMPLED_BIT : 0;
     flags |= has(GpuImageUsage::ColorAttachment) ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0;
     flags |= has(GpuImageUsage::DepthAttachment) ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : 0;
@@ -33,7 +33,7 @@ GpuImage::GpuImage(GpuDevice& device, const GpuImageSpec& spec)
       _width{spec.Width},
       _height{spec.Height},
       _mipLevels{spec.MipLevels},
-      _isSampled{(static_cast<uint32_t>(spec.Usage) & static_cast<uint32_t>(GpuImageUsage::Sampled)) != 0} {
+      _isSampled{(std::to_underlying(spec.Usage) & std::to_underlying(GpuImageUsage::Sampled)) != 0} {
     const VkImageCreateInfo imageInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_2D,
@@ -48,8 +48,7 @@ GpuImage::GpuImage(GpuDevice& device, const GpuImageSpec& spec)
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
     // An image that is drawn on has memory of its own, as the allocator advises.
-    const bool isAttachment{(static_cast<uint32_t>(spec.Usage) & (static_cast<uint32_t>(GpuImageUsage::ColorAttachment) |
-                                                                    static_cast<uint32_t>(GpuImageUsage::DepthAttachment))) != 0};
+    const bool isAttachment{(std::to_underlying(spec.Usage) & std::to_underlying(GpuImageUsage::ColorAttachment | GpuImageUsage::DepthAttachment)) != 0};
     const VmaAllocationCreateInfo allocationInfo{
         .flags = isAttachment ? static_cast<VmaAllocationCreateFlags>(VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT) : 0u,
         .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,

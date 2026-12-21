@@ -154,7 +154,7 @@ void GpuSwapchain::Present() {
     } else {
         Check(presented, "vkQueuePresentKHR");
     }
-    _frameSlot = (_frameSlot + 1) % GpuDevice::FramesInFlight;
+    _frameSlot = (_frameSlot + 1) % VE::Gpu::FramesInFlight;
     _hasImage = false;
 }
 

@@ -74,15 +74,13 @@ public:
 
     [[nodiscard]] std::size_t GetCount() const;
 
-    // The buffers with the vertices of all the meshes, where the ones of a mesh start at its BaseVertex: three floats for each position and
-    // each normal, two for each texture coordinate, a 32-bit integer for each index (from its FirstIndex). Without storage until the
-    // first mesh is added. They change when a mesh is added: ask again at every frame.
-    // For who moves the vertices of a mesh on the GPU, without bringing them to the CPU: it writes the positions and the normals, and says
-    // where the vertices are now with SetBounds().
+    // The buffers of all the meshes, as VE::Mesh::VertexFormats says, and indices of 32 bits: a mesh starts at its BaseVertex and at
+    // its FirstIndex. Without storage until a mesh is added, and other buffers when one is: ask again at every frame.
     [[nodiscard]] const GpuBuffer& GetPositionBuffer() const;
 
     [[nodiscard]] const GpuBuffer& GetTextureCoordBuffer() const;
 
+    // Who moves the vertices of a mesh on the GPU writes its positions and its normals, and says where they are now with SetBounds().
     [[nodiscard]] const GpuBuffer& GetNormalBuffer() const;
 
     [[nodiscard]] const GpuBuffer& GetIndexBuffer() const;

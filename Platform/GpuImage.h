@@ -5,6 +5,7 @@
 #include <vulkan/vulkan_core.h>
 
 #include <cstdint>
+#include <utility>
 
 struct VmaAllocation_T;
 
@@ -18,7 +19,7 @@ enum class GpuImageUsage : uint32_t {
 };
 
 [[nodiscard]] constexpr GpuImageUsage operator|(const GpuImageUsage first, const GpuImageUsage second) {
-    return static_cast<GpuImageUsage>(static_cast<uint32_t>(first) | static_cast<uint32_t>(second));
+    return static_cast<GpuImageUsage>(std::to_underlying(first) | std::to_underlying(second));
 }
 
 struct GpuImageSpec {

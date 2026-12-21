@@ -28,7 +28,7 @@ struct Overloaded : Visits... {
 }
 
 GpuColliders::GpuColliders(GpuDevice& device)
-    : _device{device}, _colliderBuffer{device, GpuBufferUsage::Storage, VE::GpuParticle::PlaceholderBytes}, _meshNodeBuffer{device, GpuBufferUsage::Storage},
+    : _device{device}, _colliderBuffer{device, GpuBufferUsage::Storage}, _meshNodeBuffer{device, GpuBufferUsage::Storage},
       _meshVertexBuffer{device, GpuBufferUsage::Storage} {}
 
 #pragma region Colliders

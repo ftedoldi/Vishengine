@@ -4,9 +4,16 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 // What the device and the objects made with it agree on.
 namespace VE::Gpu {
+
+// How many frames the CPU may be ahead of the GPU.
+constexpr uint32_t FramesInFlight{2};
+
+// For the bytes of a buffer that are bound: all of them, from the offset on.
+constexpr std::size_t WholeBuffer{std::numeric_limits<std::size_t>::max()};
 
 // The staging memory is made in chunks of this size, or of the size of what is sent when that is larger.
 constexpr std::size_t StagingChunkBytes{16u << 20};

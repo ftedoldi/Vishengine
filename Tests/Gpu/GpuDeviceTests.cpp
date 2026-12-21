@@ -67,7 +67,7 @@ TEST_F(GpuDeviceTest, ARetiredObjectIsDestroyedOnceTheGpuHasPassedIt) {
 
 TEST_F(GpuDeviceTest, FramesWaitForTheOnesBefore) {
     auto& device{Device()};
-    for (uint32_t frame{0}; frame < GpuDevice::FramesInFlight * 3; ++frame) {
+    for (uint32_t frame{0}; frame < VE::Gpu::FramesInFlight * 3; ++frame) {
         device.BeginFrame();
         device.EndFrame();
     }

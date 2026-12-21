@@ -26,7 +26,7 @@ static_assert(offsetof(SolveConstants, FirstConstraint) == 0 && offsetof(SolveCo
 GpuConstraints::GpuConstraints(GpuDevice& device, const std::filesystem::path& spirvDirectory)
     : _device{device},
       _pipeline{GpuPipeline::Compute(device, spirvDirectory / "ParticleConstraints.spv")},
-      _sortedBuffer{device, GpuBufferUsage::Storage, VE::GpuParticle::PlaceholderBytes},
+      _sortedBuffer{device, GpuBufferUsage::Storage},
       _drawnBuffer{device, GpuBufferUsage::Storage} {}
 
 #pragma region Constraints

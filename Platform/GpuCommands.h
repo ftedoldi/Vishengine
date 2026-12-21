@@ -15,7 +15,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <optional>
 #include <span>
 
@@ -48,8 +47,6 @@ struct GpuCommandStatistics {
 class GpuCommands {
 public:
     explicit GpuCommands(GpuDevice& device);
-
-    static constexpr std::size_t WholeBuffer{std::numeric_limits<std::size_t>::max()};
 
 #pragma region Buffers
 
@@ -94,9 +91,9 @@ public:
 #pragma region Resources of the shaders
 
     // The buffer, or a part of it, that the shaders find at a number of Bindings.h.
-    void BindStorageBuffer(uint32_t binding, const GpuBuffer& buffer, std::size_t offset = 0, std::size_t bytes = WholeBuffer);
+    void BindStorageBuffer(uint32_t binding, const GpuBuffer& buffer, std::size_t offset = 0, std::size_t bytes = VE::Gpu::WholeBuffer);
 
-    void BindUniformBuffer(uint32_t binding, const GpuBuffer& buffer, std::size_t offset = 0, std::size_t bytes = WholeBuffer);
+    void BindUniformBuffer(uint32_t binding, const GpuBuffer& buffer, std::size_t offset = 0, std::size_t bytes = VE::Gpu::WholeBuffer);
 
     // The image that the shaders find at a sampler number of Bindings.h, read with the sampler. A depth image is read as a shadow map.
     void BindTexture(uint32_t binding, const GpuImage& image, GpuSampler sampler);

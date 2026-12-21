@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Platform/GpuConstants.h"
 #include "Platform/GpuSampler.h"
 
 #include <vulkan/vulkan_core.h>
@@ -15,11 +16,8 @@ struct VmaAllocator_T;
 
 class GpuCommands;
 
-// The GPU as the engine uses it: the link with the driver, the device, the queue and the memory allocator, and the clock of what was
-// sent to the GPU. A resource of the engine, that lives longer than every object made with it. OpenGL has all of it in the context
-// of the window.
-// What is sent is counted: each submission has a serial, and the GPU says which it has finished (a timeline semaphore). What the
-// GPU may still use is not destroyed but retired, with the serial of the commands that may use it. See "Phase 1" in Docs/Vulkan.md.
+// The GPU as the engine uses it: the driver, the device, the queue, the memory, and the count of what was sent (the serials), by which
+// what may still be in use is destroyed late. It outlives every object made with it. See "Phase 1" in Docs/Vulkan.md.
 class GpuDevice {
 public:
     // canPresent: the device must be able to show images in a window (GLFW must be initialized). Throws when there is no GPU that can run
@@ -118,9 +116,6 @@ public:
 
 #pragma endregion
 
-    // How many frames the CPU may be ahead of the GPU.
-    static constexpr uint32_t FramesInFlight{2};
-
 private:
     struct Retired {
         uint64_t Serial{};
@@ -180,7 +175,7 @@ private:
     uint64_t _lastId{0};
 
     // The serial of the last submission of each frame in flight.
-    std::array<uint64_t, FramesInFlight> _frameSerials{};
+    std::array<uint64_t, VE::Gpu::FramesInFlight> _frameSerials{};
 
     uint32_t _frameIndex{0};
 

@@ -126,9 +126,8 @@ void SetupLighting(const GpuBuffer& lightBuffer, const Transform& viewTransform,
 }
 
 ScenePassSystem::ScenePassSystem(GpuDevice& device)
-    // Hardware depth comparison: sampling returns the lit fraction, bilinearly filtered over 2x2 texels (free PCF). The sampler is apart from
-    // the image so that the same image can still be displayed as a plain depth image, e.g. in a debug view. Outside the shadow map everything is
-    // lit: the border depth is the far plane, and PCF taps no longer wrap around.
+    // The depth is compared when it is sampled, and the result filtered over 2x2 texels (free PCF). Outside the shadow map everything is
+    // lit: the border is the far plane. See "Review" in Docs/Vulkan.md.
     : _shadowMapSampler{device.GetSampler({.MinFilter = TextureFilter::Linear,
                                            .MagFilter = TextureFilter::Linear,
                                            .WrapU = TextureWrap::ClampToBorder,

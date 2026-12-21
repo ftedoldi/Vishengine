@@ -17,7 +17,7 @@ using VE::Vulkan::Check;
 
 VkBufferUsageFlags ToVulkan(const GpuBufferUsage usage) {
     VkBufferUsageFlags flags{VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
-    const auto has{[usage](const GpuBufferUsage wanted) { return (static_cast<uint32_t>(usage) & static_cast<uint32_t>(wanted)) != 0; }};
+    const auto has{[usage](const GpuBufferUsage wanted) { return (std::to_underlying(usage) & std::to_underlying(wanted)) != 0; }};
     flags |= has(GpuBufferUsage::Storage) ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT : 0;
     flags |= has(GpuBufferUsage::Uniform) ? VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT : 0;
     flags |= has(GpuBufferUsage::Vertex) ? VK_BUFFER_USAGE_VERTEX_BUFFER_BIT : 0;

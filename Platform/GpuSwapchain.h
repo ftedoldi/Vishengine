@@ -10,9 +10,8 @@
 
 struct GLFWwindow;
 
-// The images that are shown in a window, one after the other. A frame draws on one of them: GetImage() gives it, Present() sends the
-// frame and shows it. OpenGL has them in the default framebuffer of the window (glfwSwapBuffers); Vulkan has the program make them, and
-// again when the window changes size. See "Phase 2" in Docs/Vulkan.md.
+// The images that are shown in a window: GetImage() gives the one of this frame, Present() sends the frame and shows it. Vulkan has the
+// program make them, and again when the window changes size (OpenGL: the default framebuffer). See "Phase 2" in Docs/Vulkan.md.
 class GpuSwapchain {
 public:
     // The device must have been made to present (GpuDevice(true)), and outlives this.
@@ -79,7 +78,7 @@ private:
     std::vector<GpuImage> _images{};
 
     // Signalled when the image of a frame can be written: one for each frame in flight.
-    std::array<VkSemaphore, GpuDevice::FramesInFlight> _imageAvailable{};
+    std::array<VkSemaphore, VE::Gpu::FramesInFlight> _imageAvailable{};
 
     // Signalled when the commands that draw on an image are done: one for each image.
     std::vector<VkSemaphore> _renderFinished{};

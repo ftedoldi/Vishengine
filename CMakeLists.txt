@@ -203,8 +203,11 @@ if(MSVC)
     # /utf-8: sources are UTF-8 (e.g. the degree sign shown in the inspector).
     target_compile_options(${PROJECT_NAME}Core PUBLIC /W4 /utf-8)
 else()
-    # A Vulkan struct is filled by the names of the fields it needs (designated initializers), the others are 0 on purpose.
-    target_compile_options(${PROJECT_NAME}Core PUBLIC -Wall -Wextra -Wpedantic -Wno-missing-field-initializers)
+    target_compile_options(${PROJECT_NAME}Core PUBLIC -Wall -Wextra -Wpedantic)
+    # A Vulkan struct is filled by the names of the fields it needs (designated initializers), the others are 0 on purpose: the files
+    # that call Vulkan do not hear of the fields they leave out.
+    file(GLOB VULKAN_SOURCES CONFIGURE_DEPENDS Platform/*.cpp Editor/ImGuiVulkanBackend.cpp)
+    set_source_files_properties(${VULKAN_SOURCES} PROPERTIES COMPILE_OPTIONS -Wno-missing-field-initializers)
 endif()
 
 # -----------------------------

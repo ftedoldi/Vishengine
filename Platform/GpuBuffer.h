@@ -7,6 +7,7 @@
 #include <ranges>
 #include <span>
 #include <type_traits>
+#include <utility>
 
 struct VmaAllocation_T;
 
@@ -22,12 +23,11 @@ enum class GpuBufferUsage : uint32_t {
 };
 
 [[nodiscard]] constexpr GpuBufferUsage operator|(const GpuBufferUsage first, const GpuBufferUsage second) {
-    return static_cast<GpuBufferUsage>(static_cast<uint32_t>(first) | static_cast<uint32_t>(second));
+    return static_cast<GpuBufferUsage>(std::to_underlying(first) | std::to_underlying(second));
 }
 
-// A block of GPU memory that the shaders read and write, and the CPU only reaches with the commands of GpuCommands. One made by default
-// holds none; one that was made with a device has no storage until it is given some. What a buffer holds is lost when it is given
-// another storage. OpenGL: a buffer object.
+// A block of GPU memory that the shaders read and write, and the CPU only reaches with the commands of GpuCommands: a buffer object of
+// OpenGL. It has no storage until it is given some, and what it holds is lost when it is given another.
 class GpuBuffer {
 public:
     GpuBuffer() = default;
@@ -64,7 +64,7 @@ public:
 
 #pragma endregion
 
-    // Writes bytes at offset, in the order of the commands.
+    // Writes bytes at offset, in the order of the commands. const: it is the storage that stays, as for an image that is drawn on.
     void Update(std::size_t offset, std::span<const std::byte> bytes) const;
 
     // Writes elements from the element firstElement on.

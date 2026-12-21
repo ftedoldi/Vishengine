@@ -49,7 +49,7 @@ GpuParticleSolver::GpuParticleSolver(GpuDevice& device, const std::filesystem::p
       _integrateShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleIntegrate.spv")},
       _velocityShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleVelocities.spv")},
       _stepBuffer{device, GpuBufferUsage::Uniform, sizeof(StepUniforms)},
-      _fixedMoveBuffer{device, GpuBufferUsage::Storage, VE::GpuParticle::PlaceholderBytes} {
+      _fixedMoveBuffer{device, GpuBufferUsage::Storage} {
     static_assert(sizeof(FixedMove) == 32);
     static_assert(sizeof(StepUniforms) == 80 && offsetof(StepUniforms, ParticleCount) == 16 && offsetof(StepUniforms, StepSlack) == 76,
                   "as the std140 layout of the Step block of ParticleStep.glsl");

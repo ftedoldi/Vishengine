@@ -517,7 +517,7 @@ void GpuCommands::_bindBuffer(const uint32_t binding, const GpuBuffer& buffer, c
     _bindings[binding] = {
         .Buffer = buffer.HasStorage() ? buffer.GetHandle() : _placeholders.GetBuffer(),
         .Offset = offset,
-        .Range = bytes == WholeBuffer ? VK_WHOLE_SIZE : bytes,
+        .Range = bytes == VE::Gpu::WholeBuffer ? VK_WHOLE_SIZE : bytes,
     };
     for (auto& dirty : _dirtyBindings) {
         dirty |= 1u << binding;
