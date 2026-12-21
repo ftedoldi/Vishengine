@@ -165,7 +165,9 @@ void GpuImage::_retire() {
     // The image of someone else has no device here, and the owner destroys it.
     if (_device != nullptr && _image != VK_NULL_HANDLE) {
         // Nothing is bound to it any more, and its layout is not known any more.
-        _device->GetCommands()._forgetImage(_image, _view);
+        auto& commands{_device->GetCommands()};
+        commands.Unbind(*this);
+        commands.Discard(*this);
         // Commands that were recorded may still use it.
         _device->Retire([allocator = _device->GetAllocator(), device = _device->GetDevice(), image = _image, view = _view, allocation = _allocation] {
             vkDestroyImageView(device, view, nullptr);

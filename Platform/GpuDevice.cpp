@@ -5,6 +5,7 @@
 #include "Platform/GpuBindings.h"
 #include "Platform/GpuCommands.h"
 #include "Platform/GpuConstants.h"
+#include "Platform/GpuStagingMemory.h"
 #include "Platform/RenderFormats.h"
 #include "Platform/VulkanCheck.h"
 #include "Platform/VulkanTypes.h"
@@ -25,6 +26,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -405,7 +407,8 @@ GpuDevice::GpuDevice(const bool canPresent) {
     _pipelineLayout = CreatePipelineLayout(_device, _descriptorSetLayout);
     _pushDescriptorFunction = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(_device, "vkCmdPushDescriptorSetKHR"));
 
-    _commands = std::make_unique<GpuCommands>(*this);
+    _staging = std::make_unique<GpuStagingMemory>(*this);
+    _commands = std::make_unique<GpuCommands>(*this, *_staging);
     Log::Info("Vulkan {}.{}.{} on {}{}", VK_API_VERSION_MAJOR(_properties.apiVersion), VK_API_VERSION_MINOR(_properties.apiVersion),
               VK_API_VERSION_PATCH(_properties.apiVersion), _properties.deviceName, hasValidation ? ", with validation" : "");
 }
@@ -414,6 +417,7 @@ GpuDevice::~GpuDevice() {
     // A constructor that threw leaves the rest to the end of the program.
     vkDeviceWaitIdle(_device);
     _commands.reset();
+    _staging.reset();
     for (auto& retired : _retired) {
         retired.Destroy();
     }
@@ -439,8 +443,22 @@ GpuCommands& GpuDevice::GetCommands() {
     return *_commands;
 }
 
+VkCommandBuffer GpuDevice::GetCommandBuffer() {
+    if (_openCommandBuffer == VK_NULL_HANDLE) {
+        _openCommandBuffer = _acquireCommandBuffer();
+        constexpr VkCommandBufferBeginInfo beginInfo{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+        Check(vkBeginCommandBuffer(_openCommandBuffer, &beginInfo), "vkBeginCommandBuffer");
+    }
+    return _openCommandBuffer;
+}
+
 uint64_t GpuDevice::Submit(const VkSemaphore signalWhenDone) {
-    const VkCommandBuffer commandBuffer{_commands->_end()};
+    // What the recorder has open on a render target is recorded first: nothing can follow in this command buffer.
+    _commands->EndRendering();
+    const VkCommandBuffer commandBuffer{std::exchange(_openCommandBuffer, VkCommandBuffer{})};
+    if (commandBuffer != VK_NULL_HANDLE) {
+        Check(vkEndCommandBuffer(commandBuffer), "vkEndCommandBuffer");
+    }
     const uint64_t serial{_nextSerial++};
 
     // The timeline counts this submission, and what presents an image waits for the other.
@@ -461,7 +479,6 @@ uint64_t GpuDevice::Submit(const VkSemaphore signalWhenDone) {
     Check(vkQueueSubmit2(_queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2");
     _imageWaits.clear();
 
-    _commands->_onSubmitted(serial);
     if (commandBuffer != VK_NULL_HANDLE) {
         _sentCommandBuffers.push_back({commandBuffer, serial});
     }
@@ -586,7 +603,7 @@ void GpuDevice::CollectGarbage() {
         _freeCommandBuffers.push_back(sent.CommandBuffer);
         return true;
     });
-    _commands->_onCompleted(completed);
+    _staging->Trim(completed);
 }
 
 #pragma region Getters

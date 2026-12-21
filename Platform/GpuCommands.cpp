@@ -62,7 +62,7 @@ VkClearColorValue ClearColorOf(const glm::vec4 color, const bool isUnsignedInteg
 
 }
 
-GpuCommands::GpuCommands(GpuDevice& device) : _device{device}, _placeholders{device}, _staging{device}, _readback{device} {
+GpuCommands::GpuCommands(GpuDevice& device, GpuStagingMemory& staging) : _device{device}, _placeholders{device}, _staging{staging}, _readback{device} {
     for (uint32_t binding{0}; binding < FirstSamplerBinding; ++binding) {
         _bindings[binding].Buffer = _placeholders.GetBuffer();
     }
@@ -248,6 +248,20 @@ VkImageLayout GpuCommands::PrepareToSample(const GpuImage& image) {
     return layout;
 }
 
+void GpuCommands::PrepareToPresent(const GpuImage& image) {
+    _endRendering();
+    _flushClearOf(image.GetHandle());
+    _transition(image, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+}
+
+void GpuCommands::Discard(const GpuImage& image) {
+    // Inside the scope of a render target its images have the layout of the scope: it ends first.
+    if (_isInTarget(image.GetHandle())) {
+        _endRendering();
+    }
+    _layouts.Forget(image.GetHandle());
+}
+
 #pragma endregion
 
 #pragma region Resources of the shaders
@@ -278,13 +292,41 @@ void GpuCommands::BindTexture(const uint32_t binding, const GpuImage& image, con
 
 void GpuCommands::BindVertexBuffer(const uint32_t binding, const GpuBuffer& buffer, const std::size_t offset) {
     assert(binding < _vertexBuffers.size());
-    _vertexBuffers[binding] = {.Buffer = buffer.HasStorage() ? buffer.GetHandle() : _placeholders.GetBuffer(), .Offset = offset};
+    _vertexBuffers[binding] = {.Buffer = buffer.HasStorage() ? buffer.GetHandle() : _placeholders.GetBuffer(),
+                               .BufferId = buffer.HasStorage() ? buffer.GetId() : 0,
+                               .Offset = offset};
     _areVertexBuffersPushed = false;
 }
 
 void GpuCommands::BindIndexBuffer(const GpuBuffer& buffer) {
-    _indexBuffer = buffer.HasStorage() ? buffer.GetHandle() : _placeholders.GetBuffer();
+    _indexBuffer = {.Buffer = buffer.HasStorage() ? buffer.GetHandle() : _placeholders.GetBuffer(), .BufferId = buffer.HasStorage() ? buffer.GetId() : 0};
     _isIndexBufferPushed = false;
+}
+
+void GpuCommands::Rebind(const GpuBuffer& buffer) {
+    assert(buffer.HasStorage());
+    _bindStorage(buffer.GetId(), buffer.GetHandle(), buffer.GetId());
+}
+
+void GpuCommands::Unbind(const GpuBuffer& buffer) {
+    _bindStorage(buffer.GetId(), _placeholders.GetBuffer(), 0);
+}
+
+void GpuCommands::Unbind(const GpuImage& image) {
+    // An image that is drawn on is not any more: its last commands are recorded first.
+    if (_isInTarget(image.GetHandle())) {
+        _endRendering();
+        _target = {};
+        _pendingClear.reset();
+    }
+    for (uint32_t binding{FirstSamplerBinding}; binding < BindingCount; ++binding) {
+        if (_bindings[binding].Image == image.GetHandle() || _bindings[binding].View == image.GetView()) {
+            _bindings[binding] = _placeholderOf(binding);
+            for (auto& dirty : _dirtyBindings) {
+                dirty |= 1u << binding;
+            }
+        }
+    }
 }
 
 #pragma endregion
@@ -293,6 +335,11 @@ void GpuCommands::BindIndexBuffer(const GpuBuffer& buffer) {
 
 void GpuCommands::Use(const GpuPipeline& pipeline) {
     _pipelines[BindPointIndex(pipeline.GetBindPoint())] = pipeline.GetHandle();
+}
+
+void GpuCommands::Unbind(const GpuPipeline& pipeline) {
+    // The command buffer may keep it bound: it is not destroyed before the commands recorded with it are done.
+    std::ranges::replace(_pipelines, pipeline.GetHandle(), VkPipeline{});
 }
 
 void GpuCommands::Dispatch(const uint32_t groupCountX, const uint32_t groupCountY, const uint32_t groupCountZ) {
@@ -377,6 +424,12 @@ void GpuCommands::DrawIndexedIndirect(const GpuBuffer& commands, const std::size
     vkCmdDrawIndexedIndirect(commandBuffer, commands.GetHandle(), offset, drawCount, sizeof(VkDrawIndexedIndirectCommand));
 }
 
+void GpuCommands::EndRendering() {
+    _endRendering();
+    // A clear that no draw followed is done all the same.
+    _flushClear();
+}
+
 VkCommandBuffer GpuCommands::BeginRenderingForOthers() {
     const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     if (!_isRendering) {
@@ -401,13 +454,13 @@ GpuCommandStatistics GpuCommands::GetStatistics() const {
     return statistics;
 }
 
-#pragma region For the device and the objects of the GPU
+#pragma region Recording
 
 VkCommandBuffer GpuCommands::_getCommandBuffer() {
-    if (_commandBuffer == VK_NULL_HANDLE) {
-        _commandBuffer = _device._acquireCommandBuffer();
-        constexpr VkCommandBufferBeginInfo beginInfo{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-        Check(vkBeginCommandBuffer(_commandBuffer, &beginInfo), "vkBeginCommandBuffer");
+    _commandBuffer = _device.GetCommandBuffer();
+    // The serial changes when the device sends: the command buffer is another one.
+    if (const uint64_t serial{_device.GetCurrentSerial()}; serial != _serial) {
+        _serial = serial;
         // What a command buffer finds: no pipeline, no push constants, no descriptors, no state. They are given when they are needed.
         _boundPipelines.fill(VK_NULL_HANDLE);
         _arePushConstantsPushed = false;
@@ -427,110 +480,42 @@ VkCommandBuffer GpuCommands::_getCommandBuffer() {
     return _commandBuffer;
 }
 
-VkCommandBuffer GpuCommands::_end() {
-    _endRendering();
-    // A clear that no draw followed is done all the same.
-    _flushClear();
-    const VkCommandBuffer commandBuffer{_commandBuffer};
-    if (commandBuffer != VK_NULL_HANDLE) {
-        Check(vkEndCommandBuffer(commandBuffer), "vkEndCommandBuffer");
-        _commandBuffer = VK_NULL_HANDLE;
+void GpuCommands::_bindBuffer(const uint32_t binding, const GpuBuffer& buffer, const std::size_t offset, const std::size_t bytes) {
+    _bindings[binding] = {
+        .Buffer = buffer.HasStorage() ? buffer.GetHandle() : _placeholders.GetBuffer(),
+        .BufferId = buffer.HasStorage() ? buffer.GetId() : 0,
+        .Offset = offset,
+        .Range = bytes == VE::Gpu::WholeBuffer ? VK_WHOLE_SIZE : bytes,
+    };
+    for (auto& dirty : _dirtyBindings) {
+        dirty |= 1u << binding;
     }
-    return commandBuffer;
 }
 
-void GpuCommands::_onSubmitted(const uint64_t serial) {
-    _staging.OnSubmitted(serial);
-}
-
-void GpuCommands::_onCompleted(const uint64_t completedSerial) {
-    _staging.Trim(completedSerial);
-}
-
-void GpuCommands::_replaceBuffer(const VkBuffer oldBuffer, const VkBuffer newBuffer) {
-    // A buffer that had no storage was bound to nothing.
-    if (oldBuffer == VK_NULL_HANDLE) {
+void GpuCommands::_bindStorage(const uint64_t bufferId, const VkBuffer storage, const uint64_t newId) {
+    // A buffer without storage was bound as nothing: no binding is its own.
+    if (bufferId == 0) {
         return;
     }
-    const VkBuffer replacement{newBuffer != VK_NULL_HANDLE ? newBuffer : _placeholders.GetBuffer()};
     for (uint32_t binding{0}; binding < FirstSamplerBinding; ++binding) {
-        if (_bindings[binding].Buffer == oldBuffer) {
-            _bindings[binding].Buffer = replacement;
+        if (_bindings[binding].BufferId == bufferId) {
+            _bindings[binding].Buffer = storage;
+            _bindings[binding].BufferId = newId;
             for (auto& dirty : _dirtyBindings) {
                 dirty |= 1u << binding;
             }
         }
     }
     for (auto& vertexBuffer : _vertexBuffers) {
-        if (vertexBuffer.Buffer == oldBuffer) {
-            vertexBuffer.Buffer = replacement;
+        if (vertexBuffer.BufferId == bufferId) {
+            vertexBuffer.Buffer = storage;
+            vertexBuffer.BufferId = newId;
             _areVertexBuffersPushed = false;
         }
     }
-    if (_indexBuffer == oldBuffer) {
-        _indexBuffer = replacement;
+    if (_indexBuffer.BufferId == bufferId) {
+        _indexBuffer = {.Buffer = storage, .BufferId = newId};
         _isIndexBufferPushed = false;
-    }
-}
-
-void GpuCommands::_forgetImage(const VkImage image, const VkImageView view) {
-    // An image that is drawn on is not any more: its last commands are recorded first.
-    if (_isInTarget(image)) {
-        _endRendering();
-        _target = {};
-        _pendingClear.reset();
-    }
-    for (uint32_t binding{FirstSamplerBinding}; binding < BindingCount; ++binding) {
-        if (_bindings[binding].Image == image || _bindings[binding].View == view) {
-            _bindings[binding] = _placeholderOf(binding);
-            for (auto& dirty : _dirtyBindings) {
-                dirty |= 1u << binding;
-            }
-        }
-    }
-    _layouts.Forget(image);
-}
-
-void GpuCommands::_forgetPipeline(const VkPipeline pipeline) {
-    // The command buffer may keep it bound: it is not destroyed before the commands recorded with it are done.
-    std::ranges::replace(_pipelines, pipeline, VkPipeline{});
-}
-
-void GpuCommands::_prepareToPresent(const GpuImage& image) {
-    _endRendering();
-    _flushClearOf(image.GetHandle());
-    _transition(image, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-}
-
-void GpuCommands::_endRendering() {
-    if (!_isRendering) {
-        return;
-    }
-    vkCmdEndRendering(_commandBuffer);
-    _isRendering = false;
-    // What was drawn on can be read by the shaders: the next one that does needs no change of layout.
-    for (const TargetImage& color : std::span{_target.Colors}.first(_target.ColorCount)) {
-        if (color.IsSampled) {
-            _transitionImage(color.Image, color.Aspect, 1, ReadLayoutOf(false));
-        }
-    }
-    if (_target.HasDepth && _target.Depth.IsSampled) {
-        _transitionImage(_target.Depth.Image, _target.Depth.Aspect, 1, ReadLayoutOf(true));
-    }
-}
-
-#pragma endregion
-
-#pragma region Recording
-
-void GpuCommands::_bindBuffer(const uint32_t binding, const GpuBuffer& buffer, const std::size_t offset, const std::size_t bytes) {
-    _bindings[binding] = {
-        .Buffer = buffer.HasStorage() ? buffer.GetHandle() : _placeholders.GetBuffer(),
-        .Offset = offset,
-        .Range = bytes == VE::Gpu::WholeBuffer ? VK_WHOLE_SIZE : bytes,
-    };
-    for (auto& dirty : _dirtyBindings) {
-        dirty |= 1u << binding;
     }
 }
 
@@ -675,7 +660,7 @@ void GpuCommands::_prepareToDraw() {
         _areVertexBuffersPushed = true;
     }
     if (!_isIndexBufferPushed) {
-        vkCmdBindIndexBuffer(_commandBuffer, _indexBuffer != VK_NULL_HANDLE ? _indexBuffer : _placeholders.GetBuffer(), 0, VK_INDEX_TYPE_UINT32);
+        vkCmdBindIndexBuffer(_commandBuffer, _indexBuffer.Buffer != VK_NULL_HANDLE ? _indexBuffer.Buffer : _placeholders.GetBuffer(), 0, VK_INDEX_TYPE_UINT32);
         _isIndexBufferPushed = true;
     }
     _hasPendingReads = true;
@@ -726,6 +711,23 @@ void GpuCommands::_beginRendering() {
     vkCmdBeginRendering(commandBuffer, &renderingInfo);
     ++_statistics.RenderScopes;
     _isRendering = true;
+}
+
+void GpuCommands::_endRendering() {
+    if (!_isRendering) {
+        return;
+    }
+    vkCmdEndRendering(_commandBuffer);
+    _isRendering = false;
+    // What was drawn on can be read by the shaders: the next one that does needs no change of layout.
+    for (const TargetImage& color : std::span{_target.Colors}.first(_target.ColorCount)) {
+        if (color.IsSampled) {
+            _transitionImage(color.Image, color.Aspect, 1, ReadLayoutOf(false));
+        }
+    }
+    if (_target.HasDepth && _target.Depth.IsSampled) {
+        _transitionImage(_target.Depth.Image, _target.Depth.Aspect, 1, ReadLayoutOf(true));
+    }
 }
 
 void GpuCommands::_flushClear() {

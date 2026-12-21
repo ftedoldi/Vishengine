@@ -74,6 +74,9 @@ public:
 
 #pragma region Getters
 
+    // A number that no other buffer of the device has, the same for as long as it lives: its storage and its handle can change.
+    [[nodiscard]] uint64_t GetId() const;
+
     // Null when it has no storage.
     [[nodiscard]] VkBuffer GetHandle() const;
 
@@ -91,6 +94,8 @@ private:
     void _retire();
 
     GpuDevice* _device{nullptr};
+
+    uint64_t _id{0};
 
     GpuBufferUsage _usage{};
 

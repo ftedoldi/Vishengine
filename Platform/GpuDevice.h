@@ -15,9 +15,11 @@
 struct VmaAllocator_T;
 
 class GpuCommands;
+class GpuStagingMemory;
 
-// The GPU as the engine uses it: the driver, the device, the queue, the memory, and the count of what was sent (the serials), by which
-// what may still be in use is destroyed late. It outlives every object made with it. See "Phase 1" in Docs/Vulkan.md.
+// The GPU as the engine uses it: the driver, the device, the queue, the memory, the command buffer that is sent next, and the count of
+// what was sent (the serials), by which what may still be in use is destroyed late. It outlives every object made with it. See "Phase 1"
+// in Docs/Vulkan.md.
 class GpuDevice {
 public:
     // canPresent: the device must be able to show images in a window (GLFW must be initialized). Throws when there is no GPU that can run
@@ -38,6 +40,9 @@ public:
 
     // Where what is asked of the GPU is recorded. Nothing is sent until Submit().
     [[nodiscard]] GpuCommands& GetCommands();
+
+    // The command buffer that the next Submit() sends, begun if it was not: for what writes commands in it (GpuCommands, a timer).
+    [[nodiscard]] VkCommandBuffer GetCommandBuffer();
 
     // Sends what was recorded since the last time. Does not wait. Returns its serial. Also with nothing recorded: the serial goes on.
     // signalWhenDone: a semaphore that presenting an image waits for, signalled when the commands are done.
@@ -128,9 +133,7 @@ private:
         uint64_t Serial{};
     };
 
-    friend class GpuCommands;
-
-    // The command buffer where GpuCommands records: a recycled one, or a new one.
+    // A command buffer that the GPU is done with, or a new one.
     [[nodiscard]] VkCommandBuffer _acquireCommandBuffer();
 
     VkInstance _instance{};
@@ -153,6 +156,9 @@ private:
     VkSemaphore _timeline{};
 
     VkCommandPool _commandPool{};
+
+    // The one being recorded: none until something asks for it, and none again when it is sent.
+    VkCommandBuffer _openCommandBuffer{};
 
     std::vector<VkCommandBuffer> _freeCommandBuffers{};
 
@@ -181,6 +187,8 @@ private:
 
     std::vector<Retired> _retired{};
 
-    // Last: it uses everything above, and is destroyed before it.
+    // The last two: they use everything above, and are destroyed before it. The recorder copies through the staging memory.
+    std::unique_ptr<GpuStagingMemory> _staging{};
+
     std::unique_ptr<GpuCommands> _commands{};
 };

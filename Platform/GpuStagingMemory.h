@@ -33,11 +33,9 @@ public:
 
     GpuStagingMemory& operator=(GpuStagingMemory&&) = delete("owns memory of the GPU");
 
-    // Space for bytes, which the commands that are recorded now read.
+    // Space for bytes, which the commands that are recorded now read. A chunk remembers the serial of those commands, which the device
+    // gives: nobody has to say when they are sent.
     [[nodiscard]] GpuStagingSpace Allocate(std::size_t bytes);
-
-    // The commands that read what was allocated since the last time were sent, with this serial.
-    void OnSubmitted(uint64_t serial);
 
     // Frees the chunks that the GPU is done with and that nothing used for a while.
     void Trim(uint64_t completedSerial);

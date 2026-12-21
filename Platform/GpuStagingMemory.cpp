@@ -21,9 +21,6 @@ constexpr std::size_t Alignment{256};
 // A chunk is freed when this many submissions passed since the one that read it: about two seconds of frames.
 constexpr uint64_t IdleSubmissions{120};
 
-// The serial of a chunk that the commands being recorded read: they are not sent yet.
-constexpr uint64_t Recording{0};
-
 std::size_t AlignUp(const std::size_t value, const std::size_t alignment) {
     return (value + alignment - 1) / alignment * alignment;
 }
@@ -36,8 +33,8 @@ struct GpuStagingMemory::Chunk {
     std::byte* Mapped{};
     std::size_t Size{};
     std::size_t Used{};
-    // The submission whose commands read it.
-    uint64_t Serial{Recording};
+    // The submission whose commands read it: the one being recorded, or one that was sent.
+    uint64_t Serial{};
 };
 
 GpuStagingMemory::GpuStagingMemory(GpuDevice& device) : _device{device} {}
@@ -51,9 +48,10 @@ GpuStagingMemory::~GpuStagingMemory() {
 
 GpuStagingSpace GpuStagingMemory::Allocate(const std::size_t bytes) {
     // A chunk that the commands being recorded already read, with room.
+    const uint64_t recording{_device.GetCurrentSerial()};
     for (Chunk& chunk : _chunks) {
         const std::size_t offset{AlignUp(chunk.Used, Alignment)};
-        if (chunk.Serial == Recording && offset + bytes <= chunk.Size) {
+        if (chunk.Serial == recording && offset + bytes <= chunk.Size) {
             chunk.Used = offset + bytes;
             return {.Buffer = chunk.Buffer, .Offset = offset, .Mapped = chunk.Mapped + offset};
         }
@@ -62,28 +60,20 @@ GpuStagingSpace GpuStagingMemory::Allocate(const std::size_t bytes) {
     // Else the first that the GPU is done with, large enough: the ones after it stay unused, and are freed.
     const uint64_t completed{_device.GetCompletedSerial()};
     auto found{std::ranges::find_if(_chunks, [completed, bytes](const Chunk& chunk) {
-        return chunk.Serial != Recording && chunk.Serial <= completed && chunk.Size >= bytes;
+        return chunk.Serial <= completed && chunk.Size >= bytes;
     })};
     if (found == _chunks.end()) {
         _chunks.push_back(_makeChunk(std::max(VE::Gpu::StagingChunkBytes, AlignUp(bytes, Alignment))));
         found = std::prev(_chunks.end());
     }
     found->Used = bytes;
-    found->Serial = Recording;
+    found->Serial = recording;
     return {.Buffer = found->Buffer, .Offset = 0, .Mapped = found->Mapped};
-}
-
-void GpuStagingMemory::OnSubmitted(const uint64_t serial) {
-    for (Chunk& chunk : _chunks) {
-        if (chunk.Serial == Recording) {
-            chunk.Serial = serial;
-        }
-    }
 }
 
 void GpuStagingMemory::Trim(const uint64_t completedSerial) {
     std::erase_if(_chunks, [this, completedSerial](const Chunk& chunk) {
-        if (chunk.Serial == Recording || chunk.Serial + IdleSubmissions > completedSerial) {
+        if (chunk.Serial + IdleSubmissions > completedSerial) {
             return false;
         }
         vmaDestroyBuffer(_device.GetAllocator(), chunk.Buffer, chunk.Allocation);
@@ -94,9 +84,10 @@ void GpuStagingMemory::Trim(const uint64_t completedSerial) {
 #pragma region Getters
 
 std::size_t GpuStagingMemory::GetPendingBytes() const {
+    const uint64_t recording{_device.GetCurrentSerial()};
     std::size_t bytes{0};
     for (const Chunk& chunk : _chunks) {
-        bytes += chunk.Serial == Recording ? chunk.Used : 0;
+        bytes += chunk.Serial == recording ? chunk.Used : 0;
     }
     return bytes;
 }

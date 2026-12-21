@@ -46,7 +46,8 @@ struct GpuCommandStatistics {
 // is bound stays bound, and barriers and layout changes are made when they are needed. See "Phase 1" and "Phase 2" in Docs/Vulkan.md.
 class GpuCommands {
 public:
-    explicit GpuCommands(GpuDevice& device);
+    // staging: the memory of the device that the updates too large for a command are copied through.
+    GpuCommands(GpuDevice& device, GpuStagingMemory& staging);
 
 #pragma region Buffers
 
@@ -91,6 +92,13 @@ public:
     // editor). An image that is bound or drawn on needs no such call.
     VkImageLayout PrepareToSample(const GpuImage& image);
 
+    // Leaves an image of a window as showing it needs: the swapchain asks for it before the image is presented.
+    void PrepareToPresent(const GpuImage& image);
+
+    // What an image holds is not needed any more, and its next use starts from nothing: glInvalidateTexImage. An image says it when it
+    // dies, and the swapchain for the image that it takes.
+    void Discard(const GpuImage& image);
+
 #pragma endregion
 
 #pragma region Resources of the shaders
@@ -108,12 +116,24 @@ public:
 
     void BindIndexBuffer(const GpuBuffer& buffer);
 
+    // What is bound to a buffer is bound to the storage that it has now: the buffer says it when it is given another one.
+    void Rebind(const GpuBuffer& buffer);
+
+    // Nothing is bound to a buffer any more, as after glDeleteBuffers: the buffer says it when it loses its storage.
+    void Unbind(const GpuBuffer& buffer);
+
+    // No number holds an image any more, and it is not the render target any more: the image says it when it dies.
+    void Unbind(const GpuImage& image);
+
 #pragma endregion
 
 #pragma region Pipelines and dispatches
 
     // The pipeline of the next dispatches, or of the next draws: glUseProgram.
     void Use(const GpuPipeline& pipeline);
+
+    // A pipeline is in use no more, and the next dispatch or draw needs another: the pipeline says it when it dies.
+    void Unbind(const GpuPipeline& pipeline);
 
     // The values of the block PushConstants of the pipeline in use.
     template<VE::PushConstants::Block Constants>
@@ -143,6 +163,10 @@ public:
     // drawCount commands of the buffer, one after the other from offset, each five integers of indexed drawing: glMultiDrawElementsIndirect.
     void DrawIndexedIndirect(const GpuBuffer& commands, std::size_t offset, uint32_t drawCount);
 
+    // Ends what is open on the render target: its scope, and a clear that no draw followed. What comes next is recorded outside of it.
+    // The device asks for it before it sends the commands, and so does what writes commands of its own that cannot be in a scope.
+    void EndRendering();
+
     // The command buffer, with the render target begun: for what draws with commands of its own (the interface of the editor). What it
     // leaves bound is not known after: the next draw binds everything again.
     [[nodiscard]] VkCommandBuffer BeginRenderingForOthers();
@@ -152,17 +176,11 @@ public:
     [[nodiscard]] GpuCommandStatistics GetStatistics() const;
 
 private:
-    // The device and the objects of the GPU tell the recorder what happens to them, with the functions of the first region below.
-    friend class GpuBuffer;
-    friend class GpuDevice;
-    friend class GpuImage;
-    friend class GpuPipeline;
-    friend class GpuSwapchain;
-    friend class GpuTimer;
-
     // What is bound at a number: a buffer, or an image and its sampler.
     struct Binding {
         VkBuffer Buffer{};
+        // The id of the buffer that the storage is of: 0 for the placeholder.
+        uint64_t BufferId{};
         VkDeviceSize Offset{};
         VkDeviceSize Range{VK_WHOLE_SIZE};
         VkImage Image{};
@@ -175,6 +193,7 @@ private:
 
     struct BoundVertexBuffer {
         VkBuffer Buffer{};
+        uint64_t BufferId{};
         VkDeviceSize Offset{};
     };
 
@@ -198,40 +217,15 @@ private:
         bool HasDepth{false};
     };
 
-#pragma region For the device and the objects of the GPU
-
-    // The command buffer where this records, begun if it was not.
-    [[nodiscard]] VkCommandBuffer _getCommandBuffer();
-
-    // Ends the command buffer and gives it, null if nothing was recorded. The device sends it.
-    [[nodiscard]] VkCommandBuffer _end();
-
-    // The device sent what was recorded, with this serial.
-    void _onSubmitted(uint64_t serial);
-
-    // The GPU is done with the submissions up to this serial.
-    void _onCompleted(uint64_t completedSerial);
-
-    // What was bound as oldBuffer is bound as newBuffer (null: as nothing).
-    void _replaceBuffer(VkBuffer oldBuffer, VkBuffer newBuffer);
-
-    // An image is destroyed: nothing is bound to it any more, and its layout is forgotten.
-    void _forgetImage(VkImage image, VkImageView view);
-
-    // A pipeline is destroyed: it is in use no more, and the next dispatch or draw needs another.
-    void _forgetPipeline(VkPipeline pipeline);
-
-    // Leaves an image of a window as showing it needs.
-    void _prepareToPresent(const GpuImage& image);
-
-    // Ends the scope of the render target, if one is begun: for what cannot be inside it, like a copy or a reset of queries.
-    void _endRendering();
-
-#pragma endregion
-
 #pragma region Recording
 
+    // The command buffer of the device. When it is another one than the last time, what this pushed in the last one is pushed again.
+    [[nodiscard]] VkCommandBuffer _getCommandBuffer();
+
     void _bindBuffer(uint32_t binding, const GpuBuffer& buffer, std::size_t offset, std::size_t bytes);
+
+    // What is bound to the buffer with an id is bound to a storage, as the buffer newId (0: as nothing).
+    void _bindStorage(uint64_t bufferId, VkBuffer storage, uint64_t newId);
 
     // What a sampler number holds while no image is bound to it.
     [[nodiscard]] Binding _placeholderOf(uint32_t binding) const;
@@ -252,6 +246,9 @@ private:
 
     // Begins the scope of the render target, which clears what is to be cleared.
     void _beginRendering();
+
+    // Ends the scope of the render target, if one is begun: for what cannot be inside it, like a copy.
+    void _endRendering();
 
     // Clears what is to be cleared now, in a scope of its own: when the target changes, or the commands end.
     void _flushClear();
@@ -278,7 +275,10 @@ private:
 
     GpuDevice& _device;
 
+    // The command buffer of the device, as it was when this last asked for it, and the serial that it will be sent with.
     VkCommandBuffer _commandBuffer{};
+
+    uint64_t _serial{0};
 
     // What the shaders find at each number: they stay when a command buffer ends, as the bindings of OpenGL stay.
     std::array<Binding, VE::Bindings::BindingCount> _bindings{};
@@ -308,7 +308,7 @@ private:
 
     std::array<BoundVertexBuffer, VE::Gpu::MaxVertexBuffers> _vertexBuffers{};
 
-    VkBuffer _indexBuffer{};
+    BoundVertexBuffer _indexBuffer{};
 
     bool _areVertexBuffersPushed{false};
 
@@ -334,7 +334,7 @@ private:
 
     GpuPlaceholders _placeholders;
 
-    GpuStagingMemory _staging;
+    GpuStagingMemory& _staging;
 
     // Where Read() and ReadImage() copy to, and the CPU reads from.
     GpuHostBuffer _readback;

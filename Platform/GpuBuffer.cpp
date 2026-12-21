@@ -28,7 +28,7 @@ VkBufferUsageFlags ToVulkan(const GpuBufferUsage usage) {
 
 }
 
-GpuBuffer::GpuBuffer(GpuDevice& device, const GpuBufferUsage usage) : _device{&device}, _usage{usage} {}
+GpuBuffer::GpuBuffer(GpuDevice& device, const GpuBufferUsage usage) : _device{&device}, _id{device.MakeId()}, _usage{usage} {}
 
 GpuBuffer::GpuBuffer(GpuDevice& device, const GpuBufferUsage usage, const std::size_t bytes) : GpuBuffer{device, usage} {
     Reallocate(bytes);
@@ -40,6 +40,7 @@ GpuBuffer::~GpuBuffer() {
 
 GpuBuffer::GpuBuffer(GpuBuffer&& other) noexcept
     : _device{std::exchange(other._device, nullptr)},
+      _id{std::exchange(other._id, 0)},
       _usage{other._usage},
       _buffer{std::exchange(other._buffer, VK_NULL_HANDLE)},
       _allocation{std::exchange(other._allocation, nullptr)},
@@ -49,6 +50,7 @@ GpuBuffer& GpuBuffer::operator=(GpuBuffer&& other) noexcept {
     if (this != &other) {
         _free();
         _device = std::exchange(other._device, nullptr);
+        _id = std::exchange(other._id, 0);
         _usage = other._usage;
         _buffer = std::exchange(other._buffer, VK_NULL_HANDLE);
         _allocation = std::exchange(other._allocation, nullptr);
@@ -61,7 +63,6 @@ GpuBuffer& GpuBuffer::operator=(GpuBuffer&& other) noexcept {
 
 void GpuBuffer::Reallocate(const std::size_t bytes) {
     assert(_device != nullptr && bytes > 0);
-    const VkBuffer oldBuffer{_buffer};
     _retire();
 
     const VkBufferCreateInfo bufferInfo{
@@ -77,7 +78,7 @@ void GpuBuffer::Reallocate(const std::size_t bytes) {
     _allocation = allocation;
     _bytes = bytes;
     // What was bound to the old storage is bound to the new one, as it is for an OpenGL buffer that gets new storage.
-    _device->GetCommands()._replaceBuffer(oldBuffer, _buffer);
+    _device->GetCommands().Rebind(*this);
 }
 
 void GpuBuffer::SetData(const std::span<const std::byte> bytes) {
@@ -101,6 +102,10 @@ void GpuBuffer::Update(const std::size_t offset, const std::span<const std::byte
 
 #pragma region Getters
 
+uint64_t GpuBuffer::GetId() const {
+    return _id;
+}
+
 VkBuffer GpuBuffer::GetHandle() const {
     return _buffer;
 }
@@ -118,7 +123,7 @@ bool GpuBuffer::HasStorage() const {
 void GpuBuffer::_free() {
     if (_buffer != VK_NULL_HANDLE) {
         // Nothing is bound to it any more, as for an OpenGL buffer that is deleted.
-        _device->GetCommands()._replaceBuffer(_buffer, VK_NULL_HANDLE);
+        _device->GetCommands().Unbind(*this);
         _retire();
     }
 }
