@@ -7,6 +7,7 @@ of commit `09b3dbd`: they move when the code does, the function names do not.
 How to work: about 4 sessions of 1.5 hours. Each step has what to read, what OpenGL did in its place, one thing to try, and questions to
 answer without looking. Run the program between steps; the console shows the log, and every message that starts with `[error]` or
 `[warning] Vulkan:` comes from the validation layer. The one about the registry (`windows_read_data_files_in_registry`) is expected.
+The OpenGL files named in the steps are the ones of that commit too. Some are gone since the port: read them with `git show 09b3dbd:<path>`.
 
 Run it from CLion (target `VulkanSandbox`), or from a shell with the compiler on the PATH:
 
@@ -141,19 +142,19 @@ missed a removed barrier.
 
 Check yourself: why is the destination stage of the last transition `ALL_COMMANDS`? What does a semaphore give that a barrier does not?
 
-## Step 8. What the sandbox does not show, and where it goes (30 minutes)
+## Step 8. Where each piece went in the engine (30 minutes)
 
-| Sandbox piece | Engine, in the plan (`ClaudeNotes/VulkanMigration.md`) | OpenGL today |
+Every piece of the sandbox has a larger counterpart in the engine. `Docs/VulkanEngineStudy.md` reads them in this order.
+
+| Sandbox piece | In the engine | Engine study |
 |---|---|---|
-| `Context` | `GpuDevice`, phase 1 | the context of `Window` |
-| `Swapchain` | the window part of phase 1 | `glfwSwapBuffers`, `glfwSwapInterval` |
-| `Buffer` | `GpuBuffer` with VMA, phase 2 | `Platform/GlBuffer` |
-| `GraphicsPipeline`, `ComputePipeline` | `Shader`, phase 3 | `Shaders/Shader.cpp` |
-| `Renderer`, barriers | the passes, phase 4 | `RenderPipeline`, `glMemoryBarrier` |
-| compute and barriers between dispatches | GPU physics, phase 5 | `Physics/Gpu/*` |
+| `Context` | `GpuDevice` | Steps 2 and 3 |
+| `Swapchain` | `GpuSwapchain` | Step 9 |
+| `Buffer` | `GpuBuffer`, with the VMA allocator | Step 4 |
+| `GraphicsPipeline`, `ComputePipeline` | `GpuPipeline` | Steps 6 and 8 |
+| `Renderer` and its barriers | `GpuCommands` and its parts | Steps 4 to 8 |
+| compute and barriers between dispatches | the GPU physics, through `GpuCommands` | Steps 5 and 12 |
 
-Not in the sandbox yet, each one a session of its own later: a memory allocator (VMA) and uploads through a staging buffer; images and
-textures; a depth buffer; many descriptor sets grouped by how often they change; deferred destruction of resources still in use (the
-case of `GpuParticleBuffers::Grow`); several queues and async compute; timeline semaphores.
-
-When the steps are done, the next piece of work is phase 1 of the plan: `GpuDevice`, in the engine.
+The engine adds what the sandbox does not show: a memory allocator (VMA) and uploads through a staging buffer, images and textures, a
+depth buffer, deferred destruction of resources still in use, and timeline semaphores. Several queues and async compute are not done
+anywhere yet (phase 9).
