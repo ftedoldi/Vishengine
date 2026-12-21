@@ -1,3 +1,5 @@
+#include "Platform/Environment.h"
+
 #include <gmock/gmock.h>
 
 #include <cstdlib>
@@ -30,6 +32,11 @@ int main(int argc, char** argv) {
         _CrtSetReportFile(type, _CRTDBG_FILE_STDERR);
     }
 #endif
+
+    // The tests of the GPU fail for what the validation layer says: it is on in every build type, unless who runs them says otherwise.
+    if (std::getenv("VISHENGINE_VULKAN_VALIDATION") == nullptr) {
+        VE::Environment::Set("VISHENGINE_VULKAN_VALIDATION", "1");
+    }
 
     testing::InitGoogleMock(&argc, argv);
     return RUN_ALL_TESTS();

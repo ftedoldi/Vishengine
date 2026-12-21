@@ -1,6 +1,7 @@
 #include "GpuDevice.h"
 
 #include "Core/Log.h"
+#include "Platform/Environment.h"
 #include "Platform/GpuCommands.h"
 #include "Platform/GpuConstants.h"
 #include "Platform/VulkanCheck.h"
@@ -19,6 +20,7 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -27,6 +29,13 @@ namespace {
 using VE::Vulkan::Check;
 
 constexpr const char* ValidationLayer{"VK_LAYER_KHRONOS_validation"};
+
+// The build type is only known as a macro: a debug build is one that keeps its asserts.
+#if defined(NDEBUG)
+constexpr bool IsDebugBuild{false};
+#else
+constexpr bool IsDebugBuild{true};
+#endif
 
 constexpr std::array DeviceExtensions{VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
 
@@ -67,11 +76,11 @@ VkDebugUtilsMessengerCreateInfoEXT MessengerInfo() {
     };
 }
 
-// An SDK that is only unpacked registered no validation layer: the loader is told where it is. Windows only.
+// An SDK that is only unpacked registered no validation layer: the loader is told where it is.
 void AddLayerPath() {
-    const std::string_view layerDirectory{VULKAN_LAYER_DIRECTORY};
+    const std::string layerDirectory{VULKAN_LAYER_DIRECTORY};
     if (!layerDirectory.empty() && std::getenv("VK_ADD_LAYER_PATH") == nullptr) {
-        _putenv_s("VK_ADD_LAYER_PATH", layerDirectory.data());
+        VE::Environment::Set("VK_ADD_LAYER_PATH", layerDirectory);
     }
 }
 
@@ -83,10 +92,12 @@ bool HasLayer(const std::string_view name) {
     return std::ranges::any_of(layers, [name](const VkLayerProperties& layer) { return layer.layerName == name; });
 }
 
-// On unless VISHENGINE_VULKAN_VALIDATION is 0 (it slows the CPU a lot: the benchmarks switch it off), and only if the layer is there.
+// In a debug build unless VISHENGINE_VULKAN_VALIDATION is 0, in a release one only when it is 1: the layer slows the CPU a lot, and
+// who runs the program is not who checks it. And only if the layer is there.
 bool UseValidation() {
     const char* const value{std::getenv("VISHENGINE_VULKAN_VALIDATION")};
-    if (value != nullptr && std::string_view{value} == "0") {
+    const std::string_view asked{value != nullptr ? value : ""};
+    if (IsDebugBuild ? asked == "0" : asked != "1") {
         return false;
     }
     AddLayerPath();

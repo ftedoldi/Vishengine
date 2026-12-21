@@ -185,7 +185,8 @@ done and why. The engine draws and simulates with Vulkan since phase 3; OpenGL i
 - `Platform/GpuBuffer` (as `GlBuffer`), `Platform/GpuPipeline` (compute for now, as `Shader`): the pipelines have one layout.
 - Tests: `Tests/Support/GpuTest` gives every test one `GpuDevice` without a window and fails the test if the validation layer says anything.
   The executable is `VishengineGpuTests` (`Tests/Gpu/`), with shaders in `Tests/Shaders/` that glslc compiles when it is built.
-- The device is `VISHENGINE_VULKAN_VALIDATION=0` to run without the validation layer (the benchmarks).
+- The validation layer is used in a debug build unless `VISHENGINE_VULKAN_VALIDATION` is 0, and in a release build only when it is 1 (it slows
+  the CPU a lot, and who runs a release is not who checks it). The test programs set it to 1 when it is not set.
 
 ## Phase 2: images, render targets, draws, the swapchain
 
