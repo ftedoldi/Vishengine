@@ -63,6 +63,12 @@ void AppendBoxEdges(const glm::vec3 min,
 
 } // namespace
 
+LineBatch::LineBatch(const LineDrawer& drawer, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, const glm::vec3 color)
+    : _drawer{&drawer}, _cameraViewTransform{cameraViewTransform}, _projectionMatrix{projectionMatrix}, _color{color} {
+    // Reasonable default reservation; AddBox/AddSphere will grow as needed.
+    _vertices.reserve(256);
+}
+
 LineBatch::~LineBatch() {
     if (!_flushed) {
         Flush();
@@ -70,7 +76,7 @@ LineBatch::~LineBatch() {
 }
 
 LineBatch::LineBatch(LineBatch&& other) noexcept
-    : _owner{other._owner},
+    : _drawer{other._drawer},
       _cameraViewTransform{other._cameraViewTransform},
       _projectionMatrix{other._projectionMatrix},
       _color{other._color},
@@ -115,21 +121,12 @@ void LineBatch::Flush() {
     _flushed = true;
 
     if (!_vertices.empty()) {
-        _owner->_submit(_projectionMatrix, _color, _vertices);
+        _drawer->Draw(_projectionMatrix, _color, _vertices);
     }
     _vertices.clear();
 }
 
 #pragma endregion
-
-LineBatch::LineBatch(const LineDrawer* owner,
-                         const Transform& cameraViewTransform,
-                         const glm::mat4& projectionMatrix,
-                         const glm::vec3 color)
-    : _owner{owner}, _cameraViewTransform{cameraViewTransform}, _projectionMatrix{projectionMatrix}, _color{color} {
-    // Reasonable default reservation; AddBox/AddSphere will grow as needed.
-    _vertices.reserve(256);
-}
 
 LineDrawer::LineDrawer(GpuDevice& device)
     : _device{device},
@@ -141,12 +138,10 @@ LineDrawer::LineDrawer(GpuDevice& device)
       _vertexBuffer{device, GpuBufferUsage::Vertex} {}
 
 LineBatch LineDrawer::BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, const glm::vec3 color) const {
-    return LineBatch{this, viewTransform, projectionMatrix, color};
+    return LineBatch{*this, viewTransform, projectionMatrix, color};
 }
 
-void LineDrawer::_submit(const glm::mat4& projectionMatrix,
-                         const glm::vec3 color,
-                         const std::span<const glm::vec3> viewSpaceVertices) const {
+void LineDrawer::Draw(const glm::mat4& projectionMatrix, const glm::vec3 color, const std::span<const glm::vec3> viewSpaceVertices) const {
     auto& commands{_device.GetCommands()};
     commands.Use(_pipeline);
     commands.SetPushConstants(DebugLineConstants{.Projection = projectionMatrix, .DebugColor = color});

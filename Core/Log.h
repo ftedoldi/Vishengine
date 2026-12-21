@@ -30,6 +30,9 @@ struct LogEntry {
 // Locked, read-only access to the entries of the Log. Keep the view alive only for as long as needed.
 class LogEntriesView {
 public:
+    // Locks the mutex until the view is destroyed. Log::GetEntries() makes it, with the mutex of the log.
+    LogEntriesView(std::mutex& mutex, const std::deque<LogEntry>& entries, const uint64_t& revision);
+
 #pragma region Getters
 
     [[nodiscard]] const std::deque<LogEntry>& Entries() const;
@@ -40,10 +43,6 @@ public:
 #pragma endregion
 
 private:
-    friend class Log;
-
-    LogEntriesView(std::mutex& mutex, const std::deque<LogEntry>& entries, const uint64_t& revision);
-
     std::lock_guard<std::mutex> _lock;
     const std::deque<LogEntry>& _entries;
     uint64_t _revision{};

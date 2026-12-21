@@ -17,6 +17,9 @@ class LineDrawer;
 // Do not create nested batches.
 class LineBatch {
 public:
+    // drawer draws the lines when the batch is flushed, and outlives it.
+    LineBatch(const LineDrawer& drawer, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, glm::vec3 color);
+
     ~LineBatch();
 
     // The batch moved from draws nothing more.
@@ -42,11 +45,7 @@ public:
 #pragma endregion
 
 private:
-    friend class LineDrawer;
-
-    LineBatch(const LineDrawer* owner, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, glm::vec3 color);
-
-    const LineDrawer* _owner{};
+    const LineDrawer* _drawer{};
 
     Transform _cameraViewTransform{};
 
@@ -75,12 +74,10 @@ public:
     // Start a batched draw, as seen with the given view and projection.
     [[nodiscard]] LineBatch BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, glm::vec3 color = {0.f, 1.f, 0.f}) const;
 
+    // Draws lines, two vertices each, that are already in the space of the view: what a batch does with its lines when it is flushed.
+    void Draw(const glm::mat4& projectionMatrix, glm::vec3 color, std::span<const glm::vec3> viewSpaceVertices) const;
+
 private:
-    // It draws through _submit().
-    friend class LineBatch;
-
-    void _submit(const glm::mat4& projectionMatrix, glm::vec3 color, std::span<const glm::vec3> viewSpaceVertices) const;
-
     GpuDevice& _device;
 
     GpuPipeline _pipeline;

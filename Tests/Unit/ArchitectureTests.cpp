@@ -182,3 +182,10 @@ TEST(CodeStyle, TypesSayTheirSizeAndConstIsNotCastAway) {
         file.Forbid(R"(\bconst_cast\b)", "Write one function with an explicit object parameter (this Self& self) instead of two overloads.");
     }
 }
+
+TEST(CodeStyle, NoClassIsAFriendOfAnother) {
+    for (const auto& file : ReadEngineAndEditor()) {
+        file.Forbid(R"(\bfriend (class|struct)\b)",
+                    "Give the thing to the class that owns it, or make what is asked a public function that is safe for anyone to call.");
+    }
+}
