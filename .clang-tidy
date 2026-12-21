@@ -1,5 +1,7 @@
 # The checks of the default set of CLion, without misc-no-recursion: the trees (octree, BVH, hierarchy, folders, includes
 # of the shaders) are walked by recursive functions on purpose.
+# Without misc-misplaced-const too: a handle of Vulkan (VkBuffer, VkSemaphore) is a typedef of a pointer, and "const VkBuffer" is
+# meant as it reads, a handle that does not change.
 Checks: >
   -*,
   bugprone-argument-comment,
@@ -72,7 +74,6 @@ Checks: >
   google-runtime-operator,
   hicpp-exception-baseclass,
   hicpp-multiway-paths-covered,
-  misc-misplaced-const,
   misc-new-delete-overloads,
   misc-non-copyable-objects,
   misc-throw-by-value-catch-by-reference,
