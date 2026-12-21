@@ -56,7 +56,8 @@ private:
 
     VkSwapchainKHR _swapchain{};
 
-    VkFormat _format{VK_FORMAT_UNDEFINED};
+    // Chosen once: what draws on the window with pipelines of its own (the editor) made them for it.
+    VkSurfaceFormatKHR _surfaceFormat{};
 
     VkExtent2D _extent{};
 

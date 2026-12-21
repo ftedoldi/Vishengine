@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -59,6 +60,7 @@ GpuSwapchain::GpuSwapchain(GpuDevice& device, GLFWwindow* const window, const bo
     for (auto& semaphore : _imageAvailable) {
         semaphore = MakeSemaphore(_device.GetDevice());
     }
+    _surfaceFormat = ChooseFormat(_device.GetPhysicalDevice(), _surface);
     _create();
 }
 
@@ -142,7 +144,7 @@ void GpuSwapchain::Present() {
 }
 
 VkFormat GpuSwapchain::GetFormat() const {
-    return _format;
+    return _surfaceFormat.format;
 }
 
 VkExtent2D GpuSwapchain::GetExtent() const {
@@ -163,7 +165,9 @@ bool GpuSwapchain::_create() {
     if (capabilities.currentExtent.width == 0 || capabilities.currentExtent.height == 0) {
         return false;
     }
-    const VkSurfaceFormatKHR format{ChooseFormat(physicalDevice, _surface)};
+    if ((capabilities.supportedUsageFlags & ImageUsage) != ImageUsage) {
+        throw std::runtime_error("The images of the window cannot be drawn on and copied to, as the engine does");
+    }
     const VkExtent2D extent{capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()
                                 ? capabilities.currentExtent
                                 : VkExtent2D{std::clamp(static_cast<uint32_t>(width), capabilities.minImageExtent.width, capabilities.maxImageExtent.width),
@@ -179,8 +183,8 @@ bool GpuSwapchain::_create() {
         .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
         .surface = _surface,
         .minImageCount = imageCount,
-        .imageFormat = format.format,
-        .imageColorSpace = format.colorSpace,
+        .imageFormat = _surfaceFormat.format,
+        .imageColorSpace = _surfaceFormat.colorSpace,
         .imageExtent = extent,
         .imageArrayLayers = 1,
         .imageUsage = ImageUsage,
@@ -198,7 +202,6 @@ bool GpuSwapchain::_create() {
         vkDestroySwapchainKHR(_device.GetDevice(), _swapchain, nullptr);
     }
     _swapchain = swapchain;
-    _format = format.format;
     _extent = extent;
     _isStale = false;
     _hasImage = false;
@@ -212,13 +215,13 @@ bool GpuSwapchain::_create() {
             .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
             .image = handle,
             .viewType = VK_IMAGE_VIEW_TYPE_2D,
-            .format = _format,
+            .format = _surfaceFormat.format,
             .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
         };
         VkImageView view{};
         Check(vkCreateImageView(_device.GetDevice(), &viewInfo, nullptr, &view), "vkCreateImageView");
         _views.push_back(view);
-        _images.push_back(GpuImage::Wrap(_device, handle, view, _format, _extent.width, _extent.height));
+        _images.push_back(GpuImage::Wrap(_device, handle, view, _surfaceFormat.format, _extent.width, _extent.height));
         _renderFinished.push_back(MakeSemaphore(_device.GetDevice()));
     }
     Log::Info("Swapchain {}x{}, {} images, {}", _extent.width, _extent.height, actualCount, _isVSyncOn ? "with vsync" : "without vsync");

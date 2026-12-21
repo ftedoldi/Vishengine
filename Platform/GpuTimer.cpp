@@ -1,5 +1,6 @@
 #include "GpuTimer.h"
 
+#include "Core/Log.h"
 #include "Platform/GpuCommands.h"
 #include "Platform/GpuDevice.h"
 #include "Platform/VulkanCheck.h"
@@ -30,6 +31,9 @@ GpuTimer::GpuTimer(GpuDevice& device) : _device{device}, _timestampMask{Timestam
         .queryCount = static_cast<uint32_t>(MeasurementCount * 2),
     };
     Check(vkCreateQueryPool(_device.GetDevice(), &info, nullptr, &_queryPool), "vkCreateQueryPool");
+    if (_timestampMask == 0) {
+        Log::Warning("The queue of the GPU writes no timestamps: GPU times are not measured");
+    }
 }
 
 GpuTimer::~GpuTimer() {
@@ -40,6 +44,9 @@ GpuTimer::~GpuTimer() {
 #pragma region Measurement
 
 void GpuTimer::Begin() {
+    if (_timestampMask == 0) {
+        return;
+    }
     _collectAvailableResults();
 
     // Every measurement is still in flight: drop the oldest result rather than waiting for it.
@@ -57,6 +64,9 @@ void GpuTimer::Begin() {
 }
 
 void GpuTimer::End() {
+    if (_timestampMask == 0) {
+        return;
+    }
     const auto first{static_cast<uint32_t>(_issuedCount % MeasurementCount * 2)};
     vkCmdWriteTimestamp2(_device.GetCommands().GetCommandBuffer(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, _queryPool, first + 1);
     _serials[_issuedCount % MeasurementCount] = _device.GetCurrentSerial();

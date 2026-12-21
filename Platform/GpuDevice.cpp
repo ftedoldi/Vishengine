@@ -4,6 +4,7 @@
 #include "Platform/Environment.h"
 #include "Platform/GpuCommands.h"
 #include "Platform/GpuConstants.h"
+#include "Platform/RenderFormats.h"
 #include "Platform/VulkanCheck.h"
 #include "Shaders/GlslShaders/Bindings.h"
 #include "Shaders/PushConstants.h"
@@ -15,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cstdlib>
 #include <limits>
 #include <optional>
@@ -206,13 +208,11 @@ bool HasExtensions(const VkPhysicalDevice device, const std::span<const char* co
 struct Features {
     VkPhysicalDeviceVulkan13Features Vulkan13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     VkPhysicalDeviceVulkan12Features Vulkan12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
-    VkPhysicalDeviceVulkan11Features Vulkan11{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};
     VkPhysicalDeviceFeatures2 Core{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
 
     Features() {
         Vulkan12.pNext = &Vulkan13;
-        Vulkan11.pNext = &Vulkan12;
-        Core.pNext = &Vulkan11;
+        Core.pNext = &Vulkan12;
     }
 
     // The first member of a chain: what vkGetPhysicalDeviceFeatures2 fills, and vkCreateDevice takes.
@@ -223,10 +223,19 @@ struct Features {
     // Whether what is asked for is what the GPU has.
     [[nodiscard]] bool IsComplete() const {
         return Vulkan13.synchronization2 == VK_TRUE && Vulkan13.dynamicRendering == VK_TRUE && Vulkan13.shaderDemoteToHelperInvocation == VK_TRUE &&
-               Vulkan12.timelineSemaphore == VK_TRUE &&
-               Vulkan11.shaderDrawParameters == VK_TRUE && Core.features.multiDrawIndirect == VK_TRUE && Core.features.drawIndirectFirstInstance == VK_TRUE;
+               Vulkan12.timelineSemaphore == VK_TRUE && Core.features.multiDrawIndirect == VK_TRUE && Core.features.drawIndirectFirstInstance == VK_TRUE;
     }
 };
+
+// Whether the depth of the scene can be drawn on, and read by the shaders with the linear filter of the shadows: Vulkan does not ask
+// every GPU for it.
+bool HasDepthFormat(const VkPhysicalDevice device) {
+    constexpr VkFormatFeatureFlags needed{VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+                                          VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT};
+    VkFormatProperties properties{};
+    vkGetPhysicalDeviceFormatProperties(device, VE::RenderFormats::Depth, &properties);
+    return (properties.optimalTilingFeatures & needed) == needed;
+}
 
 bool CanRunTheEngine(const VkInstance instance, const VkPhysicalDevice device, const bool canPresent) {
     VkPhysicalDeviceProperties properties{};
@@ -234,7 +243,7 @@ bool CanRunTheEngine(const VkInstance instance, const VkPhysicalDevice device, c
     Features supported{};
     vkGetPhysicalDeviceFeatures2(device, &supported.Core);
     return properties.apiVersion >= VK_API_VERSION_1_3 && FindQueueFamily(instance, device, canPresent) && HasExtensions(device, DeviceExtensions) &&
-           (!canPresent || HasExtensions(device, PresentationExtensions)) && supported.IsComplete() &&
+           (!canPresent || HasExtensions(device, PresentationExtensions)) && supported.IsComplete() && HasDepthFormat(device) &&
            properties.limits.maxPushConstantsSize >= VE::PushConstants::MaxBytes && properties.limits.maxPerStageDescriptorStorageBuffers >= 10;
 }
 
@@ -261,7 +270,8 @@ ChosenDevice ChoosePhysicalDevice(const VkInstance instance, const bool canPrese
     }
     if (!chosen) {
         throw std::runtime_error("No GPU can run the engine: it needs Vulkan 1.3, push descriptors, timeline semaphores, dynamic rendering, "
-                                 "synchronization2, demote to helper invocation, multi draw indirect and a queue for graphics and compute (and for presenting)");
+                                 "synchronization2, demote to helper invocation, multi draw indirect, a 32-bit depth format that is drawn on and "
+                                 "filtered, and a queue for graphics and compute (and for presenting)");
     }
     return *chosen;
 }
@@ -282,7 +292,6 @@ VkDevice CreateDevice(const VkPhysicalDevice physicalDevice, const uint32_t queu
     // What discard becomes in the shaders: the invocation goes on as a helper, so that the derivatives of its neighbours stay right.
     features.Vulkan13.shaderDemoteToHelperInvocation = VK_TRUE;
     features.Vulkan12.timelineSemaphore = VK_TRUE;
-    features.Vulkan11.shaderDrawParameters = VK_TRUE;
     features.Core.features.multiDrawIndirect = VK_TRUE;
     features.Core.features.drawIndirectFirstInstance = VK_TRUE;
 
@@ -501,8 +510,9 @@ bool GpuDevice::IsComplete(const uint64_t serial) const {
 }
 
 void GpuDevice::WaitFor(const uint64_t serial) {
+    assert(serial <= _nextSerial && "a serial that no commands have yet is never done");
     // What is still recorded is never done: it is sent first.
-    if (serial >= _nextSerial) {
+    if (serial == _nextSerial) {
         Submit();
     }
     const VkSemaphoreWaitInfo info{

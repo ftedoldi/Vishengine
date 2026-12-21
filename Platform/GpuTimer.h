@@ -11,7 +11,6 @@ class GpuDevice;
 
 // Measures GPU time with timestamps that the GPU writes in the commands. CPU timers around the calls only measure how long it takes to record
 // them, since the GPU runs them later. Results are read a few frames later from a ring of queries, so reading never waits.
-// Only one GpuTimer can be active (between Begin and End) at a time.
 class GpuTimer {
 public:
     explicit GpuTimer(GpuDevice& device);
@@ -34,7 +33,7 @@ public:
 
 #pragma endregion
 
-    // The most recent result the GPU has made available, in milliseconds.
+    // The most recent result the GPU has made available, in milliseconds. None yet, or ever on a GPU whose queue writes no timestamps.
     [[nodiscard]] std::optional<float> GetLatestMilliseconds() const;
 
 private:
@@ -56,7 +55,7 @@ private:
     // Number of measurements whose result has been read.
     std::size_t _collectedCount{0};
 
-    // The bits of a timestamp that the queue writes.
+    // The bits of a timestamp that the queue writes: 0 when it writes none, and nothing is measured.
     uint64_t _timestampMask{~0ull};
 
     std::optional<float> _latestMilliseconds{};
