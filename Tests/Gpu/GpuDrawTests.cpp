@@ -188,6 +188,32 @@ TEST_F(GpuDrawTest, TheVerticesComeFromABuffer) {
     EXPECT_EQ(texels[1 * Size + 4], (Texel{0, 0, 0, 255}));
 }
 
+TEST_F(GpuDrawTest, DrawsNeedNoBarrierBetweenThemAndAWriteAfterThemDoes) {
+    auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Positions.vert.spv"), ShaderFile("SolidColor.frag.spv"),
+                                        {.VertexBuffers = {GpuVertexFormat::Float3}, .ColorFormats = {ColorFormat}})};
+    const std::vector<std::array<float, 3>> corners{{-0.5f, -0.5f, 0.f}, {0.5f, -0.5f, 0.f}, {0.f, 0.5f, 0.f}};
+    GpuBuffer vertices{Device(), GpuBufferUsage::Vertex};
+    vertices.SetData(corners);
+    const GpuImage image{Device(), ColorSpec()};
+    auto& commands{Device().GetCommands()};
+    Target(image);
+    commands.ClearRenderTarget(ClearTo(0.f, 0.f, 0.f, 1.f));
+    commands.Use(pipeline);
+    commands.BindVertexBuffer(0, vertices);
+    commands.SetPushConstants(DrawConstants{.Color = {1.f, 1.f, 1.f, 1.f}});
+    // The first draw waits for the vertices to be written.
+    commands.Draw(3);
+    const auto barriersBefore{commands.GetStatistics().BufferBarriers};
+    const auto barriers{[&] { return commands.GetStatistics().BufferBarriers - barriersBefore; }};
+    commands.Draw(3);
+    commands.Draw(3);
+    EXPECT_EQ(barriers(), 0u) << "draws only read";
+    vertices.Update(0, corners);
+    EXPECT_EQ(barriers(), 1u) << "what the draws read is not written before they are done";
+    commands.Draw(3);
+    EXPECT_EQ(barriers(), 2u) << "and the draw after it reads what was written";
+}
+
 TEST_F(GpuDrawTest, ATriangleThatShowsItsBackIsLeftOutUnlessCullingIsOff) {
     auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Positions.vert.spv"), ShaderFile("SolidColor.frag.spv"),
                                         {.VertexBuffers = {GpuVertexFormat::Float3}, .ColorFormats = {ColorFormat}})};

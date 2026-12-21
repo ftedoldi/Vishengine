@@ -196,6 +196,23 @@ TEST_F(GpuDeviceTest, DispatchesOneAfterTheOtherSeeWhatTheOnesBeforeWrote) {
     EXPECT_EQ(ReadWords(buffer, count), Iota(count, 50));
 }
 
+TEST_F(GpuDeviceTest, EachDispatchHasABarrierBeforeIt) {
+    constexpr uint32_t count{64};
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("AddOne.comp.spv"))};
+    const auto buffer{MakeWords(Iota(count))};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.BindStorageBuffer(0, buffer);
+    commands.SetPushConstants(CountConstants{.Count = count});
+    commands.Dispatch(1);
+    // The validation layer does not see what a shader writes through its descriptors: the rule is counted here.
+    const auto barriersBefore{commands.GetStatistics().BufferBarriers};
+    commands.Dispatch(1);
+    commands.Dispatch(1);
+    EXPECT_EQ(commands.GetStatistics().BufferBarriers - barriersBefore, 2u);
+    EXPECT_EQ(ReadWords(buffer, count), Iota(count, 3));
+}
+
 TEST_F(GpuDeviceTest, ADispatchReadsWhatAnUpdateWroteBeforeIt) {
     constexpr uint32_t count{256};
     auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("Scale.comp.spv"))};

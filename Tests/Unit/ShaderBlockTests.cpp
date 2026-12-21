@@ -1,0 +1,175 @@
+// Where the members of the blocks of the shaders are, read from the SPIR-V that the build makes. The C++ structs that fill the blocks have
+// the same offsets, which they check with a static_assert of their own: a block that changes in a shader and not in C++ fails here.
+
+#include "Platform/Paths.h"
+
+#include <gtest/gtest.h>
+
+#include <cctype>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+// The numbers of SPIR-V that say the names and the offsets (the specification, "Instructions" and "Decoration").
+constexpr uint32_t OpName{5};
+constexpr uint32_t OpMemberName{6};
+constexpr uint32_t OpMemberDecorate{72};
+constexpr uint32_t DecorationOffset{35};
+constexpr std::size_t HeaderWords{5};
+
+// What a SPIR-V file says of the structs of a shader, each known by the number that the file gives it.
+struct ShaderStructs {
+    std::map<uint32_t, std::string> Names{};
+    std::map<std::pair<uint32_t, uint32_t>, std::string> MemberNames{};
+    std::map<std::pair<uint32_t, uint32_t>, uint32_t> MemberOffsets{};
+
+    // The offset of a member of a struct, by their names. None when the shader has no such member.
+    [[nodiscard]] std::optional<uint32_t> OffsetOf(const std::string_view structName, const std::string_view member) const {
+        for (const auto& [place, name] : MemberNames) {
+            const auto structFound{Names.find(place.first)};
+            const auto offset{MemberOffsets.find(place)};
+            if (name == member && structFound != Names.end() && structFound->second == structName && offset != MemberOffsets.end()) {
+                return offset->second;
+            }
+        }
+        return std::nullopt;
+    }
+};
+
+std::vector<uint32_t> ReadWords(const std::filesystem::path& path) {
+    std::ifstream stream{path, std::ios::binary | std::ios::ate};
+    if (!stream) {
+        return {};
+    }
+    std::vector<uint32_t> words(static_cast<std::size_t>(stream.tellg()) / sizeof(uint32_t));
+    stream.seekg(0);
+    stream.read(reinterpret_cast<char*>(words.data()), static_cast<std::streamsize>(words.size() * sizeof(uint32_t)));
+    return words;
+}
+
+// A text of SPIR-V: its bytes one after the other in the words, up to a zero.
+std::string ReadText(const std::span<const uint32_t> words) {
+    const std::string_view bytes{reinterpret_cast<const char*>(words.data()), words.size_bytes()};
+    return std::string{bytes.substr(0, bytes.find('\0'))};
+}
+
+ShaderStructs ReadStructs(const std::string& shader) {
+    const auto words{ReadWords(Paths::GetSpirvDirectory() / (shader + ".spv"))};
+    ShaderStructs structs{};
+    // After the header, each instruction starts with a word that holds its length in words and what it is.
+    for (auto at{HeaderWords}; at < words.size();) {
+        const auto length{static_cast<std::size_t>(words[at] >> 16)};
+        if (length == 0 || at + length > words.size()) {
+            break;
+        }
+        const std::span instruction{words.data() + at, length};
+        switch (words[at] & 0xFFFFu) {
+            case OpName:
+                structs.Names[instruction[1]] = ReadText(instruction.subspan(2));
+                break;
+            case OpMemberName:
+                structs.MemberNames[{instruction[1], instruction[2]}] = ReadText(instruction.subspan(3));
+                break;
+            case OpMemberDecorate:
+                if (instruction[3] == DecorationOffset) {
+                    structs.MemberOffsets[{instruction[1], instruction[2]}] = instruction[4];
+                }
+                break;
+            default:
+                break;
+        }
+        at += length;
+    }
+    return structs;
+}
+
+struct BlockMember {
+    const char* Shader{};
+    const char* Struct{};
+    const char* Member{};
+    uint32_t Offset{};
+};
+
+class ShaderBlocks : public testing::TestWithParam<BlockMember> {};
+
+}
+
+TEST_P(ShaderBlocks, AMemberIsWhereTheStructOfTheEngineHasIt) {
+    const auto& [shader, structName, member, offset]{GetParam()};
+    const auto found{ReadStructs(shader).OffsetOf(structName, member)};
+    ASSERT_TRUE(found.has_value()) << shader << ".spv has no " << structName << "." << member;
+    EXPECT_EQ(*found, offset);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Engine, ShaderBlocks,
+    testing::Values(
+        // CameraData (CameraBuffer.cpp).
+        BlockMember{"vertex", "Camera", "Projection", 0}, BlockMember{"vertex", "Camera", "View", 64},
+        // LightsData and its lights (ScenePassSystem.cpp).
+        BlockMember{"fragment", "Lights", "LightSpaceMatrix", 0}, BlockMember{"fragment", "Lights", "DirLights", 64},
+        BlockMember{"fragment", "Lights", "PointLights", 320}, BlockMember{"fragment", "Lights", "DirLightCount", 1344},
+        BlockMember{"fragment", "Lights", "PointLightCount", 1348}, BlockMember{"fragment", "Lights", "ShadowLightIndex", 1352},
+        BlockMember{"fragment", "DirectionalLight", "Direction", 0}, BlockMember{"fragment", "DirectionalLight", "Ambient", 16},
+        BlockMember{"fragment", "DirectionalLight", "Diffuse", 32}, BlockMember{"fragment", "DirectionalLight", "Specular", 48},
+        BlockMember{"fragment", "PointLight", "Position", 0}, BlockMember{"fragment", "PointLight", "Constant", 12},
+        BlockMember{"fragment", "PointLight", "Ambient", 16}, BlockMember{"fragment", "PointLight", "Linear", 28},
+        BlockMember{"fragment", "PointLight", "Diffuse", 32}, BlockMember{"fragment", "PointLight", "Quadratic", 44},
+        BlockMember{"fragment", "PointLight", "Specular", 48},
+        // MaterialData, InstanceData, DrawableInfo, DrawCommand and CullConstants (GpuScene.cpp).
+        BlockMember{"fragment", "Material", "DiffuseColor", 0}, BlockMember{"fragment", "Material", "SpecularColor", 16},
+        BlockMember{"fragment", "Material", "HasTextureDiffuse", 28}, BlockMember{"fragment", "Material", "HasTextureSpecular", 32},
+        BlockMember{"CullInstances", "InstanceData", "WorldPositionAndScale", 0}, BlockMember{"CullInstances", "InstanceData", "WorldRotation", 16},
+        BlockMember{"CullInstances", "InstanceData", "DrawableID", 32}, BlockMember{"CullInstances", "DrawableInfo", "BoundsCenter", 0},
+        BlockMember{"CullInstances", "DrawableInfo", "BoundsExtent", 16}, BlockMember{"CullInstances", "DrawableInfo", "CommandIndex", 32},
+        BlockMember{"CullInstances", "DrawableInfo", "BaseInstance", 36}, BlockMember{"CullInstances", "DrawableInfo", "MaterialIndex", 40},
+        BlockMember{"CullInstances", "DrawCommand", "IndexCount", 0}, BlockMember{"CullInstances", "DrawCommand", "InstanceCount", 4},
+        BlockMember{"CullInstances", "DrawCommand", "FirstIndex", 8}, BlockMember{"CullInstances", "DrawCommand", "BaseVertex", 12},
+        BlockMember{"CullInstances", "DrawCommand", "BaseInstance", 16}, BlockMember{"CullInstances", "PushConstants", "Planes", 0},
+        BlockMember{"CullInstances", "PushConstants", "InstanceCount", 96},
+        // StepUniforms, FixedMove and CarryConstants (GpuParticleSolver.cpp).
+        BlockMember{"ParticleAnchors", "Step", "Gravity", 0}, BlockMember{"ParticleAnchors", "Step", "SubstepSeconds", 12},
+        BlockMember{"ParticleAnchors", "Step", "ParticleCount", 16}, BlockMember{"ParticleAnchors", "Step", "MoveCount", 20},
+        BlockMember{"ParticleAnchors", "Step", "PlaneCount", 24}, BlockMember{"ParticleAnchors", "Step", "SolidCount", 28},
+        BlockMember{"ParticleAnchors", "Step", "InverseSubstepSquared", 32}, BlockMember{"ParticleAnchors", "Step", "Allowance", 36},
+        BlockMember{"ParticleAnchors", "Step", "RestingSpeed", 40}, BlockMember{"ParticleAnchors", "Step", "Restitution", 44},
+        BlockMember{"ParticleAnchors", "Step", "Friction", 48}, BlockMember{"ParticleAnchors", "Step", "LeavingLimit", 52},
+        BlockMember{"ParticleAnchors", "Step", "InverseCellSize", 56}, BlockMember{"ParticleAnchors", "Step", "SlotMask", 60},
+        BlockMember{"ParticleAnchors", "Step", "LargestRadius", 64}, BlockMember{"ParticleAnchors", "Step", "InverseRegionSize", 68},
+        BlockMember{"ParticleAnchors", "Step", "StepSeconds", 72}, BlockMember{"ParticleAnchors", "Step", "StepSlack", 76},
+        BlockMember{"ParticleAnchors", "FixedMove", "Start", 0}, BlockMember{"ParticleAnchors", "FixedMove", "Particle", 12},
+        BlockMember{"ParticleAnchors", "FixedMove", "Target", 16}, BlockMember{"ParticleCarry", "PushConstants", "Pivot", 0},
+        BlockMember{"ParticleCarry", "PushConstants", "FirstParticle", 12}, BlockMember{"ParticleCarry", "PushConstants", "Translation", 16},
+        BlockMember{"ParticleCarry", "PushConstants", "ParticleCount", 28}, BlockMember{"ParticleCarry", "PushConstants", "Rotation", 32},
+        // DistanceConstraint and SolveConstants (GpuConstraints.cpp).
+        BlockMember{"ParticleConstraints", "DistanceConstraint", "First", 0}, BlockMember{"ParticleConstraints", "DistanceConstraint", "Second", 4},
+        BlockMember{"ParticleConstraints", "DistanceConstraint", "RestLength", 8},
+        BlockMember{"ParticleConstraints", "DistanceConstraint", "Compliance", 12},
+        BlockMember{"ParticleConstraints", "PushConstants", "FirstConstraint", 0},
+        BlockMember{"ParticleConstraints", "PushConstants", "ConstraintCount", 4},
+        // ClothToWrite and its constants (ClothVertexWriter.cpp).
+        BlockMember{"ClothVertices", "Cloth", "particleToVertex", 0}, BlockMember{"ClothVertices", "Cloth", "firstParticle", 64},
+        BlockMember{"ClothVertices", "Cloth", "vertexCount", 68}, BlockMember{"ClothVertices", "Cloth", "columns", 72},
+        BlockMember{"ClothVertices", "Cloth", "baseVertex", 76}, BlockMember{"ClothVertices", "PushConstants", "Alpha", 0},
+        BlockMember{"ClothVertices", "PushConstants", "FirstCloth", 4},
+        // DebugLineConstants (LineDrawer.cpp) and ParticleLineConstants (ParticleLineDrawer.cpp).
+        BlockMember{"debug_vertex", "PushConstants", "Projection", 0}, BlockMember{"debug_vertex", "PushConstants", "DebugColor", 64},
+        BlockMember{"ParticleLinesVertex", "PushConstants", "ViewProjection", 0}, BlockMember{"ParticleLinesVertex", "PushConstants", "Origin", 64},
+        BlockMember{"ParticleLinesVertex", "PushConstants", "Alpha", 76}, BlockMember{"ParticleLinesVertex", "PushConstants", "DebugColor", 80},
+        BlockMember{"ParticleLinesVertex", "PushConstants", "AreCrosses", 92}),
+    [](const auto& info) {
+        // A name of a test has letters and digits only.
+        std::string name{std::string{info.param.Shader} + "X" + info.param.Struct + "X" + info.param.Member};
+        std::erase_if(name, [](const char letter) { return std::isalnum(static_cast<unsigned char>(letter)) == 0; });
+        return name;
+    });
