@@ -83,8 +83,8 @@ done and why. The engine draws and simulates with Vulkan since phase 3; OpenGL i
   only their view as a texture is gone. Vulkan has texel buffers, but they need a buffer view and another type of descriptor.
   The cost is that the contact shaders use ten storage buffers; OpenGL guarantees 8, and that was the reason for the textures. The
   limit of this GPU was not queried; desktop Vulkan devices report far more (from memory).
-- `screenTexture` has binding 17. No C++ code binds a texture to it: `ScreenVertexShader.glsl` and `ScreenFragmentShader.glsl` are
-  only in the tests.
+- `screenTexture` had binding 17, which no C++ code bound a texture to. Its shaders went with phase 3, and the number with the review
+  (see "Review"): the samplers are 14 to 16.
 - Tests: it was `ProgramNumbers.EveryResourceHasItsOwnNumber`, which asked OpenGL for the blocks and samplers of every program. Since phase 3
   there is no program to ask: `Tests/Unit/ShaderSourceTests.cpp` reads the shaders as text and checks that every number is a constant of
   `Bindings.h`, that a stage does not use one twice, and that each kind has the numbers of its range.

@@ -2,11 +2,12 @@
 
 #include "Core/Log.h"
 #include "Platform/Environment.h"
+#include "Platform/GpuBindings.h"
 #include "Platform/GpuCommands.h"
 #include "Platform/GpuConstants.h"
 #include "Platform/RenderFormats.h"
 #include "Platform/VulkanCheck.h"
-#include "Shaders/GlslShaders/Bindings.h"
+#include "Platform/VulkanTypes.h"
 #include "Shaders/PushConstants.h"
 
 #include <vulkan/vulkan.h>
@@ -43,8 +44,7 @@ constexpr std::array DeviceExtensions{VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
 
 constexpr std::array PresentationExtensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
-// The bindings of Bindings.h: storage buffers 0 to 9, uniform blocks 10 to 13, samplers 14 to 17.
-constexpr uint32_t BindingCount{VE::Bindings::ScreenTextureBinding + 1};
+using VE::Bindings::BindingCount;
 
 struct ChosenDevice {
     VkPhysicalDevice device{};
@@ -244,7 +244,8 @@ bool CanRunTheEngine(const VkInstance instance, const VkPhysicalDevice device, c
     vkGetPhysicalDeviceFeatures2(device, &supported.Core);
     return properties.apiVersion >= VK_API_VERSION_1_3 && FindQueueFamily(instance, device, canPresent) && HasExtensions(device, DeviceExtensions) &&
            (!canPresent || HasExtensions(device, PresentationExtensions)) && supported.IsComplete() && HasDepthFormat(device) &&
-           properties.limits.maxPushConstantsSize >= VE::PushConstants::MaxBytes && properties.limits.maxPerStageDescriptorStorageBuffers >= 10;
+           properties.limits.maxPushConstantsSize >= VE::PushConstants::MaxBytes &&
+           properties.limits.maxPerStageDescriptorStorageBuffers >= VE::Bindings::StorageBufferCount;
 }
 
 // The first discrete GPU that can run the engine, else the first other that can.
@@ -345,13 +346,7 @@ VkDescriptorSetLayout CreateDescriptorSetLayout(const VkDevice device) {
     constexpr VkShaderStageFlags stages{VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT};
     std::array<VkDescriptorSetLayoutBinding, BindingCount> bindings{};
     for (uint32_t binding{0}; binding < BindingCount; ++binding) {
-        VkDescriptorType type{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
-        if (binding >= VE::Bindings::TextureDiffuseBinding) {
-            type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        } else if (binding >= VE::Bindings::StepBinding) {
-            type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        }
-        bindings[binding] = {.binding = binding, .descriptorType = type, .descriptorCount = 1, .stageFlags = stages};
+        bindings[binding] = {.binding = binding, .descriptorType = VE::Vulkan::DescriptorTypeOf(binding), .descriptorCount = 1, .stageFlags = stages};
     }
     const VkDescriptorSetLayoutCreateInfo info{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,

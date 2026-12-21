@@ -1,0 +1,41 @@
+#pragma once
+
+#include "Shaders/GlslShaders/Bindings.h"
+
+#include <cstdint>
+
+// What the shaders find at a number of Bindings.h.
+enum class GpuBindingKind : uint8_t {
+    StorageBuffer,
+    UniformBuffer,
+    // A texture of colors.
+    Sampler,
+    // A texture of depths, read with a comparison (sampler2DShadow).
+    DepthSampler,
+};
+
+namespace VE::Bindings {
+
+// How many numbers the storage buffers have: what a GPU must take in one stage of a pipeline.
+constexpr uint32_t StorageBufferCount{FirstUniformBinding};
+
+// The kind of a number: each kind has the numbers from its first one to the first one of the next.
+[[nodiscard]] constexpr GpuBindingKind KindOf(uint32_t binding);
+
+[[nodiscard]] constexpr bool IsSampler(uint32_t binding);
+
+}
+
+constexpr GpuBindingKind VE::Bindings::KindOf(const uint32_t binding) {
+    if (binding < FirstUniformBinding) {
+        return GpuBindingKind::StorageBuffer;
+    }
+    if (binding < FirstSamplerBinding) {
+        return GpuBindingKind::UniformBuffer;
+    }
+    return binding < FirstDepthSamplerBinding ? GpuBindingKind::Sampler : GpuBindingKind::DepthSampler;
+}
+
+constexpr bool VE::Bindings::IsSampler(const uint32_t binding) {
+    return binding >= FirstSamplerBinding;
+}

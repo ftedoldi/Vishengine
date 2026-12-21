@@ -1,12 +1,13 @@
 #include "GpuCommands.h"
 
+#include "Platform/GpuBindings.h"
 #include "Platform/GpuBuffer.h"
 #include "Platform/GpuConstants.h"
 #include "Platform/GpuDevice.h"
 #include "Platform/GpuImage.h"
 #include "Platform/GpuPipeline.h"
 #include "Platform/VulkanCheck.h"
-#include "Shaders/GlslShaders/Bindings.h"
+#include "Platform/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>
 
@@ -18,7 +19,14 @@
 
 namespace {
 
+using VE::Bindings::BindingCount;
+using VE::Bindings::FirstSamplerBinding;
+using VE::Bindings::KindOf;
 using VE::Vulkan::Check;
+
+// Every number of the shaders, as the bits that say which ones a command buffer lacks.
+constexpr uint32_t AllBindings{(1u << BindingCount) - 1};
+static_assert(BindingCount < 32, "the bindings that are to be pushed are the bits of a uint32_t");
 
 // What vkCmdUpdateBuffer takes inside the command buffer: more goes through the staging memory.
 constexpr std::size_t MaxInlineUpdateBytes{8192};
@@ -76,13 +84,6 @@ LayoutScope ScopeOf(const VkImageLayout layout) {
 
 VkImageLayout ReadLayoutOf(const bool isDepth) {
     return isDepth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-}
-
-VkDescriptorType TypeOfBinding(const uint32_t binding) {
-    if (binding >= VE::Bindings::TextureDiffuseBinding) {
-        return VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    }
-    return binding >= VE::Bindings::StepBinding ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 }
 
 // The index of a bind point in the arrays that have one value for graphics and one for compute.
@@ -167,13 +168,8 @@ GpuCommands::GpuCommands(GpuDevice& device) : _device{device}, _staging{device} 
     for (uint32_t binding{0}; binding < BindingCount; ++binding) {
         _bindings[binding].Buffer = _dummyBuffer;
     }
-    for (uint32_t binding{VE::Bindings::TextureDiffuseBinding}; binding < BindingCount; ++binding) {
-        const bool isShadowMap{binding == VE::Bindings::ShadowMapBinding};
-        _bindings[binding] = {.Image = isShadowMap ? _dummyDepth : _dummyColor,
-                              .View = isShadowMap ? _dummyDepthView : _dummyColorView,
-                              .Sampler = isShadowMap ? _dummyDepthSampler : _dummyColorSampler,
-                              .Aspect = isShadowMap ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT,
-                              .Layout = ReadLayoutOf(isShadowMap)};
+    for (uint32_t binding{FirstSamplerBinding}; binding < BindingCount; ++binding) {
+        _bindings[binding] = _placeholderOf(binding);
     }
 }
 
@@ -368,17 +364,18 @@ void GpuCommands::Transition(const GpuImage& image, const VkImageLayout layout) 
 #pragma region Resources of the shaders
 
 void GpuCommands::BindStorageBuffer(const uint32_t binding, const GpuBuffer& buffer, const std::size_t offset, const std::size_t bytes) {
-    assert(binding < VE::Bindings::StepBinding);
+    assert(KindOf(binding) == GpuBindingKind::StorageBuffer);
     _bindBuffer(binding, buffer, offset, bytes);
 }
 
 void GpuCommands::BindUniformBuffer(const uint32_t binding, const GpuBuffer& buffer, const std::size_t offset, const std::size_t bytes) {
-    assert(binding >= VE::Bindings::StepBinding && binding < VE::Bindings::TextureDiffuseBinding);
+    assert(KindOf(binding) == GpuBindingKind::UniformBuffer);
     _bindBuffer(binding, buffer, offset, bytes);
 }
 
 void GpuCommands::BindTexture(const uint32_t binding, const GpuImage& image, const VkSampler sampler) {
-    assert(binding >= VE::Bindings::TextureDiffuseBinding && binding < BindingCount && !image.IsEmpty());
+    assert(VE::Bindings::IsSampler(binding) && binding < BindingCount && !image.IsEmpty());
+    assert((KindOf(binding) != GpuBindingKind::DepthSampler || image.IsDepth()) && "a sampler that compares reads a depth image");
     _bindings[binding] = {.Image = image.GetHandle(),
                           .View = image.GetView(),
                           .Sampler = sampler,
@@ -496,7 +493,7 @@ VkCommandBuffer GpuCommands::BeginRenderingForOthers() {
     // What the others bind and set is not ours: the next draw gives everything again.
     _boundPipelines.fill(VK_NULL_HANDLE);
     _arePushConstantsPushed = false;
-    _dirtyBindings.fill((1u << BindingCount) - 1);
+    _dirtyBindings.fill(AllBindings);
     _isViewportPushed = false;
     _isCullPushed = false;
     _areVertexBuffersPushed = false;
@@ -516,7 +513,7 @@ VkCommandBuffer GpuCommands::GetCommandBuffer() {
         // What a command buffer finds: no pipeline, no push constants, no descriptors, no state. They are given when they are needed.
         _boundPipelines.fill(VK_NULL_HANDLE);
         _arePushConstantsPushed = false;
-        _dirtyBindings.fill((1u << BindingCount) - 1);
+        _dirtyBindings.fill(AllBindings);
         _areVertexBuffersPushed = false;
         _isIndexBufferPushed = false;
         _isViewportPushed = false;
@@ -556,7 +553,7 @@ void GpuCommands::ReplaceBuffer(const VkBuffer oldBuffer, const VkBuffer newBuff
         return;
     }
     const VkBuffer replacement{newBuffer != VK_NULL_HANDLE ? newBuffer : _dummyBuffer};
-    for (uint32_t binding{0}; binding < VE::Bindings::TextureDiffuseBinding; ++binding) {
+    for (uint32_t binding{0}; binding < FirstSamplerBinding; ++binding) {
         if (_bindings[binding].Buffer == oldBuffer) {
             _bindings[binding].Buffer = replacement;
             for (auto& dirty : _dirtyBindings) {
@@ -582,14 +579,9 @@ void GpuCommands::ForgetImage(const VkImage image, const VkImageView view) {
         _endRendering();
         _target = {};
     }
-    for (uint32_t binding{VE::Bindings::TextureDiffuseBinding}; binding < BindingCount; ++binding) {
+    for (uint32_t binding{FirstSamplerBinding}; binding < BindingCount; ++binding) {
         if (_bindings[binding].Image == image || _bindings[binding].View == view) {
-            const bool isShadowMap{binding == VE::Bindings::ShadowMapBinding};
-            _bindings[binding] = {.Image = isShadowMap ? _dummyDepth : _dummyColor,
-                                  .View = isShadowMap ? _dummyDepthView : _dummyColorView,
-                                  .Sampler = isShadowMap ? _dummyDepthSampler : _dummyColorSampler,
-                                  .Aspect = isShadowMap ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT,
-                                  .Layout = ReadLayoutOf(isShadowMap)};
+            _bindings[binding] = _placeholderOf(binding);
             for (auto& dirty : _dirtyBindings) {
                 dirty |= 1u << binding;
             }
@@ -625,6 +617,15 @@ void GpuCommands::_bindBuffer(const uint32_t binding, const GpuBuffer& buffer, c
     for (auto& dirty : _dirtyBindings) {
         dirty |= 1u << binding;
     }
+}
+
+GpuCommands::Binding GpuCommands::_placeholderOf(const uint32_t binding) const {
+    const bool isDepth{KindOf(binding) == GpuBindingKind::DepthSampler};
+    return {.Image = isDepth ? _dummyDepth : _dummyColor,
+            .View = isDepth ? _dummyDepthView : _dummyColorView,
+            .Sampler = isDepth ? _dummyDepthSampler : _dummyColorSampler,
+            .Aspect = isDepth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT,
+            .Layout = ReadLayoutOf(isDepth)};
 }
 
 bool GpuCommands::_isInTarget(const VkImage image) const {
@@ -690,8 +691,11 @@ void GpuCommands::_pushDescriptors(const VkPipelineBindPoint bindPoint) {
         }
         const Binding& bound{_bindings[binding]};
         VkWriteDescriptorSet& write{writes[count]};
-        write = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = binding, .descriptorCount = 1, .descriptorType = TypeOfBinding(binding)};
-        if (binding >= VE::Bindings::TextureDiffuseBinding) {
+        write = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                 .dstBinding = binding,
+                 .descriptorCount = 1,
+                 .descriptorType = VE::Vulkan::DescriptorTypeOf(binding)};
+        if (VE::Bindings::IsSampler(binding)) {
             imageInfos[count] = {.sampler = bound.Sampler, .imageView = bound.View, .imageLayout = bound.Layout};
             write.pImageInfo = &imageInfos[count];
         } else {
@@ -709,7 +713,7 @@ void GpuCommands::_prepareToDraw() {
 
     // What the shaders sample is in the layout for it, which is not changed inside the scope of a render target. An image that is drawn
     // on stays as the target needs it: a pipeline does not sample what it draws on, even when a number is still bound to it.
-    for (uint32_t binding{VE::Bindings::TextureDiffuseBinding}; binding < BindingCount; ++binding) {
+    for (uint32_t binding{FirstSamplerBinding}; binding < BindingCount; ++binding) {
         const Binding& bound{_bindings[binding]};
         if (GetLayout(bound.Image) != bound.Layout && !_isInTarget(bound.Image)) {
             _endRendering();

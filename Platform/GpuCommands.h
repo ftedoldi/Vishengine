@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Platform/GpuStagingMemory.h"
+#include "Shaders/GlslShaders/Bindings.h"
 #include "Shaders/PushConstants.h"
 
 #include <ankerl/unordered_dense.h>
@@ -226,9 +227,10 @@ private:
         bool HasDepth{false};
     };
 
-    static constexpr uint32_t BindingCount{18};
-
     void _bindBuffer(uint32_t binding, const GpuBuffer& buffer, std::size_t offset, std::size_t bytes);
+
+    // What a sampler number holds while no image is bound to it.
+    [[nodiscard]] Binding _placeholderOf(uint32_t binding) const;
 
     // Whether an image is one of those that are drawn on.
     [[nodiscard]] bool _isInTarget(VkImage image) const;
@@ -270,7 +272,7 @@ private:
     VkCommandBuffer _commandBuffer{};
 
     // What the shaders find at each number: they stay when a command buffer ends, as the bindings of OpenGL stay.
-    std::array<Binding, BindingCount> _bindings{};
+    std::array<Binding, VE::Bindings::BindingCount> _bindings{};
 
     // Which bindings the descriptors of a bind point lack, since they were pushed: graphics and compute have their own.
     std::array<uint32_t, 2> _dirtyBindings{};

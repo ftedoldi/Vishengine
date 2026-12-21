@@ -2,6 +2,7 @@
 // which gives a number to a kind of resource (see "Phase 0.4" in Docs/Vulkan.md): a shader must not use a number twice, nor give a resource
 // a number that is of another kind. The shaders are read as text: they are compiled when the engine is built, and run by the GPU tests.
 
+#include "Platform/GpuBindings.h"
 #include "Platform/Paths.h"
 
 #include <gmock/gmock.h>
@@ -24,19 +25,12 @@ namespace {
 // The numbers that the shaders find, which are the ones that Bindings.h makes constants of.
 using Numbers = std::map<std::string, int>;
 
-enum class Kind { StorageBuffer, UniformBuffer, Sampler };
-
-// What each kind of resource has: the first number and the last one.
-struct Range {
-    int First{};
-    int Last{};
-};
-
-constexpr Range RangeOf(const Kind kind) {
+std::string NameOf(const GpuBindingKind kind) {
     switch (kind) {
-        case Kind::StorageBuffer: return {0, 9};
-        case Kind::UniformBuffer: return {10, 13};
-        case Kind::Sampler:       return {14, 17};
+        case GpuBindingKind::StorageBuffer: return "storage buffer";
+        case GpuBindingKind::UniformBuffer: return "uniform block";
+        case GpuBindingKind::Sampler:       return "sampler";
+        case GpuBindingKind::DepthSampler:  return "sampler of depths";
     }
     return {};
 }
@@ -85,7 +79,7 @@ void ReadShader(const std::string& name, std::set<std::string>& read, std::strin
 
 struct Resource {
     std::string Name{};
-    Kind Of{};
+    GpuBindingKind Kind{};
     int Number{};
 };
 
@@ -103,8 +97,10 @@ std::vector<Resource> ResourcesOf(const std::string& text, const Numbers& number
             continue;
         }
         const auto number{bound[1].str()};
-        const auto isSampler{match[3].str().starts_with("sampler")};
-        const auto kind{match[2].str() == "buffer" ? Kind::StorageBuffer : (isSampler ? Kind::Sampler : Kind::UniformBuffer)};
+        const auto type{match[3].str()};
+        const auto isSampler{type.starts_with("sampler")};
+        const auto samplerKind{type.ends_with("Shadow") ? GpuBindingKind::DepthSampler : GpuBindingKind::Sampler};
+        const auto kind{match[2].str() == "buffer" ? GpuBindingKind::StorageBuffer : (isSampler ? samplerKind : GpuBindingKind::UniformBuffer)};
         const auto name{isSampler ? match[4].str() : match[3].str()};
         if (const auto found{numbers.find(number)}; found != numbers.end()) {
             resources.push_back({name, kind, found->second});
@@ -152,6 +148,21 @@ TEST(ShaderSources, BindingsHaveTheNumbersOfTheirKind) {
     EXPECT_EQ(numbers.at("TextureDiffuseBinding"), 14);
     // An alias is the number it names.
     EXPECT_EQ(numbers.at("ParticleMovedBinding"), numbers.at("ParticleConstraintBinding"));
+    // What C++ reads is what the shaders read.
+    EXPECT_EQ(numbers.at("BindingCount"), VE::Bindings::BindingCount);
+}
+
+TEST(ShaderSources, TheKindsOfTheNumbersFollowOneAnother) {
+    using VE::Bindings::KindOf;
+    EXPECT_EQ(KindOf(0), GpuBindingKind::StorageBuffer);
+    EXPECT_EQ(KindOf(VE::Bindings::FirstUniformBinding - 1), GpuBindingKind::StorageBuffer);
+    EXPECT_EQ(KindOf(VE::Bindings::FirstUniformBinding), GpuBindingKind::UniformBuffer);
+    EXPECT_EQ(KindOf(VE::Bindings::FirstSamplerBinding), GpuBindingKind::Sampler);
+    EXPECT_EQ(KindOf(VE::Bindings::FirstDepthSamplerBinding), GpuBindingKind::DepthSampler);
+    EXPECT_EQ(KindOf(VE::Bindings::BindingCount - 1), GpuBindingKind::DepthSampler);
+    EXPECT_LT(VE::Bindings::FirstUniformBinding, VE::Bindings::FirstSamplerBinding);
+    EXPECT_LT(VE::Bindings::FirstSamplerBinding, VE::Bindings::FirstDepthSamplerBinding);
+    EXPECT_LT(VE::Bindings::FirstDepthSamplerBinding, VE::Bindings::BindingCount);
 }
 
 TEST(ShaderSources, EveryStageOfThePipelinesIsFound) {
@@ -176,8 +187,9 @@ TEST_P(ShaderResources, EveryResourceHasItsOwnNumber) {
 
 TEST_P(ShaderResources, EveryResourceHasANumberOfItsKind) {
     for (const auto& [name, kind, number] : Resources) {
-        const auto [first, last]{RangeOf(kind)};
-        EXPECT_TRUE(number >= first && number <= last) << name << " is number " << number << ": its kind has " << first << " to " << last;
+        ASSERT_TRUE(number >= 0 && number < VE::Bindings::BindingCount) << name << " is number " << number << ", which the layout does not have";
+        const auto kindOfNumber{VE::Bindings::KindOf(static_cast<uint32_t>(number))};
+        EXPECT_EQ(kindOfNumber, kind) << name << " is a " << NameOf(kind) << " with number " << number << ", which is of a " << NameOf(kindOfNumber);
     }
 }
 

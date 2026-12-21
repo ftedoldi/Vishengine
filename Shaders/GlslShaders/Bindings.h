@@ -1,15 +1,19 @@
-// The number of each buffer and texture that a shader reads, for the shaders and for the C++ code that binds them: one file, so
-// that the two cannot differ. The shaders #include it (glslc finds it with -I) and C++ reads it as VE::Bindings.
-// A Vulkan pipeline has one list of numbers for its buffers and images, where OpenGL numbered the storage buffers, the uniform blocks and
-// the texture units each from 0: so no number is used for two resources of one program. The kinds have ranges: storage buffers 0 to 9, uniform blocks 10 to 13, samplers
-// 14 to 17. One number can be two buffers of two programs: only one program is in use at a time. See "Phase 0.4" in Docs/Vulkan.md.
-// It is const and not constexpr, and it has guards and not pragma once, because GLSL has neither.
+// The number of each buffer and texture that a shader reads, written once: the shaders #include it, and C++ reads it as VE::Bindings.
+// const and guards, because GLSL has neither constexpr nor pragma once. See "Phase 0.4" in Docs/Vulkan.md.
 #ifndef VE_BINDINGS_H
 #define VE_BINDINGS_H
 
 #ifdef __cplusplus
 namespace VE::Bindings {
 #endif
+
+// Each kind of resource has the numbers from its first one to the first one of the next kind, and the storage buffers start at 0. The
+// one layout of the pipelines is made from these.
+const int FirstUniformBinding = 10;
+const int FirstSamplerBinding = 14;
+// The samplers of depths, which compare (sampler2DShadow).
+const int FirstDepthSamplerBinding = 16;
+const int BindingCount = 17;
 
 // Storage buffers of the particle shaders (Particle*.glsl).
 const int ParticlePositionBinding = 0;
@@ -59,7 +63,6 @@ const int LightsBinding = 12;
 const int TextureDiffuseBinding = 14;
 const int TextureSpecularBinding = 15;
 const int ShadowMapBinding = 16;
-const int ScreenTextureBinding = 17;
 
 #ifdef __cplusplus
 }
