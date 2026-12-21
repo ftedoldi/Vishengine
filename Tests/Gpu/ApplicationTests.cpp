@@ -46,6 +46,8 @@ protected:
     }
 
     void TearDown() override {
+        // Before the log is cleared: it fails the test for what the validation layer said to the device of the application.
+        GpuTest::TearDown();
         Log::Clear();
         RemoveLayout();
     }
