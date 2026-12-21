@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Platform/GpuStagingMemory.h"
 #include "Shaders/PushConstants.h"
 
 #include <ankerl/unordered_dense.h>
@@ -25,6 +26,18 @@ class GpuPipeline;
 struct GpuClear {
     std::optional<VkClearColorValue> Color{};
     std::optional<float> Depth{};
+};
+
+// What the recorder did since the device was made, and what it holds: for the tests, and for a look at what a frame costs.
+struct GpuCommandStatistics {
+    // Barriers between what wrote buffers and what reads them, or the other way.
+    uint64_t BufferBarriers{};
+    // Changes of the layout of an image.
+    uint64_t ImageTransitions{};
+    // Scopes of a render target that were begun.
+    uint64_t RenderScopes{};
+    // The staging memory that exists now.
+    std::size_t StagingBytes{};
 };
 
 // What is asked of the GPU, recorded in the command buffer of the device in the order it is asked: the buffers and the images that are
@@ -158,6 +171,9 @@ public:
     // The device sent what was recorded, with this serial.
     void OnSubmitted(uint64_t serial);
 
+    // The GPU is done with the submissions up to this serial.
+    void OnCompleted(uint64_t completedSerial);
+
     // What was bound as oldBuffer is bound as newBuffer (null: as nothing).
     void ReplaceBuffer(VkBuffer oldBuffer, VkBuffer newBuffer);
 
@@ -166,6 +182,8 @@ public:
 
     // Where the commands recorded so far leave an image.
     [[nodiscard]] VkImageLayout GetLayout(VkImage image) const;
+
+    [[nodiscard]] GpuCommandStatistics GetStatistics() const;
 
 #pragma endregion
 
@@ -186,23 +204,6 @@ private:
     struct BoundVertexBuffer {
         VkBuffer Buffer{};
         VkDeviceSize Offset{};
-    };
-
-    // Memory that the CPU writes and the GPU reads, where what is sent to the GPU waits for its commands.
-    struct StagingChunk {
-        VkBuffer Buffer{};
-        VmaAllocation_T* Allocation{};
-        std::byte* Mapped{};
-        std::size_t Size{};
-        std::size_t Used{};
-        // The submission whose commands read it. 0 when it was not used.
-        uint64_t Serial{};
-    };
-
-    struct StagingSpace {
-        VkBuffer Buffer{};
-        std::size_t Offset{};
-        std::byte* Mapped{};
     };
 
     // An image of the render target, as the commands need it.
@@ -246,7 +247,8 @@ private:
 
     void _transitionImage(VkImage image, VkImageAspectFlags aspect, uint32_t levels, VkImageLayout layout);
 
-    [[nodiscard]] StagingSpace _allocateStaging(std::size_t bytes);
+    // Space in the staging memory. It may send what was recorded and wait: it is asked for before the command buffer is.
+    [[nodiscard]] GpuStagingSpace _allocateStaging(std::size_t bytes);
 
     // The buffer where the CPU reads what the GPU copied to it: large enough.
     void _ensureReadback(std::size_t bytes);
@@ -337,10 +339,9 @@ private:
 
     bool _areDummiesInitialized{false};
 
-    std::vector<StagingChunk> _chunks{};
+    GpuStagingMemory _staging;
 
-    // The chunks that the command buffer being recorded reads.
-    std::vector<std::size_t> _usedChunks{};
+    GpuCommandStatistics _statistics{};
 
     // Where Read() copies to, and the CPU reads from.
     VkBuffer _readbackBuffer{};

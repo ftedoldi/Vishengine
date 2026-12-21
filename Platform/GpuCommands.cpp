@@ -24,8 +24,6 @@ using VE::Vulkan::Check;
 // What vkCmdUpdateBuffer takes inside the command buffer: more goes through the staging memory.
 constexpr std::size_t MaxInlineUpdateBytes{8192};
 
-constexpr std::size_t StagingChunkBytes{16u << 20};
-
 // A buffer is bound for the dummy, for what has nothing bound: it must be as large as any block of a shader.
 constexpr std::size_t DummyBytes{4096};
 
@@ -93,10 +91,6 @@ std::size_t BindPointIndex(const VkPipelineBindPoint bindPoint) {
     return bindPoint == VK_PIPELINE_BIND_POINT_COMPUTE ? 1 : 0;
 }
 
-std::size_t AlignUp(const std::size_t value, const std::size_t alignment) {
-    return (value + alignment - 1) / alignment * alignment;
-}
-
 // A barrier between two layouts of the levels of an image.
 void RecordImageBarrier(const VkCommandBuffer commandBuffer, const VkImage image, const VkImageAspectFlags aspect, const uint32_t firstLevel,
                         const uint32_t levels, const VkImageLayout from, const VkImageLayout to) {
@@ -125,7 +119,7 @@ uint32_t LevelSize(const uint32_t size, const uint32_t level) {
 
 }
 
-GpuCommands::GpuCommands(GpuDevice& device) : _device{device} {
+GpuCommands::GpuCommands(GpuDevice& device) : _device{device}, _staging{device} {
     const VkBufferCreateInfo bufferInfo{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .size = DummyBytes,
@@ -187,9 +181,6 @@ GpuCommands::GpuCommands(GpuDevice& device) : _device{device} {
 GpuCommands::~GpuCommands() {
     // The device waited for the GPU.
     const VkDevice device{_device.GetDevice()};
-    for (const auto& chunk : _chunks) {
-        vmaDestroyBuffer(_device.GetAllocator(), chunk.Buffer, chunk.Allocation);
-    }
     if (_readbackBuffer != VK_NULL_HANDLE) {
         vmaDestroyBuffer(_device.GetAllocator(), _readbackBuffer, _readbackAllocation);
     }
@@ -207,14 +198,15 @@ void GpuCommands::Update(const GpuBuffer& buffer, const std::size_t offset, cons
     if (bytes.empty()) {
         return;
     }
+    const bool isInline{bytes.size() <= MaxInlineUpdateBytes && offset % 4 == 0 && bytes.size() % 4 == 0};
+    const GpuStagingSpace staging{isInline ? GpuStagingSpace{} : _allocateStaging(bytes.size())};
     const VkCommandBuffer commandBuffer{GetCommandBuffer()};
     // Copies are not made inside the scope of a render target.
     _endRendering();
     _beforeAccess(true);
-    if (bytes.size() <= MaxInlineUpdateBytes && offset % 4 == 0 && bytes.size() % 4 == 0) {
+    if (isInline) {
         vkCmdUpdateBuffer(commandBuffer, buffer.GetHandle(), offset, bytes.size(), bytes.data());
     } else {
-        const StagingSpace staging{_allocateStaging(bytes.size())};
         std::memcpy(staging.Mapped, bytes.data(), bytes.size());
         const VkBufferCopy region{.srcOffset = staging.Offset, .dstOffset = offset, .size = bytes.size()};
         vkCmdCopyBuffer(commandBuffer, staging.Buffer, buffer.GetHandle(), 1, &region);
@@ -305,11 +297,11 @@ void GpuCommands::Update(const GpuImage& image, const uint32_t level, const std:
     if (texels.empty()) {
         return;
     }
+    const GpuStagingSpace staging{_allocateStaging(texels.size())};
+    std::memcpy(staging.Mapped, texels.data(), texels.size());
     const VkCommandBuffer commandBuffer{GetCommandBuffer()};
     _endRendering();
     _transition(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-    const StagingSpace staging{_allocateStaging(texels.size())};
-    std::memcpy(staging.Mapped, texels.data(), texels.size());
     const VkBufferImageCopy region{
         .bufferOffset = staging.Offset,
         .imageSubresource = {.aspectMask = image.GetAspect(), .mipLevel = level, .layerCount = 1},
@@ -561,10 +553,11 @@ VkCommandBuffer GpuCommands::End() {
 }
 
 void GpuCommands::OnSubmitted(const uint64_t serial) {
-    for (const auto chunk : _usedChunks) {
-        _chunks[chunk].Serial = serial;
-    }
-    _usedChunks.clear();
+    _staging.OnSubmitted(serial);
+}
+
+void GpuCommands::OnCompleted(const uint64_t completedSerial) {
+    _staging.Trim(completedSerial);
 }
 
 void GpuCommands::ReplaceBuffer(const VkBuffer oldBuffer, const VkBuffer newBuffer) {
@@ -622,6 +615,12 @@ VkImageLayout GpuCommands::GetLayout(const VkImage image) const {
     return found != _layouts.end() ? found->second : VK_IMAGE_LAYOUT_UNDEFINED;
 }
 
+GpuCommandStatistics GpuCommands::GetStatistics() const {
+    GpuCommandStatistics statistics{_statistics};
+    statistics.StagingBytes = _staging.GetBytes();
+    return statistics;
+}
+
 #pragma endregion
 
 void GpuCommands::_bindBuffer(const uint32_t binding, const GpuBuffer& buffer, const std::size_t offset, const std::size_t bytes) {
@@ -660,6 +659,7 @@ void GpuCommands::_beforeAccess(const bool writes) {
     };
     const VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &barrier};
     vkCmdPipelineBarrier2(_commandBuffer, &dependency);
+    ++_statistics.BufferBarriers;
     _hasPendingWrites = false;
     _hasPendingReads = false;
 }
@@ -808,6 +808,7 @@ void GpuCommands::_beginRendering(const GpuClear* const clear) {
         .pDepthAttachment = _target.HasDepth ? &depthInfo : nullptr,
     };
     vkCmdBeginRendering(commandBuffer, &renderingInfo);
+    ++_statistics.RenderScopes;
     _isRendering = true;
 }
 
@@ -838,53 +839,16 @@ void GpuCommands::_transitionImage(const VkImage image, const VkImageAspectFlags
         return;
     }
     RecordImageBarrier(GetCommandBuffer(), image, aspect, 0, levels, current, layout);
+    ++_statistics.ImageTransitions;
     _layouts[image] = layout;
 }
 
-GpuCommands::StagingSpace GpuCommands::_allocateStaging(const std::size_t bytes) {
-    constexpr std::size_t alignment{256};
-    // The chunk in use, if the bytes fit.
-    if (!_usedChunks.empty()) {
-        StagingChunk& chunk{_chunks[_usedChunks.back()]};
-        const std::size_t offset{AlignUp(chunk.Used, alignment)};
-        if (offset + bytes <= chunk.Size) {
-            chunk.Used = offset + bytes;
-            return {chunk.Buffer, offset, chunk.Mapped + offset};
-        }
+GpuStagingSpace GpuCommands::_allocateStaging(const std::size_t bytes) {
+    // A load reads more than the memory should hold at once: what was recorded is sent and waited for, and its chunks are used again.
+    if (const std::size_t pending{_staging.GetPendingBytes()}; pending > 0 && pending + bytes > VE::Gpu::MaxPendingStagingBytes) {
+        _device.FlushAndWait();
     }
-
-    // Another that the GPU is done with, large enough.
-    const uint64_t completed{_device.GetCompletedSerial()};
-    std::size_t index{_chunks.size()};
-    for (auto candidate{0uz}; candidate < _chunks.size(); ++candidate) {
-        const bool isInUse{std::ranges::contains(_usedChunks, candidate)};
-        if (!isInUse && _chunks[candidate].Serial <= completed && _chunks[candidate].Size >= bytes) {
-            index = candidate;
-            break;
-        }
-    }
-    if (index == _chunks.size()) {
-        const std::size_t size{std::max(StagingChunkBytes, AlignUp(bytes, alignment))};
-        const VkBufferCreateInfo bufferInfo{
-            .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-            .size = size,
-            .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-            .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        };
-        const VmaAllocationCreateInfo allocationInfo{
-            .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
-            .usage = VMA_MEMORY_USAGE_AUTO,
-        };
-        StagingChunk chunk{.Size = size};
-        VmaAllocationInfo allocation{};
-        Check(vmaCreateBuffer(_device.GetAllocator(), &bufferInfo, &allocationInfo, &chunk.Buffer, &chunk.Allocation, &allocation), "vmaCreateBuffer");
-        chunk.Mapped = static_cast<std::byte*>(allocation.pMappedData);
-        _chunks.push_back(chunk);
-    }
-    _chunks[index].Used = bytes;
-    _chunks[index].Serial = 0;
-    _usedChunks.push_back(index);
-    return {_chunks[index].Buffer, 0, _chunks[index].Mapped};
+    return _staging.Allocate(bytes);
 }
 
 void GpuCommands::_ensureReadback(const std::size_t bytes) {

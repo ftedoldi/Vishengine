@@ -566,6 +566,7 @@ void GpuDevice::CollectGarbage() {
         _freeCommandBuffers.push_back(sent.CommandBuffer);
         return true;
     });
+    _commands->OnCompleted(completed);
 }
 
 #pragma region Getters

@@ -1,5 +1,6 @@
 #include "Platform/GpuBuffer.h"
 #include "Platform/GpuCommands.h"
+#include "Platform/GpuConstants.h"
 #include "Platform/GpuDevice.h"
 #include "Platform/GpuPipeline.h"
 #include "Shaders/GlslShaders/Bindings.h"
@@ -121,6 +122,33 @@ TEST_F(GpuDeviceTest, ManyLargeUpdatesNeedMoreThanOneChunkOfStagingMemory) {
     for (uint32_t i{0}; i < buffersCount; ++i) {
         EXPECT_EQ(ReadWords(buffers[i], 4), (std::vector<uint32_t>{i * 1000, i * 1000 + 1, i * 1000 + 2, i * 1000 + 3}));
     }
+}
+
+TEST_F(GpuDeviceTest, StagingMemoryThatNothingUsesIsFreed) {
+    constexpr uint32_t count{1u << 20};
+    const GpuBuffer buffer{Device(), GpuBufferUsage::Storage, count * sizeof(uint32_t)};
+    buffer.Update(0, Iota(count));
+    EXPECT_GT(Device().GetCommands().GetStatistics().StagingBytes, 0u);
+    // Submissions that send nothing through it, as the frames after a load.
+    for (int submission{0}; submission < 200; ++submission) {
+        Device().FlushAndWait();
+    }
+    EXPECT_EQ(Device().GetCommands().GetStatistics().StagingBytes, 0u);
+}
+
+TEST_F(GpuDeviceTest, ALoadLargerThanTheStagingBudgetIsSentInParts) {
+    constexpr std::size_t partBytes{VE::Gpu::StagingChunkBytes};
+    constexpr std::size_t partCount{2 * VE::Gpu::MaxPendingStagingBytes / partBytes};
+    const GpuBuffer buffer{Device(), GpuBufferUsage::Storage, partBytes};
+    std::vector<uint32_t> words(partBytes / sizeof(uint32_t));
+    std::size_t mostBytes{0};
+    for (auto part{0uz}; part < partCount; ++part) {
+        std::ranges::fill(words, static_cast<uint32_t>(part));
+        buffer.Update(0, words);
+        mostBytes = std::max(mostBytes, Device().GetCommands().GetStatistics().StagingBytes);
+    }
+    EXPECT_LE(mostBytes, VE::Gpu::MaxPendingStagingBytes + partBytes);
+    EXPECT_EQ(ReadWords(buffer, 4), std::vector<uint32_t>(4, static_cast<uint32_t>(partCount - 1)));
 }
 
 TEST_F(GpuDeviceTest, CopyCopiesAPartOfABufferToAnother) {
