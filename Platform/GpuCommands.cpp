@@ -578,9 +578,7 @@ void GpuCommands::ReplaceBuffer(const VkBuffer oldBuffer, const VkBuffer newBuff
 
 void GpuCommands::ForgetImage(const VkImage image, const VkImageView view) {
     // An image that is drawn on is not any more: its last commands are recorded first.
-    const bool isInTarget{std::ranges::any_of(std::span{_target.Colors}.first(_target.ColorCount), [image](const TargetImage& target) { return target.Image == image; }) ||
-                          (_target.HasDepth && _target.Depth.Image == image)};
-    if (isInTarget) {
+    if (_isInTarget(image)) {
         _endRendering();
         _target = {};
     }
@@ -622,6 +620,11 @@ void GpuCommands::_bindBuffer(const uint32_t binding, const GpuBuffer& buffer, c
     for (auto& dirty : _dirtyBindings) {
         dirty |= 1u << binding;
     }
+}
+
+bool GpuCommands::_isInTarget(const VkImage image) const {
+    return std::ranges::any_of(std::span{_target.Colors}.first(_target.ColorCount), [image](const TargetImage& target) { return target.Image == image; }) ||
+           (_target.HasDepth && _target.Depth.Image == image);
 }
 
 void GpuCommands::_beforeAccess(const bool writes) {
@@ -699,10 +702,11 @@ void GpuCommands::_pushDescriptors(const VkPipelineBindPoint bindPoint) {
 void GpuCommands::_prepareToDraw() {
     assert((_target.ColorCount > 0 || _target.HasDepth) && _pipelines[BindPointIndex(VK_PIPELINE_BIND_POINT_GRAPHICS)] != VK_NULL_HANDLE);
 
-    // What the shaders sample is in the layout for it, which is not changed inside the scope of a render target.
+    // What the shaders sample is in the layout for it, which is not changed inside the scope of a render target. An image that is drawn
+    // on stays as the target needs it: a pipeline does not sample what it draws on, even when a number is still bound to it.
     for (uint32_t binding{VE::Bindings::TextureDiffuseBinding}; binding < BindingCount; ++binding) {
         const Binding& bound{_bindings[binding]};
-        if (GetLayout(bound.Image) != bound.Layout) {
+        if (GetLayout(bound.Image) != bound.Layout && !_isInTarget(bound.Image)) {
             _endRendering();
             _transitionImage(bound.Image, bound.Aspect, bound.Levels, bound.Layout);
         }

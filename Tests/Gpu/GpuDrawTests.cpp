@@ -92,6 +92,27 @@ TEST_F(GpuDrawTest, TheDepthTestKeepsTheNearest) {
     }
 }
 
+TEST_F(GpuDrawTest, DrawsOnAnImageThatIsStillBoundToASamplerStayInOneScope) {
+    auto pipeline{SolidPipeline(true)};
+    const GpuImage image{Device(), ColorSpec()};
+    const GpuImage depth{Device(), DepthSpec};
+    auto& commands{Device().GetCommands()};
+    // As the shadow map: bound by the pass that reads it, and still bound when the next frame draws on it.
+    commands.BindTexture(VE::Bindings::ShadowMapBinding, depth, Device().GetSampler({.Compare = true}));
+    Target(image, &depth);
+    commands.ClearRenderTarget(ClearTo(0.f, 0.f, 0.f, 1.f));
+    commands.Use(pipeline);
+    commands.SetPushConstants(DrawConstants{.Color = {0.f, 1.f, 0.f, 1.f}, .Depth = 0.5f});
+    const auto scopesBefore{commands.GetStatistics().RenderScopes};
+    for (int draw{0}; draw < 3; ++draw) {
+        commands.Draw(3);
+    }
+    EXPECT_EQ(commands.GetStatistics().RenderScopes - scopesBefore, 1u);
+    for (const auto& texel : ReadTexels(image)) {
+        EXPECT_EQ(texel, (Texel{0, 255, 0, 255}));
+    }
+}
+
 TEST_F(GpuDrawTest, ATextureIsSampledAfterItWasUploaded) {
     // 2 x 2 texels, the first row of the image is the top row of the texture.
     const std::vector<Texel> texels{{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}, {255, 255, 255, 255}};

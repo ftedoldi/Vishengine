@@ -227,6 +227,9 @@ private:
 
     void _bindBuffer(uint32_t binding, const GpuBuffer& buffer, std::size_t offset, std::size_t bytes);
 
+    // Whether an image is one of those that are drawn on.
+    [[nodiscard]] bool _isInTarget(VkImage image) const;
+
     // Before something that reads or writes buffers: a barrier if what came before wrote them, or read them and this writes.
     void _beforeAccess(bool writes);
 
