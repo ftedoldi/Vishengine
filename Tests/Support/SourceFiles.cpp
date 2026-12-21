@@ -21,7 +21,7 @@ std::vector<SourceFile> ReadFolder(const std::string& folder) {
     std::vector<SourceFile> files{};
     for (const auto& entry : std::filesystem::recursive_directory_iterator{std::filesystem::path{PROJECT_SOURCE_DIR} / folder}) {
         if (entry.path().extension() == ".h" || entry.path().extension() == ".cpp") {
-            std::ifstream stream{entry.path()};
+            const std::ifstream stream{entry.path()};
             std::stringstream text{};
             text << stream.rdbuf();
             files.push_back({entry.path(), text.str()});

@@ -30,7 +30,7 @@ uint32_t GroupsFor(const uint32_t count) {
 
 std::vector<uint32_t> Iota(const uint32_t count, const uint32_t first = 0) {
     std::vector<uint32_t> words(count);
-    std::iota(words.begin(), words.end(), first);
+    std::ranges::iota(words, first);
     return words;
 }
 
@@ -105,7 +105,7 @@ TEST_F(GpuDeviceTest, UpdateWritesAPartOfABuffer) {
 TEST_F(GpuDeviceTest, AnUpdateTooLargeToBeSentInTheCommandsGoesThroughStagingMemory) {
     constexpr uint32_t count{1u << 20};
     const auto words{Iota(count, 3)};
-    GpuBuffer buffer{Device(), GpuBufferUsage::Storage, count * sizeof(uint32_t)};
+    const GpuBuffer buffer{Device(), GpuBufferUsage::Storage, count * sizeof(uint32_t)};
     buffer.Update(0, words);
     EXPECT_EQ(ReadWords(buffer, count), words);
 }
@@ -281,7 +281,7 @@ TEST_F(GpuDeviceTest, ABufferThatIsMovedStaysBound) {
     commands.BindStorageBuffer(0, buffer);
     commands.SetPushConstants(CountConstants{.Count = count});
     commands.Dispatch(1);
-    GpuBuffer moved{std::move(buffer)};
+    const GpuBuffer moved{std::move(buffer)};
     commands.Dispatch(1);
     EXPECT_EQ(ReadWords(moved, count), Iota(count, 2));
 }

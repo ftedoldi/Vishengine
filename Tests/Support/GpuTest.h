@@ -67,7 +67,7 @@ protected:
 
     void TearDown() override;
 
-    [[nodiscard]] bool HasGpu() const;
+    [[nodiscard]] static bool HasGpu();
 
     [[nodiscard]] static GpuDevice& Device();
 

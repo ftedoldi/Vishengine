@@ -59,7 +59,7 @@ ComponentReferences<Component, Store>::~ComponentReferences() {
 }
 
 template<typename Component, typename Store>
-typename ComponentReferences<Component, Store>::HandleType& ComponentReferences<Component, Store>::_handleOf(const entt::entity entity) {
+ComponentReferences<Component, Store>::HandleType& ComponentReferences<Component, Store>::_handleOf(const entt::entity entity) {
     const auto index{static_cast<std::size_t>(entt::to_entity(entity))};
     if (index >= _handles.size()) {
         _handles.resize(index + 1);

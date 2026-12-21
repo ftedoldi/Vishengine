@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -105,9 +106,9 @@ std::vector<Resource> ResourcesOf(const std::string& text, const Numbers& number
         if (const auto found{numbers.find(number)}; found != numbers.end()) {
             resources.push_back({name, kind, found->second});
         } else if (!number.empty() && std::isdigit(static_cast<unsigned char>(number.front()))) {
-            problems.push_back(name + " has the number " + number + " written in the shader: it is a constant of Bindings.h");
+            problems.push_back(std::format("{} has the number {} written in the shader: it is a constant of Bindings.h", name, number));
         } else {
-            problems.push_back(name + " has the number " + number + ", which Bindings.h does not define");
+            problems.push_back(std::format("{} has the number {}, which Bindings.h does not define", name, number));
         }
     }
     return resources;
@@ -117,7 +118,7 @@ std::vector<Resource> ResourcesOf(const std::string& text, const Numbers& number
 std::vector<std::string> EntryShaders() {
     std::vector<std::string> names{};
     for (const auto& entry : std::filesystem::directory_iterator{Paths::GetShadersDirectory()}) {
-        if (entry.path().extension() == ".glsl" && ReadFile(entry.path()).find("#version") != std::string::npos) {
+        if (entry.path().extension() == ".glsl" && ReadFile(entry.path()).contains("#version")) {
             names.push_back(entry.path().filename().string());
         }
     }

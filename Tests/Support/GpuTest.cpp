@@ -60,7 +60,7 @@ void GpuTest::TearDown() {
     }
 }
 
-bool GpuTest::HasGpu() const {
+bool GpuTest::HasGpu() {
     return SharedDevice() != nullptr;
 }
 

@@ -22,7 +22,7 @@ std::vector<std::string> Messages(const LogLevel level) {
 }
 
 bool HasMessage(const LogLevel level, const std::string_view text) {
-    return std::ranges::any_of(Messages(level), [text](const std::string& message) { return message.find(text) != std::string::npos; });
+    return std::ranges::any_of(Messages(level), [text](const std::string& message) { return message.contains(text); });
 }
 
 #pragma endregion

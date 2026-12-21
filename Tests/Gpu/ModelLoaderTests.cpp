@@ -28,7 +28,6 @@
 
 using TestAssets::Color;
 using TestAssets::GltfQuads;
-using testing::ElementsAre;
 using testing::IsEmpty;
 using testing::UnorderedElementsAre;
 

@@ -69,7 +69,7 @@ private:
 #pragma region Values
 
 template<typename T, typename HandleTag>
-typename SlotMap<T, HandleTag>::HandleType SlotMap<T, HandleTag>::Add(T value) {
+SlotMap<T, HandleTag>::HandleType SlotMap<T, HandleTag>::Add(T value) {
     uint32_t index{};
     if (_freeSlots.empty()) {
         index = static_cast<uint32_t>(_slots.size());

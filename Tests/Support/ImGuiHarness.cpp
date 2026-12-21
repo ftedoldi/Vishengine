@@ -111,7 +111,7 @@ ImGuiWindow* ImGuiHarness::FindWindow(const char* const name) {
 
 ImGuiWindow* ImGuiHarness::FindWindowContaining(const std::string_view text) {
     for (ImGuiWindow* const window : ImGui::GetCurrentContext()->Windows) {
-        if (window->WasActive && std::string_view{window->Name}.find(text) != std::string_view::npos) {
+        if (window->WasActive && std::string_view{window->Name}.contains(text)) {
             return window;
         }
     }

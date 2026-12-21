@@ -40,7 +40,7 @@ concept KinematicShape = std::copyable<T> && std::copyable<typename VE::Kinemati
 template<KinematicShape T>
 class KinematicColliders {
 public:
-    using Motion = typename VE::Kinematic::Traits<T>::Motion;
+    using Motion = VE::Kinematic::Traits<T>::Motion;
 
 #pragma region Placement
 

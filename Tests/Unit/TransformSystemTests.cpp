@@ -22,7 +22,6 @@
 #include <vector>
 
 using SceneTesting::AddMeshEntity;
-using SceneTesting::MakeBoxNode;
 using SceneTesting::MakeNode;
 using testing::IsEmpty;
 using testing::UnorderedElementsAre;

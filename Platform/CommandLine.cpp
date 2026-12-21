@@ -13,7 +13,7 @@
 
 #include "CommandLine.h"
 
-std::filesystem::path CommandLine::GetModelPath([[maybe_unused]] const int argc, [[maybe_unused]] char** const argv) {
+std::filesystem::path CommandLine::GetModelPath([[maybe_unused]] const int argc, [[maybe_unused]] const char* const* const argv) {
 #if defined(_WIN32)
     // argv is in the ANSI code page, which cannot represent every file name.
     std::filesystem::path modelPath{};

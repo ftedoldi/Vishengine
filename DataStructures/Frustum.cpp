@@ -32,7 +32,7 @@ Frustum FromMatrix(const glm::mat4& viewProjectionMatrix) {
 
 bool IntersectsFrustum(const Box& box, const Frustum& frustum) {
     for (uint32_t i{0}; i < 6; i++) {
-        glm::vec3 normal{frustum.Planes[i].Normal};
+        const glm::vec3 normal{frustum.Planes[i].Normal};
 
         // Find the positive vertex (corner most aligned with normal).
         auto p{box.Min};

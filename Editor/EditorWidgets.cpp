@@ -499,10 +499,9 @@ bool ContainsIgnoreCase(const std::string_view haystack, const std::string_view 
     if (needle.empty()) {
         return true;
     }
-    const auto it{std::search(haystack.begin(), haystack.end(), needle.begin(), needle.end(), [](const char a, const char b) {
+    return std::ranges::contains_subrange(haystack, needle, [](const char a, const char b) {
         return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
-    })};
-    return it != haystack.end();
+    });
 }
 
 }

@@ -19,7 +19,7 @@ void CheckBackend(const VkResult result) {
 
 }
 
-void ImGuiVulkanBackend::Init(GpuDevice& device, const VkFormat& colorFormat) {
+void ImGuiVulkanBackend::Init(const GpuDevice& device, const VkFormat& colorFormat) {
     // No render pass, only the format of what it draws on.
     const VkPipelineRenderingCreateInfo rendering{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,

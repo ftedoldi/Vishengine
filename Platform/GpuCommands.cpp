@@ -217,7 +217,7 @@ void GpuCommands::Blit(const GpuImage& source, const GpuImage& destination) {
 
 void GpuCommands::ReadImage(const GpuImage& image, const uint32_t x, const uint32_t y, const uint32_t width, const uint32_t height,
                             const std::span<std::byte> texels) {
-    assert(texels.size() > 0);
+    assert(!texels.empty());
     _readback.Reserve(texels.size());
     CopyToHost(image, x, y, width, height, _readback, 0);
     _finishRead(texels);

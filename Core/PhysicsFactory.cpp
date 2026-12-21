@@ -38,7 +38,7 @@ void AddLooseParticles(entt::registry& registry, const entt::entity entity, cons
 #pragma region Colliders
 
 void AddPlaneCollider(entt::registry& registry, const entt::entity entity) {
-    static_cast<void>(registry.get_or_emplace<PlaneCollider>(entity));
+    registry.get_or_emplace<PlaneCollider>(entity);
     TransformUtils::AddTransform(registry, entity);
 }
 
@@ -62,7 +62,7 @@ void AddCapsuleCollider(entt::registry& registry, const entt::entity entity, con
 }
 
 void AddMeshCollider(entt::registry& registry, const entt::entity entity) {
-    static_cast<void>(registry.get_or_emplace<MeshCollider>(entity));
+    registry.get_or_emplace<MeshCollider>(entity);
     TransformUtils::AddTransform(registry, entity);
 }
 

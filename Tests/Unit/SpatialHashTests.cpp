@@ -11,7 +11,6 @@
 #include <vector>
 
 using testing::IsEmpty;
-using testing::UnorderedElementsAre;
 
 namespace {
 
