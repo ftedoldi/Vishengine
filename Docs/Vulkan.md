@@ -236,7 +236,7 @@ What changed, in the order the work was done (one commit, `Draw the engine with 
 What the validation layer found while the engine ran, and was fixed:
 
 - The first barrier of the image of the window had no source stage, and the submission waits for the image at the stages of a copy or of drawing: the layout
-  change could come before the display let go. `GpuSubmitSync::ImageFirstUse` names those stages, and a barrier from `UNDEFINED` starts there.
+  change could come before the display let go. `VE::Gpu::ImageFirstUseStages` (`Platform/GpuConstants.h`) names those stages, and a barrier from `UNDEFINED` starts there.
 - A copy reads its source, and a write that comes after it (an update, a clear) must wait: a copy was not counted among the reads that a write waits for.
 - `discard` becomes `OpDemoteToHelperInvocation`, which is a feature of the device (`shaderDemoteToHelperInvocation`): it is asked for and required.
 - What the loader says (`Loader Message`) is about how Vulkan is installed, not about the engine: it is logged as information. An SDK that is only unpacked,
@@ -250,3 +250,85 @@ the offsets of the members of the blocks is not checked any more (the sizes of t
 - The test that fails is `GpuPhysicsSystemTest.ARopeThatCollidesWithItselfDoesNotFallIntoItself` (0.7358 where it expects more than 0.8): it did the same, with
   OpenGL, on the commit before the port; the threshold was measured on another GPU.
 - Not done: phase 9 (what Vulkan allows and OpenGL did not: asynchronous compute, the frames recorded on other threads).
+
+## Review: what a second reading of the port changed
+
+The port was read again, whole, on 2026-12-21, and every finding was fixed. Nothing was a bug that showed on this computer; the list is in the
+order it was fixed, each with its reason. After it: 1008 unit tests and 580 GPU tests pass, and the rope test fails as it did.
+
+What the validation layer sees, measured (SDK 1.4.370) by removing every buffer barrier on purpose and running the tests:
+
+- It sees a hazard between two submissions on the queue, not only inside a command buffer.
+- It sees buffers that a command names: a copy, an update, a fill, the vertices, the indices and the commands of an indirect draw.
+- It is blind to buffers that shaders reach through push descriptors: fifty dispatches on one buffer with no barrier gave no message. On this
+  GPU the result was wrong (6 where 50 was expected), so the tests that check results notice; the rule itself is checked by counting the
+  barriers (`GpuCommands::GetStatistics`).
+
+The fixes:
+
+- **Hazards between frames.** `GpuCommands` forgot what read and wrote buffers at every new command buffer, so the first write of a frame had no
+  barrier against the draws of the frame before, which the GPU may still be running (`BeginFrame` waits for the frame two before). Submission
+  order alone orders nothing (the specification, from memory): only a barrier or a semaphore does. The two flags now stay across command buffers.
+  `GpuDeviceTest.AWriteWaitsForWhatTheSubmissionBeforeReads` fails with a message of the layer without the fix.
+- **`SetData` keeps the storage.** It made a new Vulkan buffer at every call, as `glNamedBufferData` gives new storage; the colliders, the
+  solver, the cloths and the scene call it every step or frame. An update is ordered with the other commands, so only another size needs another
+  storage (the size is what `.length()` gives a shader).
+- **The application tests check validation.** `ApplicationTest::TearDown` did not call the one of `GpuTest`: the tests that run the real
+  swapchain and the editor passed whatever the layer said.
+- **The wait for the image of the window is the device's.** Only `Present()` gave the semaphore of the acquired image to a submission, so a
+  wait for the GPU in the middle of a frame would have sent commands that write the image without waiting for the display. The swapchain now
+  tells the device when it takes an image (`GpuDevice::WaitForImage`), and the next submission, whichever it is, waits.
+- **Destructors do not throw.** `~GpuSwapchain` and `ImageTextures::Release` waited with `FlushAndWait`, which throws when a call fails: on a lost
+  device the program ended before `main` logged the first error. `GpuDevice::WaitIdle()` is the same wait, which logs.
+- **Staging memory is given back, and bounded.** `Platform/GpuStagingMemory`: a chunk is freed when 120 submissions passed since it was used, and
+  when the commands being recorded read more than 64 MB (`VE::Gpu::MaxPendingStagingBytes`) they are sent and waited for before more is
+  allocated. Before, loading a scene left as much staging memory as everything it uploaded, for the life of the device. Not measured on a
+  large scene.
+- **The regions of the contacts are cleared on the GPU.** `Clear` with a pattern of two words built a vector on the CPU at every step of the
+  physics (2 MB for 100,000 particles). It takes one word now (`vkCmdFillBuffer`), and the unmarked regions are a buffer that is copied.
+- **Validation by build type.** On in a debug build unless `VISHENGINE_VULKAN_VALIDATION` is 0, off in a release one unless it is 1.
+  `Platform/Environment` sets a variable on every platform (`_putenv_s` was Windows only).
+- **One render scope for a target that is still bound.** The shadow map stays bound to its sampler number from the pass that reads it, and the
+  next frame draws on it: every draw after the first ended the scope and began it again (measured by a test: 3 scopes for 3 draws). A number
+  whose image is one of the target is left alone: a pipeline does not sample what it draws on.
+- **Identity by number, not by handle.** A handle of Vulkan can come back after its object is destroyed. `GpuImage::GetId()` is a number that
+  no other image of the device had (`GpuDevice::MakeId`), and `ImageTextures` keeps its descriptor sets by it, and frees the ones of the images
+  that the frame before did not show. A destroyed pipeline tells the recorder (`_forgetPipeline`), as buffers and images did.
+- **Checked at start.** The depth format must be drawn on and filtered (not every GPU must: from memory of the table of required formats); the
+  window must take images that are drawn on and copied to; its format is chosen once (BGRA8 or RGBA8), because the pipeline of ImGui is made for
+  it. `shaderDrawParameters` is not asked for: no shader uses it. A `GpuTimer` on a queue that writes no timestamps measures nothing, and says so.
+- **One description of the binding table.** `Bindings.h` has the first number of each kind and the count (`FirstUniformBinding`,
+  `FirstSamplerBinding`, `FirstDepthSamplerBinding`, `BindingCount`); `Platform/GpuBindings.h` gives the kind of a number (`KindOf`), which the
+  layout of the device, the recorder and the tests read. Binding 17 is gone. `Platform` no longer knows the shadow map: a number of a sampler of
+  depths gets the depth placeholder.
+- **`GpuCommands` is the recorder, and its parts are classes.** `GpuStagingMemory`, `GpuImageLayouts` (the layout of every image, and the
+  barrier between two), `GpuPlaceholders` (what a number holds while nothing is bound), `GpuHostBuffer` (memory that the CPU reads, shared
+  with `GpuReadRequest`). What the device and the objects of the GPU tell the recorder (`_end`, `_onSubmitted`, `_replaceBuffer`,
+  `_forgetImage`...) is private, reached by friends, so a system cannot end the command buffer or record behind the state.
+- **Vertex buffers are data.** A pipeline is given the attribute of each buffer of vertices (`GpuGraphicsState::VertexBuffers`); the meshes say
+  theirs (`VE::Mesh::VertexFormats`). `Platform` knew the three buffers of `MeshStore`.
+- **Only `Platform/` speaks Vulkan.** Above it the GPU is asked with the engine's types: `GpuFormat`, `GpuSampler`, `TextureFilter`,
+  `TextureWrap`, `TextureBorder`, a `glm::vec4` to clear to. `AttachmentFormat` (whose `RGB8` and `Depth24Stencil8` were other names for RGBA8
+  and D32) and `AttachmentStorage` (a renderbuffer was nothing) are gone. The files of the editor that feed the backend of ImGui are the border.
+  `Architecture.OnlyThePlatformSpeaksVulkan` reads the sources for it.
+- **A clear is one scope with its draws.** `ClearRenderTarget` began and ended a scope, and the first draw began another. The clear is kept and
+  given to the scope that the next draw begins; it is done by itself only when the target changes, an image of it is used for something else,
+  or the commands end.
+- **The picker waits once.** It read the identifier and then the depth, each with a wait. `GpuCommands::CopyToHost` of an image copies without
+  waiting: both texels, one wait.
+- **The semaphores that presenting waits for are kept** when the swapchain is made again: showing an image may still be waiting for its own
+  when the window changes size.
+- **The warning about fields left out** (`-Wno-missing-field-initializers`) is off only for the files that fill Vulkan structs, not for the engine.
+
+Decided, and why:
+
+- A `const GpuBuffer` can be written through: `const` is about its storage (the handle and the size), as a `const GpuImage` can be drawn on. The
+  systems draw from `const` functions, and what a buffer holds is the business of the commands.
+- The sampler of the shadow map is apart from its image, so that the same image can be shown as a plain depth image, as the debug view does.
+
+Tests that came with it: `GpuSwapchainTests` (frames, a wait in the middle of a frame, a new size, vsync, a frame without an image),
+`ShaderBlockTests` (the offsets of the members of the blocks, read from the SPIR-V, which was the open item of phase 3), counts of barriers and
+of render scopes, the staging memory, `Architecture.OnlyThePlatformSpeaksVulkan`.
+
+Not done, on purpose: what phase 9 needs (a recorder for each queue or thread, a serial for each queue, hazards known buffer by buffer, shared
+or transferred ownership between queue families). It is weeks of work and is only worth it with a measurement that asks for it.

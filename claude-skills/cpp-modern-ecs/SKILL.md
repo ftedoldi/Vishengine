@@ -118,6 +118,9 @@ Not worth it here, even if they compile: coroutines and `std::generator` (they a
   - a test that must not accept more than what is true: an entry fits in a cell of the octree only if it really does, or it sticks out of the loose bounds and is culled while visible.
 - "Nothing": `nullptr` for a pointer (ES.47), `entt::null` for an entity, `Handle<T>{}` for an asset, `std::optional<T>` for a value.
 - No C arrays: `std::array` when the size is known, `std::vector` otherwise (SL.con.1).
+- Only `Platform/` speaks Vulkan. Above it the GPU is asked with the types of the engine (`GpuFormat`, `GpuSampler`, `TextureFilter`, `GpuVertexFormat`, a `glm::vec4` to clear to): no `Vk` name, no `<vulkan/...>` include. `Platform/VulkanTypes.h` turns them into the ones of Vulkan. The border is the files of the editor that feed the backend of ImGui (`ImGuiVulkanBackend`, `ImageTextures`, `GUIDrawer`). `Architecture.OnlyThePlatformSpeaksVulkan` checks it.
+- A handle of Vulkan can come back after its object is destroyed: what is kept for an object of the GPU is kept by a number that does not (`GpuImage::GetId()`), not by its handle or its address.
+- `const` on a `GpuBuffer` or a `GpuImage` is about its storage (the handle, the size), not about what it holds: a system writes a buffer and draws on an image from a `const` function, through `GpuCommands`.
 
 ## Functions
 
@@ -186,7 +189,7 @@ One strategy (E.1), chosen by what failed:
 - The error of a `std::expected` is a sentence for a person, in a `std::string`. An `enum class` of errors only when the caller does different things for different errors.
 - Nothing throws during the frame: systems, the solver and the loops neither throw nor catch. An exception there would leave the registry halfway through a step.
 - Catch by `const&`, and only where something can be done about it (E.15, E.17). `catch (...)` only to carry an exception from a thread to the one that waits (`ThreadPool`).
-- Destructors do not throw (E.16). No error codes in output parameters, no `errno`.
+- Destructors do not throw (E.16). No error codes in output parameters, no `errno`. A destructor that must wait for the GPU calls `GpuDevice::WaitIdle()`, which logs a failure, not `FlushAndWait()`, which throws it.
 
 ## Threads
 
