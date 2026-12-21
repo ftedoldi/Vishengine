@@ -60,9 +60,9 @@ The engine has two layers for the GPU. Only the first one calls Vulkan (`Archite
 
 | Class | What it owns | OpenGL had |
 |---|---|---|
-| `GpuDevice` | the connection to the driver and the GPU, the queue, the memory allocator, the count of submissions | the context of the window |
-| `GpuCommands` | the command buffer being recorded, and what is bound | the calls themselves, and the state of the context |
-| `GpuStagingMemory` | memory that the CPU writes, for uploads | inside `glBufferSubData` |
+| `GpuDevice` | the connection to the driver and the GPU, the queue, the memory allocator, the command buffer that is sent next, the count of submissions | the context of the window |
+| `GpuCommands` | what is bound, and what the command buffer was told of it | the calls themselves, and the state of the context |
+| `GpuStagingMemory` | memory that the CPU writes, for uploads (the device owns it) | inside `glBufferSubData` |
 | `GpuImageLayouts` | the layout of every image | nothing: the driver did it |
 | `GpuPlaceholders` | what a binding holds while nothing is bound to it | nothing: an unbound number read zeros |
 | `GpuHostBuffer` | memory that the CPU reads, for readbacks | inside `glGetBufferSubData` |
@@ -210,8 +210,8 @@ last expectation fails. The commands were sent, but nothing waited for them and 
 
 ## Step 4. Buffers: writing them and reading them (70 minutes)
 
-**Read.** `Platform/GpuBuffer.h` and `.cpp` (all). `Platform/GpuCommands.cpp`: `_getCommandBuffer`, `_end`, `Update` (of a buffer), `Copy`,
-`Clear`, `Read`, `CopyToHost`, `_allocateStaging`. `Platform/GpuStagingMemory.cpp`, `Platform/GpuHostBuffer.cpp`, `Platform/GpuReadRequest.cpp`.
+**Read.** `Platform/GpuBuffer.h` and `.cpp` (all). `Platform/GpuDevice.cpp`: `GetCommandBuffer`, `Submit`. `Platform/GpuCommands.cpp`:
+`_getCommandBuffer`, `Update` (of a buffer), `Copy`, `Clear`, `Read`, `CopyToHost`, `Rebind`, `Unbind` (of a buffer), `_allocateStaging`. `Platform/GpuStagingMemory.cpp`, `Platform/GpuHostBuffer.cpp`, `Platform/GpuReadRequest.cpp`.
 
 **The idea.** A `GpuBuffer` is memory on the GPU. The CPU has no pointer to it. Everything the CPU does with it is a command: write these
 bytes, copy from that buffer, copy to a place I can read. A command runs in its turn among the other commands, so "write, dispatch, write,
@@ -219,15 +219,17 @@ dispatch" means what it says.
 
 **A buffer** (`GpuBuffer`). It has a usage (what it can be bound as: storage, uniform, vertex, index, indirect) and maybe a storage, which
 is the Vulkan buffer and its memory. `Reallocate` gives it new storage and retires the old one. `SetData` makes it hold some bytes: new
-storage only if the size changes, then an update. Whoever had the old handle bound is told (`GpuCommands::_replaceBuffer`), so the buffer
-stays bound across a new storage, as an OpenGL buffer did. A buffer with no storage binds a placeholder of zeros (step 6).
+storage only if the size changes, then an update. What was bound to the old storage is bound to the new one (`GpuCommands::Rebind`,
+which finds it by the id of the buffer, `GetId`), so the buffer stays bound across a new storage, as an OpenGL buffer did. A buffer that
+loses its storage unbinds itself (`Unbind`), and one with no storage binds a placeholder of zeros (step 6).
 A `const GpuBuffer` can be written: `const` is about the storage (the handle and the size), not about the bytes in it.
 
-**The command buffer** (`_getCommandBuffer`, `_end`). The recorder asks the device for a command buffer the first time something is
-recorded, and begins it. `GpuDevice::Submit` calls `_end`, which closes it and hands it over; the next command starts a new one. A command
-buffer that was sent is used again when the GPU is done with it (`CollectGarbage` moves it to `_freeCommandBuffers`). A new command buffer
-knows nothing: no pipeline, no bindings, no viewport. So the recorder keeps what the engine has set (it is the state of OpenGL's context)
-and flags that say what this command buffer has not been told yet. They are told again when a dispatch or a draw needs them.
+**The command buffer** (`GpuDevice::GetCommandBuffer`, `GpuCommands::_getCommandBuffer`). The device owns it. It begins one the first
+time something asks for it, and `GpuDevice::Submit` ends it and sends it; the next command starts a new one. A command buffer that was
+sent is used again when the GPU is done with it (`CollectGarbage` moves it to `_freeCommandBuffers`). A new command buffer knows nothing:
+no pipeline, no bindings, no viewport. So the recorder keeps what the engine has set (it is the state of OpenGL's context) and flags that
+say what this command buffer has not been told yet. It sees that the command buffer is a new one because the serial of the device changed,
+and tells it again when a dispatch or a draw needs it.
 
 **Writing** (`Update`). There are two ways, and the size decides.
 
@@ -236,8 +238,8 @@ and flags that say what this command buffer has not been told yet. They are told
   The staging memory must stay untouched until the GPU has run that copy.
 
 **Staging memory** (`GpuStagingMemory`). It is made of chunks of 16 MB. `Allocate` gives space in a chunk that the commands being recorded
-already use; else in one that the GPU is done with (its serial is complete); else in a new one. `OnSubmitted` stamps the chunks of the
-command buffer with its serial. `Trim` frees a chunk when 120 submissions passed since it was used. And `_allocateStaging` sends and waits
+already use; else in one that the GPU is done with (its serial is complete); else in a new one. A chunk is stamped with the serial of the
+commands being recorded when space is taken from it. `Trim`, which the device calls, frees a chunk when 120 submissions passed since it was used. And `_allocateStaging` sends and waits
 (`FlushAndWait`) when the commands being recorded already read more than 64 MB: loading a large scene then needs 64 MB of staging memory,
 not the size of the scene. That is why it is called before the command buffer is asked for: it may end it.
 
@@ -522,7 +524,7 @@ It is made again when the window changes size or vsync changes. The old one is p
 2. The swapchain gives that semaphore to the device (`WaitForImage`). The next submission, whichever it is, waits for it before the stages
    that first write the image (a copy, or drawing: `VE::Gpu::ImageFirstUseStages`). The device keeps the wait, so a read that sends
    commands in the middle of a frame carries it too.
-3. The frame draws on the image. Its layout is unknown after an acquire, so the recorder is told to forget it (`_forgetImage`): the first
+3. The frame draws on the image. Its layout is unknown after an acquire, so the recorder is told that what it holds is not needed (`Discard`): the first
    use starts from "undefined".
 4. `Present` moves the image to the "present source" layout and ends the frame (`EndFrame`), giving the submission a second semaphore to
    signal when its commands are done: `_renderFinished`.
@@ -717,7 +719,7 @@ reads one (`vkGetQueryPoolResults`) when its serial is complete. Reading never w
 **Check yourself.**
 
 - Why is the query reset outside the rendering scope? *A reset is not a draw, and only draws are allowed inside (step 8). `Begin` ends
-  the scope first.*
+  the scope first (`GpuCommands::EndRendering`), and writes in the command buffer of the device (`GpuDevice::GetCommandBuffer`).*
 
 ## Step 15. The shaders and the build (40 minutes)
 

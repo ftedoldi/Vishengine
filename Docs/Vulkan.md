@@ -293,7 +293,7 @@ The fixes:
   whose image is one of the target is left alone: a pipeline does not sample what it draws on.
 - **Identity by number, not by handle.** A handle of Vulkan can come back after its object is destroyed. `GpuImage::GetId()` is a number that
   no other image of the device had (`GpuDevice::MakeId`), and `ImageTextures` keeps its descriptor sets by it, and frees the ones of the images
-  that the frame before did not show. A destroyed pipeline tells the recorder (`_forgetPipeline`), as buffers and images did.
+  that the frame before did not show. A destroyed pipeline tells the recorder (`Unbind`), as buffers and images did.
 - **Checked at start.** The depth format must be drawn on and filtered (not every GPU must: from memory of the table of required formats); the
   window must take images that are drawn on and copied to; its format is chosen once (BGRA8 or RGBA8), because the pipeline of ImGui is made for
   it. `shaderDrawParameters` is not asked for: no shader uses it. A `GpuTimer` on a queue that writes no timestamps measures nothing, and says so.
@@ -303,8 +303,8 @@ The fixes:
   depths gets the depth placeholder.
 - **`GpuCommands` is the recorder, and its parts are classes.** `GpuStagingMemory`, `GpuImageLayouts` (the layout of every image, and the
   barrier between two), `GpuPlaceholders` (what a number holds while nothing is bound), `GpuHostBuffer` (memory that the CPU reads, shared
-  with `GpuReadRequest`). What the device and the objects of the GPU tell the recorder (`_end`, `_onSubmitted`, `_replaceBuffer`,
-  `_forgetImage`...) is private, reached by friends, so a system cannot end the command buffer or record behind the state.
+  with `GpuReadRequest`). What the device and the objects of the GPU ask of the recorder was private and reached by friends: that was
+  undone the same day, see "No class is a friend of another" below.
 - **Vertex buffers are data.** A pipeline is given the attribute of each buffer of vertices (`GpuGraphicsState::VertexBuffers`); the meshes say
   theirs (`VE::Mesh::VertexFormats`). `Platform` knew the three buffers of `MeshStore`.
 - **Only `Platform/` speaks Vulkan.** Above it the GPU is asked with the engine's types: `GpuFormat`, `GpuSampler`, `TextureFilter`,
@@ -332,3 +332,29 @@ of render scopes, the staging memory, `Architecture.OnlyThePlatformSpeaksVulkan`
 
 Not done, on purpose: what phase 9 needs (a recorder for each queue or thread, a serial for each queue, hazards known buffer by buffer, shared
 or transferred ownership between queue families). It is weeks of work and is only worth it with a measurement that asks for it.
+
+## No class is a friend of another
+
+The review had made private what the device and the objects of the GPU ask of the recorder (nine functions), and had made six classes
+friends of `GpuCommands` to call them, so that a system could not end the command buffer by mistake. But a friend sees all of a class,
+not nine functions, and what the classes asked of each other was hidden in a private part. It was replaced on 2026-12-21, and no friend
+is left in the engine (`CodeStyle.NoClassIsAFriendOfAnother`):
+
+- **The command buffer is the device's, from when it is begun to when it is used again.** The recorder began it and ended it, the device
+  sent it and recycled it: one object with two owners, and that is what needed `_end()` and `_acquireCommandBuffer()`.
+  `GpuDevice::GetCommandBuffer()` gives the one that the next `Submit()` sends, begun if it was not, and `Submit()` ends it. The recorder
+  sees that it is another one because the serial changed (`GetCurrentSerial()`), and pushes its state again. Nothing on the recorder ends
+  the command buffer, so there is nothing to hide.
+- **What the objects ask of the recorder are commands.** `Unbind` (of a buffer, an image, a pipeline), `Rebind` (a buffer that got new
+  storage), `Discard` (what an image holds is not needed), `PrepareToPresent`, `EndRendering`. They take the types of the engine, they
+  mean something to anyone (OpenGL has them: `glBindBufferBase` with 0, `glInvalidateTexImage`), and none can break a frame: the worst
+  that a wrong call does is what a wrong bind does. A buffer has an id (`GpuBuffer::GetId()`), as an image had, so that `Rebind` finds
+  what is bound to it without its old handle.
+- **The staging memory keeps its own books.** A chunk is marked with the serial of the commands being recorded when space is taken from
+  it, so nobody tells it when they are sent. The device owns it and frees its idle chunks in `CollectGarbage()`; the recorder is given a
+  reference to it when it is made.
+- **`LineBatch` and `LogEntriesView`** have public constructors, and `LineDrawer::Draw` is public: it draws lines, which is no secret.
+
+Not chosen: an abstract `GpuCommands` for the systems with the real class under it (thirty virtual functions, declared twice, for one
+implementation), and public functions "for `Platform` only" that take Vulkan handles (how it was before the review: `End()` was there to
+be called).
