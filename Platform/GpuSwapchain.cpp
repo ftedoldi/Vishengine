@@ -85,6 +85,9 @@ GpuSwapchain::~GpuSwapchain() {
     if (_swapchain != VK_NULL_HANDLE) {
         vkDestroySwapchainKHR(_device.GetDevice(), _swapchain, nullptr);
     }
+    for (const auto semaphore : _renderFinished) {
+        vkDestroySemaphore(_device.GetDevice(), semaphore, nullptr);
+    }
     for (const auto semaphore : _imageAvailable) {
         vkDestroySemaphore(_device.GetDevice(), semaphore, nullptr);
     }
@@ -241,6 +244,9 @@ bool GpuSwapchain::_create() {
         Check(vkCreateImageView(_device.GetDevice(), &viewInfo, nullptr, &view), "vkCreateImageView");
         _views.push_back(view);
         _images.push_back(GpuImage::Wrap(_device, handle, view, _format, _extent.width, _extent.height));
+    }
+    // One for each image, kept when the swapchain is made again: showing an image may still be waiting for its own.
+    while (_renderFinished.size() < _handles.size()) {
         _renderFinished.push_back(MakeSemaphore(_device.GetDevice()));
     }
     Log::Info("Swapchain {}x{}, {} images, {}", _extent.width, _extent.height, actualCount, _isVSyncOn ? "with vsync" : "without vsync");
@@ -253,11 +259,7 @@ void GpuSwapchain::_destroyImages() {
         _device.GetCommands()._forgetImage(_handles[index], _views[index]);
         vkDestroyImageView(_device.GetDevice(), _views[index], nullptr);
     }
-    for (const auto semaphore : _renderFinished) {
-        vkDestroySemaphore(_device.GetDevice(), semaphore, nullptr);
-    }
     _handles.clear();
     _views.clear();
     _images.clear();
-    _renderFinished.clear();
 }

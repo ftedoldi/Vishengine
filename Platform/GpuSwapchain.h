@@ -80,7 +80,7 @@ private:
     // Signalled when the image of a frame can be written: one for each frame in flight.
     std::array<VkSemaphore, VE::Gpu::FramesInFlight> _imageAvailable{};
 
-    // Signalled when the commands that draw on an image are done: one for each image.
+    // Signalled when the commands that draw on an image are done: one for each image, kept for as long as the swapchain lives.
     std::vector<VkSemaphore> _renderFinished{};
 
     uint32_t _frameSlot{0};
