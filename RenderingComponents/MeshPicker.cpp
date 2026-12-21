@@ -10,13 +10,27 @@
 
 #include <array>
 #include <cassert>
+#include <cstddef>
 #include <span>
+
+namespace {
+
+// What comes back for the pixel. Identifier: the number of the instance plus one, 0 where nothing is drawn.
+struct PickedPixel {
+    uint32_t Identifier{};
+    float Depth{};
+};
+
+}
 
 MeshPicker::MeshPicker(GpuDevice& device)
     : _identifierImage{device, {.Width = 1, .Height = 1, .Format = VE::RenderFormats::Identifier, .MipLevels = 1,
                                 .Usage = GpuImageUsage::Sampled | GpuImageUsage::ColorAttachment}},
       _depthImage{device, {.Width = 1, .Height = 1, .Format = VE::RenderFormats::Depth, .MipLevels = 1,
-                           .Usage = GpuImageUsage::Sampled | GpuImageUsage::DepthAttachment}} {}
+                           .Usage = GpuImageUsage::Sampled | GpuImageUsage::DepthAttachment}},
+      _readback{device} {
+    _readback.Reserve(sizeof(PickedPixel));
+}
 
 std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickRequest& request) const {
     const auto& [viewTransform, projectionMatrix, position, viewportSize]{request};
@@ -48,15 +62,17 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
         scene.DrawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
     }
 
-    uint32_t identifier{};
-    commands.ReadImage(_identifierImage, 0, 0, 1, 1, std::as_writable_bytes(std::span{&identifier, 1}));
-    if (identifier == 0) {
+    // Both texels with one wait for the GPU.
+    commands.CopyToHost(_identifierImage, 0, 0, 1, 1, _readback, offsetof(PickedPixel, Identifier));
+    commands.CopyToHost(_depthImage, 0, 0, 1, 1, _readback, offsetof(PickedPixel, Depth));
+    context.Device.FlushAndWait();
+    PickedPixel pixel{};
+    _readback.Read(std::as_writable_bytes(std::span{&pixel, 1}));
+    if (pixel.Identifier == 0) {
         return std::nullopt;
     }
 
-    float depth{};
-    commands.ReadImage(_depthImage, 0, 0, 1, 1, std::as_writable_bytes(std::span{&depth, 1}));
-    const auto viewPosition{glm::inverse(projectionMatrix) * glm::vec4{position, depth, 1.f}};
+    const auto viewPosition{glm::inverse(projectionMatrix) * glm::vec4{position, pixel.Depth, 1.f}};
     const glm::vec3 point{viewTransform.Invert().TransformPosition(glm::vec3{viewPosition} / viewPosition.w)};
-    return RaycastHit{scene.GetInstanceEntity(identifier - 1), glm::length(glm::vec3{viewPosition} / viewPosition.w), point};
+    return RaycastHit{scene.GetInstanceEntity(pixel.Identifier - 1), glm::length(glm::vec3{viewPosition} / viewPosition.w), point};
 }

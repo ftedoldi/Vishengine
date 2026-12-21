@@ -57,6 +57,61 @@ TEST_F(GpuDrawTest, AnImageIsClearedToAColor) {
     }
 }
 
+TEST_F(GpuDrawTest, AClearAndTheDrawsAfterItAreOneScope) {
+    auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Positions.vert.spv"), ShaderFile("SolidColor.frag.spv"),
+                                        {.VertexBuffers = {GpuVertexFormat::Float3}, .ColorFormats = {ColorFormat}})};
+    const std::vector<std::array<float, 3>> corners{{-0.5f, -0.5f, 0.f}, {0.5f, -0.5f, 0.f}, {0.f, 0.5f, 0.f}};
+    GpuBuffer vertices{Device(), GpuBufferUsage::Vertex};
+    const GpuImage image{Device(), ColorSpec()};
+    auto& commands{Device().GetCommands()};
+    Target(image);
+    const auto scopesBefore{commands.GetStatistics().RenderScopes};
+    commands.ClearRenderTarget(ClearTo(1.f, 0.f, 0.f, 1.f));
+    // What a pass does between its clear and its draws: it does not need the image.
+    vertices.SetData(corners);
+    commands.Use(pipeline);
+    commands.BindVertexBuffer(0, vertices);
+    commands.SetPushConstants(DrawConstants{.Color = {1.f, 1.f, 1.f, 1.f}});
+    commands.Draw(3);
+    commands.Draw(3);
+    EXPECT_EQ(commands.GetStatistics().RenderScopes - scopesBefore, 1u);
+    const auto texels{ReadTexels(image)};
+    EXPECT_EQ(texels[4 * Size + 4], (Texel{255, 255, 255, 255})) << "the triangle";
+    EXPECT_EQ(texels[0], (Texel{255, 0, 0, 255})) << "what it was cleared to";
+}
+
+TEST_F(GpuDrawTest, AClearAfterAnotherAddsToIt) {
+    const GpuImage image{Device(), ColorSpec()};
+    const GpuImage depth{Device(), DepthSpec};
+    auto& commands{Device().GetCommands()};
+    Target(image, &depth);
+    commands.ClearRenderTarget(ClearTo(1.f, 0.f, 0.f, 1.f));
+    commands.ClearRenderTarget({.Color = glm::vec4{0.f, 0.f, 1.f, 1.f}});
+    // No draw follows: the images are cleared all the same, the color to the last one and the depth to the only one.
+    for (const auto& texel : ReadTexels(image)) {
+        EXPECT_EQ(texel, (Texel{0, 0, 255, 255}));
+    }
+    for (const float texel : ReadDepths(depth)) {
+        EXPECT_EQ(texel, 1.f);
+    }
+}
+
+TEST_F(GpuDrawTest, AClearIsNotLostWhenTheTargetChanges) {
+    const GpuImage first{Device(), ColorSpec()};
+    const GpuImage second{Device(), ColorSpec()};
+    auto& commands{Device().GetCommands()};
+    Target(first);
+    commands.ClearRenderTarget(ClearTo(0.f, 1.f, 0.f, 1.f));
+    Target(second);
+    commands.ClearRenderTarget(ClearTo(0.f, 0.f, 1.f, 1.f));
+    for (const auto& texel : ReadTexels(first)) {
+        EXPECT_EQ(texel, (Texel{0, 255, 0, 255}));
+    }
+    for (const auto& texel : ReadTexels(second)) {
+        EXPECT_EQ(texel, (Texel{0, 0, 255, 255}));
+    }
+}
+
 TEST_F(GpuDrawTest, ATriangleFillsATarget) {
     auto pipeline{SolidPipeline()};
     const GpuImage image{Device(), ColorSpec()};

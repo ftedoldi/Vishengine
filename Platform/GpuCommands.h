@@ -82,6 +82,11 @@ public:
     // Fills texels with the ones of a part of the first level of an image. Waits for the GPU.
     void ReadImage(const GpuImage& image, uint32_t x, uint32_t y, uint32_t width, uint32_t height, std::span<std::byte> texels);
 
+    // Copies a part of the first level of an image to memory that the CPU reads, from an offset in it that is a multiple of a texel,
+    // and does not wait: for several reads with one wait.
+    void CopyToHost(const GpuImage& image, uint32_t x, uint32_t y, uint32_t width, uint32_t height, const GpuHostBuffer& destination,
+                    std::size_t destinationOffset = 0);
+
     // Leaves an image as the shaders read it, and returns that layout: for what gives it to shaders of its own (the interface of the
     // editor). An image that is bound or drawn on needs no such call.
     VkImageLayout PrepareToSample(const GpuImage& image);
@@ -127,7 +132,7 @@ public:
     // The part of the render target that is drawn on, from its lower left corner: glViewport. The whole of it until it is set.
     void SetViewport(int32_t x, int32_t y, uint32_t width, uint32_t height);
 
-    // Clears the images of the render target: glClear.
+    // Clears the images of the render target: glClear. It is one scope with the draws that follow, when draws follow.
     void ClearRenderTarget(const GpuClear& clear);
 
     // Whether the draws leave out the triangles that show their back: glEnable(GL_CULL_FACE), which is on until it is set.
@@ -245,7 +250,14 @@ private:
     // Before a draw: the render target is begun, with everything that has to be said outside of it done first.
     void _prepareToDraw();
 
-    void _beginRendering(const GpuClear* clear);
+    // Begins the scope of the render target, which clears what is to be cleared.
+    void _beginRendering();
+
+    // Clears what is to be cleared now, in a scope of its own: when the target changes, or the commands end.
+    void _flushClear();
+
+    // The same when the image is one of the target, before something else is done with it.
+    void _flushClearOf(VkImage image);
 
     void _transition(const GpuImage& image, VkImageLayout layout);
 
@@ -253,6 +265,9 @@ private:
 
     // Space in the staging memory. It may send what was recorded and wait: it is asked for before the command buffer is.
     [[nodiscard]] GpuStagingSpace _allocateStaging(std::size_t bytes);
+
+    // After a copy to memory that the CPU reads: what the copy wrote is there for the CPU when the GPU is done.
+    void _makeReadableByHost();
 
     // After a copy to the readback memory: sends what is recorded, waits, and copies what is there into bytes.
     void _finishRead(std::span<std::byte> bytes);
@@ -302,6 +317,9 @@ private:
     RenderTarget _target{};
 
     bool _isRendering{false};
+
+    // What the target is cleared to by the next scope that is begun on it, if it was asked.
+    std::optional<GpuClear> _pendingClear{};
 
     // In the lower left origin of OpenGL. None until it is set: the whole target.
     std::optional<VkRect2D> _viewport{};

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstring>
+#include <utility>
 
 namespace {
 
@@ -129,11 +130,7 @@ void GpuCommands::Read(const GpuBuffer& buffer, const std::size_t offset, const 
         return;
     }
     _readback.Reserve(bytes.size());
-    const VkCommandBuffer commandBuffer{_getCommandBuffer()};
-    _endRendering();
-    _beforeAccess(false);
-    const VkBufferCopy region{.srcOffset = offset, .dstOffset = 0, .size = bytes.size()};
-    vkCmdCopyBuffer(commandBuffer, buffer.GetHandle(), _readback.GetHandle(), 1, &region);
+    CopyToHost(buffer, offset, _readback, bytes.size());
     _finishRead(bytes);
 }
 
@@ -144,16 +141,7 @@ void GpuCommands::CopyToHost(const GpuBuffer& source, const std::size_t sourceOf
     _beforeAccess(false);
     const VkBufferCopy region{.srcOffset = sourceOffset, .dstOffset = 0, .size = bytes};
     vkCmdCopyBuffer(commandBuffer, source.GetHandle(), destination.GetHandle(), 1, &region);
-    // What the copy wrote is there for the CPU when the GPU is done.
-    const VkMemoryBarrier2 barrier{
-        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-        .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-        .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
-        .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT,
-    };
-    const VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &barrier};
-    vkCmdPipelineBarrier2(commandBuffer, &dependency);
+    _makeReadableByHost();
     // The source was read: a write to it waits for the copy.
     _hasPendingReads = true;
 }
@@ -169,8 +157,9 @@ void GpuCommands::Update(const GpuImage& image, const uint32_t level, const std:
     }
     const GpuStagingSpace staging{_allocateStaging(texels.size())};
     std::memcpy(staging.Mapped, texels.data(), texels.size());
-    const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     _endRendering();
+    _flushClearOf(image.GetHandle());
+    const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     _transition(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     const VkBufferImageCopy region{
         .bufferOffset = staging.Offset,
@@ -182,8 +171,9 @@ void GpuCommands::Update(const GpuImage& image, const uint32_t level, const std:
 
 void GpuCommands::GenerateMipmaps(const GpuImage& image) {
     assert(!image.IsEmpty() && image.GetMipLevels() > 0);
-    const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     _endRendering();
+    _flushClearOf(image.GetHandle());
+    const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     // Each level is made from the one before: the one before is read, so it becomes a source, and the level it makes is written.
     _transition(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     const uint32_t levels{image.GetMipLevels()};
@@ -209,8 +199,10 @@ void GpuCommands::Blit(const GpuImage& source, const GpuImage& destination) {
     // The copy is filtered, which only images of colors that are not integers can be.
     assert(!source.IsDepth() && !destination.IsDepth());
     assert(!VE::Formats::IsUnsignedInteger(source.GetFormat()) && !VE::Formats::IsUnsignedInteger(destination.GetFormat()));
-    const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     _endRendering();
+    _flushClearOf(source.GetHandle());
+    _flushClearOf(destination.GetHandle());
+    const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     _transition(source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     _transition(destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     const VkImageBlit region{
@@ -225,24 +217,33 @@ void GpuCommands::Blit(const GpuImage& source, const GpuImage& destination) {
 
 void GpuCommands::ReadImage(const GpuImage& image, const uint32_t x, const uint32_t y, const uint32_t width, const uint32_t height,
                             const std::span<std::byte> texels) {
-    assert(!image.IsEmpty() && x + width <= image.GetWidth() && y + height <= image.GetHeight() && texels.size() > 0);
+    assert(texels.size() > 0);
     _readback.Reserve(texels.size());
-    const VkCommandBuffer commandBuffer{_getCommandBuffer()};
+    CopyToHost(image, x, y, width, height, _readback, 0);
+    _finishRead(texels);
+}
+
+void GpuCommands::CopyToHost(const GpuImage& image, const uint32_t x, const uint32_t y, const uint32_t width, const uint32_t height,
+                             const GpuHostBuffer& destination, const std::size_t destinationOffset) {
+    assert(!image.IsEmpty() && x + width <= image.GetWidth() && y + height <= image.GetHeight() && width > 0 && height > 0);
     _endRendering();
+    _flushClearOf(image.GetHandle());
+    const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     _transition(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     const VkBufferImageCopy region{
-        .bufferOffset = 0,
+        .bufferOffset = destinationOffset,
         .imageSubresource = {.aspectMask = image.GetAspect(), .mipLevel = 0, .layerCount = 1},
         .imageOffset = {static_cast<int32_t>(x), static_cast<int32_t>(y), 0},
         .imageExtent = {width, height, 1},
     };
-    vkCmdCopyImageToBuffer(commandBuffer, image.GetHandle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, _readback.GetHandle(), 1, &region);
-    _finishRead(texels);
+    vkCmdCopyImageToBuffer(commandBuffer, image.GetHandle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, destination.GetHandle(), 1, &region);
+    _makeReadableByHost();
 }
 
 VkImageLayout GpuCommands::PrepareToSample(const GpuImage& image) {
     const VkImageLayout layout{ReadLayoutOf(image.IsDepth())};
     _endRendering();
+    _flushClearOf(image.GetHandle());
     _transition(image, layout);
     return layout;
 }
@@ -316,6 +317,8 @@ void GpuCommands::Dispatch(const uint32_t groupCountX, const uint32_t groupCount
 void GpuCommands::SetRenderTarget(const std::span<const GpuImage* const> colors, const GpuImage* const depth) {
     assert(colors.size() <= _target.Colors.size());
     _endRendering();
+    // What the target that goes was to be cleared to is not lost.
+    _flushClear();
     const auto describe{[](const GpuImage& image) {
         return TargetImage{.Image = image.GetHandle(),
                            .View = image.GetView(),
@@ -343,9 +346,14 @@ void GpuCommands::SetViewport(const int32_t x, const int32_t y, const uint32_t w
 }
 
 void GpuCommands::ClearRenderTarget(const GpuClear& clear) {
+    assert(_target.ColorCount > 0 || _target.HasDepth);
+    // Left to the scope that the next draw begins, which clears and draws in one. A clear that comes after another adds to it.
     _endRendering();
-    _beginRendering(&clear);
-    _endRendering();
+    if (!_pendingClear) {
+        _pendingClear.emplace();
+    }
+    _pendingClear->Color = clear.Color ? clear.Color : _pendingClear->Color;
+    _pendingClear->Depth = clear.Depth ? clear.Depth : _pendingClear->Depth;
 }
 
 void GpuCommands::SetCullBackFaces(const bool cull) {
@@ -372,7 +380,7 @@ void GpuCommands::DrawIndexedIndirect(const GpuBuffer& commands, const std::size
 VkCommandBuffer GpuCommands::BeginRenderingForOthers() {
     const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     if (!_isRendering) {
-        _beginRendering(nullptr);
+        _beginRendering();
     }
     // What the others bind and set is not ours: the next draw gives everything again.
     _boundPipelines.fill(VK_NULL_HANDLE);
@@ -420,9 +428,9 @@ VkCommandBuffer GpuCommands::_getCommandBuffer() {
 }
 
 VkCommandBuffer GpuCommands::_end() {
-    if (_commandBuffer != VK_NULL_HANDLE) {
-        _endRendering();
-    }
+    _endRendering();
+    // A clear that no draw followed is done all the same.
+    _flushClear();
     const VkCommandBuffer commandBuffer{_commandBuffer};
     if (commandBuffer != VK_NULL_HANDLE) {
         Check(vkEndCommandBuffer(commandBuffer), "vkEndCommandBuffer");
@@ -470,6 +478,7 @@ void GpuCommands::_forgetImage(const VkImage image, const VkImageView view) {
     if (_isInTarget(image)) {
         _endRendering();
         _target = {};
+        _pendingClear.reset();
     }
     for (uint32_t binding{FirstSamplerBinding}; binding < BindingCount; ++binding) {
         if (_bindings[binding].Image == image || _bindings[binding].View == view) {
@@ -489,6 +498,7 @@ void GpuCommands::_forgetPipeline(const VkPipeline pipeline) {
 
 void GpuCommands::_prepareToPresent(const GpuImage& image) {
     _endRendering();
+    _flushClearOf(image.GetHandle());
     _transition(image, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 }
 
@@ -628,7 +638,7 @@ void GpuCommands::_prepareToDraw() {
         _beforeAccess(false);
     }
     if (!_isRendering) {
-        _beginRendering(nullptr);
+        _beginRendering();
     }
 
     _prepareToRun(VK_PIPELINE_BIND_POINT_GRAPHICS);
@@ -671,9 +681,10 @@ void GpuCommands::_prepareToDraw() {
     _hasPendingReads = true;
 }
 
-void GpuCommands::_beginRendering(const GpuClear* const clear) {
+void GpuCommands::_beginRendering() {
     assert(_target.ColorCount > 0 || _target.HasDepth);
     const VkCommandBuffer commandBuffer{_getCommandBuffer()};
+    const std::optional<GpuClear> clear{std::exchange(_pendingClear, std::nullopt)};
     for (const TargetImage& color : std::span{_target.Colors}.first(_target.ColorCount)) {
         _transitionImage(color.Image, color.Aspect, 1, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     }
@@ -683,7 +694,7 @@ void GpuCommands::_beginRendering(const GpuClear* const clear) {
 
     std::array<VkRenderingAttachmentInfo, 4> colorInfos{};
     for (auto index{0uz}; index < _target.ColorCount; ++index) {
-        const bool isCleared{clear != nullptr && clear->Color.has_value()};
+        const bool isCleared{clear && clear->Color.has_value()};
         colorInfos[index] = {
             .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
             .imageView = _target.Colors[index].View,
@@ -693,7 +704,7 @@ void GpuCommands::_beginRendering(const GpuClear* const clear) {
             .clearValue = {.color = isCleared ? ClearColorOf(*clear->Color, _target.Colors[index].IsUnsignedInteger) : VkClearColorValue{}},
         };
     }
-    const bool isDepthCleared{clear != nullptr && clear->Depth.has_value()};
+    const bool isDepthCleared{clear && clear->Depth.has_value()};
     const VkRenderingAttachmentInfo depthInfo{
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .imageView = _target.Depth.View,
@@ -717,6 +728,19 @@ void GpuCommands::_beginRendering(const GpuClear* const clear) {
     _isRendering = true;
 }
 
+void GpuCommands::_flushClear() {
+    if (_pendingClear) {
+        _beginRendering();
+        _endRendering();
+    }
+}
+
+void GpuCommands::_flushClearOf(const VkImage image) {
+    if (_pendingClear && _isInTarget(image)) {
+        _flushClear();
+    }
+}
+
 void GpuCommands::_transition(const GpuImage& image, const VkImageLayout layout) {
     _transitionImage(image.GetHandle(), image.GetAspect(), image.GetMipLevels(), layout);
 }
@@ -735,8 +759,7 @@ GpuStagingSpace GpuCommands::_allocateStaging(const std::size_t bytes) {
     return _staging.Allocate(bytes);
 }
 
-void GpuCommands::_finishRead(const std::span<std::byte> bytes) {
-    // What the copy wrote is there for the CPU when the GPU is done.
+void GpuCommands::_makeReadableByHost() {
     const VkMemoryBarrier2 barrier{
         .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
         .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
@@ -746,7 +769,9 @@ void GpuCommands::_finishRead(const std::span<std::byte> bytes) {
     };
     const VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &barrier};
     vkCmdPipelineBarrier2(_commandBuffer, &dependency);
+}
 
+void GpuCommands::_finishRead(const std::span<std::byte> bytes) {
     _device.FlushAndWait();
     _readback.Read(bytes);
 }

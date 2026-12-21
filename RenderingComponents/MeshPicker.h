@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Raycaster.h"
+#include "Platform/GpuHostBuffer.h"
 #include "Platform/GpuImage.h"
 #include "RenderingComponents/RenderContext.h"
 #include "Resources/MeshPicking.h"
@@ -22,4 +23,7 @@ private:
     GpuImage _identifierImage;
 
     GpuImage _depthImage;
+
+    // Where the two are copied for the CPU, one after the other.
+    GpuHostBuffer _readback;
 };
