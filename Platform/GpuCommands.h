@@ -12,7 +12,6 @@
 #include <limits>
 #include <optional>
 #include <span>
-#include <vector>
 
 struct VmaAllocation_T;
 
@@ -70,8 +69,8 @@ public:
     // glCopyNamedBufferSubData.
     void Copy(const GpuBuffer& source, std::size_t sourceOffset, const GpuBuffer& destination, std::size_t destinationOffset, std::size_t bytes);
 
-    // Fills bytes of a buffer from offset with the words of pattern, one after the other: glClearNamedBufferSubData.
-    void Clear(const GpuBuffer& buffer, std::size_t offset, std::size_t bytes, std::span<const uint32_t> pattern);
+    // Fills bytes of a buffer from offset with a word, again and again: glClearNamedBufferSubData.
+    void Clear(const GpuBuffer& buffer, std::size_t offset, std::size_t bytes, uint32_t word);
 
     // Fills bytes with what the buffer holds from offset. Waits for the GPU, which does everything that was recorded.
     void Read(const GpuBuffer& buffer, std::size_t offset, std::span<std::byte> bytes);

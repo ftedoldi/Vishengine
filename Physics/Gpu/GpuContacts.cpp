@@ -8,9 +8,9 @@
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -50,7 +50,8 @@ GpuContacts::GpuContacts(GpuDevice& device, const std::filesystem::path& spirvDi
       _contactVelocityShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleContactVelocities.spv")},
       _movedBuffer{device, GpuBufferUsage::Storage},
       _headBuffer{device, GpuBufferUsage::Storage},
-      _regionBuffer{device, GpuBufferUsage::Storage} {
+      _regionBuffer{device, GpuBufferUsage::Storage},
+      _unmarkedRegionBuffer{device, GpuBufferUsage::Storage} {
     static_assert(VE::Particle::NextToEachOther == 1.001f, "as in ParticlePairs.glsl");
     static_assert(VE::Particle::SelfTravelShare == 0.2f, "as in ParticleCells.glsl");
 }
@@ -65,6 +66,12 @@ void GpuContacts::Grow(const uint32_t capacity) {
                                        std::pair{&_regionBuffer, static_cast<std::size_t>(_slotCount) * 2 * sizeof(uint32_t)}}) {
         *buffer = GpuBuffer{_device, GpuBufferUsage::Storage, bytes};
     }
+    // No group marked any region: the smallest is the largest number, the largest is 0.
+    std::vector<uint32_t> unmarked(static_cast<std::size_t>(_slotCount) * 2, 0);
+    for (auto region{0uz}; region < unmarked.size(); region += 2) {
+        unmarked[region] = 0xFFFFFFFF;
+    }
+    _unmarkedRegionBuffer.SetData(unmarked);
 }
 
 void GpuContacts::OnAdded(const ParticleCollision collision, const uint32_t count) {
@@ -123,10 +130,8 @@ uint32_t GpuContacts::FindSearchingParticles(const uint32_t particleCount) {
     if (_collidingObjectCount == 0) {
         return 0;
     }
-    // No group marked any region: the smallest is the largest number, the largest is 0.
-    constexpr std::array<uint32_t, 2> unmarked{0xFFFFFFFF, 0};
     auto& commands{_device.GetCommands()};
-    commands.Clear(_regionBuffer, 0, _regionBuffer.GetBytes(), unmarked);
+    commands.Copy(_unmarkedRegionBuffer, 0, _regionBuffer, 0, _regionBuffer.GetBytes());
     commands.BindStorageBuffer(VE::Bindings::ParticleRegionBinding, _regionBuffer);
     commands.Use(_regionShader);
     for (const auto isMarking : {true, false}) {
@@ -140,7 +145,7 @@ uint32_t GpuContacts::Solve(GpuParticleBuffers& particles) {
     const auto particleCount{static_cast<uint32_t>(particles.GetCount())};
     auto& commands{_device.GetCommands()};
     // The grid, from scratch: the particles are not where they were in the substep before.
-    commands.Clear(_headBuffer, 0, _headBuffer.GetBytes(), std::array{NoParticle});
+    commands.Clear(_headBuffer, 0, _headBuffer.GetBytes(), NoParticle);
     commands.Use(_gridShader);
     Dispatch(commands, particleCount);
 

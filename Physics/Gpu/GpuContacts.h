@@ -81,6 +81,9 @@ private:
     // See ParticleRegions.glsl. As many slots as the grid.
     GpuBuffer _regionBuffer;
 
+    // What the region buffer holds before a group marks it: copied to it at every step, on the GPU.
+    GpuBuffer _unmarkedRegionBuffer;
+
     uint32_t _slotCount{0};
 
     // Which of the two crowdings of each particle is of the last substep: see ParticlePairs.glsl.

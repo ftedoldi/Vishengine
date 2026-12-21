@@ -35,7 +35,7 @@ GpuBuffer Grown(GpuDevice& device, const GpuBuffer& buffer, const std::size_t ol
     if (oldBytes > 0) {
         commands.Copy(buffer, 0, grown, 0, oldBytes);
     }
-    commands.Clear(grown, oldBytes, newBytes - oldBytes, std::array{0u});
+    commands.Clear(grown, oldBytes, newBytes - oldBytes, 0);
     return grown;
 }
 

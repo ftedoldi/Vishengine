@@ -13,7 +13,6 @@
 #include <vk_mem_alloc.h>
 
 #include <algorithm>
-#include <bit>
 #include <cassert>
 #include <cstring>
 
@@ -231,25 +230,16 @@ void GpuCommands::Copy(const GpuBuffer& source, const std::size_t sourceOffset, 
     _hasPendingReads = true;
 }
 
-void GpuCommands::Clear(const GpuBuffer& buffer, const std::size_t offset, const std::size_t bytes, const std::span<const uint32_t> pattern) {
-    assert(buffer.HasStorage() && offset + bytes <= buffer.GetBytes() && !pattern.empty());
-    assert(offset % 4 == 0 && bytes % (pattern.size() * 4) == 0);
+void GpuCommands::Clear(const GpuBuffer& buffer, const std::size_t offset, const std::size_t bytes, const uint32_t word) {
+    assert(buffer.HasStorage() && offset + bytes <= buffer.GetBytes());
+    assert(offset % 4 == 0 && bytes % 4 == 0);
     if (bytes == 0) {
-        return;
-    }
-    if (pattern.size() > 1) {
-        // vkCmdFillBuffer repeats one word: a pattern of more is sent.
-        std::vector<uint32_t> words(bytes / 4);
-        for (auto word{0uz}; word < words.size(); ++word) {
-            words[word] = pattern[word % pattern.size()];
-        }
-        Update(buffer, offset, std::as_bytes(std::span{words}));
         return;
     }
     const VkCommandBuffer commandBuffer{GetCommandBuffer()};
     _endRendering();
     _beforeAccess(true);
-    vkCmdFillBuffer(commandBuffer, buffer.GetHandle(), offset, bytes, pattern.front());
+    vkCmdFillBuffer(commandBuffer, buffer.GetHandle(), offset, bytes, word);
     _hasPendingWrites = true;
 }
 

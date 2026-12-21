@@ -162,17 +162,12 @@ TEST_F(GpuDeviceTest, CopyCopiesAPartOfABufferToAnother) {
     EXPECT_EQ(ReadWords(target, 16), expected);
 }
 
-TEST_F(GpuDeviceTest, ClearFillsWithAWordOrAPattern) {
+TEST_F(GpuDeviceTest, ClearFillsAPartOfABufferWithAWord) {
     const auto buffer{MakeWords(Iota(16))};
-    auto& commands{Device().GetCommands()};
-    commands.Clear(buffer, 0, 8 * sizeof(uint32_t), std::vector<uint32_t>{0xABCD});
-    const std::vector<uint32_t> pair{1, 2};
-    commands.Clear(buffer, 8 * sizeof(uint32_t), 8 * sizeof(uint32_t), pair);
-    const auto words{ReadWords(buffer, 16)};
-    for (uint32_t i{0}; i < 8; ++i) {
-        EXPECT_EQ(words[i], 0xABCDu);
-        EXPECT_EQ(words[8 + i], i % 2 == 0 ? 1u : 2u);
-    }
+    Device().GetCommands().Clear(buffer, 4 * sizeof(uint32_t), 8 * sizeof(uint32_t), 0xABCD);
+    auto expected{Iota(16)};
+    std::fill_n(expected.begin() + 4, 8, 0xABCDu);
+    EXPECT_EQ(ReadWords(buffer, 16), expected);
 }
 
 TEST_F(GpuDeviceTest, AComputeShaderChangesABuffer) {

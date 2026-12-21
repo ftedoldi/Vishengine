@@ -659,7 +659,7 @@ TEST_F(GpuTimerTest, ReturnsAResultOnceTheGpuIsDone) {
     GpuTimer timer{Device()};
     const auto buffer{MakeWords(std::array<uint32_t, 16>{})};
     timer.Begin();
-    Device().GetCommands().Clear(buffer, 0, buffer.GetBytes(), std::array{1u});
+    Device().GetCommands().Clear(buffer, 0, buffer.GetBytes(), 1);
     timer.End();
     EXPECT_FALSE(timer.GetLatestMilliseconds().has_value()) << "results are collected by the next Begin()";
     Device().FlushAndWait();
