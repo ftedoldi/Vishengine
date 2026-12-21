@@ -440,7 +440,7 @@ GpuCommands& GpuDevice::GetCommands() {
 }
 
 uint64_t GpuDevice::Submit(const VkSemaphore signalWhenDone) {
-    const VkCommandBuffer commandBuffer{_commands->End()};
+    const VkCommandBuffer commandBuffer{_commands->_end()};
     const uint64_t serial{_nextSerial++};
 
     // The timeline counts this submission, and what presents an image waits for the other.
@@ -461,7 +461,7 @@ uint64_t GpuDevice::Submit(const VkSemaphore signalWhenDone) {
     Check(vkQueueSubmit2(_queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2");
     _imageWaits.clear();
 
-    _commands->OnSubmitted(serial);
+    _commands->_onSubmitted(serial);
     if (commandBuffer != VK_NULL_HANDLE) {
         _sentCommandBuffers.push_back({commandBuffer, serial});
     }
@@ -586,7 +586,7 @@ void GpuDevice::CollectGarbage() {
         _freeCommandBuffers.push_back(sent.CommandBuffer);
         return true;
     });
-    _commands->OnCompleted(completed);
+    _commands->_onCompleted(completed);
 }
 
 #pragma region Getters

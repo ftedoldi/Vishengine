@@ -77,7 +77,7 @@ void GpuBuffer::Reallocate(const std::size_t bytes) {
     _allocation = allocation;
     _bytes = bytes;
     // What was bound to the old storage is bound to the new one, as it is for an OpenGL buffer that gets new storage.
-    _device->GetCommands().ReplaceBuffer(oldBuffer, _buffer);
+    _device->GetCommands()._replaceBuffer(oldBuffer, _buffer);
 }
 
 void GpuBuffer::SetData(const std::span<const std::byte> bytes) {
@@ -118,7 +118,7 @@ bool GpuBuffer::HasStorage() const {
 void GpuBuffer::_free() {
     if (_buffer != VK_NULL_HANDLE) {
         // Nothing is bound to it any more, as for an OpenGL buffer that is deleted.
-        _device->GetCommands().ReplaceBuffer(_buffer, VK_NULL_HANDLE);
+        _device->GetCommands()._replaceBuffer(_buffer, VK_NULL_HANDLE);
         _retire();
     }
 }

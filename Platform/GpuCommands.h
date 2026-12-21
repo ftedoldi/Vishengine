@@ -1,10 +1,12 @@
 #pragma once
 
+#include "Platform/GpuHostBuffer.h"
+#include "Platform/GpuImageLayouts.h"
+#include "Platform/GpuPlaceholders.h"
 #include "Platform/GpuStagingMemory.h"
 #include "Shaders/GlslShaders/Bindings.h"
 #include "Shaders/PushConstants.h"
 
-#include <ankerl/unordered_dense.h>
 #include <vulkan/vulkan_core.h>
 
 #include <array>
@@ -13,8 +15,6 @@
 #include <limits>
 #include <optional>
 #include <span>
-
-struct VmaAllocation_T;
 
 class GpuBuffer;
 class GpuDevice;
@@ -40,25 +40,11 @@ struct GpuCommandStatistics {
     std::size_t StagingBytes{};
 };
 
-// What is asked of the GPU, recorded in the command buffer of the device in the order it is asked: the buffers and the images that are
-// written and copied, the resources that the shaders find at their numbers (as glBindBufferBase and glBindTextureUnit), the pipeline in
-// use, its push constants, the images that are drawn on, and the dispatches and the draws. Nothing is sent until the device submits.
-// OpenGL does all of this in the context, one call after the other.
-// Barriers and layout changes are made as they are needed, without the caller saying so: what was written is seen by what comes next. See
-// "Phase 1" and "Phase 2" in Docs/Vulkan.md.
+// What is asked of the GPU, recorded in the command buffer of the device in the order it is asked, as OpenGL does in its context: what
+// is bound stays bound, and barriers and layout changes are made when they are needed. See "Phase 1" and "Phase 2" in Docs/Vulkan.md.
 class GpuCommands {
 public:
     explicit GpuCommands(GpuDevice& device);
-
-    ~GpuCommands();
-
-    GpuCommands(const GpuCommands&) = delete("owns the staging memory");
-
-    GpuCommands& operator=(const GpuCommands&) = delete("owns the staging memory");
-
-    GpuCommands(GpuCommands&&) = delete("the device refers to it");
-
-    GpuCommands& operator=(GpuCommands&&) = delete("the device refers to it");
 
     static constexpr std::size_t WholeBuffer{std::numeric_limits<std::size_t>::max()};
 
@@ -76,9 +62,9 @@ public:
     // Fills bytes with what the buffer holds from offset. Waits for the GPU, which does everything that was recorded.
     void Read(const GpuBuffer& buffer, std::size_t offset, std::span<std::byte> bytes);
 
-    // Copies bytes of a buffer to memory that the CPU reads (made by whoever asks), and does not wait: it is there when the commands that
+    // Copies bytes of a buffer to memory that the CPU reads, large enough, and does not wait: they are there when the commands that
     // are recorded now are done.
-    void CopyToHost(const GpuBuffer& source, std::size_t sourceOffset, VkBuffer hostBuffer, std::size_t bytes);
+    void CopyToHost(const GpuBuffer& source, std::size_t sourceOffset, const GpuHostBuffer& destination, std::size_t bytes);
 
 #pragma endregion
 
@@ -96,8 +82,9 @@ public:
     // Fills texels with the ones of a part of the first level of an image. Waits for the GPU.
     void ReadImage(const GpuImage& image, uint32_t x, uint32_t y, uint32_t width, uint32_t height, std::span<std::byte> texels);
 
-    // Changes what the GPU can do with an image: the layout. It is made when an image is bound or drawn on, so this is for the rest.
-    void Transition(const GpuImage& image, VkImageLayout layout);
+    // Leaves an image as the shaders read it, and returns that layout: for what gives it to shaders of its own (the interface of the
+    // editor). An image that is bound or drawn on needs no such call.
+    VkImageLayout PrepareToSample(const GpuImage& image);
 
 #pragma endregion
 
@@ -151,46 +138,23 @@ public:
     // drawCount commands of the buffer, one after the other from offset, each five integers of indexed drawing: glMultiDrawElementsIndirect.
     void DrawIndexedIndirect(const GpuBuffer& commands, std::size_t offset, uint32_t drawCount);
 
-    // Ends the scope of the render target, if one is begun: for what cannot be inside it, like a reset of queries.
-    void EndRendering();
-
     // The command buffer, with the render target begun: for what draws with commands of its own (the interface of the editor). What it
     // leaves bound is not known after: the next draw binds everything again.
     [[nodiscard]] VkCommandBuffer BeginRenderingForOthers();
 
 #pragma endregion
 
-#pragma region For the device and the objects of the GPU
-
-    // The command buffer where this records, begun if it was not. For what records commands of its own.
-    [[nodiscard]] VkCommandBuffer GetCommandBuffer();
-
-    // Ends the command buffer and gives it, null if nothing was recorded. The device sends it.
-    [[nodiscard]] VkCommandBuffer End();
-
-    // The device sent what was recorded, with this serial.
-    void OnSubmitted(uint64_t serial);
-
-    // The GPU is done with the submissions up to this serial.
-    void OnCompleted(uint64_t completedSerial);
-
-    // What was bound as oldBuffer is bound as newBuffer (null: as nothing).
-    void ReplaceBuffer(VkBuffer oldBuffer, VkBuffer newBuffer);
-
-    // An image is destroyed: nothing is bound to it any more, and its layout is forgotten.
-    void ForgetImage(VkImage image, VkImageView view);
-
-    // A pipeline is destroyed: it is in use no more, and the next dispatch or draw needs another.
-    void ForgetPipeline(VkPipeline pipeline);
-
-    // Where the commands recorded so far leave an image.
-    [[nodiscard]] VkImageLayout GetLayout(VkImage image) const;
-
     [[nodiscard]] GpuCommandStatistics GetStatistics() const;
 
-#pragma endregion
-
 private:
+    // The device and the objects of the GPU tell the recorder what happens to them, with the functions of the first region below.
+    friend class GpuBuffer;
+    friend class GpuDevice;
+    friend class GpuImage;
+    friend class GpuPipeline;
+    friend class GpuSwapchain;
+    friend class GpuTimer;
+
     // What is bound at a number: a buffer, or an image and its sampler.
     struct Binding {
         VkBuffer Buffer{};
@@ -227,6 +191,39 @@ private:
         bool HasDepth{false};
     };
 
+#pragma region For the device and the objects of the GPU
+
+    // The command buffer where this records, begun if it was not.
+    [[nodiscard]] VkCommandBuffer _getCommandBuffer();
+
+    // Ends the command buffer and gives it, null if nothing was recorded. The device sends it.
+    [[nodiscard]] VkCommandBuffer _end();
+
+    // The device sent what was recorded, with this serial.
+    void _onSubmitted(uint64_t serial);
+
+    // The GPU is done with the submissions up to this serial.
+    void _onCompleted(uint64_t completedSerial);
+
+    // What was bound as oldBuffer is bound as newBuffer (null: as nothing).
+    void _replaceBuffer(VkBuffer oldBuffer, VkBuffer newBuffer);
+
+    // An image is destroyed: nothing is bound to it any more, and its layout is forgotten.
+    void _forgetImage(VkImage image, VkImageView view);
+
+    // A pipeline is destroyed: it is in use no more, and the next dispatch or draw needs another.
+    void _forgetPipeline(VkPipeline pipeline);
+
+    // Leaves an image of a window as showing it needs.
+    void _prepareToPresent(const GpuImage& image);
+
+    // Ends the scope of the render target, if one is begun: for what cannot be inside it, like a copy or a reset of queries.
+    void _endRendering();
+
+#pragma endregion
+
+#pragma region Recording
+
     void _bindBuffer(uint32_t binding, const GpuBuffer& buffer, std::size_t offset, std::size_t bytes);
 
     // What a sampler number holds while no image is bound to it.
@@ -248,8 +245,6 @@ private:
 
     void _beginRendering(const GpuClear* clear);
 
-    void _endRendering();
-
     void _transition(const GpuImage& image, VkImageLayout layout);
 
     void _transitionImage(VkImage image, VkImageAspectFlags aspect, uint32_t levels, VkImageLayout layout);
@@ -257,15 +252,12 @@ private:
     // Space in the staging memory. It may send what was recorded and wait: it is asked for before the command buffer is.
     [[nodiscard]] GpuStagingSpace _allocateStaging(std::size_t bytes);
 
-    // The buffer where the CPU reads what the GPU copied to it: large enough.
-    void _ensureReadback(std::size_t bytes);
-
-    // After a copy to the readback buffer: sends what is recorded, waits, and copies what is there into bytes.
+    // After a copy to the readback memory: sends what is recorded, waits, and copies what is there into bytes.
     void _finishRead(std::span<std::byte> bytes);
 
     void _sendPushConstants(std::span<const std::byte> bytes);
 
-    void _initializeDummies();
+#pragma endregion
 
     GpuDevice& _device;
 
@@ -294,7 +286,7 @@ private:
     // Something wrote buffers (a copy, an update, a dispatch) since the last barrier.
     bool _hasPendingWrites{false};
 
-    // Something read buffers (a draw) since the last barrier.
+    // Something read buffers (a draw, the source of a copy) since the last barrier.
     bool _hasPendingReads{false};
 
     std::array<BoundVertexBuffer, 3> _vertexBuffers{};
@@ -318,46 +310,16 @@ private:
 
     bool _isCullPushed{false};
 
-    // The layout of each image, by the commands recorded so far. An image that is not here is not in any.
-    ankerl::unordered_dense::map<VkImage, VkImageLayout> _layouts{};
+    GpuImageLayouts _layouts{};
 
-    // Zeros, for what is bound to nothing or to nothing yet.
-    VkBuffer _dummyBuffer{};
-
-    VmaAllocation_T* _dummyAllocation{};
-
-    // A white texel and a far depth: what a sampler number holds before something is bound there. They are kept as plain handles, as the
-    // commands cannot make images before they are made.
-    VkImage _dummyColor{};
-
-    VkImageView _dummyColorView{};
-
-    VmaAllocation_T* _dummyColorAllocation{};
-
-    VkImage _dummyDepth{};
-
-    VkImageView _dummyDepthView{};
-
-    VmaAllocation_T* _dummyDepthAllocation{};
-
-    VkSampler _dummyColorSampler{};
-
-    VkSampler _dummyDepthSampler{};
-
-    bool _areDummiesInitialized{false};
+    GpuPlaceholders _placeholders;
 
     GpuStagingMemory _staging;
 
+    // Where Read() and ReadImage() copy to, and the CPU reads from.
+    GpuHostBuffer _readback;
+
     GpuCommandStatistics _statistics{};
-
-    // Where Read() copies to, and the CPU reads from.
-    VkBuffer _readbackBuffer{};
-
-    VmaAllocation_T* _readbackAllocation{};
-
-    std::byte* _readbackMapped{};
-
-    std::size_t _readbackBytes{0};
 };
 
 template<VE::PushConstants::Block Constants>

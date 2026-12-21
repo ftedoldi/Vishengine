@@ -57,8 +57,8 @@ void GpuTimer::Begin() {
     const auto first{static_cast<uint32_t>(_issuedCount % MeasurementCount * 2)};
     auto& commands{_device.GetCommands()};
     // A query is reset outside of the scope of a render target.
-    commands.EndRendering();
-    const VkCommandBuffer commandBuffer{commands.GetCommandBuffer()};
+    commands._endRendering();
+    const VkCommandBuffer commandBuffer{commands._getCommandBuffer()};
     vkCmdResetQueryPool(commandBuffer, _queryPool, first, 2);
     vkCmdWriteTimestamp2(commandBuffer, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, _queryPool, first);
 }
@@ -68,7 +68,7 @@ void GpuTimer::End() {
         return;
     }
     const auto first{static_cast<uint32_t>(_issuedCount % MeasurementCount * 2)};
-    vkCmdWriteTimestamp2(_device.GetCommands().GetCommandBuffer(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, _queryPool, first + 1);
+    vkCmdWriteTimestamp2(_device.GetCommands()._getCommandBuffer(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, _queryPool, first + 1);
     _serials[_issuedCount % MeasurementCount] = _device.GetCurrentSerial();
     ++_issuedCount;
 }

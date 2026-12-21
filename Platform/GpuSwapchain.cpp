@@ -103,7 +103,7 @@ const GpuImage* GpuSwapchain::GetImage() {
         // Whatever is sent next waits for the image: the frame, or a read that waits for the GPU before the frame ends.
         _device.WaitForImage(_imageAvailable[_frameSlot]);
         // What the image holds does not matter: the first thing done with it makes it what it needs.
-        _device.GetCommands().ForgetImage(_handles[_imageIndex], _views[_imageIndex]);
+        _device.GetCommands()._forgetImage(_handles[_imageIndex], _views[_imageIndex]);
         return &_images[_imageIndex];
     }
     return nullptr;
@@ -121,7 +121,7 @@ void GpuSwapchain::Present() {
         _device.EndFrame();
         return;
     }
-    _device.GetCommands().Transition(_images[_imageIndex], VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    _device.GetCommands()._prepareToPresent(_images[_imageIndex]);
     const VkSemaphore renderFinished{_renderFinished[_imageIndex]};
     _device.EndFrame(renderFinished);
 
@@ -231,7 +231,7 @@ bool GpuSwapchain::_create() {
 void GpuSwapchain::_destroyImages() {
     // The GPU was waited for.
     for (auto index{0uz}; index < _handles.size(); ++index) {
-        _device.GetCommands().ForgetImage(_handles[index], _views[index]);
+        _device.GetCommands()._forgetImage(_handles[index], _views[index]);
         vkDestroyImageView(_device.GetDevice(), _views[index], nullptr);
     }
     for (const auto semaphore : _renderFinished) {
