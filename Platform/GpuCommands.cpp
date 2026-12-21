@@ -539,8 +539,7 @@ VkCommandBuffer GpuCommands::GetCommandBuffer() {
         _isViewportPushed = false;
         _isCullPushed = false;
         _isRendering = false;
-        _hasPendingWrites = false;
-        _hasPendingReads = false;
+        // What read and wrote buffers stays pending: the GPU may still be doing the command buffer before, which was not waited for.
         if (!_areDummiesInitialized) {
             _initializeDummies();
         }

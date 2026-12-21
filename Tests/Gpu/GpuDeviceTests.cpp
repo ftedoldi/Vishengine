@@ -73,6 +73,18 @@ TEST_F(GpuDeviceTest, FramesWaitForTheOnesBefore) {
     device.FlushAndWait();
 }
 
+TEST_F(GpuDeviceTest, AWriteWaitsForWhatTheSubmissionBeforeReads) {
+    constexpr uint32_t count{1u << 16};
+    const auto source{MakeWords(Iota(count))};
+    const GpuBuffer target{Device(), GpuBufferUsage::Storage, count * sizeof(uint32_t)};
+    Device().GetCommands().Copy(source, 0, target, 0, count * sizeof(uint32_t));
+    // Sent and not waited for, as a frame is: the GPU may still be copying when the next commands are recorded.
+    Device().Submit();
+    source.Update(0, std::vector<uint32_t>(count, 9));
+    EXPECT_EQ(ReadWords(target, count), Iota(count));
+    EXPECT_EQ(ReadWords(source, count), std::vector<uint32_t>(count, 9));
+}
+
 TEST_F(GpuDeviceTest, ABufferHoldsWhatItWasGiven) {
     const auto words{Iota(100, 7)};
     const auto buffer{MakeWords(words)};
