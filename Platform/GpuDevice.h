@@ -15,19 +15,6 @@ struct VmaAllocator_T;
 
 class GpuCommands;
 
-// The semaphores of a swapchain image that a submission waits for and signals.
-struct GpuSubmitSync {
-    // The stages that first write the image: a copy, or drawing. The submission waits for ImageAvailable before them, and the first barrier
-    // of the image waits for them too: without it the layout change could happen before the display has let go of the image.
-    static constexpr VkPipelineStageFlags2 ImageFirstUse{VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT};
-
-    // Signalled when the image can be written.
-    VkSemaphore ImageAvailable{};
-
-    // Signalled when the commands are done: what presenting the image waits for.
-    VkSemaphore RenderFinished{};
-};
-
 // The GPU as the engine uses it: the link with the driver, the device, the queue and the memory allocator, and the clock of what was
 // sent to the GPU. A resource of the engine, that lives longer than every object made with it. OpenGL has all of it in the context
 // of the window.
@@ -55,7 +42,12 @@ public:
     [[nodiscard]] GpuCommands& GetCommands();
 
     // Sends what was recorded since the last time. Does not wait. Returns its serial. Also with nothing recorded: the serial goes on.
-    uint64_t Submit(const GpuSubmitSync& sync = {});
+    // signalWhenDone: a semaphore that presenting an image waits for, signalled when the commands are done.
+    uint64_t Submit(VkSemaphore signalWhenDone = VK_NULL_HANDLE);
+
+    // The next submission, whichever it is, waits for this semaphore before it first writes an image of a window. A swapchain gives it
+    // when it takes an image: it is signalled when the display has let go of the image.
+    void WaitForImage(VkSemaphore imageAvailable);
 
     // Sends what was recorded and waits until the GPU has done everything.
     void FlushAndWait();
@@ -83,7 +75,7 @@ public:
     void BeginFrame();
 
     // At the end of a frame: Submit(), and the frame is remembered for BeginFrame().
-    uint64_t EndFrame(const GpuSubmitSync& sync = {});
+    uint64_t EndFrame(VkSemaphore signalWhenDone = VK_NULL_HANDLE);
 
 #pragma endregion
 
@@ -172,6 +164,9 @@ private:
     VkPipelineLayout _pipelineLayout{};
 
     PFN_vkCmdPushDescriptorSetKHR _pushDescriptorFunction{};
+
+    // What the next submission waits for: the images of windows that were taken since the last one.
+    std::vector<VkSemaphoreSubmitInfo> _imageWaits{};
 
     // The serial of the next submission.
     uint64_t _nextSerial{1};

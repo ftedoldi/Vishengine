@@ -1,6 +1,7 @@
 #include "GpuCommands.h"
 
 #include "Platform/GpuBuffer.h"
+#include "Platform/GpuConstants.h"
 #include "Platform/GpuDevice.h"
 #include "Platform/GpuImage.h"
 #include "Platform/GpuPipeline.h"
@@ -70,7 +71,7 @@ LayoutScope ScopeOf(const VkImageLayout layout) {
             return {VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, 0};
         case VK_IMAGE_LAYOUT_UNDEFINED:
             // Nothing is kept: what it follows is the acquire of an image of the window, which the submission waits for before these stages.
-            return {GpuSubmitSync::ImageFirstUse, 0, 0};
+            return {VE::Gpu::ImageFirstUseStages, 0, 0};
         default:
             return {};
     }

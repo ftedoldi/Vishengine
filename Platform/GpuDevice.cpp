@@ -2,6 +2,7 @@
 
 #include "Core/Log.h"
 #include "Platform/GpuCommands.h"
+#include "Platform/GpuConstants.h"
 #include "Platform/VulkanCheck.h"
 #include "Shaders/GlslShaders/Bindings.h"
 #include "Shaders/PushConstants.h"
@@ -423,39 +424,37 @@ GpuCommands& GpuDevice::GetCommands() {
     return *_commands;
 }
 
-uint64_t GpuDevice::Submit(const GpuSubmitSync& sync) {
+uint64_t GpuDevice::Submit(const VkSemaphore signalWhenDone) {
     const VkCommandBuffer commandBuffer{_commands->End()};
     const uint64_t serial{_nextSerial++};
 
-    std::vector<VkSemaphoreSubmitInfo> waits{};
-    if (sync.ImageAvailable != VK_NULL_HANDLE) {
-        waits.push_back({.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = sync.ImageAvailable, .stageMask = GpuSubmitSync::ImageFirstUse});
-    }
-    std::vector<VkSemaphoreSubmitInfo> signals{{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
-                                                .semaphore = _timeline,
-                                                .value = serial,
-                                                .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT}};
-    if (sync.RenderFinished != VK_NULL_HANDLE) {
-        signals.push_back({.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = sync.RenderFinished, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT});
-    }
-
+    // The timeline counts this submission, and what presents an image waits for the other.
+    const std::array<VkSemaphoreSubmitInfo, 2> signals{{
+        {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = _timeline, .value = serial, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT},
+        {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = signalWhenDone, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT},
+    }};
     const VkCommandBufferSubmitInfo commandBufferInfo{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = commandBuffer};
     const VkSubmitInfo2 info{
         .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-        .waitSemaphoreInfoCount = static_cast<uint32_t>(waits.size()),
-        .pWaitSemaphoreInfos = waits.data(),
+        .waitSemaphoreInfoCount = static_cast<uint32_t>(_imageWaits.size()),
+        .pWaitSemaphoreInfos = _imageWaits.data(),
         .commandBufferInfoCount = commandBuffer != VK_NULL_HANDLE ? 1u : 0u,
         .pCommandBufferInfos = &commandBufferInfo,
-        .signalSemaphoreInfoCount = static_cast<uint32_t>(signals.size()),
+        .signalSemaphoreInfoCount = signalWhenDone != VK_NULL_HANDLE ? 2u : 1u,
         .pSignalSemaphoreInfos = signals.data(),
     };
     Check(vkQueueSubmit2(_queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2");
+    _imageWaits.clear();
 
     _commands->OnSubmitted(serial);
     if (commandBuffer != VK_NULL_HANDLE) {
         _sentCommandBuffers.push_back({commandBuffer, serial});
     }
     return serial;
+}
+
+void GpuDevice::WaitForImage(const VkSemaphore imageAvailable) {
+    _imageWaits.push_back({.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = imageAvailable, .stageMask = VE::Gpu::ImageFirstUseStages});
 }
 
 void GpuDevice::FlushAndWait() {
@@ -505,8 +504,8 @@ void GpuDevice::BeginFrame() {
     CollectGarbage();
 }
 
-uint64_t GpuDevice::EndFrame(const GpuSubmitSync& sync) {
-    const uint64_t serial{Submit(sync)};
+uint64_t GpuDevice::EndFrame(const VkSemaphore signalWhenDone) {
+    const uint64_t serial{Submit(signalWhenDone)};
     _frameSerials[_frameIndex] = serial;
     _frameIndex = (_frameIndex + 1) % FramesInFlight;
     return serial;

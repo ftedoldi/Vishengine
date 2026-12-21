@@ -98,6 +98,8 @@ const GpuImage* GpuSwapchain::GetImage() {
             Check(acquired, "vkAcquireNextImageKHR");
         }
         _hasImage = true;
+        // Whatever is sent next waits for the image: the frame, or a read that waits for the GPU before the frame ends.
+        _device.WaitForImage(_imageAvailable[_frameSlot]);
         // What the image holds does not matter: the first thing done with it makes it what it needs.
         _device.GetCommands().ForgetImage(_handles[_imageIndex], _views[_imageIndex]);
         return &_images[_imageIndex];
@@ -119,7 +121,7 @@ void GpuSwapchain::Present() {
     }
     _device.GetCommands().Transition(_images[_imageIndex], VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     const VkSemaphore renderFinished{_renderFinished[_imageIndex]};
-    _device.EndFrame({.ImageAvailable = _imageAvailable[_frameSlot], .RenderFinished = renderFinished});
+    _device.EndFrame(renderFinished);
 
     const VkPresentInfoKHR info{
         .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
