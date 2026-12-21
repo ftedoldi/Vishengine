@@ -51,6 +51,14 @@ uint32_t LevelSize(const uint32_t size, const uint32_t level) {
     return std::max(1u, size >> level);
 }
 
+// A color as an image is cleared to it: floats, or the integers that an image of integers holds.
+VkClearColorValue ClearColorOf(const glm::vec4 color, const bool isUnsignedInteger) {
+    if (isUnsignedInteger) {
+        return {.uint32 = {static_cast<uint32_t>(color.r), static_cast<uint32_t>(color.g), static_cast<uint32_t>(color.b), static_cast<uint32_t>(color.a)}};
+    }
+    return {.float32 = {color.r, color.g, color.b, color.a}};
+}
+
 }
 
 GpuCommands::GpuCommands(GpuDevice& device) : _device{device}, _placeholders{device}, _staging{device}, _readback{device} {
@@ -198,6 +206,9 @@ void GpuCommands::GenerateMipmaps(const GpuImage& image) {
 }
 
 void GpuCommands::Blit(const GpuImage& source, const GpuImage& destination) {
+    // The copy is filtered, which only images of colors that are not integers can be.
+    assert(!source.IsDepth() && !destination.IsDepth());
+    assert(!VE::Formats::IsUnsignedInteger(source.GetFormat()) && !VE::Formats::IsUnsignedInteger(destination.GetFormat()));
     const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     _endRendering();
     _transition(source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -250,12 +261,12 @@ void GpuCommands::BindUniformBuffer(const uint32_t binding, const GpuBuffer& buf
     _bindBuffer(binding, buffer, offset, bytes);
 }
 
-void GpuCommands::BindTexture(const uint32_t binding, const GpuImage& image, const VkSampler sampler) {
+void GpuCommands::BindTexture(const uint32_t binding, const GpuImage& image, const GpuSampler sampler) {
     assert(VE::Bindings::IsSampler(binding) && binding < BindingCount && !image.IsEmpty());
     assert((KindOf(binding) != GpuBindingKind::DepthSampler || image.IsDepth()) && "a sampler that compares reads a depth image");
     _bindings[binding] = {.Image = image.GetHandle(),
                           .View = image.GetView(),
-                          .Sampler = sampler,
+                          .Sampler = sampler.GetHandle(),
                           .Aspect = image.GetAspect(),
                           .Layout = ReadLayoutOf(image.IsDepth()),
                           .Levels = image.GetMipLevels()};
@@ -311,7 +322,8 @@ void GpuCommands::SetRenderTarget(const std::span<const GpuImage* const> colors,
                            .Aspect = image.GetAspect(),
                            .Width = image.GetWidth(),
                            .Height = image.GetHeight(),
-                           .IsSampled = image.IsSampled()};
+                           .IsSampled = image.IsSampled(),
+                           .IsUnsignedInteger = VE::Formats::IsUnsignedInteger(image.GetFormat())};
     }};
     _target = {};
     for (const GpuImage* const color : colors) {
@@ -678,7 +690,7 @@ void GpuCommands::_beginRendering(const GpuClear* const clear) {
             .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             .loadOp = isCleared ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
             .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-            .clearValue = {.color = isCleared ? *clear->Color : VkClearColorValue{}},
+            .clearValue = {.color = isCleared ? ClearColorOf(*clear->Color, _target.Colors[index].IsUnsignedInteger) : VkClearColorValue{}},
         };
     }
     const bool isDepthCleared{clear != nullptr && clear->Depth.has_value()};

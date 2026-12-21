@@ -83,7 +83,7 @@ public:
 #pragma endregion
 
     // The sampler with these settings: made the first time, and kept until the device is destroyed.
-    [[nodiscard]] VkSampler GetSampler(const GpuSamplerDesc& description);
+    [[nodiscard]] GpuSampler GetSampler(const GpuSamplerDesc& description);
 
     // A number that nothing made with this device had before. It tells an object from one that was destroyed: a handle can come back.
     [[nodiscard]] uint64_t MakeId();
@@ -163,7 +163,7 @@ private:
 
     std::vector<SentCommandBuffer> _sentCommandBuffers{};
 
-    std::vector<std::pair<GpuSamplerDesc, VkSampler>> _samplers{};
+    std::vector<std::pair<GpuSamplerDesc, GpuSampler>> _samplers{};
 
     VkDescriptorSetLayout _descriptorSetLayout{};
 

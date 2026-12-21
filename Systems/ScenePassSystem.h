@@ -2,11 +2,10 @@
 
 #include "Platform/GpuBuffer.h"
 #include "Platform/GpuImage.h"
+#include "Platform/GpuSampler.h"
 #include "RenderingComponents/RenderContext.h"
 
 #include <entt/entt.hpp>
-
-#include <vulkan/vulkan_core.h>
 
 class GpuDevice;
 
@@ -29,7 +28,7 @@ public:
     void Update(const entt::registry& registry, RenderContext& context) const;
 
 private:
-    VkSampler _shadowMapSampler{};
+    GpuSampler _shadowMapSampler{};
 
     // Takes the place of the shadow map when there is none.
     GpuImage _noShadowImage;

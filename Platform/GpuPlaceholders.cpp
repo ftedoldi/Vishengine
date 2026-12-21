@@ -70,11 +70,11 @@ GpuPlaceholders::GpuPlaceholders(GpuDevice& device) : _device{device} {
     _bufferAllocation = allocation;
 
     const MadeImage color{MakeTexel(_device, VK_FORMAT_R8G8B8A8_UNORM, 0, VK_IMAGE_ASPECT_COLOR_BIT)};
-    _color = {.Image = color.Image, .View = color.View, .Sampler = _device.GetSampler({}), .Aspect = VK_IMAGE_ASPECT_COLOR_BIT};
+    _color = {.Image = color.Image, .View = color.View, .Sampler = _device.GetSampler({}).GetHandle(), .Aspect = VK_IMAGE_ASPECT_COLOR_BIT};
     _colorAllocation = color.Allocation;
 
     const MadeImage depth{MakeTexel(_device, VK_FORMAT_D32_SFLOAT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT)};
-    _depth = {.Image = depth.Image, .View = depth.View, .Sampler = _device.GetSampler({.Compare = true}), .Aspect = VK_IMAGE_ASPECT_DEPTH_BIT};
+    _depth = {.Image = depth.Image, .View = depth.View, .Sampler = _device.GetSampler({.Compare = true}).GetHandle(), .Aspect = VK_IMAGE_ASPECT_DEPTH_BIT};
     _depthAllocation = depth.Allocation;
 }
 

@@ -19,18 +19,18 @@ struct DrawConstants {
     float Lod{0.f};
 };
 
-constexpr VkFormat ColorFormat{VK_FORMAT_R8G8B8A8_UNORM};
+constexpr GpuFormat ColorFormat{GpuFormat::RGBA8};
 constexpr uint32_t Size{8};
 
 GpuImageSpec ColorSpec(const uint32_t width = Size, const uint32_t height = Size) {
     return {.Width = width, .Height = height, .Format = ColorFormat, .MipLevels = 1, .Usage = GpuImageUsage::ColorAttachment | GpuImageUsage::Sampled};
 }
 
-constexpr GpuImageSpec DepthSpec{.Width = Size, .Height = Size, .Format = VK_FORMAT_D32_SFLOAT, .MipLevels = 1,
+constexpr GpuImageSpec DepthSpec{.Width = Size, .Height = Size, .Format = GpuFormat::Depth32, .MipLevels = 1,
                                  .Usage = GpuImageUsage::DepthAttachment | GpuImageUsage::Sampled};
 
 GpuClear ClearTo(const float red, const float green, const float blue, const float alpha) {
-    return {.Color = VkClearColorValue{.float32 = {red, green, blue, alpha}}, .Depth = 1.f};
+    return {.Color = glm::vec4{red, green, blue, alpha}, .Depth = 1.f};
 }
 
 }
@@ -39,7 +39,7 @@ class GpuDrawTest : public GpuTest {
 protected:
     [[nodiscard]] static GpuPipeline SolidPipeline(const bool hasDepth = false) {
         return GpuPipeline::Graphics(Device(), ShaderFile("Fullscreen.vert.spv"), ShaderFile("SolidColor.frag.spv"),
-                                     {.ColorFormats = {ColorFormat}, .DepthFormat = hasDepth ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_UNDEFINED});
+                                     {.ColorFormats = {ColorFormat}, .DepthFormat = hasDepth ? std::optional{GpuFormat::Depth32} : std::nullopt});
     }
 
     static void Target(const GpuImage& color, const GpuImage* const depth = nullptr) {
@@ -125,7 +125,7 @@ TEST_F(GpuDrawTest, ATextureIsSampledAfterItWasUploaded) {
     Target(image);
     commands.ClearRenderTarget(ClearTo(0.f, 0.f, 0.f, 1.f));
     commands.Use(pipeline);
-    commands.BindTexture(VE::Bindings::TextureDiffuseBinding, texture, Device().GetSampler({.MinFilter = VK_FILTER_NEAREST, .MagFilter = VK_FILTER_NEAREST}));
+    commands.BindTexture(VE::Bindings::TextureDiffuseBinding, texture, Device().GetSampler({.MinFilter = TextureFilter::Nearest, .MagFilter = TextureFilter::Nearest}));
     commands.SetPushConstants(DrawConstants{});
     commands.Draw(3);
     // The target has y up as in OpenGL: the rows of the texture come in the other order.
@@ -151,7 +151,7 @@ TEST_F(GpuDrawTest, MipmapsAreMadeFromTheFirstLevel) {
     const GpuImage image{Device(), ColorSpec(2, 2)};
     Target(image);
     commands.Use(pipeline);
-    commands.BindTexture(VE::Bindings::TextureDiffuseBinding, texture, Device().GetSampler({.MinFilter = VK_FILTER_NEAREST, .MagFilter = VK_FILTER_NEAREST, .UsesMipmaps = true}));
+    commands.BindTexture(VE::Bindings::TextureDiffuseBinding, texture, Device().GetSampler({.MinFilter = TextureFilter::Nearest, .MagFilter = TextureFilter::Nearest, .UsesMipmaps = true}));
     // The first mip level is 2 x 2: white on the left, black on the right.
     commands.SetPushConstants(DrawConstants{.Lod = 1.f});
     commands.Draw(3);
@@ -260,7 +260,7 @@ TEST_F(GpuDrawTest, WhatAComputeShaderWroteIsDrawnWithoutAnyoneSayingSo) {
 
 TEST_F(GpuDrawTest, AnImageIsBlittedToAnotherOfAnotherSize) {
     const GpuImage source{Device(), ColorSpec(2, 2)};
-    const GpuImage target{Device(), {.Width = 8, .Height = 4, .Format = VK_FORMAT_B8G8R8A8_UNORM, .MipLevels = 1, .Usage = GpuImageUsage::Sampled}};
+    const GpuImage target{Device(), {.Width = 8, .Height = 4, .Format = GpuFormat::BGRA8, .MipLevels = 1, .Usage = GpuImageUsage::Sampled}};
     auto& commands{Device().GetCommands()};
     Target(source);
     commands.ClearRenderTarget(ClearTo(1.f, 0.f, 0.f, 1.f));

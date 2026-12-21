@@ -25,6 +25,7 @@
 #include "Platform/GpuDevice.h"
 #include "Platform/Paths.h"
 #include "Platform/RenderFormats.h"
+#include "Platform/VulkanTypes.h"
 #include "Editor/Resources/DebugDrawSettings.h"
 #include "Resources/ViewportSizes.h"
 #include "Systems/DestroyDeadSystem.h"
@@ -49,7 +50,7 @@ protected:
         }
         for (const auto id : {MainView, DebugView}) {
             FramebufferSpec spec{.Width = 64, .Height = 64};
-            spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGB8});
+            spec.ColorAttachments.push_back(AttachmentSpec{.Format = GpuFormat::RGBA8});
             EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(Device(), spec)), id);
         }
         EditorTheme::LoadFonts();
@@ -104,7 +105,7 @@ protected:
     FramebufferStore Framebuffers{};
     std::unique_ptr<ImageTextures> Textures{};
     // What the backend of ImGui keeps a pointer to.
-    VkFormat ColorFormat{VE::RenderFormats::Color};
+    VkFormat ColorFormat{VE::Vulkan::ToVulkan(VE::RenderFormats::Color)};
 
     std::vector<std::filesystem::path> ImportRequests{};
     int ExitRequests{};

@@ -71,7 +71,7 @@ struct GpuScene::MaterialData {
     std::array<uint32_t, 3> Padding{};
 };
 
-// Layout required by vkCmdDrawIndexedIndirect (as glMultiDrawElementsIndirect had it).
+// The five integers of an indexed indirect draw, as Vulkan reads them from a buffer (and glMultiDrawElementsIndirect did).
 struct GpuScene::DrawCommand {
     uint32_t IndexCount{};
     uint32_t InstanceCount{};
@@ -109,7 +109,7 @@ GpuScene::GpuScene(entt::registry& registry, GpuDevice& device, const MeshStore&
     // Here: out of the class, its private types cannot be named.
     static_assert(sizeof(InstanceData) == 48 && alignof(InstanceData) == 4, "InstanceData must match its std430 layout in the shaders");
     static_assert(sizeof(DrawableInfo) == 48 && alignof(DrawableInfo) == 4, "DrawableInfo must match its std430 layout in the shaders");
-    static_assert(sizeof(DrawCommand) == 20, "DrawCommand must be the five integers of VkDrawIndexedIndirectCommand");
+    static_assert(sizeof(DrawCommand) == 20, "DrawCommand must be the five integers of an indexed indirect draw");
     static_assert(sizeof(MaterialData) == 48 && alignof(MaterialData) == 4, "MaterialData must match its std430 layout in the shaders");
 
     _registry.on_construct<Mesh>().connect<&GpuScene::_onComponentConstructed>(this);

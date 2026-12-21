@@ -55,8 +55,8 @@ FramebufferSpec ColorSpec(const int width, const int height) {
     FramebufferSpec spec{};
     spec.Width = width;
     spec.Height = height;
-    spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGBA8});
-    spec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth24Stencil8, .Storage = AttachmentStorage::Renderbuffer};
+    spec.ColorAttachments.push_back(AttachmentSpec{.Format = GpuFormat::RGBA8});
+    spec.DepthAttachment = AttachmentSpec{.Format = GpuFormat::Depth32};
     return spec;
 }
 
@@ -77,10 +77,10 @@ TEST_F(FramebufferTest, CreatesItsAttachments) {
     const auto& color{framebuffer.GetColorImage()};
     EXPECT_EQ(color.GetWidth(), 64u);
     EXPECT_EQ(color.GetHeight(), 32u);
-    EXPECT_EQ(color.GetFormat(), VK_FORMAT_R8G8B8A8_UNORM);
+    EXPECT_EQ(color.GetFormat(), GpuFormat::RGBA8);
     ASSERT_TRUE(framebuffer.HasDepth());
     EXPECT_EQ(framebuffer.GetDepthImage().GetWidth(), 64u);
-    EXPECT_EQ(framebuffer.GetDepthImage().GetFormat(), VK_FORMAT_D32_SFLOAT);
+    EXPECT_EQ(framebuffer.GetDepthImage().GetFormat(), GpuFormat::Depth32);
 }
 
 TEST_F(FramebufferTest, BindMakesItCurrentAndClearsIt) {
@@ -96,7 +96,7 @@ TEST_F(FramebufferTest, BindMakesItCurrentAndClearsIt) {
 
 TEST_F(FramebufferTest, BindClearsTheDepth) {
     FramebufferSpec spec{.Width = 4, .Height = 4};
-    spec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth32F};
+    spec.DepthAttachment = AttachmentSpec{.Format = GpuFormat::Depth32};
     const Framebuffer framebuffer{Device(), spec};
     framebuffer.Bind();
     EXPECT_THAT(ReadDepths(framebuffer.GetDepthImage()), testing::Each(1.f));
@@ -104,21 +104,21 @@ TEST_F(FramebufferTest, BindClearsTheDepth) {
 
 TEST_F(FramebufferTest, DepthOnlyFramebuffersCanBeBound) {
     FramebufferSpec spec{.Width = 128, .Height = 128};
-    spec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth32F};
+    spec.DepthAttachment = AttachmentSpec{.Format = GpuFormat::Depth32};
     const Framebuffer framebuffer{Device(), spec};
     framebuffer.Bind();
-    EXPECT_EQ(framebuffer.GetDepthImage().GetFormat(), VK_FORMAT_D32_SFLOAT);
+    EXPECT_EQ(framebuffer.GetDepthImage().GetFormat(), GpuFormat::Depth32);
     EXPECT_EQ(framebuffer.GetDepthImage().GetWidth(), 128u);
 }
 
 TEST_F(FramebufferTest, SupportsSeveralColorAttachments) {
     auto spec{ColorSpec(8, 8)};
-    spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGB8});
-    spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGBA8, .Storage = AttachmentStorage::Renderbuffer});
+    spec.ColorAttachments.push_back(AttachmentSpec{.Format = GpuFormat::RGBA8});
+    spec.ColorAttachments.push_back(AttachmentSpec{.Format = GpuFormat::RGBA8});
     const Framebuffer framebuffer{Device(), spec};
     EXPECT_NE(framebuffer.GetColorImage(0).GetHandle(), framebuffer.GetColorImage(1).GetHandle());
     EXPECT_NE(framebuffer.GetColorImage(1).GetHandle(), framebuffer.GetColorImage(2).GetHandle());
-    EXPECT_EQ(framebuffer.GetColorImage(1).GetFormat(), VK_FORMAT_R8G8B8A8_UNORM) << "3 channels are stored in 4";
+    EXPECT_EQ(framebuffer.GetColorImage(1).GetFormat(), GpuFormat::RGBA8);
     framebuffer.Bind();
 }
 
@@ -138,11 +138,11 @@ TEST_F(FramebufferTest, AppliesFiltersAndWrapModes) {
     spec.ColorAttachments[0].WrapT = TextureWrap::ClampToBorder;
     const Framebuffer framebuffer{Device(), spec};
     // The device keeps one sampler for each way of reading an image.
-    const auto expected{Device().GetSampler({.MinFilter = VK_FILTER_NEAREST,
-                                             .MagFilter = VK_FILTER_LINEAR,
-                                             .WrapU = VK_SAMPLER_ADDRESS_MODE_REPEAT,
-                                             .WrapV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
-                                             .Border = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE})};
+    const auto expected{Device().GetSampler({.MinFilter = TextureFilter::Nearest,
+                                             .MagFilter = TextureFilter::Linear,
+                                             .WrapU = TextureWrap::Repeat,
+                                             .WrapV = TextureWrap::ClampToBorder,
+                                             .Border = TextureBorder::OpaqueWhite})};
     EXPECT_EQ(framebuffer.GetColorSampler(), expected);
 }
 
@@ -497,7 +497,7 @@ TEST_F(TextureTest, LoadsAnRgbImage) {
 
 TEST_F(TextureTest, LoadsAGrayscaleImage) {
     const auto texture{MakeTexture(TestAssets::MakeGrayscale(4, 1, {0, 100, 200, 255}))};
-    EXPECT_EQ(texture.GetImage().GetFormat(), VK_FORMAT_R8_UNORM) << "one channel";
+    EXPECT_EQ(texture.GetImage().GetFormat(), GpuFormat::R8) << "one channel";
     const auto gray{ReadGrays(texture.GetImage())};
     EXPECT_EQ(gray[1], 100);
     EXPECT_EQ(gray[3], 255);
@@ -505,11 +505,11 @@ TEST_F(TextureTest, LoadsAGrayscaleImage) {
 
 TEST_F(TextureTest, UsesMipmapFiltering) {
     const auto texture{MakeTexture(TestAssets::MakeBmp(2, 2, {Red, Red, Red, Red}, true))};
-    EXPECT_EQ(texture.GetSampler(), Device().GetSampler({.MinFilter = VK_FILTER_LINEAR,
-                                                         .MagFilter = VK_FILTER_LINEAR,
-                                                         .MipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
-                                                         .WrapU = VK_SAMPLER_ADDRESS_MODE_REPEAT,
-                                                         .WrapV = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+    EXPECT_EQ(texture.GetSampler(), Device().GetSampler({.MinFilter = TextureFilter::Linear,
+                                                         .MagFilter = TextureFilter::Linear,
+                                                         .MipmapFilter = TextureFilter::Linear,
+                                                         .WrapU = TextureWrap::Repeat,
+                                                         .WrapV = TextureWrap::Repeat,
                                                          .UsesMipmaps = true}));
 }
 
@@ -545,12 +545,12 @@ TEST_F(TextureTest, CorruptedEmbeddedImagesAreReported) {
 TEST_F(TextureTest, BindsToTheRequestedNumber) {
     const auto texture{MakeTexture(TestAssets::MakeBmp(1, 1, {Red}, true))};
     // A shader that samples the texture where the materials have it, drawn on a pixel.
-    auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Fullscreen.vert.spv"), ShaderFile("SampleTexture.frag.spv"), {.ColorFormats = {VK_FORMAT_R8G8B8A8_UNORM}})};
-    const GpuImage target{Device(), {.Width = 1, .Height = 1, .Format = VK_FORMAT_R8G8B8A8_UNORM, .MipLevels = 1, .Usage = GpuImageUsage::ColorAttachment | GpuImageUsage::Sampled}};
+    auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Fullscreen.vert.spv"), ShaderFile("SampleTexture.frag.spv"), {.ColorFormats = {GpuFormat::RGBA8}})};
+    const GpuImage target{Device(), {.Width = 1, .Height = 1, .Format = GpuFormat::RGBA8, .MipLevels = 1, .Usage = GpuImageUsage::ColorAttachment | GpuImageUsage::Sampled}};
     auto& commands{Device().GetCommands()};
     const std::array targets{&target};
     commands.SetRenderTarget(targets, nullptr);
-    commands.ClearRenderTarget({.Color = VkClearColorValue{.float32 = {0.f, 0.f, 0.f, 1.f}}});
+    commands.ClearRenderTarget({.Color = glm::vec4{0.f, 0.f, 0.f, 1.f}});
     commands.Use(pipeline);
     texture.Bind(commands, VE::Bindings::TextureDiffuseBinding);
     commands.SetPushConstants(SampleConstants{});
@@ -687,7 +687,7 @@ TEST_F(FramebufferTest, CanBePresentedToTheWindow) {
     const Framebuffer framebuffer{Device(), spec};
     framebuffer.Bind();
     // An image the size of a window, as the swapchain makes them.
-    const GpuImage window{Device(), {.Width = 320, .Height = 240, .Format = VK_FORMAT_B8G8R8A8_UNORM, .MipLevels = 1, .Usage = GpuImageUsage::ColorAttachment}};
+    const GpuImage window{Device(), {.Width = 320, .Height = 240, .Format = GpuFormat::BGRA8, .MipLevels = 1, .Usage = GpuImageUsage::ColorAttachment}};
     framebuffer.PresentToWindow(window);
     const auto pixel{ReadPixelsFromTop(window).At(160, 120)};
     // In the order of the format of the window: blue, green, red.

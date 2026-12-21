@@ -4,10 +4,12 @@
 #include "Platform/GpuHostBuffer.h"
 #include "Platform/GpuImageLayouts.h"
 #include "Platform/GpuPlaceholders.h"
+#include "Platform/GpuSampler.h"
 #include "Platform/GpuStagingMemory.h"
 #include "Shaders/GlslShaders/Bindings.h"
 #include "Shaders/PushConstants.h"
 
+#include <glm/vec4.hpp>
 #include <vulkan/vulkan_core.h>
 
 #include <array>
@@ -22,10 +24,10 @@ class GpuDevice;
 class GpuImage;
 class GpuPipeline;
 
-// What to clear a render target to: the color of each of its color images (a float, or an unsigned integer for the images of such
-// formats), and its depth. What is not given is not cleared.
+// What to clear a render target to: the color of each of its color images, and its depth. What is not given is not cleared. An image
+// of unsigned integers takes the numbers of the color without their fractions.
 struct GpuClear {
-    std::optional<VkClearColorValue> Color{};
+    std::optional<glm::vec4> Color{};
     std::optional<float> Depth{};
 };
 
@@ -97,7 +99,7 @@ public:
     void BindUniformBuffer(uint32_t binding, const GpuBuffer& buffer, std::size_t offset = 0, std::size_t bytes = WholeBuffer);
 
     // The image that the shaders find at a sampler number of Bindings.h, read with the sampler. A depth image is read as a shadow map.
-    void BindTexture(uint32_t binding, const GpuImage& image, VkSampler sampler);
+    void BindTexture(uint32_t binding, const GpuImage& image, GpuSampler sampler);
 
     // The buffers that the draws take the vertices and the indices (32 bits) from: glVertexArrayVertexBuffer, glVertexArrayElementBuffer.
     void BindVertexBuffer(uint32_t binding, const GpuBuffer& buffer, std::size_t offset = 0);
@@ -183,6 +185,8 @@ private:
         uint32_t Height{};
         // Whether it is left in a layout for the shaders after it was drawn on.
         bool IsSampled{false};
+        // Whether its texels are integers: what it is cleared to is given as such.
+        bool IsUnsignedInteger{false};
     };
 
     struct RenderTarget {

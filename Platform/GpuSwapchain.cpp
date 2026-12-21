@@ -3,12 +3,14 @@
 #include "Core/Log.h"
 #include "Platform/GpuCommands.h"
 #include "Platform/VulkanCheck.h"
+#include "Platform/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>
 
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <stdexcept>
 #include <vector>
@@ -20,8 +22,14 @@ using VE::Vulkan::Check;
 // The images are not read as sampled or copied from: they are drawn on and copied to.
 constexpr VkImageUsageFlags ImageUsage{VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT};
 
-// UNORM: the engine does no gamma work, and an _SRGB format would convert on every write.
-constexpr VkFormat PreferredFormat{VK_FORMAT_B8G8R8A8_UNORM};
+// The formats that a window is drawn in, the first that it has. UNORM: the engine does no gamma work, and an _SRGB format would
+// convert on every write.
+constexpr std::array WindowFormats{GpuFormat::BGRA8, GpuFormat::RGBA8};
+
+struct ChosenFormat {
+    VkSurfaceFormatKHR Surface{};
+    GpuFormat Format{};
+};
 
 VkSemaphore MakeSemaphore(const VkDevice device) {
     const VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
@@ -30,15 +38,20 @@ VkSemaphore MakeSemaphore(const VkDevice device) {
     return semaphore;
 }
 
-VkSurfaceFormatKHR ChooseFormat(const VkPhysicalDevice physicalDevice, const VkSurfaceKHR surface) {
+ChosenFormat ChooseFormat(const VkPhysicalDevice physicalDevice, const VkSurfaceKHR surface) {
     uint32_t count{};
     Check(vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &count, nullptr), "vkGetPhysicalDeviceSurfaceFormatsKHR");
     std::vector<VkSurfaceFormatKHR> formats(count);
     Check(vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &count, formats.data()), "vkGetPhysicalDeviceSurfaceFormatsKHR");
-    const auto preferred{std::ranges::find_if(formats, [](const VkSurfaceFormatKHR& format) {
-        return format.format == PreferredFormat && format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
-    })};
-    return preferred != formats.end() ? *preferred : formats.front();
+    for (const GpuFormat wanted : WindowFormats) {
+        const auto found{std::ranges::find_if(formats, [wanted](const VkSurfaceFormatKHR& format) {
+            return format.format == VE::Vulkan::ToVulkan(wanted) && format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+        })};
+        if (found != formats.end()) {
+            return {.Surface = *found, .Format = wanted};
+        }
+    }
+    throw std::runtime_error("The window has no format of 8 bits a channel that the engine draws in");
 }
 
 // FIFO waits for the display: glfwSwapInterval(1), and every GPU has it. Without that, the image is shown at once if the GPU can.
@@ -60,7 +73,9 @@ GpuSwapchain::GpuSwapchain(GpuDevice& device, GLFWwindow* const window, const bo
     for (auto& semaphore : _imageAvailable) {
         semaphore = MakeSemaphore(_device.GetDevice());
     }
-    _surfaceFormat = ChooseFormat(_device.GetPhysicalDevice(), _surface);
+    const ChosenFormat chosen{ChooseFormat(_device.GetPhysicalDevice(), _surface)};
+    _surfaceFormat = chosen.Surface;
+    _format = chosen.Format;
     _create();
 }
 
@@ -143,12 +158,16 @@ void GpuSwapchain::Present() {
     _hasImage = false;
 }
 
-VkFormat GpuSwapchain::GetFormat() const {
-    return _surfaceFormat.format;
+GpuFormat GpuSwapchain::GetFormat() const {
+    return _format;
 }
 
-VkExtent2D GpuSwapchain::GetExtent() const {
-    return _extent;
+uint32_t GpuSwapchain::GetWidth() const {
+    return _extent.width;
+}
+
+uint32_t GpuSwapchain::GetHeight() const {
+    return _extent.height;
 }
 
 bool GpuSwapchain::_create() {
@@ -221,7 +240,7 @@ bool GpuSwapchain::_create() {
         VkImageView view{};
         Check(vkCreateImageView(_device.GetDevice(), &viewInfo, nullptr, &view), "vkCreateImageView");
         _views.push_back(view);
-        _images.push_back(GpuImage::Wrap(_device, handle, view, _surfaceFormat.format, _extent.width, _extent.height));
+        _images.push_back(GpuImage::Wrap(_device, handle, view, _format, _extent.width, _extent.height));
         _renderFinished.push_back(MakeSemaphore(_device.GetDevice()));
     }
     Log::Info("Swapchain {}x{}, {} images, {}", _extent.width, _extent.height, actualCount, _isVSyncOn ? "with vsync" : "without vsync");

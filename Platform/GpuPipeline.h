@@ -1,9 +1,12 @@
 #pragma once
 
+#include "Platform/GpuFormat.h"
+
 #include <vulkan/vulkan_core.h>
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 class GpuDevice;
@@ -27,8 +30,9 @@ struct GpuGraphicsState {
     std::vector<GpuVertexFormat> VertexBuffers{};
     GpuTopology Topology{GpuTopology::Triangles};
     // The formats of the images it draws on: with dynamic rendering the pipeline is told them, not a render pass.
-    std::vector<VkFormat> ColorFormats{};
-    VkFormat DepthFormat{VK_FORMAT_UNDEFINED};
+    std::vector<GpuFormat> ColorFormats{};
+    // None: it draws on no depth image, and tests no depth.
+    std::optional<GpuFormat> DepthFormat{};
 };
 
 // The shaders of a dispatch or a draw, as one object made once. Every pipeline has the same layout: the resources at the numbers of

@@ -8,6 +8,7 @@
 #include "ModelLoader.h"
 #include "Platform/Framebuffer.h"
 #include "Platform/Paths.h"
+#include "Platform/RenderFormats.h"
 #include "RenderTargetFactory.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
@@ -103,12 +104,8 @@ Handle<Framebuffer> Engine::AddViewportFramebuffer() {
     FramebufferSpec spec{};
     spec.Width = _window.GetWidth();
     spec.Height = _window.GetHeight();
-    spec.ColorAttachments.push_back(AttachmentSpec{
-        .Format = AttachmentFormat::RGB8,
-        .Storage = AttachmentStorage::Texture});
-    spec.DepthAttachment = AttachmentSpec{
-        .Format = AttachmentFormat::Depth24Stencil8,
-        .Storage = AttachmentStorage::Renderbuffer};
+    spec.ColorAttachments.push_back(AttachmentSpec{.Format = VE::RenderFormats::Color});
+    spec.DepthAttachment = AttachmentSpec{.Format = VE::RenderFormats::Depth};
     return _framebuffers.Add(std::make_unique<Framebuffer>(_device, std::move(spec)));
 }
 
@@ -229,8 +226,7 @@ void Engine::_addDefaultLights() {
     shadowSpec.Width = 1024;
     shadowSpec.Height = 1024;
     shadowSpec.DepthAttachment = AttachmentSpec{
-        .Format = AttachmentFormat::Depth32F,
-        .Storage = AttachmentStorage::Texture,
+        .Format = VE::RenderFormats::Depth,
         .MinFilter = TextureFilter::Linear,
         .MagFilter = TextureFilter::Linear,
         .WrapS = TextureWrap::ClampToEdge,

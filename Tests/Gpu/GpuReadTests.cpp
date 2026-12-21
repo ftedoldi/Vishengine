@@ -43,7 +43,7 @@ bool WaitUntilReady(const GpuReadRequest& request) {
 }
 
 // A 2 by 2 image that holds these texels, the first of them the one at the top left.
-GpuImage MakeImage(GpuDevice& device, const VkFormat format, const GpuImageUsage usage, const std::span<const std::byte> texels) {
+GpuImage MakeImage(GpuDevice& device, const GpuFormat format, const GpuImageUsage usage, const std::span<const std::byte> texels) {
     GpuImage image{device, {.Width = 2, .Height = 2, .Format = format, .MipLevels = 1, .Usage = usage}};
     device.GetCommands().Update(image, 0, texels);
     return image;
@@ -71,7 +71,7 @@ TEST_F(GpuReadTest, ReadsNothingWhenAskedForNothing) {
 
 TEST_F(GpuReadTest, ReadsTheFirstTexelOfAnUnsignedIntegerImage) {
     constexpr std::array<uint32_t, 4> texels{7, 8, 9, 10};
-    const auto image{MakeImage(Device(), VK_FORMAT_R32_UINT, GpuImageUsage::Sampled, std::as_bytes(std::span{texels}))};
+    const auto image{MakeImage(Device(), GpuFormat::R32UInt, GpuImageUsage::Sampled, std::as_bytes(std::span{texels}))};
     uint32_t texel{};
     Device().GetCommands().ReadImage(image, 0, 0, 1, 1, std::as_writable_bytes(std::span{&texel, 1}));
     EXPECT_EQ(texel, 7u);
@@ -79,7 +79,7 @@ TEST_F(GpuReadTest, ReadsTheFirstTexelOfAnUnsignedIntegerImage) {
 
 TEST_F(GpuReadTest, ReadsTheFirstTexelOfADepthImage) {
     constexpr std::array<float, 4> texels{0.25f, 0.5f, 0.75f, 1.f};
-    const auto image{MakeImage(Device(), VK_FORMAT_D32_SFLOAT, GpuImageUsage::DepthAttachment | GpuImageUsage::Sampled, std::as_bytes(std::span{texels}))};
+    const auto image{MakeImage(Device(), GpuFormat::Depth32, GpuImageUsage::DepthAttachment | GpuImageUsage::Sampled, std::as_bytes(std::span{texels}))};
     float texel{};
     Device().GetCommands().ReadImage(image, 0, 0, 1, 1, std::as_writable_bytes(std::span{&texel, 1}));
     EXPECT_EQ(texel, 0.25f);
@@ -87,7 +87,7 @@ TEST_F(GpuReadTest, ReadsTheFirstTexelOfADepthImage) {
 
 TEST_F(GpuReadTest, ReadsAPartOfAnImage) {
     constexpr std::array<uint32_t, 4> texels{7, 8, 9, 10};
-    const auto image{MakeImage(Device(), VK_FORMAT_R32_UINT, GpuImageUsage::Sampled, std::as_bytes(std::span{texels}))};
+    const auto image{MakeImage(Device(), GpuFormat::R32UInt, GpuImageUsage::Sampled, std::as_bytes(std::span{texels}))};
     std::array<uint32_t, 2> row{};
     Device().GetCommands().ReadImage(image, 0, 1, 2, 1, std::as_writable_bytes(std::span{row}));
     EXPECT_THAT(row, ElementsAre(9u, 10u)) << "the second row";

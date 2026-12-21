@@ -5,6 +5,7 @@
 #include "Platform/GpuDevice.h"
 #include "Platform/Paths.h"
 #include "Platform/VulkanCheck.h"
+#include "Platform/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>
 
@@ -136,7 +137,7 @@ GpuPipeline GpuPipeline::Graphics(GpuDevice& device, const std::filesystem::path
         .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
         .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
     };
-    const bool hasDepth{state.DepthFormat != VK_FORMAT_UNDEFINED};
+    const bool hasDepth{state.DepthFormat.has_value()};
     const VkPipelineDepthStencilStateCreateInfo depthStencil{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
         .depthTestEnable = hasDepth ? VK_TRUE : VK_FALSE,
@@ -159,11 +160,13 @@ GpuPipeline GpuPipeline::Graphics(GpuDevice& device, const std::filesystem::path
         .dynamicStateCount = static_cast<uint32_t>(dynamicStates.size()),
         .pDynamicStates = dynamicStates.data(),
     };
+    const auto colorFormats{state.ColorFormats | std::views::transform([](const GpuFormat format) { return VE::Vulkan::ToVulkan(format); }) |
+                            std::ranges::to<std::vector>()};
     const VkPipelineRenderingCreateInfo rendering{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
-        .colorAttachmentCount = static_cast<uint32_t>(state.ColorFormats.size()),
-        .pColorAttachmentFormats = state.ColorFormats.data(),
-        .depthAttachmentFormat = state.DepthFormat,
+        .colorAttachmentCount = static_cast<uint32_t>(colorFormats.size()),
+        .pColorAttachmentFormats = colorFormats.data(),
+        .depthAttachmentFormat = hasDepth ? VE::Vulkan::ToVulkan(*state.DepthFormat) : VK_FORMAT_UNDEFINED,
     };
     const VkGraphicsPipelineCreateInfo info{
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,

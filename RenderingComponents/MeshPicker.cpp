@@ -33,7 +33,7 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
     commands.SetRenderTarget(colors, &_depthImage);
     commands.SetViewport(0, 0, 1, 1);
     // 0 means nothing.
-    commands.ClearRenderTarget({.Color = VkClearColorValue{.uint32 = {0, 0, 0, 0}}, .Depth = 1.f});
+    commands.ClearRenderTarget({.Color = glm::vec4{0.f}, .Depth = 1.f});
 
     commands.Use(context.Shaders.Picking);
     context.Camera.Set(viewTransform, pixelProjectionMatrix);

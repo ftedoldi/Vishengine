@@ -73,13 +73,13 @@ protected:
 
         for (const auto id : {MainView, DebugView}) {
             FramebufferSpec spec{.Width = ViewSize, .Height = ViewSize};
-            spec.ColorAttachments.push_back(AttachmentSpec{.Format = AttachmentFormat::RGB8});
-            spec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth24Stencil8, .Storage = AttachmentStorage::Renderbuffer};
+            spec.ColorAttachments.push_back(AttachmentSpec{.Format = GpuFormat::RGBA8});
+            spec.DepthAttachment = AttachmentSpec{.Format = GpuFormat::Depth32};
             spec.ClearColor = glm::vec4{0.f, 0.f, 1.f, 1.f};
             EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(Device(), spec)), id);
         }
         FramebufferSpec shadowSpec{.Width = 1024, .Height = 1024};
-        shadowSpec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth32F};
+        shadowSpec.DepthAttachment = AttachmentSpec{.Format = GpuFormat::Depth32};
         shadowSpec.ResizableWithViewport = false;
         EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(Device(), shadowSpec)), ShadowMap);
 

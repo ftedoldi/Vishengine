@@ -104,7 +104,7 @@ LightsData FindLights(const entt::registry& registry, const Transform& viewTrans
     return lights;
 }
 
-void SetupLighting(const GpuBuffer& lightBuffer, const Transform& viewTransform, const VkSampler shadowMapSampler, const GpuImage& noShadowImage,
+void SetupLighting(const GpuBuffer& lightBuffer, const Transform& viewTransform, const GpuSampler shadowMapSampler, const GpuImage& noShadowImage,
                    const RenderContext& context, const entt::registry& registry) {
     // The shadow-casting light is the viewpoint of the target that fills the shadow map.
     entt::entity shadowLight{entt::null};
@@ -129,11 +129,11 @@ ScenePassSystem::ScenePassSystem(GpuDevice& device)
     // Hardware depth comparison: sampling returns the lit fraction, bilinearly filtered over 2x2 texels (free PCF). The sampler is apart from
     // the image so that the same image can still be displayed as a plain depth image, e.g. in a debug view. Outside the shadow map everything is
     // lit: the border depth is the far plane, and PCF taps no longer wrap around.
-    : _shadowMapSampler{device.GetSampler({.MinFilter = VK_FILTER_LINEAR,
-                                           .MagFilter = VK_FILTER_LINEAR,
-                                           .WrapU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
-                                           .WrapV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
-                                           .Border = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE,
+    : _shadowMapSampler{device.GetSampler({.MinFilter = TextureFilter::Linear,
+                                           .MagFilter = TextureFilter::Linear,
+                                           .WrapU = TextureWrap::ClampToBorder,
+                                           .WrapV = TextureWrap::ClampToBorder,
+                                           .Border = TextureBorder::OpaqueWhite,
                                            .Compare = true})},
       _noShadowImage{device, {.Width = 1, .Height = 1, .Format = VE::RenderFormats::Depth, .MipLevels = 1,
                               .Usage = GpuImageUsage::Sampled | GpuImageUsage::DepthAttachment}},

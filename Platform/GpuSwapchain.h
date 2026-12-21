@@ -38,9 +38,13 @@ public:
     // Ends the frame: sends what was recorded, and shows the image if there is one.
     void Present();
 
-    [[nodiscard]] VkFormat GetFormat() const;
+    // The format of its images, the same for as long as it lives.
+    [[nodiscard]] GpuFormat GetFormat() const;
 
-    [[nodiscard]] VkExtent2D GetExtent() const;
+    // The size of its images, in texels: the one of the window when they were last made.
+    [[nodiscard]] uint32_t GetWidth() const;
+
+    [[nodiscard]] uint32_t GetHeight() const;
 
 private:
     // Makes the swapchain for the size that the window has, again if it exists. Does nothing, and returns false, while the window has no size.
@@ -58,6 +62,8 @@ private:
 
     // Chosen once: what draws on the window with pipelines of its own (the editor) made them for it.
     VkSurfaceFormatKHR _surfaceFormat{};
+
+    GpuFormat _format{GpuFormat::BGRA8};
 
     VkExtent2D _extent{};
 

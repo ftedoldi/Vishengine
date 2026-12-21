@@ -4,7 +4,7 @@
 #include <type_traits>
 
 // The few numbers a shader reads that change from one dispatch to the next, one struct for each shader. They are pushed into the command
-// itself (vkCmdPushConstants), where OpenGL had them as uniforms. See Docs/Vulkan.md.
+// buffer itself (the push constants of Vulkan), where OpenGL had them as uniforms. See Docs/Vulkan.md.
 namespace VE::PushConstants {
 
 // What every Vulkan device accepts.

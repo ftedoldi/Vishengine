@@ -2,7 +2,6 @@
 
 #include "Platform/GpuCommands.h"
 #include "Platform/GpuDevice.h"
-#include "Platform/RenderFormats.h"
 
 #include <array>
 #include <cassert>
@@ -10,53 +9,24 @@
 
 namespace {
 
-// The formats that every GPU draws on, for RGB8 and 24 bits of depth.
-VkFormat ToVulkan(const AttachmentFormat format) {
-    switch (format) {
-        case AttachmentFormat::RGB8:
-        case AttachmentFormat::RGBA8:
-            return VE::RenderFormats::Color;
-        case AttachmentFormat::Depth24Stencil8:
-        case AttachmentFormat::Depth32F:
-            return VE::RenderFormats::Depth;
-    }
-    std::unreachable();
-}
-
-bool IsDepthFormat(const AttachmentFormat format) {
-    return format == AttachmentFormat::Depth24Stencil8 || format == AttachmentFormat::Depth32F;
-}
-
-VkFilter ToVulkan(const TextureFilter filter) {
-    return filter == TextureFilter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
-}
-
-VkSamplerAddressMode ToVulkan(const TextureWrap wrap) {
-    switch (wrap) {
-        case TextureWrap::Repeat:        return VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        case TextureWrap::ClampToEdge:   return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        case TextureWrap::ClampToBorder: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
-    }
-    std::unreachable();
-}
+using VE::Formats::IsDepth;
 
 GpuImage MakeAttachment(GpuDevice& device, const AttachmentSpec& spec, const int32_t width, const int32_t height) {
-    const bool isDepth{IsDepthFormat(spec.Format)};
     return GpuImage{device,
                     {.Width = static_cast<uint32_t>(width),
                      .Height = static_cast<uint32_t>(height),
-                     .Format = ToVulkan(spec.Format),
+                     .Format = spec.Format,
                      .MipLevels = 1,
-                     .Usage = GpuImageUsage::Sampled | (isDepth ? GpuImageUsage::DepthAttachment : GpuImageUsage::ColorAttachment)}};
+                     .Usage = GpuImageUsage::Sampled | (IsDepth(spec.Format) ? GpuImageUsage::DepthAttachment : GpuImageUsage::ColorAttachment)}};
 }
 
-VkSampler MakeSampler(GpuDevice& device, const AttachmentSpec& spec) {
+GpuSampler MakeSampler(GpuDevice& device, const AttachmentSpec& spec) {
     // The border of a depth image is the far plane, as it was for the shadow map.
-    return device.GetSampler({.MinFilter = ToVulkan(spec.MinFilter),
-                              .MagFilter = ToVulkan(spec.MagFilter),
-                              .WrapU = ToVulkan(spec.WrapS),
-                              .WrapV = ToVulkan(spec.WrapT),
-                              .Border = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE});
+    return device.GetSampler({.MinFilter = spec.MinFilter,
+                              .MagFilter = spec.MagFilter,
+                              .WrapU = spec.WrapS,
+                              .WrapV = spec.WrapT,
+                              .Border = TextureBorder::OpaqueWhite});
 }
 
 }
@@ -72,7 +42,7 @@ void Framebuffer::Bind() const {
 
     GpuClear clear{};
     if (!_spec.ColorAttachments.empty()) {
-        clear.Color = VkClearColorValue{.float32 = {_spec.ClearColor.r, _spec.ClearColor.g, _spec.ClearColor.b, _spec.ClearColor.a}};
+        clear.Color = _spec.ClearColor;
     }
     if (_spec.DepthAttachment.has_value()) {
         clear.Depth = 1.f;
@@ -111,12 +81,12 @@ bool Framebuffer::HasDepth() const {
     return _spec.DepthAttachment.has_value();
 }
 
-VkSampler Framebuffer::GetColorSampler(const std::size_t index) const {
+GpuSampler Framebuffer::GetColorSampler(const std::size_t index) const {
     assert(index < _spec.ColorAttachments.size());
     return MakeSampler(_device, _spec.ColorAttachments[index]);
 }
 
-VkSampler Framebuffer::GetDepthSampler() const {
+GpuSampler Framebuffer::GetDepthSampler() const {
     assert(_spec.DepthAttachment.has_value());
     return MakeSampler(_device, *_spec.DepthAttachment);
 }
@@ -143,11 +113,11 @@ void Framebuffer::PresentToWindow(const GpuImage& windowImage) const {
 void Framebuffer::_createAttachments() {
     _colorAttachments.reserve(_spec.ColorAttachments.size());
     for (const auto& colorSpec : _spec.ColorAttachments) {
-        assert(!IsDepthFormat(colorSpec.Format));
+        assert(!IsDepth(colorSpec.Format));
         _colorAttachments.push_back(MakeAttachment(_device, colorSpec, _spec.Width, _spec.Height));
     }
     if (_spec.DepthAttachment.has_value()) {
-        assert(IsDepthFormat(_spec.DepthAttachment->Format));
+        assert(IsDepth(_spec.DepthAttachment->Format));
         _depthAttachment = MakeAttachment(_device, *_spec.DepthAttachment, _spec.Width, _spec.Height);
     }
 }

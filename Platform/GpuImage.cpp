@@ -3,6 +3,7 @@
 #include "Platform/GpuCommands.h"
 #include "Platform/GpuDevice.h"
 #include "Platform/VulkanCheck.h"
+#include "Platform/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>
 
@@ -13,10 +14,6 @@
 namespace {
 
 using VE::Vulkan::Check;
-
-bool IsDepthFormat(const VkFormat format) {
-    return format == VK_FORMAT_D32_SFLOAT || format == VK_FORMAT_D24_UNORM_S8_UINT || format == VK_FORMAT_D32_SFLOAT_S8_UINT || format == VK_FORMAT_D16_UNORM;
-}
 
 VkImageUsageFlags ToVulkan(const GpuImageUsage usage) {
     VkImageUsageFlags flags{VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT};
@@ -40,7 +37,7 @@ GpuImage::GpuImage(GpuDevice& device, const GpuImageSpec& spec)
     const VkImageCreateInfo imageInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_2D,
-        .format = spec.Format,
+        .format = VE::Vulkan::ToVulkan(spec.Format),
         .extent = {spec.Width, spec.Height, 1},
         .mipLevels = spec.MipLevels,
         .arrayLayers = 1,
@@ -65,13 +62,13 @@ GpuImage::GpuImage(GpuDevice& device, const GpuImageSpec& spec)
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
         .image = _image,
         .viewType = VK_IMAGE_VIEW_TYPE_2D,
-        .format = spec.Format,
+        .format = VE::Vulkan::ToVulkan(spec.Format),
         .subresourceRange = {.aspectMask = GetAspect(), .levelCount = spec.MipLevels, .layerCount = 1},
     };
     Check(vkCreateImageView(_device->GetDevice(), &viewInfo, nullptr, &_view), "vkCreateImageView");
 }
 
-GpuImage GpuImage::Wrap(GpuDevice& device, const VkImage image, const VkImageView view, const VkFormat format, const uint32_t width,
+GpuImage GpuImage::Wrap(GpuDevice& device, const VkImage image, const VkImageView view, const GpuFormat format, const uint32_t width,
                         const uint32_t height) {
     // Without the device: the owner of the image destroys it.
     GpuImage wrapped{};
@@ -131,7 +128,7 @@ VkImageView GpuImage::GetView() const {
     return _view;
 }
 
-VkFormat GpuImage::GetFormat() const {
+GpuFormat GpuImage::GetFormat() const {
     return _format;
 }
 
@@ -148,7 +145,7 @@ uint32_t GpuImage::GetMipLevels() const {
 }
 
 bool GpuImage::IsDepth() const {
-    return IsDepthFormat(_format);
+    return VE::Formats::IsDepth(_format);
 }
 
 VkImageAspectFlags GpuImage::GetAspect() const {

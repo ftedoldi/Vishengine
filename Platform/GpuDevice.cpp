@@ -233,7 +233,7 @@ bool HasDepthFormat(const VkPhysicalDevice device) {
     constexpr VkFormatFeatureFlags needed{VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
                                           VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT};
     VkFormatProperties properties{};
-    vkGetPhysicalDeviceFormatProperties(device, VE::RenderFormats::Depth, &properties);
+    vkGetPhysicalDeviceFormatProperties(device, VE::Vulkan::ToVulkan(VE::RenderFormats::Depth), &properties);
     return (properties.optimalTilingFeatures & needed) == needed;
 }
 
@@ -419,7 +419,7 @@ GpuDevice::~GpuDevice() {
     }
     _retired.clear();
     for (const auto& [description, sampler] : _samplers) {
-        vkDestroySampler(_device, sampler, nullptr);
+        vkDestroySampler(_device, sampler.GetHandle(), nullptr);
     }
     vkDestroyPipelineLayout(_device, _pipelineLayout, nullptr);
     vkDestroyDescriptorSetLayout(_device, _descriptorSetLayout, nullptr);
@@ -538,28 +538,28 @@ uint64_t GpuDevice::EndFrame(const VkSemaphore signalWhenDone) {
 
 #pragma endregion
 
-VkSampler GpuDevice::GetSampler(const GpuSamplerDesc& description) {
-    if (const auto found{std::ranges::find(_samplers, description, &std::pair<GpuSamplerDesc, VkSampler>::first)}; found != _samplers.end()) {
+GpuSampler GpuDevice::GetSampler(const GpuSamplerDesc& description) {
+    if (const auto found{std::ranges::find(_samplers, description, &std::pair<GpuSamplerDesc, GpuSampler>::first)}; found != _samplers.end()) {
         return found->second;
     }
+    using VE::Vulkan::ToVulkan;
     const VkSamplerCreateInfo info{
         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-        .magFilter = description.MagFilter,
-        .minFilter = description.MinFilter,
-        .mipmapMode = description.MipmapMode,
-        .addressModeU = description.WrapU,
-        .addressModeV = description.WrapV,
-        .addressModeW = description.WrapV,
+        .magFilter = ToVulkan(description.MagFilter),
+        .minFilter = ToVulkan(description.MinFilter),
+        .mipmapMode = VE::Vulkan::ToMipmapMode(description.MipmapFilter),
+        .addressModeU = ToVulkan(description.WrapU),
+        .addressModeV = ToVulkan(description.WrapV),
+        .addressModeW = ToVulkan(description.WrapV),
         .compareEnable = description.Compare ? VK_TRUE : VK_FALSE,
         .compareOp = VK_COMPARE_OP_LESS_OR_EQUAL,
         .minLod = 0.f,
         .maxLod = description.UsesMipmaps ? VK_LOD_CLAMP_NONE : 0.f,
-        .borderColor = description.Border,
+        .borderColor = ToVulkan(description.Border),
     };
     VkSampler sampler{};
     Check(vkCreateSampler(_device, &info, nullptr, &sampler), "vkCreateSampler");
-    _samplers.emplace_back(description, sampler);
-    return sampler;
+    return _samplers.emplace_back(description, GpuSampler{sampler}).second;
 }
 
 uint64_t GpuDevice::MakeId() {

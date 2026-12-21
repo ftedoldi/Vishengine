@@ -6,6 +6,7 @@
 #include "Platform/GpuDevice.h"
 #include "Platform/GpuSwapchain.h"
 #include "Platform/Paths.h"
+#include "Platform/VulkanTypes.h"
 
 #include "backends/imgui_impl_glfw.h"
 #include "backends/imgui_impl_vulkan.h"
@@ -23,7 +24,7 @@ GUIDrawer::GUIDrawer(GpuDevice& device,
                      const std::filesystem::path& assetsRoot)
     : _device{device},
       _swapchain{swapchain},
-      _colorFormat{swapchain.GetFormat()},
+      _colorFormat{VE::Vulkan::ToVulkan(swapchain.GetFormat())},
       _textures{device},
       _editorLayer{framebuffers, &_textures, viewports, assetsRoot}
 {
@@ -89,7 +90,7 @@ void GUIDrawer::Render() {
     commands.SetRenderTarget(colors, nullptr);
     commands.SetViewport(0, 0, windowImage->GetWidth(), windowImage->GetHeight());
     const auto& clearColor{EditorTheme::Colors::BackgroundDark};
-    commands.ClearRenderTarget({.Color = VkClearColorValue{.float32 = {clearColor.x, clearColor.y, clearColor.z, 1.f}}});
+    commands.ClearRenderTarget({.Color = glm::vec4{clearColor.x, clearColor.y, clearColor.z, 1.f}});
     // The viewport, the scissor and the pipeline are ImGui's, set by its own commands.
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), commands.BeginRenderingForOthers());
 }

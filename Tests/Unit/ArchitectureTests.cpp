@@ -44,6 +44,23 @@ TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
     }
 }
 
+TEST(Architecture, OnlyThePlatformSpeaksVulkan) {
+    const std::string vulkanName{R"(\b(Vk[A-Z]\w*|VK_[A-Z0-9_]+|vk[A-Z]\w*)\b|#include [<"]vulkan/)"};
+    const auto engine{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "RenderingComponents",
+                                   "Resources", "Shaders", "Systems"})};
+    ASSERT_FALSE(engine.empty());
+    for (const auto& file : engine) {
+        file.Forbid(vulkanName, "Above Platform/ the GPU is asked with the types of the engine.");
+    }
+    // The backend of ImGui draws with Vulkan commands of its own: the files that give it what it needs are the border.
+    const std::regex backend{R"(^(ImGuiVulkanBackend|ImageTextures|GUIDrawer)$)"};
+    for (const auto& file : ReadFolder("Editor")) {
+        if (!std::regex_match(file.Path.stem().string(), backend)) {
+            file.Forbid(vulkanName, "In the editor only the backend of ImGui speaks Vulkan.");
+        }
+    }
+}
+
 TEST(Architecture, SystemsDoNotDispatchEvents) {
     for (const auto& file : ReadSystems()) {
         file.Forbid(R"(entt::dispatcher|\.trigger\s*[<(])", "A dispatched event is a hidden call: use components and resources.");

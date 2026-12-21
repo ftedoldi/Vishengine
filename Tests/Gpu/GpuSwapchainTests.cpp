@@ -48,7 +48,7 @@ protected:
             auto& commands{WindowDevice->GetCommands()};
             const std::array<const GpuImage*, 1> colors{image};
             commands.SetRenderTarget(colors, nullptr);
-            commands.ClearRenderTarget({.Color = VkClearColorValue{.float32 = {0.2f, 0.4f, 0.6f, 1.f}}});
+            commands.ClearRenderTarget({.Color = glm::vec4{0.2f, 0.4f, 0.6f, 1.f}});
             if (waitsForGpu) {
                 WindowDevice->FlushAndWait();
             }
@@ -74,8 +74,8 @@ TEST_F(GpuSwapchainTest, FramesAreShownOneAfterTheOther) {
     for (uint32_t frame{0}; frame < FrameCount; ++frame) {
         EXPECT_TRUE(DrawFrame());
     }
-    EXPECT_EQ(Swapchain->GetExtent().width, 900u);
-    EXPECT_EQ(Swapchain->GetExtent().height, 600u);
+    EXPECT_EQ(Swapchain->GetWidth(), 900u);
+    EXPECT_EQ(Swapchain->GetHeight(), 600u);
 }
 
 TEST_F(GpuSwapchainTest, AWaitForTheGpuInTheMiddleOfAFrameKeepsTheWaitForTheImage) {
@@ -91,14 +91,14 @@ TEST_F(GpuSwapchainTest, IsMadeAgainWhenTheWindowChangesSize) {
     for (uint32_t frame{0}; frame < FrameCount; ++frame) {
         DrawFrame();
     }
-    EXPECT_EQ(Swapchain->GetExtent().width, 1000u);
-    EXPECT_EQ(Swapchain->GetExtent().height, 700u);
+    EXPECT_EQ(Swapchain->GetWidth(), 1000u);
+    EXPECT_EQ(Swapchain->GetHeight(), 700u);
     ResizeWindow(800, 500);
     for (uint32_t frame{0}; frame < FrameCount; ++frame) {
         DrawFrame();
     }
-    EXPECT_EQ(Swapchain->GetExtent().width, 800u);
-    EXPECT_EQ(Swapchain->GetExtent().height, 500u);
+    EXPECT_EQ(Swapchain->GetWidth(), 800u);
+    EXPECT_EQ(Swapchain->GetHeight(), 500u);
 }
 
 TEST_F(GpuSwapchainTest, IsMadeAgainWhenVSyncChanges) {

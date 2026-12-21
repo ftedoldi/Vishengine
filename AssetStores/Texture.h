@@ -1,8 +1,7 @@
 #pragma once
 
 #include "Platform/GpuImage.h"
-
-#include <vulkan/vulkan_core.h>
+#include "Platform/GpuSampler.h"
 
 #include <cstdint>
 #include <expected>
@@ -37,7 +36,7 @@ public:
 
     [[nodiscard]] const GpuImage& GetImage() const;
 
-    [[nodiscard]] VkSampler GetSampler() const;
+    [[nodiscard]] GpuSampler GetSampler() const;
 
     [[nodiscard]] bool IsEmpty() const;
 
@@ -49,5 +48,5 @@ private:
 
     GpuImage _image{};
 
-    VkSampler _sampler{};
+    GpuSampler _sampler{};
 };

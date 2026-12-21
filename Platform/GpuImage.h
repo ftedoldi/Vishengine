@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Platform/GpuFormat.h"
+
 #include <vulkan/vulkan_core.h>
 
 #include <cstdint>
@@ -22,7 +24,7 @@ enum class GpuImageUsage : uint32_t {
 struct GpuImageSpec {
     uint32_t Width{};
     uint32_t Height{};
-    VkFormat Format{VK_FORMAT_R8G8B8A8_UNORM};
+    GpuFormat Format{GpuFormat::RGBA8};
     // The levels of its mipmap chain, the first one included.
     uint32_t MipLevels{1};
     GpuImageUsage Usage{GpuImageUsage::Sampled};
@@ -38,7 +40,7 @@ public:
     GpuImage(GpuDevice& device, const GpuImageSpec& spec);
 
     // An image that something else owns, e.g. one of a swapchain: it is not destroyed with this.
-    [[nodiscard]] static GpuImage Wrap(GpuDevice& device, VkImage image, VkImageView view, VkFormat format, uint32_t width, uint32_t height);
+    [[nodiscard]] static GpuImage Wrap(GpuDevice& device, VkImage image, VkImageView view, GpuFormat format, uint32_t width, uint32_t height);
 
     ~GpuImage();
 
@@ -60,7 +62,7 @@ public:
 
     [[nodiscard]] VkImageView GetView() const;
 
-    [[nodiscard]] VkFormat GetFormat() const;
+    [[nodiscard]] GpuFormat GetFormat() const;
 
     [[nodiscard]] uint32_t GetWidth() const;
 
@@ -92,7 +94,7 @@ private:
 
     VmaAllocation_T* _allocation{nullptr};
 
-    VkFormat _format{VK_FORMAT_UNDEFINED};
+    GpuFormat _format{GpuFormat::RGBA8};
 
     uint32_t _width{0};
 

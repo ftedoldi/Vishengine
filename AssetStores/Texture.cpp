@@ -85,7 +85,7 @@ const GpuImage& Texture::GetImage() const {
     return _image;
 }
 
-VkSampler Texture::GetSampler() const {
+GpuSampler Texture::GetSampler() const {
     return _sampler;
 }
 
@@ -101,21 +101,21 @@ std::expected<Texture, std::string> Texture::_fromTexels(GpuDevice& device, cons
     }
 
     // The formats of 3 channels are not on every GPU: the texels get a fourth one, opaque.
-    VkFormat format{};
+    GpuFormat format{};
     std::vector<uint8_t> expanded{};
     std::span<const uint8_t> data{texels, static_cast<std::size_t>(width) * height * channelCount};
     switch (channelCount) {
-        case 1: format = VK_FORMAT_R8_UNORM; break;
-        case 2: format = VK_FORMAT_R8G8_UNORM; break;
+        case 1: format = GpuFormat::R8; break;
+        case 2: format = GpuFormat::RG8; break;
         case 3:
-            format = VK_FORMAT_R8G8B8A8_UNORM;
+            format = GpuFormat::RGBA8;
             expanded.reserve(static_cast<std::size_t>(width) * height * 4);
             for (auto texel{0uz}; texel < static_cast<std::size_t>(width) * height; ++texel) {
                 expanded.insert(expanded.end(), {data[texel * 3], data[texel * 3 + 1], data[texel * 3 + 2], uint8_t{255}});
             }
             data = expanded;
             break;
-        default: format = VK_FORMAT_R8G8B8A8_UNORM; break;
+        default: format = GpuFormat::RGBA8; break;
     }
 
     Texture texture{};
@@ -124,11 +124,11 @@ std::expected<Texture, std::string> Texture::_fromTexels(GpuDevice& device, cons
     texture._image = GpuImage{device, {.Width = static_cast<uint32_t>(width), .Height = static_cast<uint32_t>(height), .Format = format, .MipLevels = levels,
                                        .Usage = GpuImageUsage::Sampled}};
     // TODO: remove magic numbers with actual parameters
-    texture._sampler = device.GetSampler({.MinFilter = VK_FILTER_LINEAR,
-                                          .MagFilter = VK_FILTER_LINEAR,
-                                          .MipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
-                                          .WrapU = VK_SAMPLER_ADDRESS_MODE_REPEAT,
-                                          .WrapV = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+    texture._sampler = device.GetSampler({.MinFilter = TextureFilter::Linear,
+                                          .MagFilter = TextureFilter::Linear,
+                                          .MipmapFilter = TextureFilter::Linear,
+                                          .WrapU = TextureWrap::Repeat,
+                                          .WrapV = TextureWrap::Repeat,
                                           .UsesMipmaps = true});
     auto& commands{device.GetCommands()};
     commands.Update(texture._image, 0, std::as_bytes(data));
