@@ -33,7 +33,8 @@ ImTextureID ImageTextures::Get(const GpuImage& image) {
 }
 
 void ImageTextures::Release() {
-    _device.FlushAndWait();
+    // From a destructor: it does not throw.
+    _device.WaitIdle();
     for (const auto& [image, entry] : _entries) {
         ImGui_ImplVulkan_RemoveTexture(entry.Set);
     }

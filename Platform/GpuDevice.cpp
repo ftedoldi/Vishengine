@@ -462,6 +462,15 @@ void GpuDevice::FlushAndWait() {
     CollectGarbage();
 }
 
+void GpuDevice::WaitIdle() noexcept {
+    try {
+        FlushAndWait();
+    } catch (const std::exception& exception) {
+        // Nothing more can be done with the device: what is destroyed next is destroyed all the same.
+        Log::Error("The GPU could not be waited for: {}", exception.what());
+    }
+}
+
 #pragma endregion
 
 #pragma region Time

@@ -63,7 +63,7 @@ GpuSwapchain::GpuSwapchain(GpuDevice& device, GLFWwindow* const window, const bo
 }
 
 GpuSwapchain::~GpuSwapchain() {
-    _device.FlushAndWait();
+    _device.WaitIdle();
     _destroyImages();
     if (_swapchain != VK_NULL_HANDLE) {
         vkDestroySwapchainKHR(_device.GetDevice(), _swapchain, nullptr);

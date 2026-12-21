@@ -52,6 +52,9 @@ public:
     // Sends what was recorded and waits until the GPU has done everything.
     void FlushAndWait();
 
+    // The same for a destructor, which cannot throw: a failure (a lost device) is logged.
+    void WaitIdle() noexcept;
+
 #pragma endregion
 
 #pragma region Time
