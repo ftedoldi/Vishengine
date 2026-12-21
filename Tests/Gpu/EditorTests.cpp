@@ -113,6 +113,37 @@ protected:
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Image textures
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+constexpr GpuImageSpec ShownImageSpec{.Width = 4, .Height = 4, .Usage = GpuImageUsage::Sampled | GpuImageUsage::ColorAttachment};
+
+}
+
+TEST_F(EditorTest, AnImageMadeAgainGetsATextureOfItsOwn) {
+    GpuImage image{Device(), ShownImageSpec};
+    const auto first{Textures->Get(image)};
+    EXPECT_EQ(Textures->Get(image), first) << "kept while the image is the same";
+    // As a framebuffer that is resized: another image at the same address.
+    image = GpuImage{Device(), ShownImageSpec};
+    EXPECT_NE(Textures->Get(image), first);
+}
+
+TEST_F(EditorTest, TheTextureOfAnImageThatIsNotShownIsRemoved) {
+    const GpuImage image{Device(), ShownImageSpec};
+    const auto first{Textures->Get(image)};
+    // The next frame begins, and shows it again.
+    Textures->RemoveUnused();
+    EXPECT_EQ(Textures->Get(image), first);
+    // A frame that does not: when the next one begins, the texture goes.
+    Textures->RemoveUnused();
+    Textures->RemoveUnused();
+    EXPECT_NE(Textures->Get(image), first);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Scene panel
 // ---------------------------------------------------------------------------------------------------------------------
 

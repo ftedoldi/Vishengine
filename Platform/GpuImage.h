@@ -38,7 +38,7 @@ public:
     GpuImage(GpuDevice& device, const GpuImageSpec& spec);
 
     // An image that something else owns, e.g. one of a swapchain: it is not destroyed with this.
-    [[nodiscard]] static GpuImage Wrap(VkImage image, VkImageView view, VkFormat format, uint32_t width, uint32_t height);
+    [[nodiscard]] static GpuImage Wrap(GpuDevice& device, VkImage image, VkImageView view, VkFormat format, uint32_t width, uint32_t height);
 
     ~GpuImage();
 
@@ -51,6 +51,10 @@ public:
     GpuImage& operator=(GpuImage&& other) noexcept;
 
 #pragma region Getters
+
+    // A number that no other image of the device has or had, 0 for an empty one. What is kept for an image is kept by it: the handle
+    // of an image that was destroyed can be the handle of a new one.
+    [[nodiscard]] uint64_t GetId() const;
 
     [[nodiscard]] VkImage GetHandle() const;
 
@@ -79,6 +83,8 @@ private:
     void _retire();
 
     GpuDevice* _device{nullptr};
+
+    uint64_t _id{0};
 
     VkImage _image{};
 

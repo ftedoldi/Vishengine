@@ -557,6 +557,10 @@ VkSampler GpuDevice::GetSampler(const GpuSamplerDesc& description) {
     return sampler;
 }
 
+uint64_t GpuDevice::MakeId() {
+    return ++_lastId;
+}
+
 void GpuDevice::Retire(std::move_only_function<void()> destroy) {
     _retired.push_back({.Serial = _nextSerial, .Destroy = std::move(destroy)});
 }

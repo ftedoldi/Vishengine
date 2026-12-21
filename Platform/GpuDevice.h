@@ -85,6 +85,9 @@ public:
     // The sampler with these settings: made the first time, and kept until the device is destroyed.
     [[nodiscard]] VkSampler GetSampler(const GpuSamplerDesc& description);
 
+    // A number that nothing made with this device had before. It tells an object from one that was destroyed: a handle can come back.
+    [[nodiscard]] uint64_t MakeId();
+
     // Destroys something when the commands recorded until now are done: it may be in use until then.
     void Retire(std::move_only_function<void()> destroy);
 
@@ -173,6 +176,8 @@ private:
 
     // The serial of the next submission.
     uint64_t _nextSerial{1};
+
+    uint64_t _lastId{0};
 
     // The serial of the last submission of each frame in flight.
     std::array<uint64_t, FramesInFlight> _frameSerials{};

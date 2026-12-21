@@ -62,9 +62,8 @@ GUIDrawer::~GUIDrawer() {
 
 #pragma region Frame
 
-// Not static: the ImGui context is the one that this object made.
-// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 void GUIDrawer::BeginFrame() {
+    _textures.RemoveUnused();
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();

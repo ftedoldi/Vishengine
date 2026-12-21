@@ -5,6 +5,8 @@
 
 #include "backends/imgui_impl_vulkan.h"
 
+#include <utility>
+
 namespace {
 
 // A depth image is read as a depth image, and a color one as a color one.
@@ -21,15 +23,24 @@ ImTextureID ImageTextures::Get(const GpuImage& image) {
     // Even when nothing drew on it yet: what the descriptor says is what the image is when the commands that read it run.
     _device.GetCommands().Transition(image, layout);
 
-    auto& entry{_entries[&image]};
-    if (entry.View != image.GetView()) {
-        // The frames in flight may still read the old one.
-        if (entry.Set != VK_NULL_HANDLE) {
-            _device.Retire([set = entry.Set] { ImGui_ImplVulkan_RemoveTexture(set); });
-        }
-        entry = {.View = image.GetView(), .Set = ImGui_ImplVulkan_AddTexture(image.GetView(), layout)};
+    auto& entry{_entries[image.GetId()]};
+    if (entry.Set == VK_NULL_HANDLE) {
+        entry.Set = ImGui_ImplVulkan_AddTexture(image.GetView(), layout);
     }
+    entry.IsUsed = true;
     return reinterpret_cast<ImTextureID>(entry.Set);
+}
+
+void ImageTextures::RemoveUnused() {
+    std::erase_if(_entries, [this](auto& item) {
+        Entry& entry{item.second};
+        if (std::exchange(entry.IsUsed, false)) {
+            return false;
+        }
+        // The frames in flight may still read it.
+        _device.Retire([set = entry.Set] { ImGui_ImplVulkan_RemoveTexture(set); });
+        return true;
+    });
 }
 
 void ImageTextures::Release() {

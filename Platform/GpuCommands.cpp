@@ -598,6 +598,11 @@ void GpuCommands::ForgetImage(const VkImage image, const VkImageView view) {
     _layouts.erase(image);
 }
 
+void GpuCommands::ForgetPipeline(const VkPipeline pipeline) {
+    // The command buffer may keep it bound: it is not destroyed before the commands recorded with it are done.
+    std::ranges::replace(_pipelines, pipeline, VkPipeline{});
+}
+
 VkImageLayout GpuCommands::GetLayout(const VkImage image) const {
     const auto found{_layouts.find(image)};
     return found != _layouts.end() ? found->second : VK_IMAGE_LAYOUT_UNDEFINED;

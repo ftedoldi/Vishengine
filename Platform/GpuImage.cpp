@@ -31,6 +31,7 @@ VkImageUsageFlags ToVulkan(const GpuImageUsage usage) {
 
 GpuImage::GpuImage(GpuDevice& device, const GpuImageSpec& spec)
     : _device{&device},
+      _id{device.MakeId()},
       _format{spec.Format},
       _width{spec.Width},
       _height{spec.Height},
@@ -70,8 +71,11 @@ GpuImage::GpuImage(GpuDevice& device, const GpuImageSpec& spec)
     Check(vkCreateImageView(_device->GetDevice(), &viewInfo, nullptr, &_view), "vkCreateImageView");
 }
 
-GpuImage GpuImage::Wrap(const VkImage image, const VkImageView view, const VkFormat format, const uint32_t width, const uint32_t height) {
+GpuImage GpuImage::Wrap(GpuDevice& device, const VkImage image, const VkImageView view, const VkFormat format, const uint32_t width,
+                        const uint32_t height) {
+    // Without the device: the owner of the image destroys it.
     GpuImage wrapped{};
+    wrapped._id = device.MakeId();
     wrapped._image = image;
     wrapped._view = view;
     wrapped._format = format;
@@ -86,6 +90,7 @@ GpuImage::~GpuImage() {
 
 GpuImage::GpuImage(GpuImage&& other) noexcept
     : _device{std::exchange(other._device, nullptr)},
+      _id{std::exchange(other._id, 0)},
       _image{std::exchange(other._image, VK_NULL_HANDLE)},
       _view{std::exchange(other._view, VK_NULL_HANDLE)},
       _allocation{std::exchange(other._allocation, nullptr)},
@@ -99,6 +104,7 @@ GpuImage& GpuImage::operator=(GpuImage&& other) noexcept {
     if (this != &other) {
         _retire();
         _device = std::exchange(other._device, nullptr);
+        _id = std::exchange(other._id, 0);
         _image = std::exchange(other._image, VK_NULL_HANDLE);
         _view = std::exchange(other._view, VK_NULL_HANDLE);
         _allocation = std::exchange(other._allocation, nullptr);
@@ -112,6 +118,10 @@ GpuImage& GpuImage::operator=(GpuImage&& other) noexcept {
 }
 
 #pragma region Getters
+
+uint64_t GpuImage::GetId() const {
+    return _id;
+}
 
 VkImage GpuImage::GetHandle() const {
     return _image;
@@ -166,6 +176,7 @@ void GpuImage::_retire() {
             vmaDestroyImage(allocator, image, allocation);
         });
     }
+    _id = 0;
     _image = VK_NULL_HANDLE;
     _view = VK_NULL_HANDLE;
     _allocation = nullptr;

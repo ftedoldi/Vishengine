@@ -179,6 +179,9 @@ public:
     // An image is destroyed: nothing is bound to it any more, and its layout is forgotten.
     void ForgetImage(VkImage image, VkImageView view);
 
+    // A pipeline is destroyed: it is in use no more, and the next dispatch or draw needs another.
+    void ForgetPipeline(VkPipeline pipeline);
+
     // Where the commands recorded so far leave an image.
     [[nodiscard]] VkImageLayout GetLayout(VkImage image) const;
 

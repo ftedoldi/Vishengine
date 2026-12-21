@@ -218,7 +218,7 @@ bool GpuSwapchain::_create() {
         VkImageView view{};
         Check(vkCreateImageView(_device.GetDevice(), &viewInfo, nullptr, &view), "vkCreateImageView");
         _views.push_back(view);
-        _images.push_back(GpuImage::Wrap(handle, view, _format, _extent.width, _extent.height));
+        _images.push_back(GpuImage::Wrap(_device, handle, view, _format, _extent.width, _extent.height));
         _renderFinished.push_back(MakeSemaphore(_device.GetDevice()));
     }
     Log::Info("Swapchain {}x{}, {} images, {}", _extent.width, _extent.height, actualCount, _isVSyncOn ? "with vsync" : "without vsync");

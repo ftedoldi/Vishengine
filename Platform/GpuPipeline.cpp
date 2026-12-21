@@ -1,5 +1,6 @@
 #include "GpuPipeline.h"
 
+#include "Platform/GpuCommands.h"
 #include "Platform/GpuDevice.h"
 #include "Platform/Paths.h"
 #include "Platform/VulkanCheck.h"
@@ -201,6 +202,7 @@ VkPipelineBindPoint GpuPipeline::GetBindPoint() const {
 
 void GpuPipeline::_retire() {
     if (_pipeline != VK_NULL_HANDLE) {
+        _device->GetCommands().ForgetPipeline(_pipeline);
         // Commands that were recorded may still use it.
         _device->Retire([device = _device->GetDevice(), pipeline = _pipeline] { vkDestroyPipeline(device, pipeline, nullptr); });
         _pipeline = VK_NULL_HANDLE;
