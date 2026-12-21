@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Platform/GpuConstants.h"
 #include "Platform/GpuHostBuffer.h"
 #include "Platform/GpuImageLayouts.h"
 #include "Platform/GpuPlaceholders.h"
@@ -289,7 +290,7 @@ private:
     // Something read buffers (a draw, the source of a copy) since the last barrier.
     bool _hasPendingReads{false};
 
-    std::array<BoundVertexBuffer, 3> _vertexBuffers{};
+    std::array<BoundVertexBuffer, VE::Gpu::MaxVertexBuffers> _vertexBuffers{};
 
     VkBuffer _indexBuffer{};
 

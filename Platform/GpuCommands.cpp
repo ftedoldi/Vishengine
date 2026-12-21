@@ -354,7 +354,7 @@ void GpuCommands::DrawIndexedIndirect(const GpuBuffer& commands, const std::size
     }
     const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     _prepareToDraw();
-    vkCmdDrawIndexedIndirect(commandBuffer, commands.GetHandle(), offset, drawCount, 20);
+    vkCmdDrawIndexedIndirect(commandBuffer, commands.GetHandle(), offset, drawCount, sizeof(VkDrawIndexedIndirectCommand));
 }
 
 VkCommandBuffer GpuCommands::BeginRenderingForOthers() {
@@ -643,8 +643,8 @@ void GpuCommands::_prepareToDraw() {
         _isCullPushed = true;
     }
     if (!_areVertexBuffersPushed) {
-        std::array<VkBuffer, 3> buffers{};
-        std::array<VkDeviceSize, 3> offsets{};
+        std::array<VkBuffer, VE::Gpu::MaxVertexBuffers> buffers{};
+        std::array<VkDeviceSize, VE::Gpu::MaxVertexBuffers> offsets{};
         for (auto binding{0uz}; binding < buffers.size(); ++binding) {
             buffers[binding] = _vertexBuffers[binding].Buffer != VK_NULL_HANDLE ? _vertexBuffers[binding].Buffer : _placeholders.GetBuffer();
             offsets[binding] = _vertexBuffers[binding].Offset;

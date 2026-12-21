@@ -2,19 +2,16 @@
 
 #include <vulkan/vulkan_core.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <vector>
 
 class GpuDevice;
 
-// How the vertices of a draw come from the buffers that GpuCommands::BindVertexBuffer binds: the meshes of MeshStore (positions, texture
-// coordinates and normals in three buffers), or the first of them only, or the first two, or none (the shader finds them itself). A
-// pipeline takes what its shader reads: a layout with more makes the validation layer warn.
-enum class GpuVertexLayout {
-    None,
-    Meshes,
-    Positions,
-    PositionsAndTextureCoords,
+// What a buffer of vertices holds for each vertex: one attribute, of floats, with nothing between a vertex and the next.
+enum class GpuVertexFormat : uint8_t {
+    Float2,
+    Float3,
 };
 
 enum class GpuTopology {
@@ -25,7 +22,9 @@ enum class GpuTopology {
 // What a draw pipeline is told that is not in its shaders. The triangles have the front side counter-clockwise, and the side to cull is
 // set with GpuCommands::SetCullBackFaces. With a depth format, depth is tested (less) and written.
 struct GpuGraphicsState {
-    GpuVertexLayout VertexLayout{GpuVertexLayout::None};
+    // The attribute that the vertex shader finds at each location: the one of the buffer that GpuCommands::BindVertexBuffer binds at
+    // the same number. Only the ones that the shader reads. None: the shader makes the vertices itself.
+    std::vector<GpuVertexFormat> VertexBuffers{};
     GpuTopology Topology{GpuTopology::Triangles};
     // The formats of the images it draws on: with dynamic rendering the pipeline is told them, not a render pass.
     std::vector<VkFormat> ColorFormats{};

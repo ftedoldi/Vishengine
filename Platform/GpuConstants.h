@@ -3,6 +3,7 @@
 #include <vulkan/vulkan_core.h>
 
 #include <cstddef>
+#include <cstdint>
 
 // What the device and the objects made with it agree on.
 namespace VE::Gpu {
@@ -13,6 +14,9 @@ constexpr std::size_t StagingChunkBytes{16u << 20};
 // When the commands being recorded read more staging memory than this, they are sent and waited for before more is allocated: a load
 // of many assets does not hold all of them in memory at once.
 constexpr std::size_t MaxPendingStagingBytes{64u << 20};
+
+// How many buffers of vertices a draw can read, each bound at a number from 0.
+constexpr uint32_t MaxVertexBuffers{3};
 
 // The stages that first write an image of a window: a copy, or drawing. A submission waits for the image before them, and so does the
 // first barrier of the image. See "Phase 3" in Docs/Vulkan.md.

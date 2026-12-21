@@ -134,7 +134,7 @@ LineBatch::LineBatch(const LineDrawer* owner,
 LineDrawer::LineDrawer(GpuDevice& device)
     : _device{device},
       _pipeline{GpuPipeline::Graphics(device, Paths::GetSpirvDirectory() / "debug_vertex.spv", Paths::GetSpirvDirectory() / "debug_fragment.spv",
-                                      {.VertexLayout = GpuVertexLayout::Positions,
+                                      {.VertexBuffers = {GpuVertexFormat::Float3},
                                        .Topology = GpuTopology::Lines,
                                        .ColorFormats = {VE::RenderFormats::Color},
                                        .DepthFormat = VE::RenderFormats::Depth})},

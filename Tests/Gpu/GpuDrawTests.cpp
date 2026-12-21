@@ -167,7 +167,7 @@ TEST_F(GpuDrawTest, MipmapsAreMadeFromTheFirstLevel) {
 
 TEST_F(GpuDrawTest, TheVerticesComeFromABuffer) {
     auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Positions.vert.spv"), ShaderFile("SolidColor.frag.spv"),
-                                        {.VertexLayout = GpuVertexLayout::Positions, .ColorFormats = {ColorFormat}})};
+                                        {.VertexBuffers = {GpuVertexFormat::Float3}, .ColorFormats = {ColorFormat}})};
     const std::vector<std::array<float, 3>> corners{{-0.5f, -0.5f, 0.f}, {0.5f, -0.5f, 0.f}, {0.f, 0.5f, 0.f}};
     GpuBuffer vertices{Device(), GpuBufferUsage::Vertex};
     vertices.SetData(corners);
@@ -190,7 +190,7 @@ TEST_F(GpuDrawTest, TheVerticesComeFromABuffer) {
 
 TEST_F(GpuDrawTest, ATriangleThatShowsItsBackIsLeftOutUnlessCullingIsOff) {
     auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Positions.vert.spv"), ShaderFile("SolidColor.frag.spv"),
-                                        {.VertexLayout = GpuVertexLayout::Positions, .ColorFormats = {ColorFormat}})};
+                                        {.VertexBuffers = {GpuVertexFormat::Float3}, .ColorFormats = {ColorFormat}})};
     // Clockwise.
     const std::vector<std::array<float, 3>> corners{{-0.5f, -0.5f, 0.f}, {0.f, 0.5f, 0.f}, {0.5f, -0.5f, 0.f}};
     GpuBuffer vertices{Device(), GpuBufferUsage::Vertex};
@@ -211,7 +211,7 @@ TEST_F(GpuDrawTest, ATriangleThatShowsItsBackIsLeftOutUnlessCullingIsOff) {
 
 TEST_F(GpuDrawTest, AnIndexedIndirectDrawUsesTheCommandsOfABuffer) {
     auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Positions.vert.spv"), ShaderFile("SolidColor.frag.spv"),
-                                        {.VertexLayout = GpuVertexLayout::Positions, .ColorFormats = {ColorFormat}})};
+                                        {.VertexBuffers = {GpuVertexFormat::Float3}, .ColorFormats = {ColorFormat}})};
     const std::vector<std::array<float, 3>> corners{{0.f, 0.f, 0.f}, {-0.5f, -0.5f, 0.f}, {0.5f, -0.5f, 0.f}, {0.f, 0.5f, 0.f}};
     // Two triangles with the corner of the middle, the second with no instance: only the first is drawn.
     const std::vector<uint32_t> indices{1, 2, 3, 0, 1, 2};

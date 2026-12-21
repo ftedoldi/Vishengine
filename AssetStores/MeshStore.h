@@ -6,6 +6,7 @@
 #include "DataStructures/RangeAllocator.h"
 #include "MeshAsset.h"
 #include "Platform/GpuBuffer.h"
+#include "Platform/GpuPipeline.h"
 #include "SlotMap.h"
 
 #include "glm/vec2.hpp"
@@ -14,12 +15,20 @@
 
 #include <entt/entt.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
 
 class GpuDevice;
+
+namespace VE::Mesh {
+
+// What the buffers of the vertices hold, in the order of the numbers that a draw binds them at: positions, texture coordinates, normals.
+constexpr std::array VertexFormats{GpuVertexFormat::Float3, GpuVertexFormat::Float2, GpuVertexFormat::Float3};
+
+}
 
 // CPU-side geometry, only used to create a mesh: it is not kept once uploaded to the GPU.
 struct RawMeshData {

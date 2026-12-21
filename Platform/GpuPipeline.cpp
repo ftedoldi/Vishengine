@@ -1,6 +1,7 @@
 #include "GpuPipeline.h"
 
 #include "Platform/GpuCommands.h"
+#include "Platform/GpuConstants.h"
 #include "Platform/GpuDevice.h"
 #include "Platform/Paths.h"
 #include "Platform/VulkanCheck.h"
@@ -8,10 +9,12 @@
 #include <vulkan/vulkan.h>
 
 #include <array>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <fstream>
+#include <ranges>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -48,6 +51,20 @@ VkShaderModule CreateShaderModule(const VkDevice device, const std::filesystem::
     return module;
 }
 
+struct VertexAttribute {
+    VkFormat Format{};
+    uint32_t Bytes{};
+};
+
+VertexAttribute ToVulkan(const GpuVertexFormat format) {
+    switch (format) {
+        case GpuVertexFormat::Float2:
+            return {VK_FORMAT_R32G32_SFLOAT, 2 * sizeof(float)};
+        case GpuVertexFormat::Float3:
+            return {VK_FORMAT_R32G32B32_SFLOAT, 3 * sizeof(float)};
+    }
+    std::unreachable();
+}
 
 VkPipelineShaderStageCreateInfo ShaderStage(const VkShaderStageFlagBits stage, const VkShaderModule module) {
     return {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = stage, .module = module, .pName = "main"};
@@ -79,22 +96,24 @@ GpuPipeline GpuPipeline::Graphics(GpuDevice& device, const std::filesystem::path
     const VkShaderModule fragmentShader{CreateShaderModule(vkDevice, fragmentFile)};
     const std::array stages{ShaderStage(VK_SHADER_STAGE_VERTEX_BIT, vertexShader), ShaderStage(VK_SHADER_STAGE_FRAGMENT_BIT, fragmentShader)};
 
-    // The meshes have a buffer for each of their three attributes.
-    constexpr std::array<VkVertexInputBindingDescription, 3> meshBindings{{{0, 12, VK_VERTEX_INPUT_RATE_VERTEX},
-                                                                           {1, 8, VK_VERTEX_INPUT_RATE_VERTEX},
-                                                                           {2, 12, VK_VERTEX_INPUT_RATE_VERTEX}}};
-    constexpr std::array<VkVertexInputAttributeDescription, 3> meshAttributes{{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
-                                                                               {1, 1, VK_FORMAT_R32G32_SFLOAT, 0},
-                                                                               {2, 2, VK_FORMAT_R32G32B32_SFLOAT, 0}}};
-    VkPipelineVertexInputStateCreateInfo vertexInput{.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-    if (state.VertexLayout != GpuVertexLayout::None) {
-        // The first one, two or three, which are the same for every layout.
-        const uint32_t count{state.VertexLayout == GpuVertexLayout::Meshes ? 3u : (state.VertexLayout == GpuVertexLayout::PositionsAndTextureCoords ? 2u : 1u)};
-        vertexInput.vertexBindingDescriptionCount = count;
-        vertexInput.pVertexBindingDescriptions = meshBindings.data();
-        vertexInput.vertexAttributeDescriptionCount = count;
-        vertexInput.pVertexAttributeDescriptions = meshAttributes.data();
+    // Each buffer of vertices is one attribute: the buffer and the location have the same number.
+    assert(state.VertexBuffers.size() <= VE::Gpu::MaxVertexBuffers);
+    std::array<VkVertexInputBindingDescription, VE::Gpu::MaxVertexBuffers> vertexBindings{};
+    std::array<VkVertexInputAttributeDescription, VE::Gpu::MaxVertexBuffers> vertexAttributes{};
+    for (const auto [index, format] : std::views::enumerate(state.VertexBuffers)) {
+        const auto number{static_cast<uint32_t>(index)};
+        const VertexAttribute attribute{ToVulkan(format)};
+        vertexBindings[number] = {.binding = number, .stride = attribute.Bytes, .inputRate = VK_VERTEX_INPUT_RATE_VERTEX};
+        vertexAttributes[number] = {.location = number, .binding = number, .format = attribute.Format, .offset = 0};
     }
+    const auto vertexBufferCount{static_cast<uint32_t>(state.VertexBuffers.size())};
+    const VkPipelineVertexInputStateCreateInfo vertexInput{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+        .vertexBindingDescriptionCount = vertexBufferCount,
+        .pVertexBindingDescriptions = vertexBindings.data(),
+        .vertexAttributeDescriptionCount = vertexBufferCount,
+        .pVertexAttributeDescriptions = vertexAttributes.data(),
+    };
     const VkPipelineInputAssemblyStateCreateInfo inputAssembly{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
         .topology = state.Topology == GpuTopology::Lines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
