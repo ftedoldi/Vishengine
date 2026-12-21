@@ -22,7 +22,7 @@
 namespace {
 
 // A light grey that shines a little, seen from both sides.
-const MaterialAsset ClothLook{.ColorDiffuse = {0.8f, 0.8f, 0.8f, 1.f}, .ColorSpecular = glm::vec3{0.1f}, .IsTwoSided = true};
+constexpr MaterialAsset ClothLook{.ColorDiffuse = {0.8f, 0.8f, 0.8f, 1.f}, .ColorSpecular = glm::vec3{0.1f}, .IsTwoSided = true};
 
 // The normals of a grid of vertices (row after row, columns in each row), from its neighbors: the direction that the rows and the
 // columns turn around at each vertex, which is +Y for a grid that lies flat as MeshShapes::MakeGrid() makes it.

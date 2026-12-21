@@ -484,7 +484,7 @@ TEST_F(ClothMeshSystemTest, TheVerticesOfAClothOnTheGpuAreTheOnesOfTheSameClothO
     const auto before{MakeWavyParticles(0.f)};
     const auto after{MakeWavyParticles(1.f)};
     // Drawn a quarter of the way from where the particles were to where they are. The GPU is told the two, relative to an origin.
-    const glm::vec3 origin{10.f, -5.f, 3.f};
+    constexpr glm::vec3 origin{10.f, -5.f, 3.f};
     std::vector<glm::vec3> drawn{};
     std::vector<glm::vec3> relativeBefore{};
     std::vector<glm::vec3> relativeAfter{};

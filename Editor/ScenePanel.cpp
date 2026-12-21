@@ -172,8 +172,8 @@ void ScenePanel::_drawOverlay(const ImVec2 position, const entt::registry& regis
     const auto text{std::format("{:.0f} FPS   {} x {}   Camera speed {:.1f}", ImGui::GetIO().Framerate,
                                 _framebufferSize.x, _framebufferSize.y, cameraSpeed)};
 
-    const ImVec2 padding{8.f, 4.f};
-    const ImVec2 margin{8.f, 8.f};
+    constexpr ImVec2 padding{8.f, 4.f};
+    constexpr ImVec2 margin{8.f, 8.f};
     const ImVec2 textSize{ImGui::CalcTextSize(text.c_str())};
     const ImVec2 boxMin{position.x + margin.x, position.y + margin.y};
     const ImVec2 boxMax{boxMin.x + textSize.x + padding.x * 2.f, boxMin.y + textSize.y + padding.y * 2.f};

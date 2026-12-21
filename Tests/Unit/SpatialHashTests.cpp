@@ -61,7 +61,7 @@ TEST(SpatialHash, FindsThePointsWhenRoundingPutsTheQueryInFourCells) {
     // A query as wide as a cell covers three cells along an axis, but its two ends are rounded: around 1.4, with cells of 0.2, they fall
     // in cells 5 and 8, which makes four. It is the query of a particle of the largest radius, so it happens in every simulation.
     constexpr float cellSize{0.2f};
-    const glm::vec3 query{1.4f, 0.f, 0.f};
+    constexpr glm::vec3 query{1.4f, 0.f, 0.f};
     const auto cellOf{[&](const float x) { return static_cast<int>(std::floor(x * (1.f / cellSize))); }};
     ASSERT_EQ(cellOf(query.x + cellSize) - cellOf(query.x - cellSize), 3) << "this is no longer the case that the test is about";
 

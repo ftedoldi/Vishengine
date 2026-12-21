@@ -86,7 +86,7 @@ TEST(TriangleBvh, NothingIsFoundFurtherThanAsked) {
 }
 
 TEST(TriangleBvh, AMeshWithoutTrianglesHasNothingToFind) {
-    const TriangleBvh empty{};
+    constexpr TriangleBvh empty{};
     EXPECT_FALSE(empty.FindClosest(glm::vec3{0.f}, 10.f));
     EXPECT_TRUE(empty.GetNodes().empty());
 

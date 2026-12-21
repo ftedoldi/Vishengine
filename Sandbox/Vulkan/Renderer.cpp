@@ -17,7 +17,7 @@ constexpr VkDeviceSize CornersBytes{3 * 4 * sizeof(float)};
 // The resources that the shaders read, by number: the binding 0 of Corners.comp and Triangle.vert. In OpenGL the numbers are in
 // Shaders/GlslShaders/Bindings.h.
 VkDescriptorSetLayout CreateDescriptorSetLayout(const VkDevice device) {
-    const VkDescriptorSetLayoutBinding corners{
+    constexpr VkDescriptorSetLayoutBinding corners{
         .binding = 0,
         .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
         .descriptorCount = 1,
@@ -98,9 +98,9 @@ Renderer::Renderer(const Context& context, const Swapchain& swapchain)
         .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
         .commandBufferCount = 1,
     };
-    const VkSemaphoreCreateInfo semaphoreInfo{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    constexpr VkSemaphoreCreateInfo semaphoreInfo{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     // Made signalled: the first frames have no earlier one to wait for.
-    const VkFenceCreateInfo fenceInfo{.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
+    constexpr VkFenceCreateInfo fenceInfo{.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
     for (Frame& frame : _frames) {
         Check(vkAllocateCommandBuffers(device, &allocateInfo, &frame.commandBuffer), "vkAllocateCommandBuffers");
         Check(vkCreateSemaphore(device, &semaphoreInfo, nullptr, &frame.imageAvailable), "vkCreateSemaphore");
@@ -196,7 +196,7 @@ void Renderer::_record(const Swapchain& swapchain, const uint32_t imageIndex, co
     const VkExtent2D extent{swapchain.GetExtent()};
 
     Check(vkResetCommandBuffer(commandBuffer, 0), "vkResetCommandBuffer");
-    const VkCommandBufferBeginInfo beginInfo{
+    constexpr VkCommandBufferBeginInfo beginInfo{
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };

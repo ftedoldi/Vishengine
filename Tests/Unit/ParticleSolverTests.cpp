@@ -1259,12 +1259,12 @@ TEST(ParticleSolver, AParticleOfAnObjectKeptOutOfItselfGoesNoFurtherThanAPartOfT
     const std::vector positions{glm::vec3{0.f}, glm::vec3{0.f, 50.f, 0.f}};
     const auto object{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.SelfDistance = 0.1f})};
     const auto free{solver.AddParticle({0.f, -50.f, 0.f}, 1.f)};
-    const glm::vec3 fast{60.f, 0.f, 80.f};
+    constexpr glm::vec3 fast{60.f, 0.f, 80.f};
     solver.SetVelocity(object.First, fast);
     solver.SetVelocity(object.First + 1, {3.f, 0.f, 4.f});
     solver.SetVelocity(free, fast);
     solver.Step(Step);
-    const auto limit{VE::Particle::SelfTravelShare * 0.1f * 10.f};
+    constexpr auto limit{VE::Particle::SelfTravelShare * 0.1f * 10.f};
     EXPECT_VEC3_NEAR(solver.GetPositions()[object.First], glm::normalize(fast) * limit, 1e-5f) << "the same way, slower";
     EXPECT_VEC3_NEAR(solver.GetVelocities()[object.First], glm::normalize(fast) * limit / Step, 1e-3f) << "and it stays slower";
     EXPECT_VEC3_NEAR(solver.GetPositions()[object.First + 1], glm::vec3(0.f, 50.f, 0.f) + glm::vec3(3.f, 0.f, 4.f) * Step, 1e-5f) << "slow enough";

@@ -10,8 +10,8 @@
 
 namespace {
 
-const MaterialAsset Red{.ColorDiffuse = {1.f, 0.f, 0.f, 1.f}};
-const MaterialAsset Green{.ColorDiffuse = {0.f, 1.f, 0.f, 1.f}};
+constexpr MaterialAsset Red{.ColorDiffuse = {1.f, 0.f, 0.f, 1.f}};
+constexpr MaterialAsset Green{.ColorDiffuse = {0.f, 1.f, 0.f, 1.f}};
 
 // The store of the textures needs the device, though no texture is loaded here.
 class MaterialStoreTest : public GpuTest {

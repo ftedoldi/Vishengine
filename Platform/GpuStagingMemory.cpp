@@ -119,7 +119,7 @@ GpuStagingMemory::Chunk GpuStagingMemory::_makeChunk(const std::size_t bytes) co
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
     // Memory that the CPU writes from its start to its end and never reads: the kind that is not cached.
-    const VmaAllocationCreateInfo allocationInfo{
+    constexpr VmaAllocationCreateInfo allocationInfo{
         .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
         .usage = VMA_MEMORY_USAGE_AUTO,
     };

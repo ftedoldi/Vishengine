@@ -13,9 +13,9 @@
 
 namespace {
 
-const glm::vec3 AxisX{1.f, 0.f, 0.f};
-const glm::vec3 AxisY{0.f, 1.f, 0.f};
-const glm::vec3 AxisZ{0.f, 0.f, 1.f};
+constexpr glm::vec3 AxisX{1.f, 0.f, 0.f};
+constexpr glm::vec3 AxisY{0.f, 1.f, 0.f};
+constexpr glm::vec3 AxisZ{0.f, 0.f, 1.f};
 
 glm::quat Rotation(const float degrees, const glm::vec3 axis) {
     return glm::angleAxis(glm::radians(degrees), axis);

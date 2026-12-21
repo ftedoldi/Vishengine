@@ -57,9 +57,9 @@
 namespace {
 
 constexpr int ViewSize{64};
-const glm::vec4 Red{1.f, 0.f, 0.f, 1.f};
-const glm::vec4 Green{0.f, 1.f, 0.f, 1.f};
-const glm::vec4 White{1.f};
+constexpr glm::vec4 Red{1.f, 0.f, 0.f, 1.f};
+constexpr glm::vec4 Green{0.f, 1.f, 0.f, 1.f};
+constexpr glm::vec4 White{1.f};
 
 // The main camera is at the origin, looks down -Z and has a 90 degrees FOV: at distance d it sees [-d, d] on both axes.
 class RenderPipelineTest : public GpuTest {
@@ -166,7 +166,7 @@ protected:
 
     // Requests the mesh in the center of a pixel (0, 0 is the bottom left one, as in PixelImage).
     void RequestPick(const int x, const int y) {
-        const glm::vec2 size{static_cast<float>(ViewSize)};
+        constexpr glm::vec2 size{static_cast<float>(ViewSize)};
         const glm::vec2 pixelCenter{static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f};
         Picking() = {.Request = PickRequest{Registry.get<ViewTransform>(CameraEntity).Value, Registry.get<Projection>(CameraEntity).Matrix, pixelCenter / size * 2.f - 1.f, size}};
     }
@@ -1179,7 +1179,7 @@ TEST_F(RenderPipelineTest, PickingKnowsWhereTheMeshWasHit) {
     const auto hit{Pick(48, 16)};
     ASSERT_TRUE(hit.has_value());
     // At distance 10 the view is 20 wide: a pixel is 20/64.
-    const glm::vec3 point{3.f + 16.5f * 20.f / 64.f, 1.f - 15.5f * 20.f / 64.f, -5.f};
+    constexpr glm::vec3 point{3.f + 16.5f * 20.f / 64.f, 1.f - 15.5f * 20.f / 64.f, -5.f};
     EXPECT_VEC3_NEAR(hit->Point, point, 1e-2f);
     EXPECT_NEAR(hit->Distance, glm::length(point - glm::vec3(3.f, 1.f, 5.f)), 1e-2f);
 }

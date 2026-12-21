@@ -167,7 +167,7 @@ TEST(MeshShapes, SphereHasItsRadiusAndSmoothNormals) {
     EXPECT_VEC3_NEAR(bounds.Min, glm::vec3{-radius}, 1e-5f);
     EXPECT_VEC3_NEAR(bounds.Max, glm::vec3{radius}, 1e-5f);
     // A bit less than the real sphere, which the vertices are on.
-    const auto sphereVolume{4.f / 3.f * glm::pi<float>() * radius * radius * radius};
+    constexpr auto sphereVolume{4.f / 3.f * glm::pi<float>() * radius * radius * radius};
     EXPECT_LT(VolumeOf(mesh), sphereVolume);
     EXPECT_GT(VolumeOf(mesh), 0.97f * sphereVolume);
 }

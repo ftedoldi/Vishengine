@@ -371,7 +371,7 @@ TEST_F(OctreeTest, RaycastSkipsTheEntitiesThatAreNotAccepted) {
     const auto front{MakeBox({0.f, 0.f, -5.f})};
     const auto back{MakeBox({0.f, 0.f, -15.f})};
     Tree.Init(Registry, 6);
-    const Ray ray{{0.f, 0.f, 0.f}, {0.f, 0.f, -1.f}};
+    constexpr Ray ray{{0.f, 0.f, 0.f}, {0.f, 0.f, -1.f}};
     const auto hit{Tree.Raycast(ray, Registry, [front](const entt::entity entity) { return entity != front; })};
     ASSERT_TRUE(hit.has_value());
     EXPECT_EQ(hit->Entity, back);

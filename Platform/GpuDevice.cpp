@@ -111,7 +111,7 @@ bool UseValidation() {
 }
 
 VkInstance CreateInstance(const bool canPresent, const bool hasValidation) {
-    const VkApplicationInfo application{
+    constexpr VkApplicationInfo application{
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pApplicationName = "Vishengine",
         .applicationVersion = VK_MAKE_API_VERSION(0, 0, 1, 0),
@@ -145,7 +145,7 @@ VkInstance CreateInstance(const bool canPresent, const bool hasValidation) {
         .enabledValidationFeatureCount = static_cast<uint32_t>(enabledFeatures.size()),
         .pEnabledValidationFeatures = enabledFeatures.data(),
     };
-    const std::array layers{ValidationLayer};
+    constexpr std::array layers{ValidationLayer};
     const VkInstanceCreateInfo info{
         .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
         .pNext = hasValidation ? &validationFeatures : nullptr,
@@ -330,7 +330,7 @@ VmaAllocator CreateAllocator(const VkInstance instance, const VkPhysicalDevice p
 
 // A timeline semaphore starts at 0 and only goes up: it counts the submissions that the GPU has finished.
 VkSemaphore CreateTimelineSemaphore(const VkDevice device) {
-    const VkSemaphoreTypeCreateInfo typeInfo{
+    constexpr VkSemaphoreTypeCreateInfo typeInfo{
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
         .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
         .initialValue = 0,
@@ -360,7 +360,7 @@ VkDescriptorSetLayout CreateDescriptorSetLayout(const VkDevice device) {
 }
 
 VkPipelineLayout CreatePipelineLayout(const VkDevice device, const VkDescriptorSetLayout descriptorSetLayout) {
-    const VkPushConstantRange pushConstants{
+    constexpr VkPushConstantRange pushConstants{
         .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
         .offset = 0,
         .size = VE::PushConstants::MaxBytes,

@@ -719,7 +719,7 @@ TEST_F(GpuParticleSolverTest, TranslatingMovesWhereTheParticlesWere) {
     const std::vector<glm::vec3> before{Solver->ReadPositions().begin(), Solver->ReadPositions().end()};
     Solver->Step(Step);
 
-    const glm::vec3 offset{3.f, -40.f, 2.f};
+    constexpr glm::vec3 offset{3.f, -40.f, 2.f};
     Solver->Translate(offset);
     const auto previous{Solver->ReadPreviousPositions()};
     for (auto i{0uz}; i < 9; ++i) {
@@ -1493,7 +1493,7 @@ TEST_F(GpuParticleSolverTest, AParticleOfAnObjectKeptOutOfItselfGoesNoFurtherTha
         solver.SetVelocity(free.First, {60.f, 0.f, 80.f});
     });
     Simulate(Step);
-    const auto limit{VE::Particle::SelfTravelShare * 0.1f * 10.f};
+    constexpr auto limit{VE::Particle::SelfTravelShare * 0.1f * 10.f};
     // The gravity of a step moves it by 1.5 mm.
     EXPECT_NEAR(glm::length(Solver->ReadPositions()[0]), limit, 2e-3f);
     EXPECT_GT(glm::distance(Solver->ReadPositions()[2], glm::vec3(0.f, -50.f, 0.f)), 1.6f) << "not kept out of anything";

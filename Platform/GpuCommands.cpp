@@ -406,7 +406,7 @@ GpuCommandStatistics GpuCommands::GetStatistics() const {
 VkCommandBuffer GpuCommands::_getCommandBuffer() {
     if (_commandBuffer == VK_NULL_HANDLE) {
         _commandBuffer = _device._acquireCommandBuffer();
-        const VkCommandBufferBeginInfo beginInfo{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+        constexpr VkCommandBufferBeginInfo beginInfo{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
         Check(vkBeginCommandBuffer(_commandBuffer, &beginInfo), "vkBeginCommandBuffer");
         // What a command buffer finds: no pipeline, no push constants, no descriptors, no state. They are given when they are needed.
         _boundPipelines.fill(VK_NULL_HANDLE);
@@ -760,7 +760,7 @@ GpuStagingSpace GpuCommands::_allocateStaging(const std::size_t bytes) {
 }
 
 void GpuCommands::_makeReadableByHost() {
-    const VkMemoryBarrier2 barrier{
+    constexpr VkMemoryBarrier2 barrier{
         .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
         .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
         .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,

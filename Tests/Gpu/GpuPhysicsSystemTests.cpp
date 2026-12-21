@@ -1356,8 +1356,8 @@ INSTANTIATE_TEST_SUITE_P(Speeds, DISABLED_ClothThroughItselfPushed, testing::Val
 // The same box brought into the hanging cloth from behind and from below, and left there: the cloth ends up over its edge.
 TEST_P(DISABLED_ClothThroughItselfPushed, ABoxBroughtUnderItAndLeftThere) {
     MakeFloor();
-    const glm::vec3 from{0.2f, 0.6f, -3.f};
-    const glm::vec3 to{0.2f, 1.6f, -0.3f};
+    constexpr glm::vec3 from{0.2f, 0.6f, -3.f};
+    constexpr glm::vec3 to{0.2f, 1.6f, -0.3f};
     const auto box{MakeBoxCollider(Transform{from}, glm::vec3{0.5f})};
     const auto cloth{MakeCloth(Transform{{0.f, 2.5f, 0.f}}, Cloth{})};
     const auto speed{GetParam()};

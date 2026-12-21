@@ -29,7 +29,7 @@ using testing::UnorderedElementsAre;
 
 namespace {
 
-const glm::vec3 AxisY{0.f, 1.f, 0.f};
+constexpr glm::vec3 AxisY{0.f, 1.f, 0.f};
 
 class TransformSystemTest : public testing::Test {
 protected:
@@ -403,7 +403,7 @@ TEST(LightFactory, CanBeAppliedTwice) {
 }
 
 TEST(LightFactory, DefaultShadowRangeCoversBothSidesOfTheCamera) {
-    const DirectionalLight light{};
+    constexpr DirectionalLight light{};
     EXPECT_GE(light.ShadowFarPlane, 2.f * light.ShadowDistance);
     EXPECT_GT(light.ShadowNearPlane, 0.f);
     EXPECT_LT(light.ShadowNearPlane, light.ShadowFarPlane);

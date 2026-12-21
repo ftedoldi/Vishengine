@@ -25,7 +25,7 @@ uint64_t TimestampMask(const VkPhysicalDevice physicalDevice, const uint32_t que
 }
 
 GpuTimer::GpuTimer(GpuDevice& device) : _device{device}, _timestampMask{TimestampMask(device.GetPhysicalDevice(), device.GetQueueFamily())} {
-    const VkQueryPoolCreateInfo info{
+    constexpr VkQueryPoolCreateInfo info{
         .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
         .queryType = VK_QUERY_TYPE_TIMESTAMP,
         .queryCount = static_cast<uint32_t>(MeasurementCount * 2),

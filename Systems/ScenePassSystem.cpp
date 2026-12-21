@@ -143,7 +143,7 @@ ScenePassSystem::ScenePassSystem(GpuDevice& device)
     commands.ClearRenderTarget({.Depth = 1.f});
 
     // No lights, until a lit pass finds them.
-    const LightsData noLights{};
+    constexpr LightsData noLights{};
     _lightBuffer.SetData(std::span{&noLights, 1});
 }
 

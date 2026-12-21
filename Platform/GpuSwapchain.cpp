@@ -32,7 +32,7 @@ struct ChosenFormat {
 };
 
 VkSemaphore MakeSemaphore(const VkDevice device) {
-    const VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    constexpr VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     VkSemaphore semaphore{};
     Check(vkCreateSemaphore(device, &info, nullptr, &semaphore), "vkCreateSemaphore");
     return semaphore;

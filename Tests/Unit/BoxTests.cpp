@@ -16,7 +16,7 @@ const Box UnitBox{glm::vec3{-1.f}, glm::vec3{1.f}};
 }
 
 TEST(Box, DefaultBoxIsEmptyAtTheOrigin) {
-    const Box box{};
+    constexpr Box box{};
     EXPECT_VEC3_NEAR(box.Min, glm::vec3{0.f}, 0.f);
     EXPECT_VEC3_NEAR(box.Max, glm::vec3{0.f}, 0.f);
 }

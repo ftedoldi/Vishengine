@@ -79,7 +79,7 @@ VkImageView CreateImageView(const VkDevice device, const VkImage image, const Vk
 }
 
 VkSemaphore MakeSemaphore(const VkDevice device) {
-    const VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    constexpr VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     VkSemaphore semaphore{};
     Check(vkCreateSemaphore(device, &info, nullptr, &semaphore), "vkCreateSemaphore");
     return semaphore;

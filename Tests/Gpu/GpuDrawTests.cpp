@@ -135,8 +135,8 @@ TEST_F(GpuDrawTest, TheDepthTestKeepsTheNearest) {
         Target(image, &depth);
         commands.ClearRenderTarget(ClearTo(0.f, 0.f, 0.f, 1.f));
         commands.Use(pipeline);
-        const DrawConstants near{.Color = {0.f, 1.f, 0.f, 1.f}, .Depth = 0.25f};
-        const DrawConstants far{.Color = {1.f, 0.f, 0.f, 1.f}, .Depth = 0.75f};
+        constexpr DrawConstants near{.Color = {0.f, 1.f, 0.f, 1.f}, .Depth = 0.25f};
+        constexpr DrawConstants far{.Color = {1.f, 0.f, 0.f, 1.f}, .Depth = 0.75f};
         commands.SetPushConstants(isNearFirst ? near : far);
         commands.Draw(3);
         commands.SetPushConstants(isNearFirst ? far : near);

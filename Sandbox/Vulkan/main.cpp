@@ -17,7 +17,7 @@ namespace {
 
 // An SDK that is only unpacked (build/toolchain) registered no validation layer: this tells the loader where it is. Windows only.
 void AddLayerPath() {
-    const std::string_view layerDirectory{VULKAN_LAYER_DIRECTORY};
+    constexpr std::string_view layerDirectory{VULKAN_LAYER_DIRECTORY};
     if (!layerDirectory.empty() && std::getenv("VK_ADD_LAYER_PATH") == nullptr) {
         _putenv_s("VK_ADD_LAYER_PATH", layerDirectory.data());
     }

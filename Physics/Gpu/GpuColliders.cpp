@@ -132,7 +132,7 @@ glm::vec4 GpuColliders::_packSizes(const Solid& solid) {
                                  [](const SolidCapsule& capsule) { return glm::vec4{capsule.Radius, capsule.HalfLength, 0.f, 0.f}; },
                                  [this](const SolidMesh& mesh) {
                                      // A mesh without triangles stops nothing.
-                                     static const TriangleBvh noTriangles{};
+                                     static constexpr TriangleBvh noTriangles{};
                                      const auto root{_findMeshRoot(mesh.Triangles ? *mesh.Triangles : noTriangles)};
                                      return glm::vec4{mesh.Scale, static_cast<float>(root), 0.f, 0.f};
                                  }},

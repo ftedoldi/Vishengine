@@ -415,8 +415,8 @@ INSTANTIATE_TEST_SUITE_P(Counts, GpuCullingCounts, testing::Values(1, 63, 64, 65
 // ---------------------------------------------------------------------------------------------------------------------
 
 TEST_F(GpuSceneTest, MeshesWithTheSameMaterialShareABatch) {
-    const glm::vec4 red{1.f, 0.f, 0.f, 1.f};
-    const glm::vec4 green{0.f, 1.f, 0.f, 1.f};
+    constexpr glm::vec4 red{1.f, 0.f, 0.f, 1.f};
+    constexpr glm::vec4 green{0.f, 1.f, 0.f, 1.f};
     for (const auto& color : {red, green, red, red}) {
         AddInstance(MakeMesh(glm::vec3{-1.f}, glm::vec3{1.f}, color));
     }

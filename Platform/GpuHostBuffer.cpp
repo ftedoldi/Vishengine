@@ -34,7 +34,7 @@ void GpuHostBuffer::Reserve(const std::size_t bytes) {
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
     // Memory that the CPU reads with no order: it is read back, so it is the kind that is cached.
-    const VmaAllocationCreateInfo allocationInfo{
+    constexpr VmaAllocationCreateInfo allocationInfo{
         .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
         .usage = VMA_MEMORY_USAGE_AUTO,
     };

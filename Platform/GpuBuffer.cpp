@@ -71,7 +71,7 @@ void GpuBuffer::Reallocate(const std::size_t bytes) {
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
     // In the memory of the GPU itself: the CPU reaches it through the commands.
-    const VmaAllocationCreateInfo allocationInfo{.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+    constexpr VmaAllocationCreateInfo allocationInfo{.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
     VmaAllocation allocation{};
     Check(vmaCreateBuffer(_device->GetAllocator(), &bufferInfo, &allocationInfo, &_buffer, &allocation, nullptr), "vmaCreateBuffer");
     _allocation = allocation;

@@ -376,7 +376,7 @@ TEST_F(PhysicsSystemTest, ARopeThatCollidesWithItselfDoesNotFallIntoItself) {
     MakeFloor();
     // Made downwards from 30 cm over the floor, 2 m long: most of it is under the floor, comes out of it where it is, and heaps
     // up there on itself.
-    const Rope long_{.Length = 2.f, .Segments = 20, .Mass = 0.5f, .Radius = 0.02f, .CollidesWithItself = true};
+    constexpr Rope long_{.Length = 2.f, .Segments = 20, .Mass = 0.5f, .Radius = 0.02f, .CollidesWithItself = true};
     auto through{long_};
     through.CollidesWithItself = false;
     const auto down{glm::angleAxis(glm::radians(-90.f), glm::vec3{0.f, 0.f, 1.f})};
@@ -722,7 +722,7 @@ TEST_F(PhysicsSystemTest, TheAnchorsOfAClothAreTakenOutOfABoxAndOfASphere) {
     Run(2);
     EXPECT_VEC3_NEAR(ParticlesOf(inBox)[0], glm::vec3(-0.5f, 1.02f, 0.f), 1e-5f);
     EXPECT_VEC3_NEAR(ParticlesOf(inBox)[8], glm::vec3(0.5f, 1.02f, 0.f), 1e-5f);
-    const glm::vec3 center{10.f, 0.f, 0.f};
+    constexpr glm::vec3 center{10.f, 0.f, 0.f};
     EXPECT_GT(glm::distance(ParticlesOf(inSphere)[0], center), 1.02f - 1e-4f);
     EXPECT_GT(glm::distance(ParticlesOf(inSphere)[8], center), 1.02f - 1e-4f);
     EXPECT_NEAR(glm::distance(ParticlesOf(inSphere)[0], ParticlesOf(inSphere)[8]), 1.f, 1e-5f) << "as far from each other as they are";

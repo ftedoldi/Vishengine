@@ -38,7 +38,7 @@ MadeImage MakeTexel(const GpuDevice& device, const VkFormat format, const VkImag
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
-    const VmaAllocationCreateInfo allocationInfo{.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+    constexpr VmaAllocationCreateInfo allocationInfo{.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
     MadeImage made{};
     VmaAllocation allocation{};
     Check(vmaCreateImage(device.GetAllocator(), &imageInfo, &allocationInfo, &made.Image, &allocation, nullptr), "vmaCreateImage");
@@ -57,14 +57,14 @@ MadeImage MakeTexel(const GpuDevice& device, const VkFormat format, const VkImag
 }
 
 GpuPlaceholders::GpuPlaceholders(GpuDevice& device) : _device{device} {
-    const VkBufferCreateInfo bufferInfo{
+    constexpr VkBufferCreateInfo bufferInfo{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .size = BufferBytes,
         .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
                  VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
     };
-    const VmaAllocationCreateInfo allocationInfo{.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+    constexpr VmaAllocationCreateInfo allocationInfo{.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
     VmaAllocation allocation{};
     Check(vmaCreateBuffer(_device.GetAllocator(), &bufferInfo, &allocationInfo, &_buffer, &allocation, nullptr), "vmaCreateBuffer");
     _bufferAllocation = allocation;
@@ -92,13 +92,13 @@ void GpuPlaceholders::Fill(const VkCommandBuffer commandBuffer, GpuImageLayouts&
     vkCmdFillBuffer(commandBuffer, _buffer, 0, VK_WHOLE_SIZE, 0);
 
     layouts.Transition(commandBuffer, _color.Image, _color.Aspect, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-    const VkClearColorValue white{.float32 = {1.f, 1.f, 1.f, 1.f}};
+    constexpr VkClearColorValue white{.float32 = {1.f, 1.f, 1.f, 1.f}};
     const VkImageSubresourceRange colorRange{.aspectMask = _color.Aspect, .levelCount = 1, .layerCount = 1};
     vkCmdClearColorImage(commandBuffer, _color.Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &white, 1, &colorRange);
     layouts.Transition(commandBuffer, _color.Image, _color.Aspect, 1, VE::Gpu::ReadLayoutOf(false));
 
     layouts.Transition(commandBuffer, _depth.Image, _depth.Aspect, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-    const VkClearDepthStencilValue farDepth{.depth = 1.f, .stencil = 0};
+    constexpr VkClearDepthStencilValue farDepth{.depth = 1.f, .stencil = 0};
     const VkImageSubresourceRange depthRange{.aspectMask = _depth.Aspect, .levelCount = 1, .layerCount = 1};
     vkCmdClearDepthStencilImage(commandBuffer, _depth.Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &farDepth, 1, &depthRange);
     layouts.Transition(commandBuffer, _depth.Image, _depth.Aspect, 1, VE::Gpu::ReadLayoutOf(true));

@@ -57,7 +57,7 @@ bool HasLayer(const std::string_view name) {
 }
 
 VkInstance CreateInstance(const bool hasValidation) {
-    const VkApplicationInfo application{
+    constexpr VkApplicationInfo application{
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pApplicationName = "Vishengine Vulkan sandbox",
         .applicationVersion = VK_MAKE_API_VERSION(0, 0, 1, 0),
@@ -86,7 +86,7 @@ VkInstance CreateInstance(const bool hasValidation) {
         .enabledValidationFeatureCount = static_cast<uint32_t>(enabledFeatures.size()),
         .pEnabledValidationFeatures = enabledFeatures.data(),
     };
-    const std::array layers{ValidationLayer};
+    constexpr std::array layers{ValidationLayer};
     const VkInstanceCreateInfo info{
         .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
         .pNext = hasValidation ? &validationFeatures : nullptr,
@@ -220,7 +220,7 @@ VkDevice CreateDevice(const VkPhysicalDevice physicalDevice, const uint32_t queu
     };
 
     // A feature is off until the device is asked for it, also one that the GPU has.
-    const VkPhysicalDeviceVulkan13Features features13{
+    constexpr VkPhysicalDeviceVulkan13Features features13{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
         .synchronization2 = VK_TRUE,
         .dynamicRendering = VK_TRUE,
