@@ -86,7 +86,10 @@ void GpuBuffer::SetData(const std::span<const std::byte> bytes) {
         _free();
         return;
     }
-    Reallocate(bytes.size());
+    // An update is ordered with the other commands: only another size needs another storage.
+    if (bytes.size() != _bytes) {
+        Reallocate(bytes.size());
+    }
     Update(0, bytes);
 }
 

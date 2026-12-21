@@ -54,7 +54,7 @@ public:
     // New storage, in place of the one it has: the contents are lost.
     void Reallocate(std::size_t bytes);
 
-    // New storage that holds bytes, as glNamedBufferData.
+    // The buffer holds bytes and is as large as them, as after glNamedBufferData. New storage only when the size changes.
     void SetData(std::span<const std::byte> bytes);
 
     // Elements: a vector, a span, an array.

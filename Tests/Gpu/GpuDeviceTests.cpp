@@ -215,10 +215,21 @@ TEST_F(GpuDeviceTest, ABufferThatGetsNewStorageStaysBound) {
     commands.BindStorageBuffer(0, buffer);
     commands.SetPushConstants(CountConstants{.Count = count});
     commands.Dispatch(1);
-    // As glNamedBufferData on a buffer that is bound.
-    buffer.SetData(std::vector<uint32_t>(count, 10));
+    // As glNamedBufferData on a buffer that is bound: another size is another storage.
+    const VkBuffer storage{buffer.GetHandle()};
+    buffer.SetData(std::vector<uint32_t>(count * 2, 10));
+    ASSERT_NE(buffer.GetHandle(), storage);
     commands.Dispatch(1);
     EXPECT_EQ(ReadWords(buffer, count), std::vector<uint32_t>(count, 11));
+}
+
+TEST_F(GpuDeviceTest, DataOfTheSameSizeGoesInTheSameStorage) {
+    constexpr uint32_t count{64};
+    auto buffer{MakeWords(Iota(count))};
+    const VkBuffer storage{buffer.GetHandle()};
+    buffer.SetData(std::vector<uint32_t>(count, 3));
+    EXPECT_EQ(buffer.GetHandle(), storage);
+    EXPECT_EQ(ReadWords(buffer, count), std::vector<uint32_t>(count, 3));
 }
 
 TEST_F(GpuDeviceTest, ABufferThatIsMovedStaysBound) {
