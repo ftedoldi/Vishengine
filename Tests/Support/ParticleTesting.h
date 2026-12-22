@@ -2,6 +2,7 @@
 
 #include "Core/Physics/SolverUtils.h"
 #include "DataStructures/Plane.h"
+#include "Physics/Particles/ParticleArrays.h"
 #include "Physics/Particles/ParticleCollision.h"
 #include "Physics/Particles/ParticleRange.h"
 
@@ -38,7 +39,29 @@ struct PlacedParticles {
     std::vector<float> InverseMasses{};
 };
 
+/**
+ * \brief A particle before it is in the arrays of a solver, at rest and without a group unless it says otherwise.
+ */
+struct LoneParticle {
+    glm::vec3 Position{};
+
+    glm::vec3 Velocity{0.f};
+
+    float InverseMass{1.f};
+
+    float Radius{BlockRadius};
+
+    uint32_t Group{0};
+};
+
 #pragma region Objects
+
+/**
+ * \brief Makes the arrays of a solver without one, for the tests of its parts.
+ * \param particles The particles, in the order of their places.
+ * \return The arrays, with no other place.
+ */
+[[nodiscard]] ParticleArrays MakeArrays(const std::vector<LoneParticle>& particles);
 
 /**
  * \brief Places the particles of AddBlock().

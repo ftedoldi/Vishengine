@@ -95,7 +95,8 @@ are given to the next ones: the others never move.
 
 The parts: `ParticleArrays` holds the particles; `ContactFinder` finds the pairs of a step, and `ContactSolver` pushes them
 apart in its substeps, with the planes (`MovingPlanes`) and the solids (`MovingSolids`); `ColoredConstraints` keeps the
-distance constraints. `ParticleSolver` adds and removes, and runs the substeps.
+distance constraints. `ParticleSolver` adds and removes, and runs the substeps. `ContactFinder` is made of parts too, one for each job
+(see below).
 
 The positions are floats, relative to the origin of the solver: keep the particles within a few hundred meters of it. Far
 from it, a slow particle moves less than the smallest step of a float in a substep, and stops (see `ParticleSolverTests`).
@@ -142,7 +143,16 @@ ones before any division or square root (0.55 to 0.43 ms), and the empty slots m
 
 ### Finding the contacts (ContactFinder)
 
-In stages, one after the other, each leaving what the next one reads in scratch memory kept from step to step:
+In stages, one after the other. Each part keeps its scratch memory from step to step and knows none of the others: `ContactFinder` gives
+what one found to the next.
+
+| Part | Its stages |
+|---|---|
+| `ContactCandidates` | 1 and 2, given to the others as `SearchedParticles` |
+| `StoppableParticles` | 3 |
+| `ParticlePaths` | 4 and 5 |
+| `ContactFinder` | 6 |
+| `SelfPairFinder` | 7 |
 
 1. the particles with a radius, and how far each goes in the step;
 2. of those, the ones that have something to touch: all the ones that collide with everything, and the ones of an object
@@ -168,7 +178,11 @@ In stages, one after the other, each leaving what the next one reads in scratch 
    was wherever the other stops);
 7. the pairs of the particles of an object that is kept out of itself, among themselves (below).
 
-`_touchGoingStraight` works in coordinates around the second particle, not of the world: far from the origin the
+Nearly all the time goes in the test of a candidate, which is why it reads the arrays where they are and is `inline`. With the second
+particle copied into a structure first, a step cost 0.80 ms instead of 0.77 for the pile at rest and 0.33 instead of 0.29 for the block in
+free fall (2026-12-22, 1000 spheres, Release, the results the same to the last bit).
+
+`TouchGoingStraight` works in coordinates around the second particle, not of the world: far from the origin the
 difference of two near positions is exact, a position plus a motion is not. The comparison is exact enough because the
 touching distance has the slack in it (what the gravity adds in the step, millimeters).
 

@@ -11,6 +11,19 @@ namespace ParticleTesting {
 
 #pragma region Objects
 
+ParticleArrays MakeArrays(const std::vector<LoneParticle>& particles) {
+    ParticleArrays arrays{};
+    arrays.Resize(particles.size());
+    for (auto i{0uz}; i < particles.size(); ++i) {
+        arrays.Positions[i] = arrays.RestPositions[i] = particles[i].Position;
+        arrays.Velocities[i] = particles[i].Velocity;
+        arrays.InverseMasses[i] = particles[i].InverseMass;
+        arrays.Radii[i] = particles[i].Radius;
+        arrays.Groups[i] = particles[i].Group;
+    }
+    return arrays;
+}
+
 PlacedParticles PlaceBlock(const glm::vec3 center, const glm::uvec3 counts, const float spacing) {
     PlacedParticles placed{};
     for (uint32_t x{0}; x < counts.x; ++x) {
