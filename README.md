@@ -60,13 +60,15 @@ physics simulations with a very large number of entities.
 ├── Shaders/GlslShaders/  # GLSL vertex/fragment/geometry/compute shaders
 ├── Systems/              # ECS systems (rendering, input, ...)
 ├── Tests/                # Automated tests (GoogleTest)
-├── claude-skills/        # Coding rules of the project (C++, ECS architecture and performance)
+├── claude-skills/        # The decisions of the project and why (C++, ECS, performance, GPU, reviewing)
 ├── CMakeLists.txt
 ├── main.cpp              # The editor
 └── PlayerMain.cpp        # The engine without the editor
 ```
 
 ## Architecture
+
+[Docs/Architecture.md](Docs/Architecture.md) has the phases of the frame, the conventions and the measurements.
 
 The systems are independent: none of them calls, includes or knows another one. They
 communicate through components, one-frame event entities and resources (the registry
