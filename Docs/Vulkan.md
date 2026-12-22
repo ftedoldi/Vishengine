@@ -440,7 +440,8 @@ that only it changes:
 **What was written twice above `Platform/`.**
 
 - **The size of a workgroup** was in eleven shaders and three `.cpp` files. It is in `ComputeGroups.h`, which GLSL and C++ include as they
-  include `Bindings.h`, and `GpuCommands::DispatchFor(count)` does the division that rounds up.
+  include `Bindings.h`, and `GpuCommands::DispatchFor(count)` does the division that rounds up. So are the other constants that both read
+  (`SceneConstants.h`, and the ones of the particles): see `Common/CppWords.h`.
 - **A buffer that grows** was written in four ways. `GpuBuffer::Reserve` (to twice the size at least, what it held is lost) and `GpuBuffer::Grow`
   (what it held is copied) are the two that are needed. The buffers of `MeshStore` stay the same objects when they grow, so what is bound to
   them stays bound: before, they were replaced by others.

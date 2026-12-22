@@ -13,6 +13,7 @@
 #include "Platform/Gpu/GpuCommands.h"
 #include "RenderingComponents/RenderPasses.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
+#include "Shaders/GlslShaders/Common/SceneConstants.h"
 
 #include <array>
 #include <cstddef>
@@ -21,9 +22,8 @@
 
 namespace {
 
-// The sizes of the arrays of lights in Lights.glsl (MAX_DIR_LIGHTS, MAX_POINT_LIGHTS).
-constexpr std::size_t MaxDirectionalLights{4};
-constexpr std::size_t MaxPointLights{16};
+using VE::Scene::MaxDirectionalLights;
+using VE::Scene::MaxPointLights;
 
 // The structures below have the layout of Lights.glsl (std140), in the same order.
 struct DirectionalLightData {

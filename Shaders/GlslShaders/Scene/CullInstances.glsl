@@ -2,13 +2,11 @@
 #include "../Common/Bindings.h"
 #include "../Common/ComputeGroups.h"
 #include "../Common/Quaternion.glsl"
+#include "../Common/SceneConstants.h"
 #include "../Common/SceneData.glsl"
 
 // Finds the instances inside a frustum that the layer of the view draws: each one is appended to the visible instances of its
 // drawable (a mesh with a material), and counted in the draw command of its drawable. See GpuScene.
-
-// Of a drawable that has nothing to draw.
-const uint NoCommand = 0xFFFFFFFFu;
 
 layout (local_size_x = GroupSize) in;
 

@@ -1,6 +1,7 @@
 #include "SceneDrawList.h"
 
 #include "AssetStores/MeshAsset.h"
+#include "Shaders/GlslShaders/Common/SceneConstants.h"
 
 #include <algorithm>
 #include <iterator>

@@ -2,9 +2,7 @@
 // each vec3, so that the C++ structures have no hidden padding.
 
 #include "Bindings.h"
-
-#define MAX_DIR_LIGHTS 4
-#define MAX_POINT_LIGHTS 16
+#include "SceneConstants.h"
 
 struct DirectionalLight {
     vec3 Direction;
@@ -31,8 +29,8 @@ struct PointLight {
 layout (std140, binding = LightsBinding) uniform Lights {
     // From the world to the shadow map.
     mat4 LightSpaceMatrix;
-    DirectionalLight DirLights[MAX_DIR_LIGHTS];
-    PointLight PointLights[MAX_POINT_LIGHTS];
+    DirectionalLight DirLights[MaxDirectionalLights];
+    PointLight PointLights[MaxPointLights];
     int DirLightCount;
     int PointLightCount;
     // Index in DirLights of the light rendered into ShadowMap, or -1 when there is none.

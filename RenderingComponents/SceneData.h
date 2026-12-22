@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Shaders/GlslShaders/Common/SceneConstants.h"
+
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -10,11 +12,6 @@
  * \brief What the shaders of the scene read, with the same layout as there (std430).
  */
 namespace VE::Scene {
-
-/**
- * \brief The command of a drawable that has nothing to draw.
- */
-constexpr uint32_t NoCommand{0xFFFFFFFF};
 
 /**
  * \brief An entity that is drawn.
