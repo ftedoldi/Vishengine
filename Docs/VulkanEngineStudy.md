@@ -1,9 +1,9 @@
 # Study: the engine on Vulkan
 
 Everything that the port from OpenGL 4.6 to Vulkan 1.3 put in the engine, explained from the start: what each piece is, why Vulkan needs it,
-what OpenGL did in its place, and where it is in the code. It is written against the code after the review of 2026-12-21
-(`Docs/Vulkan.md`, "Review"). The sandbox (`Docs/VulkanSandboxStudy.md`) shows the same objects in 1,500 lines with nothing around them: read it
-first if a word here is new.
+what OpenGL did in its place, and where it is in the code. It is written against the code after the second review, of 2026-12-22
+(`Docs/Vulkan.md`, "Second review"). The sandbox (`Docs/VulkanSandboxStudy.md`) shows the same objects in 1,500 lines with nothing around
+them: read it first if a word here is new.
 
 How to work: 16 steps, about 14 hours. A step has what to read, the explanation, what OpenGL did, one thing to try, and questions with their
 answers. The code is named by file and function, not by line: lines move. Run what you read:
@@ -55,16 +55,13 @@ The engine has two layers for the GPU. Only the first one calls Vulkan (`Archite
 
 | Layer | What is in it |
 |---|---|
-| `Platform/` | `GpuDevice`, `GpuCommands`, `GpuBuffer`, `GpuImage`, `GpuPipeline`, `GpuSwapchain`, and the parts they use |
-| Everything above | the renderer, the physics, the assets, the systems, the editor: they ask through the classes of `Platform/` |
+| `Platform/Gpu/` | `GpuDevice`, `GpuCommands`, `GpuBuffer`, `GpuImage`, `GpuPipeline`, `GpuSwapchain`, and the parts they use |
+| Everything above | the renderer, the physics, the assets, the systems, the editor: they ask through the classes of `Platform/Gpu/` |
 
 | Class | What it owns | OpenGL had |
 |---|---|---|
 | `GpuDevice` | the connection to the driver and the GPU, the queue, the memory allocator, the command buffer that is sent next, the count of submissions | the context of the window |
 | `GpuCommands` | what is bound, and what the command buffer was told of it | the calls themselves, and the state of the context |
-| `GpuStagingMemory` | memory that the CPU writes, for uploads (the device owns it) | inside `glBufferSubData` |
-| `GpuImageLayouts` | the layout of every image | nothing: the driver did it |
-| `GpuPlaceholders` | what a binding holds while nothing is bound to it | nothing: an unbound number read zeros |
 | `GpuHostBuffer` | memory that the CPU reads, for readbacks | inside `glGetBufferSubData` |
 | `GpuBuffer` | a buffer | `GlBuffer` |
 | `GpuImage` | an image and its view | a texture, a renderbuffer |
@@ -74,6 +71,33 @@ The engine has two layers for the GPU. Only the first one calls Vulkan (`Archite
 | `GpuReadRequest` | a read of a buffer that does not wait | a fence and `glGetNamedBufferSubData` |
 | `GpuTimer` | a measure of GPU time | a `GL_TIME_ELAPSED` query |
 | `Framebuffer` | the images of a view | a framebuffer object |
+
+The first two are made of parts. A part has the state that only it changes, and does not know the others: the device and the recorder call
+them in the order that Vulkan asks. Each step below reads the parts it is about.
+
+| Part of `GpuDevice` | What it knows | Step |
+|---|---|---|
+| `VulkanInstance` | the instance and the messages of the validation layer | 2 |
+| `ChooseGpu`, `MakeDevice` (`VulkanDevice.h`) | which GPU can run the engine, and what it is asked for | 2 |
+| `GpuBindingLayout` | the one layout of every pipeline | 2, 6 |
+| `GpuSubmissions` | the queue, the timeline, the command buffers | 3, 4 |
+| `GpuRetirementQueue` | what is destroyed when the GPU is done with it | 3 |
+| `GpuStagingMemory` | memory that the CPU writes, for uploads | 4 |
+| `GpuSamplerCache` | one sampler for each description | 7 |
+
+| Part of `GpuCommands` | What it knows | Step |
+|---|---|---|
+| `GpuBufferHazards` | what wrote and read buffers since the last barrier | 5 |
+| `GpuPipelineState` | the pipelines in use and the push constants | 6 |
+| `GpuShaderBindings` | what is bound at each number | 6 |
+| `GpuPlaceholders` | what a number holds while nothing is bound to it | 6 |
+| `GpuImageLayouts` | the layout of every image | 7 |
+| `GpuRenderTarget` | the images that are drawn on, the scope, the clear that waits | 8 |
+| `GpuVertexBindings`, `GpuRasterState` | the vertex and index buffers; the viewport and the culling | 8 |
+
+The files whose names start with `Vulkan` hold what the others would write again and again, and no state: `VulkanHandles.h` (`Unique`, a
+handle that destroys its object when it goes), `VulkanMemory.h` (a buffer or an image with its memory), `VulkanCalls.h` (a create call with its
+check, a list to fill), `VulkanBarriers.h`, and `VulkanTypes.h` (from the words of the engine to the ones of Vulkan).
 
 ## Step 1. A frame (40 minutes)
 
@@ -108,29 +132,30 @@ window is given to the display. The GPU does the work after the call returns, wh
 
 ## Step 2. `GpuDevice`: from nothing to a queue (60 minutes)
 
-**Read.** `Platform/Gpu/GpuDevice.cpp`: the constructor first, as a list of steps. Then `UseValidation`, `CreateInstance`, `CanRunTheEngine`,
-`ChoosePhysicalDevice`, `CreateDevice`, `CreateDescriptorSetLayout`, `CreatePipelineLayout`.
+**Read.** `Platform/Gpu/GpuDevice.cpp`: the constructor first, whose list of members is the list of the steps. Then
+`Platform/Gpu/VulkanInstance.cpp`, `Platform/Gpu/VulkanDevice.cpp` and `Platform/Gpu/GpuBindingLayout.cpp` (all).
 
 **The idea.** OpenGL gives a program a context: one object that is the driver, the GPU and all the state. Vulkan has the program build each
 part and say what it wants.
 
-1. **Instance** (`CreateInstance`): the connection between the program and the Vulkan library. It is told which Vulkan version the program
-   was written for (1.3) and which extensions it uses. An **extension** is a part of Vulkan that is not in the core and must be asked for by
+1. **Instance** (`MakeInstance`): the connection between the program and the Vulkan library. It is told which Vulkan version the program was
+   written for (1.3) and which extensions it uses. An **extension** is a part of Vulkan that is not in the core and must be asked for by
    name. GLFW says which extensions are needed to show images in a window.
-2. **Validation** (`UseValidation`): if the validation layer is used, the instance loads it, and a **messenger** (`CreateMessenger`) is the
+2. **Validation** (`UseValidation`): if the validation layer is used, the instance loads it, and a **messenger** (`MakeMessenger`) is the
    function that the layer calls with each message. `DebugCallback` writes them to the log. Synchronization validation is switched on too:
    it looks for missing barriers. The layer is on in a debug build unless `VISHENGINE_VULKAN_VALIDATION=0`, and off in a release build
    unless it is 1.
-3. **Physical device** (`ChoosePhysicalDevice`): one of the GPUs of the computer. The engine takes the first discrete GPU (a card of its own,
-   not the one inside the processor) that passes `CanRunTheEngine`, else the first other that passes.
+3. **Physical device** (`ChooseGpu`): one of the GPUs of the computer. The engine takes the first discrete GPU (a card of its own, not the
+   one inside the processor) that `Examine` finds able to run it, else the first other.
 4. **Queue family** (`FindQueueFamily`): a GPU has groups of queues with the same abilities. The engine needs one family that takes graphics
    commands and compute commands, and can show images when there is a window.
-5. **Device** (`CreateDevice`): the connection to the chosen GPU, with one queue. A **feature** is an ability of the GPU that is off until
-   the device is made with it on.
-6. **Allocator** (`CreateAllocator`): Vulkan separates a buffer from the memory it lives in, and the program must ask for memory in large
-   blocks and divide it. The library VMA does that.
+5. **Device** (`MakeDevice`): the connection to the chosen GPU, with one queue. A **feature** is an ability of the GPU that is off until the
+   device is made with it on.
+6. **Allocator** (`MakeAllocator`, in `VulkanMemory.cpp`): Vulkan separates a buffer from the memory it lives in, and the program must ask
+   for memory in large blocks and divide it. The library VMA does that.
 
-**What the engine requires** (`CanRunTheEngine`, `Features::IsComplete`), and why:
+**What the engine requires** (`Examine`), and why. The features are written in one list, which `HasFeatures` reads to refuse a GPU and
+`AskForFeatures` reads to make the device: what is checked is what is asked for.
 
 | Requirement | What it is for |
 |---|---|
@@ -145,7 +170,7 @@ part and say what it wants.
 | 10 storage buffers in one stage | the contact shaders of the physics use ten |
 | a 32-bit depth format that can be drawn on and filtered | the depth of the views and the shadow map |
 
-**The layout that every pipeline shares** (`CreateDescriptorSetLayout`, `CreatePipelineLayout`). A **descriptor set layout** is the list of
+**The layout that every pipeline shares** (`GpuBindingLayout`). A **descriptor set layout** is the list of
 what the shaders of a pipeline can find at each binding: the number and the kind (storage buffer, uniform buffer, image with sampler). A
 **pipeline layout** is that list plus the size of the push constants. The engine makes one of each, with every binding of
 `Shaders/GlslShaders/Bindings.h`, and gives it to every pipeline. Step 6 says what this buys.
@@ -164,8 +189,9 @@ what the shaders of a pipeline can find at each binding: the number and the kind
 
 ## Step 3. Serials, frames in flight, and destroying late (60 minutes)
 
-**Read.** `Platform/Gpu/GpuDevice.cpp`: `Submit`, `WaitFor`, `FlushAndWait`, `WaitIdle`, `BeginFrame`, `EndFrame`, `Retire`, `CollectGarbage`,
-`CreateTimelineSemaphore`. `Tests/Gpu/GpuDeviceTests.cpp`: the first four tests.
+**Read.** `Platform/Gpu/GpuSubmissions.cpp` and `Platform/Gpu/GpuRetirementQueue.cpp` (all). `Platform/Gpu/GpuDevice.cpp`: `Submit`, `WaitFor`,
+`FlushAndWait`, `WaitIdle`, `BeginFrame`, `EndFrame`, `Retire`, `CollectGarbage`; `KeepUntilDone` in the header.
+`Tests/Gpu/GpuDeviceTests.cpp`: the first four tests.
 
 **The idea.** The GPU works later than the CPU asks. Three questions follow, and one mechanism answers all of them.
 
@@ -173,7 +199,7 @@ what the shaders of a pipeline can find at each binding: the number and the kind
 - How far ahead of the GPU may the CPU run?
 - When is it safe to destroy an object that recorded commands still use?
 
-**The mechanism: a serial.** Every submission gets a number, its **serial**: 1, 2, 3... (`_nextSerial`). The device has one timeline
+**The mechanism: a serial.** Every submission gets a number, its **serial**: 1, 2, 3... `GpuSubmissions` has one timeline
 semaphore, a counter on the GPU side that starts at 0. Each submission is told to set the counter to its own serial when all its commands
 are done (`Submit`: the first entry of `signals`). So at any time the counter is the serial of the last finished submission:
 `GetCompletedSerial` reads it, `IsComplete(serial)` compares, and `WaitFor(serial)` sleeps until the counter reaches the serial.
@@ -186,12 +212,14 @@ and each would be idle half the time. With many, the input would be seen many fr
 
 **Destroying late.** When a `GpuBuffer` is destroyed, commands that were recorded (or sent, and not yet run) may still name its handle.
 Destroying the Vulkan object at once would be an error. So `Retire` stores a function that destroys it, with the serial of the commands
-being recorded now: the last ones that can name it. `CollectGarbage` runs the functions whose serial the counter has passed. Every object
-of the GPU in the engine dies this way.
+being recorded now: the last ones that can name it. `CollectGarbage` runs the functions whose serial the counter has passed
+(`GpuRetirementQueue`). Every object of the GPU in the engine dies this way. Most of them have an owner that destroys them (`Unique`,
+`AllocatedBuffer`): `KeepUntilDone` takes the owner itself, and lets it go when the serial is done.
 
 **The waits.** `FlushAndWait` sends what is recorded and waits for it: after it, the GPU has done everything. It is what a read needs
 (the CPU wants bytes that the GPU has not produced yet), and it costs the time of everything that was pending, so it is not for every frame.
 `WaitIdle` is the same for destructors: it logs a failure, and does not throw, because an exception that leaves a destructor ends the program.
+It also waits for the display (`vkDeviceWaitIdle`): the serials count submissions, and showing an image is not one.
 
 **What OpenGL did.** The driver kept every object alive while a command used it, decided by itself how far ahead to let the CPU run, and
 `glFinish` or a fence told the CPU that the GPU was done.
@@ -210,26 +238,35 @@ last expectation fails. The commands were sent, but nothing waited for them and 
 
 ## Step 4. Buffers: writing them and reading them (70 minutes)
 
-**Read.** `Platform/Gpu/GpuBuffer.h` and `.cpp` (all). `Platform/Gpu/GpuDevice.cpp`: `GetCommandBuffer`, `Submit`. `Platform/Gpu/GpuCommands.cpp`:
-`_getCommandBuffer`, `Update` (of a buffer), `Copy`, `Clear`, `Read`, `CopyToHost`, `Rebind`, `Unbind` (of a buffer), `_allocateStaging`. `Platform/Gpu/GpuStagingMemory.cpp`, `Platform/Gpu/GpuHostBuffer.cpp`, `Platform/Gpu/GpuReadRequest.cpp`.
+**Read.** `Platform/Gpu/GpuBuffer.h` and `.cpp` (all). `Platform/Gpu/GpuSubmissions.cpp`: `GetCommandBuffer`, `Submit`, `Recycle`.
+`Platform/Gpu/GpuCommands.cpp`: `_getCommandBuffer`, `Update` (of a buffer), `Copy`, `Clear`, `Read`, `CopyToHost`, `Rebind`, `Unbind` (of a
+buffer), `_stage`. `Platform/Gpu/GpuStagingMemory.cpp`, `Platform/Gpu/GpuHostBuffer.cpp`, `Platform/Gpu/GpuReadRequest.cpp`.
 
 **The idea.** A `GpuBuffer` is memory on the GPU. The CPU has no pointer to it. Everything the CPU does with it is a command: write these
 bytes, copy from that buffer, copy to a place I can read. A command runs in its turn among the other commands, so "write, dispatch, write,
 dispatch" means what it says.
 
 **A buffer** (`GpuBuffer`). It has a usage (what it can be bound as: storage, uniform, vertex, index, indirect) and maybe a storage, which
-is the Vulkan buffer and its memory. `Reallocate` gives it new storage and retires the old one. `SetData` makes it hold some bytes: new
-storage only if the size changes, then an update. What was bound to the old storage is bound to the new one (`GpuCommands::Rebind`,
-which finds it by the id of the buffer, `GetId`), so the buffer stays bound across a new storage, as an OpenGL buffer did. A buffer that
-loses its storage unbinds itself (`Unbind`), and one with no storage binds a placeholder of zeros (step 6).
+is the Vulkan buffer and its memory. Four functions change the storage, and each retires the old one:
+
+| Function | The size after | What it held |
+|---|---|---|
+| `Reallocate(bytes)` | these bytes | lost |
+| `Reserve(bytes)` | at least these bytes; twice the old size if it has to grow | lost if it grows |
+| `Grow(bytes)` | these bytes, never less than before | kept: a command copies it |
+| `SetData(elements)` | the bytes of the elements | the elements |
+
+What was bound to the old storage is bound to the new one (`GpuCommands::Rebind`, which finds it by the id of the buffer, `GetId`), so the
+buffer stays bound across a new storage, as an OpenGL buffer did. A buffer that is destroyed unbinds itself (`Unbind`), and one with no
+storage binds a placeholder of zeros (step 6) until it gets some.
 A `const GpuBuffer` can be written: `const` is about the storage (the handle and the size), not about the bytes in it.
 
-**The command buffer** (`GpuDevice::GetCommandBuffer`, `GpuCommands::_getCommandBuffer`). The device owns it. It begins one the first
+**The command buffer** (`GpuSubmissions::GetCommandBuffer`, `GpuCommands::_getCommandBuffer`). The device owns it. It begins one the first
 time something asks for it, and `GpuDevice::Submit` ends it and sends it; the next command starts a new one. A command buffer that was
-sent is used again when the GPU is done with it (`CollectGarbage` moves it to `_freeCommandBuffers`). A new command buffer knows nothing:
-no pipeline, no bindings, no viewport. So the recorder keeps what the engine has set (it is the state of OpenGL's context) and flags that
-say what this command buffer has not been told yet. It sees that the command buffer is a new one because the serial of the device changed,
-and tells it again when a dispatch or a draw needs it.
+sent is used again when the GPU is done with it (`GpuSubmissions::Recycle`, which `CollectGarbage` calls). A new command buffer knows
+nothing: no pipeline, no bindings, no viewport. So the parts of the recorder keep what the engine has set (it is the state of OpenGL's
+context) and what this command buffer has not been told yet. The recorder sees that the command buffer is a new one because the serial of
+the device changed, and says so to the parts (`_invalidate`): each tells it again when a dispatch or a draw needs it (`Push`).
 
 **Writing** (`Update`). There are two ways, and the size decides.
 
@@ -237,11 +274,14 @@ and tells it again when a dispatch or a draw needs it.
 - More: the bytes are copied (`memcpy`) into **staging memory**, which the CPU can write, and a command copies from there to the buffer.
   The staging memory must stay untouched until the GPU has run that copy.
 
-**Staging memory** (`GpuStagingMemory`). It is made of chunks of 16 MB. `Allocate` gives space in a chunk that the commands being recorded
-already use; else in one that the GPU is done with (its serial is complete); else in a new one. A chunk is stamped with the serial of the
-commands being recorded when space is taken from it. `Trim`, which the device calls, frees a chunk when 120 submissions passed since it was used. And `_allocateStaging` sends and waits
-(`FlushAndWait`) when the commands being recorded already read more than 64 MB: loading a large scene then needs 64 MB of staging memory,
-not the size of the scene. That is why it is called before the command buffer is asked for: it may end it.
+**Staging memory** (`GpuStagingMemory`). It is made of chunks of 16 MB. `Write` copies the bytes into a chunk that the commands being
+recorded already use; else into one that the GPU is done with (its serial is complete); else into a new one. Then it **flushes** them: some
+kinds of memory keep what the CPU wrote in a cache that the GPU does not read, until they are told to write it out. A chunk is stamped with
+the serial of the commands being recorded. `Trim`, which the device calls, frees a chunk when 120 submissions passed since it was used.
+
+`GpuCommands::_stage` is who asks for it. It sends and waits (`FlushAndWait`) when the commands being recorded already read more than 64 MB:
+loading a large scene then needs 64 MB of staging memory, not the size of the scene. That is why it is called before the command buffer is
+asked for: it may end it.
 
 **Reading** (`Read`, `CopyToHost`). The CPU cannot read GPU memory either. A command copies the bytes to a `GpuHostBuffer`, which is memory
 that the CPU can read, and the CPU reads it when the GPU has run the copy.
@@ -252,7 +292,7 @@ that the CPU can read, and the CPU reads it when the GPU has run the copy.
 
 **What OpenGL did.** `glNamedBufferSubData` and `glGetNamedBufferSubData`. The driver had its own staging memory and its own waits.
 
-**Try.** Run `GpuDeviceTest.ALoadLargerThanTheStagingBudgetIsSentInParts`. Then remove the `FlushAndWait()` from `_allocateStaging` and run
+**Try.** Run `GpuDeviceTest.ALoadLargerThanTheStagingBudgetIsSentInParts`. Then remove the `FlushAndWait()` from `GpuCommands::_stage` and run
 it again: it fails, because the staging memory grew to the size of the whole load (128 MB) where 64 MB is the limit.
 
 **Check yourself.**
@@ -266,8 +306,8 @@ it again: it fails, because the staging memory grew to the size of the whole loa
 
 ## Step 5. Barriers for buffers (60 minutes, the hard part)
 
-**Read.** `Platform/Gpu/GpuCommands.cpp`: `_beforeAccess`, and every place that calls it or sets `_hasPendingWrites` and `_hasPendingReads`
-(`Update`, `Copy`, `Clear`, `CopyToHost`, `Dispatch`, `_prepareToDraw`). `Docs/Vulkan.md`, "Review", the first list.
+**Read.** `Platform/Gpu/GpuBufferHazards.cpp` (all), and every place of `Platform/Gpu/GpuCommands.cpp` that calls it (`_hazards`: `Update`,
+`Copy`, `Clear`, `CopyToHost`, `Dispatch`, `_prepareToDraw`). `Docs/Vulkan.md`, "Review", the first list.
 
 **The idea.** The GPU does not run commands one at a time. It runs them in stages and overlaps them: the copy of one command and the
 compute shader of the next may run together. The order of the commands says in which order they start, not that one ends before the next
@@ -276,12 +316,13 @@ names what must be finished (stages and accesses on the source side) before what
 Without it, the second may read old bytes. That is called a **hazard**.
 
 **The rule of the engine.** OpenGL made the program call `glMemoryBarrier` by hand after a dispatch. Here nobody above `Platform/` writes a
-barrier. The recorder keeps two flags and makes the barrier itself.
+barrier. `GpuBufferHazards`, a part of the recorder, keeps two flags and makes the barrier itself.
 
 - `_hasPendingWrites`: something wrote buffers since the last barrier (an update, a copy, a fill, a dispatch).
 - `_hasPendingReads`: something read buffers since the last barrier (a draw, the source of a copy).
 
-`_beforeAccess(writes)` runs before every command that touches buffers:
+The recorder tells it about every command that touches buffers: `BeforeRead` or `BeforeWrite` before recording the command, and `AfterRead` or
+`AfterWrite` after. The two that come before make the barrier, when one is needed:
 
 | What is pending | The command only reads | The command writes |
 |---|---|---|
@@ -303,11 +344,12 @@ earlier submissions on the same queue.
 vertex and index buffers, indirect draws), also across two submissions. It does not see what a shader reads and writes through its
 bindings. So the tests also count barriers (`GetStatistics().BufferBarriers`) and check results.
 
-**What OpenGL did.** `glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT)` after each dispatch, written by hand in `GpuParticleShaders::Dispatch`.
+**What OpenGL did.** `glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT)` after each dispatch, written by hand after it.
 
-**Try.** Put `return;` as the first line of `_beforeAccess` and run `VishengineGpuTests --gtest_filter=GpuDeviceTest.*:GpuDrawTest.*`.
-Read which tests the layer fails, and which fail only because the numbers are wrong (`DispatchesOneAfterTheOtherSeeWhatTheOnesBeforeWrote`:
-the layer says nothing, and the buffer holds 6 where 50 dispatches should have left 50). Take the line out again.
+**Try.** Put `return;` as the first line of `GpuBufferHazards::_recordBarrier` and run `VishengineGpuTests
+--gtest_filter=GpuDeviceTest.*:GpuDrawTest.*`. Read which tests the layer fails, and which fail only because the numbers are wrong
+(`DispatchesOneAfterTheOtherSeeWhatTheOnesBeforeWrote`: the layer says nothing, and the buffer holds 6 where 50 dispatches should have left
+50). Take the line out again.
 
 **Check yourself.**
 
@@ -319,9 +361,10 @@ the layer says nothing, and the buffer holds 6 where 50 dispatches should have l
 
 ## Step 6. Pipelines, bindings and a dispatch (60 minutes)
 
-**Read.** `Platform/Gpu/GpuPipeline.cpp`: `Compute`, `CreateShaderModule`. `Shaders/GlslShaders/Bindings.h`, `Platform/Gpu/GpuBindings.h`.
-`Platform/Gpu/GpuCommands.cpp`: `BindStorageBuffer`, `_bindBuffer`, `Use`, `SetPushConstants` (in the header), `Dispatch`, `_prepareToRun`,
-`_pushDescriptors`. `Platform/Gpu/GpuPlaceholders.cpp`. One shader: `Shaders/GlslShaders/ParticleCarry.glsl`.
+**Read.** `Platform/Gpu/GpuPipeline.cpp`: `Compute`, `MakeShaderModule`. `Shaders/GlslShaders/Bindings.h`, `Platform/Gpu/GpuBindings.h`.
+`Platform/Gpu/GpuCommands.cpp`: `BindStorageBuffer`, `Use`, `SetPushConstants` (in the header), `Dispatch`, `DispatchFor`, `_pushState`.
+`Platform/Gpu/GpuShaderBindings.cpp`, `Platform/Gpu/GpuPipelineState.cpp`, `Platform/Gpu/GpuPlaceholders.cpp` (all). One shader:
+`Shaders/GlslShaders/ParticleCarry.glsl`.
 
 **The idea.** A shader names what it reads by number: `layout (binding = 3) buffer ...`. Before it runs, something must say which buffer is
 number 3. In OpenGL that was `glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, buffer)`, and it stayed so until changed. Vulkan has no such
@@ -334,8 +377,8 @@ buffers 0 to 9, uniform blocks from 10, samplers from 14, samplers that compare 
 
 **One layout, and push descriptors.** Usually each pipeline has its own list, and sets are allocated from pools and updated. The engine
 does something simpler. Every pipeline has the same layout (step 2), with all 17 numbers. And the set is not allocated: a **push descriptor**
-writes the descriptors straight into the command buffer (`vkCmdPushDescriptorSetKHR`). The recorder keeps a table, `_bindings`, of what is
-bound at each number. `BindStorageBuffer` only writes the table and marks the number dirty. Before a dispatch or a draw, `_pushDescriptors`
+writes the descriptors straight into the command buffer (`vkCmdPushDescriptorSetKHR`). `GpuShaderBindings` is a table of what is bound at
+each number. `BindStorageBuffer` only writes the table and marks the number dirty. Before a dispatch or a draw, `GpuShaderBindings::Push`
 pushes the dirty numbers. Because the layout is the same for every pipeline, what was pushed stays valid when the pipeline changes.
 
 **Placeholders.** Vulkan wants a real buffer or image at every number that the shader in use declares. OpenGL read zeros from an unbound
@@ -351,9 +394,14 @@ The recorder keeps the bytes, and `vkCmdPushConstants` writes them into the comm
 has the same members at the same offsets as the `push_constant` block of the shader; `Tests/Unit/ShaderBlockTests.cpp` checks the shader
 side, and a `static_assert` next to the struct checks the C++ side.
 
-**A dispatch** (`Dispatch`). In order: end the render target scope if one is open (a dispatch cannot be inside it), `_beforeAccess(true)`,
-then `_prepareToRun`: bind the pipeline if this command buffer does not have it, push the constants if they changed, push the dirty
+**A dispatch** (`Dispatch`). In order: end the render target scope if one is open (a dispatch cannot be inside it), the barrier (`BeforeWrite`),
+then `_pushState`: bind the pipeline if this command buffer does not have it, push the constants if they changed, push the dirty
 descriptors. Then `vkCmdDispatch`.
+
+**Workgroups.** A dispatch does not say how many times the shader runs, but how many **workgroups** do: groups of invocations that the GPU
+runs together, whose size is written in the shader (`local_size_x`). The shaders that do one element in each invocation all have groups of 64
+(`ComputeGroups.h`, which C++ includes too). `DispatchFor(count)` rounds up to whole groups, and the shader leaves out the invocations past
+the last element: that is the `if` at the start of each `main`.
 
 **What OpenGL did.** `Shader` compiled GLSL when the engine started. `glUseProgram`, `glBindBufferBase`, a uniform buffer for the constants,
 `glDispatchCompute`.
@@ -373,8 +421,8 @@ resources now share a number. Put it back.
 ## Step 7. Images, layouts, textures and samplers (70 minutes)
 
 **Read.** `Platform/Gpu/GpuFormat.h`, `Platform/Gpu/GpuImage.h` and `.cpp`, `Platform/Gpu/GpuImageLayouts.cpp` (all), `Platform/Gpu/GpuSampler.h`.
-`Platform/Gpu/GpuCommands.cpp`: `Update` (of an image), `GenerateMipmaps`, `Blit`, `ReadImage`, `PrepareToSample`, `BindTexture`,
-`_transitionImage`. `AssetStores/Texture.cpp`: `_fromTexels`. `Platform/Gpu/GpuDevice.cpp`: `GetSampler`.
+`Platform/Gpu/GpuCommands.cpp`: `Update` (of an image), `GenerateMipmaps`, `Blit`, `ReadImage`, `PrepareToSample`, `BindTexture`.
+`AssetStores/Texture.cpp`: `_fromTexels`. `Platform/Gpu/GpuSamplerCache.cpp`.
 
 **The idea.** An image is memory with a shape: a width, a height, a format, and maybe mip levels. Shaders do not read it by offset. They
 **sample** it: they give a position from 0 to 1 and get a color, filtered between the texels around it.
@@ -400,7 +448,7 @@ comes next. The layouts the engine uses:
 | shader read only, depth read only | sampled by shaders |
 | present source | shown in the window |
 
-A change of layout is a barrier (`RecordLayoutChange`): it waits for the stages that used the image in the old layout (`ScopeOf` lists them
+A change of layout is a barrier (`VE::Gpu::RecordLayoutChange`): it waits for the stages that used the image in the old layout (`ScopeOf` lists them
 for each layout) and it is itself a write of the image. OpenGL had none of this. Here the class remembers the layout of every image by its
 handle, and `Transition` records a change only when the image is in another layout. Nothing above `Platform/` names a layout.
 
@@ -436,8 +484,8 @@ still in the layout of a copy. (Expected from the rules; not run for this docume
 ## Step 8. Render targets and draws (70 minutes)
 
 **Read.** `Platform/Gpu/GpuCommands.cpp`: `SetRenderTarget`, `SetViewport`, `ClearRenderTarget`, `SetCullBackFaces`, `Draw`,
-`DrawIndexedIndirect`, `_prepareToDraw`, `_beginRendering`, `_endRendering`, `_flushClear`, `BeginRenderingForOthers`.
-`Platform/Gpu/GpuPipeline.cpp`: `Graphics`. `Platform/Gpu/Framebuffer.cpp`: `Bind`.
+`DrawIndexedIndirect`, `_prepareToDraw`, `EndRendering`, `BeginRenderingForOthers`. `Platform/Gpu/GpuRenderTarget.cpp` (all),
+`GpuVertexBindings.cpp`, `GpuRasterState.cpp`. `Platform/Gpu/GpuPipeline.cpp`: `Graphics`. `Platform/Gpu/Framebuffer.cpp`: `Bind`.
 
 **The idea.** A draw writes images. Vulkan wants the drawing to happen inside a **rendering scope**: `vkCmdBeginRendering` names the images
 (up to four of colors and one of depth here) and says for each whether it is cleared first or keeps what it holds; `vkCmdEndRendering`
@@ -446,15 +494,16 @@ closes it. Between the two only draws are allowed: no copy, no dispatch, no barr
 
 **The engine hides the scope.** OpenGL code says `glBindFramebuffer`, then draws, with anything in between. So:
 
-- `SetRenderTarget` only remembers the images.
-- The first draw opens the scope (`_prepareToDraw` calls `_beginRendering`).
-- Anything that cannot be inside closes it: every copy, update, dispatch, read and change of target starts with `_endRendering`.
+- `SetRenderTarget` only remembers the images (`GpuRenderTarget::Set`).
+- The first draw opens the scope (`_prepareToDraw` calls `GpuRenderTarget::Begin`).
+- Anything that cannot be inside closes it: every copy, update, dispatch and read gets its command buffer from
+  `_getCommandBufferOutsideScope`, which ends the scope first (`GpuRenderTarget::End`).
 - When the scope closes, the images that shaders may read are moved to their read layout, so that sampling them later needs nothing.
 
-**The clear.** `ClearRenderTarget` does not record anything. It keeps the colors and the depth in `_pendingClear`, and the scope that the
+**The clear.** `ClearRenderTarget` does not record anything. The render target keeps the colors and the depth, and the scope that the
 next draw opens clears as it begins (the "load operation" of each image is "clear" in place of "keep"). A pass is then one scope: clear and
 draws together. If no draw follows, the clear is still done, in a scope of its own, when the target changes, when one of its images is
-used for something else, or when the command buffer ends (`_flushClear`).
+used for something else, or when the command buffer ends (`EndRendering`).
 
 **A graphics pipeline** (`GpuPipeline::Graphics`). Besides the two shaders it fixes: what the vertices are, triangles or lines, which side
 of a triangle is the front (counter-clockwise), the depth test (less, and written) when there is a depth image, no blending, and the
@@ -470,7 +519,7 @@ positions, texture coordinates, normals. A pipeline lists only what its shader r
 1. Each bound texture is moved to its read layout, unless it is one of the images being drawn on.
 2. If buffers were written and no barrier followed, the barrier is made now (both of these close the scope if it is open).
 3. The scope is opened if it is not.
-4. `_prepareToRun`: pipeline, push constants, descriptors (step 6).
+4. `_pushState`: pipeline, push constants, descriptors (step 6).
 5. Viewport and scissor, culling, vertex buffers and the index buffer, each only if this command buffer does not have them.
 
 **Y up.** In OpenGL's result y grows upwards; in Vulkan's it grows downwards. The engine keeps y up without touching a shader: the
@@ -486,7 +535,7 @@ the recorder then forgets what this command buffer was told: the next draw tells
 **What OpenGL did.** `glBindFramebuffer`, `glViewport`, `glClear`, `glEnable(GL_CULL_FACE)`, `glMultiDrawElementsIndirect`. The state that a
 pipeline fixes was set call by call before each draw.
 
-**Try.** `VishengineGpuTests --gtest_filter=GpuDrawTest.AClear*`. Then make `ClearRenderTarget` end with `_flushClear();` and run again:
+**Try.** `VishengineGpuTests --gtest_filter=GpuDrawTest.AClear*`. Then make `ClearRenderTarget` end with `EndRendering();` and run again:
 `AClearAndTheDrawsAfterItAreOneScope` fails with 2 scopes where it expects 1, which is how the code was before the review.
 
 **Check yourself.**
@@ -507,25 +556,26 @@ pipeline fixes was set call by call before each draw.
 A **swapchain** is a small set of images (three on this computer) for that surface. Each frame the engine **acquires** one (asks which image it may
 use), draws on it, and **presents** it (gives it back to be shown).
 
-**Making it** (`_create`). The engine asks the surface what it can do (`vkGetPhysicalDeviceSurfaceCapabilitiesKHR`) and chooses:
+**Making it** (`_create`, and the `Choose...` functions above it). The engine asks the surface what it can do
+(`vkGetPhysicalDeviceSurfaceCapabilitiesKHR`) and chooses:
 
 - the size: the one of the window;
 - the format: BGRA8 or RGBA8, the first that the surface has, chosen once when the swapchain object is made;
 - the number of images: one more than the minimum;
 - the **present mode**: FIFO shows one image per refresh of the display and makes the engine wait (vsync on); IMMEDIATE shows at once.
 
-It is made again when the window changes size or vsync changes. The old one is passed to the new one, and the GPU is waited for first
-(`FlushAndWait`): frames in flight still use the old images. A minimized window has no size and gets no swapchain; `GetImage` then returns null.
+It is made again when the window changes size or vsync changes. The old one is passed to the new one, and the GPU and the display are waited
+for first (`WaitIdle`): frames in flight still use the old images. A minimized window has no size and gets no swapchain; `GetImage` then returns null.
 
 **A frame, and its two semaphores.**
 
 1. `GetImage` calls `vkAcquireNextImageKHR`. It returns the index of an image at once, but the display may still be showing that image. A
    semaphore, `_imageAvailable`, is signalled when the display lets go.
 2. The swapchain gives that semaphore to the device (`WaitForImage`). The next submission, whichever it is, waits for it before the stages
-   that first write the image (a copy, or drawing: `VE::Gpu::ImageFirstUseStages`). The device keeps the wait, so a read that sends
+   that first write the image (a copy, or drawing: `VE::Vulkan::ImageFirstUseStages`). The device keeps the wait, so a read that sends
    commands in the middle of a frame carries it too.
-3. The frame draws on the image. Its layout is unknown after an acquire, so the recorder is told that what it holds is not needed (`Discard`): the first
-   use starts from "undefined".
+3. The frame draws on the image. Its layout is unknown after an acquire, so the recorder is told that what it holds is not needed
+   (`Discard`): the first use starts from "undefined".
 4. `Present` moves the image to the "present source" layout and ends the frame (`EndFrame`), giving the submission a second semaphore to
    signal when its commands are done: `_renderFinished`.
 5. `vkQueuePresentKHR` waits for that semaphore and shows the image.
@@ -554,19 +604,20 @@ There is one `_imageAvailable` for each frame in flight, and one `_renderFinishe
 `RenderingComponents/CameraBuffer.cpp`.
 
 **The idea.** A view of the scene is drawn on images of its own, not on the window: a `Framebuffer` is one or more color images and maybe
-a depth image, with the sampler that each is read with. The main view, the shadow map and the views of the editor are framebuffers. What
+a depth image. The main view, the shadow map and the views of the editor are framebuffers. What
 is shown in the window is a copy (the Player) or the editor's interface, which shows the views as pictures.
 
 **A pass.** `RenderPipeline::Update` runs the passes in order. Each pass does the same few things for each target it draws:
 
 1. `Framebuffer::Bind`: `SetRenderTarget`, `SetViewport`, `ClearRenderTarget`.
 2. `RenderPasses::CullAndBind`: the culling dispatch, then the buffers of the scene (step 11).
-3. `Use` its pipeline (`RenderShaders` has them: scene, shadow, picking).
+3. `Use` its pipeline (`RenderShaders` has all of them).
 4. `CameraBuffer::Set`: the view and projection matrices go into a small uniform buffer, bound at `CameraBinding`.
 5. Draws.
 
 The shadow pass draws everything from the light into a depth image. The scene pass binds that image at `ShadowMapBinding` with a sampler
-that compares (it returns how much of the texel's neighbourhood is lit) and draws each batch of a material with its textures. The lights
+that compares (it returns how much of the texel's neighbourhood is lit), or unbinds the number when there is no shadow map (the placeholder
+says that everything is lit), and draws each batch of a material with its textures. The lights
 are one uniform buffer (`LightsData`, written by `SetupLighting`).
 
 **The formats.** `VE::RenderFormats`: color RGBA8, depth `Depth32`, and `R32UInt` for what the picker writes. A pipeline is made for the
@@ -586,20 +637,23 @@ the same passes, and shown by ImGui as a picture.
 
 ## Step 11. The scene on the GPU: meshes, culling, indirect draws, picking (70 minutes)
 
-**Read.** `AssetStores/MeshStore.cpp`: `Add`, `GrowBuffer`, `Upload`. `RenderingComponents/GpuScene.cpp`: `Update`, `Cull`,
-`BindForDrawing`, `DrawCommands`, and the structs at the top. `Shaders/GlslShaders/CullInstances.glsl`, `SceneInstances.glsl`.
-`RenderingComponents/MeshPicker.cpp`: `Pick`.
+**Read.** `AssetStores/MeshStore.cpp`: `Add`, `_allocateVertices`. `RenderingComponents/GpuScene.cpp`: `Update`, `Cull`, `BindForDrawing`,
+`_drawCommands`; `DrawBatches` in the header. `RenderingComponents/SceneData.h`, `SceneInstances.cpp`: `Upload`; `SceneDrawList.cpp`: `Rebuild`.
+`Shaders/GlslShaders/CullInstances.glsl`, `SceneData.glsl`, `SceneInstances.glsl`. `RenderingComponents/MeshPicker.cpp`: `Pick`.
 
 **The idea.** The engine is built for very many objects, so the CPU does not decide object by object what to draw. The GPU does.
 
 **The buffers.**
 
 - `MeshStore` keeps the vertices of all meshes in three vertex buffers (positions, texture coordinates, normals) and their indices in one
-  index buffer. A mesh is a range in them. When they are full they grow: a larger buffer is made and a command copies the old bytes into it.
-- `GpuScene` keeps a storage buffer with one entry for each instance (where it is, which drawable it is), one with an entry for each
-  drawable (a mesh with a material: its bounds, its material), one for the materials, and a template of the draw commands: one
-  **indirect draw command** for each drawable (index count, instance count, first index, base vertex, first instance), with the instance
-  count at zero.
+  index buffer. A mesh is a range in them. When they are full they grow (`GpuBuffer::Grow`, step 4).
+- `SceneInstances` keeps a storage buffer with one entry for each instance (where it is, which drawable it is). Only the ones that changed
+  are sent: the ones that are near each other in one upload.
+- `SceneDrawables` counts the instances of each drawable (a mesh with a material). It has no buffer.
+- `SceneDrawList` keeps what is made from the drawables: a buffer with an entry for each (its bounds, its material), one for the materials,
+  and a template of the draw commands: one **indirect draw command** for each drawable (index count, instance count, first index, base
+  vertex, first instance), with the instance count at zero.
+- `GpuScene` has these three, and for each view a buffer of commands and a list of visible instances.
 
 **Culling** (`GpuScene::Cull`). For each view:
 
@@ -607,7 +661,7 @@ the same passes, and shown by ImGui as a picture.
 2. A compute shader runs over all instances. For each instance inside the view's frustum (the pyramid that the camera sees) it adds one
    to the instance count of its drawable's command and writes the instance's index in the view's list of visible instances.
 
-**Drawing** (`BindForDrawing`, `DrawCommands`). The vertex buffers, the index buffer and the scene's storage buffers are bound, and one
+**Drawing** (`BindForDrawing`, `DrawBatches`). The vertex buffers, the index buffer and the scene's storage buffers are bound, and one
 `DrawIndexedIndirect` for each material batch tells the GPU: read this many commands from the buffer and run them. A command with an
 instance count of zero draws nothing. The vertex shader finds its instance through `gl_InstanceIndex` and the list of visible instances.
 
@@ -635,26 +689,26 @@ whose test always passes (`Tests/MakeCullEverything.cmake` writes the copy), and
 
 ## Step 12. The physics and the cloths on the GPU (60 minutes)
 
-**Read.** `Physics/Gpu/GpuParticleSolver.cpp`: `Step`, `_dispatch`, `_bind`. `Physics/Gpu/GpuParticleShaders.cpp`: `Dispatch`.
-`Physics/Gpu/GpuParticleBuffers.cpp`: `Grow`, `Grown`. `Physics/Gpu/GpuContacts.cpp`: `Grow`, `FindSearchingParticles`.
+**Read.** `Physics/Gpu/GpuParticleSolver.cpp`: `Step`, `_beginStep`, `_runSubstep`, `_bind`. `Physics/Gpu/GpuParticleBuffers.cpp`: `Grow`,
+`_upload`. `Physics/Gpu/GpuContacts.cpp`: `Grow`, `FindSearchingParticles`, `Solve`.
 `RenderingComponents/ClothVertexWriter.cpp`: `Write`, `TakeBounds`. For what the solver computes, `Docs/Physics.md`.
 
 **The idea.** The GPU solver keeps the particles in storage buffers (positions, previous positions, velocities, corrections) and never
 brings them to the CPU. A step is a chain of dispatches, each a small compute shader over all particles or all constraints.
 
 **A step** (`GpuParticleSolver::Step`). What changed on the CPU is uploaded (`SetData`, `Update`), a uniform buffer gets the numbers of the
-step (`StepUniforms`), the buffers are bound, and then for each substep: move the fixed particles, integrate, solve the constraints, solve
+step (`GpuStepUniforms`), the buffers are bound, and then for each substep: move the fixed particles, integrate, solve the constraints, solve
 the contacts or update the velocities. That is dozens of dispatches for a frame. Each one must see what the one before wrote, and each gets
 its barrier from the recorder without the solver saying anything.
 
-**Growing** (`GpuParticleBuffers::Grow`). When more particles are added than fit, each buffer is replaced by a larger one: a new
-`GpuBuffer`, a `Copy` of the old bytes, a `Clear` of the rest. Both are commands, so they run in order with everything else, and the old
-storage is retired, not destroyed (step 3). Other classes keep pointers or references to the `GpuBuffer` objects, which stay at the same
+**Growing** (`GpuParticleBuffers::Grow`). When more particles are added than fit, each buffer gets a larger storage: `GpuBuffer::Grow` copies
+the old bytes, and a `Clear` fills the rest with zeros. Both are commands, so they run in order with everything else, and the old storage is
+retired, not destroyed (step 3). Other classes keep pointers or references to the `GpuBuffer` objects, which stay at the same
 address; what changes is the handle inside.
 
-**Clearing** (`GpuContacts::FindSearchingParticles`). The grid of the contacts is reset at each step. `Clear` fills a buffer with one
-repeated word (`vkCmdFillBuffer`). The regions need two different words in turn, so a buffer that holds the reset pattern is kept and
-copied over: a copy on the GPU, with no data from the CPU.
+**Clearing** (`GpuContacts::Solve`, `FindSearchingParticles`). The grid of the contacts is reset at each substep. `Clear` fills a buffer
+with one repeated word (`vkCmdFillBuffer`). The regions, reset at each step, need two different words in turn, so a buffer that holds the
+reset pattern is kept and copied over: a copy on the GPU, with no data from the CPU.
 
 **The cloths** (`ClothVertexWriter`). A cloth is drawn as a mesh whose vertices are its particles. A compute shader writes the positions
 and the normals straight into the vertex buffers of `MeshStore`, so the particles never pass through the CPU. The CPU still needs one
@@ -758,6 +812,8 @@ all its tests, with the validation layer on.
   also a test that the layer has nothing to say.
 - What the layer cannot see is tested in other ways: results are read back and compared, and `GetStatistics` counts the barriers, the
   layout changes and the rendering scopes that were recorded.
+- What decides without calling Vulkan is a class of its own, tested without a GPU: `GpuRetirementQueue`, `SceneDrawables`,
+  `CollidingObjects`, `GpuParticleMirror`.
 - What can be checked without running is read as text or as bytes: the binding numbers in the GLSL, the offsets in the SPIR-V, and the
   sources of the engine for a Vulkan name above `Platform/`.
 
