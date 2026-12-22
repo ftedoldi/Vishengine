@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Editor/EditorLayer.h"
+#include "Editor/EditorViewports.h"
 #include "Editor/ImageTextures.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuSwapchain.h"

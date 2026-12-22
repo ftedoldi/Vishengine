@@ -1,6 +1,9 @@
 #pragma once
 
+#include "AssetStores/Handle.h"
+#include "AssetStores/MaterialAsset.h"
 #include "AssetStores/MaterialStore.h"
+#include "AssetStores/MeshAsset.h"
 #include "AssetStores/MeshStore.h"
 
 #include <cstdint>

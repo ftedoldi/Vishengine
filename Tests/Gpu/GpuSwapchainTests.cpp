@@ -1,3 +1,5 @@
+#include "Platform/Gpu/GpuImage.h"
+#include "Platform/Gpu/VulkanInstance.h"
 #include "Support/GpuTest.h"
 
 #include "Core/Log.h"

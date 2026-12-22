@@ -1,5 +1,8 @@
 #pragma once
 
+#include "AssetStores/MaterialAsset.h"
+#include "AssetStores/MaterialStore.h"
+#include "AssetStores/MeshStore.h"
 #include "DataStructures/Frustum.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"

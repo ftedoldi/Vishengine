@@ -1,3 +1,4 @@
+#include "AssetStores/MeshStore.h"
 #include "Support/GlmTesting.h"
 
 #include "AssetStores/MeshShapes.h"

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Physics/Constraints/ColoredConstraints.h"
+#include "Physics/Constraints/DistanceConstraint.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"

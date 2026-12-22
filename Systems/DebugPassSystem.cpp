@@ -1,8 +1,10 @@
 #include "DebugPassSystem.h"
 
 #include "Components/BoundingBox.h"
+#include "Components/RenderingComponents.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/CoordinateUtils.h"
+#include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "RenderingComponents/RenderPasses.h"

@@ -2,6 +2,7 @@
 
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuConstants.h"
+#include "Platform/Gpu/GpuRenderTarget.h"
 
 #include <algorithm>
 #include <array>

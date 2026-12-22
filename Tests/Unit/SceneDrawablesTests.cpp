@@ -1,3 +1,6 @@
+#include "AssetStores/Handle.h"
+#include "AssetStores/MaterialAsset.h"
+#include "AssetStores/MeshAsset.h"
 #include "RenderingComponents/SceneDrawables.h"
 
 #include <gtest/gtest.h>

@@ -1,3 +1,4 @@
+#include "DataStructures/Box.h"
 #include "Support/GlmTesting.h"
 
 #include "Core/Raycaster.h"

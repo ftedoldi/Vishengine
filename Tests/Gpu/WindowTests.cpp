@@ -1,3 +1,4 @@
+#include "Core/Log.h"
 #include "Support/GlfwInput.h"
 #include "Support/GpuTest.h"
 #include "Support/LogTesting.h"

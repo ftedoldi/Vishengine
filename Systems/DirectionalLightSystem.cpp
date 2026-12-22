@@ -6,6 +6,7 @@
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/Transform.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 

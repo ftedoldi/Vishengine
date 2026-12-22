@@ -1,5 +1,16 @@
 // The GPU copy of the scene and the culling done by the compute shader.
 
+#include "AssetStores/Handle.h"
+#include "AssetStores/MeshAsset.h"
+#include "AssetStores/MeshStore.h"
+#include "Components/Material.h"
+#include "Components/Transforms/RelativeTransform.h"
+#include "Components/Transforms/TransformDirtyFlag.h"
+#include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/Transform.h"
+#include "Core/Log.h"
+#include "DataStructures/Box.h"
+#include "DataStructures/Plane.h"
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 #include "Support/LogTesting.h"

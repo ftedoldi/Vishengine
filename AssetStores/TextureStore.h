@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Handle.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "SlotMap.h"
 #include "Texture.h"

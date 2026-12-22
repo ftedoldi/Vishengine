@@ -1,8 +1,11 @@
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Gpu/GpuImage.h"
 #include "Platform/Gpu/GpuPipeline.h"
+#include "Platform/Gpu/GpuRenderTarget.h"
+#include "Platform/Gpu/GpuSampler.h"
 #include "Shaders/GlslShaders/Bindings.h"
 #include "Support/GpuTest.h"
 

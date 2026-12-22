@@ -2,6 +2,7 @@
 
 #include "Physics/Gpu/GpuParticleMirror.h"
 #include "Physics/Particles/ParticleRange.h"
+#include "Physics/Particles/ParticleSolver.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 

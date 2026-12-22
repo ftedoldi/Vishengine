@@ -1,6 +1,7 @@
 #include "RenderPipeline.h"
 
 #include "Platform/Profiler.h"
+#include "RenderingComponents/CameraBuffer.h"
 #include "ScopedTimer.h"
 #include "Systems/FramebufferSystem.h"
 #include "Systems/ShadowPassSystem.h"

@@ -1,10 +1,12 @@
 #include "EditorApplication.h"
 
 #include "Components/Camera/ActiveCameraTag.h"
+#include "Components/RenderingComponents.h"
 #include "Core/Log.h"
 #include "Core/RegistryBindings.h"
 #include "Core/RenderTargetFactory.h"
 #include "Editor/EditorCameraFactory.h"
+#include "Editor/EditorViewports.h"
 #include "Editor/Resources/DebugDrawSettings.h"
 #include "Editor/Resources/PendingSelection.h"
 #include "Editor/Resources/ScenePanelInputState.h"

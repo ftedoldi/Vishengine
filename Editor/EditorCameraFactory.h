@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Camera/CameraFactory.h"
+#include "Components/Camera/Camera.h"
 
 #include <entt/entt.hpp>
 #include <glm/vec3.hpp>

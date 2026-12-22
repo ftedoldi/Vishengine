@@ -7,8 +7,11 @@
 #include "Coordinates/Transform.h"
 #include "DataStructures/Plane.h"
 #include "Physics/Colliders/MovingSolids.h"
+#include "Physics/Colliders/Solid.h"
 #include "Physics/Colliders/TriangleBvh.h"
+#include "Physics/Constraints/DistanceConstraint.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
+#include "Physics/Particles/ParticleRange.h"
 #include "Physics/Particles/ParticleSolver.h"
 #include "Resources/PhysicsSettings.h"
 

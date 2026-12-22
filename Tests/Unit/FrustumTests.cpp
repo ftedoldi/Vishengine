@@ -1,3 +1,5 @@
+#include "DataStructures/Box.h"
+#include "DataStructures/Plane.h"
 #include "Support/GlmTesting.h"
 
 #include "DataStructures/Frustum.h"

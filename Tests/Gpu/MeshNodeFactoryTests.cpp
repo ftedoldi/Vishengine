@@ -1,5 +1,11 @@
 // The objects made from code: the same components as the loaded models, which use the same factory.
 
+#include "AssetStores/Handle.h"
+#include "AssetStores/MaterialAsset.h"
+#include "AssetStores/MaterialStore.h"
+#include "AssetStores/MeshAsset.h"
+#include "AssetStores/MeshStore.h"
+#include "Coordinates/Transform.h"
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 #include "Support/SceneTesting.h"

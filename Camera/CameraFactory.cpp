@@ -3,6 +3,7 @@
 #include "Components/Camera/GameCameraTag.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
+#include "Coordinates/Transform.h"
 #include "Core/TransformUtils.h"
 
 #pragma region Cameras

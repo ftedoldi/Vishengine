@@ -1,5 +1,6 @@
 #include "ContactFinder.h"
 
+#include "DataStructures/Plane.h"
 #include "Math/Geometry.h"
 #include "Physics/Colliders/Solid.h"
 #include "Physics/Particles/ParticleConstants.h"

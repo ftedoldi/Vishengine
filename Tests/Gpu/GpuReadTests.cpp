@@ -1,5 +1,6 @@
 // What the CPU reads back of the GPU: the reads that wait, of buffers and images, and GpuReadRequest, which does not.
 
+#include "Platform/Gpu/GpuFormat.h"
 #include "Support/GpuTest.h"
 
 #include "Platform/Gpu/GpuBuffer.h"

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Gpu/GpuImageLayouts.h"
 #include "Platform/Gpu/GpuImageRef.h"
 #include "Platform/Gpu/GpuSampler.h"

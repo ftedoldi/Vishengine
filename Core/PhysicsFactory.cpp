@@ -2,6 +2,7 @@
 
 #include "Components/BoundingBox.h"
 #include "Components/Physics/PlaneCollider.h"
+#include "DataStructures/Box.h"
 #include "TransformUtils.h"
 
 namespace {

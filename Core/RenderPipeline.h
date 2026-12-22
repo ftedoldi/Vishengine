@@ -1,8 +1,12 @@
 #pragma once
 
+#include "AssetStores/AssetLibrary.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuTimer.h"
+#include "RenderingComponents/FramebufferStore.h"
+#include "RenderingComponents/GpuScene.h"
 #include "RenderingComponents/RenderContext.h"
+#include "RenderingComponents/RenderShaders.h"
 #include "Systems/DebugPassSystem.h"
 #include "Systems/MeshPickSystem.h"
 #include "Systems/ScenePassSystem.h"

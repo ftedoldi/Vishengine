@@ -1,3 +1,4 @@
+#include "Coordinates/Transform.h"
 #include "Support/GlmTesting.h"
 #include "Support/SceneTesting.h"
 

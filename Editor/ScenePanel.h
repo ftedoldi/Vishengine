@@ -1,9 +1,11 @@
 #pragma once
 
+#include "AssetStores/Handle.h"
 #include "Editor/ImageTextures.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "EditorState.h"
 #include "IPanel.h"
+#include "Platform/Gpu/Framebuffer.h"
 
 #include "imgui.h"
 

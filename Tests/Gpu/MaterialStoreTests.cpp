@@ -1,3 +1,7 @@
+#include "AssetStores/Handle.h"
+#include "AssetStores/MaterialAsset.h"
+#include "AssetStores/TextureStore.h"
+#include "Components/Material.h"
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 

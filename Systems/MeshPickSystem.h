@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Platform/Gpu/GpuDevice.h"
 #include "RenderingComponents/MeshPicker.h"
 #include "RenderingComponents/RenderContext.h"
 

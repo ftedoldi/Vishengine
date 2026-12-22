@@ -1,5 +1,7 @@
 #include "SceneTesting.h"
 
+#include "DataStructures/Box.h"
+
 namespace SceneTesting {
 
 #pragma region Nodes

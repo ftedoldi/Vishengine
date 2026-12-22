@@ -1,3 +1,7 @@
+#include "Core/Raycaster.h"
+#include "DataStructures/Box.h"
+#include "DataStructures/Frustum.h"
+#include "DataStructures/Plane.h"
 #include "Support/GlmTesting.h"
 
 #include "Components/BoundingBox.h"

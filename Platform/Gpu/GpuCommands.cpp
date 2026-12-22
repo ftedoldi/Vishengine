@@ -1,6 +1,8 @@
 #include "GpuCommands.h"
 
+#include "Platform/Gpu/GpuBindingLayout.h"
 #include "Platform/Gpu/GpuBindings.h"
+#include "Platform/Gpu/GpuImageRef.h"
 #include "Platform/Gpu/VulkanBarriers.h"
 #include "Platform/Gpu/VulkanTypes.h"
 #include "Shaders/GlslShaders/ComputeGroups.h"

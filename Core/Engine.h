@@ -1,12 +1,15 @@
 #pragma once
 
 #include "AssetStores/AssetLibrary.h"
+#include "AssetStores/Handle.h"
 #include "Events/WindowEvents.h"
 #include "FrameClock.h"
 #include "InputManager.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
+#include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuSwapchain.h"
+#include "Platform/Gpu/VulkanInstance.h"
 #include "RenderPipeline.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"

@@ -9,6 +9,7 @@
 #include "Components/Name.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/Transform.h"
 #include "Core/LightFactory.h"
 #include "Core/PhysicsFactory.h"
 #include "Core/TransformUtils.h"

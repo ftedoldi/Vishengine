@@ -1,5 +1,6 @@
 #include "Texture.h"
 
+#include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Paths.h"
 
 #define STB_IMAGE_IMPLEMENTATION

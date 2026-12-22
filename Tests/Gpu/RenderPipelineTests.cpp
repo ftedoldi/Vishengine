@@ -1,5 +1,18 @@
 // Renders small scenes and checks the resulting pixels.
 
+#include "AssetStores/Handle.h"
+#include "AssetStores/MaterialAsset.h"
+#include "AssetStores/MeshStore.h"
+#include "Camera/CameraFactory.h"
+#include "Components/Material.h"
+#include "Components/Transforms/RelativeTransform.h"
+#include "Components/Transforms/TransformDirtyFlag.h"
+#include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/Transform.h"
+#include "Core/Log.h"
+#include "Core/Raycaster.h"
+#include "Platform/Gpu/Framebuffer.h"
+#include "Platform/Gpu/GpuFormat.h"
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 #include "Support/LogTesting.h"

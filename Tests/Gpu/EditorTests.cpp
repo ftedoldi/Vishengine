@@ -1,5 +1,15 @@
 // The editor panels that display framebuffers, and the whole editor.
 
+#include "AssetStores/Handle.h"
+#include "Components/Transforms/RelativeTransform.h"
+#include "Components/Transforms/TransformDirtyFlag.h"
+#include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/Transform.h"
+#include "Editor/EditorState.h"
+#include "Editor/EditorViewports.h"
+#include "Platform/Gpu/Framebuffer.h"
+#include "Platform/Gpu/GpuFormat.h"
+#include "Platform/Gpu/GpuImage.h"
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 #include "Support/ImGuiHarness.h"

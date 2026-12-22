@@ -3,6 +3,7 @@
 #include "Components/Material.h"
 #include "Components/Mesh.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/Transform.h"
 
 #include <entt/entt.hpp>
 

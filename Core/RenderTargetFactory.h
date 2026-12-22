@@ -1,6 +1,8 @@
 #pragma once
 
+#include "AssetStores/Handle.h"
 #include "Components/RenderingComponents.h"
+#include "Platform/Gpu/Framebuffer.h"
 
 #include <entt/entt.hpp>
 

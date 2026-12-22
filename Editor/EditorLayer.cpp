@@ -1,5 +1,6 @@
 #include "EditorLayer.h"
 
+#include "Editor/IPanel.h"
 #include "EditorTheme.h"
 #include "EditorWidgets.h"
 #include "Events/ApplicationEvents.h"

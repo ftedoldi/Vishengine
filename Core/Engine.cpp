@@ -3,6 +3,7 @@
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Name.h"
+#include "Coordinates/Transform.h"
 #include "LightFactory.h"
 #include "Log.h"
 #include "ModelLoader.h"

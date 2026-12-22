@@ -1,5 +1,7 @@
 // End-to-end: runs the real applications (the editor, and the game without it) for a moment.
 
+#include "Core/Engine.h"
+#include "Core/Log.h"
 #include "Support/GlfwInput.h"
 #include "Support/GpuTest.h"
 #include "Support/LogTesting.h"

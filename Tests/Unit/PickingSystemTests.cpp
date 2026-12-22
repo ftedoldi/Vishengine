@@ -1,3 +1,8 @@
+#include "Camera/CameraFactory.h"
+#include "Components/Camera/Camera.h"
+#include "Components/Transforms/RelativeTransform.h"
+#include "Components/Transforms/TransformDirtyFlag.h"
+#include "Core/Raycaster.h"
 #include "Support/GlmTesting.h"
 #include "Support/SceneTesting.h"
 

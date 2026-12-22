@@ -3,6 +3,7 @@
 #include "Platform/Gpu/GpuBindingLayout.h"
 #include "Platform/Gpu/GpuConstants.h"
 #include "Platform/Gpu/GpuRetirementQueue.h"
+#include "Platform/Gpu/GpuSampler.h"
 #include "Platform/Gpu/GpuSamplerCache.h"
 #include "Platform/Gpu/GpuSubmissions.h"
 #include "Platform/Gpu/VulkanDevice.h"

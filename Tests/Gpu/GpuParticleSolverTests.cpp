@@ -1,5 +1,11 @@
 // The solver on the GPU: it moves its particles as the one on the CPU does, which is tested against the physics (ParticleSolverTests).
 
+#include "Core/Log.h"
+#include "DataStructures/Plane.h"
+#include "Physics/Colliders/Solid.h"
+#include "Physics/Constraints/DistanceConstraint.h"
+#include "Physics/Particles/ParticleRange.h"
+#include "Physics/Particles/ParticleSolverSettings.h"
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 #include "Support/LogTesting.h"

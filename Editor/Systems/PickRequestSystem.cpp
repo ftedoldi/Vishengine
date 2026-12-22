@@ -4,6 +4,7 @@
 #include "Components/MeshNode.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
+#include "Coordinates/Transform.h"
 #include "Core/Raycaster.h"
 #include "DataStructures/Octree.h"
 #include "Editor/Components/EditorCameraTag.h"

@@ -1,5 +1,9 @@
 #pragma once
 
+#include "AssetStores/Handle.h"
+#include "AssetStores/MaterialAsset.h"
+#include "AssetStores/MaterialStore.h"
+#include "AssetStores/MeshStore.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "RenderingComponents/SceneData.h"

@@ -3,6 +3,7 @@
 #include "AssetHolder.h"
 #include "Components/Material.h"
 #include "ComponentReferences.h"
+#include "Handle.h"
 #include "MaterialAsset.h"
 #include "SlotMap.h"
 #include "TextureStore.h"

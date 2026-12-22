@@ -1,5 +1,7 @@
 #include "Physics/Gpu/GpuParticleConstants.h"
 #include "Physics/Gpu/GpuParticleMirror.h"
+#include "Physics/Particles/ParticleRange.h"
+#include "Physics/Particles/ParticleSolver.h"
 
 #include <gtest/gtest.h>
 

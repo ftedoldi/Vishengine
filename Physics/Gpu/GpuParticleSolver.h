@@ -2,6 +2,8 @@
 
 #include "DataStructures/Plane.h"
 #include "DataStructures/RangeAllocator.h"
+#include "Physics/Colliders/Solid.h"
+#include "Physics/Constraints/DistanceConstraint.h"
 #include "Physics/Gpu/GpuColliders.h"
 #include "Physics/Gpu/GpuConstraints.h"
 #include "Physics/Gpu/GpuContacts.h"
@@ -9,6 +11,7 @@
 #include "Physics/Gpu/GpuParticleBuffers.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Physics/Particles/ParticleSolver.h"
+#include "Physics/Particles/ParticleSolverSettings.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"

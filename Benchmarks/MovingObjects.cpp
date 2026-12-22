@@ -3,9 +3,12 @@
 // For each number: nothing moves, a tenth of the objects sway, all of them sway, all of them fall (they go from a cell of the
 // octree to another more often). The times are medians, in milliseconds.
 
+#include "AssetStores/Handle.h"
+#include "AssetStores/MaterialAsset.h"
 #include "AssetStores/MeshShapes.h"
 #include "Camera/CameraFactory.h"
 #include "Components/Camera/ActiveCameraTag.h"
+#include "Coordinates/Transform.h"
 #include "Core/Engine.h"
 #include "Core/MeshNodeFactory.h"
 #include "Core/RenderTargetFactory.h"

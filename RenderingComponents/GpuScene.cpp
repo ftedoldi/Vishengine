@@ -3,7 +3,9 @@
 #include "Components/Material.h"
 #include "Components/Mesh.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "DataStructures/Plane.h"
 #include "Platform/Gpu/GpuCommands.h"
+#include "RenderingComponents/SceneData.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <algorithm>

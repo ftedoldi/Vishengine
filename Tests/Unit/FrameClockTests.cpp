@@ -1,5 +1,7 @@
 #include "Core/FrameClock.h"
 #include "Core/FrameConstants.h"
+#include "Resources/FrameTime.h"
+#include "Resources/SimulationSettings.h"
 
 #include <gtest/gtest.h>
 

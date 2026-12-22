@@ -1,3 +1,12 @@
+#include "Components/BoundingBox.h"
+#include "Components/MeshNode.h"
+#include "Components/Relationship.h"
+#include "Components/Transforms/RelativeTransform.h"
+#include "Components/Transforms/TransformDirtyFlag.h"
+#include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/Transform.h"
+#include "DataStructures/Box.h"
+#include "Editor/EditorCameraFactory.h"
 #include "Support/GlmTesting.h"
 #include "Support/SceneTesting.h"
 

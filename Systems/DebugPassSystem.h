@@ -1,8 +1,10 @@
 #pragma once
 
+#include "Platform/Gpu/GpuDevice.h"
 #include "RenderingComponents/LineDrawer.h"
 #include "RenderingComponents/ParticleLineDrawer.h"
 #include "RenderingComponents/RenderContext.h"
+#include "RenderingComponents/RenderShaders.h"
 
 #include <entt/entt.hpp>
 

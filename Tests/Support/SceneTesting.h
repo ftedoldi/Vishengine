@@ -9,6 +9,7 @@
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/Transform.h"
 
 #include <entt/entt.hpp>
 

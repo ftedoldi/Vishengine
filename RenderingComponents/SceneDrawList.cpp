@@ -1,5 +1,7 @@
 #include "SceneDrawList.h"
 
+#include "AssetStores/MeshAsset.h"
+
 #include <algorithm>
 #include <iterator>
 #include <map>

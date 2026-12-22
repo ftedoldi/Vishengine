@@ -1,5 +1,6 @@
 #include "MeshPicker.h"
 
+#include "AssetStores/MaterialAsset.h"
 #include "DataStructures/Frustum.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"

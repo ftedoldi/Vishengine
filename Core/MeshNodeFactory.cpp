@@ -5,6 +5,7 @@
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "DataStructures/Box.h"
 #include "TransformUtils.h"
 
 #include <cassert>

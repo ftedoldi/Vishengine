@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Raycaster.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuHostBuffer.h"
 #include "Platform/Gpu/GpuImage.h"
 #include "RenderingComponents/RenderContext.h"

@@ -9,6 +9,7 @@
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/Transform.h"
 #include "EditorDragDrop.h"
 #include "Editor/EditorSelection.h"
 #include "Core/TransformUtils.h"

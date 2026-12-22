@@ -6,6 +6,8 @@
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Coordinates/CoordinateUtils.h"
+#include "Coordinates/Transform.h"
+#include "DataStructures/Box.h"
 #include "TransformUtils.h"
 
 namespace LightFactory {

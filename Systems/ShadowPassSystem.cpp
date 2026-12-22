@@ -1,5 +1,7 @@
 #include "ShadowPassSystem.h"
 
+#include "Components/RenderingComponents.h"
+#include "Coordinates/Transform.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"

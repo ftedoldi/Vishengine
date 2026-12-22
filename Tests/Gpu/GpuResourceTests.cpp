@@ -1,5 +1,15 @@
 // Framebuffers, buffers, meshes, textures, GPU timers and lines.
 
+#include "AssetStores/Handle.h"
+#include "AssetStores/MeshAsset.h"
+#include "Components/Material.h"
+#include "Components/Mesh.h"
+#include "Coordinates/Transform.h"
+#include "Core/Log.h"
+#include "Physics/Constraints/DistanceConstraint.h"
+#include "Platform/Gpu/GpuFormat.h"
+#include "Platform/Gpu/GpuImage.h"
+#include "Platform/Gpu/GpuSampler.h"
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 #include "Support/LogTesting.h"

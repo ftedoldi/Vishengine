@@ -1,5 +1,8 @@
 // The meshes of the cloths: made once, with a vertex for each particle, and moved at every frame where ClothShapes says the particles are.
 
+#include "AssetStores/MeshStore.h"
+#include "Coordinates/Transform.h"
+#include "DataStructures/Box.h"
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 

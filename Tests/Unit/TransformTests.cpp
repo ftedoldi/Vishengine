@@ -1,3 +1,4 @@
+#include "DataStructures/Box.h"
 #include "Support/GlmTesting.h"
 
 #include "Components/BoundingBox.h"

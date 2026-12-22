@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AssetStores/Handle.h"
 #include "AssetStores/SlotMap.h"
 #include "Platform/Gpu/Framebuffer.h"
 

@@ -1,5 +1,6 @@
 #include "GpuParticleSolver.h"
 
+#include "Physics/Gpu/GpuParticleMirror.h"
 #include "Physics/Gpu/GpuStepUniforms.h"
 #include "Physics/Particles/ParticleConstants.h"
 #include "Platform/Gpu/GpuCommands.h"

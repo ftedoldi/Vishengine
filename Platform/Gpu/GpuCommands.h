@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Platform/Gpu/GpuBoundBuffer.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuBufferHazards.h"
 #include "Platform/Gpu/GpuConstants.h"

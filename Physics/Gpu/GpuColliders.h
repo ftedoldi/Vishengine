@@ -3,6 +3,7 @@
 #include "DataStructures/Plane.h"
 #include "Physics/Colliders/MovingPlanes.h"
 #include "Physics/Colliders/MovingSolids.h"
+#include "Physics/Colliders/Solid.h"
 #include "Physics/Gpu/GpuTriangleTrees.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"

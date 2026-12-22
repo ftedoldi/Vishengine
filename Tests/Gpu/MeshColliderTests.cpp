@@ -1,6 +1,7 @@
 // The meshes of a node as colliders of the particles, in the scene: PhysicsSystem reads their triangles from the store of the
 // meshes, which is on the GPU, and gives them to its solver, the one on the GPU or the one on the CPU.
 
+#include "Coordinates/Transform.h"
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 

@@ -1,5 +1,7 @@
 // Console, Profiler, Content Browser and Toolbar.
 
+#include "Editor/EditorState.h"
+#include "Support/ImGuiHarness.h"
 #include "Support/LogTesting.h"
 #include "Support/PanelTest.h"
 #include "Support/TempDirectory.h"

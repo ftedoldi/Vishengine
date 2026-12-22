@@ -2,6 +2,9 @@
 // that the system simulates on the CPU, which is tested against the physics (PhysicsSystemTests). Not what several particles
 // do when they touch each other, which the two solvers do in different ways: see GpuParticleSolver.
 
+#include "Coordinates/Transform.h"
+#include "Physics/Constraints/DistanceConstraint.h"
+#include "Physics/Particles/ParticleRange.h"
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 
