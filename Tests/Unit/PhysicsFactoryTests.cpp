@@ -47,6 +47,25 @@ TEST(PhysicsFactory, TheBoxHoldsAllTheColliders) {
     EXPECT_VEC3_NEAR(BoxOf(registry, entity).Max, glm::vec3(2.f, 1.25f, 0.5f), 0.f);
 }
 
+TEST(PhysicsFactory, TheBoxHoldsTheCollidersThatAreLeft) {
+    entt::registry registry{};
+    const auto entity{registry.create()};
+    PhysicsFactory::AddSphereCollider(registry, entity, {.Radius = 3.f});
+    PhysicsFactory::AddBoxCollider(registry, entity, {.HalfSize = glm::vec3{2.f}});
+    PhysicsFactory::AddCapsuleCollider(registry, entity, {.Radius = 0.5f, .HalfHeight = 0.5f});
+    PhysicsFactory::RemoveSphereCollider(registry, entity);
+    EXPECT_FALSE(registry.all_of<SphereCollider>(entity));
+    EXPECT_VEC3_NEAR(BoxOf(registry, entity).Max, glm::vec3{2.f}, 0.f);
+    PhysicsFactory::RemoveBoxCollider(registry, entity);
+    EXPECT_FALSE(registry.all_of<BoxCollider>(entity));
+    EXPECT_VEC3_NEAR(BoxOf(registry, entity).Max, glm::vec3(0.5f, 1.f, 0.5f), 0.f);
+    // Nothing is left: still something to click on.
+    PhysicsFactory::RemoveCapsuleCollider(registry, entity);
+    EXPECT_FALSE(registry.all_of<CapsuleCollider>(entity));
+    EXPECT_VEC3_NEAR(BoxOf(registry, entity).Min, glm::vec3{-0.1f}, 0.f);
+    EXPECT_VEC3_NEAR(BoxOf(registry, entity).Max, glm::vec3{0.1f}, 0.f);
+}
+
 TEST(PhysicsFactory, ATinyColliderLeavesARopeEasyToPick) {
     entt::registry registry{};
     const auto entity{registry.create()};
@@ -64,9 +83,11 @@ TEST(PhysicsFactory, AMeshNodeKeepsTheBoxOfItsMeshes) {
     static_cast<void>(SceneTesting::AddMeshEntity(registry, node));
     PhysicsFactory::AddSphereCollider(registry, node, {.Radius = 0.5f});
     EXPECT_VEC3_NEAR(BoxOf(registry, node).Max, glm::vec3{4.f}, 0.f);
+    PhysicsFactory::RemoveSphereCollider(registry, node);
+    EXPECT_VEC3_NEAR(BoxOf(registry, node).Max, glm::vec3{4.f}, 0.f);
 }
 
-TEST(PhysicsFactory, AColliderThatGrowsIsFoundWhereItIsNow) {
+TEST(PhysicsFactory, AColliderThatGrowsOrGoesIsFoundWhereItIsNow) {
     entt::registry registry{};
     const auto entity{registry.create()};
     PhysicsFactory::AddSphereCollider(registry, entity, {.Radius = 0.5f});
@@ -87,4 +108,9 @@ TEST(PhysicsFactory, AColliderThatGrowsIsFoundWhereItIsNow) {
     ASSERT_TRUE(hit);
     EXPECT_EQ(hit->Entity, entity);
     EXPECT_NEAR(hit->Distance, 7.f, 1e-4f);
+
+    PhysicsFactory::RemoveSphereCollider(registry, entity);
+    transforms.Update(registry);
+    spatial.Update(registry);
+    EXPECT_FALSE(tree.Raycast(ray, registry)) << "no longer there";
 }

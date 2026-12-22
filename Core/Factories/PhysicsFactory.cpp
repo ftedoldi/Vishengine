@@ -16,7 +16,9 @@ void FitBoxToColliders(entt::registry& registry, const entt::entity entity) {
     if (registry.all_of<MeshNode>(entity)) {
         return;
     }
-    auto bounds{registry.any_of<Rope, Cloth, LooseParticles>(entity) ? PickingBox : Box::Empty()};
+    // Small around the entity of an object, and when its last collider is gone.
+    const auto hasShape{registry.any_of<SphereCollider, BoxCollider, CapsuleCollider>(entity)};
+    auto bounds{!hasShape || registry.any_of<Rope, Cloth, LooseParticles>(entity) ? PickingBox : Box::Empty()};
     if (const auto* const sphere{registry.try_get<const SphereCollider>(entity)}) {
         bounds.Grow(Box{glm::vec3{-sphere->Radius}, glm::vec3{sphere->Radius}});
     }
@@ -83,6 +85,24 @@ void AddCapsuleCollider(entt::registry& registry, const entt::entity entity, con
 
 void AddMeshCollider(entt::registry& registry, const entt::entity entity) {
     registry.get_or_emplace<MeshCollider>(entity);
+    TransformUtils::AddTransform(registry, entity);
+}
+
+void RemoveSphereCollider(entt::registry& registry, const entt::entity entity) {
+    registry.remove<SphereCollider>(entity);
+    FitBoxToColliders(registry, entity);
+    TransformUtils::AddTransform(registry, entity);
+}
+
+void RemoveBoxCollider(entt::registry& registry, const entt::entity entity) {
+    registry.remove<BoxCollider>(entity);
+    FitBoxToColliders(registry, entity);
+    TransformUtils::AddTransform(registry, entity);
+}
+
+void RemoveCapsuleCollider(entt::registry& registry, const entt::entity entity) {
+    registry.remove<CapsuleCollider>(entity);
+    FitBoxToColliders(registry, entity);
     TransformUtils::AddTransform(registry, entity);
 }
 

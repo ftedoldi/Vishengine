@@ -278,6 +278,16 @@ TEST_F(InspectorPanelTest, TheBoxFollowsASphereColliderThatIsEdited) {
     EXPECT_TRUE(IsDirty()) << "the octree takes the new box with the transform";
 }
 
+TEST_F(InspectorPanelTest, TheBoxFollowsASphereColliderThatIsRemoved) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddBoxCollider(Registry, entity, {.HalfSize = glm::vec3{0.5f}});
+    PhysicsFactory::AddSphereCollider(Registry, entity, {.Radius = 3.f});
+    Inspect(entity);
+    RemoveComponent("Sphere Collider");
+    EXPECT_FALSE(Registry.all_of<SphereCollider>(entity));
+    EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(entity).Box.Max, glm::vec3{0.5f}, 0.f) << "the box collider is left";
+}
+
 TEST_F(InspectorPanelTest, TheSidesOfABoxColliderAreNeverZero) {
     const auto entity{SceneTesting::MakeNode(Registry)};
     PhysicsFactory::AddBoxCollider(Registry, entity, {.HalfSize = {1.f, 1.f, 1.f}});

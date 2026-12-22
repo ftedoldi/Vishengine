@@ -293,7 +293,7 @@ void DrawColliderComponents(const entt::entity entity, entt::registry& registry)
             }
         }
         if (removeRequested) {
-            registry.remove<SphereCollider>(entity);
+            PhysicsFactory::RemoveSphereCollider(registry, entity);
         }
     }
     if (registry.all_of<BoxCollider>(entity)) {
@@ -313,7 +313,7 @@ void DrawColliderComponents(const entt::entity entity, entt::registry& registry)
             }
         }
         if (removeRequested) {
-            registry.remove<BoxCollider>(entity);
+            PhysicsFactory::RemoveBoxCollider(registry, entity);
         }
     }
     if (registry.all_of<MeshCollider>(entity)) {
@@ -346,7 +346,7 @@ void DrawColliderComponents(const entt::entity entity, entt::registry& registry)
             }
         }
         if (removeRequested) {
-            registry.remove<CapsuleCollider>(entity);
+            PhysicsFactory::RemoveCapsuleCollider(registry, entity);
         }
     }
 }

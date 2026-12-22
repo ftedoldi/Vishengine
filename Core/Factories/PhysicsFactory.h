@@ -88,6 +88,30 @@ void AddCapsuleCollider(entt::registry& registry, entt::entity entity, const Cap
  */
 void AddMeshCollider(entt::registry& registry, entt::entity entity);
 
+/**
+ * \brief Takes the sphere that the particles do not go into away from an entity. The box that it is picked with holds
+ *  the colliders that are left, and is a small one around it when there are none.
+ * \param registry The registry of the scene.
+ * \param entity The entity in the center of the sphere.
+ */
+void RemoveSphereCollider(entt::registry& registry, entt::entity entity);
+
+/**
+ * \brief Takes the box that the particles do not go into away from an entity. The box that it is picked with holds
+ *  the colliders that are left, and is a small one around it when there are none.
+ * \param registry The registry of the scene.
+ * \param entity The entity in the center of the box.
+ */
+void RemoveBoxCollider(entt::registry& registry, entt::entity entity);
+
+/**
+ * \brief Takes the capsule that the particles do not go into away from an entity. The box that it is picked with holds
+ *  the colliders that are left, and is a small one around it when there are none.
+ * \param registry The registry of the scene.
+ * \param entity The entity in the center of the capsule.
+ */
+void RemoveCapsuleCollider(entt::registry& registry, entt::entity entity);
+
 #pragma endregion
 
 }
