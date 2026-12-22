@@ -51,7 +51,7 @@ protected:
             .type("Cloth")
             .data<&Cloth::Mass>("Mass")
             .data<&Cloth::Radius>("Radius")
-            .data<&Cloth::IsOnGpu>("IsOnGpu");
+            .data<&Cloth::CollidesWithItself>("CollidesWithItself");
         // What the game would write for its own.
         entt::meta_factory<Worker>{}
             .type("Worker")
@@ -70,7 +70,7 @@ protected:
 
 TEST_F(ReflectionTest, DescribesAComponentOfTheEngine) {
     Cloth cloth{};
-    EXPECT_EQ(DescribeComponent(entt::forward_as_meta(cloth)), "Cloth\n  Mass = 0.5\n  Radius = 0.02\n  IsOnGpu = false\n");
+    EXPECT_EQ(DescribeComponent(entt::forward_as_meta(cloth)), "Cloth\n  Mass = 0.5\n  Radius = 0.02\n  CollidesWithItself = true\n");
 }
 
 TEST_F(ReflectionTest, DescribesAComponentOfTheGameWithTheSameCode) {

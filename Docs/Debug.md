@@ -18,19 +18,19 @@ code needs, it publishes as data:
 
 | What is shown | Published by | As | Drawn by |
 |---|---|---|---|
-| Particles and constraints of the CPU solver | `PhysicsSystem` | `PhysicsState`: spans into its arrays | `PhysicsDebugSystem`, in `DebugLines` |
-| Particles and constraints of the GPU solver | `PhysicsSystem` | `PhysicsState::Gpu`: pointers to its buffers | `PhysicsDebugSystem`, as `ParticleLines` for `DebugPassSystem` |
-| Solids | `PhysicsSystem` | `PhysicsState::Solids`: the ones it collides with, meshes included | `PhysicsDebugSystem` |
+| Particles and constraints of the simulation | `PhysicsSystem` | `PhysicsState`: spans into its arrays | `PhysicsDebugSystem`, in `DebugLines` |
+| Particles and constraints of the effects | `PhysicsEffectsSystem` | `PhysicsEffectsState`: pointers to its buffers | `PhysicsDebugSystem`, as `ParticleLines` for `DebugPassSystem` |
+| Solids | `PhysicsSystem` | `PhysicsColliders`: the ones that the particles collide with, meshes included | `PhysicsDebugSystem` |
 | Planes | nobody: they are already components | `PlaneCollider` and the transform | `PhysicsDebugSystem` |
 | The ray of a click in the viewport | `PickRequestSystem` | `ViewportClick`, for the frame of the click | `PickingRaySystem` of the editor |
 | What a frustum keeps | `GpuScene` | `Cull`, `ReadCullingCounts()` | `DebugPassSystem` |
 
-The spans of `PhysicsState` cost nothing, but are valid only until the next update of the physics, which empties them when it is
-destroyed. The physics also says which buffer of the GPU has all its constraints in order, for the lines: the solver sends them
+The spans of `PhysicsState` and `PhysicsColliders` cost nothing, but are valid only until the next update of the physics, which empties
+them when it is destroyed. The effects also say which buffer of the GPU has all its constraints in order, for the lines: the solver sends them
 there again when they change, also with the lines off, beside the colored ones it steps with.
 
-`PhysicsState` and `ViewportClick` are not debug code: they say what the physics simulates and where a click picks, for whoever
-wants to know, as `ClothShapes` says where the cloths are.
+`PhysicsState`, `PhysicsEffectsState`, `PhysicsColliders` and `ViewportClick` are not debug code: they say what the physics simulates and
+where a click picks, for whoever wants to know, as `ClothShapes` says where the cloths are.
 
 ## The folders
 

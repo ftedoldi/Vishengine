@@ -145,20 +145,19 @@ void VE::PhysicsDraw::AddSolid(DebugLines& lines, const Solid& solid, const glm:
     std::visit([&](const auto& shape) { DrawShape(lines, solid, center, shape); }, solid.Shape);
 }
 
-ParticleLines VE::PhysicsDraw::MakeParticleLines(const PhysicsState& state) {
-    const auto& gpu{state.Gpu};
-    if (gpu.ParticleCount == 0) {
+ParticleLines VE::PhysicsDraw::MakeParticleLines(const PhysicsEffectsState& effects) {
+    if (effects.ParticleCount == 0) {
         return {};
     }
     // Also the free places: particles that do not collide, constraints of no length.
-    return {.PositionBuffer = gpu.PositionBuffer,
-            .PreviousPositionBuffer = gpu.PreviousPositionBuffer,
-            .RadiusBuffer = gpu.RadiusBuffer,
-            .ConstraintBuffer = gpu.ConstraintBuffer,
-            .ParticleCount = gpu.ParticleCount,
-            .ConstraintCount = gpu.ConstraintCount,
-            .Alpha = state.Alpha,
-            .Origin = state.Origin,
+    return {.PositionBuffer = effects.PositionBuffer,
+            .PreviousPositionBuffer = effects.PreviousPositionBuffer,
+            .RadiusBuffer = effects.RadiusBuffer,
+            .ConstraintBuffer = effects.ConstraintBuffer,
+            .ParticleCount = effects.ParticleCount,
+            .ConstraintCount = effects.ConstraintCount,
+            .Alpha = effects.Alpha,
+            .Origin = effects.Origin,
             .ConstraintColor = ConstraintColor,
             .ParticleColor = ParticleColor};
 }

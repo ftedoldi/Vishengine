@@ -10,10 +10,4 @@ struct ParticleBody {
     ParticleRange Particles{};
 
     ConstraintRange Constraints{};
-
-    /**
-     * \brief Whether they are simulated on the GPU. The ranges of the GPU mean nothing on the CPU, and the other way
-     *  around.
-     */
-    bool IsOnGpu{false};
 };

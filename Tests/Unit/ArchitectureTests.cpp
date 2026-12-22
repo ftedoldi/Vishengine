@@ -149,7 +149,22 @@ TEST(Architecture, OnlyThePhysicsMakesTheBodies) {
         if (file.Path.stem() != "PhysicsSystem") {
             file.Forbid(R"(emplace\w*<\s*ParticleBody\s*>)", "Add a Rope (with PhysicsFactory): PhysicsSystem makes its particles, and their ParticleBody.");
         }
+        if (file.Path.stem() != "PhysicsEffectsSystem") {
+            file.Forbid(R"(emplace\w*<\s*EffectBody\s*>)", "Add a Rope and a PhysicsEffectTag: PhysicsEffectsSystem makes its particles, and their EffectBody.");
+        }
     }
+}
+
+// The colliders go one way: from the simulation, which the game reads, to the effects, which are only seen. See Docs/Physics.md.
+TEST(Architecture, TheSimulationDoesNotKnowTheEffects) {
+    auto systems{0};
+    for (const auto& file : ReadFolder("Systems")) {
+        if (file.Path.stem() == "PhysicsSystem") {
+            ++systems;
+            file.Forbid(R"(#include "(Physics/Gpu/|Platform/|Components/Physics/EffectBody|Resources/PhysicsEffectsState)[^"]*")", "The effects read what the simulation publishes, not the other way.");
+        }
+    }
+    EXPECT_EQ(systems, 2) << "its header and its source";
 }
 
 TEST(Architecture, VisibleObjectsAreOnlyMadeByTheirFactory) {

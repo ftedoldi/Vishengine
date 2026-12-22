@@ -1,5 +1,5 @@
-// The physics in the scene with the solver on the GPU: the objects are simulated there, and drawn as the ones of the same scene
-// that the system simulates on the CPU, which is tested against the physics (PhysicsSystemTests). Not what several particles
+// The physics effects in the scene: they are simulated on the GPU, and drawn as the objects of the same scene that are not effects,
+// which are on the CPU and are tested against the physics (PhysicsSystemTests). Not what several particles
 // do when they touch each other, which the two solvers do in different ways: see GpuParticleSolver.
 
 #include "Coordinates/Transform.h"
@@ -9,8 +9,10 @@
 #include "Support/GpuTest.h"
 
 #include "Components/Physics/Cloth.h"
+#include "Components/Physics/EffectBody.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/ParticleBody.h"
+#include "Components/Physics/PhysicsEffectTag.h"
 #include "Components/Physics/Rope.h"
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
@@ -24,8 +26,11 @@
 #include "Resources/FrameTime.h"
 #include "Debug/Draw/ParticleLines.h"
 #include "Debug/Systems/PhysicsDebugSystem.h"
+#include "Resources/PhysicsColliders.h"
+#include "Resources/PhysicsEffectsState.h"
 #include "Resources/PhysicsSettings.h"
 #include "Resources/PhysicsState.h"
+#include "Systems/PhysicsEffectsSystem.h"
 #include "Systems/PhysicsSystem.h"
 
 #include <entt/entt.hpp>
@@ -58,7 +63,7 @@ constexpr Cloth LooseCloth{.Size = {1.f, 1.f}, .Segments = {8, 8}, .Mass = 0.5f,
 // difference measured in these tests is 2.7e-5 m (40 m from the origin), and 0 for what falls flat and lies on a floor.
 constexpr float Near{1e-4f};
 
-// A scene, and the system that simulates it.
+// A scene, and the systems that simulate it.
 struct World {
     entt::registry Registry{};
     PhysicsSettings& Settings{Registry.ctx().emplace<PhysicsSettings>()};
@@ -67,9 +72,14 @@ struct World {
     ParticleLines& Lines{Registry.ctx().emplace<ParticleLines>()};
     ClothShapes& Shapes{Registry.ctx().emplace<ClothShapes>()};
     PhysicsState& State{Registry.ctx().emplace<PhysicsState>()};
+    PhysicsColliders& Colliders{Registry.ctx().emplace<PhysicsColliders>()};
+    PhysicsEffectsState& EffectsState{Registry.ctx().emplace<PhysicsEffectsState>()};
 
-    // After the registry it is connected to: destroyed before.
+    // After the registry they are connected to: destroyed before.
     std::unique_ptr<PhysicsSystem> System{};
+
+    // Null in the scene without effects.
+    std::unique_ptr<PhysicsEffectsSystem> Effects{};
 };
 
 class GpuPhysicsSystemTest : public GpuTest {
@@ -80,7 +90,8 @@ protected:
             return;
         }
         GpuSolver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
-        Gpu.System = std::make_unique<PhysicsSystem>(Gpu.Registry, GpuSolver.get());
+        Gpu.System = std::make_unique<PhysicsSystem>(Gpu.Registry);
+        Gpu.Effects = std::make_unique<PhysicsEffectsSystem>(Gpu.Registry, *GpuSolver);
         Cpu.System = std::make_unique<PhysicsSystem>(Cpu.Registry);
     }
 
@@ -92,10 +103,16 @@ protected:
         return entity;
     }
 
-    // The objects ask for the GPU: the scene without one has them on the CPU.
-    entt::entity MakeRope(const glm::vec3 position, Rope rope = {.Length = 2.f, .Segments = 4, .Mass = 1.f, .Radius = 0.f}) {
-        rope.IsOnGpu = true;
-        return InBoth([&](entt::registry& registry) {
+    // The same object in the two scenes, which is an effect in the one on the GPU.
+    template<typename Make>
+    entt::entity InBothAsEffect(const Make& make) {
+        const auto entity{InBoth(make)};
+        Gpu.Registry.emplace<PhysicsEffectTag>(entity);
+        return entity;
+    }
+
+    entt::entity MakeRope(const glm::vec3 position, const Rope& rope = {.Length = 2.f, .Segments = 4, .Mass = 1.f, .Radius = 0.f}) {
+        return InBothAsEffect([&](entt::registry& registry) {
             const auto entity{registry.create()};
             TransformUtils::AddTransform(registry, entity, Transform{position});
             PhysicsFactory::AddRope(registry, entity, rope);
@@ -103,9 +120,8 @@ protected:
         });
     }
 
-    entt::entity MakeCloth(const Transform& transform, Cloth cloth) {
-        cloth.IsOnGpu = true;
-        return InBoth([&](entt::registry& registry) {
+    entt::entity MakeCloth(const Transform& transform, const Cloth& cloth) {
+        return InBothAsEffect([&](entt::registry& registry) {
             const auto entity{registry.create()};
             TransformUtils::AddTransform(registry, entity, transform);
             PhysicsFactory::AddCloth(registry, entity, cloth);
@@ -113,9 +129,8 @@ protected:
         });
     }
 
-    entt::entity MakeLooseParticles(const glm::vec3 position, LooseParticles particles = {.Counts = {3, 3, 3}, .Radius = 0.1f, .Mass = 0.1f}) {
-        particles.IsOnGpu = true;
-        return InBoth([&](entt::registry& registry) {
+    entt::entity MakeLooseParticles(const glm::vec3 position, const LooseParticles& particles = {.Counts = {3, 3, 3}, .Radius = 0.1f, .Mass = 0.1f}) {
+        return InBothAsEffect([&](entt::registry& registry) {
             const auto entity{registry.create()};
             TransformUtils::AddTransform(registry, entity, Transform{position});
             PhysicsFactory::AddLooseParticles(registry, entity, particles);
@@ -181,6 +196,9 @@ protected:
             world->Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = Step, .FixedSteps = steps, .FixedStepSeconds = Step, .FixedStepAlpha = alpha});
             world->Debug.Lines.clear();
             world->System->Update(world->Registry);
+            if (world->Effects) {
+                world->Effects->Update(world->Registry);
+            }
             PhysicsDebugSystem::Update(world->Registry);
         }
     }
@@ -210,7 +228,7 @@ protected:
                 commands.Read(*drawn.ConstraintBuffer, 0, std::as_writable_bytes(std::span{constraints}));
             }
             const auto drawnAt{[&](const uint32_t particle) { return glm::mix(glm::vec3{before[particle]}, glm::vec3{now[particle]}, drawn.Alpha) + drawn.Origin; }};
-            Gpu.Registry.view<const ParticleBody>().each([&](const ParticleBody& body) {
+            Gpu.Registry.view<const EffectBody>().each([&](const EffectBody& body) {
                 for (auto i{body.Constraints.First}; i < body.Constraints.First + body.Constraints.Count; ++i) {
                     lines.push_back({drawnAt(constraints[i].First), drawnAt(constraints[i].Second), drawn.ConstraintColor, 0.f});
                 }
@@ -243,18 +261,27 @@ protected:
         return largest;
     }
 
-    // Where the particles of the cloths of a scene are drawn, one cloth after the other. The ones that are on the GPU are read from
-    // the buffers that ClothShapes names.
-    static std::vector<glm::vec3> DrawnClothParticles(const ClothShapes& shapes) {
-        auto positions{shapes.Positions};
-        for (const auto& [_, first, count] : shapes.GpuShapes) {
+    // The cloths of the scene on the GPU, and which particles of its buffers are theirs.
+    std::vector<ClothShapes::Shape> EffectCloths() {
+        std::vector<ClothShapes::Shape> cloths{};
+        for (const auto [entity, _, body] : Gpu.Registry.view<const Cloth, const EffectBody>().each()) {
+            cloths.push_back({.Entity = entity, .First = body.Particles.First, .Count = body.Particles.Count});
+        }
+        return cloths;
+    }
+
+    // Where the particles of these cloths are drawn, one cloth after the other: read from the buffers that PhysicsEffectsState names.
+    std::vector<glm::vec3> DrawnClothParticles() {
+        const auto& state{Gpu.EffectsState};
+        std::vector<glm::vec3> positions{};
+        for (const auto& [_, first, count] : EffectCloths()) {
             std::vector<glm::vec4> now(count);
             std::vector<glm::vec4> before(count);
             const auto offset{first * sizeof(glm::vec4)};
-            Device().GetCommands().Read(*shapes.GpuPositionBuffer, offset, std::as_writable_bytes(std::span{now}));
-            Device().GetCommands().Read(*shapes.GpuPreviousPositionBuffer, offset, std::as_writable_bytes(std::span{before}));
+            Device().GetCommands().Read(*state.PositionBuffer, offset, std::as_writable_bytes(std::span{now}));
+            Device().GetCommands().Read(*state.PreviousPositionBuffer, offset, std::as_writable_bytes(std::span{before}));
             for (uint32_t i{0}; i < count; ++i) {
-                positions.push_back(glm::mix(glm::vec3{before[i]}, glm::vec3{now[i]}, shapes.GpuAlpha) + shapes.GpuOrigin);
+                positions.push_back(glm::mix(glm::vec3{before[i]}, glm::vec3{now[i]}, state.Alpha) + state.Origin);
             }
         }
         return positions;
@@ -262,15 +289,16 @@ protected:
 
     // The same as for the lines, of the particles of the cloths as they are drawn.
     float LargestShapeDifference() {
-        const auto positions{DrawnClothParticles(Gpu.Shapes)};
+        const auto positions{DrawnClothParticles()};
+        const auto cloths{EffectCloths()};
         const auto& expected{Cpu.Shapes};
         EXPECT_FALSE(expected.Positions.empty());
         // The same cloths in the same order: all on the GPU in a scene, all on the CPU in the other.
         EXPECT_TRUE(Gpu.Shapes.Shapes.empty());
-        EXPECT_EQ(Gpu.Shapes.GpuShapes.size(), expected.Shapes.size());
-        for (auto i{0uz}; i < std::min(Gpu.Shapes.GpuShapes.size(), expected.Shapes.size()); ++i) {
-            EXPECT_EQ(Gpu.Shapes.GpuShapes[i].Entity, expected.Shapes[i].Entity);
-            EXPECT_EQ(Gpu.Shapes.GpuShapes[i].Count, expected.Shapes[i].Count);
+        EXPECT_EQ(cloths.size(), expected.Shapes.size());
+        for (auto i{0uz}; i < std::min(cloths.size(), expected.Shapes.size()); ++i) {
+            EXPECT_EQ(cloths[i].Entity, expected.Shapes[i].Entity);
+            EXPECT_EQ(cloths[i].Count, expected.Shapes[i].Count);
         }
         EXPECT_EQ(positions.size(), expected.Positions.size());
         auto largest{0.f};
@@ -281,7 +309,7 @@ protected:
         return largest;
     }
 
-    ParticleRange GpuRangeOf(const entt::entity entity) { return Gpu.Registry.get<ParticleBody>(entity).Particles; }
+    ParticleRange GpuRangeOf(const entt::entity entity) { return Gpu.Registry.get<EffectBody>(entity).Particles; }
 
     // Where the particles of an entity are in the solver on the GPU, now.
     std::span<const glm::vec3> GpuParticlesOf(const entt::entity entity) {
@@ -303,7 +331,7 @@ protected:
     // Before the systems that add to it: destroyed after.
     std::unique_ptr<GpuParticleSolver> GpuSolver{};
 
-    // The scene whose ropes and cloths are on the GPU.
+    // The scene whose ropes and cloths are effects.
     World Gpu{};
 
     // The same scene, all on the CPU: what the other is compared with.
@@ -316,14 +344,15 @@ protected:
 // Who simulates what
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(GpuPhysicsSystemTest, TheObjectsThatAskForTheGpuAreOnIt) {
+TEST_F(GpuPhysicsSystemTest, TheEffectsAreOnTheGpu) {
     const auto rope{MakeRope({0.f, 0.f, 0.f})};
     const auto cloth{MakeCloth(Transform{{5.f, 0.f, 0.f}}, SmallCloth)};
     const auto block{MakeLooseParticles({10.f, 0.f, 0.f})};
     Frame(0);
 
     for (const auto entity : {rope, cloth, block}) {
-        ASSERT_TRUE(Gpu.Registry.get<ParticleBody>(entity).IsOnGpu);
+        ASSERT_TRUE(Gpu.Registry.all_of<EffectBody>(entity));
+        EXPECT_FALSE(Gpu.Registry.all_of<ParticleBody>(entity));
     }
     // One after the other in the same solver: what is in two does not touch.
     EXPECT_EQ(GpuRangeOf(rope).First, 0u);
@@ -333,39 +362,63 @@ TEST_F(GpuPhysicsSystemTest, TheObjectsThatAskForTheGpuAreOnIt) {
     EXPECT_VEC3_NEAR(GpuSolver->ReadPositions()[5 + 81 + 13], glm::vec3(10.f, 0.f, 0.f), 1e-6f);
     EXPECT_EQ(Gpu.System->GetSolver().GetParticleCount(), 0u) << "nothing on the CPU";
 
-    // Without a solver on the GPU, all on the CPU.
+    // The same objects that are not effects are on the CPU.
     for (const auto entity : {rope, cloth, block}) {
-        EXPECT_FALSE(Cpu.Registry.get<ParticleBody>(entity).IsOnGpu);
+        ASSERT_TRUE(Cpu.Registry.all_of<ParticleBody>(entity));
+        EXPECT_FALSE(Cpu.Registry.all_of<EffectBody>(entity));
     }
     EXPECT_EQ(Cpu.Registry.get<ParticleBody>(block).Particles.First, 5u + 81u);
 }
 
-TEST_F(GpuPhysicsSystemTest, TheObjectsThatDoNotAskForTheGpuAreOnTheCpuNextToTheOthers) {
+TEST_F(GpuPhysicsSystemTest, WhatIsNotAnEffectIsOnTheCpuNextToTheEffects) {
     auto& registry{Gpu.Registry};
     const auto onCpu{registry.create()};
     TransformUtils::AddTransform(registry, onCpu, Transform{{0.f, 0.f, 0.f}});
     PhysicsFactory::AddCloth(registry, onCpu, SmallCloth);
     const auto onGpu{registry.create()};
     TransformUtils::AddTransform(registry, onGpu, Transform{{5.f, 0.f, 0.f}});
-    auto asked{SmallCloth};
-    asked.IsOnGpu = true;
-    PhysicsFactory::AddCloth(registry, onGpu, asked);
+    PhysicsFactory::AddCloth(registry, onGpu, SmallCloth);
+    registry.emplace<PhysicsEffectTag>(onGpu);
     Frame(0);
 
-    const auto& cpuBody{registry.get<ParticleBody>(onCpu)};
-    const auto& gpuBody{registry.get<ParticleBody>(onGpu)};
-    EXPECT_FALSE(cpuBody.IsOnGpu);
-    EXPECT_TRUE(gpuBody.IsOnGpu);
+    ASSERT_TRUE(registry.all_of<ParticleBody>(onCpu));
+    ASSERT_TRUE(registry.all_of<EffectBody>(onGpu));
+    EXPECT_FALSE(registry.all_of<EffectBody>(onCpu));
+    EXPECT_FALSE(registry.all_of<ParticleBody>(onGpu));
     // Each the first one of its solver.
-    EXPECT_EQ(cpuBody.Particles.First, 0u);
-    EXPECT_EQ(gpuBody.Particles.First, 0u);
+    EXPECT_EQ(registry.get<ParticleBody>(onCpu).Particles.First, 0u);
+    EXPECT_EQ(GpuRangeOf(onGpu).First, 0u);
     EXPECT_EQ(Gpu.System->GetSolver().GetParticleCount(), 81u);
     EXPECT_EQ(GpuSolver->GetParticleCount(), 81u);
     // Both are drawn: the one on the CPU from its positions, the one on the GPU from its buffers.
     ASSERT_EQ(Gpu.Shapes.Shapes.size(), 1u);
     EXPECT_EQ(Gpu.Shapes.Shapes[0].Entity, onCpu);
-    ASSERT_EQ(Gpu.Shapes.GpuShapes.size(), 1u);
-    EXPECT_EQ(Gpu.Shapes.GpuShapes[0].Entity, onGpu);
+    ASSERT_EQ(EffectCloths().size(), 1u);
+    EXPECT_EQ(EffectCloths()[0].Entity, onGpu);
+}
+
+TEST_F(GpuPhysicsSystemTest, AnObjectThatBecomesAnEffectIsMadeAgainOnTheGpuAndBack) {
+    auto& registry{Gpu.Registry};
+    const auto cloth{registry.create()};
+    TransformUtils::AddTransform(registry, cloth, Transform{{0.f, 3.f, 0.f}});
+    PhysicsFactory::AddCloth(registry, cloth, SmallCloth);
+    Run(10);
+    ASSERT_TRUE(registry.all_of<ParticleBody>(cloth));
+    EXPECT_EQ(Gpu.System->GetSolver().GetUsedParticleEnd(), 81u);
+
+    registry.emplace<PhysicsEffectTag>(cloth);
+    Frame(0);
+    EXPECT_FALSE(registry.all_of<ParticleBody>(cloth));
+    ASSERT_TRUE(registry.all_of<EffectBody>(cloth));
+    EXPECT_EQ(Gpu.System->GetSolver().GetUsedParticleEnd(), 0u) << "its places on the CPU are free";
+    // At rest where its entity is, as when it was made: the middle one of the last row, 1 m from the edge.
+    EXPECT_VEC3_NEAR(GpuParticlesOf(cloth)[8 * 9 + 4], glm::vec3(0.f, 3.f, 1.f), 1e-6f);
+
+    registry.remove<PhysicsEffectTag>(cloth);
+    Frame(0);
+    ASSERT_TRUE(registry.all_of<ParticleBody>(cloth));
+    EXPECT_FALSE(registry.all_of<EffectBody>(cloth));
+    EXPECT_EQ(Gpu.System->GetSolver().GetUsedParticleEnd(), 81u);
 }
 
 TEST_F(GpuPhysicsSystemTest, TheSettingsGoToTheSolverOnTheGpu) {
@@ -382,7 +435,7 @@ TEST_F(GpuPhysicsSystemTest, TheSettingsGoToTheSolverOnTheGpu) {
     EXPECT_EQ(GpuSolver->GetSettings().Friction, 0.25f);
 }
 
-TEST_F(GpuPhysicsSystemTest, TheSubstepsOfAStepWithAFastColliderGoToTheSolverOnTheGpu) {
+TEST_F(GpuPhysicsSystemTest, AStepWithAFastColliderHasTheSubstepsThatTheEffectsNeed) {
     // Kept out of itself, of particles 12.5 cm from each other: they go 2.5 cm in a substep at the most.
     auto kept{SmallCloth};
     kept.CollidesWithItself = true;
@@ -396,8 +449,8 @@ TEST_F(GpuPhysicsSystemTest, TheSubstepsOfAStepWithAFastColliderGoToTheSolverOnT
     Frame();
     EXPECT_EQ(GpuSolver->GetSettings().Substeps, 20u);
     EXPECT_EQ(Cpu.System->GetSolver().GetSettings().Substeps, 20u);
-    // The solver on the CPU of the scene on the GPU, which has no particles, moves the same colliders the same way.
-    EXPECT_EQ(Gpu.System->GetSolver().GetSettings().Substeps, 20u);
+    // What the effects need costs nothing to the simulation of the same scene, which has nothing kept out of itself.
+    EXPECT_EQ(Gpu.System->GetSolver().GetSettings().Substeps, 10u);
 
     Frame();
     EXPECT_EQ(GpuSolver->GetSettings().Substeps, 10u);
@@ -449,7 +502,7 @@ TEST_F(GpuPhysicsSystemTest, TheClothsAreDrawnAsOnTheCpu) {
     auto largest{0.f};
     for (int frame{0}; frame < 30; ++frame) {
         Frame(1, 0.5f);
-        ASSERT_EQ(Gpu.Shapes.GpuShapes.size(), 2u) << "only the cloths";
+        ASSERT_EQ(EffectCloths().size(), 2u) << "only the cloths";
         largest = std::max(largest, LargestShapeDifference());
         largest = std::max(largest, LargestLineDifference());
     }
@@ -464,7 +517,7 @@ TEST_F(GpuPhysicsSystemTest, WhatIsDrawnIsBetweenTheLastTwoStepsOfAFrameWithSeve
     Frame(3, 0.25f);
     const auto after{GpuParticlesOf(cloth).front()};
     // Three steps further down, drawn within the last one.
-    const auto drawn{DrawnClothParticles(Gpu.Shapes).front()};
+    const auto drawn{DrawnClothParticles().front()};
     EXPECT_LT(drawn.y, glm::mix(before, after, 0.6f).y);
     EXPECT_GT(drawn.y, after.y);
     EXPECT_LT(LargestShapeDifference(), Near);
@@ -478,7 +531,7 @@ TEST_F(GpuPhysicsSystemTest, MovingTheOriginMovesNothingOfWhatIsDrawn) {
     Run(10);
     Frame(1, 0.5f);
     const auto lines{GpuLines()};
-    const auto positions{DrawnClothParticles(Gpu.Shapes)};
+    const auto positions{DrawnClothParticles()};
 
     ChangeSettings([](PhysicsSettings& settings) { settings.Origin = {3.f, -40.f, 2.f}; });
     Frame(0, 0.5f);
@@ -487,7 +540,7 @@ TEST_F(GpuPhysicsSystemTest, MovingTheOriginMovesNothingOfWhatIsDrawn) {
     for (auto i{0uz}; i < lines.size(); ++i) {
         EXPECT_VEC3_NEAR(linesAfterTheMove[i].End, lines[i].End, 1e-5f) << "line " << i;
     }
-    const auto afterTheMove{DrawnClothParticles(Gpu.Shapes)};
+    const auto afterTheMove{DrawnClothParticles()};
     ASSERT_EQ(afterTheMove.size(), positions.size());
     for (auto i{0uz}; i < positions.size(); ++i) {
         EXPECT_VEC3_NEAR(afterTheMove[i], positions[i], 1e-5f) << "particle " << i;
@@ -572,10 +625,10 @@ TEST_F(GpuPhysicsSystemTest, ARopeThatCollidesWithItselfDoesNotFallIntoItself) {
     // Made downwards from 30 cm over the floor, 2 m long: most of it is under the floor, comes out of it where it is, and heaps
     // up there on itself.
     const auto down{glm::angleAxis(glm::radians(-90.f), glm::vec3{0.f, 0.f, 1.f})};
-    const auto rope{InBoth([&](entt::registry& registry) {
+    const auto rope{InBothAsEffect([&](entt::registry& registry) {
         const auto entity{registry.create()};
         TransformUtils::AddTransform(registry, entity, Transform{{0.f, 0.3f, 0.f}, down});
-        PhysicsFactory::AddRope(registry, entity, {.Length = 2.f, .Segments = 20, .Mass = 0.5f, .Radius = 0.02f, .CollidesWithItself = true, .IsOnGpu = true});
+        PhysicsFactory::AddRope(registry, entity, {.Length = 2.f, .Segments = 20, .Mass = 0.5f, .Radius = 0.02f, .CollidesWithItself = true});
         return entity;
     })};
     // Of the length of a segment, how far the two particles that are the closest are: of the ones that no segment links.
@@ -610,14 +663,13 @@ TEST_F(GpuPhysicsSystemTest, AClothIsMadeAgainWhenItsDescriptionIsReplacedAsOnTh
     auto other{SmallCloth};
     other.Size = {2.f, 3.f};
     other.Segments = {4, 6};
-    other.IsOnGpu = true;
     for (auto* const world : {&Gpu, &Cpu}) {
         PhysicsFactory::AddCloth(world->Registry, cloth, other);
         world->Registry.remove<Rope>(rope);
     }
     Run(10);
     EXPECT_EQ(GpuRangeOf(cloth).Count, 35u);
-    EXPECT_FALSE(Gpu.Registry.all_of<ParticleBody>(rope));
+    EXPECT_FALSE(Gpu.Registry.all_of<EffectBody>(rope));
     EXPECT_LT(LargestShapeDifference(), Near);
     EXPECT_LT(LargestLineDifference(), Near);
     // The places of the two on the GPU are free: the cloth and the next rope are in them, and no more were made.
@@ -823,7 +875,7 @@ TEST_F(GpuPhysicsSystemTest, TheAnchorsOfAClothThatIsGoneHoldNothing) {
     const auto places{GpuRangeOf(cloth)};
     // Its entity stays where it is, without the cloth.
     for (auto* const world : {&Gpu, &Cpu}) {
-        world->Registry.remove<Cloth, ParticleBody>(cloth);
+        world->Registry.remove<Cloth, ParticleBody, EffectBody>(cloth);
     }
 
     // As many particles as the cloth had: they take their places, where its pins were.
@@ -934,7 +986,7 @@ TEST_F(GpuPhysicsSystemTest, AFloorThatMovedBeforeTheFirstClothDoesNotThrowIt) {
 // The particles stay on the GPU
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(GpuPhysicsSystemTest, TheShapesSayWhereTheParticlesOfTheClothsAreOnTheGpu) {
+TEST_F(GpuPhysicsSystemTest, TheStateSaysWhereTheParticlesOfTheEffectsAre) {
     MakeRope({-5.f, 0.f, 0.f});
     const auto cloth{MakeCloth(Transform{{0.f, 3.f, 0.f}}, SmallCloth)};
     ChangeSettings([](PhysicsSettings& settings) { settings.Origin = {1.f, 2.f, 3.f}; });
@@ -942,32 +994,25 @@ TEST_F(GpuPhysicsSystemTest, TheShapesSayWhereTheParticlesOfTheClothsAreOnTheGpu
 
     EXPECT_TRUE(Gpu.Shapes.Shapes.empty());
     EXPECT_TRUE(Gpu.Shapes.Positions.empty());
-    ASSERT_EQ(Gpu.Shapes.GpuShapes.size(), 1u) << "only the cloths";
-    EXPECT_EQ(Gpu.Shapes.GpuShapes[0].Entity, cloth);
-    EXPECT_EQ(Gpu.Shapes.GpuShapes[0].First, 5u) << "after the rope";
-    EXPECT_EQ(Gpu.Shapes.GpuShapes[0].Count, 81u);
-    EXPECT_NE(Gpu.Shapes.GpuPositionBuffer, nullptr);
-    EXPECT_EQ(Gpu.Shapes.GpuPositionBuffer, &GpuSolver->GetPositionBuffer());
-    EXPECT_EQ(Gpu.Shapes.GpuPreviousPositionBuffer, &GpuSolver->GetPreviousPositionBuffer());
-    EXPECT_EQ(Gpu.Shapes.GpuAlpha, 0.25f);
-    EXPECT_EQ(Gpu.Shapes.GpuOrigin, glm::vec3(1.f, 2.f, 3.f));
+    EXPECT_EQ(GpuRangeOf(cloth).First, 5u) << "after the rope";
+    EXPECT_EQ(GpuRangeOf(cloth).Count, 81u);
+    EXPECT_EQ(Gpu.EffectsState.PositionBuffer, &GpuSolver->GetPositionBuffer());
+    EXPECT_EQ(Gpu.EffectsState.PreviousPositionBuffer, &GpuSolver->GetPreviousPositionBuffer());
+    EXPECT_EQ(Gpu.EffectsState.ParticleCount, GpuSolver->GetParticleCount());
+    EXPECT_EQ(Gpu.EffectsState.Alpha, 0.25f);
+    EXPECT_EQ(Gpu.EffectsState.Origin, glm::vec3(1.f, 2.f, 3.f));
     EXPECT_LT(LargestShapeDifference(), Near);
 
-    // Without a solver on the GPU there is nothing there.
-    EXPECT_TRUE(Cpu.Shapes.GpuShapes.empty());
-    EXPECT_EQ(Cpu.Shapes.GpuPositionBuffer, nullptr);
-    EXPECT_EQ(Cpu.Shapes.GpuPreviousPositionBuffer, nullptr);
+    // It names the buffers of the solver: nothing is left of them when the system goes.
+    Gpu.Effects.reset();
+    EXPECT_EQ(Gpu.EffectsState.PositionBuffer, nullptr);
+    EXPECT_EQ(Gpu.EffectsState.ParticleCount, 0u);
 }
 
-TEST_F(GpuPhysicsSystemTest, TheShapesOfTheClothsAreWrittenFromScratch) {
-    const auto cloth{MakeCloth(Transform{}, SmallCloth)};
+TEST_F(GpuPhysicsSystemTest, WithoutEffectsNothingIsOnTheGpu) {
     Frame();
-    Frame();
-    EXPECT_EQ(Gpu.Shapes.GpuShapes.size(), 1u);
-
-    Destroy(cloth);
-    Frame(0);
-    EXPECT_TRUE(Gpu.Shapes.GpuShapes.empty());
+    EXPECT_EQ(Gpu.EffectsState.PositionBuffer, nullptr);
+    EXPECT_EQ(Gpu.EffectsState.ParticleCount, 0u);
 }
 
 TEST_F(GpuPhysicsSystemTest, TheParticlesAreNotReadBackToDrawTheCloths) {
@@ -1077,14 +1122,14 @@ TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnIsDrawnBetweenTheLastTwoSteps) {
 // - its particles go no further than a fifth of how far they are kept in a substep (VE::Particle::SelfTravelShare). Alone:
 //   moved all at once 190 and 162 times, still knotted, and dragged 54 to 353 times, because its anchors still went as fast as
 //   its entity, and pulled it by its threads;
-// - what its entity does beyond a quarter of that carries it as a whole (PhysicsSystem::_carryHeld). With it: none, but put on
+// - what its entity does beyond a quarter of that carries it as a whole (ParticleObjects::_carry). With it: none, but put on
 //   the floor 80 and 426 times, carried under the floor and taken out of it in one substep, all of it on the same line. With the
 //   anchors left a half of what the particles may do instead of a quarter, dragged 0 to 8 times; with all of it, 1 to 11;
 // - out of a collider it is in, it comes as fast as it may go and no faster (PushOut() of ParticleColliders.glsl). With it: none.
 // And a fourth, found by the user with the gizmo: its entity taken slowly a meter under the floor and back, 237 and 231 times,
 // and it stayed knotted; into a box and out of its side, 27 and 74. Its anchors went where its entity was, through the floor
 // that stopped the rest of it, and pulled all of it to one place.
-// - its anchors do not go into a collider (PhysicsSystem::_moveAnchors). With it: the 4 and 5, and 2 and 2, above.
+// - its anchors do not go into a collider (ParticleObjects::_moveAnchors). With it: the 4 and 5, and 2 and 2, above.
 
 namespace {
 
@@ -1317,7 +1362,7 @@ TEST_F(DISABLED_ClothThroughItself, ItsEntityTakenIntoABoxAndOut) {
 // 52 m/s, 126 and 71, and 122 and 46. Not none: a cloth held by its corners that a box pushes further than it reaches cannot be
 // where both want it, at any speed.
 // So a step in which a collider goes further than they may has more substeps since then: as many as it takes, up to 30
-// (PhysicsSystem::_findSubsteps(), PhysicsSettings::MaxSubsteps). Measured the same day with that: pushed through at 20 m/s,
+// (ParticleObjects::FindSubsteps(), PhysicsSettings::MaxSubsteps). Measured the same day with that: pushed through at 20 m/s,
 // 0 and 0 (0 or 1 on the GPU, which differs from a run to the next); at 40 m/s, 9 to 14 and 1. Moved around by hand, the
 // average of six other walks (the seeds 1 to 6 in place of 11), before and since: at 13 m/s, 3 and 1, then 0 and 2; at 26 m/s,
 // 24 and 22, then 6 and 9; at 52 m/s, which would take 44 substeps, 256 and 218, then 30 and 45 (with up to 60: 32 and 15).

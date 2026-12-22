@@ -7,8 +7,8 @@
 #include <cstdint>
 
 /**
- * \brief The debug lines of the particles that are simulated on the GPU, for the views that show debug lines: a line
- *  along each distance constraint, a cross on each particle that collides.
+ * \brief The debug lines of the particles of the physics effects, for the views that show debug lines: a line along
+ *  each distance constraint, a cross on each particle that collides.
  */
 struct ParticleLines {
     /**

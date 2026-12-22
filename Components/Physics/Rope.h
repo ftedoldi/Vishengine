@@ -38,10 +38,4 @@ struct Rope {
      *  Docs/Physics.md.
      */
     bool CollidesWithItself{false};
-
-    /**
-     * \brief Whether the rope is simulated on the GPU, for effects that the game does not read. It then does not touch
-     *  the objects that are simulated on the CPU.
-     */
-    bool IsOnGpu{false};
 };

@@ -17,7 +17,8 @@ void RemoveFromOctree(entt::registry& registry, const entt::entity entity) {
 }
 
 // Some classes follow the registry too, and own their bindings: MeshStore and MaterialStore (they count who uses an asset),
-// GpuScene (the same entities on the GPU), PhysicsSystem (it frees the particles that go, and makes replaced objects again).
+// GpuScene (the same entities on the GPU), PhysicsSystem and PhysicsEffectsSystem (they free the particles that go), and
+// DescriptionChanges (the objects that the two make again).
 void RegistryBindings::ConnectOctree(entt::registry& registry) {
     registry.on_destroy<OctreeLocation>().connect<&RemoveFromOctree>();
 

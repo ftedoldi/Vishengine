@@ -20,6 +20,8 @@
 #include "Resources/InputState.h"
 #include "Resources/MeshPicking.h"
 #include "Debug/Draw/ParticleLines.h"
+#include "Resources/PhysicsColliders.h"
+#include "Resources/PhysicsEffectsState.h"
 #include "Resources/PhysicsSettings.h"
 #include "Resources/PhysicsState.h"
 #include "Resources/SimulationSettings.h"
@@ -43,8 +45,9 @@ Engine::Engine()
       _renderPipeline{_registry, _device, _assets, _shaders, _framebuffers},
       _inputManager{_window.GetGLFWWindow()},
       _transformSystem{&_threadPool},
+      _physicsSystem{_registry, &_assets.Meshes},
       _gpuParticleSolver{_device, Paths::GetSpirvDirectory()},
-      _physicsSystem{_registry, &_gpuParticleSolver, &_assets.Meshes},
+      _physicsEffectsSystem{_registry, _gpuParticleSolver},
       _clothMeshSystem{_device, _assets.Meshes, _assets.Materials, Paths::GetSpirvDirectory()} {
     VE::Reflection::RegisterEngineComponents();
     _dispatcher.sink<WindowsEvents::MousePressedEvent>().connect<&Engine::_onMousePressed>(this);
@@ -130,10 +133,13 @@ void Engine::BeginFrame() {
 
 void Engine::Simulate() {
     // First: the simulated objects move, then the transforms follow them. reads: FrameTime, PhysicsSettings.
-    // writes: ParticleBody, ClothShapes, PhysicsState
+    // writes: ParticleBody, ClothShapes, PhysicsState, PhysicsColliders
     { PROFILE_SCOPE("Physics");           _physicsSystem.Update(_registry); }
-    // After Physics: where the particles of the cloths are. Before Transform: a mesh made now is placed with its node in this frame.
-    // reads: ClothShapes. writes: ClothMesh, the mesh nodes of the cloths, BoundingBox
+    // After Physics: the colliders that stop the effects. reads: FrameTime, PhysicsSettings, PhysicsColliders.
+    // writes: EffectBody, PhysicsEffectsState
+    { PROFILE_SCOPE("Physics effects");   _physicsEffectsSystem.Update(_registry); }
+    // After the two: where the particles of the cloths are. Before Transform: a mesh made now is placed with its node in this frame.
+    // reads: ClothShapes, PhysicsEffectsState. writes: ClothMesh, the mesh nodes of the cloths, BoundingBox
     { PROFILE_SCOPE("Cloth meshes");      _clothMeshSystem.Update(_registry); }
     // writes: WorldTransform, ViewTransform, TransformChanges
     { PROFILE_SCOPE("Transform");         _transformSystem.Update(_registry); }
@@ -210,6 +216,8 @@ void Engine::_initResources() {
     context.emplace<ParticleLines>();
     context.emplace<DebugShowFlags>();
     context.emplace<PhysicsState>();
+    context.emplace<PhysicsColliders>();
+    context.emplace<PhysicsEffectsState>();
     context.emplace<ClothShapes>();
     context.emplace<MeshPicking>();
 }

@@ -73,10 +73,4 @@ struct Cloth {
      *  more. See Docs/Physics.md.
      */
     bool CollidesWithItself{true};
-
-    /**
-     * \brief Whether the cloth is simulated on the GPU, for effects that the game does not read. It then does not
-     *  touch the objects that are simulated on the CPU.
-     */
-    bool IsOnGpu{false};
 };

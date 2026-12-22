@@ -19,8 +19,9 @@ physics simulations with a very large number of entities.
   and a shadow map for one directional light
 - **Physics** written from scratch: XPBD (extended position based dynamics) with substeps,
   for ropes, cloths and loose particles that collide with planes, spheres, boxes, capsules
-  and triangle meshes, and with themselves. Two solvers: one on the CPU for what the game
-  reads, one on the GPU (compute shaders) for many particles. See [Physics](#physics)
+  and triangle meshes, and with themselves. A simulation on the CPU for what the game reads,
+  and effects on the GPU (compute shaders) for many particles that are only seen. See
+  [Physics](#physics)
 - **Picking** on the GPU: the mesh under the mouse is found by drawing one pixel; an octree
   finds what has no mesh (lights, cameras)
 - **Integrated editor** built with [Dear ImGui](https://github.com/ocornut/imgui)
@@ -212,8 +213,9 @@ The physics is particle based, with XPBD and substeps, and written in the engine
   particles; a cloth can collide with itself.
 - The fixed particles of an object (the end of a rope, the pins of a cloth) follow
   its entity.
-- The CPU solver is the default, for the objects the game reads; an object marked
-  `IsOnGpu` is simulated by the GPU solver, whose particles never leave the GPU.
+- Objects are part of the simulation, on the CPU, which the game reads and which works
+  without a GPU. The ones with a `PhysicsEffectTag` are effects: simulated on the GPU,
+  they undergo the same colliders and push nothing, and never leave the GPU.
 - Steps are fixed, and what is drawn is interpolated between the last two.
 
 [Docs/Physics.md](Docs/Physics.md) explains every part, with the measurements and

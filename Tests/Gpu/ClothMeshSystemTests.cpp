@@ -1,4 +1,5 @@
-// The meshes of the cloths: made once, with a vertex for each particle, and moved at every frame where ClothShapes says the particles are.
+// The meshes of the cloths: made once, with a vertex for each particle, and moved at every frame where the physics says the particles
+// are, in ClothShapes, or in PhysicsEffectsState for the ones that are effects.
 
 #include "AssetStores/MeshStore.h"
 #include "Coordinates/Transform.h"
@@ -14,7 +15,9 @@
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
 #include "Components/Physics/Cloth.h"
+#include "Components/Physics/EffectBody.h"
 #include "Components/Physics/ParticleBody.h"
+#include "Components/Physics/PhysicsEffectTag.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Core/EntityUtils.h"
@@ -22,13 +25,16 @@
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
+#include "Physics/Particles/ParticleRange.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Paths.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/FrameTime.h"
+#include "Resources/PhysicsEffectsState.h"
 #include "Resources/PhysicsSettings.h"
 #include "Systems/ClothMeshSystem.h"
+#include "Systems/PhysicsEffectsSystem.h"
 #include "Systems/PhysicsSystem.h"
 #include "Systems/TransformSystem.h"
 
@@ -93,19 +99,17 @@ protected:
 
     RawMeshData GeometryOf(const entt::entity cloth) { return Assets->Meshes.Read(Registry.get<ClothMesh>(cloth).Shape); }
 
-    // What the physics would write for a cloth whose particles are in buffers of the GPU, after the ones already there: where they are
-    // and where they were before the last step, relative to Shapes.GpuOrigin.
-    void AddGpuShape(const entt::entity entity, const std::vector<glm::vec3>& positions, const std::vector<glm::vec3>& previousPositions) {
+    // What the physics would write for a cloth that is an effect, whose particles come after the ones already there: where they are
+    // and where they were before the last step, relative to Effects.Origin.
+    void AddEffect(const entt::entity entity, const std::vector<glm::vec3>& positions, const std::vector<glm::vec3>& previousPositions) {
         if (ParticleBuffers.empty()) {
-            // Their addresses are kept in Shapes: no more than these two.
+            // Their addresses are kept in Effects: no more than these two.
             ParticleBuffers.reserve(2);
             ParticleBuffers.emplace_back(Device(), GpuBufferUsage::Storage);
             ParticleBuffers.emplace_back(Device(), GpuBufferUsage::Storage);
         }
-        if (Shapes.GpuShapes.empty()) {
-            GpuParticles = {};
-        }
-        Shapes.GpuShapes.push_back({.Entity = entity, .First = static_cast<uint32_t>(GpuParticles[0].size()), .Count = static_cast<uint32_t>(positions.size())});
+        const ParticleRange particles{.First = static_cast<uint32_t>(GpuParticles[0].size()), .Count = static_cast<uint32_t>(positions.size())};
+        Registry.emplace<EffectBody>(entity, EffectBody{.Particles = particles});
         for (const auto position : positions) {
             GpuParticles[0].emplace_back(position, 1.f);
         }
@@ -115,19 +119,25 @@ protected:
         for (const auto buffer : {0uz, 1uz}) {
             ParticleBuffers[buffer].SetData(GpuParticles[buffer]);
         }
-        Shapes.GpuPositionBuffer = &ParticleBuffers[0];
-        Shapes.GpuPreviousPositionBuffer = &ParticleBuffers[1];
+        Effects.PositionBuffer = &ParticleBuffers[0];
+        Effects.PreviousPositionBuffer = &ParticleBuffers[1];
+    }
+
+    void ClearEffects() {
+        Registry.clear<EffectBody>();
+        GpuParticles = {};
     }
 
     const Box& BoundsOf(const entt::entity cloth) { return Assets->Meshes.Get(Registry.get<ClothMesh>(cloth).Shape)->Bounds; }
 
     entt::registry Registry{};
     ClothShapes& Shapes{Registry.ctx().emplace<ClothShapes>()};
+    PhysicsEffectsState& Effects{Registry.ctx().emplace<PhysicsEffectsState>()};
     std::unique_ptr<AssetLibrary> Assets{};
     std::unique_ptr<ClothMeshSystem> System{};
     TransformSystem Transforms{};
 
-    // The buffers of AddGpuShape(), and what they hold: where the particles are, and where they were.
+    // The buffers of AddEffect(), and what they hold: where the particles are, and where they were.
     std::vector<GpuBuffer> ParticleBuffers{};
     std::array<std::vector<glm::vec4>, 2> GpuParticles{};
 };
@@ -429,24 +439,24 @@ TEST_F(ClothMeshSystemTest, DrawsTheClothThatThePhysicsSimulates) {
     EXPECT_LT(lowest, transform.Position.y - 0.3f) << "it hangs from its corners: the mesh is no longer the flat grid";
 }
 
-// The same when the physics simulates the cloth on the GPU: what is read back from there is what is drawn.
-TEST_F(ClothMeshSystemTest, DrawsTheClothThatThePhysicsSimulatesOnTheGpu) {
+// The same when the cloth is an effect: what is read back from the GPU is what is drawn.
+TEST_F(ClothMeshSystemTest, DrawsTheClothThatIsAnEffect) {
     Registry.ctx().emplace<PhysicsSettings>();
     GpuParticleSolver solver{Device(), Paths::GetSpirvDirectory()};
-    PhysicsSystem physics{Registry, &solver};
+    PhysicsEffectsSystem effects{Registry, solver};
     const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f})};
-    const auto cloth{MakeCloth(transform, {.Size = {1.f, 1.f}, .Segments = {6, 6}, .IsOnGpu = true})};
+    const auto cloth{MakeCloth(transform, {.Size = {1.f, 1.f}, .Segments = {6, 6}})};
+    Registry.emplace<PhysicsEffectTag>(cloth);
 
     for (int frame{0}; frame < 30; ++frame) {
         Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = 1.f / 60.f, .FixedSteps = 1, .FixedStepSeconds = 1.f / 60.f, .FixedStepAlpha = 1.f});
-        physics.Update(Registry);
+        effects.Update(Registry);
         System->Update(Registry);
         Transforms.Update(Registry);
     }
 
-    const auto& body{Registry.get<ParticleBody>(cloth)};
-    ASSERT_TRUE(body.IsOnGpu);
-    const auto particles{solver.ReadPositions().subspan(body.Particles.First, body.Particles.Count)};
+    const auto [first, count]{Registry.get<EffectBody>(cloth).Particles};
+    const auto particles{solver.ReadPositions().subspan(first, count)};
     const auto& world{Registry.get<WorldTransform>(MeshEntityOf(cloth)).Value};
     const auto geometry{GeometryOf(cloth)};
     ASSERT_EQ(geometry.Vertices.size(), particles.size());
@@ -460,7 +470,7 @@ TEST_F(ClothMeshSystemTest, DrawsTheClothThatThePhysicsSimulatesOnTheGpu) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The cloths whose particles are on the GPU: the vertices are written there
+// The cloths that are effects: the vertices are written on the GPU
 // ---------------------------------------------------------------------------------------------------------------------
 
 namespace {
@@ -497,9 +507,9 @@ TEST_F(ClothMeshSystemTest, TheVerticesOfAClothOnTheGpuAreTheOnesOfTheSameClothO
         relativeAfter.push_back(after[i] - origin);
     }
     AddShape(onCpu, drawn);
-    AddGpuShape(onGpu, relativeAfter, relativeBefore);
-    Shapes.GpuAlpha = 0.25f;
-    Shapes.GpuOrigin = origin;
+    AddEffect(onGpu, relativeAfter, relativeBefore);
+    Effects.Alpha = 0.25f;
+    Effects.Origin = origin;
     System->Update(Registry);
 
     const auto expected{GeometryOf(onCpu)};
@@ -521,9 +531,9 @@ TEST_F(ClothMeshSystemTest, ClothsOfAnySizeOnTheGpuAndOnTheCpuAreEachWhereItsPar
     const auto smallParticles{MakeWavyParticles(0.f)};
     const auto cpuParticles{MakeWavyParticles(3.f)};
     const auto largeParticles{MakeWavyParticles(5.f, 13, 10)};
-    AddGpuShape(small, smallParticles, smallParticles);
+    AddEffect(small, smallParticles, smallParticles);
     AddShape(onCpu, cpuParticles);
-    AddGpuShape(large, largeParticles, largeParticles);
+    AddEffect(large, largeParticles, largeParticles);
     System->Update(Registry);
 
     const auto isWhereItsParticlesAre{[&](const entt::entity cloth, const std::vector<glm::vec3>& particles) {
@@ -542,25 +552,26 @@ TEST_F(ClothMeshSystemTest, ClothsOfAnySizeOnTheGpuAndOnTheCpuAreEachWhereItsPar
 TEST_F(ClothMeshSystemTest, AClothOnTheGpuFoldedOntoItselfStillHasNormals) {
     const auto cloth{MakeCloth()};
     const std::vector<glm::vec3> particles(SmallClothColumns * SmallClothRows, glm::vec3{1.f, 2.f, 3.f});
-    AddGpuShape(cloth, particles, particles);
+    AddEffect(cloth, particles, particles);
     System->Update(Registry);
     for (const auto normal : GeometryOf(cloth).Normals) {
         EXPECT_EQ(normal, glm::vec3(0.f, 1.f, 0.f));
     }
 }
 
-TEST_F(ClothMeshSystemTest, GpuShapesThatAreNotOfAClothAreSkipped) {
-    const auto destroyed{MakeCloth()};
-    Registry.destroy(destroyed);
+TEST_F(ClothMeshSystemTest, EffectsThatAreNotOfAClothAreSkipped) {
+    // A rope, or loose particles.
+    const auto other{Registry.create()};
     // Its description is no longer the one its particles were made from.
     const auto changed{MakeCloth()};
     const auto cloth{MakeCloth()};
     const auto particles{MakeWavyParticles(0.f)};
-    AddGpuShape(destroyed, particles, particles);
-    AddGpuShape(changed, MakeWavyParticles(0.f, 2, 2), MakeWavyParticles(0.f, 2, 2));
-    AddGpuShape(cloth, particles, particles);
+    AddEffect(other, particles, particles);
+    AddEffect(changed, MakeWavyParticles(0.f, 2, 2), MakeWavyParticles(0.f, 2, 2));
+    AddEffect(cloth, particles, particles);
     System->Update(Registry);
 
+    EXPECT_FALSE(Registry.all_of<ClothMesh>(other));
     EXPECT_FALSE(Registry.all_of<ClothMesh>(changed));
     const auto geometry{GeometryOf(cloth)};
     for (auto i{0uz}; i < particles.size(); ++i) {
@@ -573,8 +584,8 @@ TEST_F(ClothMeshSystemTest, TheBoxOfAClothOnTheGpuIsReadWhenTheGpuHasMadeIt) {
     auto particles{MakeWavyParticles(0.f)};
     // A frame, at the end of which the GPU has done all it was asked.
     const auto frame{[&] {
-        Shapes.GpuShapes.clear();
-        AddGpuShape(cloth, particles, particles);
+        ClearEffects();
+        AddEffect(cloth, particles, particles);
         System->Update(Registry);
         Device().FlushAndWait();
     }};
@@ -625,8 +636,8 @@ TEST_F(ClothMeshSystemTest, TheBoxOfAClothOnTheGpuComesWithoutWaitingForIt) {
                glm::distance(BoundsOf(cloth).Max, expected.Max) < 1e-6f;
     }};
     for (; frames < 10000 && !isThere(); ++frames) {
-        Shapes.GpuShapes.clear();
-        AddGpuShape(cloth, particles, particles);
+        ClearEffects();
+        AddEffect(cloth, particles, particles);
         System->Update(Registry);
         // The end of a frame: what was asked of the GPU is sent, not waited for.
         Device().Submit();
@@ -644,16 +655,16 @@ TEST_F(ClothMeshSystemTest, TheBoxOfAClothThatIsGoneIsNotGivenToAnother) {
     const auto cloth{MakeCloth()};
     const auto goneParticles{MakeWavyParticles(0.f)};
     const auto particles{MakeParticles({10.f, 0.f, 0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.3f, 0.5f})};
-    AddGpuShape(gone, goneParticles, goneParticles);
-    AddGpuShape(cloth, particles, particles);
+    AddEffect(gone, goneParticles, goneParticles);
+    AddEffect(cloth, particles, particles);
     System->Update(Registry);
     Device().FlushAndWait();
 
     // While the boxes of the two are awaited.
     EntityUtils::DestroyHierarchy(Registry, gone);
     for (int frame{0}; frame < 2; ++frame) {
-        Shapes.GpuShapes.clear();
-        AddGpuShape(cloth, particles, particles);
+        ClearEffects();
+        AddEffect(cloth, particles, particles);
         System->Update(Registry);
         Device().FlushAndWait();
     }

@@ -222,7 +222,7 @@ What changed, in the order the work was done (one commit, `Draw the engine with 
   view is always sampled), what the picker writes is R32 uint. A framebuffer and the pipelines that draw on it share them.
 - **The state machine.** Every class that called OpenGL (`GpuScene`, the passes, `LineDrawer`, `ParticleLineDrawer`, `MeshPicker`, `ClothVertexWriter`,
   the parts of `GpuParticleSolver`, `MeshStore`, `Texture`, `GpuTimer`) now records into `GpuCommands`: the same calls in the same order, with `GpuBuffer`
-  for `GlBuffer`, `GpuPipeline` for `Shader`, `GpuImage` for the textures. The resources that name buffers (`ParticleLines`, `ClothShapes`) point at the
+  for `GlBuffer`, `GpuPipeline` for `Shader`, `GpuImage` for the textures. The resources that name buffers (`ParticleLines`, `PhysicsEffectsState`) point at the
   `GpuBuffer` (the address does not change when it gets new storage, or when two are swapped). `GpuReadRequest` is the read that does not wait.
 - **Vertex layouts.** A pipeline takes what its shader reads: `Meshes` (position, texture coordinates, normal), `PositionsAndTextureCoords` (the picker),
   `Positions` (the shadow pass and the debug lines), `None` (the lines of the particles find their ends from the number of the vertex). With more

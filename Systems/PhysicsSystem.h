@@ -1,47 +1,36 @@
 #pragma once
 
-#include "Components/Physics/ParticleBody.h"
-#include "AssetStores/Handle.h"
-#include "AssetStores/MeshAsset.h"
 #include "AssetStores/MeshStore.h"
-#include "Coordinates/Transform.h"
-#include "DataStructures/Plane.h"
-#include "Physics/Colliders/MovingSolids.h"
-#include "Physics/Colliders/Solid.h"
-#include "Physics/Colliders/TriangleBvh.h"
-#include "Physics/Constraints/DistanceConstraint.h"
-#include "Physics/Gpu/GpuParticleSolver.h"
-#include "Physics/Particles/ParticleRange.h"
+#include "Components/Physics/ParticleBody.h"
+#include "Core/Physics/DescriptionChanges.h"
+#include "Core/Physics/ParticleObjects.h"
+#include "Core/Physics/ParticleShapes.h"
+#include "Core/Physics/SceneColliders.h"
 #include "Physics/Particles/ParticleSolver.h"
-#include "Resources/PhysicsSettings.h"
 #include "Resources/PhysicsState.h"
 
 #include <entt/entt.hpp>
 #include <glm/vec3.hpp>
 
-#include <cstdint>
-#include <memory>
-#include <span>
+#include <optional>
 #include <vector>
 
 /**
- * \brief Simulates the ropes, the cloths and the loose particles in fixed steps, against the colliders, and says where
- *  it left them. It runs before TransformSystem. See Docs/Physics.md.
+ * \brief Simulates the ropes, the cloths and the loose particles that are not effects, in fixed steps, and publishes
+ *  where they and the colliders are, for the game and for the effects. Before TransformSystem. See Docs/Physics.md.
  */
-// reads: Rope, Cloth, LooseParticles, PlaneCollider, SphereCollider, BoxCollider, CapsuleCollider, MeshCollider, MeshNode, Mesh, RelativeTransform, Relationship,
-//        FrameTime (resource), PhysicsSettings (resource)
-// writes: ParticleBody, ClothShapes (resource), PhysicsState (resource)
+// reads: Rope, Cloth, LooseParticles, PhysicsEffectTag, PlaneCollider, SphereCollider, BoxCollider, CapsuleCollider, MeshCollider, MeshNode, Mesh,
+//        RelativeTransform, Relationship, FrameTime (resource), PhysicsSettings (resource)
+// writes: ParticleBody, ClothShapes (resource), PhysicsState (resource), PhysicsColliders (resource)
 class PhysicsSystem {
 public:
     /**
      * \brief Makes the system, which from now on follows the changes of the registry.
      * \param registry The registry of the scene. It outlives the system.
-     * \param gpuSolver Simulates the objects that ask for the GPU. Null to have them on the CPU too. It outlives the
-     *  system, and nothing else adds to it.
      * \param meshes The store of the meshes, for the mesh colliders, which stop nothing when it is null. It outlives
      *  the system.
      */
-    explicit PhysicsSystem(entt::registry& registry, GpuParticleSolver* gpuSolver = nullptr, const MeshStore* meshes = nullptr);
+    explicit PhysicsSystem(entt::registry& registry, const MeshStore* meshes = nullptr);
 
     ~PhysicsSystem();
 
@@ -61,152 +50,44 @@ public:
     void Update(entt::registry& registry);
 
     /**
-     * \brief Gives the solver of the objects that are simulated on the CPU. For the tests and the tools.
+     * \brief Gives the solver that simulates the objects. For the tests and the tools.
      * \return The solver. It lives as long as the system.
      */
     [[nodiscard]] const ParticleSolver& GetSolver() const;
 
 private:
-    // Defined in the .cpp, the only one that reads them. The vectors of them have no {}: GCC would need them complete here.
-    struct Anchor;
-    struct HeldBody;
-    struct FreeBody;
-    struct MeshShape;
-    struct SolidOwner;
-    struct MovedPlane;
-    struct MovedSolid;
-
-    // The objects of one solver.
-    struct Bodies {
-        // The ones of an object are one after the other.
-        std::vector<Anchor> Anchors;
-
-        // In the order of their anchors.
-
-        std::vector<HeldBody> Held;
-
-        std::vector<FreeBody> Free;
-
-        // Since the last update.
-        std::vector<ParticleBody> Destroyed{};
-    };
-
-#pragma region Registry signals
-
+    // Its particles are freed in the next update.
     void _onBodyDestroyed(entt::registry& registry, entt::entity entity);
 
-    // Replaced or removed: handled in the next update.
-    void _onDescriptionChanged(entt::registry& registry, entt::entity entity);
+    // The particles stay where they are in the world.
+    void _moveOrigin(glm::vec3 origin);
 
-#pragma endregion
+    // The ones that are gone, and the ones that are to be made again.
+    void _removeObjects(entt::registry& registry);
 
-#pragma region Bodies
+    void _makeObjects(entt::registry& registry);
 
-    void _makeRopes(entt::registry& registry);
-
-    void _makeCloths(entt::registry& registry);
-
-    void _makeLooseParticles(entt::registry& registry);
-
-    // positions: in the space of the entity; the fixed ones become its anchors. The constraints index positions.
-    void _addBody(entt::registry& registry, entt::entity entity, const Transform& world, std::span<const glm::vec3> positions,
-                  std::span<const float> inverseMasses, ParticleCollision collision, std::span<const DistanceConstraint> constraints, bool isOnGpu);
-
-    // solverPositions: the same positions, in the space of the solvers.
-    template<typename Solver>
-    ParticleRange _addBodyTo(Solver& solver, Bodies& bodies, bool isOnGpu, entt::registry& registry, entt::entity entity, const Transform& world,
-                             std::span<const glm::vec3> positions, std::span<const glm::vec3> solverPositions, std::span<const float> inverseMasses,
-                             ParticleCollision collision, std::span<const DistanceConstraint> constraints);
-
-    template<typename Solver>
-    void _freeDestroyed(Solver& solver, Bodies& bodies);
-
-#pragma endregion
-
-#pragma region Colliders
-
-    void _placePlanes(const entt::registry& registry);
-
-    void _placeSolids(const entt::registry& registry);
-
-    // Null when the mesh is not there.
-    [[nodiscard]] const TriangleBvh* _findShape(Handle<MeshAsset> mesh);
-
-#pragma endregion
-
-#pragma region Steps
-
-    // The anchors go where their entities are, but not into a collider; held objects are carried. See Docs/Physics.md.
-    template<typename Solver>
-    void _moveAnchors(const entt::registry& registry, Solver& solver, Bodies& bodies, uint32_t substeps);
-
-    // More than the settings say when a collider is too fast for an object kept out of itself. See Docs/Physics.md.
-    [[nodiscard]] uint32_t _findSubsteps(const entt::registry& registry, const PhysicsSettings& settings);
-
-    // How far to move points so that none is nearer than radius to a collider, as they are at the end of this step.
-    [[nodiscard]] glm::vec3 _findWayOut(std::span<const glm::vec3> points, float radius) const;
-
-#pragma endregion
-
-#pragma region Published
+    // Nothing when there is no shape: the description is not of something that can be made.
+    void _makeObject(entt::registry& registry, entt::entity entity, const std::optional<ParticleShape>& shape);
 
     void _writeClothShapes(entt::registry& registry, const PhysicsState& state) const;
 
-    // Sends the constraints that are drawn, if they changed.
-    [[nodiscard]] GpuParticlesToDraw _findGpuBuffers() const;
-
-#pragma endregion
-
     entt::registry& _registry;
 
-    // The entities whose description changed, or went, since the last update.
-    std::vector<entt::entity> _changed{};
+    DescriptionChanges _changes;
+
+    // Since the last update.
+    std::vector<ParticleBody> _destroyed{};
 
     ParticleSolver _solver{};
 
-    Bodies _bodies;
+    ParticleObjects _objects{};
 
-    // Of the CPU solver, before the last step: what is drawn is between these and the current ones.
+    SceneColliders _colliders;
+
+    // Before the last step: what is drawn is between these and the current ones.
     std::vector<glm::vec3> _previousPositions{};
-
-    GpuParticleSolver* _gpuSolver{};
-
-    const MeshStore* _meshes{};
-
-    // Never removed: the solvers keep their addresses.
-    std::vector<MeshShape> _shapes;
-
-    Bodies _gpuBodies;
 
     // In the world.
     glm::vec3 _origin{0.f};
-
-    // In the space of the solvers. Kept from frame to frame, as the scratch memory below.
-    std::vector<Plane> _planes{};
-
-    std::vector<entt::entity> _planeEntities{};
-
-    std::vector<entt::entity> _foundPlaneEntities{};
-
-    std::vector<Plane> _planeStarts{};
-
-    std::vector<Solid> _solids{};
-
-    std::vector<SolidOwner> _solidOwners;
-
-    std::vector<SolidOwner> _foundSolidOwners;
-
-    std::vector<Solid> _solidStarts{};
-
-    std::vector<MovedPlane> _movedPlanes;
-
-    std::vector<MovedSolid> _movedSolids;
-
-    std::vector<glm::vec3> _anchorTargets{};
-
-    std::vector<glm::vec3> _bodyPositions{};
-
-    std::vector<float> _bodyInverseMasses{};
-
-    std::vector<DistanceConstraint> _bodyConstraints{};
 };

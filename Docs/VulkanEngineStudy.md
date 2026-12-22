@@ -724,7 +724,7 @@ solver and compares the two.
 
 **Check yourself.**
 
-- What would break if a `GpuBuffer` object were moved to another address? *Whoever kept a pointer to it (`ParticleLines`, `ClothShapes`)
+- What would break if a `GpuBuffer` object were moved to another address? *Whoever kept a pointer to it (`ParticleLines`, `PhysicsEffectsState`)
   would point at nothing. The handle may change; the object stays.*
 - Why are the cloth boxes allowed to be late? *They are only used to decide whether the cloth is in view. A box of the frame before is
   nearly the same.*

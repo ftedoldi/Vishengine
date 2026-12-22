@@ -21,10 +21,4 @@ struct LooseParticles {
      * \brief The mass of each particle, in kilograms, more than 0.
      */
     float Mass{0.05f};
-
-    /**
-     * \brief Whether they are simulated on the GPU, for many particles that the game does not read, as debris. They
-     *  then do not touch the objects that are simulated on the CPU.
-     */
-    bool IsOnGpu{false};
 };

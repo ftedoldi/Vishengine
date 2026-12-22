@@ -7,7 +7,7 @@
 #include "Components/Physics/Cloth.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "RenderingComponents/ClothVertexWriter.h"
-#include "Resources/ClothShapes.h"
+#include "Resources/PhysicsEffectsState.h"
 
 #include <entt/entt.hpp>
 #include <glm/vec3.hpp>
@@ -19,9 +19,9 @@
 
 /**
  * \brief Draws the cloths: gives each a mesh that goes where its particles are, and takes it away when it is no longer
- *  a cloth. It runs after PhysicsSystem and before TransformSystem.
+ *  a cloth. It runs after PhysicsSystem and PhysicsEffectsSystem, and before TransformSystem.
  */
-// reads: Cloth, ClothShapes (resource)
+// reads: Cloth, EffectBody, ClothShapes (resource), PhysicsEffectsState (resource)
 // writes: ClothMesh, MeshNode, MeshOwner, Mesh, Material, WorldTransform, BoundingBox, RelativeTransform, TransformDirtyFlag,
 //         Relationship
 class ClothMeshSystem {
@@ -37,7 +37,7 @@ public:
 
     /**
      * \brief Moves the meshes where the particles of the cloths are. A cloth whose entity has other meshes is not
-     *  drawn. The box of a cloth simulated on the GPU is some frames late, and larger for it.
+     *  drawn. The box of a cloth that is an effect is some frames late, and larger for it.
      * \param registry The registry of the scene.
      */
     void Update(entt::registry& registry);
@@ -52,8 +52,8 @@ private:
 
     void _makeMesh(entt::registry& registry, entt::entity entity, const Cloth& cloth);
 
-    // The cloths whose particles are on the GPU.
-    void _moveOnGpu(entt::registry& registry, const ClothShapes& shapes);
+    // The ones that are effects: their particles are on the GPU, and so are their vertices.
+    void _moveEffects(entt::registry& registry, const PhysicsEffectsState& effects);
 
     // The boxes of the vertices written on the GPU some frames ago, now that it has made them.
     void _takeBounds(entt::registry& registry);
@@ -70,9 +70,9 @@ private:
     ClothVertexWriter _writer;
 
     // The cloths written on the GPU in this frame, and their entities.
-    std::vector<ClothToWrite> _gpuCloths{};
+    std::vector<ClothToWrite> _effects{};
 
-    std::vector<entt::entity> _gpuEntities{};
+    std::vector<entt::entity> _effectEntities{};
 
     // The entities whose mesh is to be removed, in this frame.
     std::vector<entt::entity> _gone{};

@@ -12,6 +12,7 @@
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/MeshCollider.h"
+#include "Components/Physics/PhysicsEffectTag.h"
 #include "Components/Physics/PlaneCollider.h"
 #include "Components/Physics/Rope.h"
 #include "Components/Physics/SphereCollider.h"
@@ -37,10 +38,6 @@
 namespace {
 
 using EditorWidgets::Icon;
-
-// Of the choice of the solver, the same for every object made of particles.
-constexpr const char* OnGpuTooltip{"Simulated on the GPU, for many particles that the game does not read, as debris or a heap of "
-                                   "sand. It then touches the colliders, but not the objects on the CPU"};
 
 bool IsSameRotation(const glm::quat a, const glm::quat b) {
     // q and -q are the same rotation. The dot product is the cosine of half the angle between the two, which near 1
@@ -205,8 +202,6 @@ void DrawRopeComponent(const entt::entity entity, entt::registry& registry) {
             ImGui::SetItemTooltip("Half its thickness. 0: it goes through everything");
             changed |= EditorWidgets::BoolProperty("Collides with itself", rope.CollidesWithItself);
             ImGui::SetItemTooltip("Kept out of itself where it coils: it is then as thick as its segments are long there, and no faster than a fifth of a segment in a substep");
-            changed |= EditorWidgets::BoolProperty("On the GPU", rope.IsOnGpu);
-            ImGui::SetItemTooltip(OnGpuTooltip);
             EditorWidgets::EndPropertyTable();
         }
         if (ImGui::Button("Make again")) {
@@ -238,8 +233,6 @@ void DrawLooseParticlesComponent(const entt::entity entity, entt::registry& regi
             EditorWidgets::ReadOnlyProperty("Particles", std::to_string(particles.Counts.x * particles.Counts.y * particles.Counts.z).c_str());
             changed |= EditorWidgets::FloatProperty("Radius", particles.Radius, 0.001f, 0.001f, 10.f, "%.3f m");
             changed |= EditorWidgets::FloatProperty("Mass of each", particles.Mass, 0.001f, 0.0001f, 10000.f, "%.4f kg");
-            changed |= EditorWidgets::BoolProperty("On the GPU", particles.IsOnGpu);
-            ImGui::SetItemTooltip(OnGpuTooltip);
             EditorWidgets::EndPropertyTable();
         }
         if (ImGui::Button("Make again")) {
@@ -253,6 +246,21 @@ void DrawLooseParticlesComponent(const entt::entity entity, entt::registry& regi
     }
     if (removeRequested) {
         registry.remove<LooseParticles>(entity);
+    }
+}
+
+// Of a rope, a cloth or loose particles: which of the two systems simulates them.
+void DrawPhysicsEffectComponent(const entt::entity entity, entt::registry& registry) {
+    if (!registry.all_of<PhysicsEffectTag>(entity)) {
+        return;
+    }
+    bool removeRequested{false};
+    if (EditorWidgets::BeginComponent("Physics Effect", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
+        ImGui::TextWrapped("Only to be seen, for many particles: the colliders push it, it pushes nothing, and the game cannot read where it is.");
+        EditorWidgets::EndComponent();
+    }
+    if (removeRequested) {
+        registry.remove<PhysicsEffectTag>(entity);
     }
 }
 
@@ -367,7 +375,7 @@ void DrawAddComponentButton(const entt::entity entity, entt::registry& registry)
                 LightFactory::AddDirectionalLight(registry, entity);
             }
         }
-        // One object made of particles for each entity: its ParticleBody says where they are.
+        // One object made of particles for each entity: its body says where they are.
         if (!registry.any_of<Rope, Cloth, LooseParticles>(entity)) {
             hasEntries = true;
             if (ImGui::MenuItem("Rope")) {
@@ -378,6 +386,11 @@ void DrawAddComponentButton(const entt::entity entity, entt::registry& registry)
             }
             if (ImGui::MenuItem("Loose Particles")) {
                 PhysicsFactory::AddLooseParticles(registry, entity);
+            }
+        } else if (!registry.all_of<PhysicsEffectTag>(entity)) {
+            hasEntries = true;
+            if (ImGui::MenuItem("Physics Effect")) {
+                registry.emplace<PhysicsEffectTag>(entity);
             }
         }
         if (!registry.all_of<PlaneCollider>(entity)) {
@@ -444,6 +457,7 @@ void InspectorPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
     DrawCameraComponent(entity, registry);
     DrawRopeComponent(entity, registry);
     DrawLooseParticlesComponent(entity, registry);
+    DrawPhysicsEffectComponent(entity, registry);
     DrawColliderComponents(entity, registry);
     VE::Inspector::DrawComponents(registry, entity);
 

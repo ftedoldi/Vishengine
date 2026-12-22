@@ -13,7 +13,7 @@ puts them in order and adds its own steps. Every dependency in that order is a c
 |---|---|---|
 | `BeginFrame` | engine | events, input, time (`FrameTime`): the one point where events are delivered |
 | logic of the application | `Game`, `EditorApplication` | its own systems: input of the editor, rules of a game, objects to add to the simulation |
-| `Simulate` | engine | the physics, `FixedSteps` times; then what turns its result into what is drawn (`ClothMeshSystem`); then the world transforms, and what needs them (lights, projections) |
+| `Simulate` | engine | the physics, `FixedSteps` times: the simulation, then the effects, which read its colliders; then what turns their result into what is drawn (`ClothMeshSystem`); then the world transforms, and what needs them (lights, projections) |
 | after `Simulate` | application | what reads the world transforms, as `SpatialSystem` in the editor |
 | `Render` | engine | `FramebufferSystem`, the scene on the GPU, the shadow pass, the scene pass, then the debug layers (`DebugPipeline`, see `Docs/Debug.md`) and the picking |
 | `EndFrame` | engine | destroys the dead entities, shows the frame |

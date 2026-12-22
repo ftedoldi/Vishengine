@@ -14,6 +14,7 @@
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
 #include "Systems/ClothMeshSystem.h"
+#include "Systems/PhysicsEffectsSystem.h"
 #include "Systems/PhysicsSystem.h"
 #include "Systems/TransformSystem.h"
 #include "Core/ThreadPool.h"
@@ -197,10 +198,12 @@ private:
 
     TransformSystem _transformSystem;
 
+    PhysicsSystem _physicsSystem;
+
     // Before the system that adds to it.
     GpuParticleSolver _gpuParticleSolver;
 
-    PhysicsSystem _physicsSystem;
+    PhysicsEffectsSystem _physicsEffectsSystem;
 
     ClothMeshSystem _clothMeshSystem;
 };

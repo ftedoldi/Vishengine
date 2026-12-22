@@ -6,7 +6,8 @@
  * \brief Makes the debug lines of the physics, when DebugShowFlags asks for them. It runs before DebugPassSystem, which
  *  draws them. See Docs/Debug.md.
  */
-// reads: ParticleBody, PlaneCollider, RelativeTransform, Relationship, DebugShowFlags (resource), PhysicsState (resource)
+// reads: ParticleBody, PlaneCollider, RelativeTransform, Relationship, DebugShowFlags (resource), PhysicsState (resource),
+//        PhysicsColliders (resource), PhysicsEffectsState (resource)
 // writes: DebugLines (resource), ParticleLines (resource)
 namespace PhysicsDebugSystem {
 

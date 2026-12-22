@@ -8,6 +8,8 @@
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Debug/Draw/ParticleLines.h"
 #include "Debug/Draw/PhysicsDraw.h"
+#include "Resources/PhysicsColliders.h"
+#include "Resources/PhysicsEffectsState.h"
 #include "Resources/PhysicsState.h"
 
 void PhysicsDebugSystem::Update(entt::registry& registry) {
@@ -15,23 +17,22 @@ void PhysicsDebugSystem::Update(entt::registry& registry) {
     const auto* const state{registry.ctx().find<const PhysicsState>()};
     const auto areShown{showFlags && showFlags->PhysicsLines && state != nullptr};
     if (auto* const particleLines{registry.ctx().find<ParticleLines>()}) {
-        *particleLines = areShown ? VE::PhysicsDraw::MakeParticleLines(*state) : ParticleLines{};
+        // The effects are drawn from the buffers of the GPU.
+        const auto* const effects{registry.ctx().find<const PhysicsEffectsState>()};
+        *particleLines = areShown && effects ? VE::PhysicsDraw::MakeParticleLines(*effects) : ParticleLines{};
     }
     auto* const debugLines{registry.ctx().find<DebugLines>()};
     if (!areShown || !debugLines) {
         return;
     }
 
-    registry.view<const ParticleBody>().each([&](const ParticleBody& body) {
-        // The ones of the GPU are drawn from its buffers: see ParticleLines.
-        if (!body.IsOnGpu) {
-            VE::PhysicsDraw::AddBody(*debugLines, *state, body);
-        }
-    });
+    registry.view<const ParticleBody>().each([&](const ParticleBody& body) { VE::PhysicsDraw::AddBody(*debugLines, *state, body); });
     for (const auto plane : registry.view<const PlaneCollider, const RelativeTransform>()) {
         VE::PhysicsDraw::AddPlane(*debugLines, TransformUtils::ComputeWorldTransform(registry, plane));
     }
-    for (const auto& solid : state->Solids) {
-        VE::PhysicsDraw::AddSolid(*debugLines, solid, solid.Position + state->Origin);
+    if (const auto* const colliders{registry.ctx().find<const PhysicsColliders>()}) {
+        for (const auto& solid : colliders->Targets.Solids) {
+            VE::PhysicsDraw::AddSolid(*debugLines, solid, solid.Position + state->Origin);
+        }
     }
 }

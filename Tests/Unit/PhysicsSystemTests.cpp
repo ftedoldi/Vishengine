@@ -5,6 +5,7 @@
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/ParticleBody.h"
+#include "Components/Physics/PhysicsEffectTag.h"
 #include "Components/Physics/Rope.h"
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
@@ -13,6 +14,7 @@
 #include "Debug/Systems/PhysicsDebugSystem.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/FrameTime.h"
+#include "Resources/PhysicsColliders.h"
 #include "Resources/PhysicsSettings.h"
 #include "Resources/PhysicsState.h"
 #include "Systems/PhysicsSystem.h"
@@ -110,6 +112,7 @@ protected:
     DebugShowFlags& ShowFlags{Registry.ctx().emplace<DebugShowFlags>(DebugShowFlags{.PhysicsLines = true})};
     DebugLines& Debug{Registry.ctx().emplace<DebugLines>()};
     PhysicsState& State{Registry.ctx().emplace<PhysicsState>()};
+    PhysicsColliders& Colliders{Registry.ctx().emplace<PhysicsColliders>()};
     PhysicsSystem System{Registry};
 };
 
@@ -247,6 +250,84 @@ TEST_F(PhysicsSystemTest, WorksWithoutItsResources) {
     PhysicsFactory::AddRope(registry, rope);
     EXPECT_NO_FATAL_FAILURE(system.Update(registry));
     EXPECT_TRUE(registry.all_of<ParticleBody>(rope));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The effects, which are not of this system, and what it publishes for them
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(PhysicsSystemTest, AnEffectIsNotSimulated) {
+    const auto rope{MakeRope(glm::vec3{0.f})};
+    const auto block{MakeLooseParticles({5.f, 0.f, 0.f})};
+    Registry.emplace<PhysicsEffectTag>(rope);
+    Run(2);
+    // Nothing else simulates it here, as in an application without effects: it is not there.
+    EXPECT_FALSE(Registry.all_of<ParticleBody>(rope));
+    EXPECT_TRUE(Registry.all_of<ParticleBody>(block));
+    EXPECT_EQ(System.GetSolver().GetUsedParticleEnd(), 27u);
+
+    // What is simulated and becomes an effect goes, and what is no longer one comes.
+    Registry.emplace<PhysicsEffectTag>(block);
+    Registry.remove<PhysicsEffectTag>(rope);
+    Run(1);
+    EXPECT_TRUE(Registry.all_of<ParticleBody>(rope));
+    EXPECT_FALSE(Registry.all_of<ParticleBody>(block));
+    EXPECT_EQ(System.GetSolver().GetUsedParticleEnd(), 5u);
+}
+
+TEST_F(PhysicsSystemTest, TheCollidersArePublishedWhereTheyBeginAndWhereTheyGo) {
+    const auto floor{MakeFloor(Transform{{0.f, -1.f, 0.f}})};
+    const auto sphere{MakeSphereCollider(Transform{{1.f, 0.f, 0.f}})};
+    Run(1);
+    ASSERT_EQ(Colliders.Targets.Planes.size(), 1u);
+    ASSERT_EQ(Colliders.Targets.Solids.size(), 1u);
+    // They were not there before: they begin where they go.
+    EXPECT_NEAR(Colliders.Starts.Planes[0].Distance, 1.f, 1e-6f);
+    EXPECT_EQ(Colliders.Starts.Solids[0].Position, glm::vec3(1.f, 0.f, 0.f));
+
+    TransformUtils::SetRelativeTransform(Registry, floor, Transform{{0.f, -2.f, 0.f}});
+    TransformUtils::SetRelativeTransform(Registry, sphere, Transform{{2.f, 0.f, 0.f}});
+    // In a frame without steps they do not get there.
+    for (int frame{0}; frame < 2; ++frame) {
+        static_cast<void>(Frame(0));
+        EXPECT_NEAR(Colliders.Starts.Planes[0].Distance, 1.f, 1e-6f);
+        EXPECT_NEAR(Colliders.Targets.Planes[0].Distance, 2.f, 1e-6f);
+        EXPECT_EQ(Colliders.Starts.Solids[0].Position, glm::vec3(1.f, 0.f, 0.f));
+        EXPECT_EQ(Colliders.Targets.Solids[0].Position, glm::vec3(2.f, 0.f, 0.f));
+    }
+    // With a step they do, and begin there in the next frame. As the update began: not as it ended.
+    Run(1);
+    EXPECT_EQ(Colliders.Starts.Solids[0].Position, glm::vec3(1.f, 0.f, 0.f));
+    Run(1);
+    EXPECT_EQ(Colliders.Starts.Solids[0].Position, glm::vec3(2.f, 0.f, 0.f));
+    EXPECT_NEAR(Colliders.Starts.Planes[0].Distance, 2.f, 1e-6f);
+}
+
+TEST_F(PhysicsSystemTest, ThePublishedCollidersAreRelativeToTheOriginAlsoWhenItMoves) {
+    MakeSphereCollider(Transform{{1.f, 2.f, 3.f}});
+    Run(1);
+    Settings.Origin = {1.f, 0.f, 0.f};
+    Run(1);
+    EXPECT_VEC3_NEAR(Colliders.Starts.Solids[0].Position, glm::vec3(0.f, 2.f, 3.f), 1e-6f);
+    EXPECT_VEC3_NEAR(Colliders.Targets.Solids[0].Position, glm::vec3(0.f, 2.f, 3.f), 1e-6f);
+}
+
+TEST(PhysicsSystem, NothingIsLeftOfWhatItPublishedWhenItGoes) {
+    entt::registry registry{};
+    const auto& state{registry.ctx().emplace<PhysicsState>()};
+    const auto& colliders{registry.ctx().emplace<PhysicsColliders>()};
+    const auto entity{registry.create()};
+    PhysicsFactory::AddRope(registry, entity);
+    PhysicsFactory::AddSphereCollider(registry, entity);
+    {
+        PhysicsSystem system{registry};
+        system.Update(registry);
+        ASSERT_FALSE(state.Positions.empty());
+        ASSERT_FALSE(colliders.Targets.Solids.empty());
+    }
+    EXPECT_TRUE(state.Positions.empty());
+    EXPECT_TRUE(colliders.Targets.Solids.empty());
+    EXPECT_TRUE(colliders.Starts.Solids.empty());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -5,6 +5,7 @@
 #include "Debug/Draw/DebugLines.h"
 #include "Debug/Draw/ParticleLines.h"
 #include "Physics/Colliders/Solid.h"
+#include "Resources/PhysicsEffectsState.h"
 #include "Resources/PhysicsState.h"
 
 #include <glm/vec3.hpp>
@@ -18,7 +19,7 @@ namespace VE::PhysicsDraw {
  * \brief Adds a line along each constraint of an object, and a cross as large as it on each particle that collides.
  * \param lines Where the lines go, for a frame.
  * \param state Where the physics left the particles.
- * \param body Which particles and constraints are of the object. It is simulated on the CPU.
+ * \param body Which particles and constraints are of the object.
  */
 void AddBody(DebugLines& lines, const PhysicsState& state, const ParticleBody& body);
 
@@ -38,10 +39,10 @@ void AddPlane(DebugLines& lines, const Transform& world);
 void AddSolid(DebugLines& lines, const Solid& solid, glm::vec3 center);
 
 /**
- * \brief Makes the lines of all the particles that are simulated on the GPU.
- * \param state Where the physics left the particles.
+ * \brief Makes the lines of all the particles of the effects.
+ * \param effects Where the physics effects left the particles.
  * \return The lines. Nothing to draw when there are no such particles.
  */
-[[nodiscard]] ParticleLines MakeParticleLines(const PhysicsState& state);
+[[nodiscard]] ParticleLines MakeParticleLines(const PhysicsEffectsState& effects);
 
 }

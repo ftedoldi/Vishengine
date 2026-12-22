@@ -1,5 +1,5 @@
 // The meshes of a node as colliders of the particles, in the scene: PhysicsSystem reads their triangles from the store of the
-// meshes, which is on the GPU, and gives them to its solver, the one on the GPU or the one on the CPU.
+// meshes, which is on the GPU, for its solver, and publishes them for the effects.
 
 #include "Coordinates/Transform.h"
 #include "Support/GlmTesting.h"
@@ -7,9 +7,11 @@
 
 #include "AssetStores/AssetLibrary.h"
 #include "AssetStores/MeshShapes.h"
+#include "Components/Physics/EffectBody.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/MeshCollider.h"
 #include "Components/Physics/ParticleBody.h"
+#include "Components/Physics/PhysicsEffectTag.h"
 #include "Core/Factories/MeshNodeFactory.h"
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
@@ -19,8 +21,10 @@
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Debug/Systems/PhysicsDebugSystem.h"
 #include "Resources/FrameTime.h"
+#include "Resources/PhysicsColliders.h"
 #include "Resources/PhysicsSettings.h"
 #include "Resources/PhysicsState.h"
+#include "Systems/PhysicsEffectsSystem.h"
 #include "Systems/PhysicsSystem.h"
 
 #include <entt/entt.hpp>
@@ -34,7 +38,7 @@ namespace {
 
 constexpr float Step{1.f / 60.f};
 
-// With the solver on the GPU, and with the one on the CPU.
+// With balls that are effects, on the GPU, and with balls that are not, on the CPU.
 class MeshColliders : public GpuTest, public testing::WithParamInterface<bool> {
 protected:
     void SetUp() override {
@@ -43,10 +47,11 @@ protected:
             return;
         }
         Assets = std::make_unique<AssetLibrary>(Registry, Device());
+        System = std::make_unique<PhysicsSystem>(Registry, &Assets->Meshes);
         if (GetParam()) {
             GpuSolver = std::make_unique<GpuParticleSolver>(Device(), Paths::GetSpirvDirectory());
+            Effects = std::make_unique<PhysicsEffectsSystem>(Registry, *GpuSolver);
         }
-        System = std::make_unique<PhysicsSystem>(Registry, GpuSolver.get(), &Assets->Meshes);
     }
 
     // A node with a flat mesh of 2 m by 2, of 4 by 4 squares, that faces up; and with another one beside it, 3 m along X, when asked.
@@ -70,14 +75,16 @@ protected:
     entt::entity MakeBall(const glm::vec3 position) {
         const auto entity{Registry.create()};
         TransformUtils::AddTransform(Registry, entity, Transform{position});
-        // On the GPU when the system has one.
-        PhysicsFactory::AddLooseParticles(Registry, entity, {.Counts = {1, 1, 1}, .Radius = 0.1f, .Mass = 1.f, .IsOnGpu = true});
+        PhysicsFactory::AddLooseParticles(Registry, entity, {.Counts = {1, 1, 1}, .Radius = 0.1f, .Mass = 1.f});
+        if (Effects) {
+            Registry.emplace<PhysicsEffectTag>(entity);
+        }
         return entity;
     }
 
     glm::vec3 PositionOf(const entt::entity ball) {
-        const auto first{Registry.get<ParticleBody>(ball).Particles.First};
-        return GpuSolver ? GpuSolver->ReadPositions()[first] : System->GetSolver().GetPositions()[first];
+        return GpuSolver ? GpuSolver->ReadPositions()[Registry.get<EffectBody>(ball).Particles.First]
+                         : System->GetSolver().GetPositions()[Registry.get<ParticleBody>(ball).Particles.First];
     }
 
     void Run(const int frames) {
@@ -85,6 +92,9 @@ protected:
             Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = Step, .FixedSteps = 1, .FixedStepSeconds = Step, .FixedStepAlpha = 1.f});
             Lines.Lines.clear();
             System->Update(Registry);
+            if (Effects) {
+                Effects->Update(Registry);
+            }
             PhysicsDebugSystem::Update(Registry);
         }
     }
@@ -94,9 +104,11 @@ protected:
     DebugShowFlags& ShowFlags{Registry.ctx().emplace<DebugShowFlags>(DebugShowFlags{.PhysicsLines = true})};
     DebugLines& Lines{Registry.ctx().emplace<DebugLines>()};
     PhysicsState& State{Registry.ctx().emplace<PhysicsState>()};
+    PhysicsColliders& Colliders{Registry.ctx().emplace<PhysicsColliders>()};
     std::unique_ptr<AssetLibrary> Assets{};
-    std::unique_ptr<GpuParticleSolver> GpuSolver{};
     std::unique_ptr<PhysicsSystem> System{};
+    std::unique_ptr<GpuParticleSolver> GpuSolver{};
+    std::unique_ptr<PhysicsEffectsSystem> Effects{};
 };
 
 INSTANTIATE_TEST_SUITE_P(Solvers, MeshColliders, testing::Bool(), [](const auto& info) { return info.param ? "OnTheGpu" : "OnTheCpu"; });

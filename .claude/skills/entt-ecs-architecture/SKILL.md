@@ -111,13 +111,17 @@ Before adding a state, check whether it already exists.
 The details, the measurements and the papers are in the physics document: read it before touching the solvers.
 
 - **Position based (XPBD) with substeps, written by us.** Never propose a physics library.
-- **Two solvers, and both stay.** The CPU one is the default, for what the game reads; the GPU one is for objects that ask for it: many particles that the game does not read. Objects in different solvers do not touch each other; colliders stop both. Nothing of the GPU one comes back in a frame, except small answers that nobody waits for.
+- **The physics is divided by what it promises, not by the hardware.** The *simulation* is on the CPU: the game reads it at once, it is precise, and it works on a server without a GPU. The *effects* are on the GPU: many particles that are only seen, that undergo the colliders and push nothing, and that are not there without a GPU. A flag that said "on the GPU" was tried and removed: it spoke of the machine, and what changed for the game was what it could do with the object.
+- **Two systems, not one with branches**, and both solvers stay. The descriptions are common, a tag makes an object an effect, and an application without effects does not make their system. Objects of the two do not touch each other. Nothing of the effects comes back in a frame, except small answers that nobody waits for.
+- **One direction**: the simulation publishes its colliders as data, the effects read them, never the other way. What the effects need must not cost the simulation anything.
+- **They share only what is the same for both**: the descriptions, the shapes of the colliders, the settings, the constants, and the parts that decide without knowing the solver. The algorithms stay different. No interface over the two solvers, no switch to the GPU by itself above some quantity, no search for the same features in both.
+- **What is new for the game (rigid bodies, joints, ropes that hold a load) goes in the simulation only.** The effects grow only for an effect that is really wanted.
 - **Particles are not entities.** They are rows of flat arrays in a solver that does not know the scene. The object made of them is the entity, with a description; changing the object means replacing its description, which makes it again.
 - **The solvers are split by who owns which data**, in parts that do not know each other. What the two share is written once.
 - **The GPU contacts are not the CPU algorithm moved there**: the CPU solves one after the other, the GPU all at once, and is softer. They are tested against each other only where they must agree, and against the physics elsewhere.
 - **A cloth is kept from going through itself, because nothing unties it afterwards**: its speed is limited, what it cannot follow carries it as a whole, and its fixed particles stay out of colliders. The prices are known and accepted.
-- **Colliders are components that do not know the solver.** Scenery is triangles, what moves is simple shapes. With thousands of them: one array for each kind, and culling.
-- **The physics does not draw, and who draws does not know the solver**: a resource written from scratch says where things are.
+- **Colliders are components that do not know the solvers.** Scenery is triangles, what moves is simple shapes. With thousands of them: one array for each kind, and culling.
+- **The physics does not draw, and who draws does not know the solvers**: resources written from scratch say where things are.
 - **Every property is tested against the physics it stands for** (a fall, a period, the momentum, the energy), not against numbers it once gave.
 - Before inventing an algorithm, read primary sources, and say which part comes from where. When the search for contacts changes, measure all the scenes it was tuned on: what one likes made another ten to a hundred times slower.
 - Rigid bodies for games are wanted later: do not start them unasked.

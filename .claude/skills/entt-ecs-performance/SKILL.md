@@ -20,7 +20,7 @@ The engine is for a huge number of simple things. The architecture comes first a
 - **Writing many poses at once** is clearly cheaper than one by one: there is a bulk way, use it.
 - **One entity instead of two for simple objects**: no difference in the frame. Not done, because it would add a second shape of object everywhere.
 - **Keeping the spatial structure of the editor up to date in a game**: a large share of the cost of a moving object. So only the editor does it.
-- **Many threads for the constraints of the physics on the CPU**: worth it only for very large objects, and those belong on the GPU. Not done.
+- **Many threads for the physics on the CPU**: not for the constraints of one object, which is worth it only when it is very large. By groups of objects that do not touch each other, the day a measurement asks for it. Not done.
 - **The physics on the GPU** costs about the same whatever it simulates, until there is a lot. One small cloth is faster on the CPU, a few are not.
 - **Particles that have nothing to touch must not search.** Every large win in the contacts came from leaving them out, not from a faster search.
 - **On hold, by the user's decision**: a list of the neighbors of each particle made once in a step on the GPU, and splitting the masses in the contacts. Both are described in the notes: do not propose them unasked.

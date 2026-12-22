@@ -21,7 +21,7 @@ A step is divided into substeps, and in each of them:
    spheres of a pile hit at 36 m/s were thrown back up at 30 m/s, again and again;
 4. the contacts of the substep set the velocities along their normals: as fast as the restitution says, and no faster.
 
-**Constants** (`ParticleConstants.h`, shared by both solvers, the shaders, `PhysicsSystem` and the tests; a GLSL copy names
+**Constants** (`ParticleConstants.h`, shared by both solvers, the shaders, `ParticleObjects` and the tests; a GLSL copy names
 its constant there):
 
 - `LeavingSubsteps`: leaving an overlap that was already there may add as much speed as the gravity gives in these many
@@ -189,8 +189,8 @@ In three ways, as M. Mueller does in Ten Minute Physics 15 for the first, and as
 
 - their velocity is cut when a substep begins (`VE::Particle::SelfTravelShare`): 12 m/s for 10 cm and 10 substeps in a
   step of 1/60 s, and the more the substeps the faster;
-- what holds the object carries it as a whole when it goes faster than they can follow (`CarryParticles()`, which
-  `PhysicsSystem` calls);
+- what holds the object carries it as a whole when it goes faster than they can follow (`CarryParticles()`, as
+  `ParticleObjects` says);
 - out of a collider they are in they come at that speed, not at once.
 
 What the constraints and the other particles move them by in a substep is not limited.
@@ -447,28 +447,55 @@ Default cloths (441 particles each) that do not touch, all on one solver, with w
 - The CPU keeps a mirror of the particles: the positions of the fixed ones are always where they are, the others where
   they were when they were last read back.
 
-## PhysicsSystem
+## The simulation and the effects
 
-Simulates the objects made of particles (`Rope`, `Cloth`, `LooseParticles`) in the fixed steps of `FrameTime`, against
+The objects made of particles (`Rope`, `Cloth`, `LooseParticles`) are simulated in the fixed steps of `FrameTime`, against
 the planes of the `PlaneCollider`s and the solids of the `SphereCollider`s, `BoxCollider`s, `CapsuleCollider`s and
-`MeshCollider`s. The particles are not entities, the objects are, and their `ParticleBody` says where their particles
-are. It runs before `TransformSystem`, so it reads where the entities are with `TransformUtils::ComputeWorldTransform()`.
+`MeshCollider`s. The particles are not entities, the objects are. Two systems do it, which differ by what they promise and
+not by the hardware:
 
-### Two solvers
+| | The simulation: `PhysicsSystem` | The effects: `PhysicsEffectsSystem` |
+|---|---|---|
+| Which objects | all, but the ones with a `PhysicsEffectTag` | the ones with a `PhysicsEffectTag` |
+| Solver | `ParticleSolver`, on the CPU | `GpuParticleSolver`, on the GPU |
+| Who knows where they are | the game, at once | who draws them; nothing is read back |
+| What they touch | the colliders and each other | the colliders and the other effects: they push nothing of the simulation |
+| For | what matters to the game, precisely | many particles that are only seen: debris, a heap of sand, cloths |
+| Without a GPU, as on a server | works | is not there, and neither are its objects |
+| Where the particles are | `ParticleBody`, `PhysicsState` | `EffectBody`, `PhysicsEffectsState` |
 
-As the physics engines of games do: the one on the CPU, which the system keeps, for most objects, the ones that the game
-reads, and few; the one on the GPU, when the system is given one, for the objects whose description asks for it
-(`IsOnGpu`): many particles that the game does not read, as debris or a heap of sand. An object that asks for the GPU
-when there is none is on the CPU. All the colliders stop the particles of both, but the particles of one solver do not
-touch the ones of the other. The particles of the GPU stay there: `ClothShapes` says in which buffers the ones of the
-cloths are, and `PhysicsState` in which ones all of them are, for the debug lines (see Docs/Debug.md). Nothing is read back.
+**One direction.** The simulation publishes the colliders (`PhysicsColliders`: where they begin, and where they go in the next
+steps, relative to the origin), and the effects read them. Nothing goes the other way: `PhysicsSystem` does not know that there
+are effects (tested, `ArchitectureTests`), so an application without them does not make the second system, and what the effects
+need costs the simulation nothing (each has its own substeps). A tagged object in an application without the effects is not
+simulated: it does not move to the CPU, where it could be too much.
+
+**Why not one system with a flag.** It was so until 2026-12-22: a description asked for the GPU (`IsOnGpu`), and one system kept both
+solvers, with two branches at every step of its work. The flag said where an object is computed, but what changed for the game was
+what it could do with it. Decided with the user. Not done on purpose: one interface over the two solvers, which would promise what
+the GPU cannot give; a switch to the GPU by itself above some quantity, which would change how an object behaves; the same features in
+both. What is new and concerns the game (rigid bodies, joints) goes in the simulation only.
+
+**What they share** is what is the same for both, in `Core/Physics/`, and does not know which solver it works for:
+
+| Part | What it does |
+|---|---|
+| `ParticleShapes` | the particles and the constraints that a description asks for |
+| `SceneColliders` | the colliders of the scene, for the simulation, which publishes them |
+| `ParticleObjects` | how the objects follow their entities: the anchors, what is carried, the substeps they need |
+| `DescriptionChanges` | the entities whose description, or tag, changed |
+| `SolverUtils` | the few calls that give all this to a solver: templates on the concept `SolvesParticles`, as nothing is chosen while running |
+
+Both run before `TransformSystem`, the effects after the simulation, so they read where the entities are with
+`TransformUtils::ComputeWorldTransform()`.
 
 ### Lifetime of an object
 
 An object is made from its description once. When the description is replaced (`PhysicsFactory`, `registry.replace()` or
 `patch()`, not by writing into the component, which nothing sees), it is made again from the new one, as the first time:
-where its entity is, at rest. When the description is removed, its particles go. When a `ParticleBody` goes, its bodies
-are collected (a registry binding, bookkeeping only, see `RegistryBindings`) and freed in the next update.
+where its entity is, at rest. So it is when a `PhysicsEffectTag` is added or removed, in the other system. When the description is
+removed, its particles go. When a `ParticleBody` or an `EffectBody` goes, it is collected (a registry binding, bookkeeping only, see
+`RegistryBindings`) and its places are freed in the next update.
 
 The places of the particles that went stay in the arrays of the solver, free, until another object takes them: the arrays do
 not shrink, and the particles that are left are not moved. A step of the `ParticleSolver` does not walk the free places after
@@ -482,12 +509,12 @@ place before a particle that exists is still walked. The `GpuParticleSolver` wor
 
 The fixed particles of an object (the end of a rope, the pins of a cloth) are its anchors: they follow its entity. Their
 place in the space of the entity, without its scale, is written when the object is made, so that changing its
-description afterwards moves nothing. Before each step the anchors go where their entities are, during it (`_moveAnchors`).
+description afterwards moves nothing. Before each step the anchors go where their entities are, during it (`ParticleObjects`).
 
 But not into a collider, for an object that collides: its anchors are fixed particles, which nothing stops, while the
 rest of it is stopped, and what links them would pull it through the collider, all of it to one place (measured: a cloth
 whose entity went a meter under the floor and back went through itself 237 times, and stayed knotted). They stop where the
-nearest of them is out of it, all moved by the same, as if their entity was there (`_findWayOut`). So the anchors of an
+nearest of them is out of it, all moved by the same, as if their entity was there (`FindWayOut()` of `ColliderSet`). So the anchors of an
 entity that is in a collider are not where it is, until it comes out.
 Since then that cloth goes through itself 4 times, none that can be seen. The anchors of an object that does not collide (radius 0)
 go anywhere. No engine that was read does this: Unreal, Vellum and Obi have hard pins that the user keeps out of the colliders, or soft
@@ -509,12 +536,12 @@ cloth feel a share of the motion of its frame (inertia scale, velocity scale) an
 
 A step is divided into the substeps of `PhysicsSettings`, or into more when a collider goes further in it than the
 particles of an object that is kept out of itself may, which go no further than `VE::Particle::SelfTravelShare` of their
-`SelfDistance` in a substep (`_findSubsteps`). Such a collider pushes them further than that, through the rest of their
+`SelfDistance` in a substep (`ParticleObjects::FindSubsteps`). Such a collider pushes them further than that, through the rest of their
 object, which stays knotted on it (measured: see `ClothThroughItselfPushed` in `GpuPhysicsSystemTests`). With enough
 substeps that it goes no further than they may in each, they get out of its way; up to `PhysicsSettings::MaxSubsteps`,
-beyond which it is faster than what is paid for.
+beyond which it is faster than what is paid for. The simulation and the effects count them apart, each for its own objects.
 
-Only the colliders that come near the object count, where it may be: within what it is long of its entity, for the ones
+Only the colliders that come near the object count (`ColliderTravel`), where it may be: within what it is long of its entity, for the ones
 with anchors. The others may be anywhere: every collider counts. How far the collider goes counts, not how far from the
 object: a collider that moves with the entity of an object that is carried counts as much as one that comes at it.
 A cape and the capsules of who wears it, or a fast vehicle with a flag, pay for substeps they do not need. Not done.
@@ -527,12 +554,13 @@ further than it reaches cannot be where both want it. Asking for 2 to 4 times th
 ### Drawing
 
 What is drawn is between where the particles were before the last step and where they are (`FrameTime::FixedStepAlpha`),
-so that the motion is smooth when the frames and the steps do not line up. The system keeps the previous positions of the
-CPU solver; the GPU solver keeps its own.
+so that the motion is smooth when the frames and the steps do not line up. `PhysicsSystem` keeps the previous positions of its
+solver; the GPU solver keeps its own.
 
-The physics draws nothing, and who draws does not know the solver. At every update `PhysicsSystem` writes from scratch `ClothShapes`, where the
-particles of each cloth are, and `ClothMeshSystem` moves the vertices of the meshes there: on the CPU for the cloths simulated there, and for the
-others with `ClothVertexWriter`, which writes the positions and normals of all of them in one dispatch straight into the buffers of `MeshStore`.
+The physics draws nothing, and who draws does not know the solvers. At every update `PhysicsSystem` writes from scratch `ClothShapes`, where the
+particles of each cloth are, and `PhysicsEffectsSystem` writes `PhysicsEffectsState`, the buffers where all of its particles are (the `EffectBody`
+says which ones are of a cloth). `ClothMeshSystem` moves the vertices of the meshes there: on the CPU for the first, and for the effects with
+`ClothVertexWriter`, which writes the positions and normals of all of them in one dispatch straight into the buffers of `MeshStore`.
 A cloth on an entity that already has meshes is not drawn.
 
 The box of a cloth written on the GPU is the only thing that comes back, and nothing waits for it: the same dispatch finds it, a
@@ -543,7 +571,7 @@ mesh was made, it is culled and never seen.
 ### Meshes
 
 The triangles of a mesh that a `MeshCollider` uses are read from the store and put in a `TriangleBvh` the first time,
-which waits for the GPU, and kept at an address that does not change, which the solvers keep. Never removed: a mesh that
+which waits for the GPU, and kept by `SceneColliders` at an address that does not change, which the solvers keep. Never removed: a mesh that
 is gone leaves its tree.
 
 ### How the objects are made
@@ -574,6 +602,9 @@ Every property against the physics it stands for: free fall, the length of a rod
 extension of a hanging one (m g × compliance) whatever the substeps and the step, the momentum, the height of a bounce (restitution
 squared), a slope that holds when the friction is more than its tangent, a slide that stops after v² / (2 × friction × g), and that a
 falling pile never gains energy.
+
+The effects are compared with the same scene simulated without the tag, only where the two solvers must agree (`GpuPhysicsSystemTests`). The parts
+that they share are tested alone, without a GPU (`ParticleShapesTests`, `ColliderSetTests`).
 
 ## Colliders
 
@@ -616,7 +647,7 @@ A solid carries what lies on it as much as the friction holds: a box that goes s
 
 To add a kind: a struct with only its sizes in the variant `SolidShape` (its place there is the number the shaders know it by), its
 distance and its reach in `Solid.cpp`, the same distance in `ParticleColliders.glsl`, its sizes in `GpuColliders::_packSizes`, its
-`ScaleShape` and `DrawShape` in `PhysicsSystem.cpp`, a component, a function of `PhysicsFactory` and a view in `PhysicsSystem::_placeSolids`. Nothing
+`ScaleShape` in `SceneColliders.cpp` and its `DrawShape` in `PhysicsDraw.cpp`, a component, a function of `PhysicsFactory` and a view in `SceneColliders::_gatherSolids`. Nothing
 else knows the kinds, and a visit that misses one does not compile.
 
 A mesh is a surface without an inside: what tells its two sides is where the point comes from. The surface is the plane

@@ -28,6 +28,7 @@
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
 #include "Components/Physics/Cloth.h"
+#include "Components/Physics/PhysicsEffectTag.h"
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
@@ -48,11 +49,12 @@
 #include "Debug/Draw/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/MeshPicking.h"
+#include "Resources/PhysicsEffectsState.h"
 #include "Resources/PhysicsSettings.h"
 #include "Resources/ViewportSizes.h"
 #include "Systems/ClothMeshSystem.h"
 #include "Systems/DirectionalLightSystem.h"
-#include "Systems/PhysicsSystem.h"
+#include "Systems/PhysicsEffectsSystem.h"
 #include "Core/App/RenderPipeline.h"
 #include "Systems/TransformSystem.h"
 
@@ -1345,29 +1347,31 @@ TEST_F(RenderPipelineTest, PickingMatchesTheImageInEveryPixel) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Cloths simulated on the GPU: their vertices are written there, and what is drawn and culled never comes from the CPU
+// Cloths that are effects: their vertices are written there, and what is drawn and culled never comes from the CPU
 // ---------------------------------------------------------------------------------------------------------------------
 
 TEST_F(RenderPipelineTest, AClothThatFallsOnTheGpuIsDrawnWhenItComesIntoView) {
     AddAmbientLight();
     Registry.ctx().emplace<PhysicsSettings>();
     Registry.ctx().emplace<ClothShapes>();
+    Registry.ctx().emplace<PhysicsEffectsState>();
     GpuParticleSolver solver{Device(), Paths::GetSpirvDirectory()};
-    PhysicsSystem physics{Registry, &solver};
+    PhysicsEffectsSystem effects{Registry, solver};
     ClothMeshSystem clothMeshes{Device(), Assets->Meshes, Assets->Materials, Paths::GetSpirvDirectory()};
 
     // 2 m wide and tall, upright 2 m in front of the camera, which sees 2 m above and below itself there: the cloth is from 19 to 21 m
     // above it, and nothing holds it.
     const auto cloth{Registry.create()};
     TransformUtils::AddTransform(Registry, cloth, Transform{{0.f, 21.f, -2.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{1.f, 0.f, 0.f})});
-    PhysicsFactory::AddCloth(Registry, cloth, {.Size = {2.f, 2.f}, .Segments = {8, 8}, .Pins = ClothPins::None, .IsOnGpu = true});
+    PhysicsFactory::AddCloth(Registry, cloth, {.Size = {2.f, 2.f}, .Segments = {8, 8}, .Pins = ClothPins::None});
+    Registry.emplace<PhysicsEffectTag>(cloth);
 
     // It falls through the view in the third second, at 20 m/s: in front of the middle of it for 6 frames.
     auto framesInTheMiddle{0};
     auto firstFrame{0};
     for (int frame{1}; frame <= 180; ++frame) {
         Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = 1.f / 60.f, .FixedSteps = 1, .FixedStepSeconds = 1.f / 60.f, .FixedStepAlpha = 1.f});
-        physics.Update(Registry);
+        effects.Update(Registry);
         clothMeshes.Update(Registry);
         const auto image{Render()};
         if (!IsBackground(image.Center())) {

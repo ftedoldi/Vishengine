@@ -5,9 +5,11 @@
 #include "Components/BoundingBox.h"
 #include "Components/ClothMesh.h"
 #include "Components/MeshNode.h"
+#include "Components/Physics/EffectBody.h"
 #include "Core/Factories/MeshNodeFactory.h"
 #include "Core/TransformUtils.h"
 #include "DataStructures/Box.h"
+#include "Resources/ClothShapes.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -15,7 +17,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cassert>
 #include <span>
 
 namespace {
@@ -88,7 +89,9 @@ void ClothMeshSystem::Update(entt::registry& registry) {
         // What the editor selects and frames it by.
         registry.emplace_or_replace<BoundingBox>(entity, _meshes.Get(drawn->Shape)->Bounds);
     }
-    _moveOnGpu(registry, *shapes);
+    if (const auto* const effects{registry.ctx().find<const PhysicsEffectsState>()}) {
+        _moveEffects(registry, *effects);
+    }
 }
 
 std::optional<ClothMeshSystem::DrawnCloth> ClothMeshSystem::_findMesh(entt::registry& registry, const entt::entity entity, const uint32_t particleCount) {
@@ -125,32 +128,35 @@ void ClothMeshSystem::_makeMesh(entt::registry& registry, const entt::entity ent
     registry.emplace<ClothMesh>(entity, shape, _meshes.Get(shape)->Bounds);
 }
 
-void ClothMeshSystem::_moveOnGpu(entt::registry& registry, const ClothShapes& shapes) {
+void ClothMeshSystem::_moveEffects(entt::registry& registry, const PhysicsEffectsState& effects) {
     // Before the vertices of this frame are written: the boxes are the ones of the cloths of an earlier frame.
     _takeBounds(registry);
 
-    _gpuCloths.clear();
-    _gpuEntities.clear();
+    _effects.clear();
+    _effectEntities.clear();
+    if (!effects.PositionBuffer) {
+        return;
+    }
     // The particles are relative to the origin of the physics, the vertices to the entity.
-    const auto originToWorld{glm::translate(glm::mat4{1.f}, shapes.GpuOrigin)};
-    for (const auto& [entity, first, count] : shapes.GpuShapes) {
+    const auto originToWorld{glm::translate(glm::mat4{1.f}, effects.Origin)};
+    for (const auto [entity, _, body] : registry.view<const Cloth, const EffectBody>().each()) {
+        const auto [first, count]{body.Particles};
         if (const auto drawn{_findMesh(registry, entity, count)}) {
             const auto worldToEntity{TransformUtils::ComputeWorldTransform(registry, entity).Invert()};
-            _gpuCloths.push_back({.ParticleToVertex = worldToEntity.ToMatrix() * originToWorld,
-                                  .FirstParticle = first,
-                                  .VertexCount = count,
-                                  .Columns = drawn->Columns,
-                                  .BaseVertex = drawn->BaseVertex});
-            _gpuEntities.push_back(entity);
+            _effects.push_back({.ParticleToVertex = worldToEntity.ToMatrix() * originToWorld,
+                                .FirstParticle = first,
+                                .VertexCount = count,
+                                .Columns = drawn->Columns,
+                                .BaseVertex = drawn->BaseVertex});
+            _effectEntities.push_back(entity);
         }
     }
-    if (_gpuCloths.empty()) {
+    if (_effects.empty()) {
         return;
     }
     // The buffers of the meshes are asked for now: making a mesh may have changed them.
-    assert(shapes.GpuPositionBuffer != nullptr && shapes.GpuPreviousPositionBuffer != nullptr);
-    _writer.Write(_gpuCloths, _gpuEntities,
-                  {.Positions = *shapes.GpuPositionBuffer, .PreviousPositions = *shapes.GpuPreviousPositionBuffer, .Alpha = shapes.GpuAlpha},
+    _writer.Write(_effects, _effectEntities,
+                  {.Positions = *effects.PositionBuffer, .PreviousPositions = *effects.PreviousPositionBuffer, .Alpha = effects.Alpha},
                   {.Positions = _meshes.GetPositionBuffer(), .Normals = _meshes.GetNormalBuffer()});
 }
 

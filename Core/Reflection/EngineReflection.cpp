@@ -9,10 +9,6 @@ using VE::Reflection::ActionInfo;
 using VE::Reflection::ComponentInfo;
 using VE::Reflection::FieldInfo;
 
-// Of the choice of the solver, the same for every object made of particles.
-constexpr const char* OnGpuTooltip{"Simulated on the GPU, for many particles that the game does not read, as debris or a heap of "
-                                   "sand. It then touches the colliders, but not the objects on the CPU"};
-
 // Changes nothing: the replacement that follows is what makes the physics make the cloth again.
 void MakeAgain(Cloth&) {}
 
@@ -33,8 +29,6 @@ void RegisterCloth() {
         .custom<FieldInfo>(FieldInfo{.Tooltip = "Half its thickness. 0: it goes through everything", .Speed = 0.001f, .Min = 0.f, .Max = 10.f, .Format = "%.3f m"})
         .data<&Cloth::CollidesWithItself>("CollidesWithItself")
         .custom<FieldInfo>(FieldInfo{.Label = "Collides with itself", .Tooltip = "Kept out of itself where it folds: it is then as thick as its squares there, and no faster than a fifth of a square in a substep"})
-        .data<&Cloth::IsOnGpu>("IsOnGpu")
-        .custom<FieldInfo>(FieldInfo{.Label = "On the GPU", .Tooltip = OnGpuTooltip})
         .data<&Cloth::StretchCompliance>("StretchCompliance")
         .custom<FieldInfo>(FieldInfo{.Label = "Stretch", .Tooltip = "Of the sides of the squares: 0 does not stretch", .Speed = 0.0001f, .Min = 0.f, .Max = 100.f, .Format = "%.4f m/N", .Group = "Compliance"})
         .data<&Cloth::ShearCompliance>("ShearCompliance")
