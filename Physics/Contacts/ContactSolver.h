@@ -60,6 +60,50 @@ public:
                          float substepSeconds);
 
 private:
+    // What the contacts of a substep are solved with.
+    struct Substep {
+        ContactParticles Particles{};
+
+        float Seconds{};
+
+        float Friction{};
+
+        // How far leaving an old overlap may take a particle, counted as its motion.
+        float LeavingTravel{};
+
+        // How far a particle went by its motion: not what took it out of an overlap.
+        [[nodiscard]] glm::vec3 MotionOf(uint32_t particle) const;
+
+        // As a part of its motion.
+        void Move(uint32_t particle, glm::vec3 offset) const;
+    };
+
+    // How a particle is in a plane or in a solid.
+    struct Overlap {
+        // Out of the collider.
+        glm::vec3 Normal{};
+
+        // Between the two surfaces: less than 0.
+        float Separation{};
+
+        // Of the surface of the collider, where the particle is: along the normal, and in all.
+        float NormalSpeed{};
+
+        glm::vec3 Velocity{0.f};
+    };
+
+    void _solvePairs(const Substep& substep, std::span<const ContactPair> pairs);
+
+    // A distance constraint that only pushes, with friction. The normal goes from the second to the first.
+    void _pushApart(const Substep& substep, const ContactPair& pair, glm::vec3 normal, float depth);
+
+    void _solvePlanes(const Substep& substep, uint32_t particle, const MovingPlanes& planes);
+
+    void _solveSolids(const Substep& substep, uint32_t particle, const MovingSolids& solids);
+
+    // The particle takes all the correction.
+    void _pushOut(const Substep& substep, uint32_t particle, const Overlap& overlap);
+
     // A contact that pushed in the current substep.
     struct TouchingContact {
         uint32_t First{};
