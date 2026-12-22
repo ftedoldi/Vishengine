@@ -18,10 +18,13 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
 #include "Components/Name.h"
+#include "Components/Physics/BoxCollider.h"
+#include "Components/Physics/SphereCollider.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/LightFactory.h"
+#include "Core/PhysicsFactory.h"
 #include "Core/RenderTargetFactory.h"
 #include "Editor/EditorSelection.h"
 #include "Editor/InspectorPanel.h"
@@ -246,6 +249,30 @@ TEST_F(InspectorPanelTest, AddingAPointLightKeepsTheExistingTransformAndBox) {
     AddComponent("Point Light");
     EXPECT_VEC3_NEAR(RelativeTransformOf(entity).Position, glm::vec3(1.f, 2.f, 3.f), 0.f);
     EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(entity).Box.Max, glm::vec3{4.f}, 0.f);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Colliders
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(InspectorPanelTest, TheBoxFollowsASphereColliderThatIsEdited) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddSphereCollider(Registry, entity, {.Radius = 0.5f});
+    Inspect(entity);
+    EXPECT_FALSE(IsDirty()) << "drawing alone changes nothing";
+    Gui.EnterText(Property("Sphere Collider", "SphereColliderProperties", "Radius").Str("##value"), "3");
+    EXPECT_FLOAT_EQ(Registry.get<SphereCollider>(entity).Radius, 3.f);
+    EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(entity).Box.Max, glm::vec3{3.f}, 0.f);
+    EXPECT_TRUE(IsDirty()) << "the octree takes the new box with the transform";
+}
+
+TEST_F(InspectorPanelTest, TheSidesOfABoxColliderAreNeverZero) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddBoxCollider(Registry, entity, {.HalfSize = {1.f, 1.f, 1.f}});
+    Inspect(entity);
+    Gui.EnterText(Property("Box Collider", "BoxColliderProperties", "Half size").Str("Y").Str("##value"), "0");
+    EXPECT_VEC3_NEAR(Registry.get<BoxCollider>(entity).HalfSize, glm::vec3(1.f, 0.001f, 1.f), 0.f);
+    EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(entity).Box.Max, glm::vec3(1.f, 0.001f, 1.f), 0.f);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

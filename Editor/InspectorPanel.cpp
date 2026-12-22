@@ -311,7 +311,8 @@ void DrawLooseParticlesComponent(const entt::entity entity, entt::registry& regi
     }
 }
 
-// The planes, the spheres and the boxes that stop the particles: read by the physics at every frame.
+// What stops the particles: read by the physics at every frame. A shape is changed by the factory, so that the box that the entity is
+// picked with follows.
 void DrawColliderComponents(const entt::entity entity, entt::registry& registry) {
     if (registry.all_of<PlaneCollider>(entity)) {
         bool removeRequested{false};
@@ -326,13 +327,17 @@ void DrawColliderComponents(const entt::entity entity, entt::registry& registry)
     if (registry.all_of<SphereCollider>(entity)) {
         bool removeRequested{false};
         if (EditorWidgets::BeginComponent("Sphere Collider", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-            auto& sphere{registry.get<SphereCollider>(entity)};
+            auto sphere{registry.get<SphereCollider>(entity)};
+            auto changed{false};
             if (EditorWidgets::BeginPropertyTable("SphereColliderProperties")) {
-                EditorWidgets::FloatProperty("Radius", sphere.Radius, 0.01f, 0.001f, 1000.f, "%.3f");
+                changed = EditorWidgets::FloatProperty("Radius", sphere.Radius, 0.01f, 0.001f, 1000.f, "%.3f");
                 ImGui::SetItemTooltip("In the space of its entity: as large as its scale makes it");
                 EditorWidgets::EndPropertyTable();
             }
             EditorWidgets::EndComponent();
+            if (changed) {
+                PhysicsFactory::AddSphereCollider(registry, entity, sphere);
+            }
         }
         if (removeRequested) {
             registry.remove<SphereCollider>(entity);
@@ -341,15 +346,18 @@ void DrawColliderComponents(const entt::entity entity, entt::registry& registry)
     if (registry.all_of<BoxCollider>(entity)) {
         bool removeRequested{false};
         if (EditorWidgets::BeginComponent("Box Collider", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-            auto& box{registry.get<BoxCollider>(entity)};
+            auto box{registry.get<BoxCollider>(entity)};
+            auto changed{false};
             if (EditorWidgets::BeginPropertyTable("BoxColliderProperties")) {
-                if (EditorWidgets::Vec3Property("Half size", box.HalfSize, 0.5f, 0.01f)) {
-                    box.HalfSize = glm::max(box.HalfSize, glm::vec3{0.001f});
-                }
+                changed = EditorWidgets::Vec3Property("Half size", box.HalfSize, 0.5f, 0.01f);
                 ImGui::SetItemTooltip("In the space of its entity: as large as its scale makes it");
                 EditorWidgets::EndPropertyTable();
             }
             EditorWidgets::EndComponent();
+            if (changed) {
+                box.HalfSize = glm::max(box.HalfSize, glm::vec3{0.001f});
+                PhysicsFactory::AddBoxCollider(registry, entity, box);
+            }
         }
         if (removeRequested) {
             registry.remove<BoxCollider>(entity);
@@ -371,14 +379,18 @@ void DrawColliderComponents(const entt::entity entity, entt::registry& registry)
     if (registry.all_of<CapsuleCollider>(entity)) {
         bool removeRequested{false};
         if (EditorWidgets::BeginComponent("Capsule Collider", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-            auto& capsule{registry.get<CapsuleCollider>(entity)};
+            auto capsule{registry.get<CapsuleCollider>(entity)};
+            auto changed{false};
             if (EditorWidgets::BeginPropertyTable("CapsuleColliderProperties")) {
-                EditorWidgets::FloatProperty("Radius", capsule.Radius, 0.01f, 0.001f, 1000.f, "%.3f");
-                EditorWidgets::FloatProperty("Half height", capsule.HalfHeight, 0.01f, 0.f, 1000.f, "%.3f");
+                changed |= EditorWidgets::FloatProperty("Radius", capsule.Radius, 0.01f, 0.001f, 1000.f, "%.3f");
+                changed |= EditorWidgets::FloatProperty("Half height", capsule.HalfHeight, 0.01f, 0.f, 1000.f, "%.3f");
                 ImGui::SetItemTooltip("Half the length of its axis, along the Y of its entity, between the centers of its round ends");
                 EditorWidgets::EndPropertyTable();
             }
             EditorWidgets::EndComponent();
+            if (changed) {
+                PhysicsFactory::AddCapsuleCollider(registry, entity, capsule);
+            }
         }
         if (removeRequested) {
             registry.remove<CapsuleCollider>(entity);

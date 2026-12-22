@@ -12,14 +12,14 @@
 
 /**
  * \brief The only place that knows which components a simulated object is made of. The simulation has the object from
- *  its next update. An entity that has a bounding box keeps it.
+ *  its next update. The box that a mesh node is picked with stays the one of its meshes.
  */
 namespace PhysicsFactory {
 
 #pragma region Particle objects
 
 /**
- * \brief Makes an entity a rope that hangs from it, with a small box to pick it with.
+ * \brief Makes an entity a rope that hangs from it, with a small box to pick it with if it has none.
  * \param registry The registry of the scene.
  * \param entity The entity that the rope hangs from. One without a transform gets one at the origin.
  * \param rope What the rope is like.
@@ -27,7 +27,7 @@ namespace PhysicsFactory {
 void AddRope(entt::registry& registry, entt::entity entity, const Rope& rope = {});
 
 /**
- * \brief Makes an entity a cloth held by it, with a small box to pick it with.
+ * \brief Makes an entity a cloth held by it, with a small box to pick it with if it has none.
  * \param registry The registry of the scene.
  * \param entity The entity that holds the cloth. One without a transform gets one at the origin.
  * \param cloth What the cloth is like.
@@ -35,7 +35,8 @@ void AddRope(entt::registry& registry, entt::entity entity, const Rope& rope = {
 void AddCloth(entt::registry& registry, entt::entity entity, const Cloth& cloth = {});
 
 /**
- * \brief Makes an entity a block of loose particles around it, with a small box to pick it with.
+ * \brief Makes an entity a block of loose particles around it, with a small box to pick it with if it has
+ *  none.
  * \param registry The registry of the scene.
  * \param entity The entity in the middle of the block. One without a transform gets one at the origin.
  * \param particles What the block is like.
@@ -54,7 +55,8 @@ void AddLooseParticles(entt::registry& registry, entt::entity entity, const Loos
 void AddPlaneCollider(entt::registry& registry, entt::entity entity);
 
 /**
- * \brief Makes an entity a sphere that the particles do not go into, with a box as large as it to pick it with.
+ * \brief Makes an entity a sphere that the particles do not go into, or changes the one it has. The box that it
+ *  is picked with holds all its colliders.
  * \param registry The registry of the scene.
  * \param entity The entity in the center of the sphere. One without a transform gets one at the origin.
  * \param sphere What the sphere is like.
@@ -62,7 +64,8 @@ void AddPlaneCollider(entt::registry& registry, entt::entity entity);
 void AddSphereCollider(entt::registry& registry, entt::entity entity, const SphereCollider& sphere = {});
 
 /**
- * \brief Makes an entity a box that the particles do not go into. It is picked with the same box.
+ * \brief Makes an entity a box that the particles do not go into, or changes the one it has. The box that it is
+ *  picked with holds all its colliders.
  * \param registry The registry of the scene.
  * \param entity The entity in the center of the box. One without a transform gets one at the origin.
  * \param box What the box is like.
@@ -70,7 +73,8 @@ void AddSphereCollider(entt::registry& registry, entt::entity entity, const Sphe
 void AddBoxCollider(entt::registry& registry, entt::entity entity, const BoxCollider& box = {});
 
 /**
- * \brief Makes an entity a capsule that the particles do not go into, with a box as large as it to pick it with.
+ * \brief Makes an entity a capsule that the particles do not go into, or changes the one it has. The box that it
+ *  is picked with holds all its colliders.
  * \param registry The registry of the scene.
  * \param entity The entity in the center of the capsule. One without a transform gets one at the origin.
  * \param capsule What the capsule is like.
