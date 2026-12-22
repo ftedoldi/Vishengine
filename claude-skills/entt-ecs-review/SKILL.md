@@ -1,86 +1,58 @@
 ---
 name: entt-ecs-review
-description: Use it to review existing EnTT code, or a diff, in Vishengine. It finds abuses of ECS, dependencies between systems, lifecycle and iteration bugs, duplicated data, removed APIs and performance problems, with concrete fixes.
+description: How to review code in Vishengine. Load it to review existing code or a diff - abuses of ECS, dependencies between systems, lifecycle and iteration bugs, duplicated data, performance - and for the format of the report.
 ---
 
-# Reviewing EnTT code
+# Reviewing in Vishengine
 
-Apply the rules of `entt-ecs-architecture` and `entt-ecs-performance`. Version in the project: EnTT 4.0 (`Libs/entt/src/entt/config/version.h`).
+The rules are in the other skills: architecture, performance, C++, and GPU for what draws or computes there. This one says how to look, what counts most, and how to report. It names nothing of our code on purpose.
 
 ## Procedure
 
-1. Map the structure: `Components/`, `Resources/`, `Systems/`, `Editor/`, `AssetStores/`, the pipelines (`Core/Engine`, `Core/RenderPipeline`, `Editor/EditorApplication`), the signals (`Core/RegistryBindings.h`).
-2. Run `ArchitectureTests` and `SystemContractTests`: they cover includes, dispatcher, static state and contracts. Do not redo by hand what they check.
-3. Run the searches below for the rest.
-4. Read every system involved and go through the checklist, **starting from the abuses**.
-5. Verify every finding in the code: no false positives from grep. Say whether you reproduced it or only read it.
-6. Report in the format at the end.
+1. Map the parts involved: data, systems, the pipelines that order them, the signals.
+2. The tests on the sources already cover who may include whom, events, static state, contracts, comments and names: do not redo their work by hand. **Run tests or a build only if the user asked for it**; otherwise read, and say that nothing was run.
+3. Search for the signs below, then read every system involved, starting from the abuses.
+4. Verify every finding in the code. Say whether it was reproduced or only read.
+5. Report. Fix only what was asked: a flaw gets the smallest fix, a redesign is proposed.
 
-## Quick searches
+## What to look for
 
-```bash
-# sign of abuse: destroy the previous one, create the new one
-grep -rnE -A4 'registry\.destroy\(.*begin\(\)' Systems Editor --include=*.cpp
-# the component types: few uses = probably not a component
-grep -rnoE 'struct \w+' Components Editor/Components --include=*.h
-# writers of a derived component: there must be one
-grep -rnE 'writes:.*\bWorldTransform\b' Systems Editor/Systems --include=*.h
-# events that may overwrite each other
-grep -rnE 'emplace_or_replace<\w*Event' Systems Core Editor --include=*.cpp
-# pointers to resources taken before an emplace in the context
-grep -rnE 'ctx\(\)\.(find|get|emplace)' Systems Editor --include=*.cpp
-# removed or slow APIs
-grep -rnE 'entt::observer|runtime_view' --include=*.cpp --include=*.h . --exclude-dir=Libs
-```
-
-## Checklist
-
-### Abuse of ECS (always report)
-- A component or an entity for something unique: it should be a resource.
-- Entities used as a queue: it should be a list in a resource.
-- A system of one line, or one that only exists to empty the queue of another.
-- A component with one writer and one reader, on a single entity; or used by one system only.
-- A resource used by one system only: it should be a private member.
-- A request/answer entity with a single asker: it should be a resource.
-- A derived value that its other users compute again by themselves; an event that nobody listens to.
-- Debug features, caches or GPU objects modeled as components.
+**Abuse of ECS** (always report)
+- An entity or a component for something unique; entities used as a queue; a request entity with a single asker.
+- A resource that one system uses: it is a private member.
+- A system of one line, or that only empties the queue of another.
+- A derived value that others compute again; an event that nobody listens to.
 - Many new types for little logic: propose the simplest version, and count the types that go away.
+- Not an abuse: a small system that works on any number of entities at a precise moment and adds no types. And a simplification that makes one system call another is not acceptable.
 
-Ask the opposite too: a simplification that makes a system call another one is not acceptable. Do not report either a small system that works on any number of entities at a precise moment of the frame and introduces no types (`DestroyDeadSystem`, `FramebufferSystem`): as a function it would be the same code somewhere else.
+**Architecture** (blocking)
+- A system that knows another, also through a callback. Order decided outside the pipeline.
+- State shared through statics, or through what a pass left in the GPU recorder.
+- Real work inside a callback of the window, of the dispatcher or of a signal.
+- Components with logic, or that point to the registry or to an asset.
+- The same data in two places; a derived value with two writers, the interface included.
+- The engine that knows the editor; a panel that knows a system.
+- A change that requires remembering a flag, without one place that does it.
 
-### Architecture (blocking)
-- A system calls, includes or knows another system, also through callbacks.
-- Order decided outside of the pipeline.
-- `static`/global state, or what a system leaves in `GpuCommands` (pipeline, bindings, render target), as a channel between systems.
-- Real work inside GLFW, dispatcher or signal callbacks.
-- Components with logic, pointers to the registry, `shared_ptr` to assets.
-- The same data in two places; a derived value with several writers, or written by the UI too.
-- The engine knows the editor; a panel knows a system.
-- A change that requires remembering a flag or a signal, without a single place for it.
+**Correctness** (blocking)
+- While iterating: destroying other entities, or adding and removing the iterated types on others.
+- A stored entity used without validating it. A component taken as guaranteed that is not, or added twice.
+- A list that is never emptied, also when its consumer returns early, or emptied before everybody read it.
+- A signal expected after a change made through a reference.
+- Children left without a parent; assets never released; pointers to resources taken before another is added.
+- Storages created inside a parallel loop.
 
-### Correctness (blocking)
-- During an iteration: destroying other entities, or adding/removing the iterated types on others.
-- A stored `entt::entity` used without `valid()`/`contains()`.
-- `get<T>` of a component that is not guaranteed; `emplace` of one that is already there.
-- Lists that are never emptied (also when their consumer returns early), or emptied before everybody has read them.
-- `on_update` expected, but the change is made through a reference.
-- Orphan children; assets that are never released.
-- Storages created in parallel.
-
-### Performance (to be measured, see the skill)
-- Missing `const`; `get` for types that are already in the view.
-- Signals or reactive storages on hot components.
-- Hot components with `std::string` or containers.
-- Scattered access in hot loops.
+**Performance** (say it is to be measured)
+- Structural changes, signals or reactive storages on hot components; scattered access or containers in hot loops; allocations at every frame.
 
 ## Format of the report
 
 For each problem, the most serious first:
 
 ```
-[abuse|blocking|correctness|performance|nit] path/file.cpp:line
-Problem: what happens, and in which concrete scenario. Reproduced or read.
-Fix: the proposed change, with a snippet if short. For abuses: which types go away.
+[abuse|blocking|correctness|ownership|types|interface|performance|nit] path:line
+Problem: what happens, in which concrete scenario. Reproduced or read.
+Fix: the proposed change, short. For an abuse: which types go away.
 ```
 
-End with the number of problems for each category, and the missing tests. If a rule of the skill is not worth it in the specific case, say so instead of applying it.
+End with how many there are of each kind, and the missing tests. If a rule is not worth it in the case, say so instead of applying it.
