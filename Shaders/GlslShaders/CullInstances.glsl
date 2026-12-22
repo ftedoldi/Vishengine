@@ -1,6 +1,7 @@
 #version 460 core
 #include "Bindings.h"
 #include "ComputeGroups.h"
+#include "Quaternion.glsl"
 #include "SceneData.glsl"
 
 // Finds the instances inside a frustum: each one is appended to the visible instances of its drawable (a mesh with a
@@ -56,11 +57,11 @@ void main() {
     // World space box of the rotated local box.
     float scale = instance.WorldPositionAndScale.w;
     vec4 rotation = instance.WorldRotation;
-    vec3 center = RotateVectorByQuaternion(rotation, drawableInfo.BoundsCenter.xyz * scale) + instance.WorldPositionAndScale.xyz;
+    vec3 center = Rotate(rotation, drawableInfo.BoundsCenter.xyz * scale) + instance.WorldPositionAndScale.xyz;
     vec3 localExtent = drawableInfo.BoundsExtent.xyz * abs(scale);
-    vec3 extent = abs(RotateVectorByQuaternion(rotation, vec3(1.0, 0.0, 0.0))) * localExtent.x +
-                  abs(RotateVectorByQuaternion(rotation, vec3(0.0, 1.0, 0.0))) * localExtent.y +
-                  abs(RotateVectorByQuaternion(rotation, vec3(0.0, 0.0, 1.0))) * localExtent.z;
+    vec3 extent = abs(Rotate(rotation, vec3(1.0, 0.0, 0.0))) * localExtent.x +
+                  abs(Rotate(rotation, vec3(0.0, 1.0, 0.0))) * localExtent.y +
+                  abs(Rotate(rotation, vec3(0.0, 0.0, 1.0))) * localExtent.z;
 
     for (int i = 0; i < 6; ++i) {
         // Distance of the corner of the box that is the most inside.

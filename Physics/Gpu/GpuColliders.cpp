@@ -1,13 +1,10 @@
 #include "GpuColliders.h"
 
 #include "Physics/Colliders/TriangleBvh.h"
-#include "Physics/Gpu/GpuParticleShaders.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
-#include <algorithm>
-#include <limits>
 #include <type_traits>
 #include <variant>
 
@@ -28,8 +25,7 @@ struct Overloaded : Visits... {
 }
 
 GpuColliders::GpuColliders(GpuDevice& device)
-    : _device{device}, _colliderBuffer{device, GpuBufferUsage::Storage}, _meshNodeBuffer{device, GpuBufferUsage::Storage},
-      _meshVertexBuffer{device, GpuBufferUsage::Storage} {}
+    : _device{device}, _meshTrees{device}, _buffer{device, GpuBufferUsage::Storage} {}
 
 #pragma region Colliders
 
@@ -78,12 +74,8 @@ void GpuColliders::EndStep() {
 }
 
 void GpuColliders::Bind() const {
-    auto& commands{_device.GetCommands()};
-    commands.BindStorageBuffer(VE::Bindings::ParticleColliderBinding, _colliderBuffer);
-    if (_meshNodeBuffer.HasStorage()) {
-        commands.BindStorageBuffer(VE::Bindings::ParticleMeshNodeBinding, _meshNodeBuffer);
-        commands.BindStorageBuffer(VE::Bindings::ParticleMeshVertexBinding, _meshVertexBuffer);
-    }
+    _device.GetCommands().BindStorageBuffer(VE::Bindings::ParticleColliderBinding, _buffer);
+    _meshTrees.Bind();
 }
 
 #pragma endregion
@@ -123,7 +115,7 @@ void GpuColliders::_upload() {
         _transfer.emplace_back(motions[solid].Velocity, 0.f);
         _transfer.emplace_back(motions[solid].AngularVelocity, 0.f);
     }
-    _colliderBuffer.SetData(_transfer);
+    _buffer.SetData(_transfer);
 }
 
 glm::vec4 GpuColliders::_packSizes(const Solid& solid) {
@@ -133,35 +125,8 @@ glm::vec4 GpuColliders::_packSizes(const Solid& solid) {
                                  [this](const SolidMesh& mesh) {
                                      // A mesh without triangles stops nothing.
                                      static constexpr TriangleBvh noTriangles{};
-                                     const auto root{_findMeshRoot(mesh.Triangles ? *mesh.Triangles : noTriangles)};
+                                     const auto root{_meshTrees.FindRoot(mesh.Triangles ? *mesh.Triangles : noTriangles)};
                                      return glm::vec4{mesh.Scale, static_cast<float>(root), 0.f, 0.f};
                                  }},
                       solid.Shape);
-}
-
-uint32_t GpuColliders::_findMeshRoot(const TriangleBvh& shape) {
-    if (const auto found{std::ranges::find(_meshRoots, &shape, &std::pair<const TriangleBvh*, uint32_t>::first)}; found != _meshRoots.end()) {
-        return found->second;
-    }
-    // Numbered after the ones already there.
-    const auto firstNode{static_cast<uint32_t>(_meshNodes.size() / 2)};
-    const auto triangleCount{_meshVertices.size() / 3};
-    const auto firstTriangle{static_cast<float>(triangleCount)};
-    for (const auto& node : shape.GetNodes()) {
-        const auto isLeaf{node.Count > 0.f};
-        _meshNodes.emplace_back(node.Lower, node.First + (isLeaf ? firstTriangle : static_cast<float>(firstNode)));
-        _meshNodes.emplace_back(node.Upper, node.Count);
-    }
-    _meshVertices.append_range(shape.GetVertices());
-    // Without triangles: the root is a leaf too far for anything to be near it.
-    if (shape.GetNodes().empty()) {
-        constexpr glm::vec3 nowhere{std::numeric_limits<float>::max()};
-        _meshNodes.emplace_back(nowhere, firstTriangle);
-        _meshNodes.emplace_back(nowhere, 1.f);
-        _meshVertices.insert(_meshVertices.end(), 3, glm::vec4{0.f});
-    }
-    _meshNodeBuffer.SetData(_meshNodes);
-    _meshVertexBuffer.SetData(_meshVertices);
-    _meshRoots.emplace_back(&shape, firstNode);
-    return firstNode;
 }

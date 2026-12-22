@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-/// @brief What the parts of the GpuParticleSolver and the Particle*.glsl shaders agree on, as in ParticleCells.glsl.
+/// @brief How the particles are linked in a buffer, for the parts of the GpuParticleSolver and the shaders: as in ParticleCells.glsl.
 namespace VE::GpuParticle {
 
 /// @brief The end of a list of particles.

@@ -3,6 +3,7 @@
 #include "DataStructures/Plane.h"
 #include "Physics/Colliders/MovingPlanes.h"
 #include "Physics/Colliders/MovingSolids.h"
+#include "Physics/Gpu/GpuTriangleTrees.h"
 #include "Platform/Gpu/GpuBuffer.h"
 
 #include <glm/vec3.hpp>
@@ -10,26 +11,27 @@
 
 #include <cstdint>
 #include <span>
-#include <utility>
 #include <vector>
 
 class GpuDevice;
-class TriangleBvh;
 
-// The planes and the solids of a GpuParticleSolver, and where they are in the current substep, on the GPU: one buffer, as
-// ParticleColliders.glsl reads it, and the trees of the meshes in two more.
+/// @brief The planes and the solids of a GpuParticleSolver, on the GPU where they are in the current substep.
 class GpuColliders {
 public:
     explicit GpuColliders(GpuDevice& device);
 
 #pragma region Colliders
 
+    /// @brief Put there at once.
     void SetPlanes(std::span<const Plane> planes);
 
+    /// @brief Goes to target during the next step, so the particles it meets get its motion.
     void MovePlane(uint32_t plane, const Plane& target);
 
+    /// @brief Put there at once.
     void SetSolids(std::span<const Solid> solids);
 
+    /// @brief Goes to target during the next step, so the particles it meets get its motion.
     void MoveSolid(uint32_t solid, const Solid& target);
 
     void Translate(glm::vec3 offset);
@@ -38,15 +40,15 @@ public:
 
 #pragma region Steps
 
-    // Sends where they are.
     void BeginStep(float deltaSeconds);
 
-    // Sends where they are, if any moved.
+    /// @brief Puts the ones that move a part of their way.
+    /// @param progress 0 where they were when the step began, 1 where they are when it ends.
     void Advance(float progress);
 
+    /// @brief The ones that moved are where they had to go, also when there was nothing to simulate.
     void EndStep();
 
-    // Binds the buffer, and the trees of the meshes when there are any.
     void Bind() const;
 
 #pragma endregion
@@ -60,13 +62,11 @@ public:
 #pragma endregion
 
 private:
+    // Sends where they are now.
     void _upload();
 
     // The sizes of a solid as ParticleColliders.glsl reads them: the ones of its kind, and of a mesh its first node.
     [[nodiscard]] glm::vec4 _packSizes(const Solid& solid);
-
-    // Sends the mesh the first time it is asked for. Returns its first node.
-    [[nodiscard]] uint32_t _findMeshRoot(const TriangleBvh& shape);
 
     GpuDevice& _device;
 
@@ -74,18 +74,10 @@ private:
 
     MovingSolids _solids{};
 
-    GpuBuffer _colliderBuffer;
+    GpuTriangleTrees _meshTrees;
 
-    // Two vec4 for each node, three for each triangle, numbered across all the meshes. Never removed.
-    std::vector<glm::vec4> _meshNodes{};
-
-    std::vector<glm::vec4> _meshVertices{};
-
-    GpuBuffer _meshNodeBuffer;
-
-    GpuBuffer _meshVertexBuffer;
-
-    std::vector<std::pair<const TriangleBvh*, uint32_t>> _meshRoots{};
+    // The planes and then the solids.
+    GpuBuffer _buffer;
 
     // Scratch memory kept from call to call.
     std::vector<glm::vec4> _transfer{};

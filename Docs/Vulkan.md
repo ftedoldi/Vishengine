@@ -462,3 +462,16 @@ has tests without a GPU:
 | `SceneInstances` | Which place each entity has in the buffer of the instances, and which places changed. |
 | `SceneDrawables` | The different pairs of a mesh and a material, their IDs, how many instances each has. No GPU. |
 | `SceneDrawList` | The commands and the batches made from them, with the bounds and the materials. |
+
+**The physics on the GPU.** `GpuParticleSolver::Step` was 80 lines, and the bookkeeping of the CPU was mixed with the buffers, so none of it had a
+test without a GPU. Now a step is `_beginStep`, `_runSubstep` for each substep, and the end; and five parts came out:
+
+| Class or file | Taken from | Tests without a GPU |
+|---|---|---|
+| `CollidingObjects` | `GpuContacts`: how many objects collide and how, and the largest sizes. | `CollidingObjectsTests.cpp` |
+| `GpuParticleMirror` | `GpuParticleBuffers`: what the CPU knows of the particles, and how it is packed for the shaders. | `GpuParticleMirrorTests.cpp` |
+| `GpuFixedMoves` | `GpuParticleSolver`: the fixed particles on their way, their buffer and their shader. | |
+| `GpuStepUniforms` | `GpuParticleSolver`: the block `Step`, made from the settings and the time. | |
+| `GpuTriangleTrees` | `GpuColliders`: the trees of the meshes. | |
+
+`Quaternion.glsl` has the function that turns a vector, which was in three shaders.

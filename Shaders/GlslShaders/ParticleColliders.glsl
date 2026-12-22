@@ -49,9 +49,7 @@ vec3 SlideTakenBack(const vec3 slide, const float hold) {
     return slid > hold ? slide * (hold / slid) : slide;
 }
 
-vec3 Rotate(const vec4 rotation, const vec3 vector) {
-    return vector + 2.0 * cross(rotation.xyz, cross(rotation.xyz, vector) + rotation.w * vector);
-}
+#include "Quaternion.glsl"
 
 // The point of triangle abc that is the nearest to point: the same steps as Math::FindClosestPointOnTriangle() of Geometry.cpp.
 vec3 ClosestPointOnTriangle(const vec3 point, const vec3 a, const vec3 b, const vec3 c) {

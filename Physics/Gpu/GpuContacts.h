@@ -1,62 +1,57 @@
 #pragma once
 
-#include "Physics/Particles/ParticleSolver.h"
+#include "Physics/Contacts/CollidingObjects.h"
+#include "Physics/Gpu/GpuStepUniforms.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuPipeline.h"
 
 #include <cstdint>
 #include <filesystem>
-#include <span>
 
 class GpuDevice;
 class GpuParticleBuffers;
+class GpuParticleMirror;
 
-// What the shaders of a step need of the grid: see ParticleStep.glsl.
-struct ContactStepSizes {
-    float InverseCellSize{};
-    uint32_t SlotMask{};
-    float LargestRadius{};
-    float InverseRegionSize{};
-};
-
-// The contacts between the particles of a GpuParticleSolver: which particles look for others in a step (ParticleRegions.glsl),
-// the grid they are found in (ParticleGrid.glsl, ParticleCells.glsl), and the contacts of a substep (ParticleContacts.glsl,
-// ParticleContactVelocities.glsl). See Docs/Physics.md.
+/// @brief The contacts between the particles of a GpuParticleSolver: which ones can touch others in a step, the grid they are found in, and
+/// how they are pushed apart in a substep. See Docs/Physics.md.
 class GpuContacts {
 public:
-    // spirvDirectory: where its compute shaders are.
+    /// @param spirvDirectory Where the compiled shaders are.
     GpuContacts(GpuDevice& device, const std::filesystem::path& spirvDirectory);
 
 #pragma region Objects
 
-    // For capacity particles.
+    /// @param capacity How many particles there is room for.
     void Grow(uint32_t capacity);
 
-    void OnAdded(ParticleCollision collision, uint32_t count);
+    void OnAdded(ParticleCollision collision, uint32_t particleCount);
 
-    void OnRemoved(ParticleCollision collision, uint32_t count);
+    /// @pre It was added with the same values.
+    void OnRemoved(ParticleCollision collision, uint32_t particleCount);
 
-    // Whether any two particles can touch: the steps then look for the contacts between particles.
+    /// @brief Whether any two particles can touch. If not, a step does not need this class.
     [[nodiscard]] bool CanParticlesTouch() const;
 
 #pragma endregion
 
 #pragma region Steps
 
-    // radii, selfDistances: of all the particles.
-    [[nodiscard]] ContactStepSizes PrepareStep(std::span<const float> radii, std::span<const float> selfDistances);
+    [[nodiscard]] ContactStepSizes PrepareStep(const GpuParticleMirror& particles);
 
     void Bind() const;
 
-    // Marks the particles of the objects that have something else to touch in the step. Binds its own buffer where the
-    // constraints are. Returns how many dispatches it made.
+    /// @brief Tells apart the particles of the objects that have something else to touch in the step. It binds its own buffer where the
+    /// constraints are.
+    /// @return How many dispatches it made.
     [[nodiscard]] uint32_t FindSearchingParticles(uint32_t particleCount);
 
-    // The end of a substep: the particles out of each other and of the colliders, and their velocities. Binds its own buffers
-    // where the constraints and the fixed moves are, and swaps the positions. Returns how many dispatches it made.
+    /// @brief The end of a substep: takes the particles out of each other and of the colliders, and finds their velocities. It binds its own
+    /// buffers where the constraints and the fixed moves are.
+    /// @return How many dispatches it made.
     [[nodiscard]] uint32_t Solve(GpuParticleBuffers& particles);
 
-    // For the tests: always waits.
+    /// @brief How many particles looked for others in the last step: for the tests.
+    /// @note Waits for the GPU.
     [[nodiscard]] uint32_t ReadSearchedParticleCount(const GpuParticleBuffers& particles) const;
 
 #pragma endregion
@@ -81,7 +76,7 @@ private:
     // See ParticleRegions.glsl. As many slots as the grid.
     GpuBuffer _regionBuffer;
 
-    // What the region buffer holds before a group marks it: copied to it at every step, on the GPU.
+    // What the region buffer holds before a group marks it.
     GpuBuffer _unmarkedRegionBuffer;
 
     uint32_t _slotCount{0};
@@ -89,15 +84,5 @@ private:
     // Which of the two crowdings of each particle is of the last substep: see ParticlePairs.glsl.
     uint32_t _readCrowding{0};
 
-    uint32_t _looseCollidingCount{0};
-
-    uint32_t _collidingObjectCount{0};
-
-    uint32_t _selfObjectCount{0};
-
-    float _largestRadius{0.f};
-
-    float _largestSelfDistance{0.f};
-
-    bool _areLargestSizesStale{false};
+    CollidingObjects _objects{};
 };

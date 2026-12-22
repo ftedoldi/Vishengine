@@ -1,7 +1,7 @@
 #include "GpuContacts.h"
 
 #include "Physics/Gpu/GpuParticleBuffers.h"
-#include "Physics/Gpu/GpuParticleShaders.h"
+#include "Physics/Gpu/GpuParticleConstants.h"
 #include "Physics/Particles/ParticleConstants.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
@@ -9,7 +9,8 @@
 
 #include <algorithm>
 #include <bit>
-#include <utility>
+#include <cstddef>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -28,6 +29,12 @@ constexpr std::size_t MovedParticleBytes{4 * 16 + 16 * 4};
 // Few cells share a slot.
 constexpr uint32_t SlotsPerParticle{2};
 constexpr uint32_t MinSlotCount{64};
+
+// The smallest and the largest group that marked a region (ParticleRegions.glsl): the opposite when none did.
+struct RegionGroups {
+    uint32_t Smallest{std::numeric_limits<uint32_t>::max()};
+    uint32_t Largest{0};
+};
 
 // The blocks PushConstants of ParticleRegions.glsl and ParticlePairs.glsl (std140).
 struct RegionConstants {
@@ -60,64 +67,35 @@ GpuContacts::GpuContacts(GpuDevice& device, const std::filesystem::path& spirvDi
 void GpuContacts::Grow(const uint32_t capacity) {
     // Written from scratch in every substep: nothing to keep.
     _slotCount = std::max(std::bit_ceil(capacity * SlotsPerParticle), MinSlotCount);
-    for (const auto& [buffer, bytes] : {std::pair{&_movedBuffer, static_cast<std::size_t>(capacity) * MovedParticleBytes},
-                                       std::pair{&_headBuffer, static_cast<std::size_t>(_slotCount) * sizeof(uint32_t)},
-                                       std::pair{&_regionBuffer, static_cast<std::size_t>(_slotCount) * 2 * sizeof(uint32_t)}}) {
-        *buffer = GpuBuffer{_device, GpuBufferUsage::Storage, bytes};
-    }
-    // No group marked any region: the smallest is the largest number, the largest is 0.
-    std::vector<uint32_t> unmarked(static_cast<std::size_t>(_slotCount) * 2, 0);
-    for (auto region{0uz}; region < unmarked.size(); region += 2) {
-        unmarked[region] = 0xFFFFFFFF;
-    }
-    _unmarkedRegionBuffer.SetData(unmarked);
+    _movedBuffer.Reallocate(capacity * MovedParticleBytes);
+    _headBuffer.Reallocate(_slotCount * sizeof(uint32_t));
+    _regionBuffer.Reallocate(_slotCount * sizeof(RegionGroups));
+    _unmarkedRegionBuffer.SetData(std::vector<RegionGroups>(_slotCount));
 }
 
-void GpuContacts::OnAdded(const ParticleCollision collision, const uint32_t count) {
-    if (collision.Radius > 0.f) {
-        _looseCollidingCount += collision.WithEachOther ? count : 0;
-        _collidingObjectCount += collision.WithEachOther ? 0 : 1;
-        _largestRadius = std::max(_largestRadius, collision.Radius);
-    }
-    if (collision.SelfDistance > 0.f) {
-        ++_selfObjectCount;
-        _largestSelfDistance = std::max(_largestSelfDistance, collision.SelfDistance);
-    }
+void GpuContacts::OnAdded(const ParticleCollision collision, const uint32_t particleCount) {
+    _objects.Add(collision, particleCount);
 }
 
-void GpuContacts::OnRemoved(const ParticleCollision collision, const uint32_t count) {
-    if (collision.Radius > 0.f) {
-        _looseCollidingCount -= collision.WithEachOther ? count : 0;
-        _collidingObjectCount -= collision.WithEachOther ? 0 : 1;
-        // An assigned number, never a computed one.
-        _areLargestSizesStale = _areLargestSizesStale || collision.Radius == _largestRadius;
-    }
-    if (collision.SelfDistance > 0.f) {
-        --_selfObjectCount;
-        _areLargestSizesStale = _areLargestSizesStale || collision.SelfDistance == _largestSelfDistance;
-    }
+void GpuContacts::OnRemoved(const ParticleCollision collision, const uint32_t particleCount) {
+    _objects.Remove(collision, particleCount);
 }
 
 bool GpuContacts::CanParticlesTouch() const {
-    return _looseCollidingCount + _collidingObjectCount >= 2 || _selfObjectCount > 0;
+    return _objects.CanParticlesTouch();
 }
 
 #pragma endregion
 
 #pragma region Steps
 
-ContactStepSizes GpuContacts::PrepareStep(const std::span<const float> radii, const std::span<const float> selfDistances) {
-    if (_areLargestSizesStale) {
-        // 0 for the free places.
-        _largestRadius = radii.empty() ? 0.f : std::ranges::max(radii);
-        _largestSelfDistance = selfDistances.empty() ? 0.f : std::ranges::max(selfDistances);
-        _areLargestSizesStale = false;
-    }
+ContactStepSizes GpuContacts::PrepareStep(const GpuParticleMirror& particles) {
+    const auto [largestRadius, largestSelfDistance]{_objects.FindLargestSizes(particles.GetRadii(), particles.GetSelfDistances())};
     // As large as the furthest that two particles touch: the ones touching a particle are in its cell or around it.
-    return {.InverseCellSize = 1.f / std::max(2.f * _largestRadius, _largestSelfDistance),
+    return {.InverseCellSize = 1.f / std::max(2.f * largestRadius, largestSelfDistance),
             .SlotMask = _slotCount - 1,
-            .LargestRadius = _largestRadius,
-            .InverseRegionSize = 1.f / std::max(MinRegionSize, RegionSizeInRadii * _largestRadius)};
+            .LargestRadius = largestRadius,
+            .InverseRegionSize = 1.f / std::max(MinRegionSize, RegionSizeInRadii * largestRadius)};
 }
 
 void GpuContacts::Bind() const {
@@ -126,7 +104,7 @@ void GpuContacts::Bind() const {
 
 uint32_t GpuContacts::FindSearchingParticles(const uint32_t particleCount) {
     // The particles that collide with everything always look: only the ones of the objects are to be told apart.
-    if (_collidingObjectCount == 0) {
+    if (!_objects.HasGroupedParticles()) {
         return 0;
     }
     auto& commands{_device.GetCommands()};
@@ -168,9 +146,9 @@ uint32_t GpuContacts::ReadSearchedParticleCount(const GpuParticleBuffers& partic
         return 0;
     }
     const auto links{particles.ReadLinks()};
-    const auto groups{particles.GetGroups()};
-    const auto radii{particles.GetRadii()};
-    const auto selfDistances{particles.GetSelfDistances()};
+    const auto groups{particles.GetMirror().GetGroups()};
+    const auto radii{particles.GetMirror().GetRadii()};
+    const auto selfDistances{particles.GetMirror().GetSelfDistances()};
     uint32_t count{0};
     for (auto particle{0uz}; particle < particles.GetCount(); ++particle) {
         const auto isSearched{groups[particle] == 0 || (links[particle * LinksPerParticle] & SearchesBit) != 0};

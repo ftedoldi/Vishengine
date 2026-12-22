@@ -11,45 +11,46 @@
 
 class GpuDevice;
 
-// The distance constraints of a GpuParticleSolver: sorted by color on the GPU, and solved there a color at a time
-// (ParticleConstraints.glsl).
+/// @brief The distance constraints of a GpuParticleSolver, solved on the GPU a color at a time. See ColoredConstraints.
 class GpuConstraints {
 public:
-    // spirvDirectory: where its compute shader is.
+    /// @param spirvDirectory Where the compiled shaders are.
     GpuConstraints(GpuDevice& device, const std::filesystem::path& spirvDirectory);
 
 #pragma region Constraints
 
-    // inverseMasses: of all the particles. The particles must exist.
+    /// @param inverseMasses Of all the particles of the solver.
+    /// @pre The particles of the constraints exist.
     [[nodiscard]] ConstraintRange Add(std::span<const DistanceConstraint> constraints, std::span<const float> inverseMasses);
 
     void Remove(ConstraintRange constraints);
 
-    // The particles were added or removed: their places take every color again.
+    /// @brief The particles were added or removed: constraints of any color can be added to them.
     void FreeParticleColors(ParticleRange particles);
 
 #pragma endregion
 
 #pragma region Steps
 
-    // Sends them sorted by color, if any was added or removed.
+    /// @brief Sends them, if any was added or removed.
     void Upload();
 
     void Bind() const;
 
-    // Uses its shader. Returns how many dispatches it made.
+    /// @brief Moves the particles towards the distances they are kept at.
+    /// @return How many dispatches it made.
     [[nodiscard]] uint32_t Solve();
 
 #pragma endregion
 
 #pragma region Getters
 
-    // Also of the free places.
+    /// @brief All of them in their places, with the free ones.
     [[nodiscard]] std::span<const DistanceConstraint> Get() const;
 
     [[nodiscard]] uint32_t GetColorCount() const;
 
-    // All the constraints, in their places, for drawing. Sent now if they changed.
+    /// @brief What Get() returns, for drawing. Sent now if they changed.
     [[nodiscard]] const GpuBuffer& GetDrawnBuffer();
 
 #pragma endregion

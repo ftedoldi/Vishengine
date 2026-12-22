@@ -1,6 +1,7 @@
 // The instances of GpuScene, for the shaders that draw them.
 
 #include "Bindings.h"
+#include "Quaternion.glsl"
 #include "SceneData.glsl"
 
 layout (std430, binding = SceneInstanceBinding) readonly buffer InstanceBuffer {
@@ -24,5 +25,5 @@ uint FindInstance() {
 
 // Where a point of the mesh of an instance is in the world.
 vec3 ToWorld(InstanceData instance, vec3 position) {
-    return RotateVectorByQuaternion(instance.WorldRotation, position * instance.WorldPositionAndScale.w) + instance.WorldPositionAndScale.xyz;
+    return Rotate(instance.WorldRotation, position * instance.WorldPositionAndScale.w) + instance.WorldPositionAndScale.xyz;
 }

@@ -1,0 +1,63 @@
+#include "Physics/Gpu/GpuParticleConstants.h"
+#include "Physics/Gpu/GpuParticleMirror.h"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <bit>
+#include <cstdint>
+
+using VE::GpuParticle::LinksPerParticle;
+using VE::GpuParticle::NoParticle;
+using VE::GpuParticle::SearchesBit;
+
+namespace {
+
+constexpr ParticleRange Pair{.First = 1, .Count = 2};
+constexpr std::array Positions{glm::vec3{1.f, 2.f, 3.f}, glm::vec3{4.f, 5.f, 6.f}};
+constexpr std::array InverseMasses{0.f, 0.5f};
+
+GpuParticleMirror MakeMirror(const ParticleCollision collision, const uint32_t group) {
+    GpuParticleMirror mirror{};
+    mirror.Grow(4);
+    mirror.Add(Pair, Positions, InverseMasses, collision, group);
+    return mirror;
+}
+
+}
+
+TEST(GpuParticleMirror, PacksThePlaceTheWeightAndTheRadius) {
+    const GpuParticleMirror mirror{MakeMirror({.Radius = 0.1f}, 7)};
+    EXPECT_EQ(mirror.PackPositions(Pair), (std::vector{glm::vec4{1.f, 2.f, 3.f, 0.f}, glm::vec4{4.f, 5.f, 6.f, 0.5f}}));
+    EXPECT_EQ(mirror.PackPreviousPositions(Pair), mirror.PackPositions(Pair)) << "it was nowhere else";
+    EXPECT_EQ(mirror.PackStillVelocities(Pair), (std::vector(2, glm::vec4{0.f, 0.f, 0.f, 0.1f})));
+}
+
+TEST(GpuParticleMirror, PacksTheLinksAsTheShadersReadThem) {
+    const auto links{MakeMirror({.Radius = 0.1f}, 7).PackLinks(Pair)};
+    ASSERT_EQ(links.size(), 2 * LinksPerParticle);
+    EXPECT_EQ(links[0], 7u);
+    EXPECT_EQ(links[1], NoParticle);
+    EXPECT_EQ(std::bit_cast<float>(links[LinksPerParticle + 4]), 4.f);
+
+    const auto selfLinks{MakeMirror({.SelfDistance = 0.2f}, 7).PackLinks(Pair)};
+    EXPECT_EQ(selfLinks[0], 7u | SearchesBit) << "it always looks for the others of its object";
+    EXPECT_EQ(std::bit_cast<float>(selfLinks[7]), 0.2f);
+}
+
+TEST(GpuParticleMirror, ARemovedObjectLeavesFixedParticlesThatDoNotCollide) {
+    GpuParticleMirror mirror{MakeMirror({.Radius = 0.1f, .SelfDistance = 0.2f}, 7)};
+    mirror.Remove(Pair);
+    EXPECT_EQ(mirror.GetInverseMasses()[2], 0.f);
+    EXPECT_EQ(mirror.GetRadii()[2], 0.f);
+    EXPECT_EQ(mirror.GetGroups()[2], 0u);
+    EXPECT_EQ(mirror.GetSelfDistances()[2], 0.f);
+}
+
+TEST(GpuParticleMirror, TranslatesWhereTheParticlesAreAndWhereTheyWere) {
+    GpuParticleMirror mirror{MakeMirror({}, 0)};
+    mirror.SetPosition(1, glm::vec3{0.f});
+    mirror.Translate({1.f, 0.f, 0.f});
+    EXPECT_EQ(mirror.GetPositions()[1], (glm::vec3{1.f, 0.f, 0.f}));
+    EXPECT_EQ(mirror.GetPreviousPositions()[1], (glm::vec3{2.f, 2.f, 3.f}));
+}

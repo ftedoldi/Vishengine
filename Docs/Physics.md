@@ -181,11 +181,16 @@ made to when it is destroyed.
 As the CPU solver, it is split by the data each part owns, and runs them in turn; they do not know each other, and the
 data goes in as references and spans:
 
-- `GpuParticleBuffers`: the buffers of the particles, and what the CPU knows of them (the mirror);
+- `GpuParticleBuffers`: the buffers of the particles, with what the CPU knows of them, `GpuParticleMirror` (no GPU in it: it also packs
+  the particles as the shaders read them);
 - `GpuConstraints`: the distance constraints, sorted by color on the GPU, and their shader;
-- `GpuColliders`: the moving planes and solids, their buffer and the trees of the meshes;
-- `GpuContacts`: the regions, the grid and the contacts between particles, with their shaders and buffers;
-- `GpuParticleShaders.h`: what the parts and the shaders agree on (constants, `Dispatch`; the bindings are in `Shaders/GlslShaders/Bindings.h`).
+- `GpuColliders`: the moving planes and solids, their buffer, and the trees of the meshes (`GpuTriangleTrees`);
+- `GpuContacts`: the regions, the grid and the contacts between particles, with their shaders and buffers. `CollidingObjects` counts the
+  objects by how they collide, and tells it whether any two particles can touch;
+- `GpuFixedMoves`: the fixed particles that go somewhere during a step, with their shader;
+- `GpuStepUniforms`: the values of a step that the shaders share, from the settings and the time;
+- `GpuParticleConstants.h`: the constants of the links that the parts and the shaders agree on. The bindings are in
+  `Shaders/GlslShaders/Bindings.h`, the size of a workgroup in `ComputeGroups.h`.
 
 `GpuParticleSolver` adds and removes, fills the step uniform buffer and runs the substeps. The contact shaders reuse the
 bindings of the constraints and of the fixed moves, so the solver binds everything again after them.
@@ -329,7 +334,7 @@ nine tests.
 - The meshes of the solids: their trees one after the other, two vec4 for each node, and the corners of the triangles, in
   two storage buffers (bindings 8 and 9 of `ParticleColliders.glsl`). A mesh stays there once it is sent, until the solver goes.
 - The values of a step that the shaders share (counts, substep, gravity, restitution, friction, grid sizes) are one
-  uniform buffer, `StepUniforms` / the `Step` block of `ParticleStep.glsl` (std140), written once in a step and bound for
+  uniform buffer, `GpuStepUniforms` / the `Step` block of `ParticleStep.glsl` (std140), written once in a step and bound for
   all the shaders. What changes within a step (`Progress`, `ReadCrowding`, `IsMarking`, `FirstConstraint`/`ConstraintCount`) is a
   `PushConstants` block of the shader, written before each dispatch (`Shader::SetPushConstants`, see `Docs/Vulkan.md`). The constants are GLSL `const`s with a `static_assert` on the C++ side.
 - The CPU keeps a mirror of the particles: the positions of the fixed ones are always where they are, the others where

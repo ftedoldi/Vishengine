@@ -18,7 +18,3 @@ struct DrawableInfo {
     uint MaterialIndex;
     uint Padding;
 };
-
-vec3 RotateVectorByQuaternion(vec4 quaternion, vec3 vector) {
-    return vector + 2.0 * cross(quaternion.xyz, cross(quaternion.xyz, vector) + quaternion.w * vector);
-}

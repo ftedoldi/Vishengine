@@ -1,4 +1,4 @@
-// The values of a step that the particle shaders share, sent once in a step: GpuParticleSolver::StepUniforms, in the same order.
+// The values of a step that the particle shaders share, sent once in a step: GpuStepUniforms, in the same order.
 // Include it once, before the other Particle*.glsl files.
 
 #include "Bindings.h"

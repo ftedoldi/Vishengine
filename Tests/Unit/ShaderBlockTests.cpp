@@ -137,7 +137,7 @@ INSTANTIATE_TEST_SUITE_P(
         BlockMember{"CullInstances", "DrawCommand", "FirstIndex", 8}, BlockMember{"CullInstances", "DrawCommand", "BaseVertex", 12},
         BlockMember{"CullInstances", "DrawCommand", "BaseInstance", 16}, BlockMember{"CullInstances", "PushConstants", "Planes", 0},
         BlockMember{"CullInstances", "PushConstants", "InstanceCount", 96},
-        // StepUniforms, FixedMove and CarryConstants (GpuParticleSolver.cpp).
+        // GpuStepUniforms, the moves of GpuFixedMoves, and CarryConstants (GpuParticleSolver.cpp).
         BlockMember{"ParticleAnchors", "Step", "Gravity", 0}, BlockMember{"ParticleAnchors", "Step", "SubstepSeconds", 12},
         BlockMember{"ParticleAnchors", "Step", "ParticleCount", 16}, BlockMember{"ParticleAnchors", "Step", "MoveCount", 20},
         BlockMember{"ParticleAnchors", "Step", "PlaneCount", 24}, BlockMember{"ParticleAnchors", "Step", "SolidCount", 28},
