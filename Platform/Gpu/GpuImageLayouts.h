@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Platform/Gpu/GpuImageRef.h"
+
 #include <ankerl/unordered_dense.h>
 #include <vulkan/vulkan_core.h>
 
@@ -7,31 +9,36 @@
 
 namespace VE::Gpu {
 
-// The layout in which the shaders read an image of colors, or one of depths.
-[[nodiscard]] VkImageLayout ReadLayoutOf(bool isDepth);
-
-// Records the change of some levels of an image from a layout to another: a barrier that waits for what the first layout is for.
-void RecordLayoutChange(VkCommandBuffer commandBuffer, VkImage image, VkImageAspectFlags aspect, uint32_t firstLevel, uint32_t levels,
-                        VkImageLayout from, VkImageLayout to);
+/// @brief Records the change of some levels of an image from a layout to another, after what was done with them in the first.
+void RecordLayoutChange(VkCommandBuffer commandBuffer, const GpuImageRef& image, uint32_t firstLevel, uint32_t levels, VkImageLayout from, VkImageLayout to);
 
 }
 
-// The layout of every image as the commands recorded so far leave it: how the GPU arranges its texels for what is done with them
-// (drawing on it, sampling it, copying it). An image that is not known is in none. See "Phase 2" in Docs/Vulkan.md.
+/// @brief The layout of every image as the commands recorded so far leave it: how its texels are arranged for what is done with them.
+/// @see "Phase 2" in Docs/Vulkan.md.
 class GpuImageLayouts {
 public:
-    // Records the change of the levels of an image to a layout, when it is in another. Returns whether it was.
-    bool Transition(VkCommandBuffer commandBuffer, VkImage image, VkImageAspectFlags aspect, uint32_t levels, VkImageLayout layout);
+    /// @brief Records the change of an image to a layout, when it is in another.
+    void Transition(VkCommandBuffer commandBuffer, const GpuImageRef& image, VkImageLayout layout);
 
-    // Where commands that were recorded without Transition() left an image.
+    /// @brief Remembers where commands that were recorded without Transition() left an image.
     void Set(VkImage image, VkImageLayout layout);
 
-    // Undefined for an image that is not known.
+    /// @brief Forgets an image that is destroyed, or that holds nothing that matters any more.
+    void Forget(VkImage image);
+
+#pragma region Getters
+
+    /// @brief Undefined for an image that is not known.
     [[nodiscard]] VkImageLayout Get(VkImage image) const;
 
-    // The image is destroyed, or what it holds does not matter any more.
-    void Forget(VkImage image);
+    /// @brief How many changes Transition() recorded.
+    [[nodiscard]] uint64_t GetTransitionCount() const;
+
+#pragma endregion
 
 private:
     ankerl::unordered_dense::map<VkImage, VkImageLayout> _layouts{};
+
+    uint64_t _transitionCount{0};
 };

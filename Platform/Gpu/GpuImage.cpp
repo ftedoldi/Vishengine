@@ -2,113 +2,42 @@
 
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "Platform/Gpu/VulkanCheck.h"
-#include "Platform/Gpu/VulkanTypes.h"
-
-#include <vulkan/vulkan.h>
-
-#include <vk_mem_alloc.h>
 
 #include <utility>
 
-namespace {
+GpuImage::GpuImage(GpuDevice& device, const GpuImageSpec& spec) : GpuImage{device, spec, VE::Vulkan::MakeImage(device.GetAllocator(), spec)} {}
 
-using VE::Vulkan::Check;
-
-VkImageUsageFlags ToVulkan(const GpuImageUsage usage) {
-    VkImageUsageFlags flags{VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT};
-    const auto has{[usage](const GpuImageUsage wanted) { return (std::to_underlying(usage) & std::to_underlying(wanted)) != 0; }};
-    flags |= has(GpuImageUsage::Sampled) ? VK_IMAGE_USAGE_SAMPLED_BIT : 0;
-    flags |= has(GpuImageUsage::ColorAttachment) ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0;
-    flags |= has(GpuImageUsage::DepthAttachment) ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : 0;
-    return flags;
-}
-
-}
-
-GpuImage::GpuImage(GpuDevice& device, const GpuImageSpec& spec)
+GpuImage::GpuImage(GpuDevice& device, const GpuImageSpec& spec, VE::Vulkan::UniqueImage image)
     : _device{&device},
       _id{device.MakeId()},
-      _format{spec.Format},
-      _width{spec.Width},
-      _height{spec.Height},
-      _mipLevels{spec.MipLevels},
-      _isSampled{(std::to_underlying(spec.Usage) & std::to_underlying(GpuImageUsage::Sampled)) != 0} {
-    const VkImageCreateInfo imageInfo{
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType = VK_IMAGE_TYPE_2D,
-        .format = VE::Vulkan::ToVulkan(spec.Format),
-        .extent = {spec.Width, spec.Height, 1},
-        .mipLevels = spec.MipLevels,
-        .arrayLayers = 1,
-        .samples = VK_SAMPLE_COUNT_1_BIT,
-        .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = ToVulkan(spec.Usage),
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-    };
-    // An image that is drawn on has memory of its own, as the allocator advises.
-    const bool isAttachment{(std::to_underlying(spec.Usage) & std::to_underlying(GpuImageUsage::ColorAttachment | GpuImageUsage::DepthAttachment)) != 0};
-    const VmaAllocationCreateInfo allocationInfo{
-        .flags = isAttachment ? static_cast<VmaAllocationCreateFlags>(VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT) : 0u,
-        .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
-    };
-    VmaAllocation allocation{};
-    Check(vmaCreateImage(_device->GetAllocator(), &imageInfo, &allocationInfo, &_image, &allocation, nullptr), "vmaCreateImage");
-    _allocation = allocation;
+      _spec{spec},
+      _image{std::move(image)},
+      _view{VE::Vulkan::MakeImageView(device.GetDevice(), _image.get(), spec.Format, spec.MipLevels)} {}
 
-    const VkImageViewCreateInfo viewInfo{
-        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .image = _image,
-        .viewType = VK_IMAGE_VIEW_TYPE_2D,
-        .format = VE::Vulkan::ToVulkan(spec.Format),
-        .subresourceRange = {.aspectMask = GetAspect(), .levelCount = spec.MipLevels, .layerCount = 1},
-    };
-    Check(vkCreateImageView(_device->GetDevice(), &viewInfo, nullptr, &_view), "vkCreateImageView");
-}
-
-GpuImage GpuImage::Wrap(GpuDevice& device, const VkImage image, const VkImageView view, const GpuFormat format, const uint32_t width,
-                        const uint32_t height) {
-    // Without the device: the owner of the image destroys it.
-    GpuImage wrapped{};
-    wrapped._id = device.MakeId();
-    wrapped._image = image;
-    wrapped._view = view;
-    wrapped._format = format;
-    wrapped._width = width;
-    wrapped._height = height;
-    return wrapped;
+GpuImage GpuImage::Wrap(GpuDevice& device, const VkImage image, const GpuImageSpec& spec) {
+    // Without the allocator: the owner of the image destroys it.
+    return GpuImage{device, spec, VE::Vulkan::UniqueImage{image}};
 }
 
 GpuImage::~GpuImage() {
-    _retire();
+    _release();
 }
 
 GpuImage::GpuImage(GpuImage&& other) noexcept
     : _device{std::exchange(other._device, nullptr)},
       _id{std::exchange(other._id, 0)},
-      _image{std::exchange(other._image, VK_NULL_HANDLE)},
-      _view{std::exchange(other._view, VK_NULL_HANDLE)},
-      _allocation{std::exchange(other._allocation, nullptr)},
-      _format{other._format},
-      _width{other._width},
-      _height{other._height},
-      _mipLevels{other._mipLevels},
-      _isSampled{other._isSampled} {}
+      _spec{other._spec},
+      _image{std::move(other._image)},
+      _view{std::move(other._view)} {}
 
 GpuImage& GpuImage::operator=(GpuImage&& other) noexcept {
     if (this != &other) {
-        _retire();
+        _release();
         _device = std::exchange(other._device, nullptr);
         _id = std::exchange(other._id, 0);
-        _image = std::exchange(other._image, VK_NULL_HANDLE);
-        _view = std::exchange(other._view, VK_NULL_HANDLE);
-        _allocation = std::exchange(other._allocation, nullptr);
-        _format = other._format;
-        _width = other._width;
-        _height = other._height;
-        _mipLevels = other._mipLevels;
-        _isSampled = other._isSampled;
+        _spec = other._spec;
+        _image = std::move(other._image);
+        _view = std::move(other._view);
     }
     return *this;
 }
@@ -120,63 +49,53 @@ uint64_t GpuImage::GetId() const {
 }
 
 VkImage GpuImage::GetHandle() const {
-    return _image;
+    return _image.get();
 }
 
 VkImageView GpuImage::GetView() const {
-    return _view;
+    return _view.get();
 }
 
 GpuFormat GpuImage::GetFormat() const {
-    return _format;
+    return _spec.Format;
 }
 
 uint32_t GpuImage::GetWidth() const {
-    return _width;
+    return _spec.Width;
 }
 
 uint32_t GpuImage::GetHeight() const {
-    return _height;
+    return _spec.Height;
 }
 
 uint32_t GpuImage::GetMipLevels() const {
-    return _mipLevels;
+    return _spec.MipLevels;
 }
 
 bool GpuImage::IsDepth() const {
-    return VE::Formats::IsDepth(_format);
-}
-
-VkImageAspectFlags GpuImage::GetAspect() const {
-    return IsDepth() ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+    return VE::Formats::IsDepth(_spec.Format);
 }
 
 bool GpuImage::IsSampled() const {
-    return _isSampled;
+    return VE::HasAny(_spec.Usage, GpuImageUsage::Sampled);
 }
 
 bool GpuImage::IsEmpty() const {
-    return _image == VK_NULL_HANDLE;
+    return _image == nullptr;
 }
 
 #pragma endregion
 
-void GpuImage::_retire() {
-    // The image of someone else has no device here, and the owner destroys it.
-    if (_device != nullptr && _image != VK_NULL_HANDLE) {
-        // Nothing is bound to it any more, and its layout is not known any more.
-        auto& commands{_device->GetCommands()};
-        commands.Unbind(*this);
-        commands.Discard(*this);
-        // Commands that were recorded may still use it.
-        _device->Retire([allocator = _device->GetAllocator(), device = _device->GetDevice(), image = _image, view = _view, allocation = _allocation] {
-            vkDestroyImageView(device, view, nullptr);
-            vmaDestroyImage(allocator, image, allocation);
-        });
+void GpuImage::_release() {
+    if (_device == nullptr) {
+        return;
     }
-    _id = 0;
-    _image = VK_NULL_HANDLE;
-    _view = VK_NULL_HANDLE;
-    _allocation = nullptr;
+    // Nothing is bound to it any more, and its layout is not known any more.
+    auto& commands{_device->GetCommands()};
+    commands.Unbind(*this);
+    commands.Discard(*this);
+    _device->KeepUntilDone(std::move(_view));
+    _device->KeepUntilDone(std::move(_image));
     _device = nullptr;
+    _id = 0;
 }

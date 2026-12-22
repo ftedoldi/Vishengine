@@ -3,21 +3,17 @@
 #include "Core/Log.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "Platform/Gpu/VulkanCheck.h"
+#include "Platform/Gpu/VulkanCalls.h"
 
 #include <vulkan/vulkan.h>
 
-#include <vector>
+#include <utility>
 
 namespace {
 
-using VE::Vulkan::Check;
-
 uint64_t TimestampMask(const VkPhysicalDevice physicalDevice, const uint32_t queueFamily) {
-    uint32_t count{};
-    vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &count, nullptr);
-    std::vector<VkQueueFamilyProperties> families(count);
-    vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &count, families.data());
+    const auto families{
+        VE::Vulkan::Enumerate<VkQueueFamilyProperties>("vkGetPhysicalDeviceQueueFamilyProperties", vkGetPhysicalDeviceQueueFamilyProperties, physicalDevice)};
     const uint32_t bits{families[queueFamily].timestampValidBits};
     return bits >= 64 ? ~0ull : (1ull << bits) - 1;
 }
@@ -30,7 +26,7 @@ GpuTimer::GpuTimer(GpuDevice& device) : _device{device}, _timestampMask{Timestam
         .queryType = VK_QUERY_TYPE_TIMESTAMP,
         .queryCount = static_cast<uint32_t>(MeasurementCount * 2),
     };
-    Check(vkCreateQueryPool(_device.GetDevice(), &info, nullptr, &_queryPool), "vkCreateQueryPool");
+    _queryPool = VE::Vulkan::Create("vkCreateQueryPool", vkCreateQueryPool, _device.GetDevice(), info);
     if (_timestampMask == 0) {
         Log::Warning("The queue of the GPU writes no timestamps: GPU times are not measured");
     }
@@ -38,7 +34,7 @@ GpuTimer::GpuTimer(GpuDevice& device) : _device{device}, _timestampMask{Timestam
 
 GpuTimer::~GpuTimer() {
     // The commands that write in it may not be done.
-    _device.Retire([device = _device.GetDevice(), pool = _queryPool] { vkDestroyQueryPool(device, pool, nullptr); });
+    _device.KeepUntilDone(std::move(_queryPool));
 }
 
 #pragma region Measurement
@@ -58,8 +54,8 @@ void GpuTimer::Begin() {
     // A query is reset outside of the scope of a render target.
     _device.GetCommands().EndRendering();
     const VkCommandBuffer commandBuffer{_device.GetCommandBuffer()};
-    vkCmdResetQueryPool(commandBuffer, _queryPool, first, 2);
-    vkCmdWriteTimestamp2(commandBuffer, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, _queryPool, first);
+    vkCmdResetQueryPool(commandBuffer, _queryPool.get(), first, 2);
+    vkCmdWriteTimestamp2(commandBuffer, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, _queryPool.get(), first);
 }
 
 void GpuTimer::End() {
@@ -67,7 +63,7 @@ void GpuTimer::End() {
         return;
     }
     const auto first{static_cast<uint32_t>(_issuedCount % MeasurementCount * 2)};
-    vkCmdWriteTimestamp2(_device.GetCommandBuffer(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, _queryPool, first + 1);
+    vkCmdWriteTimestamp2(_device.GetCommandBuffer(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, _queryPool.get(), first + 1);
     _serials[_issuedCount % MeasurementCount] = _device.GetCurrentSerial();
     ++_issuedCount;
 }
@@ -86,9 +82,9 @@ void GpuTimer::_collectAvailableResults() {
             return;
         }
         std::array<uint64_t, 2> timestamps{};
-        Check(vkGetQueryPoolResults(_device.GetDevice(), _queryPool, static_cast<uint32_t>(place * 2), 2, sizeof(timestamps), timestamps.data(), sizeof(uint64_t),
-                                    VK_QUERY_RESULT_64_BIT),
-              "vkGetQueryPoolResults");
+        VE::Vulkan::Check(vkGetQueryPoolResults(_device.GetDevice(), _queryPool.get(), static_cast<uint32_t>(place * 2), 2, sizeof(timestamps), timestamps.data(),
+                                                sizeof(uint64_t), VK_QUERY_RESULT_64_BIT),
+                          "vkGetQueryPoolResults");
         const uint64_t ticks{((timestamps[1] & _timestampMask) - (timestamps[0] & _timestampMask)) & _timestampMask};
         const double nanoseconds{static_cast<double>(ticks) * static_cast<double>(_device.GetProperties().limits.timestampPeriod)};
         _latestMilliseconds = static_cast<float>(nanoseconds / 1'000'000.0);

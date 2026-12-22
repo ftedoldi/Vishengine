@@ -1,66 +1,49 @@
 #pragma once
 
-#include <vulkan/vulkan_core.h>
-
-struct VmaAllocation_T;
+#include "Platform/Gpu/GpuImageRef.h"
+#include "Platform/Gpu/VulkanMemory.h"
 
 class GpuDevice;
 class GpuImageLayouts;
+struct GpuSamplerDesc;
 
-// The image that a sampler number holds while nothing is bound to it.
-struct GpuPlaceholderImage {
-    VkImage Image{};
-    VkImageView View{};
-    VkSampler Sampler{};
-    VkImageAspectFlags Aspect{};
-};
-
-// What the numbers of the shaders hold while nothing is bound to them: Vulkan wants a resource at every number that a shader reads,
-// where OpenGL read zeros. A buffer of zeros, a white texel, and a far depth.
+/// @brief What the numbers of the shaders hold while nothing is bound to them: a buffer of zeros, a white texel, a far depth.
 class GpuPlaceholders {
 public:
     explicit GpuPlaceholders(GpuDevice& device);
 
-    ~GpuPlaceholders();
-
-    GpuPlaceholders(const GpuPlaceholders&) = delete("owns a buffer and images of the GPU");
-
-    GpuPlaceholders& operator=(const GpuPlaceholders&) = delete("owns a buffer and images of the GPU");
-
-    GpuPlaceholders(GpuPlaceholders&&) = delete("owns a buffer and images of the GPU");
-
-    GpuPlaceholders& operator=(GpuPlaceholders&&) = delete("owns a buffer and images of the GPU");
-
-    // Records the commands that fill them, and leaves the images as the shaders read them. Once, in the first command buffer: the
-    // commands that it needs do not exist when this is made.
+    /// @brief Records the commands that fill them, and leaves the images as the shaders read them. Once, before they are used.
     void Fill(VkCommandBuffer commandBuffer, GpuImageLayouts& layouts);
 
 #pragma region Getters
 
     [[nodiscard]] bool IsFilled() const;
 
-    // Zeros, as large as any block of a shader.
+    /// @brief As large as any block of a shader.
     [[nodiscard]] VkBuffer GetBuffer() const;
 
-    // For a sampler of colors, or for one of depths.
-    [[nodiscard]] const GpuPlaceholderImage& GetImage(bool isDepth) const;
+    [[nodiscard]] GpuTextureRef GetColor() const;
+
+    /// @brief Its sampler compares, as the one of a shadow map does.
+    [[nodiscard]] GpuTextureRef GetDepth() const;
 
 #pragma endregion
 
 private:
-    GpuDevice& _device;
+    // An image of one texel.
+    struct Texel {
+        VE::Vulkan::UniqueImage Image{};
+        VE::Vulkan::Unique<VkImageView> View{};
+        GpuTextureRef Ref{};
+    };
 
-    VkBuffer _buffer{};
+    [[nodiscard]] static Texel _makeTexel(GpuDevice& device, GpuFormat format, const GpuSamplerDesc& sampler);
 
-    VmaAllocation_T* _bufferAllocation{};
+    VE::Vulkan::AllocatedBuffer _buffer;
 
-    GpuPlaceholderImage _color{};
+    Texel _color;
 
-    VmaAllocation_T* _colorAllocation{};
-
-    GpuPlaceholderImage _depth{};
-
-    VmaAllocation_T* _depthAllocation{};
+    Texel _depth;
 
     bool _isFilled{false};
 };

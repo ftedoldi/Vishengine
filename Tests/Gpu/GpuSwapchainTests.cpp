@@ -26,8 +26,8 @@ protected:
             return;
         }
         EngineWindow = std::make_unique<::Window>(Dispatcher, 900, 600, "Swapchain test");
-        WindowDevice = std::make_unique<GpuDevice>(true);
-        Swapchain = std::make_unique<GpuSwapchain>(*WindowDevice, EngineWindow->GetGLFWWindow(), false);
+        WindowDevice = std::make_unique<GpuDevice>(GpuPresentation::Window);
+        Swapchain = std::make_unique<GpuSwapchain>(*WindowDevice, EngineWindow->GetGLFWWindow(), GpuVSync::Off);
         Log::Clear();
     }
 
@@ -103,11 +103,11 @@ TEST_F(GpuSwapchainTest, IsMadeAgainWhenTheWindowChangesSize) {
 
 TEST_F(GpuSwapchainTest, IsMadeAgainWhenVSyncChanges) {
     EXPECT_TRUE(DrawFrame());
-    Swapchain->SetVSync(true);
+    Swapchain->SetVSync(GpuVSync::On);
     for (uint32_t frame{0}; frame < FrameCount; ++frame) {
         EXPECT_TRUE(DrawFrame());
     }
-    Swapchain->SetVSync(false);
+    Swapchain->SetVSync(GpuVSync::Off);
     for (uint32_t frame{0}; frame < FrameCount; ++frame) {
         EXPECT_TRUE(DrawFrame());
     }

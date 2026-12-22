@@ -2,31 +2,11 @@
 
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "Platform/Gpu/VulkanCheck.h"
+#include "Platform/Gpu/VulkanTypes.h"
 
-#include <vulkan/vulkan.h>
-
-#include <vk_mem_alloc.h>
-
+#include <algorithm>
 #include <cassert>
 #include <utility>
-
-namespace {
-
-using VE::Vulkan::Check;
-
-VkBufferUsageFlags ToVulkan(const GpuBufferUsage usage) {
-    VkBufferUsageFlags flags{VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
-    const auto has{[usage](const GpuBufferUsage wanted) { return (std::to_underlying(usage) & std::to_underlying(wanted)) != 0; }};
-    flags |= has(GpuBufferUsage::Storage) ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT : 0;
-    flags |= has(GpuBufferUsage::Uniform) ? VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT : 0;
-    flags |= has(GpuBufferUsage::Vertex) ? VK_BUFFER_USAGE_VERTEX_BUFFER_BIT : 0;
-    flags |= has(GpuBufferUsage::Index) ? VK_BUFFER_USAGE_INDEX_BUFFER_BIT : 0;
-    flags |= has(GpuBufferUsage::Indirect) ? VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT : 0;
-    return flags;
-}
-
-}
 
 GpuBuffer::GpuBuffer(GpuDevice& device, const GpuBufferUsage usage) : _device{&device}, _id{device.MakeId()}, _usage{usage} {}
 
@@ -35,26 +15,19 @@ GpuBuffer::GpuBuffer(GpuDevice& device, const GpuBufferUsage usage, const std::s
 }
 
 GpuBuffer::~GpuBuffer() {
-    _free();
+    _release();
 }
 
 GpuBuffer::GpuBuffer(GpuBuffer&& other) noexcept
-    : _device{std::exchange(other._device, nullptr)},
-      _id{std::exchange(other._id, 0)},
-      _usage{other._usage},
-      _buffer{std::exchange(other._buffer, VK_NULL_HANDLE)},
-      _allocation{std::exchange(other._allocation, nullptr)},
-      _bytes{std::exchange(other._bytes, 0)} {}
+    : _device{std::exchange(other._device, nullptr)}, _id{std::exchange(other._id, 0)}, _usage{other._usage}, _storage{std::exchange(other._storage, {})} {}
 
 GpuBuffer& GpuBuffer::operator=(GpuBuffer&& other) noexcept {
     if (this != &other) {
-        _free();
+        _release();
         _device = std::exchange(other._device, nullptr);
         _id = std::exchange(other._id, 0);
         _usage = other._usage;
-        _buffer = std::exchange(other._buffer, VK_NULL_HANDLE);
-        _allocation = std::exchange(other._allocation, nullptr);
-        _bytes = std::exchange(other._bytes, 0);
+        _storage = std::exchange(other._storage, {});
     }
     return *this;
 }
@@ -63,35 +36,36 @@ GpuBuffer& GpuBuffer::operator=(GpuBuffer&& other) noexcept {
 
 void GpuBuffer::Reallocate(const std::size_t bytes) {
     assert(_device != nullptr && bytes > 0);
-    _retire();
+    _replaceStorage(VE::Vulkan::MakeBuffer(_device->GetAllocator(), bytes, VE::Vulkan::ToVulkan(_usage), VE::Vulkan::MemoryAccess::Gpu));
+}
 
-    const VkBufferCreateInfo bufferInfo{
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = bytes,
-        .usage = ToVulkan(_usage),
-        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-    };
-    // In the memory of the GPU itself: the CPU reaches it through the commands.
-    constexpr VmaAllocationCreateInfo allocationInfo{.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
-    VmaAllocation allocation{};
-    Check(vmaCreateBuffer(_device->GetAllocator(), &bufferInfo, &allocationInfo, &_buffer, &allocation, nullptr), "vmaCreateBuffer");
-    _allocation = allocation;
-    _bytes = bytes;
-    // What was bound to the old storage is bound to the new one, as it is for an OpenGL buffer that gets new storage.
-    _device->GetCommands().Rebind(*this);
+void GpuBuffer::Reserve(const std::size_t bytes) {
+    if (bytes > GetBytes()) {
+        Reallocate(std::max(bytes, GetBytes() * 2));
+    }
+}
+
+void GpuBuffer::Grow(const std::size_t bytes) {
+    assert(bytes >= GetBytes());
+    if (!HasStorage()) {
+        Reallocate(bytes);
+        return;
+    }
+    GpuBuffer grown{*_device, _usage, bytes};
+    _device->GetCommands().Copy(*this, 0, grown, 0, GetBytes());
+    _replaceStorage(std::exchange(grown._storage, {}));
 }
 
 void GpuBuffer::SetData(const std::span<const std::byte> bytes) {
     if (bytes.empty()) {
-        // A buffer of no bytes has no storage: what is bound to it reads zeros, until it has some again.
+        // What is bound to it reads zeros, until it has storage again.
         if (HasStorage()) {
-            _retire();
-            _device->GetCommands().Rebind(*this);
+            _replaceStorage({});
         }
         return;
     }
     // An update is ordered with the other commands: only another size needs another storage.
-    if (bytes.size() != _bytes) {
+    if (bytes.size() != GetBytes()) {
         Reallocate(bytes.size());
     }
     Update(0, bytes);
@@ -99,9 +73,13 @@ void GpuBuffer::SetData(const std::span<const std::byte> bytes) {
 
 #pragma endregion
 
+#pragma region Contents
+
 void GpuBuffer::Update(const std::size_t offset, const std::span<const std::byte> bytes) const {
     _device->GetCommands().Update(*this, offset, bytes);
 }
+
+#pragma endregion
 
 #pragma region Getters
 
@@ -110,36 +88,33 @@ uint64_t GpuBuffer::GetId() const {
 }
 
 VkBuffer GpuBuffer::GetHandle() const {
-    return _buffer;
+    return _storage.Handle.get();
 }
 
 std::size_t GpuBuffer::GetBytes() const {
-    return _bytes;
+    return _storage.Bytes;
 }
 
 bool GpuBuffer::HasStorage() const {
-    return _buffer != VK_NULL_HANDLE;
+    return _storage.Handle != nullptr;
 }
 
 #pragma endregion
 
-void GpuBuffer::_free() {
+void GpuBuffer::_replaceStorage(VE::Vulkan::AllocatedBuffer storage) {
+    _device->KeepUntilDone(std::exchange(_storage, std::move(storage)));
+    _device->GetCommands().Rebind(*this);
+}
+
+void GpuBuffer::_release() {
     // One made by default, or moved from, has no device, and nothing is bound to it.
     if (_device != nullptr) {
         _device->GetCommands().Unbind(*this);
-        _retire();
+        _device->KeepUntilDone(std::exchange(_storage, {}));
+        _device = nullptr;
     }
 }
 
-void GpuBuffer::_retire() {
-    if (_buffer == VK_NULL_HANDLE) {
-        return;
-    }
-    // Commands that were recorded may still use it.
-    _device->Retire([allocator = _device->GetAllocator(), buffer = _buffer, allocation = _allocation] {
-        vmaDestroyBuffer(allocator, buffer, allocation);
-    });
-    _buffer = VK_NULL_HANDLE;
-    _allocation = nullptr;
-    _bytes = 0;
+void GpuBuffer::_readBytes(const std::size_t offset, const std::span<std::byte> bytes) const {
+    _device->GetCommands().Read(*this, offset, bytes);
 }

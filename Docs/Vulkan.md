@@ -380,3 +380,58 @@ What was changed, and why:
   when a view is added; and `Cull` binds the buffers of its own view, so drawing the one that was bound before would have drawn the wrong
   instances. The view is kept by its index, and `Cull` forgets it: an `assert` tells who draws without binding again.
 - **No predicate does anything but answer.** Three calls of `std::erase_if` destroyed or retired what they were asked about.
+
+**What the helper files are for.** The same few lines were written in many classes: two calls to fill a list, a create call with its check, a
+handle with its destructor and its four other members, a barrier of twelve lines for one thing to say. Each is in one place now, and all of
+them are functions or small types, not a layer: the code still calls Vulkan by name.
+
+| File in `Platform/Gpu/` | What it holds |
+|---|---|
+| `VulkanForward.h` | The handles, declared without the headers of Vulkan. |
+| `VulkanHandles.h` | `Unique<Handle>`: a `std::unique_ptr` with a deleter that knows the instance or the device. |
+| `VulkanMemory.h` | A buffer or an image with its memory (VMA), and the flush and invalidate of what the CPU reaches. |
+| `VulkanCalls.h` | `Create` (a create call, its check, its owner) and `Enumerate` (the two calls of a list). |
+| `VulkanBarriers.h` | The recording of one barrier, and the one after a copy that the CPU reads. |
+| `VulkanTypes.h` | From the types of the engine to the ones of Vulkan: every `ToVulkan`, the aspect and the read layout of a format. |
+| `../EnumFlags.h` | The operators of an enum whose values are bits. |
+
+- **A handle has an owner, not a destructor.** `Unique` destroys, so a class that owns handles needs no destructor for them (rule of zero).
+  What cannot be destroyed at once, because commands that are recorded may use it, is moved into `GpuDevice::KeepUntilDone`. The order in
+  which the members are declared is the order in which they need each other, and so the opposite of the order in which they are destroyed.
+- **A specialization of a variable template in a header is `inline`.** `IsFlags<GpuBufferUsage>` was `constexpr` alone, and each file that
+  included it defined it again: the linker refused. The primary template needs nothing.
+
+**Which class does what.** `GpuDevice` and `GpuCommands` were two classes of 25 and 30 members: every function could change every member, and
+what a member meant depended on five others. They have the same public functions as before, and their members are parts, each with the state
+that only it changes:
+
+| Of `GpuDevice` | What it knows |
+|---|---|
+| `VulkanInstance` | The instance and the messages of the validation layer. |
+| `ChosenGpu`, `MakeDevice` (`VulkanDevice.h`) | Which GPU can run the engine. One list of features says both what it must have and what the device is asked for. |
+| `GpuBindingLayout` | The one layout of every pipeline, and the calls that need it: push descriptors and push constants. |
+| `GpuSamplerCache` | One sampler for each description. |
+| `GpuSubmissions` | The queue, the timeline, the command buffers: what a serial is, and when it is done. |
+| `GpuRetirementQueue` | What is destroyed when a serial is done. |
+| `GpuStagingMemory` | The memory that what is sent waits in. |
+
+| Of `GpuCommands` | What it knows |
+|---|---|
+| `GpuShaderBindings` | What is bound at each number, and which numbers the command buffer lacks. |
+| `GpuVertexBindings` | The buffers of vertices and indices. |
+| `GpuPipelineState` | The two pipelines in use, and the push constants. |
+| `GpuRenderTarget` | The images that are drawn on, the scope, the clear that waits for it. |
+| `GpuRasterState` | The viewport and the culling. |
+| `GpuBufferHazards` | What wrote and read buffers since the last barrier. |
+| `GpuImageLayouts` | The layout of each image. |
+| `GpuPlaceholders` | What the numbers hold while nothing is bound. |
+
+- **The parts do not know each other**, and `GpuCommands` calls them in the order that Vulkan asks: `_prepareToDraw` is that order for a draw,
+  from top to bottom. The three that hold what is bound have the same two functions, `Invalidate` (another command buffer: it has nothing)
+  and `Push` (record what the next draw lacks).
+- **The parts that decide without calling Vulkan have tests without a GPU** (`GpuRetirementQueue`).
+- **`Submit` does not begin a command buffer to find that there is nothing to end.** `EndRendering` asks for it only when a scope is open or a
+  clear waits.
+- **Who uses a buffer or an image does not compile Vulkan.** The headers that the engine includes declare the handles
+  (`VulkanForward.h`), which `Architecture.WhatIsKeptOfTheGpuDoesNotIncludeVulkan` checks. `GpuDevice.h` and `GpuCommands.h` do include it:
+  hiding the parts behind a pointer (pimpl) would give an allocation and a second list of functions for nothing that anybody asked.

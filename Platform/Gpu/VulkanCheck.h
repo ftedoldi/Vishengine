@@ -6,8 +6,8 @@
 
 namespace VE::Vulkan {
 
-// Most Vulkan functions return a result, and nothing happens by itself when it is not a success. A call that fails is not one that the
-// frame goes on from (the device is lost, the memory is out): this throws, naming the call, and the application ends.
+/// @brief Throws when a call of Vulkan did not succeed, which is nothing that a frame goes on from.
+/// @param call The name of the function, for the message.
 void Check(VkResult result, std::string_view call);
 
 }

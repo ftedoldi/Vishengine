@@ -113,7 +113,7 @@ private:
     // before everything that uses the GPU, the stores before what refers to them.
     Window _window;
 
-    GpuDevice _device{true};
+    GpuDevice _device{GpuPresentation::Window};
 
     GpuSwapchain _swapchain;
 

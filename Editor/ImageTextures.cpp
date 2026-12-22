@@ -2,6 +2,7 @@
 
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/VulkanTypes.h"
 
 #include "backends/imgui_impl_vulkan.h"
 
@@ -11,11 +12,11 @@ ImageTextures::ImageTextures(GpuDevice& device) : _device{device} {}
 
 ImTextureID ImageTextures::Get(const GpuImage& image) {
     // Even when nothing drew on it yet: what the descriptor says is what the image is when the commands that read it run.
-    const VkImageLayout layout{_device.GetCommands().PrepareToSample(image)};
+    _device.GetCommands().PrepareToSample(image);
 
     auto& entry{_entries[image.GetId()]};
     if (entry.Set == VK_NULL_HANDLE) {
-        entry.Set = ImGui_ImplVulkan_AddTexture(image.GetView(), layout);
+        entry.Set = ImGui_ImplVulkan_AddTexture(image.GetView(), VE::Vulkan::ReadLayoutOf(image.GetFormat()));
     }
     entry.IsUsed = true;
     return reinterpret_cast<ImTextureID>(entry.Set);

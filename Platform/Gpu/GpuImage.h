@@ -1,47 +1,43 @@
 #pragma once
 
+#include "Platform/EnumFlags.h"
 #include "Platform/Gpu/GpuFormat.h"
-
-#include <vulkan/vulkan_core.h>
+#include "Platform/Gpu/VulkanMemory.h"
 
 #include <cstdint>
-#include <utility>
-
-struct VmaAllocation_T;
 
 class GpuDevice;
 
-// What an image is used for. It can always be copied from and to.
+/// @brief What an image is used for. It can always be copied from and to.
 enum class GpuImageUsage : uint32_t {
     Sampled = 1,
     ColorAttachment = 2,
     DepthAttachment = 4,
 };
 
-[[nodiscard]] constexpr GpuImageUsage operator|(const GpuImageUsage first, const GpuImageUsage second) {
-    return static_cast<GpuImageUsage>(std::to_underlying(first) | std::to_underlying(second));
-}
+template<>
+inline constexpr bool VE::IsFlags<GpuImageUsage>{true};
 
 struct GpuImageSpec {
+    /// @brief In texels.
     uint32_t Width{};
     uint32_t Height{};
     GpuFormat Format{GpuFormat::RGBA8};
-    // The levels of its mipmap chain, the first one included.
+    /// @brief The levels of its mipmap chain, the first one included.
     uint32_t MipLevels{1};
     GpuImageUsage Usage{GpuImageUsage::Sampled};
 };
 
-// A 2D image on the GPU, and a view of all of it. One made by default holds none. The commands know its layout (how the GPU arranges its
-// texels for a use: drawing on it, sampling it, copying it). OpenGL: a texture or a renderbuffer.
+/// @brief A 2D image on the GPU. One made by default holds none.
 class GpuImage {
 public:
     GpuImage() = default;
 
-    // Holds nothing known.
+    /// @brief An image that holds nothing known.
     GpuImage(GpuDevice& device, const GpuImageSpec& spec);
 
-    // An image that something else owns, e.g. one of a swapchain: it is not destroyed with this.
-    [[nodiscard]] static GpuImage Wrap(GpuDevice& device, VkImage image, VkImageView view, GpuFormat format, uint32_t width, uint32_t height);
+    /// @brief An image that something else owns, e.g. one of a swapchain: it is not destroyed with this.
+    [[nodiscard]] static GpuImage Wrap(GpuDevice& device, VkImage image, const GpuImageSpec& spec);
 
     ~GpuImage();
 
@@ -55,12 +51,12 @@ public:
 
 #pragma region Getters
 
-    // A number that no other image of the device has or had, 0 for an empty one. What is kept for an image is kept by it: the handle
-    // of an image that was destroyed can be the handle of a new one.
+    /// @brief A number that no other image of the device has or had, also when its handle comes back. 0 for an empty one.
     [[nodiscard]] uint64_t GetId() const;
 
     [[nodiscard]] VkImage GetHandle() const;
 
+    /// @brief The view of all of it.
     [[nodiscard]] VkImageView GetView() const;
 
     [[nodiscard]] GpuFormat GetFormat() const;
@@ -73,9 +69,7 @@ public:
 
     [[nodiscard]] bool IsDepth() const;
 
-    [[nodiscard]] VkImageAspectFlags GetAspect() const;
-
-    // Whether a shader can read it: the commands leave an image that is drawn on in a layout for it.
+    /// @brief Whether a shader can read it.
     [[nodiscard]] bool IsSampled() const;
 
     [[nodiscard]] bool IsEmpty() const;
@@ -83,25 +77,18 @@ public:
 #pragma endregion
 
 private:
-    void _retire();
+    GpuImage(GpuDevice& device, const GpuImageSpec& spec, VE::Vulkan::UniqueImage image);
+
+    // Lets go of the image, which commands that were recorded may still use.
+    void _release();
 
     GpuDevice* _device{nullptr};
 
     uint64_t _id{0};
 
-    VkImage _image{};
+    GpuImageSpec _spec{};
 
-    VkImageView _view{};
+    VE::Vulkan::UniqueImage _image{};
 
-    VmaAllocation_T* _allocation{nullptr};
-
-    GpuFormat _format{GpuFormat::RGBA8};
-
-    uint32_t _width{0};
-
-    uint32_t _height{0};
-
-    uint32_t _mipLevels{1};
-
-    bool _isSampled{false};
+    VE::Vulkan::Unique<VkImageView> _view{};
 };

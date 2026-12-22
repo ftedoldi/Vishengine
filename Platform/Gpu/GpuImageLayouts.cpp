@@ -1,6 +1,7 @@
 #include "GpuImageLayouts.h"
 
-#include "Platform/Gpu/GpuConstants.h"
+#include "Platform/Gpu/VulkanBarriers.h"
+#include "Platform/Gpu/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>
 
@@ -36,7 +37,7 @@ LayoutScope ScopeOf(const VkImageLayout layout) {
             return {VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, 0};
         case VK_IMAGE_LAYOUT_UNDEFINED:
             // Nothing is kept: what it follows is the acquire of an image of the window, which the submission waits for before these stages.
-            return {VE::Gpu::ImageFirstUseStages, 0, 0};
+            return {VE::Vulkan::ImageFirstUseStages, 0, 0};
         default:
             return {};
     }
@@ -44,55 +45,53 @@ LayoutScope ScopeOf(const VkImageLayout layout) {
 
 }
 
-namespace VE::Gpu {
-
-VkImageLayout ReadLayoutOf(const bool isDepth) {
-    return isDepth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-}
-
-void RecordLayoutChange(const VkCommandBuffer commandBuffer, const VkImage image, const VkImageAspectFlags aspect, const uint32_t firstLevel,
-                        const uint32_t levels, const VkImageLayout from, const VkImageLayout to) {
+void VE::Gpu::RecordLayoutChange(const VkCommandBuffer commandBuffer, const GpuImageRef& image, const uint32_t firstLevel, const uint32_t levels,
+                                 const VkImageLayout from, const VkImageLayout to) {
     const LayoutScope source{ScopeOf(from)};
     const LayoutScope destination{ScopeOf(to)};
-    const VkImageMemoryBarrier2 barrier{
-        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-        .srcStageMask = source.Stages,
-        .srcAccessMask = source.Writes,
-        .dstStageMask = destination.Stages,
-        .dstAccessMask = destination.Writes | destination.Reads,
-        .oldLayout = from,
-        .newLayout = to,
-        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image = image,
-        .subresourceRange = {.aspectMask = aspect, .baseMipLevel = firstLevel, .levelCount = levels, .layerCount = 1},
-    };
-    const VkDependencyInfo dependency{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier};
-    vkCmdPipelineBarrier2(commandBuffer, &dependency);
+    VE::Vulkan::RecordBarrier(commandBuffer, VkImageMemoryBarrier2{
+                                                 .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+                                                 .srcStageMask = source.Stages,
+                                                 .srcAccessMask = source.Writes,
+                                                 .dstStageMask = destination.Stages,
+                                                 .dstAccessMask = destination.Writes | destination.Reads,
+                                                 .oldLayout = from,
+                                                 .newLayout = to,
+                                                 .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                                 .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                                 .image = image.Handle,
+                                                 .subresourceRange = {.aspectMask = VE::Vulkan::AspectOf(image.Format),
+                                                                      .baseMipLevel = firstLevel,
+                                                                      .levelCount = levels,
+                                                                      .layerCount = 1},
+                                             });
 }
 
-}
-
-bool GpuImageLayouts::Transition(const VkCommandBuffer commandBuffer, const VkImage image, const VkImageAspectFlags aspect, const uint32_t levels,
-                                 const VkImageLayout layout) {
-    const VkImageLayout current{Get(image)};
-    if (current == layout) {
-        return false;
+void GpuImageLayouts::Transition(const VkCommandBuffer commandBuffer, const GpuImageRef& image, const VkImageLayout layout) {
+    if (const VkImageLayout current{Get(image.Handle)}; current != layout) {
+        VE::Gpu::RecordLayoutChange(commandBuffer, image, 0, image.MipLevels, current, layout);
+        _layouts[image.Handle] = layout;
+        ++_transitionCount;
     }
-    VE::Gpu::RecordLayoutChange(commandBuffer, image, aspect, 0, levels, current, layout);
-    _layouts[image] = layout;
-    return true;
 }
 
 void GpuImageLayouts::Set(const VkImage image, const VkImageLayout layout) {
     _layouts[image] = layout;
 }
 
+void GpuImageLayouts::Forget(const VkImage image) {
+    _layouts.erase(image);
+}
+
+#pragma region Getters
+
 VkImageLayout GpuImageLayouts::Get(const VkImage image) const {
     const auto found{_layouts.find(image)};
     return found != _layouts.end() ? found->second : VK_IMAGE_LAYOUT_UNDEFINED;
 }
 
-void GpuImageLayouts::Forget(const VkImage image) {
-    _layouts.erase(image);
+uint64_t GpuImageLayouts::GetTransitionCount() const {
+    return _transitionCount;
 }
+
+#pragma endregion

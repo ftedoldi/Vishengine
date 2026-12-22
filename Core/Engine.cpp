@@ -32,7 +32,7 @@
 
 Engine::Engine()
     : _window{_dispatcher},
-      _swapchain{_device, _window.GetGLFWWindow(), true},
+      _swapchain{_device, _window.GetGLFWWindow(), GpuVSync::On},
       _assets{_registry, _device},
       _shaders{_device, Paths::GetSpirvDirectory()},
       _mainFramebuffer{AddViewportFramebuffer()},
@@ -146,7 +146,7 @@ void Engine::EndFrame() {
     // After every system: none of them has an entity disappear while it uses it.
     { PROFILE_SCOPE("Cleanup"); DestroyDeadSystem::Update(_registry); }
     // reads: DisplaySettings
-    _swapchain.SetVSync(_registry.ctx().get<DisplaySettings>().VSync);
+    _swapchain.SetVSync(_registry.ctx().get<DisplaySettings>().VSync ? GpuVSync::On : GpuVSync::Off);
     { PROFILE_SCOPE("Present"); _swapchain.Present(); }
 }
 

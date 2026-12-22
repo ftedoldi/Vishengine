@@ -1,10 +1,27 @@
 #include "VulkanTypes.h"
 
 #include "Platform/Gpu/GpuBindings.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuFormat.h"
+#include "Platform/Gpu/GpuImage.h"
+#include "Platform/Gpu/GpuPipeline.h"
+#include "Platform/Gpu/GpuSampler.h"
 
 #include <utility>
 
 namespace VE::Vulkan {
+
+#pragma region Buffers
+
+VkBufferUsageFlags ToVulkan(const GpuBufferUsage usage) {
+    VkBufferUsageFlags flags{VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+    flags |= HasAny(usage, GpuBufferUsage::Storage) ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT : 0;
+    flags |= HasAny(usage, GpuBufferUsage::Uniform) ? VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT : 0;
+    flags |= HasAny(usage, GpuBufferUsage::Vertex) ? VK_BUFFER_USAGE_VERTEX_BUFFER_BIT : 0;
+    flags |= HasAny(usage, GpuBufferUsage::Index) ? VK_BUFFER_USAGE_INDEX_BUFFER_BIT : 0;
+    flags |= HasAny(usage, GpuBufferUsage::Indirect) ? VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT : 0;
+    return flags;
+}
 
 VkDescriptorType DescriptorTypeOf(const uint32_t binding) {
     switch (VE::Bindings::KindOf(binding)) {
@@ -18,6 +35,20 @@ VkDescriptorType DescriptorTypeOf(const uint32_t binding) {
     }
     std::unreachable();
 }
+
+VkFormat ToVulkan(const GpuVertexFormat format) {
+    switch (format) {
+        case GpuVertexFormat::Float2:
+            return VK_FORMAT_R32G32_SFLOAT;
+        case GpuVertexFormat::Float3:
+            return VK_FORMAT_R32G32B32_SFLOAT;
+    }
+    std::unreachable();
+}
+
+#pragma endregion
+
+#pragma region Images
 
 VkFormat ToVulkan(const GpuFormat format) {
     switch (format) {
@@ -36,6 +67,26 @@ VkFormat ToVulkan(const GpuFormat format) {
     }
     std::unreachable();
 }
+
+VkImageUsageFlags ToVulkan(const GpuImageUsage usage) {
+    VkImageUsageFlags flags{VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT};
+    flags |= HasAny(usage, GpuImageUsage::Sampled) ? VK_IMAGE_USAGE_SAMPLED_BIT : 0;
+    flags |= HasAny(usage, GpuImageUsage::ColorAttachment) ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0;
+    flags |= HasAny(usage, GpuImageUsage::DepthAttachment) ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : 0;
+    return flags;
+}
+
+VkImageAspectFlags AspectOf(const GpuFormat format) {
+    return VE::Formats::IsDepth(format) ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+}
+
+VkImageLayout ReadLayoutOf(const GpuFormat format) {
+    return VE::Formats::IsDepth(format) ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+}
+
+#pragma endregion
+
+#pragma region Samplers
 
 VkFilter ToVulkan(const TextureFilter filter) {
     return filter == TextureFilter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
@@ -60,5 +111,19 @@ VkSamplerAddressMode ToVulkan(const TextureWrap wrap) {
 VkBorderColor ToVulkan(const TextureBorder border) {
     return border == TextureBorder::OpaqueBlack ? VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK : VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
 }
+
+#pragma endregion
+
+#pragma region Pipelines
+
+VkPipelineBindPoint ToVulkan(const GpuPipelineKind kind) {
+    return kind == GpuPipelineKind::Compute ? VK_PIPELINE_BIND_POINT_COMPUTE : VK_PIPELINE_BIND_POINT_GRAPHICS;
+}
+
+VkPrimitiveTopology ToVulkan(const GpuTopology topology) {
+    return topology == GpuTopology::Lines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+}
+
+#pragma endregion
 
 }

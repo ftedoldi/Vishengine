@@ -3,6 +3,7 @@
 #include "Platform/Gpu/GpuConstants.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
+#include "Platform/Gpu/GpuStagingMemory.h"
 #include "Shaders/GlslShaders/Bindings.h"
 #include "Support/GpuTest.h"
 

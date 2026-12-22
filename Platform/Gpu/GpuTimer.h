@@ -1,6 +1,6 @@
 #pragma once
 
-#include <vulkan/vulkan_core.h>
+#include "Platform/Gpu/VulkanHandles.h"
 
 #include <array>
 #include <cstddef>
@@ -9,8 +9,7 @@
 
 class GpuDevice;
 
-// Measures GPU time with timestamps that the GPU writes in the commands. CPU timers around the calls only measure how long it takes to record
-// them, since the GPU runs them later. Results are read a few frames later from a ring of queries, so reading never waits.
+/// @brief Measures how long the GPU takes for some commands. A result is there a few frames later, and nothing waits for it.
 class GpuTimer {
 public:
     explicit GpuTimer(GpuDevice& device);
@@ -27,13 +26,14 @@ public:
 
 #pragma region Measurement
 
+    /// @brief What is measured begins here: outside of the scope of a render target, which ends.
     void Begin();
 
     void End();
 
 #pragma endregion
 
-    // The most recent result the GPU has made available, in milliseconds. None yet, or ever on a GPU whose queue writes no timestamps.
+    /// @brief The most recent result. None until the GPU has made one, or ever on a GPU whose queue writes no timestamps.
     [[nodiscard]] std::optional<float> GetLatestMilliseconds() const;
 
 private:
@@ -44,7 +44,7 @@ private:
 
     GpuDevice& _device;
 
-    VkQueryPool _queryPool{};
+    VE::Vulkan::Unique<VkQueryPool> _queryPool{};
 
     // The serial of the commands in which each measurement was written: its result is there when the GPU has done them.
     std::array<uint64_t, MeasurementCount> _serials{};

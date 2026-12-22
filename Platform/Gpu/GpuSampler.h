@@ -1,6 +1,6 @@
 #pragma once
 
-#include <vulkan/vulkan_core.h>
+#include "Platform/Gpu/VulkanForward.h"
 
 #include <cstdint>
 
@@ -15,31 +15,30 @@ enum class TextureWrap : uint8_t {
     ClampToBorder,
 };
 
-// What is read outside an image with ClampToBorder.
+/// @brief What is read outside an image with ClampToBorder.
 enum class TextureBorder : uint8_t {
     OpaqueBlack,
     OpaqueWhite,
 };
 
-// How a shader reads an image: filtering, what is outside it, comparing with a depth. OpenGL keeps it in the texture or in a sampler object.
+/// @brief How a shader reads an image.
 struct GpuSamplerDesc {
     TextureFilter MinFilter{TextureFilter::Linear};
     TextureFilter MagFilter{TextureFilter::Linear};
-    // Between two levels of the mipmap chain, when it is used.
+    /// @brief Between two levels of the mipmap chain, when it is used.
     TextureFilter MipmapFilter{TextureFilter::Nearest};
     TextureWrap WrapU{TextureWrap::ClampToEdge};
     TextureWrap WrapV{TextureWrap::ClampToEdge};
     TextureBorder Border{TextureBorder::OpaqueBlack};
-    // Compares the depth that is read with the one given (less or equal), as sampler2DShadow does.
+    /// @brief The shader gets whether the depth it gives is less than or equal to the one in the image (sampler2DShadow).
     bool Compare{false};
-    // Whether the sampler uses all the levels of the mipmap chain.
+    /// @brief Whether all the levels of the mipmap chain are used.
     bool UsesMipmaps{false};
 
     bool operator==(const GpuSamplerDesc&) const = default;
 };
 
-// A sampler of the device, which made it for a GpuSamplerDesc and keeps it (GpuDevice::GetSampler). It names the sampler and owns
-// nothing: it is copied freely.
+/// @brief A sampler that the device keeps (GpuDevice::GetSampler): it owns nothing, and is copied freely.
 class GpuSampler {
 public:
     GpuSampler() = default;
