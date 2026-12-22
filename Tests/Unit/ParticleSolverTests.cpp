@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <random>
+#include <span>
 #include <vector>
 
 namespace {
@@ -747,6 +748,22 @@ TEST(ParticleSolver, AnObjectWithNothingNearItIsNotSearched) {
     solver.Step(Step);
     EXPECT_EQ(solver.GetSearchedParticleCount(), 216u);
     EXPECT_EQ(solver.GetContactPairCount(), 0u);
+}
+
+TEST(ParticleSolver, AStepWalksNoFurtherThanTheLastParticle) {
+    ParticleSolver solver{};
+    const std::vector<glm::vec3> positions(1000, glm::vec3{0.f});
+    const std::vector<float> inverseMasses(1000, 1.f);
+    const auto many{solver.AddParticles(positions, inverseMasses)};
+    const auto few{solver.AddParticles(std::span{positions}.first(5), std::span{inverseMasses}.first(5))};
+    // The places at least double when they grow: the free ones after the last particle are not walked.
+    EXPECT_GT(solver.GetParticleCount(), 1005u);
+    EXPECT_EQ(solver.GetUsedParticleEnd(), 1005u);
+    // The free ones before a particle still are: the particles are not moved to fill them.
+    solver.RemoveParticles(many);
+    EXPECT_EQ(solver.GetUsedParticleEnd(), 1005u);
+    solver.RemoveParticles(few);
+    EXPECT_EQ(solver.GetUsedParticleEnd(), 0u);
 }
 
 TEST(ParticleSolver, OnlyTheParticlesOfAnObjectThatPassNearAnotherAreSearched) {

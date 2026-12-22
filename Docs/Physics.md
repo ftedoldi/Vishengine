@@ -470,6 +470,14 @@ An object is made from its description once. When the description is replaced (`
 where its entity is, at rest. When the description is removed, its particles go. When a `ParticleBody` goes, its bodies
 are collected (a registry binding, bookkeeping only, see `RegistryBindings`) and freed in the next update.
 
+The places of the particles that went stay in the arrays of the solver, free, until another object takes them: the arrays do
+not shrink, and the particles that are left are not moved. A step of the `ParticleSolver` does not walk the free places after
+the last particle (`_integrate` and `_updateVelocities` stop at `RangeAllocator::GetUsedEnd()`). It did, and also the places
+that the arrays get when they double. Measured on 2026-12-21 with those two loops alone, 10 substeps, GCC 15: 100,000 free
+places cost 38 ms a step compiled as the debug build is (`-g`, not optimized) and 1 ms with `-O3`. So an editor built in Debug
+stayed slow after 100,000 loose particles were deleted: reported by the user, who then added a rope and saw the same lag. A free
+place before a particle that exists is still walked. The `GpuParticleSolver` works on its free places too: not measured.
+
 ### Anchors
 
 The fixed particles of an object (the end of a rope, the pins of a cloth) are its anchors: they follow its entity. Their

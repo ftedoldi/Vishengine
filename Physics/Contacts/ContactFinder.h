@@ -26,6 +26,7 @@ public:
      * \brief Finds the pairs of particles that may touch during a step, before it begins. What was found for the step
      *  before is lost.
      * \param particles The particles, where they are when the step begins.
+     * \param usedEnd One past the last place that holds a particle: the places from there on are free.
      * \param fixedParticleMoves The fixed particles that go somewhere during the step.
      * \param selfObjects The objects whose particles have a ParticleCollision::SelfDistance.
      * \param planes The planes, which know where they are and where they go.
@@ -33,8 +34,8 @@ public:
      * \param settings How the particles are simulated.
      * \param deltaSeconds The time that passes in the step, in seconds.
      */
-    void Find(const ParticleArrays& particles, std::span<const FixedParticleMove> fixedParticleMoves, std::span<const ParticleRange> selfObjects,
-              const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, float deltaSeconds);
+    void Find(const ParticleArrays& particles, std::size_t usedEnd, std::span<const FixedParticleMove> fixedParticleMoves,
+              std::span<const ParticleRange> selfObjects, const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, float deltaSeconds);
 
 #pragma region Getters
 
@@ -108,10 +109,10 @@ private:
     };
 
     // Stages 1 to 6.
-    void _findParticlePairs(const ParticleArrays& particles, std::span<const FixedParticleMove> fixedParticleMoves, const MovingPlanes& planes,
-                            const MovingSolids& solids, const ParticleSolverSettings& settings, float deltaSeconds);
+    void _findParticlePairs(const ParticleArrays& particles, std::size_t usedEnd, std::span<const FixedParticleMove> fixedParticleMoves,
+                            const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, float deltaSeconds);
 
-    void _collectMotions(const ParticleArrays& particles, std::span<const FixedParticleMove> fixedParticleMoves, float deltaSeconds);
+    void _collectMotions(const ParticleArrays& particles, std::size_t usedEnd, std::span<const FixedParticleMove> fixedParticleMoves, float deltaSeconds);
 
     void _chooseSearchedParticles(const ParticleArrays& particles);
 

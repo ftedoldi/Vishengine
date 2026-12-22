@@ -298,6 +298,12 @@ public:
     [[nodiscard]] std::size_t GetParticleCount() const;
 
     /**
+     * \brief Tells where the places in use end.
+     * \return One past the last place that holds a particle, 0 when there are none. The places from here on are free.
+     */
+    [[nodiscard]] std::size_t GetUsedParticleEnd() const;
+
+    /**
      * \brief Tells how the particles are simulated.
      * \return The settings.
      */

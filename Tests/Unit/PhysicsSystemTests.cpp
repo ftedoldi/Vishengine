@@ -183,6 +183,19 @@ TEST_F(PhysicsSystemTest, ADestroyedRopeGivesItsParticlesToTheNextOne) {
     EXPECT_VEC3_NEAR(lines.front().Start, glm::vec3(10.f, 0.f, 0.f), 1e-5f);
 }
 
+TEST_F(PhysicsSystemTest, TheStepsDoNotWalkThePlacesOfADestroyedObject) {
+    const auto particles{MakeLooseParticles({0.f, 5.f, 0.f}, {.Counts = {10, 10, 10}, .Radius = 0.1f, .Mass = 0.1f})};
+    static_cast<void>(Frame(1));
+    ASSERT_EQ(System.GetSolver().GetUsedParticleEnd(), 1000u);
+    Registry.destroy(particles);
+
+    // A rope in their place: the steps walk its five particles, not the thousand places that the others left.
+    const auto rope{MakeRope({0.f, 5.f, 0.f})};
+    static_cast<void>(Frame(1));
+    EXPECT_EQ(Registry.get<ParticleBody>(rope).Particles.Count, 5u);
+    EXPECT_EQ(System.GetSolver().GetUsedParticleEnd(), 5u);
+}
+
 TEST_F(PhysicsSystemTest, ARopeFarAwayIsPreciseAroundTheOriginOfTheSolver) {
     const auto endAfterASecond{[this](const glm::vec3 where) {
         const auto rope{MakeRope(where, {.Length = 2.f, .Segments = 8, .Mass = 1.f})};

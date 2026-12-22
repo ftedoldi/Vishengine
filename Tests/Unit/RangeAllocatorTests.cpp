@@ -81,6 +81,24 @@ TEST(RangeAllocator, GrowingExtendsTheLastFreeRange) {
     EXPECT_EQ(allocator.Allocate(26), 4u);
 }
 
+TEST(RangeAllocator, TheUsedEndIsAfterTheLastAllocatedRange) {
+    RangeAllocator allocator{};
+    EXPECT_EQ(allocator.GetUsedEnd(), 0u);
+    allocator.Grow(100);
+    EXPECT_EQ(allocator.GetUsedEnd(), 0u);
+    const auto first{allocator.Allocate(30)};
+    const auto second{allocator.Allocate(20)};
+    EXPECT_EQ(allocator.GetUsedEnd(), 50u);
+    // A free range before an allocated one does not move the end: the ranges stay where they are.
+    allocator.Free(*first, 30);
+    EXPECT_EQ(allocator.GetUsedEnd(), 50u);
+    allocator.Free(*second, 20);
+    EXPECT_EQ(allocator.GetUsedEnd(), 0u);
+    // With nothing free at the end, it is the capacity.
+    static_cast<void>(allocator.Allocate(100));
+    EXPECT_EQ(allocator.GetUsedEnd(), 100u);
+}
+
 TEST(RangeAllocator, GrowingToTheSameCapacityChangesNothing) {
     auto allocator{MakeAllocator(10)};
     allocator.Grow(10);

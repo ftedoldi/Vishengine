@@ -62,6 +62,12 @@ public:
     [[nodiscard]] uint32_t GetFreeSize() const;
 
     /**
+     * \brief Tells where the taken places end, for who walks them.
+     * \return One past the last taken place: from there to the capacity everything is free.
+     */
+    [[nodiscard]] uint32_t GetUsedEnd() const;
+
+    /**
      * \brief Tells in how many pieces the free places are.
      * \return The number of separate free ranges.
      */
