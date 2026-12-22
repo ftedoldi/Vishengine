@@ -13,15 +13,10 @@
 class GpuDevice;
 class GpuSwapchain;
 
-// Owns the ImGui context and drives the EditorLayer each frame.
-//
-// Correct per-frame call order (see EditorApplication):
-//   1. BeginFrame(): call ImGui::NewFrame()
-//   2. Engine::Render(): render the scene into the offscreen framebuffer
-//   3. DrawUI(): build all the editor panels (they read the framebuffer texture)
-//   4. Render(): ImGui::Render() + draw it on the image of the window
+/// @brief Owns the ImGui context, and draws the user interface of the editor over the frame.
 class GUIDrawer {
 public:
+    /// @param framebuffers The images that the panels show. They outlive the drawer, as the device, the swapchain and the window.
     GUIDrawer(GpuDevice& device,
               GpuSwapchain& swapchain,
               GLFWwindow* window,
@@ -31,23 +26,23 @@ public:
 
     ~GUIDrawer();
 
-    GUIDrawer(const GUIDrawer&) = delete;
+    GUIDrawer(const GUIDrawer&) = delete("owns the ImGui context");
 
-    GUIDrawer& operator=(const GUIDrawer&) = delete;
+    GUIDrawer& operator=(const GUIDrawer&) = delete("owns the ImGui context");
 
-    GUIDrawer(GUIDrawer&&) = delete;
+    GUIDrawer(GUIDrawer&&) = delete("ImGui keeps pointers to its members");
 
-    GUIDrawer& operator=(GUIDrawer&&) = delete;
+    GUIDrawer& operator=(GUIDrawer&&) = delete("ImGui keeps pointers to its members");
 
 #pragma region Frame
 
-    // Step 1: start a new ImGui frame.
+    /// @brief First in a frame: the input of the user interface is read.
     void BeginFrame();
 
-    // Step 3: build all ImGui panel draw-lists (call AFTER the renderer).
+    /// @brief Lays out the panels, after the scene that they show was drawn.
     void DrawUI(entt::registry& registry, entt::dispatcher& dispatcher);
 
-    // Step 4: draw the ImGui draw-lists on the image of the window, over a cleared background.
+    /// @brief Draws the panels on the image of the window. Last in a frame, after DrawUI().
     void Render();
 
 #pragma endregion

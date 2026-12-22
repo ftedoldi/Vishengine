@@ -1,7 +1,8 @@
 #pragma once
 
-// The names of the objects of Vulkan, for a header that holds them and does not call Vulkan: who includes it does not read the header of
-// Vulkan. They are declared as vulkan_core.h does on a computer of 64 bits.
+/// @file
+/// @brief The names of the objects of Vulkan, declared as vulkan_core.h does: for a header that holds them and does not call Vulkan.
+
 static_assert(sizeof(void*) == 8, "on 32 bits the handles of Vulkan are integers, all of the same type");
 
 using VkInstance = struct VkInstance_T*;
@@ -24,6 +25,6 @@ using VkPipelineLayout = struct VkPipelineLayout_T*;
 using VkPipeline = struct VkPipeline_T*;
 using VkSwapchainKHR = struct VkSwapchainKHR_T*;
 
-// The ones of the memory allocator (Libs/VulkanMemoryAllocator).
+/// @brief The ones of the memory allocator (Libs/VulkanMemoryAllocator).
 using VmaAllocator = struct VmaAllocator_T*;
 using VmaAllocation = struct VmaAllocation_T*;

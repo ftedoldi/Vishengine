@@ -21,46 +21,43 @@
 #include <filesystem>
 #include <functional>
 
-// What every application has: the window, the scene, the renderer and the phases of a frame. It knows nothing about the editor.
-// The application (Game, EditorApplication) puts the phases in order, along with its own systems, and runs them with Run().
+/// @brief What every application has: the window, the scene, the renderer and the phases of a frame. The application puts the phases in
+/// order, with its own systems between them, and runs them with Run().
 class Engine {
 public:
     Engine();
 
-    Engine(const Engine&) = delete;
+    Engine(const Engine&) = delete("its members refer to each other");
 
-    Engine& operator=(const Engine&) = delete;
+    Engine& operator=(const Engine&) = delete("its members refer to each other");
 
-    // Calls frame until the window is closed; also while the window is being resized.
+    /// @brief Calls frame until the window is closed, also while the window is being resized.
     void Run(std::move_only_function<void()> frame);
 
 #pragma region Scene
 
-    // Loads the model at modelPath, falling back to the bundled default scene when it is empty or fails to load, and adds the
-    // default lights.
+    /// @brief Loads a model, or the default scene when the path is empty or the model cannot be loaded, and adds the default lights.
     void LoadScene(const std::filesystem::path& modelPath);
 
-    // Adds a model to the scene. Only between two frames.
+    /// @brief Adds a model to the scene. Only between two frames.
+    /// @return Whether it could be loaded.
     bool ImportModel(const std::filesystem::path& modelPath);
 
-    // Adds a framebuffer with the size of the window, and a color texture.
+    /// @brief Adds a framebuffer to draw a view on, as large as the window.
     Handle<Framebuffer> AddViewportFramebuffer();
 
 #pragma endregion
 
 #pragma region Frame phases
 
-    // ---- The phases of a frame. Each lists its systems in order, and why.
-
-    // What happened outside of the systems since the last frame becomes data: events, time, input. It may create entities.
-    // The time: FrameTime, with the steps that the simulation makes in this frame, as SimulationSettings say.
+    /// @brief What happened outside of the systems since the last frame becomes data: events, input, and the time (FrameTime).
     void BeginFrame();
 
     void Simulate();
 
     void Render();
 
-    // Destroys the dead entities and shows the frame.
+    /// @brief Destroys the dead entities and shows the frame.
     void EndFrame();
 
 #pragma endregion
@@ -69,25 +66,25 @@ public:
 
     [[nodiscard]] entt::registry& GetRegistry();
 
-    // What the scene is drawn with, e.g. to make objects from code with MeshShapes and MeshNodeFactory.
+    /// @brief What the scene is drawn with, e.g. to make objects from code with MeshShapes and MeshNodeFactory.
     [[nodiscard]] AssetLibrary& GetAssets();
 
-    // For the systems of the application that split their work among threads.
+    /// @brief For the systems of the application that split their work among threads.
     [[nodiscard]] ThreadPool& GetThreadPool();
 
-    // For what is outside of the systems, e.g. the window and the editor.
+    /// @brief For what is outside of the systems, e.g. the window and the editor.
     [[nodiscard]] entt::dispatcher& GetDispatcher() const;
 
     [[nodiscard]] const Window& GetWindow() const;
 
-    // The GPU, and the images of the window that the frame is shown on.
     [[nodiscard]] GpuDevice& GetDevice();
 
+    /// @brief The images of the window that the frame is shown on.
     [[nodiscard]] GpuSwapchain& GetSwapchain();
 
     [[nodiscard]] const FramebufferStore& GetFramebuffers() const;
 
-    // Where the application draws its main view.
+    /// @brief Where the application draws its main view.
     [[nodiscard]] Handle<Framebuffer> GetMainFramebuffer() const;
 
 #pragma endregion

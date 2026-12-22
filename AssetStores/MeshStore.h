@@ -25,12 +25,12 @@ class GpuDevice;
 
 namespace VE::Mesh {
 
-// What the buffers of the vertices hold, in the order of the numbers that a draw binds them at: positions, texture coordinates, normals.
+/// @brief The buffers of the vertices, by the number that a draw binds them at: positions, texture coordinates, normals.
 constexpr std::array VertexFormats{GpuVertexFormat::Float3, GpuVertexFormat::Float2, GpuVertexFormat::Float3};
 
 }
 
-// CPU-side geometry, only used to create a mesh: it is not kept once uploaded to the GPU.
+/// @brief The geometry of a mesh on the CPU: only to make a mesh, it is not kept.
 struct RawMeshData {
     std::vector<glm::vec3> Vertices{};
     std::vector<uint32_t> Indices{};
@@ -38,12 +38,11 @@ struct RawMeshData {
     std::vector<glm::vec3> Normals{};
 };
 
-// Owns the geometry of the meshes, on the GPU. A mesh is released with the last Mesh component or HeldMesh that refers to it; one that
-// has never been used stays.
-// All the meshes live in the same buffers, so that a single (indirect) draw call can draw many of them.
+/// @brief Owns the geometry of the meshes, all in the same buffers of the GPU. A mesh is released with the last Mesh component or HeldMesh
+/// that refers to it; one that has never been used stays.
 class MeshStore {
 public:
-    // The buffers are made on the device, which outlives the store.
+    /// @param device It outlives the store.
     MeshStore(entt::registry& registry, GpuDevice& device);
 
     MeshStore(const MeshStore&) = delete("the registry refers to it");
@@ -58,34 +57,36 @@ public:
 
     Handle<MeshAsset> Add(RawMeshData&& rawMeshData);
 
-    // Moves the vertices of a mesh, which must exist: as many positions and normals as it has vertices. Its triangles and its texture
-    // coordinates stay. For a mesh that changes shape, e.g. a cloth: sent from the CPU at every change.
+    /// @brief Moves the vertices of a mesh that changes shape, e.g. a cloth. Its triangles and its texture coordinates stay.
+    /// @pre The mesh exists, and there are as many positions and normals as it has vertices.
     void Update(Handle<MeshAsset> handle, std::span<const glm::vec3> vertices, std::span<const glm::vec3> normals);
 
-    // Reads the geometry of a mesh, that must exist, back from the GPU. Slow: it waits for the GPU.
+    /// @brief The geometry of a mesh, back from the GPU.
+    /// @pre The mesh exists.
+    /// @note Waits for the GPU.
     [[nodiscard]] RawMeshData Read(Handle<MeshAsset> handle) const;
 
 #pragma endregion
 
 #pragma region Getters
 
-    // Null if it has been released. Valid until a mesh is added.
+    /// @return Null if it has been released. Valid until a mesh is added.
     [[nodiscard]] const MeshAsset* Get(Handle<MeshAsset> handle) const;
 
     [[nodiscard]] std::size_t GetCount() const;
 
-    // The buffers of all the meshes, as VE::Mesh::VertexFormats says, and indices of 32 bits: a mesh starts at its BaseVertex and at
-    // its FirstIndex. Without storage until a mesh is added. What is bound to them stays bound when they grow.
+    /// @brief Of all the meshes, as VE::Mesh::VertexFormats says: a mesh starts at its BaseVertex. Without storage until a mesh is added, as
+    /// the other buffers. When the vertices are moved on the GPU, SetBounds() says where they are.
     [[nodiscard]] const GpuBuffer& GetPositionBuffer() const;
 
     [[nodiscard]] const GpuBuffer& GetTextureCoordBuffer() const;
 
-    // Who moves the vertices of a mesh on the GPU writes its positions and its normals, and says where they are now with SetBounds().
     [[nodiscard]] const GpuBuffer& GetNormalBuffer() const;
 
+    /// @brief Of 32 bits: a mesh starts at its FirstIndex.
     [[nodiscard]] const GpuBuffer& GetIndexBuffer() const;
 
-    // Another number whenever the bounds of a mesh change (see Update, SetBounds): for what keeps a copy of them, as GpuScene.
+    /// @brief Another number whenever the bounds of a mesh change: for what keeps a copy of them.
     [[nodiscard]] uint32_t GetBoundsVersion() const;
 
     [[nodiscard]] const RangeAllocator& GetVertexRanges() const;
@@ -94,12 +95,13 @@ public:
 
 #pragma endregion
 
-    // The box that holds the vertices of a mesh, which must exist, when they were moved on the GPU.
+    /// @brief The box that holds the vertices of a mesh, when they were moved on the GPU.
+    /// @pre The mesh exists.
     void SetBounds(Handle<MeshAsset> handle, const Box& bounds);
 
 #pragma region References
 
-    // Called for the Mesh components, and by HeldMesh.
+    /// @brief Called for the Mesh components, and by HeldMesh.
     void AddReference(Handle<MeshAsset> handle);
 
     void Release(Handle<MeshAsset> handle);
@@ -132,5 +134,5 @@ private:
     ComponentReferences<Mesh, MeshStore> _references;
 };
 
-// Keeps a mesh alive, see AssetHolder.
+/// @brief Keeps a mesh alive: see AssetHolder.
 using HeldMesh = AssetHolder<MeshStore, MeshAsset>;

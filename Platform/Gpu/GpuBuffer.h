@@ -126,10 +126,12 @@ void GpuBuffer::SetData(const Range& elements) {
 
 template<VE::Gpu::Elements Range>
 void GpuBuffer::Update(const std::size_t firstElement, const Range& elements) const {
-    Update(firstElement * sizeof(std::ranges::range_value_t<Range>), std::as_bytes(std::span{std::ranges::cdata(elements), std::ranges::size(elements)}));
+    Update(firstElement * sizeof(std::ranges::range_value_t<Range>),
+           std::as_bytes(std::span{std::ranges::cdata(elements), std::ranges::size(elements)}));
 }
 
 template<VE::Gpu::Elements Range>
 void GpuBuffer::Read(const std::size_t firstElement, Range& elements) const {
-    _readBytes(firstElement * sizeof(std::ranges::range_value_t<Range>), std::as_writable_bytes(std::span{std::ranges::data(elements), std::ranges::size(elements)}));
+    _readBytes(firstElement * sizeof(std::ranges::range_value_t<Range>),
+               std::as_writable_bytes(std::span{std::ranges::data(elements), std::ranges::size(elements)}));
 }

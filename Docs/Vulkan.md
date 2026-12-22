@@ -361,7 +361,7 @@ be called).
 
 ## Second review: the parts, the utilities, the documentation
 
-The port was read a third time on 2026-12-22, for its structure: what is written twice, which classes do too much, what the comments say.
+The port was read again on 2026-12-22, for its structure: what is written twice, which classes do too much, what the comments say.
 What was changed, and why:
 
 **Latent defects.** None showed on this computer.
@@ -475,3 +475,9 @@ test without a GPU. Now a step is `_beginStep`, `_runSubstep` for each substep, 
 | `GpuTriangleTrees` | `GpuColliders`: the trees of the meshes. | |
 
 `Quaternion.glsl` has the function that turns a vector, which was in three shaders.
+
+**What the comments say.** The headers of the port explained how each thing works, what OpenGL did in its place and who calls it. Who uses a
+class needs what it does, what it asks (`@pre`), what it costs (`@note Waits for the GPU.`) and what comes back (`@return`): the headers of
+`Platform/`, `RenderingComponents/`, `Physics/Gpu/`, and the ones of the engine that the port touched, say that in Doxygen, and the rest is
+here or with the bodies. The rule is in `claude-skills/cpp-modern-ecs/SKILL.md`, and `Tests/Unit/CodeStyleTests.cpp` checks what a test can:
+no plain comment in the public part of a header of those three folders, no mention of OpenGL there, no comment of more than two lines.

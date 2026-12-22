@@ -13,23 +13,24 @@ struct aiTexture;
 class GpuCommands;
 class GpuDevice;
 
-// An image on the GPU. A texture made by default is empty: binding it binds nothing.
+/// @brief An image on the GPU and how the shaders sample it. One made by default is empty.
 class Texture {
 public:
     Texture() = default;
 
 #pragma region Loading
 
-    // The texture of an image file, or why it could not be loaded. Like for embedded textures, the first row is the top of the
-    // image: the texture coordinates are flipped accordingly when a model is imported.
+    /// @brief The texture of an image file. Its first row is the top of the image.
+    /// @return The texture, or why it could not be loaded.
     [[nodiscard]] static std::expected<Texture, std::string> FromFile(GpuDevice& device, const std::filesystem::path& path);
 
-    // The texture of an image that is inside a model file, or why it could not be loaded.
+    /// @brief The texture of an image that is inside the file of a model. Its first row is the top of the image.
+    /// @return The texture, or why it could not be loaded.
     [[nodiscard]] static std::expected<Texture, std::string> FromEmbedded(GpuDevice& device, const aiTexture* texture);
 
 #pragma endregion
 
-    // The shaders find it at a sampler number of Bindings.h. An empty texture binds nothing.
+    /// @brief The shaders find it at a sampler number of Bindings.h. An empty texture binds nothing.
     void Bind(GpuCommands& commands, uint32_t binding) const;
 
 #pragma region Getters

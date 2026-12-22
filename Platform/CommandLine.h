@@ -2,9 +2,10 @@
 
 #include <filesystem>
 
+/// @brief What the program was started with.
 namespace CommandLine {
 
-// The first command line argument, or an empty path.
+/// @return The first argument, or an empty path.
 [[nodiscard]] std::filesystem::path GetModelPath(int argc, const char* const* argv);
 
 }

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <limits>
 
-// What the device and the objects made with it agree on.
+/// @brief What the device and the objects made with it agree on.
 namespace VE::Gpu {
 
 /// @brief How many frames the CPU may be ahead of the GPU.

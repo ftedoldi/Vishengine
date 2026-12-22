@@ -10,23 +10,23 @@
 
 class GpuDevice;
 
-// The images of the GPU as ImGui shows them. ImGui::Image wants a texture id: here it is a descriptor set, which the Vulkan backend of ImGui
-// makes for an image view. One is kept for each image that is shown, and made again when the image is (a framebuffer that is resized).
+/// @brief The images of the GPU as ImGui::Image() shows them.
 class ImageTextures {
 public:
     explicit ImageTextures(GpuDevice& device);
 
-    // The texture id of an image, which is moved to the layout that the shaders read it in. The picture is stored from its top row: its
-    // uv are {0, 0} to {1, 1}. Valid until the next frame.
+    /// @brief The texture id of an image, whose top left corner has the texture coordinates {0, 0}.
+    /// @return Valid until the next frame.
     [[nodiscard]] ImTextureID Get(const GpuImage& image);
 
-    // At the start of a frame: frees the descriptor sets of the images that the frame before did not show.
+    /// @brief At the start of a frame: forgets the images that the frame before did not show.
     void RemoveUnused();
 
-    // Frees the descriptor sets, now: before the backend of ImGui is shut down, which owns them.
+    /// @brief Forgets every image, before ImGuiVulkanBackend::Shutdown().
     void Release();
 
 private:
+    // What the backend of ImGui draws an image with.
     struct Entry {
         VkDescriptorSet Set{};
         // Since the last RemoveUnused().
@@ -35,6 +35,6 @@ private:
 
     GpuDevice& _device;
 
-    // By the id of the image: an image made again has another, also at the same address and with the same handles.
+    // By the id of the image, which changes when the image is made again.
     ankerl::unordered_dense::map<uint64_t, Entry> _entries{};
 };

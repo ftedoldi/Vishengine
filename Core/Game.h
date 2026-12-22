@@ -4,15 +4,16 @@
 
 #include <filesystem>
 
-// Shows a scene, without the editor.
+/// @brief Shows a scene, without the editor.
 class Game {
 public:
+    /// @param modelPath See Engine::LoadScene().
     explicit Game(const std::filesystem::path& modelPath = {});
 
-    // Runs the main loop until the window is closed.
+    /// @brief Runs the main loop until the window is closed.
     void Run();
 
-    // For who looks at what the game did, as the tests do.
+    /// @brief For who looks at what the game did, as the tests do.
     [[nodiscard]] Engine& GetEngine();
 
 private:

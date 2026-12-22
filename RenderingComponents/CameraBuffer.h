@@ -7,12 +7,12 @@
 
 class GpuDevice;
 
-// The camera that the shaders draw with (Camera.glsl): one uniform buffer, written for each view before it is drawn.
+/// @brief The camera that the shaders draw with: see Camera.glsl.
 class CameraBuffer {
 public:
     explicit CameraBuffer(GpuDevice& device);
 
-    // Also binds it where the shaders read it, until another view is set.
+    /// @brief The next draws are seen with this view and this projection, until others are set.
     void Set(const Transform& viewTransform, const glm::mat4& projectionMatrix);
 
 private:

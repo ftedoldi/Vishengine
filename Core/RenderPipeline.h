@@ -10,15 +10,13 @@
 
 class GpuDevice;
 
-// The rendering part of the pipeline: the only place that knows the rendering systems, and the order they run in.
+/// @brief The rendering systems, and the order they run in: nothing else knows them.
 class RenderPipeline {
 public:
-    RenderPipeline(entt::registry& registry,
-                   GpuDevice& device,
-                   const AssetLibrary& assets,
-                   const RenderShaders& shaders,
-                   FramebufferStore& framebuffers);
+    /// @brief What it is given outlives it.
+    RenderPipeline(entt::registry& registry, GpuDevice& device, const AssetLibrary& assets, const RenderShaders& shaders, FramebufferStore& framebuffers);
 
+    /// @brief Draws a frame of the scene.
     void Update(entt::registry& registry);
 
     [[nodiscard]] const GpuScene& GetGpuScene() const;

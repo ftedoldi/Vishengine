@@ -10,7 +10,7 @@
 #include <type_traits>
 #include <vector>
 
-// The two shapes that most functions of Vulkan have: the ones that make an object, and the ones that fill a list.
+/// @brief The two shapes that most functions of Vulkan have: the ones that make an object, and the ones that fill a list.
 namespace VE::Vulkan {
 
 /// @brief What a vkCreate... function of a device makes, with an owner.

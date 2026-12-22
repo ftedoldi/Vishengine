@@ -8,14 +8,14 @@
 
 #include <optional>
 
-// Finds the mesh drawn in a pixel of a view, by drawing just that pixel with the identifiers of the instances instead of
-// their colors. The result is what is visible, down to the transparent parts of the textures, and it costs little even in
-// large scenes: the frustum of a single pixel culls almost everything.
+/// @brief Finds the mesh that is seen in a pixel of a view, also through the transparent parts of the textures.
 class MeshPicker {
 public:
     explicit MeshPicker(GpuDevice& device);
 
-    // The hit refers to the mesh entity. It uses a view of the scene of context, which must be up to date. It waits for the GPU.
+    /// @pre The scene of context is up to date: see GpuScene::Update().
+    /// @return Where the mesh was hit, with its entity. None if nothing is there.
+    /// @note Waits for the GPU.
     [[nodiscard]] std::optional<RaycastHit> Pick(RenderContext& context, const PickRequest& request) const;
 
 private:

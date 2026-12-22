@@ -11,23 +11,26 @@
 class GpuBuffer;
 class GpuDevice;
 
-// A read of a buffer that does not wait: the GPU copies bytes of it where the CPU reads them, and the CPU takes them when the GPU has
-// got there, frames later. The copy is what the buffer held when it was asked. OpenGL: a fence and glGetNamedBufferSubData.
+/// @brief A read of a buffer that does not wait: what it held when it was asked for is taken some frames later.
 class GpuReadRequest {
 public:
     explicit GpuReadRequest(GpuDevice& device);
 
-    // Asks for bytes of a buffer from offset, to be taken later: the copy is recorded after what was asked until now. One at a time.
+    /// @brief Asks for bytes of a buffer from offset, as the commands recorded until now leave them.
+    /// @pre Nothing is pending.
     void Request(const GpuBuffer& buffer, std::size_t offset, std::size_t bytes);
 
-    // Whether a request was made and not taken yet.
+    /// @brief Whether a request was made and not taken yet.
     [[nodiscard]] bool IsPending() const;
 
-    // Asks without waiting whether the GPU has made the copy of the request. False when none is pending.
+    /// @brief Whether Take() would not wait. False when nothing is pending.
     [[nodiscard]] bool IsReady() const;
 
-    // Fills elements with the first bytes of what was requested. Waits if it is not ready: ask IsReady() first not to. Nothing is pending after.
+    /// @brief Fills elements with the first bytes of what was requested. Nothing is pending after.
+    /// @pre A request is pending.
+    /// @note Waits for the GPU if IsReady() is false.
     template<typename Element, std::size_t Extent>
+        requires std::is_trivially_copyable_v<Element>
     void Take(std::span<Element, Extent> elements);
 
 private:
@@ -45,7 +48,7 @@ private:
 };
 
 template<typename Element, std::size_t Extent>
+    requires std::is_trivially_copyable_v<Element>
 void GpuReadRequest::Take(const std::span<Element, Extent> elements) {
-    static_assert(std::is_trivially_copyable_v<Element>);
     _takeBytes(std::as_writable_bytes(elements));
 }

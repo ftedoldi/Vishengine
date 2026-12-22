@@ -8,7 +8,7 @@
 
 class GpuDevice;
 
-// The GPU resources shared by the rendering systems. Nothing about the scene that is not in the registry.
+/// @brief What the rendering systems share on the GPU. What it knows of the scene comes from the registry.
 struct RenderContext {
     GpuDevice& Device;
     const AssetLibrary& Assets;

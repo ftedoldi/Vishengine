@@ -14,7 +14,7 @@ enum class TextureBorder : uint8_t;
 enum class TextureFilter : uint8_t;
 enum class TextureWrap : uint8_t;
 
-// The words of the engine in the ones of Vulkan.
+/// @brief The words of the engine in the ones of Vulkan.
 namespace VE::Vulkan {
 
 /// @brief The stages that every pipeline of the engine may have.
