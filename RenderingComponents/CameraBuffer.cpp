@@ -1,11 +1,11 @@
 #include "CameraBuffer.h"
 
-#include <glad/gl.h>
+#include "Platform/Gpu/GpuCommands.h"
+#include "Shaders/GlslShaders/Common/Bindings.h"
+
+#include <span>
 
 namespace {
-
-// See Camera.glsl.
-constexpr GLuint CameraBinding{1};
 
 // The Camera block of Camera.glsl (std140), in the same order.
 struct CameraData {
@@ -17,12 +17,10 @@ static_assert(sizeof(CameraData) == 128, "CameraData must match its std140 layou
 
 }
 
-CameraBuffer::CameraBuffer() {
-    glNamedBufferStorage(_buffer.GetId(), sizeof(CameraData), nullptr, GL_DYNAMIC_STORAGE_BIT);
-}
+CameraBuffer::CameraBuffer(GpuDevice& device) : _device{device}, _buffer{device, GpuBufferUsage::Uniform, sizeof(CameraData)} {}
 
 void CameraBuffer::Set(const Transform& viewTransform, const glm::mat4& projectionMatrix) {
     const CameraData camera{.Projection = projectionMatrix, .View = viewTransform.ToMatrix()};
-    glNamedBufferSubData(_buffer.GetId(), 0, sizeof(camera), &camera);
-    glBindBufferBase(GL_UNIFORM_BUFFER, CameraBinding, _buffer.GetId());
+    _buffer.Update(0, std::span{&camera, 1});
+    _device.GetCommands().BindUniformBuffer(VE::Bindings::CameraBinding, _buffer);
 }

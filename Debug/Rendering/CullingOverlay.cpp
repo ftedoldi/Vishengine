@@ -1,18 +1,15 @@
 #include "CullingOverlay.h"
 
-#include "Platform/Paths.h"
+#include "AssetStores/MaterialAsset.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "RenderingComponents/RenderFormats.h"
+#include "Shaders/GlslShaders/Common/Bindings.h"
 
-#include <glad/gl.h>
-
-#include <cassert>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 
 namespace {
-
-// The units of the samplers of CullingMaskFragment.glsl, GaussianBlurFragment.glsl and CullingOverlayFragment.glsl.
-constexpr GLuint DiffuseTextureUnit{0};
-constexpr GLuint ImageTextureUnit{0};
-constexpr GLuint MaskTextureUnit{0};
-constexpr GLuint HaloTextureUnit{1};
 
 // Pixels from a tap of the blur to the next: the halo reaches about four times as far.
 constexpr float HaloSpreadPixels{2.f};
@@ -20,32 +17,39 @@ constexpr float HaloSpreadPixels{2.f};
 constexpr float FillOpacity{0.45f};
 constexpr float HaloOpacity{0.85f};
 
-constexpr GLsizei FullScreenTriangleVertices{3};
+constexpr uint32_t FullScreenTriangleVertices{3};
 
-// A color that is empty (transparent black) when cleared, and the depth only where meshes are drawn.
-FramebufferSpec MakeSpec(const bool hasDepth) {
-    FramebufferSpec spec{.Width = 1, .Height = 1, .ColorAttachments = {AttachmentSpec{}}, .ClearColor = {0.f, 0.f, 0.f, 0.f}};
-    if (hasDepth) {
-        spec.DepthAttachment = AttachmentSpec{.Format = AttachmentFormat::Depth24Stencil8, .Storage = AttachmentStorage::Renderbuffer};
-    }
+// The blocks PushConstants of CullingMaskFragment.glsl, GaussianBlurFragment.glsl and CullingOverlayFragment.glsl (std140).
+struct MaskConstants {
+    glm::vec3 Color{};
+};
+
+struct BlurConstants {
+    glm::vec2 Step{};
+};
+
+struct OverlayConstants {
+    float FillOpacity{};
+    float HaloOpacity{};
+};
+
+static_assert(offsetof(OverlayConstants, FillOpacity) == 0 && offsetof(OverlayConstants, HaloOpacity) == 4);
+
+// Transparent black where nothing is drawn. The size comes with the first mask.
+FramebufferSpec EmptySpec() {
+    return {.Width = 1, .Height = 1, .ColorFormats = {VE::RenderFormats::Color}, .ClearColor = glm::vec4{0.f}};
+}
+
+FramebufferSpec MaskSpec() {
+    FramebufferSpec spec{EmptySpec()};
+    spec.DepthFormat = VE::RenderFormats::Depth;
     return spec;
 }
 
 }
 
-CullingOverlay::CullingOverlay()
-    : _maskShader{Paths::GetShadersDirectory() / "Scene/PickingVertex.glsl", Paths::GetShadersDirectory() / "Debug/CullingMaskFragment.glsl"},
-      _blurShader{Paths::GetShadersDirectory() / "Screen/FullScreenVertex.glsl", Paths::GetShadersDirectory() / "Screen/GaussianBlurFragment.glsl"},
-      _overlayShader{Paths::GetShadersDirectory() / "Screen/FullScreenVertex.glsl", Paths::GetShadersDirectory() / "Debug/CullingOverlayFragment.glsl"},
-      _mask{MakeSpec(true)},
-      _blurredAlongX{MakeSpec(false)},
-      _halo{MakeSpec(false)} {
-    glCreateVertexArrays(1, &_emptyVertexArray);
-}
-
-CullingOverlay::~CullingOverlay() {
-    glDeleteVertexArrays(1, &_emptyVertexArray);
-}
+CullingOverlay::CullingOverlay(GpuDevice& device, const RenderShaders& shaders)
+    : _device{device}, _shaders{shaders}, _sampler{device.GetSampler({})}, _mask{device, MaskSpec()}, _blurredAlongX{device, EmptySpec()}, _halo{device, EmptySpec()} {}
 
 #pragma region Drawing
 
@@ -57,52 +61,42 @@ void CullingOverlay::BeginMask(const glm::ivec2 size) {
 }
 
 void CullingOverlay::AddToMask(const RenderContext& context, const glm::vec3 color) const {
+    auto& commands{_device.GetCommands()};
     _mask.BindWithoutClearing();
-    glDepthFunc(GL_LEQUAL);
-    _maskShader.UseProgram();
-    _maskShader.SetUniformVec3("Color", color);
-    for (const auto& batch : context.Scene.GetBatches()) {
-        // Not null: GpuScene makes no batch for a material that has been released.
-        const auto* const material{context.Assets.Materials.Get(batch.Material)};
-        assert(material);
-        if (const auto* const textureDiffuse{context.Assets.Textures.Get(material->TextureDiffuse)}) {
-            textureDiffuse->BindTexture(DiffuseTextureUnit);
+    commands.Use(_shaders.CullingMask);
+    commands.SetPushConstants(MaskConstants{.Color = color});
+    context.Scene.DrawBatches([&](const MaterialAsset& material) {
+        if (const auto* const textureDiffuse{context.Assets.Textures.Get(material.TextureDiffuse)}) {
+            textureDiffuse->Bind(commands, VE::Bindings::TextureDiffuseBinding);
         }
-        GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
-    }
-    glDepthFunc(GL_LESS);
+    });
 }
 
 void CullingOverlay::Draw(const Framebuffer& target) const {
-    glBindVertexArray(_emptyVertexArray);
+    _blur(_mask, _blurredAlongX, {HaloSpreadPixels, 0.f});
+    _blur(_blurredAlongX, _halo, {0.f, HaloSpreadPixels});
 
-    _blurShader.UseProgram();
-    _blurredAlongX.BindWithoutClearing();
-    glDisable(GL_DEPTH_TEST);
-    glBindTextureUnit(ImageTextureUnit, _mask.GetColorAttachmentID());
-    _blurShader.SetUniformVec2("Step", {HaloSpreadPixels, 0.f});
-    glDrawArrays(GL_TRIANGLES, 0, FullScreenTriangleVertices);
-
-    _halo.BindWithoutClearing();
-    glDisable(GL_DEPTH_TEST);
-    glBindTextureUnit(ImageTextureUnit, _blurredAlongX.GetColorAttachmentID());
-    _blurShader.SetUniformVec2("Step", {0.f, HaloSpreadPixels});
-    glDrawArrays(GL_TRIANGLES, 0, FullScreenTriangleVertices);
-
-    target.BindWithoutClearing();
-    glDisable(GL_DEPTH_TEST);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    _overlayShader.UseProgram();
-    _overlayShader.SetUniformFloat("FillOpacity", FillOpacity);
-    _overlayShader.SetUniformFloat("HaloOpacity", HaloOpacity);
-    glBindTextureUnit(MaskTextureUnit, _mask.GetColorAttachmentID());
-    glBindTextureUnit(HaloTextureUnit, _halo.GetColorAttachmentID());
-    glDrawArrays(GL_TRIANGLES, 0, FullScreenTriangleVertices);
-
-    glDisable(GL_BLEND);
-    glEnable(GL_DEPTH_TEST);
-    glBindVertexArray(0);
+    auto& commands{_device.GetCommands()};
+    // Without the depths of the target: the pipeline has none.
+    const std::array colors{&target.GetColorImage()};
+    commands.SetRenderTarget(colors, nullptr);
+    commands.BindTexture(VE::Bindings::CullingMaskBinding, _mask.GetColorImage(), _sampler);
+    commands.BindTexture(VE::Bindings::CullingHaloBinding, _halo.GetColorImage(), _sampler);
+    commands.Use(_shaders.CullingOverlay);
+    commands.SetPushConstants(OverlayConstants{.FillOpacity = FillOpacity, .HaloOpacity = HaloOpacity});
+    commands.Draw(FullScreenTriangleVertices);
+    // The next mask is drawn on them: they cannot be bound then.
+    commands.UnbindTexture(VE::Bindings::CullingMaskBinding);
+    commands.UnbindTexture(VE::Bindings::CullingHaloBinding);
 }
 
 #pragma endregion
+
+void CullingOverlay::_blur(const Framebuffer& source, const Framebuffer& target, const glm::vec2 step) const {
+    auto& commands{_device.GetCommands()};
+    target.Bind();
+    commands.BindTexture(VE::Bindings::BlurImageBinding, source.GetColorImage(), _sampler);
+    commands.Use(_shaders.GaussianBlur);
+    commands.SetPushConstants(BlurConstants{.Step = step});
+    commands.Draw(FullScreenTriangleVertices);
+}

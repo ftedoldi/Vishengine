@@ -1,15 +1,21 @@
 #include "RenderPipeline.h"
 
 #include "Platform/Profiler.h"
+#include "RenderingComponents/CameraBuffer.h"
 #include "ScopedTimer.h"
 #include "Systems/Rendering/FramebufferSystem.h"
 #include "Systems/Rendering/ShadowPassSystem.h"
 
 RenderPipeline::RenderPipeline(entt::registry& registry,
+                               GpuDevice& device,
                                const AssetLibrary& assets,
                                const RenderShaders& shaders,
                                FramebufferStore& framebuffers)
-    : _context{assets, shaders, framebuffers, {registry, assets.Meshes, assets.Materials}} {}
+    : _context{device, assets, shaders, framebuffers, {registry, device, assets.Meshes, assets.Materials}, CameraBuffer{device}},
+      _scenePassSystem{device},
+      _debugPipeline{device, shaders},
+      _meshPickSystem{device},
+      _gpuTimer{device} {}
 
 void RenderPipeline::Update(entt::registry& registry) {
     // Before drawing anything: resizing a framebuffer loses its contents.
@@ -21,10 +27,10 @@ void RenderPipeline::Update(entt::registry& registry) {
     { PROFILE_SCOPE("Shadow pass (CPU)"); ShadowPassSystem::Update(registry, _context); }
     // After Shadow: the shadow map.
     { PROFILE_SCOPE("Scene pass (CPU)");  _scenePassSystem.Update(registry, _context); }
-    // writes: MeshPicking
-    _meshPickSystem.Update(registry, _context);
     // After the passes of the game: the debug layers are drawn over their images.
     _debugPipeline.Update(registry, _context);
+    // writes: MeshPicking
+    _meshPickSystem.Update(registry, _context);
     _gpuTimer.End();
 
     if (const auto gpuMilliseconds{_gpuTimer.GetLatestMilliseconds()}) {

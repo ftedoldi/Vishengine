@@ -5,6 +5,7 @@
 #include "Components/DeadTag.h"
 #include "Components/RenderingComponents.h"
 #include "Coordinates/CoordinateUtils.h"
+#include "Coordinates/Transform.h"
 #include "Core/TransformUtils.h"
 #include "Debug/Components/DebugView.h"
 #include "Debug/Rendering/CullingOverlayConstants.h"
@@ -92,8 +93,8 @@ void DrawLegend(const ImVec2 position, const std::span<const LegendLine> lines) 
 
 }
 
-DebugFramebufferPanel::DebugFramebufferPanel(const FramebufferStore* const framebuffers, const Handle<Framebuffer> viewport)
-    : _framebuffers{framebuffers}, _viewport{viewport} {
+DebugFramebufferPanel::DebugFramebufferPanel(const FramebufferStore* const framebuffers, ImageTextures* const textures, const Handle<Framebuffer> viewport)
+    : _framebuffers{framebuffers}, _textures{textures}, _viewport{viewport} {
     IsVisible = false;
 }
 
@@ -122,7 +123,7 @@ void DebugFramebufferPanel::OnRender(entt::dispatcher&, entt::registry& registry
                                                                                          static_cast<int>(std::round(size.y * scale.y))};
 
         const auto* const framebuffer{_framebuffers->Get(_viewport)};
-        ImGui::Image(static_cast<ImTextureID>(framebuffer->GetColorAttachmentID()), size, ImVec2{0.f, 1.f}, ImVec2{1.f, 0.f});
+        ImGui::Image(_textures->Get(framebuffer->GetColorImage()), size, ImVec2{0.f, 0.f}, ImVec2{1.f, 1.f});
 
         DrawLegend(ImVec2{position.x + 8.f, position.y + 8.f}, MakeLegend(registry.ctx().find<const CullingCounts>()));
     }

@@ -1,49 +1,29 @@
-// The instances of GpuScene, for the shaders that draw them: the same layout as in GpuScene.cpp (std430). Needs
-// GL_ARB_shader_draw_parameters.
+// The instances of GpuScene, for the shaders that draw them.
 
-struct InstanceData {
-    vec4 WorldPositionAndScale;
-    vec4 WorldRotation;
-    uint DrawableID;
-    // A bit for each layer that does not draw it.
-    uint HiddenLayers;
-    uint Padding0;
-    uint Padding1;
-};
+#include "Bindings.h"
+#include "Quaternion.glsl"
+#include "SceneData.glsl"
 
-struct DrawableInfo {
-    vec4 BoundsCenter;
-    vec4 BoundsExtent;
-    uint CommandIndex;
-    uint BaseInstance;
-    // In the materials of SceneMaterials.glsl.
-    uint MaterialIndex;
-    uint Padding;
-};
-
-layout (std430, binding = 0) readonly buffer InstanceBuffer {
+layout (std430, binding = SceneInstanceBinding) readonly buffer InstanceBuffer {
     InstanceData instances[];
 };
 
 // Filled by CullInstances.glsl.
-layout (std430, binding = 1) readonly buffer VisibleInstanceBuffer {
+layout (std430, binding = SceneVisibleInstanceBinding) readonly buffer VisibleInstanceBuffer {
     uint visibleInstances[];
 };
 
-layout (std430, binding = 2) readonly buffer DrawableInfoBuffer {
+layout (std430, binding = SceneDrawableInfoBinding) readonly buffer DrawableInfoBuffer {
     DrawableInfo drawableInfos[];
 };
 
 // The index in instances of the one this vertex is of.
 uint FindInstance() {
-    return visibleInstances[gl_InstanceID + gl_BaseInstanceARB];
-}
-
-vec3 RotateVectorByQuaternion(vec4 quaternion, vec3 vector) {
-    return vector + 2.0 * cross(quaternion.xyz, cross(quaternion.xyz, vector) + quaternion.w * vector);
+    // Counted from the first instance of the draw command: that number is already added.
+    return visibleInstances[gl_InstanceIndex];
 }
 
 // Where a point of the mesh of an instance is in the world.
 vec3 ToWorld(InstanceData instance, vec3 position) {
-    return RotateVectorByQuaternion(instance.WorldRotation, position * instance.WorldPositionAndScale.w) + instance.WorldPositionAndScale.xyz;
+    return Rotate(instance.WorldRotation, position * instance.WorldPositionAndScale.w) + instance.WorldPositionAndScale.xyz;
 }

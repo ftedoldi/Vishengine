@@ -19,7 +19,7 @@ code needs, it publishes as data:
 | What is shown | Published by | As | Drawn by |
 |---|---|---|---|
 | Particles and constraints of the CPU solver | `PhysicsSystem` | `PhysicsState`: spans into its arrays | `PhysicsDebugSystem`, in `DebugLines` |
-| Particles and constraints of the GPU solver | `PhysicsSystem` | `PhysicsState::Gpu`: the names of its buffers | `PhysicsDebugSystem`, as `ParticleLines` for `DebugPassSystem` |
+| Particles and constraints of the GPU solver | `PhysicsSystem` | `PhysicsState::Gpu`: pointers to its buffers | `PhysicsDebugSystem`, as `ParticleLines` for `DebugPassSystem` |
 | Solids | `PhysicsSystem` | `PhysicsState::Solids`: the ones it collides with, meshes included | `PhysicsDebugSystem` |
 | Planes | nobody: they are already components | `PlaneCollider` and the transform | `PhysicsDebugSystem` |
 | The ray of a click in the viewport | `PickRequestSystem` | `ViewportClick`, for the frame of the click | `PickingRaySystem` of the editor |

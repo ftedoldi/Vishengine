@@ -7,26 +7,45 @@
 
 #include <optional>
 
-// Asks which mesh is drawn in a pixel of a view.
+/**
+ * \brief Asks which mesh is drawn in a pixel of a view.
+ */
 struct PickRequest {
-    // The view, as it was drawn: the camera may have moved by the time of the answer.
+    /**
+     * \brief From the world to the view, as it was drawn: the camera may have moved by the time of the answer.
+     */
     Transform ViewTransform{};
+
+    /**
+     * \brief The projection of the view, as it was drawn.
+     */
     glm::mat4 ProjectionMatrix{1.f};
 
-    // In normalized device coordinates.
+    /**
+     * \brief The center of the pixel, in normalized device coordinates: from -1 to 1, with y up.
+     */
     glm::vec2 Position{};
 
-    // In pixels.
+    /**
+     * \brief The size of the view, in pixels.
+     */
     glm::vec2 ViewportSize{1.f};
 };
 
-// The answer to a PickRequest: nothing, or the node that owns the mesh.
+/**
+ * \brief The answer to a request.
+ */
 struct PickResult {
+    /**
+     * \brief Where the mesh is seen, with the entity of the node that owns it. Nothing when no mesh is there.
+     */
     std::optional<RaycastHit> Hit{};
 };
 
-// Whoever needs to know which mesh is in a pixel sets the request, and MeshPickSystem replaces it with the result in its next update.
-// There is one at a time: a new request replaces the previous one, and whoever made the request takes the result.
+/**
+ * \brief Whoever needs to know which mesh is in a pixel sets the request, later finds the result in its place, and
+ *  takes it. There is one at a time: a new request replaces the previous one.
+ */
 struct MeshPicking {
     std::optional<PickRequest> Request{};
     std::optional<PickResult> Result{};

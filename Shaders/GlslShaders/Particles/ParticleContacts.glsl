@@ -1,23 +1,25 @@
 #version 460 core
+#include "../Common/Bindings.h"
+#include "../Common/ComputeGroups.h"
 
 // The contacts of a substep for each particle, all at once: other particles, then the colliders, then the velocity. Writes
 // the positions elsewhere. ParticleContactVelocities.glsl runs after it. See Docs/Physics.md.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 #include "ParticleStep.glsl"
 
 #include "ParticleMoved.glsl"
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
-layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
+layout (std430, binding = ParticlePositionBinding) readonly buffer Positions { vec4 positions[]; };
 // xyz: velocity. w: radius, 0 for a particle that does not collide.
-layout (std430, binding = 1) readonly buffer Velocities { vec4 velocities[]; };
+layout (std430, binding = ParticleVelocityBinding) readonly buffer Velocities { vec4 velocities[]; };
 // xyz: how much the constraints moved the particle in this substep.
-layout (std430, binding = 2) readonly buffer Corrections { vec4 corrections[]; };
-layout (std430, binding = 3) writeonly buffer MovedParticles { MovedParticle moved[]; };
+layout (std430, binding = ParticleCorrectionBinding) readonly buffer Corrections { vec4 corrections[]; };
+layout (std430, binding = ParticleMovedBinding) writeonly buffer MovedParticles { MovedParticle moved[]; };
 // As positions: where the particles are after the contacts.
-layout (std430, binding = 4) writeonly buffer NewPositions { vec4 newPositions[]; };
+layout (std430, binding = ParticleContactPositionBinding) writeonly buffer NewPositions { vec4 newPositions[]; };
 
 #define RadiusOf(particle) velocities[particle].w
 

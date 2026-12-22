@@ -56,7 +56,7 @@ std::filesystem::path GetExecutableDirectory() {
 const std::filesystem::path& GetResourceRoot() {
     static const std::filesystem::path resourceRoot{[] {
         auto executableDirectory{GetExecutableDirectory()};
-        if (std::error_code error{}; std::filesystem::is_directory(executableDirectory / "Shaders", error)) {
+        if (std::error_code error{}; std::filesystem::is_directory(executableDirectory / "Assets", error)) {
             return executableDirectory;
         }
         return std::filesystem::path{PROJECT_SOURCE_DIR};
@@ -65,7 +65,15 @@ const std::filesystem::path& GetResourceRoot() {
 }
 
 std::filesystem::path GetShadersDirectory() {
-    return GetResourceRoot() / "Shaders" / "GlslShaders";
+    return std::filesystem::path{PROJECT_SOURCE_DIR} / "Shaders" / "GlslShaders";
+}
+
+std::filesystem::path GetSpirvDirectory() {
+    auto copiedDirectory{GetExecutableDirectory() / "Spirv"};
+    if (std::error_code error{}; std::filesystem::is_directory(copiedDirectory, error)) {
+        return copiedDirectory;
+    }
+    return std::filesystem::path{VISHENGINE_SPIRV_DIRECTORY};
 }
 
 std::filesystem::path GetAssetsDirectory() {
@@ -84,6 +92,7 @@ std::filesystem::path GetFontsDirectory() {
 
 #pragma region Conversions
 
+// On Windows path::string() is in another encoding, and may throw.
 std::string ToUtf8(const std::filesystem::path& path) {
     try {
         const auto text{path.u8string()};

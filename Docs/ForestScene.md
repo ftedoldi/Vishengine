@@ -28,7 +28,7 @@ open, and more for the shadows and the overlay. `make_forest.py` keeps about 25 
   foliage level of detail usually does (from memory, no source read);
 - the twigs and the trunk go down to 8000 and 3000 triangles with the Decimate modifier of Blender (collapse);
 - the glTF of Poly Haven uses the color of the leaves without their mask, which comes apart (`leaves_alpha`): the script
-  puts the mask in the alpha of the color, which `fragment.glsl` reads to cut the leaves out;
+  puts the mask in the alpha of the color, which `SceneFragment.glsl` reads to cut the leaves out;
 - the materials keep only the color texture, the only one the engine reads.
 
 The trees are linked copies in Blender, and the exporter writes their mesh once: the glTF has 1001 nodes and 4 meshes, and
@@ -39,6 +39,6 @@ culling view does not color it: see Docs/FrustumCullingView.md.
 
 ## What the scene shows of the engine
 
-Read in the code, not yet seen on screen: the shadow pass draws with `EmptyFrag.glsl`, which does not read the textures, so
+Read in the code, not yet seen on screen: the shadow pass draws with `EmptyFragment.glsl`, which does not read the textures, so
 the leaves cast the shadow of their whole quads. And alpha cut out from mipmapped textures loses leaves in the distance, as the
 average of the alpha falls below the threshold (a known effect, from memory).

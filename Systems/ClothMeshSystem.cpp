@@ -1,14 +1,13 @@
 #include "ClothMeshSystem.h"
 
-#include "AssetStores/MaterialStore.h"
+#include "AssetStores/MaterialAsset.h"
 #include "AssetStores/MeshShapes.h"
-#include "AssetStores/MeshStore.h"
 #include "Components/BoundingBox.h"
 #include "Components/ClothMesh.h"
 #include "Components/MeshNode.h"
 #include "Core/Factories/MeshNodeFactory.h"
 #include "Core/TransformUtils.h"
-#include "Resources/ClothShapes.h"
+#include "DataStructures/Box.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -16,12 +15,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <span>
 
 namespace {
 
 // A light grey that shines a little, seen from both sides.
-const MaterialAsset ClothLook{.ColorDiffuse = {0.8f, 0.8f, 0.8f, 1.f}, .ColorSpecular = glm::vec3{0.1f}, .IsTwoSided = true};
+constexpr MaterialAsset ClothLook{.ColorDiffuse = {0.8f, 0.8f, 0.8f, 1.f}, .ColorSpecular = glm::vec3{0.1f}, .IsTwoSided = true};
 
 // The normals of a grid of vertices (row after row, columns in each row), from its neighbors: the direction that the rows and the
 // columns turn around at each vertex, which is +Y for a grid that lies flat as MeshShapes::MakeGrid() makes it.
@@ -57,9 +57,11 @@ struct ClothMeshSystem::DrawnCloth {
     uint32_t Columns{};
 };
 
-ClothMeshSystem::ClothMeshSystem(MeshStore& meshes, MaterialStore& materials, const std::filesystem::path& shadersDirectory)
-    : _meshes{meshes}, _materials{materials}, _writer{shadersDirectory} {}
+ClothMeshSystem::ClothMeshSystem(GpuDevice& device, MeshStore& meshes, MaterialStore& materials, const std::filesystem::path& spirvDirectory)
+    : _meshes{meshes}, _materials{materials}, _writer{device, spirvDirectory} {}
 
+// It runs before TransformSystem, which places a new mesh with its node in the same frame. So the world transforms are not up to
+// date yet, and TransformUtils::ComputeWorldTransform() says where the entities are.
 void ClothMeshSystem::Update(entt::registry& registry) {
     const auto* const shapes{registry.ctx().find<const ClothShapes>()};
     if (!shapes) {
@@ -142,9 +144,13 @@ void ClothMeshSystem::_moveOnGpu(entt::registry& registry, const ClothShapes& sh
             _gpuEntities.push_back(entity);
         }
     }
+    if (_gpuCloths.empty()) {
+        return;
+    }
     // The buffers of the meshes are asked for now: making a mesh may have changed them.
+    assert(shapes.GpuPositionBuffer != nullptr && shapes.GpuPreviousPositionBuffer != nullptr);
     _writer.Write(_gpuCloths, _gpuEntities,
-                  {.Positions = shapes.GpuPositionBuffer, .PreviousPositions = shapes.GpuPreviousPositionBuffer, .Alpha = shapes.GpuAlpha},
+                  {.Positions = *shapes.GpuPositionBuffer, .PreviousPositions = *shapes.GpuPreviousPositionBuffer, .Alpha = shapes.GpuAlpha},
                   {.Positions = _meshes.GetPositionBuffer(), .Normals = _meshes.GetNormalBuffer()});
 }
 

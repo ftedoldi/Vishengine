@@ -10,44 +10,78 @@
 #include <utility>
 #include <vector>
 
-// Keeps values and gives handles to them. The slots of the removed values are used again, so the indices stay small.
-// Every value has a reference count, that starts from 0.
-// HandleTag: what the handles are said to refer to, when it is not exactly the type of the values.
+/**
+ * \brief Keeps values and gives handles to them, whose indices stay small. Every value has a count of its references,
+ *  which starts from 0.
+ * \tparam T The type of the values.
+ * \tparam HandleTag What the handles are said to refer to, when it is not exactly the type of the values.
+ */
 template<typename T, typename HandleTag = T>
 class SlotMap {
 public:
+    /**
+     * \brief The handle to a value.
+     */
     using HandleType = Handle<HandleTag>;
 
 #pragma region Values
 
+    /**
+     * \brief Adds a value.
+     * \param value The value to keep.
+     * \return The handle to the value.
+     */
     HandleType Add(T value);
 
-    // Does nothing if the value has already been removed.
+    /**
+     * \brief Removes a value, whatever its references. The handles to it are recognized as old ones.
+     * \param handle The handle to the value. Nothing happens if it has already been removed.
+     */
     void Remove(HandleType handle);
 
 #pragma endregion
 
 #pragma region Getters
 
-    // Null if the value has been removed. Valid until a value is added. One function for both: the value is const when the map is.
+    /**
+     * \brief Finds a value.
+     * \tparam Self The type of the map: the value is const when the map is.
+     * \param handle The handle to the value.
+     * \return The value, null if it has been removed. Valid until a value is added.
+     */
     template<typename Self>
     [[nodiscard]] auto* Get(this Self& self, HandleType handle);
 
-    // Number of values.
+    /**
+     * \brief Tells how many values there are.
+     * \return The number of values.
+     */
     [[nodiscard]] std::size_t GetCount() const;
 
 #pragma endregion
 
 #pragma region References
 
+    /**
+     * \brief Counts one more reference to a value.
+     * \param handle The handle to the value. Nothing happens if it has been removed.
+     */
     void AddReference(HandleType handle);
 
-    // Returns whether it was the last reference.
+    /**
+     * \brief Counts one less reference to a value, which stays also after the last one.
+     * \param handle The handle to the value, which has a reference. Nothing happens if it has been removed.
+     * \return Whether it was the last reference.
+     */
     [[nodiscard]] bool RemoveReference(HandleType handle);
 
 #pragma endregion
 
-    // Calls visit(handle, value) for every value.
+    /**
+     * \brief Goes through the values.
+     * \tparam Visit A callable that takes a handle and a value.
+     * \param visit Called for every value, with its handle. It must not change the map.
+     */
     template<typename Visit>
         requires std::invocable<const Visit&, HandleType, const T&>
     void ForEach(const Visit& visit) const;
@@ -69,7 +103,7 @@ private:
 #pragma region Values
 
 template<typename T, typename HandleTag>
-typename SlotMap<T, HandleTag>::HandleType SlotMap<T, HandleTag>::Add(T value) {
+SlotMap<T, HandleTag>::HandleType SlotMap<T, HandleTag>::Add(T value) {
     uint32_t index{};
     if (_freeSlots.empty()) {
         index = static_cast<uint32_t>(_slots.size());

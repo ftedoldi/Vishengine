@@ -3,15 +3,19 @@
 // For each number: nothing moves, a tenth of the objects sway, all of them sway, all of them fall (they go from a cell of the
 // octree to another more often). The times are medians, in milliseconds.
 
+#include "AssetStores/Handle.h"
+#include "AssetStores/MaterialAsset.h"
 #include "AssetStores/MeshShapes.h"
 #include "Camera/CameraFactory.h"
 #include "Components/Camera/ActiveCameraTag.h"
+#include "Coordinates/Transform.h"
 #include "Core/App/Engine.h"
 #include "Core/Factories/MeshNodeFactory.h"
 #include "Core/Factories/RenderTargetFactory.h"
 #include "Core/TransformUtils.h"
-#include "Platform/Framebuffer.h"
+#include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Profiler.h"
+#include "Resources/DisplaySettings.h"
 #include "Resources/ViewportSizes.h"
 
 #include <GLFW/glfw3.h>
@@ -110,8 +114,8 @@ public:
         _runFrame();
         _spawnMilliseconds = MillisecondsSince(start);
 
-        // As fast as possible, not at the pace of the screen.
-        glfwSwapInterval(0);
+        // As fast as possible, not at the pace of the screen: the engine applies it at the end of the next frame.
+        _engine.GetRegistry().ctx().get<DisplaySettings>().VSync = false;
     }
 
     [[nodiscard]] double GetSpawnMilliseconds() const { return _spawnMilliseconds; }
@@ -177,7 +181,9 @@ private:
         _engine.GetRegistry().ctx().get<ViewportSizes>().Sizes[_engine.GetMainFramebuffer()] = {window.GetWidth(), window.GetHeight()};
         _engine.Simulate();
         _engine.Render();
-        _engine.GetFramebuffers().Get(_engine.GetMainFramebuffer())->PresentToWindow(window.GetWidth(), window.GetHeight());
+        if (const auto* const windowImage{_engine.GetSwapchain().GetImage()}) {
+            _engine.GetFramebuffers().Get(_engine.GetMainFramebuffer())->PresentToWindow(*windowImage);
+        }
         _engine.EndFrame();
     }
 

@@ -3,6 +3,8 @@
 #include "Debug/Systems/PhysicsDebugSystem.h"
 #include "ScopedTimer.h"
 
+DebugPipeline::DebugPipeline(GpuDevice& device, const RenderShaders& shaders) : _debugPassSystem{device, shaders} {}
+
 void DebugPipeline::Update(entt::registry& registry, RenderContext& context) {
     // Of the last update of the physics. reads: PhysicsState, DebugShowFlags. writes: DebugLines, ParticleLines
     { PROFILE_SCOPE("Physics debug"); PhysicsDebugSystem::Update(registry); }

@@ -1,12 +1,14 @@
 // The contacts of a particle with the planes and the solids, as in ContactSolver, for the shaders that end a substep.
 
+#include "../Common/Bindings.h"
+
 // The planes, PlaneSize elements each, then the solids, SolidSize each: one buffer, as the contact shaders have no room for
 // another.
 // A plane: normal and distance (stays where dot(normal, position) + distance >= radius); then its speed along the normal at a
 // position: dot(xyz, position) + w.
 // A solid: center and kind; rotation; half sides, or radius in x and half axis in y for a capsule, scale in x and tree root in
 // y for a mesh; velocity; angular velocity.
-layout (std430, binding = 5) readonly buffer Colliders { vec4 colliders[]; };
+layout (std430, binding = ParticleColliderBinding) readonly buffer Colliders { vec4 colliders[]; };
 
 const uint PlaneSize = 2;
 const uint SolidSize = 5;
@@ -16,10 +18,10 @@ const float Box = 1.0;
 const float Capsule = 2.0;
 const float Mesh = 3.0;
 
-// The trees of the meshes one after the other, as TriangleBvh: two texels for each node (lower corner + First, upper corner +
-// Count), three for each triangle. Buffer textures: no room for another storage buffer. Numbered across all the meshes.
-layout (binding = 0) uniform samplerBuffer MeshNodes;
-layout (binding = 1) uniform samplerBuffer MeshVertices;
+// The trees of the meshes one after the other, as TriangleBvh: two vec4 for each node (lower corner + First, upper corner +
+// Count), three for each triangle. Numbered across all the meshes.
+layout (std430, binding = ParticleMeshNodeBinding) readonly buffer MeshNodes { vec4 meshNodes[]; };
+layout (std430, binding = ParticleMeshVertexBinding) readonly buffer MeshVertices { vec4 meshVertices[]; };
 
 // How deep the search of a tree goes: as StackSize of TriangleBvh.cpp.
 const int MeshStackSize = 32;
@@ -47,9 +49,7 @@ vec3 SlideTakenBack(const vec3 slide, const float hold) {
     return slid > hold ? slide * (hold / slid) : slide;
 }
 
-vec3 Rotate(const vec4 rotation, const vec3 vector) {
-    return vector + 2.0 * cross(rotation.xyz, cross(rotation.xyz, vector) + rotation.w * vector);
-}
+#include "../Common/Quaternion.glsl"
 
 // The point of triangle abc that is the nearest to point: the same steps as Math::FindClosestPointOnTriangle() of Geometry.cpp.
 vec3 ClosestPointOnTriangle(const vec3 point, const vec3 a, const vec3 b, const vec3 c) {
@@ -104,17 +104,17 @@ bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance
     stack[stackSize++] = root;
     while (stackSize > 0) {
         const int index = stack[--stackSize];
-        const vec4 lowerAndFirst = texelFetch(MeshNodes, 2 * index);
-        const vec4 upperAndCount = texelFetch(MeshNodes, 2 * index + 1);
+        const vec4 lowerAndFirst = meshNodes[2 * index];
+        const vec4 upperAndCount = meshNodes[2 * index + 1];
         if (SquaredDistanceToBox(point, lowerAndFirst.xyz, upperAndCount.xyz) >= nearestSquared) {
             continue;
         }
         if (upperAndCount.w > 0.0) {
             const int first = int(lowerAndFirst.w);
             for (int triangle = first; triangle < first + int(upperAndCount.w); ++triangle) {
-                const vec3 a = texelFetch(MeshVertices, 3 * triangle).xyz;
-                const vec3 b = texelFetch(MeshVertices, 3 * triangle + 1).xyz;
-                const vec3 c = texelFetch(MeshVertices, 3 * triangle + 2).xyz;
+                const vec3 a = meshVertices[3 * triangle].xyz;
+                const vec3 b = meshVertices[3 * triangle + 1].xyz;
+                const vec3 c = meshVertices[3 * triangle + 2].xyz;
                 const vec3 onTriangle = ClosestPointOnTriangle(point, a, b, c);
                 const vec3 offset = point - onTriangle;
                 const float squared = dot(offset, offset);
@@ -130,8 +130,8 @@ bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance
         // The nearer child last, so that it is searched first.
         const int left = index + 1;
         const int right = int(lowerAndFirst.w);
-        const float leftSquared = SquaredDistanceToBox(point, texelFetch(MeshNodes, 2 * left).xyz, texelFetch(MeshNodes, 2 * left + 1).xyz);
-        const float rightSquared = SquaredDistanceToBox(point, texelFetch(MeshNodes, 2 * right).xyz, texelFetch(MeshNodes, 2 * right + 1).xyz);
+        const float leftSquared = SquaredDistanceToBox(point, meshNodes[2 * left].xyz, meshNodes[2 * left + 1].xyz);
+        const float rightSquared = SquaredDistanceToBox(point, meshNodes[2 * right].xyz, meshNodes[2 * right + 1].xyz);
         if (stackSize + 2 > MeshStackSize) {
             continue;
         }

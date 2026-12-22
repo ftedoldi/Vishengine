@@ -1,9 +1,11 @@
 #version 460 core
+#include "../Common/Bindings.h"
+#include "../Common/ComputeGroups.h"
 
 // Puts the fixed particles that are being moved a part of their way, in a substep: what they hold is pulled as by a real motion.
-// See GpuParticleSolver.
+// See GpuFixedMoves.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 #include "ParticleStep.glsl"
 
@@ -15,11 +17,14 @@ struct FixedMove {
 };
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
-layout (std430, binding = 0) buffer Positions { vec4 positions[]; };
-layout (std430, binding = 4) readonly buffer FixedMoves { FixedMove moves[]; };
+layout (std430, binding = ParticlePositionBinding) buffer Positions { vec4 positions[]; };
+layout (std430, binding = ParticleFixedMoveBinding) readonly buffer FixedMoves { FixedMove moves[]; };
 
-// 0: where they were when the step began. 1: where they are when it ends.
-uniform float Progress;
+// As AnchorConstants of GpuFixedMoves.cpp; the block is the push constants of the pipeline.
+layout (std140, push_constant) uniform PushConstants {
+    // 0: where they were when the step began. 1: where they are when it ends.
+    float Progress;
+};
 
 void main() {
     const uint index = gl_GlobalInvocationID.x;

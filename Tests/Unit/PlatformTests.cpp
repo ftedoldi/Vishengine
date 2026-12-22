@@ -101,12 +101,13 @@ TEST(Paths, ExecutableDirectoryDoesNotDependOnTheWorkingDirectory) {
 }
 
 TEST(Paths, FallsBackToTheSourceTree) {
-    // The test executable has no Shaders folder next to it.
+    // The test executable has no Assets folder next to it.
     EXPECT_TRUE(std::filesystem::equivalent(Paths::GetResourceRoot(), PROJECT_SOURCE_DIR));
 }
 
 TEST(Paths, EveryShaderUsedByTheEngineExists) {
-    for (const auto* const name : {"Scene/vertex.glsl", "Scene/fragment.glsl", "Scene/ShadowVertex.glsl", "Scene/EmptyFrag.glsl", "Debug/debug_vertex.glsl", "Debug/debug_fragment.glsl", "Scene/CullInstances.glsl"}) {
+    for (const auto* const name : {"Scene/SceneVertex.glsl", "Scene/SceneFragment.glsl", "Scene/ShadowVertex.glsl", "Scene/EmptyFragment.glsl", "Debug/LineVertex.glsl",
+                                   "Debug/LineFragment.glsl", "Scene/CullInstances.glsl"}) {
         EXPECT_TRUE(std::filesystem::is_regular_file(Paths::GetShadersDirectory() / name)) << name;
     }
 }

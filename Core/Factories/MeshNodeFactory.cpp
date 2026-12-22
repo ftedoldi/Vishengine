@@ -1,11 +1,11 @@
 #include "MeshNodeFactory.h"
 
-#include "AssetStores/MeshStore.h"
 #include "Components/BoundingBox.h"
 #include "Components/Material.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "DataStructures/Box.h"
 #include "Core/TransformUtils.h"
 
 #include <cassert>

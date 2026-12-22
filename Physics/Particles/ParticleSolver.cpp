@@ -106,7 +106,7 @@ void ParticleSolver::Step(const float deltaSeconds) {
     if (!(deltaSeconds > 0.f) || _settings.Substeps == 0) {
         return;
     }
-    _contactFinder.Find(_particles, _fixedParticleMoves, _selfObjects, _planes, _solids, _settings, deltaSeconds);
+    _contactFinder.Find(_particles, GetUsedParticleEnd(), _fixedParticleMoves, _selfObjects, _planes, _solids, _settings, deltaSeconds);
     _planes.BeginStep(deltaSeconds);
     _solids.BeginStep(deltaSeconds);
 
@@ -159,6 +159,10 @@ void ParticleSolver::SetPosition(const uint32_t particle, const glm::vec3 positi
 void ParticleSolver::Translate(const glm::vec3 offset) {
     for (auto& position : _particles.Positions) {
         position += offset;
+    }
+    for (auto& move : _fixedParticleMoves) {
+        move.Start += offset;
+        move.Target += offset;
     }
     _planes.Translate(offset);
     _solids.Translate(offset);
@@ -220,6 +224,10 @@ std::size_t ParticleSolver::GetParticleCount() const {
     return _particles.Positions.size();
 }
 
+std::size_t ParticleSolver::GetUsedParticleEnd() const {
+    return _particleRanges.GetUsedEnd();
+}
+
 const ParticleSolverSettings& ParticleSolver::GetSettings() const {
     return _settings;
 }
@@ -239,7 +247,9 @@ uint32_t ParticleSolver::_allocateParticles(const uint32_t count) {
 }
 
 void ParticleSolver::_integrate(const float substepSeconds) {
-    for (auto i{0uz}; i < _particles.Positions.size(); ++i) {
+    // Not the free places after the last particle: see "Lifetime of an object" in Docs/Physics.md.
+    const auto end{GetUsedParticleEnd()};
+    for (auto i{0uz}; i < end; ++i) {
         _particles.Corrections[i] = glm::vec3{0.f};
         if (_particles.InverseMasses[i] > 0.f) {
             _particles.Velocities[i] += _settings.Gravity * substepSeconds;
@@ -284,7 +294,8 @@ void ParticleSolver::_push(const uint32_t first, const uint32_t second, const gl
 
 void ParticleSolver::_updateVelocities(const float substepSeconds) {
     const auto inverseSubstep{1.f / substepSeconds};
-    for (auto i{0uz}; i < _particles.Positions.size(); ++i) {
+    const auto end{GetUsedParticleEnd()};
+    for (auto i{0uz}; i < end; ++i) {
         _particles.Velocities[i] += _particles.Corrections[i] * inverseSubstep;
     }
 }

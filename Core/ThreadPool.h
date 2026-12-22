@@ -11,10 +11,15 @@
 #include <thread>
 #include <vector>
 
-// Threads that share the work of a loop with the thread that starts it.
+/**
+ * \brief Threads that share the work of a loop with the thread that starts it.
+ */
 class ThreadPool {
 public:
-    // Number of threads that run a loop, including the one that starts it: with 1 everything runs there.
+    /**
+     * \brief Starts the threads.
+     * \param threadCount How many threads run a loop, with the one that starts it: with 1 everything runs there.
+     */
     explicit ThreadPool(std::size_t threadCount = GetDefaultThreadCount());
 
     ~ThreadPool();
@@ -29,17 +34,30 @@ public:
 
 #pragma region Getters
 
+    /**
+     * \brief Tells how many threads run a loop.
+     * \return The number of threads, with the one that starts the loop.
+     */
     [[nodiscard]] std::size_t GetThreadCount() const;
 
+    /**
+     * \brief Tells how many threads are worth using on this computer.
+     * \return The number of threads, from 1 to 8.
+     */
     [[nodiscard]] static std::size_t GetDefaultThreadCount();
 
 #pragma endregion
 
-    // Splits [0, count) in chunks of chunkSize elements (the last one can be smaller) and calls function(begin, end) for each
-    // of them, in any order and from any thread. Returns when they are all done.
-    // A single chunk runs in the calling thread. So do all of them when the pool is already running a loop, e.g. in a nested
-    // call. If function throws, the chunks not started yet are skipped, and an exception is rethrown here.
-    // The function is called from several threads at once: it is taken, and called, as const.
+    /**
+     * \brief Runs a loop in chunks, in any order and in several threads, and returns when they are all done. A loop
+     *  that begins while another one runs, e.g. inside it, stays in its thread.
+     * \tparam Function A callable that takes the begin and the end of a chunk.
+     * \param count How many elements the loop has.
+     * \param chunkSize How many elements a chunk has, more than 0. The last one may have fewer, and a single one stays
+     *  in the calling thread.
+     * \param function Does the elements from begin to end, excluded. It is called as const, from several threads at
+     *  once. If it throws, the chunks that are left are skipped and the exception comes out of here.
+     */
     template<typename Function>
         requires std::invocable<const Function&, std::size_t, std::size_t>
     void ParallelFor(std::size_t count, std::size_t chunkSize, const Function& function);

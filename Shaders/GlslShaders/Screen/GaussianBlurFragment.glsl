@@ -1,15 +1,19 @@
 #version 460 core
+#include "../Common/Bindings.h"
 
 // One direction of a separable Gaussian blur, 9 taps (LearnOpenGL, Bloom). See Docs/FrustumCullingView.md.
 
-in vec2 TexCoords;
+layout (location = 0) in vec2 TexCoords;
 
-out vec4 FragColor;
+layout (location = 0) out vec4 FragColor;
 
-layout (binding = 0) uniform sampler2D Image;
+layout (binding = BlurImageBinding) uniform sampler2D Image;
 
-// From a tap to the next, in pixels: (1, 0) blurs along x.
-uniform vec2 Step;
+// As BlurConstants of CullingOverlay.cpp.
+layout (std140, push_constant) uniform PushConstants {
+    // From a tap to the next, in pixels: (1, 0) blurs along x.
+    vec2 Step;
+};
 
 const float Weights[5] = float[](0.227027, 0.1945946, 0.1216216, 0.054054, 0.016216);
 

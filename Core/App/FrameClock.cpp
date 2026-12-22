@@ -33,7 +33,8 @@ FrameTime FrameClock::Tick(const double nowSeconds, SimulationSettings& settings
         _accumulatedSeconds += deltaSeconds * std::max(static_cast<double>(settings.TimeScale), 0.0);
         const auto steps{std::floor((_accumulatedSeconds + Tolerance) / stepSeconds)};
         _accumulatedSeconds = std::max(_accumulatedSeconds - steps * stepSeconds, 0.0);
-        // What is left is less than a step: beyond the limit, the missing steps are dropped with the time they stood for.
+        // What is left is less than a step: beyond the limit, the missing steps are dropped with the time they stood for. Kept, they
+        // would ask for more steps in every frame, each making the frame longer (the "spiral of death").
         frameTime.FixedSteps = static_cast<uint32_t>(std::min(steps, static_cast<double>(VE::Frame::MaxStepsPerFrame)));
     }
     frameTime.FixedStepAlpha = static_cast<float>(std::clamp(_accumulatedSeconds / stepSeconds, 0.0, 1.0));

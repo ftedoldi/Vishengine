@@ -1,37 +1,34 @@
 #pragma once
 
 #include "Coordinates/Transform.h"
-#include "Shaders/Shader.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuPipeline.h"
+#include "Debug/Draw/ParticleLines.h"
 
 #include <glm/glm.hpp>
 
-#include <cstdint>
-
-struct ParticleLines;
-
-// Draws the debug lines of the particles that are in buffers of the GPU (see ParticleLines) into the framebuffer that is bound:
-// their ends are found there by a vertex shader, from the number of each vertex, so that nothing comes back to the CPU.
+/**
+ * \brief Draws the debug lines of the particles that are simulated on the GPU into the framebuffer that is bound.
+ */
 class ParticleLineDrawer {
 public:
-    ParticleLineDrawer();
+    /**
+     * \brief Makes the drawer.
+     * \param device The GPU device. It outlives the drawer.
+     * \param pipeline The pipeline to draw with: RenderShaders::ParticleLines. It outlives the drawer.
+     */
+    ParticleLineDrawer(GpuDevice& device, const GpuPipeline& pipeline);
 
-    ~ParticleLineDrawer();
-
-    ParticleLineDrawer(const ParticleLineDrawer&) = delete("owns an OpenGL vertex array");
-
-    ParticleLineDrawer& operator=(const ParticleLineDrawer&) = delete("owns an OpenGL vertex array");
-
-    ParticleLineDrawer(ParticleLineDrawer&&) = delete("owns an OpenGL vertex array");
-
-    ParticleLineDrawer& operator=(ParticleLineDrawer&&) = delete("owns an OpenGL vertex array");
-
-    // As seen with the given view and projection. It binds the buffers of the lines where its shader reads them: who had others
-    // there binds them again.
+    /**
+     * \brief Draws the lines, seen from a viewpoint. Their buffers stay bound at the first numbers of Bindings.h.
+     * \param lines The lines to draw. Nothing happens when there are none.
+     * \param viewTransform From the world to the view.
+     * \param projectionMatrix From the view to clip space.
+     */
     void Draw(const ParticleLines& lines, const Transform& viewTransform, const glm::mat4& projectionMatrix) const;
 
 private:
-    Shader _shader;
+    GpuDevice& _device;
 
-    // Without attributes: a draw call needs one all the same.
-    uint32_t _vao{};
+    const GpuPipeline& _pipeline;
 };

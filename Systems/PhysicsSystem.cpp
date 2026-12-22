@@ -3,7 +3,6 @@
 #include "Components/Physics/BoxCollider.h"
 #include "Components/Physics/CapsuleCollider.h"
 #include "Components/Physics/Cloth.h"
-#include "AssetStores/MeshStore.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
 #include "Components/Physics/LooseParticles.h"
@@ -11,22 +10,19 @@
 #include "Components/Physics/PlaneCollider.h"
 #include "Components/Physics/Rope.h"
 #include "Components/Physics/SphereCollider.h"
+#include "Components/Transforms/RelativeTransform.h"
 #include "Core/TransformUtils.h"
 #include "Math/Geometry.h"
-#include "Physics/Gpu/GpuParticleSolver.h"
 #include "Physics/Particles/ParticleConstants.h"
-#include "Physics/Colliders/TriangleBvh.h"
+#include "Physics/Particles/ParticleSolverSettings.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/FrameTime.h"
-#include "Resources/PhysicsSettings.h"
 #include "Resources/PhysicsState.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
-#include <glm/gtc/constants.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cassert>
 #include <cmath>
 #include <variant>
@@ -86,8 +82,6 @@ Solid PlaceSolid(SolidShape shape, const Transform& world, const glm::vec3 origi
 }
 
 #pragma endregion
-
-
 
 }
 
@@ -742,8 +736,8 @@ void PhysicsSystem::_writeClothShapes(entt::registry& registry, const PhysicsSta
     shapes->Shapes.clear();
     shapes->Positions.clear();
     shapes->GpuShapes.clear();
-    shapes->GpuPositionBuffer = _gpuSolver ? _gpuSolver->GetPositionBuffer() : 0;
-    shapes->GpuPreviousPositionBuffer = _gpuSolver ? _gpuSolver->GetPreviousPositionBuffer() : 0;
+    shapes->GpuPositionBuffer = _gpuSolver ? &_gpuSolver->GetPositionBuffer() : nullptr;
+    shapes->GpuPreviousPositionBuffer = _gpuSolver ? &_gpuSolver->GetPreviousPositionBuffer() : nullptr;
     shapes->GpuAlpha = state.Alpha;
     shapes->GpuOrigin = _origin;
     registry.view<const Cloth, const ParticleBody>().each([&](const entt::entity entity, const Cloth&, const ParticleBody& body) {
@@ -764,10 +758,10 @@ GpuParticlesToDraw PhysicsSystem::_findGpuBuffers() const {
     if (!_gpuSolver || _gpuSolver->GetParticleCount() == 0) {
         return {};
     }
-    return {.PositionBuffer = _gpuSolver->GetPositionBuffer(),
-            .PreviousPositionBuffer = _gpuSolver->GetPreviousPositionBuffer(),
-            .RadiusBuffer = _gpuSolver->GetVelocityBuffer(),
-            .ConstraintBuffer = _gpuSolver->GetDrawnConstraintBuffer(),
+    return {.PositionBuffer = &_gpuSolver->GetPositionBuffer(),
+            .PreviousPositionBuffer = &_gpuSolver->GetPreviousPositionBuffer(),
+            .RadiusBuffer = &_gpuSolver->GetVelocityBuffer(),
+            .ConstraintBuffer = &_gpuSolver->GetDrawnConstraintBuffer(),
             .ParticleCount = static_cast<uint32_t>(_gpuSolver->GetParticleCount()),
             .ConstraintCount = static_cast<uint32_t>(_gpuSolver->GetDistanceConstraints().size())};
 }

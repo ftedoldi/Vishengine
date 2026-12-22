@@ -1,3 +1,4 @@
+#include "AssetStores/Handle.h"
 #include "AssetStores/SlotMap.h"
 
 #include <gmock/gmock.h>

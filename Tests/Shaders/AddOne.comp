@@ -1,0 +1,19 @@
+#version 450
+#include "ComputeGroups.h"
+
+layout (local_size_x = GroupSize) in;
+
+layout (std430, binding = 0) buffer Data {
+    uint values[];
+};
+
+layout (std140, push_constant) uniform PushConstants {
+    uint count;
+};
+
+void main() {
+    const uint index = gl_GlobalInvocationID.x;
+    if (index < count) {
+        values[index] += 1u;
+    }
+}

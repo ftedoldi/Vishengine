@@ -189,6 +189,19 @@ TEST_F(PhysicsSystemTest, ADestroyedRopeGivesItsParticlesToTheNextOne) {
     EXPECT_VEC3_NEAR(lines.front().Start, glm::vec3(10.f, 0.f, 0.f), 1e-5f);
 }
 
+TEST_F(PhysicsSystemTest, TheStepsDoNotWalkThePlacesOfADestroyedObject) {
+    const auto particles{MakeLooseParticles({0.f, 5.f, 0.f}, {.Counts = {10, 10, 10}, .Radius = 0.1f, .Mass = 0.1f})};
+    static_cast<void>(Frame(1));
+    ASSERT_EQ(System.GetSolver().GetUsedParticleEnd(), 1000u);
+    Registry.destroy(particles);
+
+    // A rope in their place: the steps walk its five particles, not the thousand places that the others left.
+    const auto rope{MakeRope({0.f, 5.f, 0.f})};
+    static_cast<void>(Frame(1));
+    EXPECT_EQ(Registry.get<ParticleBody>(rope).Particles.Count, 5u);
+    EXPECT_EQ(System.GetSolver().GetUsedParticleEnd(), 5u);
+}
+
 TEST_F(PhysicsSystemTest, ARopeFarAwayIsPreciseAroundTheOriginOfTheSolver) {
     const auto endAfterASecond{[this](const glm::vec3 where) {
         const auto rope{MakeRope(where, {.Length = 2.f, .Segments = 8, .Mass = 1.f})};
@@ -382,7 +395,7 @@ TEST_F(PhysicsSystemTest, ARopeThatCollidesWithItselfDoesNotFallIntoItself) {
     MakeFloor();
     // Made downwards from 30 cm over the floor, 2 m long: most of it is under the floor, comes out of it where it is, and heaps
     // up there on itself.
-    const Rope long_{.Length = 2.f, .Segments = 20, .Mass = 0.5f, .Radius = 0.02f, .CollidesWithItself = true};
+    constexpr Rope long_{.Length = 2.f, .Segments = 20, .Mass = 0.5f, .Radius = 0.02f, .CollidesWithItself = true};
     auto through{long_};
     through.CollidesWithItself = false;
     const auto down{glm::angleAxis(glm::radians(-90.f), glm::vec3{0.f, 0.f, 1.f})};
@@ -728,7 +741,7 @@ TEST_F(PhysicsSystemTest, TheAnchorsOfAClothAreTakenOutOfABoxAndOfASphere) {
     Run(2);
     EXPECT_VEC3_NEAR(ParticlesOf(inBox)[0], glm::vec3(-0.5f, 1.02f, 0.f), 1e-5f);
     EXPECT_VEC3_NEAR(ParticlesOf(inBox)[8], glm::vec3(0.5f, 1.02f, 0.f), 1e-5f);
-    const glm::vec3 center{10.f, 0.f, 0.f};
+    constexpr glm::vec3 center{10.f, 0.f, 0.f};
     EXPECT_GT(glm::distance(ParticlesOf(inSphere)[0], center), 1.02f - 1e-4f);
     EXPECT_GT(glm::distance(ParticlesOf(inSphere)[8], center), 1.02f - 1e-4f);
     EXPECT_NEAR(glm::distance(ParticlesOf(inSphere)[0], ParticlesOf(inSphere)[8]), 1.f, 1e-5f) << "as far from each other as they are";

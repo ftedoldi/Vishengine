@@ -1,21 +1,22 @@
 #version 460 core
+#include "../Common/Bindings.h"
 
 #include "../Common/SceneMaterials.glsl"
 
-in vec2 TexCoord;
-flat in uint InstanceIndex;
-flat in uint MaterialIndex;
+layout (location = 0) in vec2 TexCoord;
+layout (location = 1) flat in uint InstanceIndex;
+layout (location = 2) flat in uint MaterialIndex;
 
 // 0 means nothing.
-out uint Identifier;
+layout (location = 0) out uint Identifier;
 
-layout (binding = 0) uniform sampler2D TextureDiffuse0;
+layout (binding = TextureDiffuseBinding) uniform sampler2D TextureDiffuse0;
 
 void main() {
     const Material material = materials[MaterialIndex];
     // The view is a pixel of the image at its real size, so the derivatives, and the mipmap level, are the same as in the image.
     float alpha = material.HasTextureDiffuse != 0u ? texture(TextureDiffuse0, TexCoord).a : material.DiffuseColor.a;
-    // As in fragment.glsl.
+    // As in SceneFragment.glsl.
     if (alpha < 0.1) {
         discard;
     }

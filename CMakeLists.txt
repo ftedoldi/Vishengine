@@ -24,17 +24,28 @@ add_subdirectory(Libs/glfw)
 add_subdirectory(Libs/assimp)
 add_subdirectory(Libs/entt)
 
-find_package(OpenGL REQUIRED)
 find_package(Threads REQUIRED)
 
 # -----------------------------
-# GLAD
+# Vulkan
 # -----------------------------
-add_library(glad Libs/glad/src/gl.c)
-target_include_directories(glad PUBLIC Libs/glad/include)
+# The Vulkan SDK is found through the VULKAN_SDK environment variable, or through VISHENGINE_VULKAN_SDK for an SDK that is only unpacked.
+# With neither, the folder build/toolchain/VulkanSDK (ignored by git, next to the compiler) is used if it exists.
+# glslc compiles the shaders to SPIR-V when the engine is built.
+set(VISHENGINE_VULKAN_SDK "" CACHE PATH "Folder of the Vulkan SDK, when the VULKAN_SDK environment variable does not name it")
+set(UNPACKED_VULKAN_SDK "${CMAKE_SOURCE_DIR}/build/toolchain/VulkanSDK")
+if(VISHENGINE_VULKAN_SDK)
+    list(APPEND CMAKE_PREFIX_PATH "${VISHENGINE_VULKAN_SDK}")
+elseif(NOT DEFINED ENV{VULKAN_SDK} AND EXISTS "${UNPACKED_VULKAN_SDK}")
+    list(APPEND CMAKE_PREFIX_PATH "${UNPACKED_VULKAN_SDK}")
+endif()
+find_package(Vulkan REQUIRED COMPONENTS glslc)
 
-if(NOT WIN32)
-    target_link_libraries(glad PUBLIC dl)
+# An SDK that was not installed (so not registered) keeps its validation layer in Bin: the engine tells the loader where it is.
+get_filename_component(VULKAN_SDK_ROOT "${Vulkan_INCLUDE_DIR}/.." ABSOLUTE)
+set(VULKAN_LAYER_DIRECTORY "")
+if(EXISTS "${VULKAN_SDK_ROOT}/Bin/VkLayer_khronos_validation.json")
+    set(VULKAN_LAYER_DIRECTORY "${VULKAN_SDK_ROOT}/Bin")
 endif()
 
 # -----------------------------
@@ -51,10 +62,10 @@ target_include_directories(imgui PUBLIC Libs/imgui)
 
 target_sources(imgui PRIVATE
         Libs/imgui/backends/imgui_impl_glfw.cpp
-        Libs/imgui/backends/imgui_impl_opengl3.cpp
+        Libs/imgui/backends/imgui_impl_vulkan.cpp
 )
 
-target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
+target_link_libraries(imgui PUBLIC glfw Vulkan::Vulkan)
 
 # -----------------------------
 # ImGuizmo
@@ -135,6 +146,40 @@ add_library(${PROJECT_NAME}Core STATIC
 )
 
 # -----------------------------
+# Shaders
+# -----------------------------
+# Compiled to SPIR-V by glslc when the engine is built, into Spirv/ of the build folder; the build also copies them next to the executables
+# (see Platform/Paths.h). A shader is recompiled when a file that it includes changes (glslc writes the list of them).
+set(SHADER_DIRECTORY ${CMAKE_SOURCE_DIR}/Shaders/GlslShaders)
+set(SPIRV_DIRECTORY ${CMAKE_BINARY_DIR}/Spirv)
+set(COMPUTE_SHADERS Particles/ParticleConstraints Particles/ParticleRegions Particles/ParticleGrid Particles/ParticleContacts
+        Particles/ParticleContactVelocities Particles/ParticleCarry Particles/ParticleAnchors Particles/ParticleIntegrate Particles/ParticleVelocities
+        Particles/ClothVertices Scene/CullInstances)
+set(VERTEX_SHADERS Scene/SceneVertex Scene/ShadowVertex Scene/PickingVertex Debug/LineVertex Debug/ParticleLinesVertex Screen/FullScreenVertex)
+set(FRAGMENT_SHADERS Scene/SceneFragment Scene/EmptyFragment Scene/PickingFragment Debug/LineFragment Debug/CullingMaskFragment
+        Debug/CullingOverlayFragment Screen/GaussianBlurFragment)
+foreach(stageName compute vertex fragment)
+    string(TOUPPER ${stageName} stageUpper)
+    foreach(shaderFile ${${stageUpper}_SHADERS})
+        # The sources are in folders, what is compiled is not.
+        get_filename_component(shader ${shaderFile} NAME)
+        add_custom_command(
+                OUTPUT ${SPIRV_DIRECTORY}/${shader}.spv
+                COMMAND ${CMAKE_COMMAND} -E make_directory ${SPIRV_DIRECTORY}
+                COMMAND Vulkan::glslc -fshader-stage=${stageName} --target-env=vulkan1.3 -I ${SHADER_DIRECTORY}
+                        -MD -MF ${SPIRV_DIRECTORY}/${shader}.spv.d -o ${SPIRV_DIRECTORY}/${shader}.spv ${SHADER_DIRECTORY}/${shaderFile}.glsl
+                DEPENDS ${SHADER_DIRECTORY}/${shaderFile}.glsl
+                DEPFILE ${SPIRV_DIRECTORY}/${shader}.spv.d
+                COMMENT "Compiling ${shaderFile}.glsl to SPIR-V"
+                VERBATIM
+        )
+        list(APPEND SPIRV_FILES ${SPIRV_DIRECTORY}/${shader}.spv)
+    endforeach()
+endforeach()
+add_custom_target(${PROJECT_NAME}Shaders DEPENDS ${SPIRV_FILES})
+add_dependencies(${PROJECT_NAME}Core ${PROJECT_NAME}Shaders)
+
+# -----------------------------
 # Include directories
 # -----------------------------
 target_include_directories(${PROJECT_NAME}Core PUBLIC
@@ -159,6 +204,10 @@ if(MSVC)
     target_compile_options(${PROJECT_NAME}Core PUBLIC /W4 /utf-8)
 else()
     target_compile_options(${PROJECT_NAME}Core PUBLIC -Wall -Wextra -Wpedantic)
+    # A Vulkan struct is filled by the names of the fields it needs (designated initializers), the others are 0 on purpose: the files
+    # that call Vulkan do not hear of the fields they leave out.
+    file(GLOB VULKAN_SOURCES CONFIGURE_DEPENDS Platform/Gpu/*.cpp Editor/ImGuiVulkanBackend.cpp)
+    set_source_files_properties(${VULKAN_SOURCES} PROPERTIES COMPILE_OPTIONS -Wno-missing-field-initializers)
 endif()
 
 # -----------------------------
@@ -168,6 +217,10 @@ target_compile_definitions(${PROJECT_NAME}Core PUBLIC
         GLFW_INCLUDE_NONE
         PROJECT_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
         GLM_FORCE_QUAT_DATA_XYZW
+        # Clip space depth from 0 to 1, as Vulkan has it.
+        GLM_FORCE_DEPTH_ZERO_TO_ONE
+        VULKAN_LAYER_DIRECTORY="${VULKAN_LAYER_DIRECTORY}"
+        VISHENGINE_SPIRV_DIRECTORY="${CMAKE_BINARY_DIR}/Spirv"
 )
 
 # -----------------------------
@@ -177,10 +230,12 @@ target_link_libraries(${PROJECT_NAME}Core PUBLIC
         assimp
         glfw
         EnTT::EnTT
-        glad
-        OpenGL::GL
+        Vulkan::Vulkan
         Threads::Threads
 )
+
+# The memory allocator: one header, whose implementation is in Platform/Gpu/VulkanMemoryAllocator.cpp. A system include: its warnings are not ours.
+target_include_directories(${PROJECT_NAME}Core SYSTEM PUBLIC Libs/VulkanMemoryAllocator/include)
 
 # -----------------------------
 # Editor library
@@ -229,7 +284,7 @@ endforeach()
 # -----------------------------
 # Link-time optimization
 # -----------------------------
-# Every function is defined in a .cpp, also a one-line getter (see claude-skills/cpp-modern-ecs): in Release the linker inlines
+# Every function is defined in a .cpp, also a one-line getter (see .claude/skills/cpp-modern-ecs): in Release the linker inlines
 # them across files, as the compiler did when they were in the headers.
 include(CheckIPOSupported)
 check_ipo_supported(RESULT VISHENGINE_HAS_IPO OUTPUT VISHENGINE_IPO_ERROR LANGUAGES CXX)
@@ -243,12 +298,12 @@ endif()
 # -----------------------------
 # Runtime resources
 # -----------------------------
-# Copy the shaders and assets next to the executable so the build output is self-contained (see Platform/Paths.h).
+# Copy the compiled shaders and the assets next to the executable so the build output is self-contained (see Platform/Paths.h).
 # A custom target runs on every build, so editing a shader alone is enough to refresh the copy.
 add_custom_target(${PROJECT_NAME}Resources
         COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-                ${CMAKE_SOURCE_DIR}/Shaders/GlslShaders
-                $<TARGET_FILE_DIR:${PROJECT_NAME}>/Shaders/GlslShaders
+                ${CMAKE_BINARY_DIR}/Spirv
+                $<TARGET_FILE_DIR:${PROJECT_NAME}>/Spirv
         COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
                 ${CMAKE_SOURCE_DIR}/Assets
                 $<TARGET_FILE_DIR:${PROJECT_NAME}>/Assets
@@ -258,9 +313,10 @@ add_custom_target(${PROJECT_NAME}Resources
                 ${CMAKE_SOURCE_DIR}/Libs/imgui/misc/fonts/Roboto-Medium.ttf
                 ${CMAKE_SOURCE_DIR}/Libs/imgui/misc/fonts/Cousine-Regular.ttf
                 $<TARGET_FILE_DIR:${PROJECT_NAME}>/Fonts
-        COMMENT "Copying shaders, assets and fonts next to ${PROJECT_NAME}"
+        COMMENT "Copying the compiled shaders, assets and fonts next to ${PROJECT_NAME}"
         VERBATIM
 )
+add_dependencies(${PROJECT_NAME}Resources ${PROJECT_NAME}Shaders)
 add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}Resources)
 add_dependencies(${PROJECT_NAME}Player ${PROJECT_NAME}Resources)
 add_dependencies(${PROJECT_NAME}Benchmarks ${PROJECT_NAME}Resources)
@@ -273,6 +329,15 @@ if(WIN32)
                 COMMAND_EXPAND_LISTS
         )
     endforeach()
+endif()
+
+# -----------------------------
+# Vulkan sandbox
+# -----------------------------
+# A program outside the engine to learn Vulkan (see Docs/Vulkan.md).
+option(VISHENGINE_BUILD_SANDBOX "Build the Vulkan sandbox (requires the Vulkan SDK)" ${PROJECT_IS_TOP_LEVEL})
+if(VISHENGINE_BUILD_SANDBOX)
+    add_subdirectory(Sandbox/Vulkan)
 endif()
 
 # -----------------------------

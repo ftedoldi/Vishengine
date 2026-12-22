@@ -4,8 +4,12 @@
 
 #include <optional>
 
-// The click in the viewport of this frame. Written by PickRequestSystem at every update.
+/**
+ * \brief The click in the viewport of this frame.
+ */
 struct ViewportClick {
-    // From the camera, through the clicked pixel, up to the far plane: nothing in a frame without a click.
+    /**
+     * \brief From the camera, through the clicked pixel, up to the far plane. Empty in a frame without a click.
+     */
     std::optional<Ray> PickingRay{};
 };

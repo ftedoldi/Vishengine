@@ -22,14 +22,16 @@ std::string MakeFileKey(const std::filesystem::path& path) {
 
 }
 
+TextureStore::TextureStore(GpuDevice& device) : _device{device} {}
+
 #pragma region Loading
 
 Handle<Texture> TextureStore::Load(const std::filesystem::path& path) {
-    return _load(MakeFileKey(path), [&path] { return Texture::FromFile(path); });
+    return _load(MakeFileKey(path), [this, &path] { return Texture::FromFile(_device, path); });
 }
 
 Handle<Texture> TextureStore::LoadEmbedded(const std::filesystem::path& modelPath, const std::string_view name, const aiTexture* const texture) {
-    return _load(std::format("{}|{}", MakeFileKey(modelPath), name), [texture] { return Texture::FromEmbedded(texture); });
+    return _load(std::format("{}|{}", MakeFileKey(modelPath), name), [this, texture] { return Texture::FromEmbedded(_device, texture); });
 }
 
 #pragma endregion

@@ -16,6 +16,7 @@
 #include <regex>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -94,14 +95,14 @@ Access FindAccesses(std::string code, Names& unknownCalls) {
     }
 
     // The resources of the render context.
-    if (code.find("context.Scene") != std::string::npos) {
+    if (code.contains("context.Scene")) {
         access.Reads.insert("GpuScene");
     }
     // The picker takes the whole context: it reads its scene.
-    if (code.find("_meshPicker.Pick(context") != std::string::npos) {
+    if (code.contains("_meshPicker.Pick(context")) {
         access.Reads.insert("GpuScene");
     }
-    if (code.find("context.Framebuffers") != std::string::npos) {
+    if (code.contains("context.Framebuffers")) {
         access.Writes.insert("Framebuffer");
     }
 
@@ -115,7 +116,7 @@ Access FindAccesses(std::string code, Names& unknownCalls) {
             depth += code[position] == ')' ? 1 : code[position] == '(' ? -1 : 0;
         }
         auto begin{position};
-        while (begin > 0 && (std::isalnum(static_cast<unsigned char>(code[begin - 1])) || std::string{"_:>-"}.find(code[begin - 1]) != std::string::npos)) {
+        while (begin > 0 && (std::isalnum(static_cast<unsigned char>(code[begin - 1])) || std::string_view{"_:>-"}.contains(code[begin - 1]))) {
             --begin;
         }
         const auto callee{code.substr(begin, position - begin)};

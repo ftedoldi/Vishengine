@@ -1,70 +1,66 @@
 #pragma once
 
-#include "Platform/Framebuffer.h"
+#include "Platform/Gpu/Framebuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuSampler.h"
 #include "RenderingComponents/RenderContext.h"
-#include "Shaders/Shader.h"
+#include "RenderingComponents/RenderShaders.h"
 
-#include <glm/glm.hpp>
-
-#include <cstdint>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 /**
- * @brief Colors the meshes of a view, over the image already drawn: see-through on the meshes, with a soft halo around them.
- *
- * Each frame: BeginMask(), then AddToMask() for each group of meshes with its color, then Draw(). See Docs/FrustumCullingView.md.
+ * \brief Colors the meshes of a view over the image already drawn: see-through on them, with a soft halo around. In
+ *  each frame: BeginMask(), AddToMask() for each color, Draw(). See Docs/FrustumCullingView.md.
  */
 class CullingOverlay {
 public:
-    CullingOverlay();
-
-    ~CullingOverlay();
-
-    CullingOverlay(const CullingOverlay&) = delete;
-
-    CullingOverlay& operator=(const CullingOverlay&) = delete;
-
-    CullingOverlay(CullingOverlay&&) = delete;
-
-    CullingOverlay& operator=(CullingOverlay&&) = delete;
+    /**
+     * \brief Makes the overlay.
+     * \param device The GPU device. It outlives the overlay.
+     * \param shaders The pipelines to draw with. They outlive the overlay.
+     */
+    CullingOverlay(GpuDevice& device, const RenderShaders& shaders);
 
 #pragma region Drawing
 
     /**
-     * @brief Starts a mask with nothing in it.
-     * @param size Size in pixels of the framebuffer that Draw() will draw on.
+     * \brief Starts a mask with nothing in it.
+     * \param size The width and the height of the image that Draw() will draw on, in texels.
      */
     void BeginMask(glm::ivec2 size);
 
     /**
-     * @brief Adds to the mask the instances of the view of the scene that is bound (GpuScene::BindForDrawing), as the camera set in
-     * context sees them. A mesh covers the ones behind it; at the same depth, the one added last.
-     * @param context Its scene, its materials and its textures.
-     * @param color Color of these meshes.
+     * \brief Adds the view of the scene that is bound to the mask, as the camera of the context sees it. A mesh covers
+     *  the ones behind it. At the same depth, the one that was added first stays.
+     * \param context What the rendering systems share. A view of its scene is bound: see GpuScene::BindForDrawing().
+     * \param color The color of these meshes, from 0 to 1.
      */
     void AddToMask(const RenderContext& context, glm::vec3 color) const;
 
     /**
-     * @brief Draws the mask over the image of a framebuffer, which is left bound.
-     * @param target Framebuffer of the size given to BeginMask().
+     * \brief Draws the mask over the first image of colors of a framebuffer. The next draws go on that image.
+     * \param target The framebuffer, as large as BeginMask() was told.
      */
     void Draw(const Framebuffer& target) const;
 
 #pragma endregion
 
 private:
-    Shader _maskShader;
+    // Draws source on target, blurred along step, in pixels.
+    void _blur(const Framebuffer& source, const Framebuffer& target, glm::vec2 step) const;
 
-    Shader _blurShader;
+    GpuDevice& _device;
 
-    Shader _overlayShader;
+    const RenderShaders& _shaders;
 
-    // Colors of the meshes, and their depth.
+    GpuSampler _sampler;
+
+    // The colors of the meshes, and their depths.
     Framebuffer _mask;
 
     // The mask blurred along x, then along y.
     Framebuffer _blurredAlongX;
-    Framebuffer _halo;
 
-    // The full screen triangle has no vertex buffer, but OpenGL needs a vertex array to draw.
-    uint32_t _emptyVertexArray{};
+    Framebuffer _halo;
 };

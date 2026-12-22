@@ -1,16 +1,25 @@
 #pragma once
 
+#include "Platform/Gpu/GpuDevice.h"
+
 #include "MaterialStore.h"
 #include "MeshStore.h"
 #include "TextureStore.h"
 
 #include <entt/entt.hpp>
 
-// Everything the scene is drawn with. It needs an OpenGL context as long as it exists.
+/**
+ * \brief Everything that the scene is drawn with.
+ */
 struct AssetLibrary {
-    explicit AssetLibrary(entt::registry& registry);
+    /**
+     * \brief Makes the stores, with nothing in them.
+     * \param registry The registry of the scene. It outlives the stores.
+     * \param device The GPU device. It outlives the stores.
+     */
+    AssetLibrary(entt::registry& registry, GpuDevice& device);
 
-    TextureStore Textures{};
+    TextureStore Textures;
     MaterialStore Materials;
     MeshStore Meshes;
 };

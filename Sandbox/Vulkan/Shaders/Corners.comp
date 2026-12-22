@@ -1,0 +1,23 @@
+#version 450
+
+layout (local_size_x = 3) in;
+
+// The corners of the triangle, one for each invocation: the vertex shader reads them.
+layout (std430, binding = 0) buffer Corners {
+    vec4 corners[3];
+};
+
+// In Vulkan the block of the values of a dispatch is a push constant block: what SetPushConstants does for the engine in OpenGL.
+layout (push_constant) uniform PushConstants {
+    float elapsedSeconds;
+};
+
+const float Radius = 0.6;
+const float TwoThirdsOfPi = 2.0943951;
+
+void main() {
+    // An equilateral triangle turning around the center, with its corners counter-clockwise.
+    const uint corner = gl_GlobalInvocationID.x;
+    const float angle = elapsedSeconds + float(corner) * TwoThirdsOfPi;
+    corners[corner] = vec4(Radius * cos(angle), Radius * sin(angle), 0.0, 1.0);
+}

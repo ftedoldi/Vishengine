@@ -9,10 +9,14 @@
 #include <string>
 #include <string_view>
 
-// Reusable editor controls, so every panel looks and behaves the same way.
+/**
+ * \brief The controls of the editor, so that every panel looks and behaves the same way.
+ */
 namespace EditorWidgets {
 
-// Vector icons drawn with the ImGui draw list (no icon font required).
+/**
+ * \brief The icons of the editor. They can be drawn at any size.
+ */
 enum class Icon {
     Entity,
     Mesh,
@@ -41,99 +45,204 @@ enum class Icon {
     ChevronRight,
 };
 
+/**
+ * \brief Writes a color the way ImGui draws with it.
+ * \param color The color, from 0 to 1.
+ * \return The same color.
+ */
 [[nodiscard]] ImU32 ToU32(ImVec4 color);
 
 #pragma region Icons
 
-// Draws icon centered at center, fitting a size x size square.
+/**
+ * \brief Draws an icon anywhere. It is not an item of ImGui: the icon takes no space.
+ * \param drawList What the icon is drawn with.
+ * \param icon The icon.
+ * \param center The center of the icon, in screen coordinates.
+ * \param size The side of the square that the icon is in, in pixels.
+ * \param color The color of the icon.
+ */
 void DrawIcon(ImDrawList* drawList, Icon icon, ImVec2 center, float size, ImU32 color);
 
-// An icon occupying a text-line-sized square at the cursor position (behaves like an item, e.g. for SameLine()).
+/**
+ * \brief Draws an icon as large as a line of text, as an item of ImGui.
+ * \param icon The icon.
+ * \param color The color of the icon.
+ */
 void InlineIcon(Icon icon, ImVec4 color);
 
-// A square, frame-height button showing an icon. Selected buttons are highlighted with the accent color.
+/**
+ * \brief Draws a square button with an icon.
+ * \param id The name of the button for ImGui, not shown.
+ * \param icon The icon.
+ * \param tooltip The text shown when the mouse is over the button, null for none.
+ * \param selected Whether the button is highlighted, e.g. for the tool in use.
+ * \return Whether the user pressed it.
+ */
 bool IconButton(const char* id, Icon icon, const char* tooltip, bool selected = false);
 
 #pragma endregion
 
 #pragma region Properties
 
-// Two-column "label | value" layout used by the inspector. Every *Property call adds a row.
+/**
+ * \brief Begins a table of properties, a row for each: its name and its value. The functions below add the rows.
+ * \param id The name of the table for ImGui, not shown.
+ * \return Whether the table is visible. Add the rows and call EndPropertyTable() only if it is.
+ */
 bool BeginPropertyTable(const char* id);
 
+/**
+ * \brief Ends a table of properties.
+ */
 void EndPropertyTable();
 
-// min = max = 0 means no limits.
+/**
+ * \brief Adds a number that the user can change.
+ * \param label The name of the property.
+ * \param value The number.
+ * \param speed How much the number changes for each pixel that the mouse is dragged.
+ * \param min The smallest number that can be chosen. There are no limits when this and max are 0.
+ * \param max The largest number that can be chosen.
+ * \param format How the number is written, as for printf.
+ * \return Whether the user changed it.
+ */
 bool FloatProperty(const char* label, float& value, float speed = 0.05f, float min = 0.f, float max = 0.f,
                    const char* format = "%.3f");
 
+/**
+ * \brief Adds a whole number that the user can change.
+ * \param label The name of the property.
+ * \param value The number.
+ * \param min The smallest number that can be chosen.
+ * \param max The largest number that can be chosen.
+ * \return Whether the user changed it.
+ */
 bool UintProperty(const char* label, uint32_t& value, uint32_t min, uint32_t max);
 
+/**
+ * \brief Adds a check box.
+ * \param label The name of the property.
+ * \param value Whether the box is checked.
+ * \return Whether the user changed it.
+ */
 bool BoolProperty(const char* label, bool& value);
 
-// A choice among names: choice is the index of the chosen one.
+/**
+ * \brief Adds a choice among names.
+ * \param label The name of the property.
+ * \param choice The index of the chosen name.
+ * \param names The names to choose from.
+ * \return Whether the user changed it.
+ */
 bool ChoiceProperty(const char* label, int& choice, std::span<const char* const> names);
 
-// Three drag fields colored like the axes; clicking an axis label resets that component to resetValue.
+/**
+ * \brief Adds three numbers, one for each axis. A click on the name of an axis resets its number.
+ * \param label The name of the property.
+ * \param value The three numbers.
+ * \param resetValue What a number becomes when it is reset.
+ * \param speed How much a number changes for each pixel that the mouse is dragged.
+ * \param format How the numbers are written, as for printf.
+ * \return Whether the user changed one of them.
+ */
 bool Vec3Property(const char* label, glm::vec3& value, float resetValue = 0.f, float speed = 0.05f,
                   const char* format = "%.3f");
 
 /**
- * @brief Adds a row with two drag fields, one for each coordinate, colored like the axes they lie along.
- *
- * Clicking the letter of an axis resets that coordinate to resetValue.
- * @param label Label of the row.
- * @param value Vector edited by the user.
- * @param axes Letters of the two axes, as "XZ". X, Y and Z have the colors of the gizmo.
- * @param resetValue Value of a coordinate whose letter is clicked.
- * @param speed How much a coordinate changes for each pixel the mouse drags it.
- * @param min Smallest value of a coordinate. Min and max both 0: no limits.
- * @param max Largest value of a coordinate.
- * @param format printf format of a coordinate.
- * @return True if the user changed the vector.
+ * \brief Adds two numbers, one for each axis they lie along. A click on the letter of an axis resets its number.
+ * \param label The name of the property.
+ * \param value The two numbers.
+ * \param axes The letters of the two axes, as "XZ". X, Y and Z have the colors of the gizmo.
+ * \param resetValue What a number becomes when it is reset.
+ * \param speed How much a number changes for each pixel that the mouse is dragged.
+ * \param min The smallest number that can be chosen. There are no limits when this and max are 0.
+ * \param max The largest number that can be chosen.
+ * \param format How the numbers are written, as for printf.
+ * \return Whether the user changed one of them.
  */
 bool Vec2Property(const char* label, glm::vec2& value, const char* axes = "XY", float resetValue = 0.f, float speed = 0.05f,
                   float min = 0.f, float max = 0.f, const char* format = "%.3f");
 
 /**
- * @brief Adds a row with two drag fields of whole numbers, one for each coordinate, colored like the axes they lie along.
- *
- * Clicking the letter of an axis resets that coordinate to min.
- * @param label Label of the row.
- * @param value Vector edited by the user.
- * @param min Smallest value of a coordinate.
- * @param max Largest value of a coordinate.
- * @param axes Letters of the two axes, as "XZ". X, Y and Z have the colors of the gizmo.
- * @return True if the user changed the vector.
+ * \brief Adds two whole numbers, one for each axis they lie along. A click on the letter of an axis resets its number
+ *  to the smallest.
+ * \param label The name of the property.
+ * \param value The two numbers.
+ * \param min The smallest number that can be chosen.
+ * \param max The largest number that can be chosen.
+ * \param axes The letters of the two axes, as "XZ". X, Y and Z have the colors of the gizmo.
+ * \return Whether the user changed one of them.
  */
 bool Uvec2Property(const char* label, glm::uvec2& value, uint32_t min, uint32_t max, const char* axes = "XY");
 
+/**
+ * \brief Adds a color that the user can change.
+ * \param label The name of the property.
+ * \param color The color, from 0 to 1.
+ * \return Whether the user changed it.
+ */
 bool ColorProperty(const char* label, glm::vec3& color);
 
+/**
+ * \brief Adds a text that the user can change. It changes when the user presses Enter or leaves the field, not at
+ *  every key.
+ * \param label The name of the property.
+ * \param text The text. Only its first 255 bytes are left when the user changes it.
+ * \return Whether the user changed it.
+ */
 bool TextProperty(const char* label, std::string& text);
 
+/**
+ * \brief Adds a text that the user cannot change.
+ * \param label The name of the property.
+ * \param value The text.
+ */
 void ReadOnlyProperty(const char* label, const char* value);
 
 #pragma endregion
 
-// A framed, collapsible component section with an icon. When removeRequested is not null, a "..." menu offers to
-// remove the component. Call EndComponent() only when it returned true.
+/**
+ * \brief Begins the section of a component, with an icon, that the user can open and close.
+ * \param label The name of the component, which only one section of a panel can have.
+ * \param icon The icon of the component.
+ * \param iconColor The color of the icon.
+ * \param removeRequested Gets whether the user asked to remove the component. When null the user cannot ask it.
+ * \return Whether the section is open. Draw what is in it and call EndComponent() only if it is.
+ */
 bool BeginComponent(const char* label, Icon icon, ImVec4 iconColor, bool* removeRequested = nullptr);
 
+/**
+ * \brief Ends the section of a component.
+ */
 void EndComponent();
 
 #pragma region Other widgets
 
-// A text field with a search icon and a clear button; returns true when the text changed.
-// width is the total width (field + clear button); 0 fills the available width.
+/**
+ * \brief Draws a field for the text to look for, with a button to clear it.
+ * \param id The name of the field for ImGui, not shown.
+ * \param buffer The text, which ends with a 0 and can be as long as there is room.
+ * \param hint What is shown while there is no text.
+ * \param width The width of the field with its button, in pixels. With 0 it takes all the room there is.
+ * \return Whether the text changed.
+ */
 bool SearchField(const char* id, std::span<char> buffer, const char* hint = "Search...", float width = 0.f);
 
-// Muted text centered in the remaining content region, for empty panels.
+/**
+ * \brief Writes a text in the middle of a panel that has nothing to show.
+ * \param text The text.
+ */
 void EmptyState(const char* text);
 
 #pragma endregion
 
-// Case-insensitive substring match; an empty needle matches everything.
+/**
+ * \brief Tells whether a text contains another one, with small and capital letters being the same.
+ * \param haystack The text to look in.
+ * \param needle The text to look for. An empty one is in every text.
+ * \return Whether the text is there.
+ */
 [[nodiscard]] bool ContainsIgnoreCase(std::string_view haystack, std::string_view needle);
 
 }

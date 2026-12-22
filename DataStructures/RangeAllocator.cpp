@@ -76,6 +76,17 @@ uint32_t RangeAllocator::GetFreeSize() const {
     return _freeSize;
 }
 
+uint32_t RangeAllocator::GetUsedEnd() const {
+    // Adjacent free ranges are merged: the last one is all that is free at the end, if anything is.
+    if (!_freeRanges.empty()) {
+        const auto [offset, size]{*_freeRanges.rbegin()};
+        if (offset + size == _capacity) {
+            return offset;
+        }
+    }
+    return _capacity;
+}
+
 std::size_t RangeAllocator::GetFragmentCount() const {
     return _freeRanges.size();
 }

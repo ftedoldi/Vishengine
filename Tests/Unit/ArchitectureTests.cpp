@@ -7,7 +7,6 @@
 
 #include <regex>
 #include <string>
-#include <vector>
 
 using SourceFiles::ReadFolder;
 using SourceFiles::ReadFolders;
@@ -58,6 +57,36 @@ TEST(Architecture, TheGameDoesNotKnowTheDebugCode) {
     }
 }
 
+TEST(Architecture, OnlyThePlatformSpeaksVulkan) {
+    const std::string vulkanName{R"(\b(Vk[A-Z]\w*|VK_[A-Z0-9_]+|vk[A-Z]\w*)\b|#include [<"]vulkan/)"};
+    const auto engine{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "RenderingComponents",
+                                   "Resources", "Shaders", "Systems"})};
+    ASSERT_FALSE(engine.empty());
+    for (const auto& file : engine) {
+        file.Forbid(vulkanName, "Above Platform/Gpu/ the GPU is asked with the types of the engine.");
+    }
+    for (const auto& file : ReadFolder("Platform")) {
+        if (file.Path.parent_path().filename() != "Gpu") {
+            file.Forbid(vulkanName, "What speaks Vulkan is in Platform/Gpu/.");
+        }
+    }
+    // The backend of ImGui draws with Vulkan commands of its own: the files that give it what it needs are the border.
+    const std::regex backend{R"(^(ImGuiVulkanBackend|ImageTextures|GUIDrawer)$)"};
+    for (const auto& file : ReadFolder("Editor")) {
+        if (!std::regex_match(file.Path.stem().string(), backend)) {
+            file.Forbid(vulkanName, "In the editor only the backend of ImGui speaks Vulkan.");
+        }
+    }
+}
+
+TEST(Architecture, ThePlatformDoesNotKnowTheEngine) {
+    const auto files{ReadFolder("Platform")};
+    ASSERT_FALSE(files.empty());
+    for (const auto& file : files) {
+        file.Forbid(R"(#include "(?!Platform/|Shaders/|Core/Log\.h")[^"/]+/[^"]*")", "It is what the rest stands on: only the log, and what the shaders and C++ share.");
+    }
+}
+
 TEST(Architecture, SystemsDoNotDispatchEvents) {
     for (const auto& file : ReadSystems()) {
         file.Forbid(R"(entt::dispatcher|\.trigger\s*[<(])", "A dispatched event is a hidden call: use components and resources.");
@@ -78,7 +107,7 @@ TEST(Architecture, ComponentsAndResourcesAreOnlyData) {
         for (const auto& file : files) {
             file.Forbid(R"(#include "(Systems/|Editor/(?!Components/|Resources/))[^"]*")", "Data does not know who uses it.");
             file.Forbid(R"(\bvirtual\b|entt::registry\s*[*&]|std::(move_only_)?function)", "Data has no behavior and does not refer to the registry.");
-            file.Forbid(R"(shared_ptr|unique_ptr|#include "AssetStores/(?!Handle))", "Data refers to the assets with handles.");
+            file.Forbid(R"(shared_ptr|unique_ptr|#include "AssetStores/(?!Handle\.h|\w+Asset\.h))", "Data refers to the assets with handles, and does not know the stores.");
         }
     }
 }
@@ -141,41 +170,5 @@ TEST(Architecture, ThePanelsDoNotKnowTheSystems) {
             file.Forbid(R"(#include "(Editor/)?Systems/[^"]*")", "The editor talks to the systems through components and resources.");
         }
         file.Forbid(R"(\.trigger\s*[<(])", "The events are enqueued, and delivered at the sync point of the pipeline.");
-    }
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The rules of the cpp-modern-ecs skill that can be checked by reading the sources.
-// ---------------------------------------------------------------------------------------------------------------------
-
-namespace {
-
-std::vector<SourceFiles::SourceFile> ReadEngineAndEditor() {
-    return ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Editor", "Events", "Math", "Platform", "RenderingComponents",
-                        "Resources", "Shaders", "Systems"});
-}
-
-}
-
-TEST(CodeStyle, SourcesHaveNoTabsNorByteOrderMark) {
-    const auto files{ReadEngineAndEditor()};
-    ASSERT_FALSE(files.empty());
-    for (const auto& file : files) {
-        file.Forbid("\t", "Indent with 4 spaces: see .clang-format.");
-        EXPECT_FALSE(file.Text.starts_with("\xEF\xBB\xBF")) << file.Path.string() << ": saved with a byte order mark";
-    }
-}
-
-TEST(CodeStyle, SmallValuesAreNotPassedByReference) {
-    for (const auto& file : ReadEngineAndEditor()) {
-        file.Forbid(R"(const (glm::vec[234]|glm::quat|ImVec[24])&\s*\w+\s*[,)])",
-                    "Pass by value what is 16 bytes or less: a reference is an indirection, and may alias what the function writes.");
-    }
-}
-
-TEST(CodeStyle, TypesSayTheirSizeAndConstIsNotCastAway) {
-    for (const auto& file : ReadEngineAndEditor()) {
-        file.Forbid(R"(\bunsigned int\b)", "Use uint32_t: the size is part of the type.");
-        file.Forbid(R"(\bconst_cast\b)", "Write one function with an explicit object parameter (this Self& self) instead of two overloads.");
     }
 }

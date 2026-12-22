@@ -1,3 +1,12 @@
+#include "Components/BoundingBox.h"
+#include "Components/MeshNode.h"
+#include "Components/Relationship.h"
+#include "Components/Transforms/RelativeTransform.h"
+#include "Components/Transforms/TransformDirtyFlag.h"
+#include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/Transform.h"
+#include "DataStructures/Box.h"
+#include "Editor/EditorCameraFactory.h"
 #include "Support/GlmTesting.h"
 #include "Support/SceneTesting.h"
 
@@ -22,14 +31,13 @@
 #include <vector>
 
 using SceneTesting::AddMeshEntity;
-using SceneTesting::MakeBoxNode;
 using SceneTesting::MakeNode;
 using testing::IsEmpty;
 using testing::UnorderedElementsAre;
 
 namespace {
 
-const glm::vec3 AxisY{0.f, 1.f, 0.f};
+constexpr glm::vec3 AxisY{0.f, 1.f, 0.f};
 
 class TransformSystemTest : public testing::Test {
 protected:
@@ -403,7 +411,7 @@ TEST(LightFactory, CanBeAppliedTwice) {
 }
 
 TEST(LightFactory, DefaultShadowRangeCoversBothSidesOfTheCamera) {
-    const DirectionalLight light{};
+    constexpr DirectionalLight light{};
     EXPECT_GE(light.ShadowFarPlane, 2.f * light.ShadowDistance);
     EXPECT_GT(light.ShadowNearPlane, 0.f);
     EXPECT_LT(light.ShadowNearPlane, light.ShadowFarPlane);

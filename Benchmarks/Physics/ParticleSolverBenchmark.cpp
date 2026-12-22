@@ -6,6 +6,7 @@
 // For each scene: the median and the slowest step, in milliseconds, and the contact pairs of the last step.
 
 #include "DataStructures/Plane.h"
+#include "Physics/Constraints/DistanceConstraint.h"
 #include "Physics/Particles/ParticleSolver.h"
 
 #include <glm/geometric.hpp>

@@ -5,7 +5,10 @@
 #include <array>
 #include <cstdint>
 
-// Shows the engine log (see Core/Log.h): severity filters, text search, auto-scroll and copy to clipboard.
+/**
+ * \brief Shows the log of the engine. The messages can be chosen by how serious they are and by their text, and
+ *  copied.
+ */
 class ConsolePanel final : public IPanel {
 public:
     ConsolePanel() = default;

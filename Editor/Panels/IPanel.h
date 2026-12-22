@@ -2,17 +2,22 @@
 
 #include <entt/entt.hpp>
 
-// Base interface for all editor panels.
-//
-// Every panel must implement OnRender() which is called once per frame
-// inside the ImGui render loop.
+/**
+ * \brief A panel of the editor.
+ */
 class IPanel {
 public:
     virtual ~IPanel() = default;
 
-    // Called every frame to draw the panel.
+    /**
+     * \brief Lays out the panel, inside a frame of ImGui. Called in every frame in which the panel is visible.
+     * \param dispatcher Gets the events of what the user asks.
+     * \param registry The registry of the scene.
+     */
     virtual void OnRender(entt::dispatcher& dispatcher, entt::registry& registry) = 0;
 
-    // Whether the panel is currently visible.
+    /**
+     * \brief Whether the panel is shown. The user can change it.
+     */
     bool IsVisible{true};
 };

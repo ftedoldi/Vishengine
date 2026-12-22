@@ -1,18 +1,20 @@
 #version 460 core
+#include "../Common/Bindings.h"
+#include "../Common/ComputeGroups.h"
 
 // The end of a substep when no particles can touch: the colliders push each particle out, its velocity becomes what it did,
 // and the colliders set its speed along their normals.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 #include "ParticleStep.glsl"
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
-layout (std430, binding = 0) buffer Positions { vec4 positions[]; };
+layout (std430, binding = ParticlePositionBinding) buffer Positions { vec4 positions[]; };
 // xyz: velocity. w: radius, 0 for a particle that does not collide.
-layout (std430, binding = 1) buffer Velocities { vec4 velocities[]; };
+layout (std430, binding = ParticleVelocityBinding) buffer Velocities { vec4 velocities[]; };
 // xyz: how much the constraints moved the particle in this substep.
-layout (std430, binding = 2) readonly buffer Corrections { vec4 corrections[]; };
+layout (std430, binding = ParticleCorrectionBinding) readonly buffer Corrections { vec4 corrections[]; };
 
 #include "ParticleColliders.glsl"
 

@@ -1,6 +1,6 @@
 #include "LineDrawer.h"
 
-#include "Platform/Paths.h"
+#include "Platform/Gpu/GpuCommands.h"
 
 #include <glm/gtc/constants.hpp>
 
@@ -10,14 +10,18 @@
 
 namespace {
 
-void AppendCircle(const glm::vec3 center,
-                  const float radius,
-                  const glm::vec3 axis0,
-                  const glm::vec3 axis1,
-                  const int segments,
+// The block PushConstants of LineVertex.glsl (std140).
+struct LineConstants {
+    glm::mat4 Projection{};
+    glm::vec3 Color{};
+};
+
+static_assert(offsetof(LineConstants, Color) == 64);
+
+void AppendCircle(const glm::vec3 center, const float radius, const glm::vec3 axis0, const glm::vec3 axis1, const uint32_t segments,
                   std::vector<glm::vec3>& out) {
     const float step{glm::two_pi<float>() / static_cast<float>(segments)};
-    for (int i{0}; i < segments; ++i) {
+    for (uint32_t i{0}; i < segments; ++i) {
         const float a0{step * static_cast<float>(i)};
         const float a1{step * static_cast<float>(i + 1)};
 
@@ -26,9 +30,7 @@ void AppendCircle(const glm::vec3 center,
     }
 }
 
-void AppendBoxEdges(const glm::vec3 min,
-                    const glm::vec3 max,
-                    std::vector<glm::vec3>& out) {
+void AppendBoxEdges(const glm::vec3 min, const glm::vec3 max, std::vector<glm::vec3>& out) {
     const std::array<glm::vec3, 8> corners{{
         {min.x, min.y, min.z}, {max.x, min.y, min.z},
         {max.x, max.y, min.z}, {min.x, max.y, min.z},
@@ -49,7 +51,13 @@ void AppendBoxEdges(const glm::vec3 min,
     }
 }
 
-} // namespace
+}
+
+LineBatch::LineBatch(const LineDrawer& drawer, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, const glm::vec3 color)
+    : _drawer{&drawer}, _cameraViewTransform{cameraViewTransform}, _projectionMatrix{projectionMatrix}, _color{color} {
+    // About ten boxes: more are added all the same.
+    _vertices.reserve(256);
+}
 
 LineBatch::~LineBatch() {
     if (!_flushed) {
@@ -58,7 +66,7 @@ LineBatch::~LineBatch() {
 }
 
 LineBatch::LineBatch(LineBatch&& other) noexcept
-    : _owner{other._owner},
+    : _drawer{other._drawer},
       _cameraViewTransform{other._cameraViewTransform},
       _projectionMatrix{other._projectionMatrix},
       _color{other._color},
@@ -72,26 +80,18 @@ void LineBatch::AddLine(const glm::vec3 startWorld, const glm::vec3 endWorld) {
     _vertices.push_back(_cameraViewTransform.TransformPosition(endWorld));
 }
 
-void LineBatch::AddSphere(const glm::vec3 centerWorld,
-                                  const float radius,
-                                  const uint32_t segments) {
+void LineBatch::AddSphere(const glm::vec3 centerWorld, const float radius, const uint32_t segments) {
     const glm::vec3 centerView{_cameraViewTransform.TransformPosition(centerWorld)};
-    const int seg{static_cast<int>(segments)};
-
-    _vertices.reserve(_vertices.size() + static_cast<size_t>(segments) * 6);
-
-    AppendCircle(centerView, radius, {1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, seg, _vertices);
-    AppendCircle(centerView, radius, {1.f, 0.f, 0.f}, {0.f, 0.f, 1.f}, seg, _vertices);
-    AppendCircle(centerView, radius, {0.f, 1.f, 0.f}, {0.f, 0.f, 1.f}, seg, _vertices);
+    AppendCircle(centerView, radius, {1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, segments, _vertices);
+    AppendCircle(centerView, radius, {1.f, 0.f, 0.f}, {0.f, 0.f, 1.f}, segments, _vertices);
+    AppendCircle(centerView, radius, {0.f, 1.f, 0.f}, {0.f, 0.f, 1.f}, segments, _vertices);
 }
 
 void LineBatch::AddBox(const glm::vec3 minWorld, const glm::vec3 maxWorld) {
-    const size_t startIndex{_vertices.size()};
+    const std::size_t firstVertex{_vertices.size()};
     AppendBoxEdges(minWorld, maxWorld, _vertices);
-
-    // Transform the 24 vertices we just appended into view space.
-    for (auto i{startIndex}; i < _vertices.size(); ++i) {
-        _vertices[i] = _cameraViewTransform.TransformPosition(_vertices[i]);
+    for (glm::vec3& vertex : std::span{_vertices}.subspan(firstVertex)) {
+        vertex = _cameraViewTransform.TransformPosition(vertex);
     }
 }
 
@@ -103,56 +103,25 @@ void LineBatch::Flush() {
     _flushed = true;
 
     if (!_vertices.empty()) {
-        _owner->_submit(_projectionMatrix, _color, _vertices);
+        _drawer->Draw(_projectionMatrix, _color, _vertices);
     }
     _vertices.clear();
 }
 
 #pragma endregion
 
-LineBatch::LineBatch(const LineDrawer* owner,
-                         const Transform& cameraViewTransform,
-                         const glm::mat4& projectionMatrix,
-                         const glm::vec3 color)
-    : _owner{owner}, _cameraViewTransform{cameraViewTransform}, _projectionMatrix{projectionMatrix}, _color{color} {
-    // Reasonable default reservation; AddBox/AddSphere will grow as needed.
-    _vertices.reserve(256);
-}
-
-LineDrawer::LineDrawer()
-    : _shader{Paths::GetShadersDirectory() / "Debug/debug_vertex.glsl", Paths::GetShadersDirectory() / "Debug/debug_fragment.glsl"} {
-    glGenVertexArrays(1, &_vao);
-
-    glBindVertexArray(_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, _vbo.GetId());
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), nullptr);
-    glBindVertexArray(0);
-}
-
-LineDrawer::~LineDrawer() {
-    glDeleteVertexArrays(1, &_vao);
-}
+LineDrawer::LineDrawer(GpuDevice& device, const GpuPipeline& pipeline) : _device{device}, _pipeline{pipeline}, _vertexBuffer{device, GpuBufferUsage::Vertex} {}
 
 LineBatch LineDrawer::BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, const glm::vec3 color) const {
-    return LineBatch{this, viewTransform, projectionMatrix, color};
+    return LineBatch{*this, viewTransform, projectionMatrix, color};
 }
 
-void LineDrawer::_submit(const glm::mat4& projectionMatrix,
-                         const glm::vec3 color,
-                         const std::span<const glm::vec3> viewSpaceVertices) const {
-
-    _shader.UseProgram();
-    _shader.SetUniformMat4("Projection", projectionMatrix);
-    _shader.SetUniformVec3("DebugColor", color.r, color.g, color.b);
-
-    glBindVertexArray(_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, _vbo.GetId());
-    glBufferData(GL_ARRAY_BUFFER,
-                 static_cast<GLsizeiptr>(viewSpaceVertices.size() * sizeof(glm::vec3)),
-                 viewSpaceVertices.data(),
-                 GL_DYNAMIC_DRAW);
-
-    glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(viewSpaceVertices.size()));
-    glBindVertexArray(0);
+void LineDrawer::Draw(const glm::mat4& projectionMatrix, const glm::vec3 color, const std::span<const glm::vec3> viewSpaceVertices) const {
+    auto& commands{_device.GetCommands()};
+    commands.Use(_pipeline);
+    commands.SetPushConstants(LineConstants{.Projection = projectionMatrix, .Color = color});
+    _vertexBuffer.Reserve(viewSpaceVertices.size_bytes());
+    _vertexBuffer.Update(0, viewSpaceVertices);
+    commands.BindVertexBuffer(0, _vertexBuffer);
+    commands.Draw(static_cast<uint32_t>(viewSpaceVertices.size()));
 }

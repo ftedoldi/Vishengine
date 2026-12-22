@@ -19,131 +19,302 @@
 #include <span>
 #include <vector>
 
-// How the particles of an object collide: each is a sphere.
+/**
+ * \brief How the particles of an object collide: each is a sphere.
+ */
 struct ParticleCollision {
-    // In meters. 0: the particles do not collide.
+    /**
+     * \brief The radius of each particle, in meters, 0 for particles that do not collide.
+     */
     float Radius{0.f};
 
-    // Whether the particles of the object collide with each other, e.g. a block of marbles, not a rope.
+    /**
+     * \brief Whether the particles of the object collide with each other: the ones of a block of marbles do, the ones
+     *  of a rope do not.
+     */
     bool WithEachOther{false};
 
-    // In meters, for an object whose particles do not collide with each other: how far apart the ones that are not next to each
-    // other are kept, e.g. so that a cloth does not go through itself. 0: they go through each other. See Docs/Physics.md.
+    /**
+     * \brief How far apart the ones that are not next to each other at rest are kept, in meters, so that a cloth does
+     *  not go through itself. 0 if they are not, as it has to be with WithEachOther. See Docs/Physics.md.
+     */
     float SelfDistance{0.f};
 };
 
-// Simulates particles linked by distance constraints with XPBD in substeps, on the CPU, with contacts between particles, planes
-// and solids. See Docs/Physics.md.
+/**
+ * \brief Simulates particles on the CPU, with the constraints that link them and their contacts with each other,
+ *  planes and solids. Keep them within a few hundred meters of the origin of the solver. See Docs/Physics.md.
+ */
 class ParticleSolver {
 public:
+    /**
+     * \brief Makes a solver with nothing to simulate.
+     * \param settings How the particles are simulated.
+     */
     explicit ParticleSolver(ParticleSolverSettings settings = {});
 
 #pragma region Particles
 
-    // Adds an object: contiguous particles. inverseMasses: 1 / kilograms, 0 for a fixed particle.
+    /**
+     * \brief Adds an object: particles that are at rest where they are put.
+     * \param positions Where the particles are, in the space of the solver. At least one.
+     * \param inverseMasses 1 / the mass of each particle, in 1/kg, and 0 for a fixed particle. As many as the
+     *  positions.
+     * \param collision How the particles collide.
+     * \return The places of the particles, in the order of the positions.
+     */
     [[nodiscard]] ParticleRange AddParticles(std::span<const glm::vec3> positions, std::span<const float> inverseMasses, ParticleCollision collision = {});
 
-    // Remove their constraints first. Their places are reused.
+    /**
+     * \brief Removes an object. Its places are used again for the next ones.
+     * \param particles The places that AddParticles() gave to the object. No constraint is on them any more.
+     */
     void RemoveParticles(ParticleRange particles);
 
-    // mass: in kilograms, more than 0. radius: 0 if it does not collide. Returns its index.
+    /**
+     * \brief Adds a particle that collides with everything.
+     * \param position Where the particle is, in the space of the solver.
+     * \param mass The mass of the particle, in kilograms, more than 0.
+     * \param radius The radius of the particle, in meters, 0 if it does not collide.
+     * \return The index of the particle.
+     */
     [[nodiscard]] uint32_t AddParticle(glm::vec3 position, float mass, float radius = 0.f);
 
-    // E.g. the point a rope hangs from.
+    /**
+     * \brief Adds a particle that nothing pushes, such as the point a rope hangs from.
+     * \param position Where the particle is, in the space of the solver.
+     * \param radius The radius of the particle, in meters, 0 if it does not collide.
+     * \return The index of the particle.
+     */
     [[nodiscard]] uint32_t AddFixedParticle(glm::vec3 position, float radius = 0.f);
 
 #pragma endregion
 
 #pragma region Constraints
 
-    // The particles must exist.
+    /**
+     * \brief Adds constraints, which keep particles at a distance.
+     * \param constraints The constraints. Their particles exist.
+     * \return The places of the constraints, in the same order.
+     */
     [[nodiscard]] ConstraintRange AddDistanceConstraints(std::span<const DistanceConstraint> constraints);
 
+    /**
+     * \brief Removes constraints. Their places are used again for the next ones.
+     * \param constraints The places that AddDistanceConstraints() gave to the constraints.
+     */
     void RemoveDistanceConstraints(ConstraintRange constraints);
 
-    // A single constraint. Returns its index.
+    /**
+     * \brief Adds a constraint, which keeps two particles at a distance.
+     * \param constraint The constraint. Its particles exist.
+     * \return The index of the constraint.
+     */
     uint32_t AddDistanceConstraint(DistanceConstraint constraint);
 
-    // Keeps two particles at the distance they are now.
+    /**
+     * \brief Adds a constraint that keeps two particles at the distance they are now.
+     * \param first The index of a particle.
+     * \param second The index of the other particle.
+     * \param compliance How much the constraint gives, in meters per newton: 0 is a rigid rod.
+     * \return The index of the constraint.
+     */
     uint32_t AddDistanceConstraint(uint32_t first, uint32_t second, float compliance = 0.f);
 
 #pragma endregion
 
 #pragma region Colliders
 
-    // The particles stay on the side the normals point to. Put there at once.
+    /**
+     * \brief Replaces the planes. They are there at once: the particles that are then behind them are taken out, not
+     *  thrown.
+     * \param planes The planes, in the space of the solver. The particles stay on the side that the normals point to.
+     */
     void SetPlanes(std::span<const Plane> planes);
 
-    // Goes to target during the next step, so the particles it meets get its motion.
+    /**
+     * \brief Sends a plane somewhere. It gets there during the next step, so that the particles it meets get its
+     *  motion.
+     * \param plane The index of the plane, in the order they were set.
+     * \param target Where the plane goes, in the space of the solver. When it turns by a right angle or more it is
+     *  there at once.
+     */
     void MovePlane(uint32_t plane, const Plane& target);
 
-    // Put there at once.
+    /**
+     * \brief Replaces the solids. They are there at once: the particles that are then inside are taken out, not
+     *  thrown.
+     * \param solids The solids, in the space of the solver.
+     */
     void SetSolids(std::span<const Solid> solids);
 
-    // Goes to target during the next step, so the particles it meets get its motion.
+    /**
+     * \brief Sends a solid somewhere. It gets there during the next step, so that the particles it meets get its
+     *  motion.
+     * \param solid The index of the solid, in the order they were set.
+     * \param target Where the solid goes, in the space of the solver. When its shape is another one it changes at
+     *  once.
+     */
     void MoveSolid(uint32_t solid, const Solid& target);
 
 #pragma endregion
 
+    /**
+     * \brief Simulates the particles for a time. What was sent somewhere is there at the end.
+     * \param deltaSeconds The time that passes, in seconds. With 0 the step does nothing.
+     */
     void Step(float deltaSeconds);
 
 #pragma region Moving particles
 
+    /**
+     * \brief Changes the velocity of a particle. It does nothing to a fixed one.
+     * \param particle The index of the particle.
+     * \param velocity The new velocity, in meters per second.
+     */
     void SetVelocity(uint32_t particle, glm::vec3 velocity);
 
-    // A fixed particle goes to position during the next step: what it holds is pulled at its velocity.
+    /**
+     * \brief Sends a fixed particle somewhere. It gets there during the next step, so that what it holds is pulled at
+     *  its velocity.
+     * \param particle The index of the fixed particle.
+     * \param position Where the particle goes, in the space of the solver.
+     */
     void MoveFixedParticle(uint32_t particle, glm::vec3 position);
 
-    // Turns them around pivot and moves them, with their velocities: a teleport of the whole object, not a motion.
+    /**
+     * \brief Turns the particles of an object and moves them, with their velocities: a teleport of the whole object,
+     *  not a motion.
+     * \param particles The particles to carry. The fixed ones are sent somewhere after this, not before.
+     * \param pivot The point that the particles turn around, in the space of the solver.
+     * \param rotation How the particles turn.
+     * \param translation How far the particles go once they are turned, in meters.
+     */
     void CarryParticles(ParticleRange particles, glm::vec3 pivot, glm::quat rotation, glm::vec3 translation);
 
-    // A teleport.
+    /**
+     * \brief Puts a particle somewhere at once: a teleport, not a motion. It keeps its velocity.
+     * \param particle The index of the particle.
+     * \param position Where the particle is put, in the space of the solver.
+     */
     void SetPosition(uint32_t particle, glm::vec3 position);
 
-    // Moves everything by offset, e.g. when the origin of the solver changes.
+    /**
+     * \brief Moves all the particles and the colliders, with the places they are sent to, e.g. when the origin of the
+     *  solver changes.
+     * \param offset How far they go, in meters.
+     */
     void Translate(glm::vec3 offset);
 
 #pragma endregion
 
 #pragma region Getters
 
+    /**
+     * \brief Tells where the planes are now.
+     * \return The planes, in the space of the solver, in the order they were set.
+     */
     [[nodiscard]] std::span<const Plane> GetPlanes() const;
 
+    /**
+     * \brief Tells where the solids are now.
+     * \return The solids, in the space of the solver, in the order they were set.
+     */
     [[nodiscard]] std::span<const Solid> GetSolids() const;
 
+    /**
+     * \brief Tells how far apart two particles are.
+     * \param first The index of a particle.
+     * \param second The index of the other particle.
+     * \return The distance between their centers, in meters.
+     */
     [[nodiscard]] float GetDistance(uint32_t first, uint32_t second) const;
 
-    // Also of the free places.
+    /**
+     * \brief Tells where the particles are.
+     * \return The position of each place, also of the free ones, in the space of the solver. Valid until particles are
+     *  added.
+     */
     [[nodiscard]] std::span<const glm::vec3> GetPositions() const;
 
+    /**
+     * \brief Tells how the particles move.
+     * \return The velocity of each place, also of the free ones, in meters per second. Valid until particles are
+     *  added.
+     */
     [[nodiscard]] std::span<const glm::vec3> GetVelocities() const;
 
+    /**
+     * \brief Tells how large the particles are.
+     * \return The radius of each place, in meters, 0 for the ones that do not collide and the free ones. Valid until
+     *  particles are added.
+     */
     [[nodiscard]] std::span<const float> GetRadii() const;
 
-    // Of the last step.
+    /**
+     * \brief Tells how many pairs of particles might have touched each other in the last step.
+     * \return The number of the pairs, not only of the ones that did touch.
+     */
     [[nodiscard]] std::size_t GetContactPairCount() const;
 
-    // Of the last step.
+    /**
+     * \brief Tells how many particles looked for others to touch in the last step.
+     * \return The number of the particles. The ones that only had their own object to touch are not counted.
+     */
     [[nodiscard]] std::size_t GetSearchedParticleCount() const;
 
-    // Also of the free places.
+    /**
+     * \brief Tells which constraints there are.
+     * \return The constraint of each place. In a free place there is one that does nothing. Valid until constraints
+     *  are added.
+     */
     [[nodiscard]] std::span<const DistanceConstraint> GetDistanceConstraints() const;
 
-    // See ColoredConstraints.
+    /**
+     * \brief Tells the colors of the constraints: two of a color do not move the same particle, but for
+     *  VE::Constraint::SerialColor.
+     * \return The color of each place, VE::Constraint::NoColor for the constraints between two fixed particles and the
+     *  free places.
+     */
     [[nodiscard]] std::span<const uint8_t> GetConstraintColors() const;
 
+    /**
+     * \brief Tells how many colors the constraints have.
+     * \return One more than the largest color of a constraint, 0 when no constraint has one.
+     */
     [[nodiscard]] uint32_t GetConstraintColorCount() const;
 
-    // 0 for the fixed particles.
+    /**
+     * \brief Tells how much the particles move when they are pushed.
+     * \return 1 / the mass of each place, in 1/kg, 0 for the fixed particles and the free places. Valid until
+     *  particles are added.
+     */
     [[nodiscard]] std::span<const float> GetInverseMasses() const;
 
-    // Used and free places.
+    /**
+     * \brief Tells how many places for particles there are.
+     * \return The number of the places, used and free.
+     */
     [[nodiscard]] std::size_t GetParticleCount() const;
 
+    /**
+     * \brief Tells where the places in use end.
+     * \return One past the last place that holds a particle, 0 when there are none. The places from here on are free.
+     */
+    [[nodiscard]] std::size_t GetUsedParticleEnd() const;
+
+    /**
+     * \brief Tells how the particles are simulated.
+     * \return The settings.
+     */
     [[nodiscard]] const ParticleSolverSettings& GetSettings() const;
 
 #pragma endregion
 
+    /**
+     * \brief Changes how the particles are simulated, from the next step on.
+     * \param settings The new settings.
+     */
     void SetSettings(ParticleSolverSettings settings);
 
 private:

@@ -3,33 +3,25 @@
 #include <entt/entt.hpp>
 
 /**
- * @brief Inspector of the components registered with VE::Reflection, whose types the editor does not know.
- *
- * See Docs/Reflection.md.
+ * \brief Shows the components that are registered with VE::Reflection, whose types the editor does not know. See
+ *  Docs/Reflection.md.
  */
 namespace VE::Inspector {
 
 /**
- * @brief Draws an editable row of a property table for a field of a component.
- *
- * A field with a VE::Reflection::FieldInfo is shown with its label, limits, format, axes and tooltip. A field of an enum is a
- * choice among the values registered for the enum, shown with their names. A field of a type without a widget is shown
- * as read-only.
- * @param field Field to draw.
- * @param component Component that owns the field. Receives the value edited by the user.
- * @return True if the user changed the field.
+ * \brief Adds a field of a component to a table of properties, as its FieldInfo says. A field of a type that has no
+ *  widget cannot be changed.
+ * \param field The field.
+ * \param component The component that has the field. It gets what the user chooses.
+ * \return Whether the user changed it.
  */
 bool DrawField(entt::meta_data field, entt::meta_any& component);
 
 /**
- * @brief Draws an editable section for each registered component of an entity.
- *
- * A section has the label of the VE::Reflection::ComponentInfo of its component, and the icon and color of its category;
- * the fields of a group are under its title, and each function registered with a VE::Reflection::ActionInfo is a button
- * below them. A component changed by the user, or on which an action was done, is replaced in the registry, and the
- * listeners of its on_update are notified; one the user removes is removed, and those of its on_destroy are.
- * @param registry Registry of the entity.
- * @param entity Entity to inspect.
+ * \brief Draws a section for each registered component of an entity, with its fields and its actions. A component that
+ *  the user changes is replaced, and one that they remove is removed: who listens to it is told.
+ * \param registry The registry of the entity.
+ * \param entity The entity.
  */
 void DrawComponents(entt::registry& registry, entt::entity entity);
 

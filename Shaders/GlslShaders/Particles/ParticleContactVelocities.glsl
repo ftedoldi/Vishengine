@@ -1,19 +1,21 @@
 #version 460 core
+#include "../Common/Bindings.h"
+#include "../Common/ComputeGroups.h"
 
 // The end of a substep when particles can touch: the contacts set the speeds along their normals, other particles then
 // colliders, all at once. See Docs/Physics.md.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 #include "ParticleStep.glsl"
 
 #include "ParticleMoved.glsl"
 
 // Before the contacts pushed them: where the contacts are found again. w: inverse mass.
-layout (std430, binding = 0) readonly buffer Positions { vec4 positions[]; };
+layout (std430, binding = ParticlePositionBinding) readonly buffer Positions { vec4 positions[]; };
 // xyz: velocity, of the free motion until written here. w: radius.
-layout (std430, binding = 1) buffer Velocities { vec4 velocities[]; };
-layout (std430, binding = 3) readonly buffer MovedParticles { MovedParticle moved[]; };
+layout (std430, binding = ParticleVelocityBinding) buffer Velocities { vec4 velocities[]; };
+layout (std430, binding = ParticleMovedBinding) readonly buffer MovedParticles { MovedParticle moved[]; };
 
 // Not from velocities, which the others are writing.
 #define RadiusOf(particle) moved[particle].Velocity.w

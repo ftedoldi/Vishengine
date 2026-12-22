@@ -2,9 +2,17 @@
 
 #include <filesystem>
 
+/**
+ * \brief What the program was started with.
+ */
 namespace CommandLine {
 
-// The first command line argument, or an empty path.
-[[nodiscard]] std::filesystem::path GetModelPath(int argc, char** argv);
+/**
+ * \brief Finds the model that the program was asked to open: its first argument.
+ * \param argc The number of arguments, as main gets it.
+ * \param argv The arguments, as main gets them.
+ * \return The path of the model, empty when no argument was given.
+ */
+[[nodiscard]] std::filesystem::path GetModelPath(int argc, const char* const* argv);
 
 }

@@ -2,12 +2,18 @@
 
 #include <entt/entt.hpp>
 
-// Moves the active editor camera with the mouse and the keyboard, while the viewport is used.
-// A class because it remembers the drags that started in the viewport.
+/**
+ * \brief Moves the active camera of the editor with the mouse and the keyboard, while the viewport is used. A drag
+ *  that starts in the viewport goes on out of it.
+ */
 // reads: ActiveCameraTag, EditorCameraTag, InputState (resource), FrameTime (resource), ScenePanelInputState (resource)
 // writes: FlySpeed, RelativeTransform, TransformDirtyFlag
 class EditorCameraMoveSystem {
 public:
+    /**
+     * \brief Moves the camera by the input of the frame.
+     * \param registry The registry of the scene.
+     */
     void Update(entt::registry& registry);
 
 private:

@@ -5,11 +5,20 @@
 #include <cstddef>
 #include <vector>
 
-// Counts, in a store, the components that refer to its assets: Component has a handle in Value, and Store has AddReference() and
-// Release(). Based on the registry signals: the handle of an existing component must be changed with registry.replace() or patch().
+/**
+ * \brief Counts, in a store, the components that refer to its assets. The handle of a component that exists must be
+ *  changed with registry.replace() or registry.patch().
+ * \tparam Component The type of the components, which have a handle in Value.
+ * \tparam Store The type of the store, which has AddReference() and Release().
+ */
 template<typename Component, typename Store>
 class ComponentReferences {
 public:
+    /**
+     * \brief Counts the components that are there, and from now on follows the registry.
+     * \param registry The registry of the scene. It outlives this object.
+     * \param store The store of the assets. It outlives this object.
+     */
     ComponentReferences(entt::registry& registry, Store& store);
 
     ~ComponentReferences();
@@ -59,7 +68,7 @@ ComponentReferences<Component, Store>::~ComponentReferences() {
 }
 
 template<typename Component, typename Store>
-typename ComponentReferences<Component, Store>::HandleType& ComponentReferences<Component, Store>::_handleOf(const entt::entity entity) {
+ComponentReferences<Component, Store>::HandleType& ComponentReferences<Component, Store>::_handleOf(const entt::entity entity) {
     const auto index{static_cast<std::size_t>(entt::to_entity(entity))};
     if (index >= _handles.size()) {
         _handles.resize(index + 1);

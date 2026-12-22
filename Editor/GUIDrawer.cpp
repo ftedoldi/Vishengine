@@ -1,22 +1,31 @@
 #include "GUIDrawer.h"
 
+#include "Editor/ImGuiVulkanBackend.h"
 #include "Editor/UI/EditorTheme.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/VulkanTypes.h"
 #include "Platform/Paths.h"
 
 #include "backends/imgui_impl_glfw.h"
-#include "backends/imgui_impl_opengl3.h"
+#include "backends/imgui_impl_vulkan.h"
+// ImGuizmo.h needs imgui.h before it, here and in EditorState.h.
 #include "imgui.h"
 #include "ImGuizmo.h"
 
-#include <glad/gl.h>
-
 #include <algorithm>
+#include <array>
 
-GUIDrawer::GUIDrawer(GLFWwindow* const window,
+GUIDrawer::GUIDrawer(GpuDevice& device,
+                     GpuSwapchain& swapchain,
+                     GLFWwindow* const window,
                      const FramebufferStore* const framebuffers,
                      const EditorViewports& viewports,
                      const std::filesystem::path& assetsRoot)
-    : _editorLayer{framebuffers, viewports, assetsRoot}
+    : _device{device},
+      _swapchain{swapchain},
+      _colorFormat{VE::Vulkan::ToVulkan(swapchain.GetFormat())},
+      _textures{device},
+      _editorLayer{framebuffers, &_textures, viewports, assetsRoot}
 {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -38,22 +47,24 @@ GUIDrawer::GUIDrawer(GLFWwindow* const window,
     EditorTheme::LoadFonts();
     EditorTheme::Apply(std::max(xScale, yScale));
 
-    ImGui_ImplGlfw_InitForOpenGL(window, true);
-    ImGui_ImplOpenGL3_Init("#version 460");
+    ImGui_ImplGlfw_InitForVulkan(window, true);
+
+    ImGuiVulkanBackend::Init(device, _colorFormat);
 }
 
 GUIDrawer::~GUIDrawer() {
-    ImGui_ImplOpenGL3_Shutdown();
+    // Its descriptors are the backend's: freed before it goes.
+    _textures.Release();
+    ImGuiVulkanBackend::Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
 }
 
 #pragma region Frame
 
-// Not static: the ImGui context is the one that this object made.
-// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 void GUIDrawer::BeginFrame() {
-    ImGui_ImplOpenGL3_NewFrame();
+    _textures.RemoveUnused();
+    ImGui_ImplVulkan_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
     ImGuizmo::BeginFrame();
@@ -65,21 +76,22 @@ void GUIDrawer::DrawUI(entt::registry& registry, entt::dispatcher& dispatcher) {
     _editorLayer.OnRender(dispatcher, registry);
 }
 
-// Not static: the ImGui context is the one that this object made.
-// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
 void GUIDrawer::Render() {
     ImGui::Render();
 
-    // Draw the UI onto the window's default framebuffer.
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    const auto* const drawData{ImGui::GetDrawData()};
-    glViewport(0, 0, static_cast<GLsizei>(drawData->DisplaySize.x * drawData->FramebufferScale.x),
-               static_cast<GLsizei>(drawData->DisplaySize.y * drawData->FramebufferScale.y));
-    glDisable(GL_DEPTH_TEST);
+    // None while the window has no size.
+    const auto* const windowImage{_swapchain.GetImage()};
+    if (windowImage == nullptr) {
+        return;
+    }
+    auto& commands{_device.GetCommands()};
+    const std::array colors{windowImage};
+    commands.SetRenderTarget(colors, nullptr);
+    commands.SetViewport(0, 0, windowImage->GetWidth(), windowImage->GetHeight());
     const auto& clearColor{EditorTheme::Colors::BackgroundDark};
-    glClearColor(clearColor.x, clearColor.y, clearColor.z, 1.f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    commands.ClearRenderTarget({.Color = glm::vec4{clearColor.x, clearColor.y, clearColor.z, 1.f}});
+    // The viewport, the scissor and the pipeline are ImGui's, set by its own commands.
+    ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), commands.BeginRenderingForOthers());
 }
 
 #pragma endregion

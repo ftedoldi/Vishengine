@@ -1,30 +1,16 @@
 #version 460 core
+#include "../Common/Bindings.h"
+#include "../Common/ComputeGroups.h"
+#include "../Common/Quaternion.glsl"
+#include "../Common/SceneData.glsl"
 
-// Finds the instances inside a frustum that the layer of the view draws: each one is appended to the visible instances of its drawable (a mesh with a
-// material), and counted in the draw command of its drawable. See GpuScene.
+// Finds the instances inside a frustum that the layer of the view draws: each one is appended to the visible instances of its
+// drawable (a mesh with a material), and counted in the draw command of its drawable. See GpuScene.
 
-#define NO_COMMAND 0xFFFFFFFFu
+// Of a drawable that has nothing to draw.
+const uint NoCommand = 0xFFFFFFFFu;
 
-layout (local_size_x = 64) in;
-
-struct InstanceData {
-    vec4 WorldPositionAndScale;
-    vec4 WorldRotation;
-    uint DrawableID;
-    // A bit for each layer that does not draw it.
-    uint HiddenLayers;
-    uint Padding0;
-    uint Padding1;
-};
-
-struct DrawableInfo {
-    vec4 BoundsCenter;
-    vec4 BoundsExtent;
-    uint CommandIndex;
-    uint BaseInstance;
-    uint MaterialIndex;
-    uint Padding;
-};
+layout (local_size_x = GroupSize) in;
 
 struct DrawCommand {
     uint IndexCount;
@@ -34,30 +20,30 @@ struct DrawCommand {
     uint BaseInstance;
 };
 
-layout (std430, binding = 0) readonly buffer InstanceBuffer {
+layout (std430, binding = SceneInstanceBinding) readonly buffer InstanceBuffer {
     InstanceData instances[];
 };
 
-layout (std430, binding = 1) writeonly buffer VisibleInstanceBuffer {
+layout (std430, binding = SceneVisibleInstanceBinding) writeonly buffer VisibleInstanceBuffer {
     uint visibleInstances[];
 };
 
-layout (std430, binding = 2) readonly buffer DrawableInfoBuffer {
+layout (std430, binding = SceneDrawableInfoBinding) readonly buffer DrawableInfoBuffer {
     DrawableInfo drawableInfos[];
 };
 
-layout (std430, binding = 3) buffer CommandBuffer {
+layout (std430, binding = SceneCommandBinding) buffer CommandBuffer {
     DrawCommand commands[];
 };
 
-// Normal and distance, pointing inwards.
-uniform vec4 Planes[6];
-uniform uint InstanceCount;
-uniform uint LayerBit;
-
-vec3 RotateVectorByQuaternion(vec4 quaternion, vec3 vector) {
-    return vector + 2.0 * cross(quaternion.xyz, cross(quaternion.xyz, vector) + quaternion.w * vector);
-}
+// As CullConstants of GpuScene.cpp; the block is the push constants of the pipeline.
+layout (std140, push_constant) uniform PushConstants {
+    // Normal and distance, pointing inwards.
+    vec4 Planes[6];
+    uint InstanceCount;
+    // The bit of the layer of the view.
+    uint LayerBit;
+};
 
 void main() {
     uint instanceIndex = gl_GlobalInvocationID.x;
@@ -69,18 +55,18 @@ void main() {
         return;
     }
     DrawableInfo drawableInfo = drawableInfos[instance.DrawableID];
-    if (drawableInfo.CommandIndex == NO_COMMAND) {
+    if (drawableInfo.CommandIndex == NoCommand) {
         return;
     }
 
     // World space box of the rotated local box.
     float scale = instance.WorldPositionAndScale.w;
     vec4 rotation = instance.WorldRotation;
-    vec3 center = RotateVectorByQuaternion(rotation, drawableInfo.BoundsCenter.xyz * scale) + instance.WorldPositionAndScale.xyz;
+    vec3 center = Rotate(rotation, drawableInfo.BoundsCenter.xyz * scale) + instance.WorldPositionAndScale.xyz;
     vec3 localExtent = drawableInfo.BoundsExtent.xyz * abs(scale);
-    vec3 extent = abs(RotateVectorByQuaternion(rotation, vec3(1.0, 0.0, 0.0))) * localExtent.x +
-                  abs(RotateVectorByQuaternion(rotation, vec3(0.0, 1.0, 0.0))) * localExtent.y +
-                  abs(RotateVectorByQuaternion(rotation, vec3(0.0, 0.0, 1.0))) * localExtent.z;
+    vec3 extent = abs(Rotate(rotation, vec3(1.0, 0.0, 0.0))) * localExtent.x +
+                  abs(Rotate(rotation, vec3(0.0, 1.0, 0.0))) * localExtent.y +
+                  abs(Rotate(rotation, vec3(0.0, 0.0, 1.0))) * localExtent.z;
 
     for (int i = 0; i < 6; ++i) {
         // Distance of the corner of the box that is the most inside.

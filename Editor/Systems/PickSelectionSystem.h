@@ -2,10 +2,17 @@
 
 #include <entt/entt.hpp>
 
-// Selects what was clicked, once the mesh under the cursor is known: the closest between the mesh and the bounding box.
+/**
+ * \brief Selects what was clicked, when it is known: the closest thing under the cursor, or nothing where there is
+ *  none.
+ */
 // writes: SelectedTag, MeshPicking (resource), PendingSelection (resource)
 namespace PickSelectionSystem {
 
+/**
+ * \brief Changes the selection, if a click got its answer.
+ * \param registry The registry of the scene.
+ */
 void Update(entt::registry& registry);
 
 }

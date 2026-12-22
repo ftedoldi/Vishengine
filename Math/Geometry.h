@@ -6,27 +6,57 @@ namespace Math {
 
 #pragma region Distances
 
-// How far from a segment a point is.
+/**
+ * \brief Finds how far a point is from a segment.
+ * \param point The point.
+ * \param from An end of the segment.
+ * \param to The other end of the segment. It may be in the same place.
+ * \return The distance to the nearest point of the segment.
+ */
 [[nodiscard]] float FindDistanceToSegment(glm::vec3 point, glm::vec3 from, glm::vec3 to);
 
-// The same, squared, of the segment from start along motion: no square root, for what compares it with a squared distance in a hot loop.
+/**
+ * \brief Finds how far a point is from a segment, squared. Faster than the distance, for who only compares it.
+ * \param point The point.
+ * \param start Where the segment starts.
+ * \param motion The way from the start of the segment to its end. It may be zero.
+ * \return The square of the distance to the nearest point of the segment.
+ */
 [[nodiscard]] float FindSquaredDistanceToSegment(glm::vec3 point, glm::vec3 start, glm::vec3 motion);
 
-// The closest that two points get, each anywhere on its segment: from its start, along its motion. Each point on its own, not at the
-// same time: of two paths, not of two things that go along them together. Two segments whose angle has a sine below about 5e-4 are
-// taken as parallel, and their distance may be too large by the length of the first times that sine: 0.5 mm for a meter.
+/**
+ * \brief Finds the closest that two points get, each anywhere on its segment: the distance of two paths, not of two
+ *  things that go along them together.
+ * \param startA Where the first segment starts.
+ * \param motionA The way from the start of the first segment to its end. It may be zero.
+ * \param startB Where the second segment starts.
+ * \param motionB The way from the start of the second segment to its end. It may be zero.
+ * \return The distance. Of segments that are nearly parallel it may be too large, by 0.0005 times the length of the
+ *  first at the most.
+ */
 [[nodiscard]] float FindDistanceBetweenSegments(glm::vec3 startA, glm::vec3 motionA, glm::vec3 startB, glm::vec3 motionB);
 
-// How far from the box between lower and upper a point is, squared: 0 inside it. The same as SquaredDistanceToBox() of
-// ParticleColliders.glsl.
+/**
+ * \brief Finds how far a point is from a box, squared.
+ * \param point The point.
+ * \param lower The corner of the box with the smallest coordinates.
+ * \param upper The corner of the box with the largest coordinates.
+ * \return The square of the distance to the nearest point of the box, 0 inside it.
+ */
 [[nodiscard]] float FindSquaredDistanceToBox(glm::vec3 point, glm::vec3 lower, glm::vec3 upper);
 
 #pragma endregion
 
 #pragma region Closest points
 
-// The point of triangle abc that is the nearest to point: in the region of one of its corners, of one of its sides, or inside it
-// (Ericson, "Real-Time Collision Detection", 5.1.5). The same steps as ClosestPointOnTriangle() of ParticleColliders.glsl.
+/**
+ * \brief Finds the point of a triangle that is the nearest to another point.
+ * \param point The point to be near to.
+ * \param a The first corner of the triangle.
+ * \param b The second corner of the triangle.
+ * \param c The third corner of the triangle.
+ * \return The nearest point: one of the corners, or a point of the sides or of the inside.
+ */
 [[nodiscard]] glm::vec3 FindClosestPointOnTriangle(glm::vec3 point, glm::vec3 a, glm::vec3 b, glm::vec3 c);
 
 #pragma endregion

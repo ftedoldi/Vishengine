@@ -1,0 +1,67 @@
+#pragma once
+
+#include "Shaders/GlslShaders/Common/Bindings.h"
+
+#include <cstdint>
+
+/**
+ * \brief What the shaders find at a number of Bindings.h.
+ */
+enum class GpuBindingKind : uint8_t {
+    StorageBuffer,
+    UniformBuffer,
+
+    /**
+     * \brief A texture of colors.
+     */
+    Sampler,
+
+    /**
+     * \brief A texture of depths, read with a comparison (sampler2DShadow).
+     */
+    DepthSampler,
+};
+
+namespace VE::Bindings {
+
+/**
+ * \brief How many numbers the storage buffers have. A GPU must take as many of them in one stage of a pipeline.
+ */
+constexpr uint32_t StorageBufferCount{FirstUniformBinding};
+
+/**
+ * \brief How many numbers the buffers have, of storage and uniform. The samplers have the ones after them.
+ */
+constexpr uint32_t BufferCount{FirstSamplerBinding};
+
+constexpr uint32_t SamplerCount{BindingCount - FirstSamplerBinding};
+
+/**
+ * \brief Tells what the shaders find at a number.
+ * \param binding A number of Bindings.h.
+ * \return The kind of the resource.
+ */
+[[nodiscard]] constexpr GpuBindingKind KindOf(uint32_t binding);
+
+/**
+ * \brief Tells whether the shaders find a texture at a number.
+ * \param binding A number of Bindings.h.
+ * \return Whether the number is of a sampler, of colors or of depths.
+ */
+[[nodiscard]] constexpr bool IsSampler(uint32_t binding);
+
+}
+
+constexpr GpuBindingKind VE::Bindings::KindOf(const uint32_t binding) {
+    if (binding < FirstUniformBinding) {
+        return GpuBindingKind::StorageBuffer;
+    }
+    if (binding < FirstSamplerBinding) {
+        return GpuBindingKind::UniformBuffer;
+    }
+    return binding < FirstDepthSamplerBinding ? GpuBindingKind::Sampler : GpuBindingKind::DepthSampler;
+}
+
+constexpr bool VE::Bindings::IsSampler(const uint32_t binding) {
+    return binding >= FirstSamplerBinding;
+}

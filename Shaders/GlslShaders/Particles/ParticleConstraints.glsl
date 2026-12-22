@@ -1,28 +1,28 @@
 #version 460 core
+#include "../Common/Bindings.h"
+#include "../Common/ComputeGroups.h"
 
 // Solves the distance constraints of one color at once (XPBD): no two of them move the same particle. See ColoredConstraints.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 #include "ParticleStep.glsl"
 
-struct DistanceConstraint {
-    uint First;
-    uint Second;
-    float RestLength;
-    float Compliance;
-};
+#include "DistanceConstraint.glsl"
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
-layout (std430, binding = 0) buffer Positions { vec4 positions[]; };
+layout (std430, binding = ParticlePositionBinding) buffer Positions { vec4 positions[]; };
 // xyz: how much the constraints moved the particle in this substep.
-layout (std430, binding = 2) buffer Corrections { vec4 corrections[]; };
+layout (std430, binding = ParticleCorrectionBinding) buffer Corrections { vec4 corrections[]; };
 // Sorted by color.
-layout (std430, binding = 3) readonly buffer Constraints { DistanceConstraint constraints[]; };
+layout (std430, binding = ParticleConstraintBinding) readonly buffer Constraints { DistanceConstraint constraints[]; };
 
-// The constraints of the color: where they begin, and how many they are.
-uniform uint FirstConstraint;
-uniform uint ConstraintCount;
+// The constraints of the color: where they begin, and how many they are. In the order of GpuConstraints.cpp (SolveConstants);
+// the block is the push constants of the pipeline.
+layout (std140, push_constant) uniform PushConstants {
+    uint FirstConstraint;
+    uint ConstraintCount;
+};
 
 void main() {
     if (gl_GlobalInvocationID.x >= ConstraintCount) {

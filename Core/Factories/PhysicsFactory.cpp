@@ -1,13 +1,34 @@
 #include "PhysicsFactory.h"
 
 #include "Components/BoundingBox.h"
+#include "Components/MeshNode.h"
 #include "Components/Physics/PlaneCollider.h"
+#include "DataStructures/Box.h"
 #include "Core/TransformUtils.h"
 
 namespace {
 
 // Something to click on, around the entity of an object whose particles go elsewhere.
 const Box PickingBox{glm::vec3{-0.1f}, glm::vec3{0.1f}};
+
+// The box holds the colliders as they are now. The one of a mesh node is the one of its meshes.
+void FitBoxToColliders(entt::registry& registry, const entt::entity entity) {
+    if (registry.all_of<MeshNode>(entity)) {
+        return;
+    }
+    auto bounds{registry.any_of<Rope, Cloth, LooseParticles>(entity) ? PickingBox : Box::Empty()};
+    if (const auto* const sphere{registry.try_get<const SphereCollider>(entity)}) {
+        bounds.Grow(Box{glm::vec3{-sphere->Radius}, glm::vec3{sphere->Radius}});
+    }
+    if (const auto* const box{registry.try_get<const BoxCollider>(entity)}) {
+        bounds.Grow(Box{-box->HalfSize, box->HalfSize});
+    }
+    if (const auto* const capsule{registry.try_get<const CapsuleCollider>(entity)}) {
+        const glm::vec3 halfSize{capsule->Radius, capsule->HalfHeight + capsule->Radius, capsule->Radius};
+        bounds.Grow(Box{-halfSize, halfSize});
+    }
+    registry.emplace_or_replace<BoundingBox>(entity, bounds);
+}
 
 }
 
@@ -38,31 +59,30 @@ void AddLooseParticles(entt::registry& registry, const entt::entity entity, cons
 #pragma region Colliders
 
 void AddPlaneCollider(entt::registry& registry, const entt::entity entity) {
-    static_cast<void>(registry.get_or_emplace<PlaneCollider>(entity));
+    registry.get_or_emplace<PlaneCollider>(entity);
     TransformUtils::AddTransform(registry, entity);
 }
 
 void AddSphereCollider(entt::registry& registry, const entt::entity entity, const SphereCollider& sphere) {
     registry.emplace_or_replace<SphereCollider>(entity, sphere);
-    static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, Box{glm::vec3{-sphere.Radius}, glm::vec3{sphere.Radius}}));
+    FitBoxToColliders(registry, entity);
     TransformUtils::AddTransform(registry, entity);
 }
 
 void AddBoxCollider(entt::registry& registry, const entt::entity entity, const BoxCollider& box) {
     registry.emplace_or_replace<BoxCollider>(entity, box);
-    static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, Box{-box.HalfSize, box.HalfSize}));
+    FitBoxToColliders(registry, entity);
     TransformUtils::AddTransform(registry, entity);
 }
 
 void AddCapsuleCollider(entt::registry& registry, const entt::entity entity, const CapsuleCollider& capsule) {
     registry.emplace_or_replace<CapsuleCollider>(entity, capsule);
-    const glm::vec3 halfSize{capsule.Radius, capsule.HalfHeight + capsule.Radius, capsule.Radius};
-    static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, Box{-halfSize, halfSize}));
+    FitBoxToColliders(registry, entity);
     TransformUtils::AddTransform(registry, entity);
 }
 
 void AddMeshCollider(entt::registry& registry, const entt::entity entity) {
-    static_cast<void>(registry.get_or_emplace<MeshCollider>(entity));
+    registry.get_or_emplace<MeshCollider>(entity);
     TransformUtils::AddTransform(registry, entity);
 }
 

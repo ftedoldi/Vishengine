@@ -1,11 +1,13 @@
 #include "EditorApplication.h"
 
 #include "Components/Camera/ActiveCameraTag.h"
+#include "Components/RenderingComponents.h"
 #include "Core/Log.h"
 #include "Core/Reflection/RegistryBindings.h"
 #include "Core/Factories/RenderTargetFactory.h"
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Editor/EditorCameraFactory.h"
+#include "Editor/EditorViewports.h"
 #include "Editor/Resources/PendingSelection.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/Resources/ViewportClick.h"
@@ -33,7 +35,7 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     _engine.LoadScene(modelPath);
     // The scene is edited first: the simulation starts with Play.
     registry.ctx().get<SimulationSettings>().IsPaused = true;
-    // The particles are only drawn with debug lines, for now.
+    // The ropes and the loose particles are only drawn with debug lines, for now.
     registry.ctx().get<DebugShowFlags>().PhysicsLines = true;
     // The times of the profiler are the real ones: with it, who waits for the GPU first also waits for the display. It can be put
     // back from the profiler.
@@ -43,11 +45,16 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     SpatialSystem::Init(registry);
 
     _engine.GetDispatcher().sink<EditorEvents::ImportModelRequestedEvent>().connect<&EditorApplication::_onImportModelRequested>(this);
-    _guiDrawer = std::make_unique<GUIDrawer>(window.GetGLFWWindow(), &_engine.GetFramebuffers(), viewports, Paths::GetAssetsDirectory());
+    _guiDrawer = std::make_unique<GUIDrawer>(_engine.GetDevice(), _engine.GetSwapchain(), window.GetGLFWWindow(), &_engine.GetFramebuffers(), viewports,
+                                             Paths::GetAssetsDirectory());
 }
 
 void EditorApplication::Run() {
     _engine.Run([this] { _tick(); });
+}
+
+Engine& EditorApplication::GetEngine() {
+    return _engine;
 }
 
 void EditorApplication::_tick() {

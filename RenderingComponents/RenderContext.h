@@ -1,18 +1,22 @@
 #pragma once
 
 #include "AssetStores/AssetLibrary.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "CameraBuffer.h"
 #include "FramebufferStore.h"
 #include "GpuScene.h"
 #include "RenderShaders.h"
 
-// The GPU resources shared by the rendering systems. Nothing about the scene that is not in the registry.
+/**
+ * \brief What the rendering systems share on the GPU. What it knows of the scene comes from the registry.
+ */
 struct RenderContext {
+    GpuDevice& Device;
     const AssetLibrary& Assets;
     const RenderShaders& Shaders;
     FramebufferStore& Framebuffers;
 
     GpuScene Scene;
 
-    CameraBuffer Camera{};
+    CameraBuffer Camera;
 };

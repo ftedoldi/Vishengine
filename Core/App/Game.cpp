@@ -2,7 +2,7 @@
 
 #include "Camera/CameraFactory.h"
 #include "Components/Camera/ActiveCameraTag.h"
-#include "Platform/Framebuffer.h"
+#include "Platform/Gpu/Framebuffer.h"
 #include "Core/Factories/RenderTargetFactory.h"
 #include "Resources/ViewportSizes.h"
 
@@ -20,6 +20,10 @@ void Game::Run() {
     _engine.Run([this] { _tick(); });
 }
 
+Engine& Game::GetEngine() {
+    return _engine;
+}
+
 void Game::_tick() {
     _engine.BeginFrame();
 
@@ -35,7 +39,10 @@ void Game::_tick() {
     // Not null: nothing removes the main framebuffer.
     const auto* const mainFramebuffer{_engine.GetFramebuffers().Get(_engine.GetMainFramebuffer())};
     assert(mainFramebuffer);
-    mainFramebuffer->PresentToWindow(window.GetWidth(), window.GetHeight());
+    // None while the window has no size.
+    if (const auto* const windowImage{_engine.GetSwapchain().GetImage()}) {
+        mainFramebuffer->PresentToWindow(*windowImage);
+    }
 
     _engine.EndFrame();
 }

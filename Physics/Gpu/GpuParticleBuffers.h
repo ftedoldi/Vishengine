@@ -1,139 +1,203 @@
 #pragma once
 
+#include "Physics/Gpu/GpuParticleMirror.h"
 #include "Physics/Particles/ParticleRange.h"
-#include "Platform/GlBuffer.h"
+#include "Physics/Particles/ParticleSolver.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 
-#include <glad/gl.h>
 #include <glm/vec3.hpp>
-#include <glm/vec4.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
 
-// The particles of a GpuParticleSolver: their buffers on the GPU, an element for each place, and what the CPU knows of them.
-// Positions: xyz and the inverse mass. Velocities: xyz and the radius. Links: see ParticleCells.glsl.
+/**
+ * \brief The particles of a solver on the GPU, an element of each buffer for each place, and what the CPU knows of
+ *  them.
+ */
 class GpuParticleBuffers {
 public:
-    // The new places are still, fixed particles that do not collide.
+    /**
+     * \brief Makes it without particles.
+     * \param device The GPU device. It outlives the buffers.
+     */
+    explicit GpuParticleBuffers(GpuDevice& device);
+
+#pragma region Particles
+
+    /**
+     * \brief Makes room for a number of particles. The new places hold fixed particles that hold still and do not
+     *  collide.
+     * \param capacity How many places there are afterwards, not less than now.
+     */
     void Grow(uint32_t capacity);
 
-    // Writes an object in its places, at rest.
-    void Add(ParticleRange particles, std::span<const glm::vec3> positions, std::span<const float> inverseMasses, float radius, uint32_t group,
-             float selfDistance);
+    /**
+     * \brief Puts an object in its places, at rest.
+     * \param particles The places of the object.
+     * \param positions Where the particles are, in the space of the solver. One for each place.
+     * \param inverseMasses 1 / the mass of each particle, in 1/kg, and 0 for a fixed particle. One for each place.
+     * \param collision How the particles collide.
+     * \param group The particles of a group do not collide with each other. 0 is no group: they collide with
+     *  everything.
+     */
+    void Add(ParticleRange particles, std::span<const glm::vec3> positions, std::span<const float> inverseMasses, ParticleCollision collision, uint32_t group);
 
-    // Its places become fixed and still.
+    /**
+     * \brief Removes an object. Its places hold fixed particles that hold still and do not collide.
+     * \param particles The places of the object.
+     */
     void Remove(ParticleRange particles);
 
-    // Binds the positions, the velocities, the corrections and the links.
+    /**
+     * \brief Lets the shaders find the positions, the velocities, the corrections and the links of the particles.
+     */
     void Bind() const;
+
+#pragma endregion
 
 #pragma region Moving
 
-    // Not of a fixed particle.
+    /**
+     * \brief Changes the velocity of a particle. It does nothing to a fixed one.
+     * \param particle The index of the particle.
+     * \param velocity The new velocity, in meters per second.
+     */
     void SetVelocity(uint32_t particle, glm::vec3 velocity);
 
-    // Where a fixed particle is now on the GPU.
+    /**
+     * \brief Takes note of where a fixed particle is, after a shader moved it: it is then known without waiting for
+     *  the GPU.
+     * \param particle The index of the fixed particle.
+     * \param position Where the particle is, in the space of the solver.
+     */
     void SetFixedPosition(uint32_t particle, glm::vec3 position);
 
-    // Before a step: the positions become the previous ones.
+    /**
+     * \brief Makes the positions of now the previous ones. It comes before a step.
+     */
     void KeepPreviousPositions();
 
-    // A shader moved the particles: the positions are read back when they are next asked for.
+    /**
+     * \brief Takes note that a shader moved the particles: the positions are read back when they are next asked for.
+     */
     void MarkMoved();
 
-    // The contacts wrote the positions in the other buffer: it becomes the one of the positions, and is bound.
+    /**
+     * \brief Makes the positions that the contacts wrote the ones of the particles, and lets the shaders find them.
+     */
     void SwapPositions();
 
+    /**
+     * \brief Moves all the particles, e.g. when the origin of the solver changes. It waits for the GPU.
+     * \param offset How far they go, in meters.
+     */
     void Translate(glm::vec3 offset);
 
 #pragma endregion
 
 #pragma region Reading back
 
-    // Waits for the GPU if they moved since the last read.
+    /**
+     * \brief Reads where the particles are. It waits for the GPU if they moved since the last read.
+     * \return The position of each place, in the space of the solver. Valid until there is room for more particles.
+     */
     [[nodiscard]] std::span<const glm::vec3> ReadPositions();
 
+    /**
+     * \brief Reads where the particles were before the last step. It waits for the GPU if there was a step since the
+     *  last read.
+     * \return The position of each place, in the space of the solver. Valid until there is room for more particles.
+     */
     [[nodiscard]] std::span<const glm::vec3> ReadPreviousPositions();
 
-    // Always waits.
+    /**
+     * \brief Reads how the particles move. It waits for the GPU.
+     * \return The velocity of each place, in meters per second.
+     */
     [[nodiscard]] std::vector<glm::vec3> ReadVelocities() const;
 
-    // Always waits.
+    /**
+     * \brief Reads what the shaders keep of the particles to find what they touch. It waits for the GPU.
+     * \return VE::GpuParticle::LinksPerParticle numbers for each place.
+     */
     [[nodiscard]] std::vector<uint32_t> ReadLinks() const;
+
+    /**
+     * \brief Tells how many times the positions were read back.
+     * \return The number of the reads, of the previous positions too.
+     */
+    [[nodiscard]] uint32_t GetReadCount() const;
 
 #pragma endregion
 
 #pragma region Getters
 
-    // Used and free places.
+    /**
+     * \brief Tells how many places for particles there are.
+     * \return The number of the places, used and free.
+     */
     [[nodiscard]] std::size_t GetCount() const;
 
-    // Without waiting: exact for the fixed particles, for the others as of the last read.
-    [[nodiscard]] std::span<const glm::vec3> GetKnownPositions() const;
+    /**
+     * \brief Gives what is known of the particles without waiting for the GPU.
+     * \return What the CPU knows. The positions are exact for the fixed particles, and as of the last read for the
+     *  others.
+     */
+    [[nodiscard]] const GpuParticleMirror& GetMirror() const;
 
-    // 0 for the fixed particles.
-    [[nodiscard]] std::span<const float> GetInverseMasses() const;
+    /**
+     * \brief Gives the buffer of the positions. After SwapPositions() it is another one.
+     * \return The position in xyz, in the space of the solver, and the inverse mass in w, for each place.
+     */
+    [[nodiscard]] const GpuBuffer& GetPositionBuffer() const;
 
-    [[nodiscard]] std::span<const float> GetRadii() const;
+    /**
+     * \brief Gives the buffer of the positions before the last step.
+     * \return The position in xyz, in the space of the solver, and the inverse mass in w, for each place.
+     */
+    [[nodiscard]] const GpuBuffer& GetPreviousPositionBuffer() const;
 
-    // 0: collides with everything.
-    [[nodiscard]] std::span<const uint32_t> GetGroups() const;
+    /**
+     * \brief Gives the buffer of the velocities.
+     * \return The velocity in xyz, in meters per second, and the radius in w, in meters, for each place.
+     */
+    [[nodiscard]] const GpuBuffer& GetVelocityBuffer() const;
 
-    [[nodiscard]] std::span<const float> GetSelfDistances() const;
-
-    [[nodiscard]] GLuint GetPositionBuffer() const;
-
-    [[nodiscard]] GLuint GetPreviousPositionBuffer() const;
-
-    [[nodiscard]] GLuint GetVelocityBuffer() const;
-
-    // Where the contacts write the positions.
-    [[nodiscard]] GLuint GetNextPositionBuffer() const;
-
-    // How many times the positions were read back.
-    [[nodiscard]] uint32_t GetReadCount() const;
+    /**
+     * \brief Gives the buffer that the contacts write the positions to.
+     * \return A buffer like the one of the positions, whose contents are undefined until they are written.
+     */
+    [[nodiscard]] const GpuBuffer& GetNextPositionBuffer() const;
 
 #pragma endregion
 
 private:
-    // Sends the particles of a range, as the mirror has them.
+    // Sends the particles of a range, at rest where the mirror has them.
     void _upload(ParticleRange particles);
 
-    GlBuffer _positionBuffer{};
+    GpuDevice& _device;
 
-    GlBuffer _previousPositionBuffer{};
+    GpuParticleMirror _mirror{};
 
-    GlBuffer _velocityBuffer{};
+    GpuBuffer _positionBuffer;
 
-    GlBuffer _correctionBuffer{};
+    GpuBuffer _previousPositionBuffer;
 
-    GlBuffer _nextPositionBuffer{};
+    GpuBuffer _velocityBuffer;
 
-    GlBuffer _linkBuffer{};
+    GpuBuffer _correctionBuffer;
 
-    // The CPU mirror.
-    std::vector<glm::vec3> _positions{};
+    GpuBuffer _nextPositionBuffer;
 
-    std::vector<glm::vec3> _previousPositions{};
+    GpuBuffer _linkBuffer;
 
-    std::vector<float> _inverseMasses{};
-
-    std::vector<float> _radii{};
-
-    std::vector<uint32_t> _groups{};
-
-    std::vector<float> _selfDistances{};
-
+    // The ones of the mirror are not the ones of the GPU any more.
     bool _arePositionsStale{false};
 
     bool _arePreviousPositionsStale{false};
 
     uint32_t _readCount{0};
-
-    // Scratch memory kept from call to call.
-    std::vector<glm::vec4> _transfer{};
-
-    std::vector<uint32_t> _linkTransfer{};
 };

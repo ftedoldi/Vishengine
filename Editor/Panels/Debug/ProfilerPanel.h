@@ -5,7 +5,9 @@
 #include <array>
 #include <cstddef>
 
-// Shows the frame time history and the timings collected by the Profiler (PROFILE_SCOPE and GPU timers).
+/**
+ * \brief Shows how long the last frames took, and the timings of the Profiler. Hidden until the user asks for it.
+ */
 class ProfilerPanel final : public IPanel {
 public:
     ProfilerPanel();

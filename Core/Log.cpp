@@ -10,6 +10,7 @@ namespace {
 constexpr std::size_t MaxEntries{5000};
 
 struct LogStorage {
+    // The messages of the validation layer may come from threads of the driver.
     std::mutex Mutex{};
     std::deque<LogEntry> Entries{};
     uint64_t Revision{};
@@ -73,6 +74,10 @@ void Log::Clear() {
 
 #pragma endregion
 
+// Members are initialized in declaration order, so the revision is read once the lock is held.
+LogEntriesView::LogEntriesView(std::mutex& mutex, const std::deque<LogEntry>& entries, const uint64_t& revision)
+    : _lock{mutex}, _entries{entries}, _revision{revision} {}
+
 #pragma region LogEntriesView getters
 
 const std::deque<LogEntry>& LogEntriesView::Entries() const {
@@ -84,10 +89,6 @@ uint64_t LogEntriesView::Revision() const {
 }
 
 #pragma endregion
-
-// Members are initialized in declaration order, so the revision is read once the lock is held.
-LogEntriesView::LogEntriesView(std::mutex& mutex, const std::deque<LogEntry>& entries, const uint64_t& revision)
-    : _lock{mutex}, _entries{entries}, _revision{revision} {}
 
 LogEntriesView Log::GetEntries() {
     auto& storage{GetStorage()};

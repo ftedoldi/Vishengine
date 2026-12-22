@@ -116,9 +116,7 @@ glm::vec3 FindDrawnPosition(const PhysicsState& state, const uint32_t particle) 
 
 }
 
-namespace VE::PhysicsDraw {
-
-void AddBody(DebugLines& lines, const PhysicsState& state, const ParticleBody& body) {
+void VE::PhysicsDraw::AddBody(DebugLines& lines, const PhysicsState& state, const ParticleBody& body) {
     for (auto i{body.Constraints.First}; i < body.Constraints.First + body.Constraints.Count; ++i) {
         lines.Add(FindDrawnPosition(state, state.Constraints[i].First), FindDrawnPosition(state, state.Constraints[i].Second), ConstraintColor);
     }
@@ -132,7 +130,7 @@ void AddBody(DebugLines& lines, const PhysicsState& state, const ParticleBody& b
     }
 }
 
-void AddPlane(DebugLines& lines, const Transform& world) {
+void VE::PhysicsDraw::AddPlane(DebugLines& lines, const Transform& world) {
     const auto right{world.Rotation * glm::vec3{1.f, 0.f, 0.f}};
     const auto forward{world.Rotation * glm::vec3{0.f, 0.f, 1.f}};
     constexpr auto halfSize{PlaneGridSpacing * static_cast<float>(PlaneGridHalfLines)};
@@ -143,11 +141,11 @@ void AddPlane(DebugLines& lines, const Transform& world) {
     }
 }
 
-void AddSolid(DebugLines& lines, const Solid& solid, const glm::vec3 center) {
+void VE::PhysicsDraw::AddSolid(DebugLines& lines, const Solid& solid, const glm::vec3 center) {
     std::visit([&](const auto& shape) { DrawShape(lines, solid, center, shape); }, solid.Shape);
 }
 
-ParticleLines MakeParticleLines(const PhysicsState& state) {
+ParticleLines VE::PhysicsDraw::MakeParticleLines(const PhysicsState& state) {
     const auto& gpu{state.Gpu};
     if (gpu.ParticleCount == 0) {
         return {};
@@ -163,6 +161,4 @@ ParticleLines MakeParticleLines(const PhysicsState& state) {
             .Origin = state.Origin,
             .ConstraintColor = ConstraintColor,
             .ParticleColor = ParticleColor};
-}
-
 }

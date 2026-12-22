@@ -1,6 +1,8 @@
 // The grid of the colliding particles, for the contact shaders: hashed cubic cells, a linked list for each slot. See
 // Docs/Physics.md.
 
+#include "../Common/Bindings.h"
+
 // Eight numbers for each particle, at LinksPerParticle * particle + these.
 const uint LinksPerParticle = 8;
 // Its group in GroupMask (0: collides with everything), and SearchesBit when it has something else to touch in this step.
@@ -19,9 +21,9 @@ const uint LinkSelfDistance = 7;
 // VE::Particle::SelfTravelShare.
 const float SelfTravelShare = 0.2;
 
-layout (std430, binding = 6) buffer Links { uint links[]; };
+layout (std430, binding = ParticleLinkBinding) buffer Links { uint links[]; };
 // The first particle of each slot, or NoParticle.
-layout (std430, binding = 7) buffer Heads { uint heads[]; };
+layout (std430, binding = ParticleHeadBinding) buffer Heads { uint heads[]; };
 
 const uint NoParticle = 0xFFFFFFFFu;
 

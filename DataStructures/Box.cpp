@@ -11,6 +11,7 @@ Box Box::FromCenterHalfWidth(const glm::vec3 center, const glm::vec3 halfWidth) 
     return Box{center - halfWidth, center + halfWidth};
 }
 
+// Not a huge box but an inverted one: no point is both >= Min and <= Max, and the first box that it is grown with is the result as it is.
 Box Box::Empty() {
     return Box{glm::vec3{std::numeric_limits<float>::max()}, glm::vec3{std::numeric_limits<float>::lowest()}};
 }

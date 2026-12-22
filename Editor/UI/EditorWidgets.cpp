@@ -137,6 +137,7 @@ ImU32 ToU32(const ImVec4 color) {
 
 #pragma region Icons
 
+// Lines and shapes: no font of icons is needed.
 void DrawIcon(ImDrawList* const drawList, const Icon icon, const ImVec2 center, const float size, const ImU32 color) {
     const float h{size * 0.5f};
     const float t{std::max(1.f, size * 0.09f)};
@@ -222,8 +223,8 @@ void DrawIcon(ImDrawList* const drawList, const Icon icon, const ImVec2 center, 
             // Three quarters of a circle, with an arrow head continuing the arc at its end.
             constexpr float pi{std::numbers::pi_v<float>};
             const float radius{h * 0.6f};
-            const float startAngle{pi * 0.5f};
-            const float endAngle{pi * 1.85f};
+            constexpr float startAngle{pi * 0.5f};
+            constexpr float endAngle{pi * 1.85f};
             drawList->PathArcTo(c, radius, startAngle, endAngle, 24);
             drawList->PathStroke(color, t);
             const ImVec2 end{c.x + std::cos(endAngle) * radius, c.y + std::sin(endAngle) * radius};
@@ -576,10 +577,9 @@ bool ContainsIgnoreCase(const std::string_view haystack, const std::string_view 
     if (needle.empty()) {
         return true;
     }
-    const auto it{std::search(haystack.begin(), haystack.end(), needle.begin(), needle.end(), [](const char a, const char b) {
+    return std::ranges::contains_subrange(haystack, needle, [](const char a, const char b) {
         return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
-    })};
-    return it != haystack.end();
+    });
 }
 
 }

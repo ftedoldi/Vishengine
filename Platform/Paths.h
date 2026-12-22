@@ -4,33 +4,66 @@
 #include <string>
 #include <string_view>
 
-// Locates the runtime resources (Shaders/, Assets/) without relying on the current working directory.
+/**
+ * \brief Where the files that the engine reads are, whatever the current working directory is.
+ */
 namespace Paths {
 
 #pragma region Directories
 
-// Directory containing the running executable.
+/**
+ * \brief Finds the directory of the running program.
+ * \return The directory of the executable, or the working directory when it cannot be found.
+ */
 [[nodiscard]] std::filesystem::path GetExecutableDirectory();
 
-// The directory containing Shaders/ and Assets/: the executable's directory when the build copied them next to it
-// (so the build output can be moved or shipped), otherwise the source tree the engine was built from.
+/**
+ * \brief Finds the directory that has Assets/ in it: the one of the executable when the build copied them there,
+ *  otherwise the source tree.
+ * \return The directory. It stays the same while the program runs.
+ */
 [[nodiscard]] const std::filesystem::path& GetResourceRoot();
 
+/**
+ * \brief Finds the sources of the shaders, for what reads them as text: the engine runs the compiled ones.
+ * \return The directory of the sources, which is only in the source tree.
+ */
 [[nodiscard]] std::filesystem::path GetShadersDirectory();
 
+/**
+ * \brief Finds the compiled shaders, which are next to the executable or where the build made them.
+ * \return The directory of the compiled shaders.
+ */
+[[nodiscard]] std::filesystem::path GetSpirvDirectory();
+
+/**
+ * \brief Finds the assets.
+ * \return The directory of the assets.
+ */
 [[nodiscard]] std::filesystem::path GetAssetsDirectory();
 
-// The editor fonts: copied next to the executable by the build, otherwise taken from the ImGui sources.
+/**
+ * \brief Finds the fonts of the editor, which are next to the executable or in the source tree.
+ * \return The directory of the fonts.
+ */
 [[nodiscard]] std::filesystem::path GetFontsDirectory();
 
 #pragma endregion
 
 #pragma region Conversions
 
-// Conversions from and to UTF-8, the encoding used by ImGui, Assimp and the log. On Windows path::string() must not be used
-// for them: it returns text in the ANSI code page, and throws when the path cannot be represented in it.
+/**
+ * \brief Writes a path in UTF-8, the encoding that the libraries and the log read.
+ * \param path The path to write.
+ * \return The path in UTF-8. When its name is not valid Unicode, what is not ASCII in it is a question mark.
+ */
 [[nodiscard]] std::string ToUtf8(const std::filesystem::path& path);
 
+/**
+ * \brief Makes a path from a text.
+ * \param text The path, in UTF-8.
+ * \return The path.
+ */
 [[nodiscard]] std::filesystem::path FromUtf8(std::string_view text);
 
 #pragma endregion

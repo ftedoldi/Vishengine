@@ -2,17 +2,26 @@
 
 #include <entt/entt.hpp>
 
-// The only places that know which components a light is made of.
+/**
+ * \brief The only place that knows which components a light is made of.
+ */
 namespace LightFactory {
 
 #pragma region Lights
 
-// Adds a white PointLight to entity, together with its transform, its place in the hierarchy and the box to pick it with.
+/**
+ * \brief Makes an entity a white point light, which has a place in the hierarchy and a small box to pick it with.
+ * \param registry The registry of the scene.
+ * \param entity The entity to make a light. One without a transform gets one at the origin.
+ */
 void AddPointLight(entt::registry& registry, entt::entity entity);
 
-// Adds a DirectionalLight to entity, together with its transform (the light shines along its -Z; the position does not matter), its
-// place in the hierarchy and the components of its shadow viewpoint (ViewTransform and Projection).
-// An entity without a transform points down and away from the default camera, at a 60 degree angle.
+/**
+ * \brief Makes an entity a directional light, black until it is given its colors. It shines along its -Z, and can have
+ *  a shadow map: see RenderTargetFactory.
+ * \param registry The registry of the scene.
+ * \param entity The entity to make a light. One without a transform points down, 60 degrees below the -Z of the world.
+ */
 void AddDirectionalLight(entt::registry& registry, entt::entity entity);
 
 #pragma endregion

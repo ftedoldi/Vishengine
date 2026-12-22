@@ -1,0 +1,49 @@
+---
+name: entt-ecs-performance
+description: What was measured and decided about speed in Vishengine. Load it when writing or optimizing loops over entities or particles, choosing the layout of data, using signals or threads on many entities, or measuring.
+---
+
+# Performance in Vishengine: what was decided
+
+This is a record of decisions and of their reasons. It names nothing of our code on purpose. The numbers, with the scene and the computer they were measured on, are in the architecture and physics documents of the docs folder.
+
+The engine is for a huge number of simple things. The architecture comes first all the same: an optimization that makes systems depend on each other, or changes the structure of the registry in the middle of a loop, is not acceptable.
+
+**Nothing is optimized, and no speed is claimed, without a measurement.** A number holds for the computer, the build and the version of the code it was taken with: most of ours are older than the move to Vulkan, and OpenGL was never timed against it. Measure again before deciding on one of them.
+
+## Tried, and what came out
+
+- **Groups of components instead of views**: no gain in the hottest loop, and worse in scattered order. Views stay. Do not introduce a group without a measurement of that loop.
+- **Reactive storages for what changes on many entities in every frame**: about ten times slower than a list in a resource. They are for "what appeared since last time".
+- **Going through entities out of the order of their storage**: about two thirds slower. Keep loops in the order of the storage.
+- **Validating an entity in a hot loop**: costs next to nothing. Do it.
+- **Writing many poses at once** is clearly cheaper than one by one: there is a bulk way, use it.
+- **One entity instead of two for simple objects**: no difference in the frame. Not done, because it would add a second shape of object everywhere.
+- **Keeping the spatial structure of the editor up to date in a game**: a large share of the cost of a moving object. So only the editor does it.
+- **Many threads for the constraints of the physics on the CPU**: worth it only for very large objects, and those belong on the GPU. Not done.
+- **The physics on the GPU** costs about the same whatever it simulates, until there is a lot. One small cloth is faster on the CPU, a few are not.
+- **Particles that have nothing to touch must not search.** Every large win in the contacts came from leaving them out, not from a faster search.
+- **On hold, by the user's decision**: a list of the neighbors of each particle made once in a step on the GPU, and splitting the masses in the contacts. Both are described in the notes: do not propose them unasked.
+
+## Loops and data
+
+- Iterate with the callback or the range of a view, take only what is used, and filter in the view, not in the body.
+- Components of hot loops are small and trivially copyable, apart from cold data such as names and settings. No strings, no containers.
+- A change through a reference tells nobody; replacing or patching tells the listeners. No listeners on hot components: for "what changed", a list.
+- Removing a component moves another one into its place: no pointers to components are kept. Stable pointers cost holes: only if really needed.
+- Create, assign and destroy in bulk when there are many.
+- Sort only when an access needs it and the data changed.
+
+## Threads
+
+- The registry is not safe for structural changes: get the storages before the parallel part, and touch only the current entity in it.
+- Outputs go in a buffer for each chunk, joined afterwards in an order that does not depend on the threads.
+- Two tasks run together only if neither writes what the other reads.
+
+## Measuring
+
+- Release build, assertions off, the first run thrown away (making the shaders is in it).
+- Measure the application on a large scene too (idle, moving camera, everything moving), not only a small benchmark, and check that a benchmark measures the engine and not itself.
+- **Turn off the wait for the display.** It hides in whichever call first waits for the GPU: a scope that costs about a frame is suspect.
+- Write down the scene of a benchmark: one of ours could not be made again, and its number was worthless.
+- Do not compare small differences across builds. Give the number before and after, and put it in the docs folder, not in a comment.

@@ -1,0 +1,144 @@
+// Who writes the vertices of the cloths on the GPU, alone: with buffers made here in place of the ones of the physics and of the
+// meshes. What it writes for a cloth is tested where it is used (ClothMeshSystemTests).
+
+#include "Support/GlmTesting.h"
+#include "Support/GpuTest.h"
+
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Paths.h"
+#include "RenderingComponents/ClothVertexWriter.h"
+
+#include <entt/entt.hpp>
+
+#include <memory>
+#include <span>
+#include <vector>
+
+namespace {
+
+constexpr std::size_t BufferCount{4};
+
+class ClothVertexWriterTest : public GpuTest {
+protected:
+    void SetUp() override {
+        GpuTest::SetUp();
+        if (IsSkipped()) {
+            return;
+        }
+        Writer = std::make_unique<ClothVertexWriter>(Device(), Paths::GetSpirvDirectory());
+        for (auto buffer{0uz}; buffer < BufferCount; ++buffer) {
+            Buffers.emplace_back(Device(), GpuBufferUsage::Storage);
+        }
+    }
+
+    // The particles are there, and were there before: one after the other. As many vertices, anywhere.
+    void SetParticles(const std::vector<glm::vec3>& positions) {
+        std::vector<glm::vec4> particles{};
+        particles.reserve(positions.size());
+        for (const auto position : positions) {
+            particles.emplace_back(position, 1.f);
+        }
+        for (const auto buffer : {0uz, 1uz}) {
+            Buffers[buffer].SetData(particles);
+        }
+        const std::vector<glm::vec3> nowhere(positions.size(), glm::vec3{-1000.f});
+        for (const auto buffer : {2uz, 3uz}) {
+            Buffers[buffer].SetData(nowhere);
+        }
+    }
+
+    void Write(const std::vector<ClothToWrite>& cloths, const std::vector<entt::entity>& owners) {
+        Writer->Write(cloths, owners, {.Positions = Buffers[0], .PreviousPositions = Buffers[1], .Alpha = 1.f}, {.Positions = Buffers[2], .Normals = Buffers[3]});
+    }
+
+    std::vector<glm::vec3> ReadVertices(const std::size_t count) {
+        std::vector<glm::vec3> vertices(count);
+        Device().GetCommands().Read(Buffers[2], 0, std::as_writable_bytes(std::span{vertices}));
+        return vertices;
+    }
+
+    std::unique_ptr<ClothVertexWriter> Writer{};
+
+    // Where the particles are, where they were, the positions and the normals of the vertices.
+    std::vector<GpuBuffer> Buffers{};
+};
+
+// A square of four particles, flat, from corner.
+std::vector<glm::vec3> MakeSquare(const glm::vec3 corner) {
+    return {corner, corner + glm::vec3{1.f, 0.f, 0.f}, corner + glm::vec3{0.f, 0.f, 1.f}, corner + glm::vec3{1.f, 0.f, 1.f}};
+}
+
+}
+
+TEST_F(ClothVertexWriterTest, MoreClothsThanADispatchHasRowsAreAllWritten) {
+    // 70,000 cloths of a single particle: a dispatch has at most 65,535 rows of invocations.
+    constexpr uint32_t count{70000};
+    std::vector<glm::vec3> particles{};
+    std::vector<ClothToWrite> cloths{};
+    std::vector<entt::entity> owners{};
+    for (uint32_t i{0}; i < count; ++i) {
+        particles.emplace_back(static_cast<float>(i), -0.5f * static_cast<float>(i), 3.f);
+        // The vertices in the opposite order: each cloth has its own place.
+        cloths.push_back({.FirstParticle = i, .VertexCount = 1, .Columns = 1, .BaseVertex = count - 1 - i});
+        owners.push_back(entt::entity{i});
+    }
+    SetParticles(particles);
+    Write(cloths, owners);
+    Device().FlushAndWait();
+
+    const auto vertices{ReadVertices(count)};
+    const auto bounds{Writer->TakeBounds()};
+    ASSERT_EQ(bounds.size(), count);
+    for (uint32_t i{0}; i < count; ++i) {
+        ASSERT_EQ(vertices[count - 1 - i], particles[i]) << "cloth " << i;
+        ASSERT_EQ(bounds[i].Owner, owners[i]) << "cloth " << i;
+        ASSERT_EQ(bounds[i].Bounds.Min, particles[i]) << "cloth " << i;
+        ASSERT_EQ(bounds[i].Bounds.Max, particles[i]) << "cloth " << i;
+    }
+}
+
+TEST_F(ClothVertexWriterTest, TheBoxesThatComeAreTheOnesOfTheCallThatAskedForThem) {
+    auto particles{MakeSquare({0.f, 0.f, 0.f})};
+    particles.append_range(MakeSquare({10.f, 1.f, -5.f}));
+    particles.append_range(MakeSquare({-20.f, -2.f, 7.f}));
+    SetParticles(particles);
+    const std::vector<ClothToWrite> two{{.FirstParticle = 0, .VertexCount = 4, .Columns = 2, .BaseVertex = 0},
+                                                    {.FirstParticle = 4, .VertexCount = 4, .Columns = 2, .BaseVertex = 4}};
+    const std::vector<ClothToWrite> another{{.FirstParticle = 8, .VertexCount = 4, .Columns = 2, .BaseVertex = 8}};
+    const std::vector owners{entt::entity{7}, entt::entity{3}};
+    const std::vector otherOwners{entt::entity{5}};
+
+    Write(two, owners);
+    // While the boxes of the first call are still to come: this one asks for none, and writes its vertices all the same.
+    Write(another, otherOwners);
+    Device().FlushAndWait();
+    {
+        const auto bounds{Writer->TakeBounds()};
+        ASSERT_EQ(bounds.size(), 2u);
+        EXPECT_EQ(bounds[0].Owner, entt::entity{7});
+        EXPECT_EQ(bounds[0].Bounds.Min, glm::vec3(0.f, 0.f, 0.f));
+        EXPECT_EQ(bounds[0].Bounds.Max, glm::vec3(1.f, 0.f, 1.f));
+        EXPECT_EQ(bounds[1].Owner, entt::entity{3});
+        EXPECT_EQ(bounds[1].Bounds.Min, glm::vec3(10.f, 1.f, -5.f));
+        EXPECT_EQ(bounds[1].Bounds.Max, glm::vec3(11.f, 1.f, -4.f));
+    }
+    EXPECT_EQ(ReadVertices(12)[11], glm::vec3(-19.f, -2.f, 8.f));
+    EXPECT_TRUE(Writer->TakeBounds().empty()) << "taken once";
+
+    // None are awaited any more: the next call asks for its own.
+    Write(another, otherOwners);
+    Device().FlushAndWait();
+    const auto bounds{Writer->TakeBounds()};
+    ASSERT_EQ(bounds.size(), 1u);
+    EXPECT_EQ(bounds[0].Owner, entt::entity{5});
+    EXPECT_EQ(bounds[0].Bounds.Min, glm::vec3(-20.f, -2.f, 7.f));
+    EXPECT_EQ(bounds[0].Bounds.Max, glm::vec3(-19.f, -2.f, 8.f));
+}
+
+TEST_F(ClothVertexWriterTest, WithoutClothsNothingIsAskedOfTheGpu) {
+    Write({}, {});
+    Device().FlushAndWait();
+    EXPECT_TRUE(Writer->TakeBounds().empty());
+}

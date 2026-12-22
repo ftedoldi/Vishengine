@@ -12,11 +12,23 @@
 #include <string>
 #include <vector>
 
+/**
+ * \brief Adds the models of files to a scene.
+ */
 class ModelLoader {
 public:
+    /**
+     * \brief Makes a loader for a scene.
+     * \param registry The registry of the scene. It outlives the loader.
+     * \param assets Gets the meshes, the materials and the textures of the models. It outlives the loader.
+     */
     ModelLoader(entt::registry& registry, AssetLibrary& assets);
 
-    // Returns false (and logs the reason) when the model cannot be loaded.
+    /**
+     * \brief Adds a model to the scene: an entity for each of its nodes that has meshes.
+     * \param modelPath The file of the model.
+     * \return Whether it could be loaded. If not, the reason is in the log and the scene is as it was.
+     */
     [[nodiscard]] bool ImportModel(const std::filesystem::path& modelPath);
 
 private:

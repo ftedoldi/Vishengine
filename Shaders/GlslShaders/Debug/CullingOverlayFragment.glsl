@@ -1,16 +1,20 @@
 #version 460 core
+#include "../Common/Bindings.h"
 
 // The colors of the culling mask over the scene: see-through on the meshes, a halo around them. See Docs/FrustumCullingView.md.
 
-in vec2 TexCoords;
+layout (location = 0) in vec2 TexCoords;
 
-out vec4 FragColor;
+layout (location = 0) out vec4 FragColor;
 
-layout (binding = 0) uniform sampler2D Mask;
-layout (binding = 1) uniform sampler2D Halo;
+layout (binding = CullingMaskBinding) uniform sampler2D Mask;
+layout (binding = CullingHaloBinding) uniform sampler2D Halo;
 
-uniform float FillOpacity;
-uniform float HaloOpacity;
+// As OverlayConstants of CullingOverlay.cpp.
+layout (std140, push_constant) uniform PushConstants {
+    float FillOpacity;
+    float HaloOpacity;
+};
 
 void main() {
     const vec4 mask = texture(Mask, TexCoords);

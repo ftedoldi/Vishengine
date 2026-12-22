@@ -1,17 +1,54 @@
 #pragma once
 
-#include "Shaders/Shader.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuPipeline.h"
 
 #include <filesystem>
 
-// The shaders of the rendering systems.
+/**
+ * \brief The pipelines that draw the scene and what is drawn over it, made for the formats of VE::RenderFormats.
+ */
 struct RenderShaders {
-    // folder: where the shaders are. cullingShader: to use another one, instead of the one in the folder.
-    explicit RenderShaders(const std::filesystem::path& folder, const std::filesystem::path& cullingShader = {});
+    /**
+     * \brief Makes the pipelines. Throws when a shader cannot be read or used.
+     * \param device The GPU device. It outlives the pipelines.
+     * \param spirvDirectory The folder of the compiled shaders.
+     * \param cullingShader The file of another culling shader, to use instead of the one in the folder. Empty for
+     *  none.
+     */
+    RenderShaders(GpuDevice& device, const std::filesystem::path& spirvDirectory, const std::filesystem::path& cullingShader = {});
 
-    Shader Scene;
-    Shader Shadow;
-    // Compute shader.
-    Shader Culling;
-    Shader Picking;
+    GpuPipeline Scene;
+    GpuPipeline Shadow;
+    GpuPipeline Picking;
+
+    /**
+     * \brief For GpuScene::Cull(). The only one that computes instead of drawing.
+     */
+    GpuPipeline Culling;
+
+    /**
+     * \brief For LineDrawer.
+     */
+    GpuPipeline Lines;
+
+    /**
+     * \brief For ParticleLineDrawer.
+     */
+    GpuPipeline ParticleLines;
+
+    /**
+     * \brief For CullingOverlay: the meshes in a flat color.
+     */
+    GpuPipeline CullingMask;
+
+    /**
+     * \brief For CullingOverlay: an image blurred in one direction.
+     */
+    GpuPipeline GaussianBlur;
+
+    /**
+     * \brief For CullingOverlay: the colors of the meshes, over what is there.
+     */
+    GpuPipeline CullingOverlay;
 };

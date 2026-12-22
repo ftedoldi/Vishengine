@@ -1,23 +1,32 @@
 #pragma once
 
 #include "Debug/Systems/DebugPassSystem.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "RenderingComponents/RenderContext.h"
+#include "RenderingComponents/RenderShaders.h"
 
 #include <entt/entt.hpp>
 
 /**
- * @brief The debug part of the pipeline: the only place that knows the debug systems, and the order they run in. Run by
- * RenderPipeline after the passes of the game, over what they drew. See Docs/Debug.md.
+ * \brief Draws what helps to debug: the only one that knows the debug systems, and in which order they run. See
+ *  Docs/Debug.md.
  */
 class DebugPipeline {
 public:
     /**
-     * @brief Makes the debug lines of the game, and draws the debug layers of every target.
-     * @param registry Registry of the scene.
-     * @param context What the passes of the game drew with, this frame.
+     * \brief Makes the pipeline.
+     * \param device The GPU device. It outlives the pipeline.
+     * \param shaders The pipelines to draw with. They outlive the pipeline.
+     */
+    DebugPipeline(GpuDevice& device, const RenderShaders& shaders);
+
+    /**
+     * \brief Makes the debug lines, and draws the debug layers of every target over its image.
+     * \param registry The registry of the scene.
+     * \param context What the rendering systems share, after they drew the scene of this frame.
      */
     void Update(entt::registry& registry, RenderContext& context);
 
 private:
-    DebugPassSystem _debugPassSystem{};
+    DebugPassSystem _debugPassSystem;
 };

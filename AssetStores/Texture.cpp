@@ -1,6 +1,6 @@
 #include "Texture.h"
 
-#include "Core/Log.h"
+#include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Paths.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -8,37 +8,17 @@
 #define STBI_WINDOWS_UTF8
 #include "stb_image.h"
 
-#include <assimp/texture.h>
-#include <glad/gl.h>
-
 #include <algorithm>
 #include <bit>
 #include <format>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-Texture::~Texture() {
-    if (_id != 0) {
-        glDeleteTextures(1, &_id);
-    }
-}
-
-Texture::Texture(Texture&& other) noexcept : _id{std::exchange(other._id, 0)} {}
-
-Texture& Texture::operator=(Texture&& other) noexcept {
-    if (this != &other) {
-        if (_id != 0) {
-            glDeleteTextures(1, &_id);
-        }
-        _id = std::exchange(other._id, 0);
-    }
-    return *this;
-}
-
 #pragma region Loading
 
-std::expected<Texture, std::string> Texture::FromFile(const std::filesystem::path& path) {
+std::expected<Texture, std::string> Texture::FromFile(GpuDevice& device, const std::filesystem::path& path) {
     const auto describe{[&path](const std::string_view reason) {
         return std::format("Failed to load a texture: {} ({})", Paths::ToUtf8(path), reason);
     }};
@@ -51,12 +31,12 @@ std::expected<Texture, std::string> Texture::FromFile(const std::filesystem::pat
         return std::unexpected{describe(stbi_failure_reason())};
     }
 
-    auto texture{_fromTexels(width, height, channelCount, texels)};
+    auto texture{_fromTexels(device, width, height, channelCount, texels)};
     stbi_image_free(texels);
     return std::move(texture).transform_error(describe);
 }
 
-std::expected<Texture, std::string> Texture::FromEmbedded(const aiTexture* const texture) {
+std::expected<Texture, std::string> Texture::FromEmbedded(GpuDevice& device, const aiTexture* const texture) {
     const auto describe{[](const std::string_view reason) {
         return std::format("Failed to load an embedded texture: {}", reason);
     }};
@@ -70,7 +50,7 @@ std::expected<Texture, std::string> Texture::FromEmbedded(const aiTexture* const
             const auto& texel{texture->pcData[i]};
             texels.insert(texels.end(), {texel.r, texel.g, texel.b, texel.a});
         }
-        return _fromTexels(static_cast<int>(texture->mWidth), static_cast<int>(texture->mHeight), 4, texels.data()).transform_error(describe);
+        return _fromTexels(device, static_cast<int>(texture->mWidth), static_cast<int>(texture->mHeight), 4, texels.data()).transform_error(describe);
     }
 
     int width{};
@@ -82,61 +62,72 @@ std::expected<Texture, std::string> Texture::FromEmbedded(const aiTexture* const
         return std::unexpected{describe(stbi_failure_reason())};
     }
 
-    auto result{_fromTexels(width, height, channelCount, texels)};
+    auto result{_fromTexels(device, width, height, channelCount, texels)};
     stbi_image_free(texels);
     return std::move(result).transform_error(describe);
 }
 
 #pragma endregion
 
-void Texture::BindTexture(const uint32_t textureUnit) const {
-    glBindTextureUnit(textureUnit, _id);
+void Texture::Bind(GpuCommands& commands, const uint32_t binding) const {
+    if (!_image.IsEmpty()) {
+        commands.BindTexture(binding, _image, _sampler);
+    }
 }
 
-std::expected<Texture, std::string> Texture::_fromTexels(const int width, const int height, const int channelCount, const uint8_t* const texels) {
-    GLenum sizedInternalFormat{};
-    GLenum format{};
+#pragma region Getters
 
+const GpuImage& Texture::GetImage() const {
+    return _image;
+}
+
+GpuSampler Texture::GetSampler() const {
+    return _sampler;
+}
+
+bool Texture::IsEmpty() const {
+    return _image.IsEmpty();
+}
+
+#pragma endregion
+
+std::expected<Texture, std::string> Texture::_fromTexels(GpuDevice& device, const int width, const int height, const int channelCount, const uint8_t* const texels) {
+    if (channelCount < 1 || channelCount > 4) {
+        return std::unexpected{std::format("unsupported channel count: {}", channelCount)};
+    }
+
+    // The formats of 3 channels are not on every GPU: the texels get a fourth one, opaque.
+    GpuFormat format{};
+    std::vector<uint8_t> expanded{};
+    std::span<const uint8_t> data{texels, static_cast<std::size_t>(width) * height * channelCount};
     switch (channelCount) {
-        case 1:
-            format = GL_RED;
-            sizedInternalFormat = GL_R8;
-            break;
-        case 2:
-            format = GL_RG;
-            sizedInternalFormat = GL_RG8;
-            break;
+        case 1: format = GpuFormat::R8; break;
+        case 2: format = GpuFormat::RG8; break;
         case 3:
-            format = GL_RGB;
-            sizedInternalFormat = GL_RGB8;
+            format = GpuFormat::RGBA8;
+            expanded.reserve(static_cast<std::size_t>(width) * height * 4);
+            for (auto texel{0uz}; texel < static_cast<std::size_t>(width) * height; ++texel) {
+                expanded.insert(expanded.end(), {data[texel * 3], data[texel * 3 + 1], data[texel * 3 + 2], uint8_t{255}});
+            }
+            data = expanded;
             break;
-        case 4:
-            format = GL_RGBA;
-            sizedInternalFormat = GL_RGBA8;
-            break;
-        default:
-            return std::unexpected{std::format("unsupported channel count: {}", channelCount)};
+        default: format = GpuFormat::RGBA8; break;
     }
 
     Texture texture{};
-    glCreateTextures(GL_TEXTURE_2D, 1, &texture._id);
-
-    // TODO: remove magic numbers with actual parameters
-    glTextureParameteri(texture._id, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTextureParameteri(texture._id, GL_TEXTURE_WRAP_T, GL_REPEAT);
-
-    glTextureParameteri(texture._id, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTextureParameteri(texture._id, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-
     // The full mipmap chain, down to 1 x 1.
-    const auto levels{static_cast<GLsizei>(std::bit_width(static_cast<uint32_t>(std::max(width, height))))};
-    glTextureStorage2D(texture._id, levels, sizedInternalFormat, width, height);
-
-    // The rows are tightly packed, while OpenGL expects them to be aligned to 4 bytes by default.
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTextureSubImage2D(texture._id, 0, 0, 0, width, height, format, GL_UNSIGNED_BYTE, texels);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-
-    glGenerateTextureMipmap(texture._id);
+    const auto levels{static_cast<uint32_t>(std::bit_width(static_cast<uint32_t>(std::max(width, height))))};
+    texture._image = GpuImage{device, {.Width = static_cast<uint32_t>(width), .Height = static_cast<uint32_t>(height), .Format = format, .MipLevels = levels,
+                                       .Usage = GpuImageUsage::Sampled}};
+    // As the materials of a model are usually read: the file of the model may ask for other settings, which are not imported.
+    texture._sampler = device.GetSampler({.MinFilter = TextureFilter::Linear,
+                                          .MagFilter = TextureFilter::Linear,
+                                          .MipmapFilter = TextureFilter::Linear,
+                                          .WrapU = TextureWrap::Repeat,
+                                          .WrapV = TextureWrap::Repeat,
+                                          .UsesMipmaps = true});
+    auto& commands{device.GetCommands()};
+    commands.Update(texture._image, 0, std::as_bytes(data));
+    commands.GenerateMipmaps(texture._image);
     return texture;
 }

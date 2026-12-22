@@ -9,18 +9,19 @@ camera this way. The look is the one of a culling demo that the user wanted to s
 
 `CullingOverlay` draws the meshes once more, into a mask of its own, in two passes:
 
-1. every mesh that the target sees (culled by its own viewpoint), in red;
-2. over it, with the depth test `GL_LEQUAL`, the meshes that the culling compute shader keeps for the shown frustum, in green.
+1. the meshes that the culling compute shader keeps for the shown frustum, in green;
+2. every mesh that the target sees (culled by its own viewpoint), in red.
 
-A kept mesh is drawn twice at the same depth, by the same program with the same inputs, and the second one wins; a mesh in front
-of it still covers it. So the green is exactly what `CullInstances.glsl` keeps, not a test written again on the CPU or in another
+A kept mesh is drawn twice at the same depth, by the same pipeline with the same inputs, and the first one stays, because the
+pipelines of the engine draw only what is nearer (`VK_COMPARE_OP_LESS`); a mesh in front of it still covers it. With OpenGL the
+order was the opposite, red and then green with `GL_LEQUAL`: the image is the same, and no pipeline needs a depth test of its own. So the green is exactly what `CullInstances.glsl` keeps, not a test written again on the CPU or in another
 shader, which could disagree with it at the borders. The previous version drew the `BoundingBox` components on the CPU, which are
 not the bounds that the GPU culls with.
 
-Same program and same inputs giving the same depth is what depth prepasses rely on in practice; GLSL guarantees it only with
+The same shader and the same inputs giving the same depth is what depth prepasses rely on in practice; GLSL guarantees it only with
 `invariant gl_Position`. If red specks ever show on green meshes, that is the first thing to add, to `PickingVertex.glsl`.
 
-The mask uses `PickingVertex.glsl` and discards the transparent texels as `fragment.glsl` does, so the leaves keep their shape.
+The mask uses `PickingVertex.glsl` and discards the transparent texels as `SceneFragment.glsl` does, so the leaves keep their shape.
 
 ## What is left uncolored
 
@@ -55,12 +56,18 @@ Wider outlines are a different problem: a brute force kernel grows with the squa
 is the usual answer (Ben Golus, "The Quest for Very Wide Outlines"; cited from memory, the page could not be read). A halo of
 a few pixels does not need it.
 
+## With Vulkan
+
+The three images (the mask, the mask blurred along x, the halo) are `Framebuffer`s, and the three pipelines are in
+`RenderShaders`: `CullingMask`, `GaussianBlur`, `CullingOverlay`. Only the last one mixes what it draws with what is there
+(`GpuGraphicsState::IsBlended`). An image cannot be read and drawn on in the same draw, so the overlay leaves nothing bound to its
+two numbers when it ends: the next mask is drawn on the image that they had.
+
 ## The full-screen triangle
 
-The blur and the overlay draw one triangle with corners (-1, -1), (3, -1), (-1, 3), made from `gl_VertexID` with no vertex buffer
+The blur and the overlay draw one triangle with corners (-1, -1), (3, -1), (-1, 3), made from `gl_VertexIndex` with no vertex buffer
 (`FullScreenVertex.glsl`): it covers the view, and unlike two triangles it has no diagonal where the GPU shades some pixels twice
 (common practice, from memory).
-OpenGL still needs a vertex array bound to draw, an empty one.
 
 ## Where the shown camera is said
 

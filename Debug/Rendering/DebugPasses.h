@@ -6,16 +6,17 @@
 #include <entt/entt.hpp>
 
 /**
- * @brief What the systems that draw a debug layer have in common, on top of RenderPasses.
+ * \brief What the systems that draw a debug layer have in common, besides RenderPasses.
  */
 namespace VE::DebugPasses {
 
 /**
- * @brief The frustum whose culling the layer DebugFrustumIntersections shows in a target.
- * @param registry Registry of the target.
- * @param targetEntity Entity of the target, which may have a DebugView.
- * @param target A target whose Viewpoint is one (see RenderPasses::IsViewpoint).
- * @return The frustum of the ShownCullingViewpoint of its DebugView, or of its Viewpoint when that is not a viewpoint.
+ * \brief Finds the frustum that the culling view of a target shows: the one of its DebugView if it has one, otherwise
+ *  the one of its viewpoint.
+ * \param registry The registry of the scene.
+ * \param targetEntity The entity of the target.
+ * \param target The target. Its viewpoint is one: see RenderPasses::IsViewpoint().
+ * \return The frustum, in the world.
  */
 [[nodiscard]] Frustum GetShownCullingFrustum(const entt::registry& registry, entt::entity targetEntity, const RenderTarget& target);
 

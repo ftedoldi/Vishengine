@@ -1,5 +1,7 @@
 #include "GlfwInput.h"
 
+// The _glfwInput functions are the entry points that the platform backends of GLFW call (Libs/glfw/src/internal.h). They take its internal
+// _GLFWwindow*, which points to the same object as GLFWwindow*.
 namespace GlfwInput {
 
 void Press(GLFWwindow* const window, const int key) {

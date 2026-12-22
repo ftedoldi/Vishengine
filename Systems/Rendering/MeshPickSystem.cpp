@@ -6,6 +6,8 @@
 
 #include <utility>
 
+MeshPickSystem::MeshPickSystem(GpuDevice& device) : _meshPicker{device} {}
+
 void MeshPickSystem::Update(entt::registry& registry, RenderContext& context) const {
     auto* const picking{registry.ctx().find<MeshPicking>()};
     if (!picking || !picking->Request) {

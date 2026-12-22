@@ -1,3 +1,4 @@
+#include "DataStructures/Box.h"
 #include "Support/GlmTesting.h"
 
 #include "Core/Raycaster.h"
@@ -22,7 +23,7 @@ std::optional<float> Intersect(const glm::vec3 origin, const glm::vec3 direction
 }
 
 TEST(Raycaster, DefaultRayLooksForwardWithoutDistanceLimit) {
-    const Ray ray{};
+    constexpr Ray ray{};
     EXPECT_VEC3_NEAR(ray.Direction, glm::vec3(0.f, 0.f, -1.f), 0.f);
     EXPECT_EQ(ray.MaxDistance, std::numeric_limits<float>::max());
     EXPECT_TRUE(RaycastHit{}.Entity == entt::null);

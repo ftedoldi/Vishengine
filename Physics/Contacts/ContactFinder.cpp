@@ -1,5 +1,6 @@
 #include "ContactFinder.h"
 
+#include "DataStructures/Plane.h"
 #include "Math/Geometry.h"
 #include "Physics/Colliders/Solid.h"
 #include "Physics/Particles/ParticleConstants.h"
@@ -28,10 +29,11 @@ constexpr float StillTravelInRadii{0.25f};
 
 }
 
-void ContactFinder::Find(const ParticleArrays& particles, const std::span<const FixedParticleMove> fixedParticleMoves, const std::span<const ParticleRange> selfObjects,
-                         const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, const float deltaSeconds) {
+void ContactFinder::Find(const ParticleArrays& particles, const std::size_t usedEnd, const std::span<const FixedParticleMove> fixedParticleMoves,
+                         const std::span<const ParticleRange> selfObjects, const MovingPlanes& planes, const MovingSolids& solids,
+                         const ParticleSolverSettings& settings, const float deltaSeconds) {
     _pairs.clear();
-    _findParticlePairs(particles, fixedParticleMoves, planes, solids, settings, deltaSeconds);
+    _findParticlePairs(particles, usedEnd, fixedParticleMoves, planes, solids, settings, deltaSeconds);
     _findSelfPairs(particles, selfObjects, settings.Substeps);
 }
 
@@ -47,11 +49,11 @@ std::size_t ContactFinder::GetSearchedParticleCount() const {
 
 #pragma endregion
 
-void ContactFinder::_findParticlePairs(const ParticleArrays& particles, const std::span<const FixedParticleMove> fixedParticleMoves, const MovingPlanes& planes,
-                                       const MovingSolids& solids, const ParticleSolverSettings& settings, const float deltaSeconds) {
+void ContactFinder::_findParticlePairs(const ParticleArrays& particles, const std::size_t usedEnd, const std::span<const FixedParticleMove> fixedParticleMoves,
+                                       const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, const float deltaSeconds) {
     _step = {};
     _searchedParticles.clear();
-    _collectMotions(particles, fixedParticleMoves, deltaSeconds);
+    _collectMotions(particles, usedEnd, fixedParticleMoves, deltaSeconds);
     if (_collidingParticles.size() < 2) {
         return;
     }
@@ -69,10 +71,11 @@ void ContactFinder::_findParticlePairs(const ParticleArrays& particles, const st
     _findStoppedPairs(particles);
 }
 
-void ContactFinder::_collectMotions(const ParticleArrays& particles, const std::span<const FixedParticleMove> fixedParticleMoves, const float deltaSeconds) {
+void ContactFinder::_collectMotions(const ParticleArrays& particles, const std::size_t usedEnd, const std::span<const FixedParticleMove> fixedParticleMoves,
+                                    const float deltaSeconds) {
     _collidingParticles.clear();
     _stepMotions.clear();
-    for (auto i{0uz}; i < particles.Positions.size(); ++i) {
+    for (auto i{0uz}; i < usedEnd; ++i) {
         if (particles.Radii[i] > 0.f) {
             _collidingParticles.push_back(static_cast<uint32_t>(i));
             _stepMotions.push_back(particles.Velocities[i] * deltaSeconds);

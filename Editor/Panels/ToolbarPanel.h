@@ -4,18 +4,28 @@
 
 #include <entt/entt.hpp>
 
-// The strip at the top of the editor: gizmo tools on the left, play controls in the middle.
-//
-// The play controls run, pause and step the simulation, through SimulationSettings.
-//
-// It is drawn inside the main editor window, above the dock space, so it always keeps the same height.
+/**
+ * \brief The strip at the top of the editor: the tools of the gizmo, and the controls that run, pause and step the
+ *  simulation. It always has the same height.
+ */
 class ToolbarPanel {
 public:
+    /**
+     * \brief Makes the toolbar.
+     * \param editorState The settings of the gizmo, which the toolbar shows and changes. They outlive the toolbar.
+     */
     explicit ToolbarPanel(EditorState& editorState);
 
-    // Height of the toolbar for the current style.
+    /**
+     * \brief Tells how high the toolbar is, with the current style of ImGui.
+     * \return The height, in pixels.
+     */
     [[nodiscard]] static float GetHeight();
 
+    /**
+     * \brief Lays out the toolbar, in the current window of ImGui.
+     * \param registry The registry of the scene.
+     */
     void Draw(entt::registry& registry);
 
 private:

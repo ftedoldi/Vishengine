@@ -11,8 +11,10 @@
 #include <span>
 #include <vector>
 
-// The arrays of ParticleArrays that the contacts of a substep read and write: spans, because the contacts change the
-// particles, never how many they are. A view: passed by value, as a span.
+/**
+ * \brief What the contacts read and write of the particles of a solver, as in ParticleArrays. It is a view, passed by
+ *  value.
+ */
 struct ContactParticles {
     std::span<glm::vec3> Positions{};
 
@@ -27,15 +29,33 @@ struct ContactParticles {
     std::span<const float> SelfDistances{};
 };
 
-// The contacts of a ParticleSolver in a substep: pushes apart the pairs of the ContactFinder that overlap, and the particles
-// out of the colliders, with friction; then sets the velocities by the restitution. CPU only.
+/**
+ * \brief Solves on the CPU the contacts of a substep: the particles are taken out of each other and of the colliders,
+ *  with friction, and bounce.
+ */
 class ContactSolver {
 public:
-    // Remembers the contacts that pushed, for SolveVelocities().
+    /**
+     * \brief Takes the particles out of each other and of the colliders, with friction. What touched is kept for
+     *  SolveVelocities().
+     * \param particles The particles, after they and the constraints moved them in the substep.
+     * \param found What may touch during the step.
+     * \param planes The planes, where they are in the substep.
+     * \param solids The solids, where they are in the substep.
+     * \param settings How the particles are simulated.
+     * \param substepSeconds The time that passes in the substep, in seconds.
+     */
     void Solve(ContactParticles particles, FoundContacts found, const MovingPlanes& planes, const MovingSolids& solids,
                const ParticleSolverSettings& settings, float substepSeconds);
 
-    // After the velocities of the substep are what the particles did.
+    /**
+     * \brief Makes the particles that touched bounce, as the restitution says. It ends a substep, after Solve().
+     * \param velocities The velocities of the particles, in meters per second. They already have what moved the
+     *  particles in the substep.
+     * \param inverseMasses 1 / the mass of each particle, in 1/kg, 0 for a fixed one.
+     * \param settings How the particles are simulated.
+     * \param substepSeconds The time that passes in the substep, in seconds.
+     */
     void SolveVelocities(std::span<glm::vec3> velocities, std::span<const float> inverseMasses, const ParticleSolverSettings& settings,
                          float substepSeconds);
 

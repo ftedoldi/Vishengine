@@ -1,20 +1,23 @@
 #pragma once
 
 #include "AssetStores/Handle.h"
+#include "AssetStores/MaterialAsset.h"
+#include "AssetStores/MeshAsset.h"
+#include "AssetStores/MeshStore.h"
 
 #include <entt/entt.hpp>
 
 #include <span>
 
-struct MaterialAsset;
-struct MeshAsset;
-class MeshStore;
-
-// The only place that knows which components a visible object is made of: a node in the hierarchy, with a transform and a box,
-// and the mesh entities that draw it (see MeshNode). The models are loaded with it, and the scenes made from code too.
+/**
+ * \brief The only place that knows which components a visible object is made of, whether it comes from a model or from
+ *  code.
+ */
 namespace MeshNodeFactory {
 
-// One of the meshes of a node, with what it looks like.
+/**
+ * \brief One of the meshes of a node, with what it looks like.
+ */
 struct MeshPart {
     Handle<MeshAsset> Shape{};
 
@@ -23,14 +26,22 @@ struct MeshPart {
 
 #pragma region Meshes
 
-// Makes entity a node drawn with parts, whose meshes must be in meshes: adds a mesh entity for each of them, and the box that
-// contains them all. An entity that already has a transform keeps it, and its parent; the others get one at the origin and without
-// parent (see TransformUtils::AddTransform). The meshes follow the node from the next update of TransformSystem.
-// The entity must not be a mesh node yet.
+/**
+ * \brief Makes an entity a node drawn with some meshes, with a box that contains them all. The meshes follow it from
+ *  the next update of the transforms.
+ * \param registry The registry of the scene.
+ * \param entity The entity to draw, which is not a mesh node yet. One without a transform gets one at the origin,
+ *  without a parent.
+ * \param meshes The store that has the meshes.
+ * \param parts The meshes of the node and what they look like, at least one.
+ */
 void AddMeshes(entt::registry& registry, entt::entity entity, const MeshStore& meshes, std::span<const MeshPart> parts);
 
-// Takes the meshes of a node away: its mesh entities are destroyed, and it is no longer a mesh node. It keeps its transform, its
-// box and its place in the hierarchy. Nothing happens to an entity that is not a mesh node.
+/**
+ * \brief Takes the meshes of a node away. It keeps its transform, its box and its place in the hierarchy.
+ * \param registry The registry of the scene.
+ * \param entity The node. Nothing happens to an entity that is not a mesh node.
+ */
 void RemoveMeshes(entt::registry& registry, entt::entity entity);
 
 #pragma endregion

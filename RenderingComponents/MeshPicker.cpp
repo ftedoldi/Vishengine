@@ -1,34 +1,36 @@
 #include "MeshPicker.h"
 
+#include "AssetStores/MaterialAsset.h"
+#include "Components/RenderingComponents.h"
 #include "DataStructures/Frustum.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "RenderingComponents/RenderFormats.h"
+#include "Shaders/GlslShaders/Common/Bindings.h"
 
-#include <glad/gl.h>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <array>
-#include <cassert>
+#include <cstddef>
+#include <span>
 
 namespace {
 
-// The one of TextureDiffuse0 in PickingFragment.glsl.
-constexpr int DiffuseTextureUnit{0};
+// What comes back for the pixel. Identifier: the number of the instance plus one, 0 where nothing is drawn.
+struct PickedPixel {
+    uint32_t Identifier{};
+    float Depth{};
+};
 
 }
 
-MeshPicker::MeshPicker() {
-    glCreateTextures(GL_TEXTURE_2D, 1, &_identifierTexture);
-    glTextureStorage2D(_identifierTexture, 1, GL_R32UI, 1, 1);
-    glCreateTextures(GL_TEXTURE_2D, 1, &_depthTexture);
-    glTextureStorage2D(_depthTexture, 1, GL_DEPTH_COMPONENT32F, 1, 1);
-    glCreateFramebuffers(1, &_framebuffer);
-    glNamedFramebufferTexture(_framebuffer, GL_COLOR_ATTACHMENT0, _identifierTexture, 0);
-    glNamedFramebufferTexture(_framebuffer, GL_DEPTH_ATTACHMENT, _depthTexture, 0);
-}
-
-MeshPicker::~MeshPicker() {
-    glDeleteFramebuffers(1, &_framebuffer);
-    glDeleteTextures(1, &_identifierTexture);
-    glDeleteTextures(1, &_depthTexture);
+MeshPicker::MeshPicker(GpuDevice& device)
+    : _identifierImage{device, {.Width = 1, .Height = 1, .Format = VE::RenderFormats::Identifier, .MipLevels = 1,
+                                .Usage = GpuImageUsage::Sampled | GpuImageUsage::ColorAttachment}},
+      _depthImage{device, {.Width = 1, .Height = 1, .Format = VE::RenderFormats::Depth, .MipLevels = 1,
+                           .Usage = GpuImageUsage::Sampled | GpuImageUsage::DepthAttachment}},
+      _readback{device} {
+    _readback.Reserve(sizeof(PickedPixel));
 }
 
 std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickRequest& request) const {
@@ -41,39 +43,32 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
     const auto view{scene.AcquireView()};
     scene.Cull(view, FrustumUtils::FromMatrix(pixelProjectionMatrix * viewTransform.ToMatrix()), RenderLayer::SceneMeshes, context.Shaders.Culling);
 
+    auto& commands{context.Device.GetCommands()};
+    const std::array colors{&_identifierImage};
+    commands.SetRenderTarget(colors, &_depthImage);
     // 0 means nothing.
-    constexpr std::array<GLuint, 4> noIdentifier{};
-    constexpr float farDepth{1.f};
-    glClearNamedFramebufferuiv(_framebuffer, GL_COLOR, 0, noIdentifier.data());
-    glClearNamedFramebufferfv(_framebuffer, GL_DEPTH, 0, &farDepth);
-    glBindFramebuffer(GL_FRAMEBUFFER, _framebuffer);
-    glViewport(0, 0, 1, 1);
-    glEnable(GL_DEPTH_TEST);
+    commands.ClearRenderTarget({.Color = glm::vec4{0.f}, .Depth = 1.f});
 
-    context.Shaders.Picking.UseProgram();
+    commands.Use(context.Shaders.Picking);
     context.Camera.Set(viewTransform, pixelProjectionMatrix);
     scene.BindForDrawing(view);
-    for (const auto& batch : scene.GetBatches()) {
-        // Not null: GpuScene makes no batch for a material that has been released.
-        const auto* const material{context.Assets.Materials.Get(batch.Material)};
-        assert(material);
-        if (const auto* const textureDiffuse{context.Assets.Textures.Get(material->TextureDiffuse)}) {
-            textureDiffuse->BindTexture(DiffuseTextureUnit);
+    scene.DrawBatches([&](const MaterialAsset& material) {
+        if (const auto* const textureDiffuse{context.Assets.Textures.Get(material.TextureDiffuse)}) {
+            textureDiffuse->Bind(commands, VE::Bindings::TextureDiffuseBinding);
         }
-        GpuScene::DrawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
-    }
-    glBindVertexArray(0);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    });
 
-    GLuint identifier{};
-    glGetTextureImage(_identifierTexture, 0, GL_RED_INTEGER, GL_UNSIGNED_INT, sizeof(identifier), &identifier);
-    if (identifier == 0) {
+    // Both texels with one wait for the GPU.
+    commands.CopyToHost(_identifierImage, 0, 0, 1, 1, _readback, offsetof(PickedPixel, Identifier));
+    commands.CopyToHost(_depthImage, 0, 0, 1, 1, _readback, offsetof(PickedPixel, Depth));
+    context.Device.FlushAndWait();
+    PickedPixel pixel{};
+    _readback.Read(std::as_writable_bytes(std::span{&pixel, 1}));
+    if (pixel.Identifier == 0) {
         return std::nullopt;
     }
 
-    float depth{};
-    glGetTextureImage(_depthTexture, 0, GL_DEPTH_COMPONENT, GL_FLOAT, sizeof(depth), &depth);
-    const auto viewPosition{glm::inverse(projectionMatrix) * glm::vec4{position, depth * 2.f - 1.f, 1.f}};
+    const auto viewPosition{glm::inverse(projectionMatrix) * glm::vec4{position, pixel.Depth, 1.f}};
     const glm::vec3 point{viewTransform.Invert().TransformPosition(glm::vec3{viewPosition} / viewPosition.w)};
-    return RaycastHit{scene.GetInstanceEntity(identifier - 1), glm::length(glm::vec3{viewPosition} / viewPosition.w), point};
+    return RaycastHit{scene.GetInstanceEntity(pixel.Identifier - 1), glm::length(glm::vec3{viewPosition} / viewPosition.w), point};
 }

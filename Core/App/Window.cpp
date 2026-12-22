@@ -1,61 +1,17 @@
 #include "Window.h"
 
-#include "Core/Log.h"
-
-#include <glad/gl.h>
-
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
 #include <stdexcept>
-
-namespace {
-
-const char* DebugSourceName(const GLenum source) {
-    switch (source) {
-        case GL_DEBUG_SOURCE_API:             return "API";
-        case GL_DEBUG_SOURCE_WINDOW_SYSTEM:   return "Window system";
-        case GL_DEBUG_SOURCE_SHADER_COMPILER: return "Shader compiler";
-        case GL_DEBUG_SOURCE_THIRD_PARTY:     return "Third party";
-        case GL_DEBUG_SOURCE_APPLICATION:     return "Application";
-        default:                              return "Other";
-    }
-}
-
-const char* DebugTypeName(const GLenum type) {
-    switch (type) {
-        case GL_DEBUG_TYPE_ERROR:               return "error";
-        case GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR: return "deprecated behavior";
-        case GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR:  return "undefined behavior";
-        case GL_DEBUG_TYPE_PORTABILITY:         return "portability";
-        case GL_DEBUG_TYPE_PERFORMANCE:         return "performance";
-        case GL_DEBUG_TYPE_MARKER:              return "marker";
-        default:                                return "other";
-    }
-}
-
-void GLAPIENTRY MessageCallback(const GLenum source, const GLenum type, const GLuint id, const GLenum severity,
-                                const GLsizei, const GLchar* const message, const void* const) {
-    const auto text{std::format("OpenGL {} {} ({}): {}", DebugSourceName(source), DebugTypeName(type), id, message)};
-    if (type == GL_DEBUG_TYPE_ERROR || severity == GL_DEBUG_SEVERITY_HIGH) {
-        Log::Write(LogLevel::Error, text);
-    } else if (severity == GL_DEBUG_SEVERITY_MEDIUM) {
-        Log::Write(LogLevel::Warning, text);
-    } else {
-        Log::Write(LogLevel::Info, text);
-    }
-}
-
-}
 
 Window::Window(entt::dispatcher& eventDispatcher, int width, int height, const std::string& windowName) : _eventDispatcher{eventDispatcher} {
     if (!glfwInit()) {
         throw std::runtime_error("Failed to initialize GLFW");
     }
 
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    // No graphics API of its own: Vulkan makes the surface of the window (GpuSwapchain).
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     // Created hidden, shown once positioned to avoid a visible jump.
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 
@@ -85,27 +41,6 @@ Window::Window(entt::dispatcher& eventDispatcher, int width, int height, const s
     glfwSetWindowSizeLimits(_window, 800, 500, GLFW_DONT_CARE, GLFW_DONT_CARE);
     glfwShowWindow(_window);
 
-    glfwMakeContextCurrent(_window);
-
-    if (const int version{gladLoadGL(glfwGetProcAddress)}; version == 0){
-        glfwDestroyWindow(_window);
-        _window = nullptr;
-        glfwTerminate();
-        throw std::runtime_error("Failed to initialize GLAD");
-    }
-
-    // Present at the display refresh rate instead of spinning the GPU at hundreds of frames per second.
-    glfwSwapInterval(1);
-
-    glEnable(GL_DEBUG_OUTPUT);
-    // Report messages on the calling thread, right after the call that caused them.
-    glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
-    glDebugMessageCallback(MessageCallback, nullptr);
-    glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, nullptr, GL_FALSE);
-    glEnable(GL_DEPTH_TEST);
-    // Cull faces with vertices in a clockwise order by default
-    glEnable(GL_CULL_FACE);
-
     // Sets the windowComponent user pointer to this so that in the glfw callbacks the pointer to this can be taken
     glfwSetWindowUserPointer(_window, this);
 
@@ -120,9 +55,6 @@ Window::Window(entt::dispatcher& eventDispatcher, int width, int height, const s
             selfWindow->_refreshCallback();
         }
     });
-
-    Log::Info("OpenGL {} on {}", reinterpret_cast<const char*>(glGetString(GL_VERSION)),
-              reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
 
     // Last, when nothing can throw anymore: the destructor, which disconnects it, does not run for a constructor that throws.
     _eventDispatcher.sink<ApplicationEvents::ExitRequestedEvent>().connect<&Window::_onExitRequested>(this);
@@ -146,18 +78,7 @@ bool Window::IsMinimized() const {
 
 #pragma endregion
 
-void Window::Update() const {
-    glfwSwapBuffers(_window);
-}
-
 #pragma region Setters
-
-void Window::SetVSync(const bool isOn) {
-    if (isOn != _isVSyncOn) {
-        glfwSwapInterval(isOn ? 1 : 0);
-        _isVSyncOn = isOn;
-    }
-}
 
 void Window::SetWidth(const int32_t width) {
     _width = width;
@@ -200,6 +121,7 @@ void Window::_setFramebufferSizeCallback() const {
     glfwSetFramebufferSizeCallback(_window, framebufferSizeCallback);
 }
 
+// Enqueued, never triggered: GLFW calls these in the middle of glfwPollEvents().
 void Window::_setMouseButtonCallback() const {
     const auto mouseButtonCallback{[](GLFWwindow* window, const int button, const int action, int) {
         if (const auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {

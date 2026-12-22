@@ -1,10 +1,15 @@
 #pragma once
 
 #include "AssetStores/AssetLibrary.h"
+#include "AssetStores/Handle.h"
 #include "Events/WindowEvents.h"
 #include "FrameClock.h"
 #include "InputManager.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
+#include "Platform/Gpu/Framebuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuSwapchain.h"
+#include "Platform/Gpu/VulkanInstance.h"
 #include "RenderPipeline.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
@@ -19,68 +24,129 @@
 #include <filesystem>
 #include <functional>
 
-// What every application has: the window, the scene, the renderer and the phases of a frame. It knows nothing about the editor.
-// The application (Game, EditorApplication) puts the phases in order, along with its own systems, and runs them with Run().
+/**
+ * \brief What every application has: the window, the scene, the renderer and the phases of a frame. The application
+ *  puts the phases in order, with its own systems between them.
+ */
 class Engine {
 public:
     Engine();
 
-    Engine(const Engine&) = delete;
+    Engine(const Engine&) = delete("its members refer to each other");
 
-    Engine& operator=(const Engine&) = delete;
+    Engine& operator=(const Engine&) = delete("its members refer to each other");
 
-    // Calls frame until the window is closed; also while the window is being resized.
+    /**
+     * \brief Calls a function for every frame until the window is closed, also while the window is being resized. Not
+     *  while it is minimized.
+     * \param frame Makes a frame: it calls the phases, from BeginFrame() to EndFrame().
+     */
     void Run(std::move_only_function<void()> frame);
 
 #pragma region Scene
 
-    // Loads the model at modelPath, falling back to the bundled default scene when it is empty or fails to load, and adds the
-    // default lights.
+    /**
+     * \brief Loads a model as the scene, and adds the default lights. When it cannot be loaded, the default scene
+     *  takes its place.
+     * \param modelPath The file of the model, empty for the default scene.
+     */
     void LoadScene(const std::filesystem::path& modelPath);
 
-    // Adds a model to the scene. Only between two frames.
+    /**
+     * \brief Adds a model to the scene. Only between two frames, or when an event is delivered.
+     * \param modelPath The file of the model.
+     * \return Whether it could be loaded. If not, the reason is in the log.
+     */
     bool ImportModel(const std::filesystem::path& modelPath);
 
-    // Adds a framebuffer with the size of the window, and a color texture.
+    /**
+     * \brief Adds a framebuffer to draw a view on, as large as the window is now.
+     * \return The framebuffer, which lives as long as the engine.
+     */
     Handle<Framebuffer> AddViewportFramebuffer();
 
 #pragma endregion
 
 #pragma region Frame phases
 
-    // ---- The phases of a frame. Each lists its systems in order, and why.
-
-    // What happened outside of the systems since the last frame becomes data: events, time, input. It may create entities.
-    // The time: FrameTime, with the steps that the simulation makes in this frame, as SimulationSettings say.
+    /**
+     * \brief Begins a frame: what happened outside of the systems since the last one becomes data. The events are
+     *  delivered, the input and the time (FrameTime) are up to date. It may wait for the GPU.
+     */
     void BeginFrame();
 
+    /**
+     * \brief Runs the simulation for the time of the frame. The transforms in the world, the lights and the
+     *  projections follow.
+     */
     void Simulate();
 
+    /**
+     * \brief Draws the views of the scene on their framebuffers. After Simulate().
+     */
     void Render();
 
-    // Destroys the dead entities and shows the frame.
+    /**
+     * \brief Ends a frame: destroys the dead entities and shows the image of the window.
+     */
     void EndFrame();
 
 #pragma endregion
 
 #pragma region Getters
 
+    /**
+     * \brief Gives the registry of the scene.
+     * \return The registry, which lives as long as the engine.
+     */
     [[nodiscard]] entt::registry& GetRegistry();
 
-    // What the scene is drawn with, e.g. to make objects from code with MeshShapes and MeshNodeFactory.
+    /**
+     * \brief Gives what the scene is drawn with, e.g. to make objects from code with MeshShapes and MeshNodeFactory.
+     * \return The meshes, the materials and the textures.
+     */
     [[nodiscard]] AssetLibrary& GetAssets();
 
-    // For the systems of the application that split their work among threads.
+    /**
+     * \brief Gives the threads of the engine, for the systems of the application that split their work.
+     * \return The threads.
+     */
     [[nodiscard]] ThreadPool& GetThreadPool();
 
-    // For what is outside of the systems, e.g. the window and the editor.
+    /**
+     * \brief Gives the dispatcher of the events, for what is outside of the systems, e.g. the window and the editor.
+     * \return The dispatcher.
+     */
     [[nodiscard]] entt::dispatcher& GetDispatcher() const;
 
+    /**
+     * \brief Gives the window of the application.
+     * \return The window.
+     */
     [[nodiscard]] const Window& GetWindow() const;
 
+    /**
+     * \brief Gives the GPU device that everything is drawn with.
+     * \return The GPU device.
+     */
+    [[nodiscard]] GpuDevice& GetDevice();
+
+    /**
+     * \brief Gives the images of the window that the frame is shown on.
+     * \return The swapchain of the window.
+     */
+    [[nodiscard]] GpuSwapchain& GetSwapchain();
+
+    /**
+     * \brief Gives the framebuffers that the scene is drawn on.
+     * \return The framebuffers.
+     */
     [[nodiscard]] const FramebufferStore& GetFramebuffers() const;
 
-    // Where the application draws its main view.
+    /**
+     * \brief Tells where the application draws its main view.
+     * \return The framebuffer of the main view.
+     */
     [[nodiscard]] Handle<Framebuffer> GetMainFramebuffer() const;
 
 #pragma endregion
@@ -96,15 +162,19 @@ private:
     void _onMouseScrolled(const WindowsEvents::MouseScrolledEvent& mouseScrolledEvent);
 
     // Declared first so they are destroyed last: everything below refers to the registry and the dispatcher,
-    // and releases GL resources that need the window's GL context.
+    // and releases resources of the GPU that need the device.
     entt::registry _registry{};
 
     // In the registry context, as the other resources.
     entt::dispatcher& _dispatcher{_registry.ctx().emplace<entt::dispatcher>()};
 
-    // The members are values: built in this order by the constructor, destroyed in the opposite one. The window comes before
-    // everything that uses OpenGL, the stores before what refers to them.
+    // The members are values: built in this order by the constructor, destroyed in the opposite one. The window and the device come
+    // before everything that uses the GPU, the stores before what refers to them.
     Window _window;
+
+    GpuDevice _device{GpuPresentation::Window};
+
+    GpuSwapchain _swapchain;
 
     // Prevents re-entrant frames (the window refresh callback can fire while events are being polled).
     bool _isRenderingFrame{false};

@@ -1,7 +1,7 @@
 #include "FramebufferSystem.h"
 
 #include "Components/RenderingComponents.h"
-#include "Platform/Framebuffer.h"
+#include "Platform/Gpu/Framebuffer.h"
 #include "RenderingComponents/RenderPasses.h"
 #include "Resources/ViewportSizes.h"
 

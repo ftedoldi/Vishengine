@@ -1,5 +1,4 @@
 #version 460 core
-#extension GL_ARB_shader_draw_parameters : require
 
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec2 aTexCoord;
@@ -7,9 +6,9 @@ layout (location = 1) in vec2 aTexCoord;
 #include "../Common/Camera.glsl"
 #include "../Common/SceneInstances.glsl"
 
-out vec2 TexCoord;
-flat out uint InstanceIndex;
-flat out uint MaterialIndex;
+layout (location = 0) out vec2 TexCoord;
+layout (location = 1) flat out uint InstanceIndex;
+layout (location = 2) flat out uint MaterialIndex;
 
 void main() {
     TexCoord = aTexCoord;

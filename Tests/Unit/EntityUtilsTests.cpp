@@ -1,3 +1,6 @@
+#include "Components/Relationship.h"
+#include "Coordinates/Transform.h"
+#include "Editor/Components/SelectedTag.h"
 #include "Support/SceneTesting.h"
 
 #include "Components/DeadTag.h"

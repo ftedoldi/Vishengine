@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <random>
+#include <span>
 #include <vector>
 
 namespace {
@@ -342,6 +343,22 @@ TEST(ParticleSolver, TranslatingKeepsTheMotion) {
         return solver.GetPositions()[bob] - solver.GetPositions()[anchor];
     }};
     EXPECT_VEC3_NEAR(simulate({3.f, -2.f, 5.f}), simulate(glm::vec3{0.f}), 1e-4f);
+}
+
+TEST(ParticleSolver, TranslatingMovesWhereTheFixedParticlesAreSent) {
+    const auto bobVelocity{[](const glm::vec3 offset) {
+        ParticleSolver solver{WithoutGravity()};
+        const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+        const auto bob{solver.AddParticle({0.f, 1.f, 0.f}, 1.f)};
+        solver.AddDistanceConstraint(anchor, bob);
+        solver.MoveFixedParticle(anchor, {0.f, 0.1f, 0.f});
+        solver.Translate(offset);
+        solver.Step(Step);
+        EXPECT_VEC3_NEAR(solver.GetPositions()[anchor], offset + glm::vec3(0.f, 0.1f, 0.f), 1e-5f);
+        return solver.GetVelocities()[bob];
+    }};
+    // Pushed as if nothing had been translated: the anchor also leaves from the right place.
+    EXPECT_VEC3_NEAR(bobVelocity({3.f, -2.f, 5.f}), bobVelocity(glm::vec3{0.f}), 1e-2f);
 }
 
 // The positions are floats: the farther from the origin, the larger their smallest step. In a substep a slow particle moves by
@@ -731,6 +748,22 @@ TEST(ParticleSolver, AnObjectWithNothingNearItIsNotSearched) {
     solver.Step(Step);
     EXPECT_EQ(solver.GetSearchedParticleCount(), 216u);
     EXPECT_EQ(solver.GetContactPairCount(), 0u);
+}
+
+TEST(ParticleSolver, AStepWalksNoFurtherThanTheLastParticle) {
+    ParticleSolver solver{};
+    const std::vector<glm::vec3> positions(1000, glm::vec3{0.f});
+    const std::vector<float> inverseMasses(1000, 1.f);
+    const auto many{solver.AddParticles(positions, inverseMasses)};
+    const auto few{solver.AddParticles(std::span{positions}.first(5), std::span{inverseMasses}.first(5))};
+    // The places at least double when they grow: the free ones after the last particle are not walked.
+    EXPECT_GT(solver.GetParticleCount(), 1005u);
+    EXPECT_EQ(solver.GetUsedParticleEnd(), 1005u);
+    // The free ones before a particle still are: the particles are not moved to fill them.
+    solver.RemoveParticles(many);
+    EXPECT_EQ(solver.GetUsedParticleEnd(), 1005u);
+    solver.RemoveParticles(few);
+    EXPECT_EQ(solver.GetUsedParticleEnd(), 0u);
 }
 
 TEST(ParticleSolver, OnlyTheParticlesOfAnObjectThatPassNearAnotherAreSearched) {
@@ -1259,12 +1292,12 @@ TEST(ParticleSolver, AParticleOfAnObjectKeptOutOfItselfGoesNoFurtherThanAPartOfT
     const std::vector positions{glm::vec3{0.f}, glm::vec3{0.f, 50.f, 0.f}};
     const auto object{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.SelfDistance = 0.1f})};
     const auto free{solver.AddParticle({0.f, -50.f, 0.f}, 1.f)};
-    const glm::vec3 fast{60.f, 0.f, 80.f};
+    constexpr glm::vec3 fast{60.f, 0.f, 80.f};
     solver.SetVelocity(object.First, fast);
     solver.SetVelocity(object.First + 1, {3.f, 0.f, 4.f});
     solver.SetVelocity(free, fast);
     solver.Step(Step);
-    const auto limit{VE::Particle::SelfTravelShare * 0.1f * 10.f};
+    constexpr auto limit{VE::Particle::SelfTravelShare * 0.1f * 10.f};
     EXPECT_VEC3_NEAR(solver.GetPositions()[object.First], glm::normalize(fast) * limit, 1e-5f) << "the same way, slower";
     EXPECT_VEC3_NEAR(solver.GetVelocities()[object.First], glm::normalize(fast) * limit / Step, 1e-3f) << "and it stays slower";
     EXPECT_VEC3_NEAR(solver.GetPositions()[object.First + 1], glm::vec3(0.f, 50.f, 0.f) + glm::vec3(3.f, 0.f, 4.f) * Step, 1e-5f) << "slow enough";

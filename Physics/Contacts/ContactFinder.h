@@ -16,18 +16,39 @@
 #include <span>
 #include <vector>
 
-// The pairs of particles that may touch during a step, found once for its substeps, in stages. CPU only. See Docs/Physics.md.
+/**
+ * \brief Finds on the CPU the pairs of particles that may touch during a step, once for all its substeps. See
+ *  Docs/Physics.md.
+ */
 class ContactFinder {
 public:
-    // fixedParticleMoves: where the moved fixed particles go during the step. selfObjects: the ones kept out of themselves.
-    void Find(const ParticleArrays& particles, std::span<const FixedParticleMove> fixedParticleMoves, std::span<const ParticleRange> selfObjects,
-              const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, float deltaSeconds);
+    /**
+     * \brief Finds the pairs of particles that may touch during a step, before it begins. What was found for the step
+     *  before is lost.
+     * \param particles The particles, where they are when the step begins.
+     * \param usedEnd One past the last place that holds a particle: the places from there on are free.
+     * \param fixedParticleMoves The fixed particles that go somewhere during the step.
+     * \param selfObjects The objects whose particles have a ParticleCollision::SelfDistance.
+     * \param planes The planes, which know where they are and where they go.
+     * \param solids The solids, which know where they are and where they go.
+     * \param settings How the particles are simulated.
+     * \param deltaSeconds The time that passes in the step, in seconds.
+     */
+    void Find(const ParticleArrays& particles, std::size_t usedEnd, std::span<const FixedParticleMove> fixedParticleMoves,
+              std::span<const ParticleRange> selfObjects, const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, float deltaSeconds);
 
 #pragma region Getters
 
-    // Of the last step.
+    /**
+     * \brief Gives what was found for the last step.
+     * \return The contacts to look at in each substep. Valid until the next ones are found.
+     */
     [[nodiscard]] FoundContacts GetFound() const;
 
+    /**
+     * \brief Tells how many particles looked for others to touch in the last step.
+     * \return The number of the particles. The ones that only had their own object to touch are not counted.
+     */
     [[nodiscard]] std::size_t GetSearchedParticleCount() const;
 
 #pragma endregion
@@ -88,10 +109,10 @@ private:
     };
 
     // Stages 1 to 6.
-    void _findParticlePairs(const ParticleArrays& particles, std::span<const FixedParticleMove> fixedParticleMoves, const MovingPlanes& planes,
-                            const MovingSolids& solids, const ParticleSolverSettings& settings, float deltaSeconds);
+    void _findParticlePairs(const ParticleArrays& particles, std::size_t usedEnd, std::span<const FixedParticleMove> fixedParticleMoves,
+                            const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, float deltaSeconds);
 
-    void _collectMotions(const ParticleArrays& particles, std::span<const FixedParticleMove> fixedParticleMoves, float deltaSeconds);
+    void _collectMotions(const ParticleArrays& particles, std::size_t usedEnd, std::span<const FixedParticleMove> fixedParticleMoves, float deltaSeconds);
 
     void _chooseSearchedParticles(const ParticleArrays& particles);
 

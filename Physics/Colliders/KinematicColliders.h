@@ -10,12 +10,20 @@
 
 namespace VE::Kinematic {
 
-// Specialized next to each kind (MovingPlanes.h, MovingSolids.h), as std::hash.
+/**
+ * \brief What a kind of collider does when it is moved: written for each kind, next to it. KinematicShape says what it
+ *  has.
+ * \tparam T The kind of collider.
+ */
 template<typename T>
 struct Traits;
 
 }
 
+/**
+ * \brief A kind of collider that can be moved: a value whose VE::Kinematic::Traits have the functions below.
+ * \tparam T The kind of collider.
+ */
 template<typename T>
 concept KinematicShape = std::copyable<T> && std::copyable<typename VE::Kinematic::Traits<T>::Motion> &&
                          requires(const T& start, const T& target, const float part, const glm::vec3 offset, const float seconds) {
@@ -35,46 +43,86 @@ concept KinematicShape = std::copyable<T> && std::copyable<typename VE::Kinemati
     { VE::Kinematic::Traits<T>::MotionBetween(start, target, seconds) } -> std::same_as<typename VE::Kinematic::Traits<T>::Motion>;
 };
 
-// Colliders of one kind that the game moves: one that is moved gets there during the next step, so the particles it meets
-// get its motion. Knows where they are; pushes nothing. See Docs/Physics.md.
+/**
+ * \brief Colliders of one kind that the game moves: one that is moved gets there during the next step, so that the
+ *  particles it meets get its motion. It tells where they are, and pushes nothing. See Docs/Physics.md.
+ * \tparam T The kind of the colliders.
+ */
 template<KinematicShape T>
 class KinematicColliders {
 public:
-    using Motion = typename VE::Kinematic::Traits<T>::Motion;
+    /**
+     * \brief How a collider moves during a step.
+     */
+    using Motion = VE::Kinematic::Traits<T>::Motion;
 
 #pragma region Placement
 
-    // Put there at once: the particles inside are taken out, not thrown.
+    /**
+     * \brief Replaces the colliders. They are there at once: the particles that are then inside are taken out, not
+     *  thrown.
+     * \param colliders The colliders, in the space of the solver.
+     */
     void Set(std::span<const T> colliders);
 
-    // index: in the ones set.
+    /**
+     * \brief Sends a collider somewhere. It gets there during the next step.
+     * \param collider The index of the collider, in the order they were set.
+     * \param target Where the collider goes, in the space of the solver. What cannot change on the way changes at
+     *  once.
+     */
     void Move(uint32_t collider, const T& target);
 
+    /**
+     * \brief Moves all the colliders at once, with the places they are sent to, e.g. when the origin of the solver
+     *  changes.
+     * \param offset How far they go, in meters.
+     */
     void Translate(glm::vec3 offset);
 
 #pragma endregion
 
 #pragma region Steps
 
-    // A step of deltaSeconds begins, from where they are.
+    /**
+     * \brief Begins a step, from where the colliders are.
+     * \param deltaSeconds The time that passes in the step, in seconds, more than 0.
+     */
     void BeginStep(float deltaSeconds);
 
-    // part: 0 at the start of the step, 1 at its end. Returns whether any moved.
+    /**
+     * \brief Puts the colliders that were sent somewhere a part of their way. It is for a step that has begun.
+     * \param progress The part of the step that is done: 0 at its start, 1 at its end.
+     * \return Whether any collider moved.
+     */
     bool Advance(float progress);
 
+    /**
+     * \brief Ends the step: the colliders are where they were sent, and are still.
+     */
     void EndStep();
 
 #pragma endregion
 
 #pragma region Getters
 
-    // In the current substep.
+    /**
+     * \brief Tells where the colliders are now, also during a step.
+     * \return The colliders, in the order they were set. Valid until they are set again.
+     */
     [[nodiscard]] std::span<const T> Get() const;
 
-    // At the end of the step.
+    /**
+     * \brief Tells where the colliders are at the end of the step.
+     * \return The colliders, in the order they were set. Valid until they are set again.
+     */
     [[nodiscard]] std::span<const T> GetTargets() const;
 
-    // Still, out of a step.
+    /**
+     * \brief Tells how the colliders move during the step.
+     * \return The motion of each collider. When no step is under way they are all still. Valid until they are set
+     *  again.
+     */
     [[nodiscard]] std::span<const Motion> GetMotions() const;
 
 #pragma endregion

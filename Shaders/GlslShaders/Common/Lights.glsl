@@ -1,5 +1,8 @@
 // The lights of a lit pass, in the space of its view: written by ScenePassSystem, with the same layout (std140). A float after
 // each vec3, so that the C++ structures have no hidden padding.
+
+#include "Bindings.h"
+
 #define MAX_DIR_LIGHTS 4
 #define MAX_POINT_LIGHTS 16
 
@@ -25,7 +28,7 @@ struct PointLight {
     float Padding;
 };
 
-layout (std140, binding = 2) uniform Lights {
+layout (std140, binding = LightsBinding) uniform Lights {
     // From the world to the shadow map.
     mat4 LightSpaceMatrix;
     DirectionalLight DirLights[MAX_DIR_LIGHTS];

@@ -1,43 +1,78 @@
 #pragma once
 
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuImage.h"
+#include "Platform/Gpu/GpuSampler.h"
+
+#include <assimp/texture.h>
+
 #include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <string>
 
-struct aiTexture;
-
-// An image on the GPU. A texture made by default is empty: binding it binds no texture.
+/**
+ * \brief An image on the GPU and how the shaders sample it. One made by default is empty.
+ */
 class Texture {
 public:
     Texture() = default;
 
-    ~Texture();
-
-    Texture(const Texture&) = delete;
-
-    Texture& operator=(const Texture&) = delete;
-
-    Texture(Texture&& other) noexcept;
-
-    Texture& operator=(Texture&& other) noexcept;
-
 #pragma region Loading
 
-    // The texture of an image file, or why it could not be loaded. Like for embedded textures, the first row is the top of the
-    // image: the texture coordinates are flipped accordingly when a model is imported.
-    [[nodiscard]] static std::expected<Texture, std::string> FromFile(const std::filesystem::path& path);
+    /**
+     * \brief Makes the texture of an image file. Its first row is the top of the image.
+     * \param device The GPU device. It outlives the texture.
+     * \param path The path to the file.
+     * \return The texture, or why it could not be loaded.
+     */
+    [[nodiscard]] static std::expected<Texture, std::string> FromFile(GpuDevice& device, const std::filesystem::path& path);
 
-    // The texture of an image that is inside a model file, or why it could not be loaded.
-    [[nodiscard]] static std::expected<Texture, std::string> FromEmbedded(const aiTexture* texture);
+    /**
+     * \brief Makes the texture of an image that is inside the file of a model. Its first row is the top of the image.
+     * \param device The GPU device. It outlives the texture.
+     * \param texture The image, as Assimp gives it. It is not needed after the call.
+     * \return The texture, or why it could not be loaded.
+     */
+    [[nodiscard]] static std::expected<Texture, std::string> FromEmbedded(GpuDevice& device, const aiTexture* texture);
 
 #pragma endregion
 
-    void BindTexture(uint32_t textureUnit) const;
+    /**
+     * \brief Makes the next draws find the texture at a sampler number. An empty one binds nothing.
+     * \param commands The commands of the draws.
+     * \param binding A sampler number of Bindings.h.
+     */
+    void Bind(GpuCommands& commands, uint32_t binding) const;
+
+#pragma region Getters
+
+    /**
+     * \brief Gives the image of the texture.
+     * \return The image, empty when the texture is.
+     */
+    [[nodiscard]] const GpuImage& GetImage() const;
+
+    /**
+     * \brief Tells how the shaders sample the texture.
+     * \return The sampler. It means nothing for an empty texture.
+     */
+    [[nodiscard]] GpuSampler GetSampler() const;
+
+    /**
+     * \brief Tells whether the texture has no image.
+     * \return Whether the texture is empty.
+     */
+    [[nodiscard]] bool IsEmpty() const;
+
+#pragma endregion
 
 private:
     // The texels are rows of channelCount bytes, without padding.
-    [[nodiscard]] static std::expected<Texture, std::string> _fromTexels(int width, int height, int channelCount, const uint8_t* texels);
+    [[nodiscard]] static std::expected<Texture, std::string> _fromTexels(GpuDevice& device, int width, int height, int channelCount, const uint8_t* texels);
 
-    uint32_t _id{0};
+    GpuImage _image{};
+
+    GpuSampler _sampler{};
 };

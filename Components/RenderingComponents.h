@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AssetStores/Handle.h"
+#include "Platform/Gpu/Framebuffer.h"
 
 #include "entt/entt.hpp"
 
@@ -10,9 +11,9 @@
 #include <optional>
 #include <string_view>
 
-class Framebuffer;
-
-// What can be drawn: each layer is drawn by a system.
+/**
+ * \brief What a view can show. Each layer is drawn on its own.
+ */
 enum class RenderLayer : uint8_t {
     SceneMeshes,
     ShadowCasters,
@@ -23,41 +24,66 @@ enum class RenderLayer : uint8_t {
 };
 
 /**
- * @brief The layer whose enumerator is written as name, as in a model file.
- * @param name The name of an enumerator of RenderLayer, e.g. "DebugFrustumIntersections".
- * @return Nothing when no layer has that name.
+ * \brief Finds the layer with a name, as a model file writes it.
+ * \param name The name of an enumerator of RenderLayer, such as "DebugFrustumIntersections".
+ * \return The layer, or nothing when none has that name.
  */
 [[nodiscard]] std::optional<RenderLayer> FindRenderLayer(std::string_view name);
 
+/**
+ * \brief A set of layers.
+ */
 struct RenderLayers {
     std::bitset<32> Bits{};
 
+    /**
+     * \brief Makes a set of layers.
+     * \param layers The layers in the set.
+     * \return The set.
+     */
     [[nodiscard]] static RenderLayers Of(std::initializer_list<RenderLayer> layers);
 
 #pragma region Layers
 
+    /**
+     * \brief Adds a layer to the set. One that is there already changes nothing.
+     * \param layer The layer to add.
+     */
     void Add(RenderLayer layer);
 
+    /**
+     * \brief Tells whether a layer is in the set.
+     * \param layer The layer to look for.
+     * \return Whether the layer is in the set.
+     */
     [[nodiscard]] bool Contains(RenderLayer layer) const;
 
 #pragma endregion
 };
 
-// An image of the scene to be drawn in every frame.
+/**
+ * \brief An image of the scene that is drawn in every frame.
+ */
 struct RenderTarget {
     Handle<Framebuffer> Output{};
 
-    // The viewpoint is the entity (camera, light, etc.) from which the scene is to be drawn, and culled.
+    /**
+     * \brief The entity the scene is seen from: a camera, a light. Only what is in its frustum is drawn.
+     */
     entt::entity Viewpoint{entt::null};
 
     RenderLayers Layers{};
 };
 
-// On a mesh node, or a mesh entity: the layers that do not draw its meshes, which the others draw. The ground of a forest, for
-// one, is not colored by DebugFrustumIntersections: it is never culled, and would cover the image.
+/**
+ * \brief On a mesh node or a mesh entity: the layers that do not draw its meshes, such as the culling view for the
+ *  ground, which is never culled and would cover the image.
+ */
 struct HiddenInLayers {
     RenderLayers Layers{};
 };
 
-// This tag is used to define that a certain target can have lights.
+/**
+ * \brief Marks a target whose scene is lit.
+ */
 struct LitPassTag {};

@@ -1,3 +1,11 @@
+#include "Components/BoundingBox.h"
+#include "Components/Transforms/RelativeTransform.h"
+#include "Components/Transforms/TransformDirtyFlag.h"
+#include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/Transform.h"
+#include "Core/Raycaster.h"
+#include "DataStructures/Box.h"
+#include "DataStructures/Frustum.h"
 #include "Support/GlmTesting.h"
 #include "Support/SceneTesting.h"
 

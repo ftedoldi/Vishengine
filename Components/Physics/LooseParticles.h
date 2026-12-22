@@ -2,18 +2,29 @@
 
 #include <glm/vec3.hpp>
 
-// A block of particles that nothing links, which collide with everything: marbles, sand. Made again when replaced
-// (PhysicsFactory, registry.replace()): writing into it does nothing.
+/**
+ * \brief A block of particles around its entity that nothing links, and that collide with everything: marbles, sand.
+ *  Made again when replaced (PhysicsFactory, registry.replace()): writing into it does nothing.
+ */
 struct LooseParticles {
-    // Along the X, Y and Z axes of the entity.
+    /**
+     * \brief How many particles the block has along the X, the Y and the Z of the entity, at least 1.
+     */
     glm::uvec3 Counts{6, 6, 6};
 
-    // Of each particle, in meters.
+    /**
+     * \brief The radius of each particle, in meters, more than 0.
+     */
     float Radius{0.1f};
 
-    // Of each particle, in kilograms.
+    /**
+     * \brief The mass of each particle, in kilograms, more than 0.
+     */
     float Mass{0.05f};
 
-    // Simulated on the GPU instead of the CPU: see PhysicsSystem. For many particles that the game does not read, as debris.
+    /**
+     * \brief Whether they are simulated on the GPU, for many particles that the game does not read, as debris. They
+     *  then do not touch the objects that are simulated on the CPU.
+     */
     bool IsOnGpu{false};
 };

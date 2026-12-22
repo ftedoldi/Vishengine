@@ -1,77 +1,132 @@
 #pragma once
 
+#include "Physics/Colliders/TriangleBvh.h"
+
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 
 #include <variant>
 
-class TriangleBvh;
-
 #pragma region Shapes
 
-// Each kind of solid has only its own sizes, in its own space: its axes are the ones of the world turned by the rotation of the solid.
-
+/**
+ * \brief A sphere.
+ */
 struct SolidSphere {
+    /**
+     * \brief The radius of the sphere, in meters.
+     */
     float Radius{0.5f};
 };
 
+/**
+ * \brief A box.
+ */
 struct SolidBox {
-    // Half its sides.
+    /**
+     * \brief Half the length of its sides, along each axis, in meters.
+     */
     glm::vec3 HalfExtents{0.5f};
 };
 
-// A cylinder along its Y axis, with a half sphere at each end.
+/**
+ * \brief A cylinder along the Y axis, with a half sphere at each end.
+ */
 struct SolidCapsule {
+    /**
+     * \brief The radius of the cylinder and of the half spheres, in meters.
+     */
     float Radius{0.5f};
 
-    // Half the length of its axis, between the centers of its two half spheres.
+    /**
+     * \brief Half the distance between the centers of the two half spheres, in meters.
+     */
     float HalfLength{0.f};
 };
 
-// The triangles of a mesh, each with two sides: a surface, with nothing inside. See FindContact().
+/**
+ * \brief The triangles of a mesh, each with two sides: a surface, with nothing inside.
+ */
 struct SolidMesh {
-    // How much larger than its triangles it is.
+    /**
+     * \brief How much larger than its triangles it is, more than 0.
+     */
     float Scale{1.f};
 
-    // Kept alive by who made the solid.
+    /**
+     * \brief The triangles, in the space of the solid before it is scaled. They outlive the solid. Null for none:
+     *  nothing touches it.
+     */
     const TriangleBvh* Triangles{};
 };
 
-// The shaders know each kind by its place here: see ParticleColliders.glsl.
+/**
+ * \brief The shape of a solid: one of these kinds. It is around the center of the solid, along its axes, which turn
+ *  with it.
+ */
 using SolidShape = std::variant<SolidSphere, SolidBox, SolidCapsule, SolidMesh>;
 
 #pragma endregion
 
-// A solid that the colliding particles stay out of. Only who put it there moves it.
+/**
+ * \brief A solid that the colliding particles stay out of. Nothing pushes it: only who put it there moves it.
+ */
 struct Solid {
     SolidShape Shape{};
 
-    // Of its center.
+    /**
+     * \brief The place of its center, in meters, in the same space as the particles.
+     */
     glm::vec3 Position{0.f};
 
     glm::quat Rotation{0.f, 0.f, 0.f, 1.f};
 };
 
-// How far a point is from the surface of a solid, and which way is out.
+/**
+ * \brief How far a point is from the surface of a solid, and which way is out.
+ */
 struct SurfaceDistance {
-    // Out of the solid, from the point of its surface that is the nearest.
+    /**
+     * \brief The direction out of the solid, from the point of its surface that is the nearest. Of length 1, in the
+     *  space that the solid is in.
+     */
     glm::vec3 WayOut{};
 
-    // From that point of the surface to the point, along WayOut: negative inside.
+    /**
+     * \brief How far the point is from there, in meters, negative inside.
+     */
     float Distance{};
 };
 
 #pragma region Shape queries
 
-// A mesh has no inside: the distance to its nearest point, never negative.
+/**
+ * \brief Finds how far a point is from the surface of a solid. A mesh has no inside: the distance from it is never
+ *  negative.
+ * \param solid The solid.
+ * \param point The point, in the same space as the solid.
+ * \return The distance and the way out. The distance is the largest float for a mesh without triangles.
+ */
 [[nodiscard]] SurfaceDistance FindSurfaceDistance(const Solid& solid, glm::vec3 point);
 
-// Of a particle of this radius that went from `from` to `to` in a substep, as the solid sees it. A sphere, a box, a capsule:
-// FindSurfaceDistance(to). A mesh: its side is the one where the particle was, so one that went through a triangle is taken
-// back; it is looked for only as far as the particle went, plus its radius. See Docs/Physics.md.
+/**
+ * \brief Finds how far a particle that moved in a substep is from the surface of a solid. If it went through a mesh,
+ *  the way out is the side it came from.
+ * \param solid The solid, where it is now.
+ * \param from Where the center of the particle was when the substep began, as seen from the solid: the motion of the
+ *  solid is left out.
+ * \param to Where the center of the particle is, in the same space as the solid.
+ * \param radius The radius of the particle, in meters. A mesh is looked for no further than this plus the way of the
+ *  particle.
+ * \return The distance of the center and the way out. The distance is the largest float when a mesh is not near.
+ */
 [[nodiscard]] SurfaceDistance FindContact(const Solid& solid, glm::vec3 from, glm::vec3 to, float radius);
 
-// How far from its center a solid reaches, at the most.
+/**
+ * \brief Finds how far from its center a solid reaches, at the most.
+ * \param solid The solid.
+ * \return The distance, in meters, 0 for a mesh without triangles.
+ */
 [[nodiscard]] float FindReach(const Solid& solid);
 
 #pragma endregion

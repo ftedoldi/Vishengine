@@ -1,3 +1,5 @@
+#include "DataStructures/Box.h"
+#include "DataStructures/Plane.h"
 #include "Support/GlmTesting.h"
 
 #include "DataStructures/Frustum.h"
@@ -95,7 +97,7 @@ TEST(Frustum, DefaultFrustumRejectsNothing) {
 
 TEST(Frustum, FromAnOrthographicMatrix) {
     // A box: 10 x 6 wide, from 1 to 20 units in front of (100, 0, 0).
-    const auto view{glm::translate(glm::mat4{1.f}, glm::vec3{-100.f, 0.f, 0.f})};
+    constexpr auto view{glm::translate(glm::mat4{1.f}, glm::vec3{-100.f, 0.f, 0.f})};
     const auto frustum{FrustumUtils::FromMatrix(glm::ortho(-5.f, 5.f, -3.f, 3.f, 1.f, 20.f) * view)};
     const Box volume{{95.f, -3.f, -20.f}, {105.f, 3.f, -1.f}};
     std::mt19937 random{77};

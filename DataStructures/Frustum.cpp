@@ -23,7 +23,7 @@ Frustum FromMatrix(const glm::mat4& viewProjectionMatrix) {
         ExtractPlane(r3 - r0),  // right
         ExtractPlane(r1 + r3),  // bottom
         ExtractPlane(r3 - r1),  // top
-        ExtractPlane(r2 + r3),  // near
+        ExtractPlane(r2),       // near: z from 0 to 1 in clip space
         ExtractPlane(r3 - r2),  // far
     }};
 }
@@ -32,7 +32,7 @@ Frustum FromMatrix(const glm::mat4& viewProjectionMatrix) {
 
 bool IntersectsFrustum(const Box& box, const Frustum& frustum) {
     for (uint32_t i{0}; i < 6; i++) {
-        glm::vec3 normal{frustum.Planes[i].Normal};
+        const glm::vec3 normal{frustum.Planes[i].Normal};
 
         // Find the positive vertex (corner most aligned with normal).
         auto p{box.Min};

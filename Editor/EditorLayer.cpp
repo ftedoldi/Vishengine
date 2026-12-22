@@ -1,5 +1,6 @@
 #include "EditorLayer.h"
 
+#include "Editor/Panels/IPanel.h"
 #include "Editor/UI/EditorTheme.h"
 #include "Editor/UI/EditorWidgets.h"
 #include "Events/ApplicationEvents.h"
@@ -59,11 +60,12 @@ void ControlRow(const char* const action, const char* const keys) {
 
 }
 
-EditorLayer::EditorLayer(const FramebufferStore* const framebuffers, const EditorViewports& viewports, const std::filesystem::path& assetsRoot)
+EditorLayer::EditorLayer(const FramebufferStore* const framebuffers, ImageTextures* const textures, const EditorViewports& viewports,
+                         const std::filesystem::path& assetsRoot)
     : _toolbar{_editorState},
-      _scene{framebuffers, viewports.Scene, _editorState},
+      _scene{framebuffers, textures, viewports.Scene, _editorState},
       _contentBrowser{assetsRoot},
-      _debugFramebufferPanel{framebuffers, viewports.CullingDebug} {}
+      _debugFramebufferPanel{framebuffers, textures, viewports.CullingDebug} {}
 
 void EditorLayer::OnRender(entt::dispatcher& dispatcher, entt::registry& registry) {
     // The scene panel sets them again if it is visible.
@@ -256,7 +258,7 @@ void EditorLayer::_drawAboutPopup() {
         ImGui::PushFont(nullptr, EditorTheme::FontSize * 1.6f);
         ImGui::TextUnformatted("Vishengine");
         ImGui::PopFont();
-        ImGui::TextColored(EditorTheme::Colors::TextMuted, "A C++20 / OpenGL 4.6 engine with an ECS architecture.");
+        ImGui::TextColored(EditorTheme::Colors::TextMuted, "A C++26 / Vulkan 1.3 engine with an ECS architecture.");
         ImGui::Spacing();
         ImGui::Text("Dear ImGui %s", IMGUI_VERSION);
         ImGui::TextColored(EditorTheme::Colors::TextMuted, "Built with EnTT, GLFW, GLM, Assimp, ImGuizmo and stb.");

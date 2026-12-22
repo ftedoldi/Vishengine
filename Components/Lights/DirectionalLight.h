@@ -2,20 +2,35 @@
 
 #include <glm/glm.hpp>
 
+/**
+ * \brief A light that shines the same way everywhere, as the sun: along the -Z of its entity, whose position does not
+ *  matter.
+ */
 struct DirectionalLight {
     glm::vec3 Diffuse{};
     glm::vec3 Specular{};
     glm::vec3 Ambient{};
 
-    // A directional light has no real position: its shadow viewpoint is kept this far behind the active camera,
-    // opposite to the light direction, so the shadow map always covers the area around the camera.
+    /**
+     * \brief How far behind the active camera, against the direction of the light, the shadows are seen from, in world
+     *  units.
+     */
     float ShadowDistance{100.f};
 
-    // Half the width/height (in world units) of the area covered by the shadow map, centered on the camera.
+    /**
+     * \brief Half the width and the height of the area that has shadows, in world units. The active camera is in the
+     *  middle.
+     */
     float ShadowHalfExtent{50.f};
 
-    // Depth range of the shadow projection, measured from the shadow viewpoint along the light direction.
-    // The far plane should be at least 2 * ShadowDistance to cover as much behind the camera as in front of it.
+    /**
+     * \brief How far from where the shadows are seen from they begin, along the direction of the light, in world
+     *  units.
+     */
     float ShadowNearPlane{1.f};
+
+    /**
+     * \brief How far they end. At least twice ShadowDistance, to cover as much beyond the camera as before it.
+     */
     float ShadowFarPlane{200.f};
 };

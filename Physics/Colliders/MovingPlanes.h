@@ -5,32 +5,67 @@
 
 #include <glm/vec3.hpp>
 
-// How a plane is moved by the game: see KinematicShape.
+/**
+ * \brief How a plane goes from a place to another, both in the space of the solver.
+ */
 template<>
 struct VE::Kinematic::Traits<Plane> {
-    // How fast the surface of a plane goes along its normal during a step, where a position is: dot(Gradient, position) + Offset.
-    // It depends on the position when the plane turns: near the line it turns around the surface is slow, far from it fast.
+    /**
+     * \brief How fast the surface of a plane goes along its normal, in meters per second: dot(Gradient, position) +
+     *  Offset where a position is. When the plane turns it is not the same everywhere.
+     */
     struct Motion {
         glm::vec3 Gradient{};
 
         float Offset{};
     };
 
-    // A part of the way from start to target: the plane turns around the line where the two meet.
+    /**
+     * \brief Finds where a plane is on its way. It turns around the line where the two ends of the way meet.
+     * \param start Where the plane starts from.
+     * \param target Where the plane goes. It turns by less than a right angle.
+     * \param part The part of the way that is done: 0 at the start, 1 at the target.
+     * \return The plane there.
+     */
     [[nodiscard]] static Plane PlaceBetween(const Plane &start, const Plane &target, float part);
 
+    /**
+     * \brief Moves a plane without turning it.
+     * \param plane The plane.
+     * \param offset How far it goes, in meters.
+     * \return The plane there.
+     */
     [[nodiscard]] static Plane Translated(const Plane &plane, glm::vec3 offset);
 
-    // Turned by more than a right angle, no plane between the two is a part of the way: it is put at target at once.
+    /**
+     * \brief Finds where a plane is as soon as it is sent somewhere: there at once when it turns by a right angle or
+     *  more, because no plane is between the two.
+     * \param start Where the plane is.
+     * \param target Where the plane is sent.
+     * \return The target when the plane is there at once, the start when it goes there during the step.
+     */
     [[nodiscard]] static Plane PlaceOnMove(const Plane &start, const Plane &target);
 
+    /**
+     * \brief Tells whether a plane has nowhere to go. The two places are compared exactly.
+     * \param start Where the plane starts from.
+     * \param target Where the plane goes.
+     * \return Whether they are the same place.
+     */
     [[nodiscard]] static bool IsStill(const Plane &start, const Plane &target);
 
-    // The height of a position above the plane goes from the one above start to the one above target: the surface rises there by
-    // the difference, in seconds.
+    /**
+     * \brief Finds how the surface of a plane moves on its way.
+     * \param start Where the plane starts from.
+     * \param target Where the plane goes.
+     * \param seconds How long the way takes, in seconds, more than 0.
+     * \return The motion of the surface along the normal.
+     */
     [[nodiscard]] static Motion MotionBetween(const Plane &start, const Plane &target, float seconds);
 };
 
-// Planes that the particles stay above: dot(Normal, position) + Distance >= radius. A moving plane throws what it meets
-// but does not carry it.
+/**
+ * \brief Planes that the particles stay above: dot(Normal, position) + Distance >= radius. One that moves throws what
+ *  it meets, but does not carry what lies on it.
+ */
 using MovingPlanes = KinematicColliders<Plane>;

@@ -4,23 +4,39 @@
 #include <string_view>
 #include <vector>
 
-// A named timing of the Profiler.
+/**
+ * \brief How long a part of the program takes.
+ */
 struct ProfilerEntry {
     std::string Name{};
 
-    // The most recent sample.
+    /**
+     * \brief The last time that was recorded.
+     */
     float LastMilliseconds{};
 
-    // Exponential moving average, which is far easier to read than per-frame values.
+    /**
+     * \brief An average that follows the last times, easier to read than each of them.
+     */
     float AverageMilliseconds{};
 };
 
-// Collects named timings (CPU scopes, GPU queries) so they can be inspected in the editor instead of being printed
-// every frame. Entries keep the order in which they were first recorded.
+/**
+ * \brief Keeps by name how long the parts of the program take, on the CPU and on the GPU, for who shows it.
+ */
 class Profiler {
 public:
+    /**
+     * \brief Records how long a part of the program took.
+     * \param name The name of the part. The times with the same name go in one entry.
+     * \param milliseconds The time, in milliseconds.
+     */
     static void Record(std::string_view name, float milliseconds);
 
+    /**
+     * \brief Gives what was recorded.
+     * \return One entry for each name, in the order in which the names were first recorded.
+     */
     [[nodiscard]] static const std::vector<ProfilerEntry>& GetEntries();
 
 private:

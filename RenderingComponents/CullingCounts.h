@@ -3,15 +3,18 @@
 #include <cstdint>
 
 /**
- * @brief How much of the scene a culling kept, as GpuScene::ReadCullingCounts() reads it. As a resource: the culling shown in the
- * last target drawn with the layer DebugFrustumIntersections (see DebugView), written by DebugPassSystem.
+ * \brief How much of the scene a culling kept. As a resource, it is of the culling that a debug view showed last.
  */
 struct CullingCounts {
-    // Every instance that the layer of the culling draws, and the ones kept.
+    /**
+     * \brief Every instance that the layer of the culling draws.
+     */
     uint32_t Instances{};
     uint32_t KeptInstances{};
 
-    // The triangles of all the instances, and of the ones kept.
+    /**
+     * \brief The triangles of all the instances.
+     */
     uint64_t Triangles{};
     uint64_t KeptTriangles{};
 };

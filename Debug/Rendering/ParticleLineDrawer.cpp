@@ -1,54 +1,59 @@
 #include "ParticleLineDrawer.h"
 
-#include "Platform/Paths.h"
-#include "Debug/Draw/ParticleLines.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Shaders/GlslShaders/Common/Bindings.h"
+
+#include <cstddef>
+#include <cstdint>
 
 namespace {
-
-// Where the shader finds each buffer.
-constexpr GLuint PositionBinding{0};
-constexpr GLuint PreviousPositionBinding{1};
-constexpr GLuint RadiusBinding{2};
-constexpr GLuint ConstraintBinding{3};
 
 // The ends of the line of a constraint, and of the three lines of the cross of a particle.
 constexpr uint32_t VerticesPerConstraint{2};
 constexpr uint32_t VerticesPerParticle{6};
 
+// The block PushConstants of ParticleLinesVertex.glsl (std140): a number takes the four bytes after a vec3.
+struct ParticleLineConstants {
+    glm::mat4 ViewProjection{};
+    glm::vec3 Origin{};
+    float Alpha{};
+    glm::vec3 Color{};
+    uint32_t AreCrosses{};
+};
+
+static_assert(offsetof(ParticleLineConstants, Origin) == 64 && offsetof(ParticleLineConstants, Alpha) == 76 &&
+              offsetof(ParticleLineConstants, Color) == 80 && offsetof(ParticleLineConstants, AreCrosses) == 92 &&
+              sizeof(ParticleLineConstants) == 96);
+
 }
 
-ParticleLineDrawer::ParticleLineDrawer()
-    : _shader{Paths::GetShadersDirectory() / "Debug/ParticleLinesVertex.glsl", Paths::GetShadersDirectory() / "Debug/debug_fragment.glsl"} {
-    glCreateVertexArrays(1, &_vao);
-}
-
-ParticleLineDrawer::~ParticleLineDrawer() {
-    glDeleteVertexArrays(1, &_vao);
-}
+ParticleLineDrawer::ParticleLineDrawer(GpuDevice& device, const GpuPipeline& pipeline) : _device{device}, _pipeline{pipeline} {}
 
 void ParticleLineDrawer::Draw(const ParticleLines& lines, const Transform& viewTransform, const glm::mat4& projectionMatrix) const {
-    if (lines.PositionBuffer == 0 || (lines.ParticleCount == 0 && lines.ConstraintCount == 0)) {
+    if (lines.PositionBuffer == nullptr || (lines.ParticleCount == 0 && lines.ConstraintCount == 0)) {
         return;
     }
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PositionBinding, lines.PositionBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, PreviousPositionBinding, lines.PreviousPositionBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, RadiusBinding, lines.RadiusBuffer);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ConstraintBinding, lines.ConstraintBuffer);
+    auto& commands{_device.GetCommands()};
+    commands.BindStorageBuffer(VE::Bindings::ParticleLinePositionBinding, *lines.PositionBuffer);
+    commands.BindStorageBuffer(VE::Bindings::ParticleLinePreviousPositionBinding, *lines.PreviousPositionBuffer);
+    commands.BindStorageBuffer(VE::Bindings::ParticleLineRadiusBinding, *lines.RadiusBuffer);
+    if (lines.ConstraintBuffer != nullptr) {
+        commands.BindStorageBuffer(VE::Bindings::ParticleLineConstraintBinding, *lines.ConstraintBuffer);
+    }
 
-    _shader.UseProgram();
-    _shader.SetUniformMat4("ViewProjection", projectionMatrix * viewTransform.ToMatrix());
-    _shader.SetUniformVec3("Origin", lines.Origin);
-    _shader.SetUniformFloat("Alpha", lines.Alpha);
-    glBindVertexArray(_vao);
-    if (lines.ConstraintCount > 0 && lines.ConstraintBuffer != 0) {
-        _shader.SetBool("AreCrosses", false);
-        _shader.SetUniformVec3("DebugColor", lines.ConstraintColor);
-        glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(lines.ConstraintCount * VerticesPerConstraint));
+    commands.Use(_pipeline);
+    ParticleLineConstants constants{.ViewProjection = projectionMatrix * viewTransform.ToMatrix(), .Origin = lines.Origin, .Alpha = lines.Alpha};
+    if (lines.ConstraintCount > 0 && lines.ConstraintBuffer != nullptr) {
+        constants.AreCrosses = 0;
+        constants.Color = lines.ConstraintColor;
+        commands.SetPushConstants(constants);
+        commands.Draw(lines.ConstraintCount * VerticesPerConstraint);
     }
     if (lines.ParticleCount > 0) {
-        _shader.SetBool("AreCrosses", true);
-        _shader.SetUniformVec3("DebugColor", lines.ParticleColor);
-        glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(lines.ParticleCount * VerticesPerParticle));
+        constants.AreCrosses = 1;
+        constants.Color = lines.ParticleColor;
+        commands.SetPushConstants(constants);
+        commands.Draw(lines.ParticleCount * VerticesPerParticle);
     }
-    glBindVertexArray(0);
 }

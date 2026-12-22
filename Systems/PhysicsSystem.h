@@ -2,10 +2,19 @@
 
 #include "Components/Physics/ParticleBody.h"
 #include "AssetStores/Handle.h"
+#include "AssetStores/MeshAsset.h"
+#include "AssetStores/MeshStore.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Plane.h"
 #include "Physics/Colliders/MovingSolids.h"
+#include "Physics/Colliders/Solid.h"
+#include "Physics/Colliders/TriangleBvh.h"
+#include "Physics/Constraints/DistanceConstraint.h"
+#include "Physics/Gpu/GpuParticleSolver.h"
+#include "Physics/Particles/ParticleRange.h"
 #include "Physics/Particles/ParticleSolver.h"
+#include "Resources/PhysicsSettings.h"
+#include "Resources/PhysicsState.h"
 
 #include <entt/entt.hpp>
 #include <glm/vec3.hpp>
@@ -15,23 +24,23 @@
 #include <span>
 #include <vector>
 
-class GpuParticleSolver;
-class MeshStore;
-class TriangleBvh;
-struct MeshAsset;
-struct GpuParticlesToDraw;
-struct PhysicsSettings;
-struct PhysicsState;
-
-// Simulates Rope, Cloth and LooseParticles in fixed steps, against the colliders. Objects are on the CPU solver, or on the GPU
-// one when they ask for it (IsOnGpu). Publishes where they are, and the colliders, in PhysicsState. Runs before TransformSystem.
-// See Docs/Physics.md.
+/**
+ * \brief Simulates the ropes, the cloths and the loose particles in fixed steps, against the colliders, and says where
+ *  it left them. It runs before TransformSystem. See Docs/Physics.md.
+ */
 // reads: Rope, Cloth, LooseParticles, PlaneCollider, SphereCollider, BoxCollider, CapsuleCollider, MeshCollider, MeshNode, Mesh, RelativeTransform, Relationship,
 //        FrameTime (resource), PhysicsSettings (resource)
 // writes: ParticleBody, ClothShapes (resource), PhysicsState (resource)
 class PhysicsSystem {
 public:
-    // gpuSolver and meshes may be null, and must outlive the system. Only the system adds to gpuSolver.
+    /**
+     * \brief Makes the system, which from now on follows the changes of the registry.
+     * \param registry The registry of the scene. It outlives the system.
+     * \param gpuSolver Simulates the objects that ask for the GPU. Null to have them on the CPU too. It outlives the
+     *  system, and nothing else adds to it.
+     * \param meshes The store of the meshes, for the mesh colliders, which stop nothing when it is null. It outlives
+     *  the system.
+     */
     explicit PhysicsSystem(entt::registry& registry, GpuParticleSolver* gpuSolver = nullptr, const MeshStore* meshes = nullptr);
 
     ~PhysicsSystem();
@@ -44,9 +53,17 @@ public:
 
     PhysicsSystem& operator=(PhysicsSystem&&) = delete("connected to the signals of the registry by its address");
 
+    /**
+     * \brief Makes the objects that are new or whose description changed, then the steps of this frame, and says where
+     *  their particles are to be drawn.
+     * \param registry The registry of the scene.
+     */
     void Update(entt::registry& registry);
 
-    // The CPU one. For the tests and the tools.
+    /**
+     * \brief Gives the solver of the objects that are simulated on the CPU. For the tests and the tools.
+     * \return The solver. It lives as long as the system.
+     */
     [[nodiscard]] const ParticleSolver& GetSolver() const;
 
 private:
