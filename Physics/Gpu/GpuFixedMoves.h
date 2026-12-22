@@ -37,6 +37,17 @@ public:
     void Add(uint32_t particle, glm::vec3 start, glm::vec3 target);
 
     /**
+     * \brief Forgets where some particles go, as when they are removed.
+     * \param particles The particles, whether they go somewhere or not.
+     */
+    void Remove(ParticleRange particles);
+
+    /**
+     * \brief Forgets where all the particles go, as when a step moves nothing: they stay where they are.
+     */
+    void Clear();
+
+    /**
      * \brief Moves where the particles come from and where they go, e.g. when the origin of the solver changes.
      * \param offset How far, in meters.
      */

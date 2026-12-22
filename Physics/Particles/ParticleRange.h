@@ -10,6 +10,13 @@ struct ParticleRange {
     uint32_t First{0};
 
     uint32_t Count{0};
+
+    /**
+     * \brief Tells whether a particle is one of the object.
+     * \param particle The index of the particle.
+     * \return Whether its place is one of these.
+     */
+    [[nodiscard]] constexpr bool Contains(uint32_t particle) const;
 };
 
 /**
@@ -21,3 +28,7 @@ struct ConstraintRange {
 
     uint32_t Count{0};
 };
+
+constexpr bool ParticleRange::Contains(const uint32_t particle) const {
+    return particle >= First && particle < First + Count;
+}

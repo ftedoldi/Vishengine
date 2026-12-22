@@ -70,6 +70,7 @@ void GpuParticleSolver::RemoveParticles(const ParticleRange particles) {
                                       .SelfDistance = mirror.GetSelfDistances()[particles.First]};
     _contacts.OnRemoved(collision, particles.Count);
     _particles.Remove(particles);
+    _fixedMoves.Remove(particles);
     _constraints.FreeParticleColors(particles);
     _particleRanges.Free(particles.First, particles.Count);
 }
@@ -116,6 +117,7 @@ void GpuParticleSolver::Step(const float deltaSeconds) {
         _particles.KeepPreviousPositions();
     }
     if (!(deltaSeconds > 0.f) || _settings.Substeps == 0) {
+        _fixedMoves.Clear();
         return;
     }
     if (hasParticles) {

@@ -27,6 +27,14 @@ void GpuFixedMoves::Add(const uint32_t particle, const glm::vec3 start, const gl
     _moves.push_back({.Start = start, .Particle = particle, .Target = target});
 }
 
+void GpuFixedMoves::Remove(const ParticleRange particles) {
+    std::erase_if(_moves, [&](const Move& move) { return particles.Contains(move.Particle); });
+}
+
+void GpuFixedMoves::Clear() {
+    _moves.clear();
+}
+
 void GpuFixedMoves::Translate(const glm::vec3 offset) {
     for (Move& move : _moves) {
         move.Start += offset;
@@ -39,7 +47,7 @@ uint32_t GpuFixedMoves::GetCount() const {
 }
 
 bool GpuFixedMoves::ContainsAnyOf(const ParticleRange particles) const {
-    return std::ranges::any_of(_moves, [&](const Move& move) { return move.Particle >= particles.First && move.Particle < particles.First + particles.Count; });
+    return std::ranges::any_of(_moves, [&](const Move& move) { return particles.Contains(move.Particle); });
 }
 
 #pragma endregion
@@ -71,7 +79,7 @@ void GpuFixedMoves::EndStep(GpuParticleBuffers& particles) {
     for (const Move& move : _moves) {
         particles.SetFixedPosition(move.Particle, move.Target);
     }
-    _moves.clear();
+    Clear();
 }
 
 #pragma endregion

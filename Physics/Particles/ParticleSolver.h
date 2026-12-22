@@ -161,7 +161,8 @@ public:
 
     /**
      * \brief Simulates the particles for a time. What was sent somewhere is there at the end.
-     * \param deltaSeconds The time that passes, in seconds. With 0 the step does nothing.
+     * \param deltaSeconds The time that passes, in seconds. With 0, or without substeps, nothing moves, and the fixed
+     *  particles that were sent somewhere have to be sent again.
      */
     void Step(float deltaSeconds);
 

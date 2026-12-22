@@ -492,6 +492,27 @@ TEST_F(GpuPhysicsSystemTest, ARopeHangsFromItsEntityWhereverItGoes) {
     EXPECT_LE(glm::distance(GpuParticlesOf(rope).back(), glm::vec3(0.f, 5.f, 0.f)), 2.01f) << "it hangs from there";
 }
 
+TEST_F(GpuPhysicsSystemTest, TheEffectsFollowTheirEntitiesAlsoAfterStepsWithoutSubsteps) {
+    // Kept out of itself: it is carried as a whole when its entity jumps.
+    auto kept{SmallCloth};
+    kept.CollidesWithItself = true;
+    const auto cloth{MakeCloth(Transform{{3.f, 0.f, 0.f}}, kept)};
+    const auto rope{MakeRope({0.f, 0.f, 0.f})};
+    Frame();
+    ChangeSettings([](PhysicsSettings& settings) { settings.Substeps = 0; });
+    for (int frame{1}; frame <= 3; ++frame) {
+        Move(rope, Transform{{0.f, 0.1f * static_cast<float>(frame), 0.f}});
+        Move(cloth, Transform{{3.f, static_cast<float>(frame), 0.f}});
+        Frame();
+    }
+    EXPECT_EQ(GpuParticlesOf(rope).front(), glm::vec3{0.f}) << "nothing moves";
+
+    ChangeSettings([](PhysicsSettings& settings) { settings.Substeps = 10; });
+    Frame();
+    EXPECT_VEC3_NEAR(GpuParticlesOf(rope).front(), glm::vec3(0.f, 0.3f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(GpuParticlesOf(cloth).front(), glm::vec3(2.5f, 3.f, 0.f), 1e-5f) << "its corner";
+}
+
 TEST_F(GpuPhysicsSystemTest, TheClothsAreDrawnAsOnTheCpu) {
     MakeRope({-5.f, 0.f, 0.f});
     const auto hanging{MakeCloth(Transform{{0.f, 3.f, 0.f}}, SmallCloth)};

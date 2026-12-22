@@ -45,6 +45,8 @@ void ParticleSolver::RemoveParticles(const ParticleRange particles) {
         _particles.SelfDistances[i] = 0.f;
     }
     std::erase_if(_selfObjects, [&](const ParticleRange object) { return object.First == particles.First; });
+    // Or they would move what takes their places.
+    std::erase_if(_fixedParticleMoves, [&](const FixedParticleMove& move) { return particles.Contains(move.Particle); });
     _constraints.FreeParticleColors(particles);
     _particleRanges.Free(particles.First, particles.Count);
 }
@@ -104,6 +106,8 @@ void ParticleSolver::MoveSolid(const uint32_t solid, const Solid& target) {
 
 void ParticleSolver::Step(const float deltaSeconds) {
     if (!(deltaSeconds > 0.f) || _settings.Substeps == 0) {
+        // Who holds the fixed particles sends them again before each step: kept, the moves would pile up.
+        _fixedParticleMoves.clear();
         return;
     }
     _contactFinder.Find(_particles, GetUsedParticleEnd(), _fixedParticleMoves, _selfObjects, _planes, _solids, _settings, deltaSeconds);

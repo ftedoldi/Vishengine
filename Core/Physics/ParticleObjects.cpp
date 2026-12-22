@@ -56,9 +56,7 @@ void ParticleObjects::Add(const entt::entity entity, const ParticleShape& shape,
 }
 
 void ParticleObjects::Remove(const ParticleRange particles) {
-    std::erase_if(_anchors, [&](const Anchor& anchor) {
-        return anchor.Particle >= particles.First && anchor.Particle < particles.First + particles.Count;
-    });
+    std::erase_if(_anchors, [&](const Anchor& anchor) { return particles.Contains(anchor.Particle); });
     std::erase_if(_held, [&](const HeldObject& held) { return held.Particles.First == particles.First; });
     std::erase_if(_free, [&](const FreeObject& free) { return free.FirstParticle == particles.First; });
 }

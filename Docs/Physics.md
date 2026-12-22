@@ -216,6 +216,8 @@ contacts undoing what the constraints did, and a step cost twice as much.
   they hold or meet gets their motion (a floor that rises throws what is on it; a solid also carries what lies on it, as
   much as the friction holds). A plane turned by more than a right angle is put there at once.
   The whole motion of a frame happens in its first step. Pulling a rope by 5 m in a step is 300 m/s: it flies, as a real one would.
+- A step that moves nothing (no time, or no substeps) forgets where the fixed particles were sent, and so does removing them: who
+  holds them sends them again before each step. Kept, the moves would pile up, and one would move what takes a freed place.
 - A plane that moves faster than a sphere is thick in a substep (120 m/s for 10 cm) launches too fast and scrambles a pile: measured
   124 m/s for a floor at 90.
 - A solver with nothing to simulate still makes its step for the colliders: a floor that moved before the first cloth came is where it

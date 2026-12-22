@@ -433,6 +433,42 @@ TEST_F(GpuParticleSolverTest, AFixedParticleThatStaysWhereItIsRunsNoShader) {
     EXPECT_EQ(Solver->ReadPositions()[0], glm::vec3(1.f, 2.5f, 3.f));
 }
 
+TEST_F(GpuParticleSolverTest, WhatTakesThePlaceOfAFixedParticleThatWasSentSomewhereStaysWhereItIsPut) {
+    Solver->SetSettings({.Gravity = glm::vec3{0.f}});
+    const auto before{AddParticle(*Solver, glm::vec3{0.f}, 0.f)};
+    const auto removed{AddParticle(*Solver, {1.f, 0.f, 0.f}, 0.f)};
+    const auto after{AddParticle(*Solver, {2.f, 0.f, 0.f}, 0.f)};
+    Solver->MoveFixedParticle(before, {0.f, 5.f, 0.f});
+    Solver->MoveFixedParticle(removed, {1.f, 5.f, 0.f});
+    Solver->MoveFixedParticle(after, {2.f, 5.f, 0.f});
+    Solver->RemoveParticles({.First = removed, .Count = 1});
+    const auto next{AddParticle(*Solver, {1.f, 0.f, 3.f}, 1.f)};
+    ASSERT_EQ(next, removed);
+    Solver->Step(Step);
+    EXPECT_EQ(Solver->ReadPositions()[next], glm::vec3(1.f, 0.f, 3.f));
+    EXPECT_EQ(Solver->ReadPositions()[before], glm::vec3(0.f, 5.f, 0.f)) << "the others still go";
+    EXPECT_EQ(Solver->ReadPositions()[after], glm::vec3(2.f, 5.f, 0.f)) << "the others still go";
+}
+
+TEST_F(GpuParticleSolverTest, AfterAStepThatMovesNothingAFixedParticleHasToBeSentAgain) {
+    const auto anchor{AddParticle(*Solver, glm::vec3{0.f}, 0.f)};
+    Solver->SetSettings({.Substeps = 0});
+    Solver->MoveFixedParticle(anchor, {1.f, 0.f, 0.f});
+    Solver->Step(Step);
+    Solver->SetSettings({});
+    Solver->Step(Step);
+    EXPECT_EQ(Solver->ReadPositions()[anchor], glm::vec3{0.f}) << "without substeps";
+
+    Solver->MoveFixedParticle(anchor, {2.f, 0.f, 0.f});
+    Solver->Step(0.f);
+    Solver->Step(Step);
+    EXPECT_EQ(Solver->ReadPositions()[anchor], glm::vec3{0.f}) << "without time";
+
+    Solver->MoveFixedParticle(anchor, {3.f, 0.f, 0.f});
+    Solver->Step(Step);
+    EXPECT_EQ(Solver->ReadPositions()[anchor], glm::vec3(3.f, 0.f, 0.f));
+}
+
 TEST_F(GpuParticleSolverTest, TranslatingKeepsTheMotion) {
     OnBoth([](auto& solver) { static_cast<void>(AddRope(solver, glm::vec3{0.f}, 10)); });
     Simulate(0.5f);

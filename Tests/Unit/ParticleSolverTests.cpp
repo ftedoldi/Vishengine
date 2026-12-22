@@ -331,6 +331,42 @@ TEST(ParticleSolver, AFixedParticleMovedDuringAStepPullsAtItsVelocity) {
     EXPECT_NEAR(bobVelocity(false), 0.f, 0.06f);
 }
 
+TEST(ParticleSolver, WhatTakesThePlaceOfAFixedParticleThatWasSentSomewhereStaysWhereItIsPut) {
+    ParticleSolver solver{WithoutGravity()};
+    const auto before{solver.AddFixedParticle(glm::vec3{0.f})};
+    const auto removed{solver.AddFixedParticle({1.f, 0.f, 0.f})};
+    const auto after{solver.AddFixedParticle({2.f, 0.f, 0.f})};
+    for (const auto anchor : {before, removed, after}) {
+        solver.MoveFixedParticle(anchor, solver.GetPositions()[anchor] + glm::vec3{0.f, 5.f, 0.f});
+    }
+    solver.RemoveParticles({.First = removed, .Count = 1});
+    const auto next{solver.AddParticle({1.f, 0.f, 3.f}, 1.f)};
+    ASSERT_EQ(next, removed);
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetPositions()[next], glm::vec3(1.f, 0.f, 3.f));
+    EXPECT_EQ(solver.GetPositions()[before], glm::vec3(0.f, 5.f, 0.f)) << "the others still go";
+    EXPECT_EQ(solver.GetPositions()[after], glm::vec3(2.f, 5.f, 0.f)) << "the others still go";
+}
+
+TEST(ParticleSolver, AfterAStepThatMovesNothingAFixedParticleHasToBeSentAgain) {
+    ParticleSolver solver{WithoutGravity(0)};
+    const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+    solver.MoveFixedParticle(anchor, {1.f, 0.f, 0.f});
+    solver.Step(Step);
+    solver.SetSettings(WithoutGravity());
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetPositions()[anchor], glm::vec3{0.f}) << "without substeps";
+
+    solver.MoveFixedParticle(anchor, {2.f, 0.f, 0.f});
+    solver.Step(0.f);
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetPositions()[anchor], glm::vec3{0.f}) << "without time";
+
+    solver.MoveFixedParticle(anchor, {3.f, 0.f, 0.f});
+    solver.Step(Step);
+    EXPECT_EQ(solver.GetPositions()[anchor], glm::vec3(3.f, 0.f, 0.f));
+}
+
 TEST(ParticleSolver, TranslatingKeepsTheMotion) {
     const auto simulate{[](const glm::vec3 offset) {
         ParticleSolver solver{};

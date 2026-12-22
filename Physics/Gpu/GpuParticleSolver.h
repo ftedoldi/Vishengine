@@ -115,7 +115,8 @@ public:
     /**
      * \brief Simulates the particles for a time, without waiting for the GPU. What was sent somewhere is there at the
      *  end.
-     * \param deltaSeconds The time that passes, in seconds. With 0 nothing moves.
+     * \param deltaSeconds The time that passes, in seconds. With 0, or without substeps, nothing moves, and the fixed
+     *  particles that were sent somewhere have to be sent again.
      */
     void Step(float deltaSeconds);
 
