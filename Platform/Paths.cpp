@@ -92,6 +92,7 @@ std::filesystem::path GetFontsDirectory() {
 
 #pragma region Conversions
 
+// On Windows path::string() is in another encoding, and may throw.
 std::string ToUtf8(const std::filesystem::path& path) {
     try {
         const auto text{path.u8string()};

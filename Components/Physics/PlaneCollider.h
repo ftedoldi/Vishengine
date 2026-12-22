@@ -1,5 +1,7 @@
 #pragma once
 
-// A plane that the particles cannot go through, e.g. a floor: it goes through the position of its entity, and they stay on the side of its
-// Y axis. It follows its entity.
+/**
+ * \brief A plane that the particles cannot go through, e.g. a floor. It goes through the position of its entity and
+ *  follows it, and the particles stay on the side of its Y.
+ */
 struct PlaneCollider {};

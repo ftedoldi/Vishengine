@@ -9,14 +9,25 @@
 
 #include <optional>
 
-/// @brief Finds the mesh that is seen in a pixel of a view, also through the transparent parts of the textures.
+/**
+ * \brief Finds the mesh that is seen in a pixel of a view, also through the transparent parts of the textures.
+ */
 class MeshPicker {
 public:
+    /**
+     * \brief Makes the picker.
+     * \param device The GPU device. It outlives the picker.
+     */
     explicit MeshPicker(GpuDevice& device);
 
-    /// @pre The scene of context is up to date: see GpuScene::Update().
-    /// @return Where the mesh was hit, with its entity. None if nothing is there.
-    /// @note Waits for the GPU.
+    /**
+     * \brief Finds the mesh that is seen in a pixel. It waits for the GPU, and leaves other things bound for drawing
+     *  than there were.
+     * \param context What the rendering systems share. Its scene is up to date: see GpuScene::Update().
+     * \param request The view and the pixel to look in.
+     * \return Where the mesh was hit, in the world, with its entity and how far it is from the viewpoint. Nothing if
+     *  no mesh is there.
+     */
     [[nodiscard]] std::optional<RaycastHit> Pick(RenderContext& context, const PickRequest& request) const;
 
 private:

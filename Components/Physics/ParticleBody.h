@@ -2,13 +2,18 @@
 
 #include "Physics/Particles/ParticleRange.h"
 
-// Where the particles and the constraints of an entity are in a solver of PhysicsSystem, which adds this component when it makes them,
-// and frees them when it goes.
+/**
+ * \brief Where the particles and the constraints of an entity are in the simulation. Only the physics adds it, and
+ *  they go with it.
+ */
 struct ParticleBody {
     ParticleRange Particles{};
 
     ConstraintRange Constraints{};
 
-    // In which of the two solvers of PhysicsSystem: the ranges of one mean nothing in the other.
+    /**
+     * \brief Whether they are simulated on the GPU. The ranges of the GPU mean nothing on the CPU, and the other way
+     *  around.
+     */
     bool IsOnGpu{false};
 };

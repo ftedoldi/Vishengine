@@ -9,19 +9,30 @@
 #include <filesystem>
 #include <memory>
 
-// The editor: an engine, the systems that only an editor needs, and the user interface.
+/**
+ * \brief The editor: an engine, the systems that only an editor needs, and the user interface.
+ */
 class EditorApplication {
 public:
+    /**
+     * \brief Opens the window and loads the scene. The simulation is paused until the user starts it.
+     * \param modelPath The file of the model to edit, empty for the default scene.
+     */
     explicit EditorApplication(const std::filesystem::path& modelPath = {});
 
     EditorApplication(const EditorApplication&) = delete;
 
     EditorApplication& operator=(const EditorApplication&) = delete;
 
-    // Runs the main loop until the window is closed.
+    /**
+     * \brief Runs the editor until the window is closed.
+     */
     void Run();
 
-    // For who looks at what the editor did, as the tests do.
+    /**
+     * \brief Gives the engine, for who looks at what the editor did, as the tests do.
+     * \return The engine, which lives as long as the editor.
+     */
     [[nodiscard]] Engine& GetEngine();
 
 private:

@@ -3,7 +3,10 @@
 #include "AssetStores/Handle.h"
 #include "AssetStores/MeshAsset.h"
 
-// The shape of the entity: several entities can have the same. Changed with registry.replace() or patch(). See MeshStore.
+/**
+ * \brief The shape of an entity. Several entities can have the same. Change it with registry.replace() or patch():
+ *  writing into it is not noticed.
+ */
 struct Mesh {
     Handle<MeshAsset> Value{};
 };

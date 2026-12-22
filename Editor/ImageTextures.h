@@ -9,19 +9,32 @@
 
 #include <cstdint>
 
-/// @brief The images of the GPU as ImGui::Image() shows them.
+/**
+ * \brief The images of the GPU as ImGui::Image() shows them.
+ */
 class ImageTextures {
 public:
+    /**
+     * \brief Makes it without images.
+     * \param device The GPU device. It outlives the textures.
+     */
     explicit ImageTextures(GpuDevice& device);
 
-    /// @brief The texture id of an image, whose top left corner has the texture coordinates {0, 0}.
-    /// @return Valid until the next frame.
+    /**
+     * \brief Gives an image to ImGui. Its top left corner has the texture coordinates {0, 0}.
+     * \param image The image to show.
+     * \return The texture, valid until the next frame.
+     */
     [[nodiscard]] ImTextureID Get(const GpuImage& image);
 
-    /// @brief At the start of a frame: forgets the images that the frame before did not show.
+    /**
+     * \brief Forgets the images that the last frame did not show. Called at the start of a frame.
+     */
     void RemoveUnused();
 
-    /// @brief Forgets every image, before ImGuiVulkanBackend::Shutdown().
+    /**
+     * \brief Forgets every image, before ImGuiVulkanBackend::Shutdown(). It waits for the GPU.
+     */
     void Release();
 
 private:

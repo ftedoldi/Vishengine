@@ -3,15 +3,23 @@
 #include <filesystem>
 #include <optional>
 
-// Drag and drop of assets between the editor panels.
+/**
+ * \brief Drag and drop of the assets between the panels of the editor.
+ */
 namespace EditorDragDrop {
 
 #pragma region Drag and drop
 
-// Call right after an item: makes it a source that drags a model file.
+/**
+ * \brief Lets the user drag a model file from an item of ImGui. Called right after the item.
+ * \param modelPath The file of the model.
+ */
 void ModelSource(const std::filesystem::path& modelPath);
 
-// Call right after an item: makes it accept model files. Returns the file in the frame in which it is dropped.
+/**
+ * \brief Lets the user drop a model file on an item of ImGui. Called right after the item.
+ * \return The file, in the frame in which it is dropped. Nothing in the others.
+ */
 [[nodiscard]] std::optional<std::filesystem::path> AcceptModel();
 
 #pragma endregion

@@ -8,9 +8,16 @@
 #include <cstdint>
 #include <optional>
 
-/// @brief Measures how long the GPU takes for some commands. A result is there a few frames later, and nothing waits for it.
+/**
+ * \brief Measures how long the GPU takes for some commands. A result is there a few frames later, and nothing waits
+ *  for it.
+ */
 class GpuTimer {
 public:
+    /**
+     * \brief Makes a timer without a result. On a GPU that cannot measure time it never has one, and the log says it.
+     * \param device The GPU device. It outlives the timer.
+     */
     explicit GpuTimer(GpuDevice& device);
 
     ~GpuTimer();
@@ -25,14 +32,23 @@ public:
 
 #pragma region Measurement
 
-    /// @brief What is measured begins here: outside of the scope of a render target, which ends.
+    /**
+     * \brief Begins what is measured. It ends the drawing on the render target, and the next draw goes on with it.
+     */
     void Begin();
 
+    /**
+     * \brief Ends what is measured, which must have been begun.
+     */
     void End();
 
 #pragma endregion
 
-    /// @brief The most recent result. None until the GPU has made one, or ever on a GPU whose queue writes no timestamps.
+    /**
+     * \brief Tells how long the commands took in the last measurement whose result is there.
+     * \return The time, in milliseconds. None before the first result, which never comes on a GPU that cannot measure
+     *  time.
+     */
     [[nodiscard]] std::optional<float> GetLatestMilliseconds() const;
 
 private:

@@ -13,46 +13,86 @@
 #include <span>
 #include <vector>
 
-/// @brief Commands with the same material, which are drawn by one call: only the textures are bound between a batch and the next.
+/**
+ * \brief Commands with the same material, which are drawn by one call: only the textures are bound between a batch and
+ *  the next.
+ */
 struct DrawBatch {
     Handle<MaterialAsset> Material{};
     uint32_t FirstCommand{};
     uint32_t CommandCount{};
 };
 
-/// @brief The draw commands of a scene, one for each drawable, in batches, with what the shaders read of the drawables and of the materials.
+/**
+ * \brief What a scene is drawn from: a command for each drawable, in batches, and what the shaders read of the
+ *  drawables and of the materials.
+ */
 class SceneDrawList {
 public:
+    /**
+     * \brief Makes a list with nothing to draw.
+     * \param device The GPU device. It outlives the list.
+     */
     explicit SceneDrawList(GpuDevice& device);
 
 #pragma region Changes
 
-    /// @brief Makes the commands and the batches again. Needed when the drawables change, or how many instances they have.
+    /**
+     * \brief Makes the commands and the batches again. Needed when the drawables change, or how many instances they
+     *  have.
+     * \param drawables The drawables, by ID. The ones without instances, or whose mesh or material is gone, are not
+     *  drawn.
+     * \param meshes The store of the meshes.
+     * \param materials The store of the materials.
+     */
     void Rebuild(std::span<const Drawable> drawables, const MeshStore& meshes, const MaterialStore& materials);
 
-    /// @brief Only the bounds of the meshes. Needed when a mesh changes shape.
-    /// @pre The drawables are the ones of the last Rebuild().
+    /**
+     * \brief Takes only the bounds of the meshes again. Needed when a mesh changes shape.
+     * \param drawables The drawables of the last Rebuild(), by ID.
+     * \param meshes The store of the meshes.
+     */
     void UpdateBounds(std::span<const Drawable> drawables, const MeshStore& meshes);
 
-    /// @brief Only the materials of the batches. Needed when a material changes.
+    /**
+     * \brief Takes only the materials of the batches again. Needed when a material changes.
+     * \param materials The store of the materials, which still has the ones of the last Rebuild().
+     */
     void UpdateMaterials(const MaterialStore& materials);
 
 #pragma endregion
 
 #pragma region Getters
 
-    /// @brief The ones with a two-sided material are last, as they were when the commands were made.
+    /**
+     * \brief Gives the batches, one for each material.
+     * \return The batches. The ones with a two-sided material are last, as they were at the last Rebuild().
+     */
     [[nodiscard]] const std::vector<DrawBatch>& GetBatches() const;
 
+    /**
+     * \brief Tells how many commands there are.
+     * \return The number of commands: one for each drawable that is drawn.
+     */
     [[nodiscard]] uint32_t GetCommandCount() const;
 
-    /// @brief A VE::Scene::DrawCommand for each drawable with instances, all of them with none visible.
+    /**
+     * \brief Gives the commands as they are before anything is found to be visible.
+     * \return A VE::Scene::DrawCommand for each, with no instances. Without storage until there is something to draw.
+     */
     [[nodiscard]] const GpuBuffer& GetCommandTemplateBuffer() const;
 
-    /// @brief A VE::Scene::DrawableInfo for each drawable, by ID.
+    /**
+     * \brief Gives what the shaders read of the drawables.
+     * \return A VE::Scene::DrawableInfo for each, by ID. Without storage until there is something to draw.
+     */
     [[nodiscard]] const GpuBuffer& GetDrawableInfoBuffer() const;
 
-    /// @brief A VE::Scene::MaterialData for each batch.
+    /**
+     * \brief Gives what the shaders read of the materials.
+     * \return A VE::Scene::MaterialData for each batch, in their order. Without storage until there is something to
+     *  draw.
+     */
     [[nodiscard]] const GpuBuffer& GetMaterialBuffer() const;
 
 #pragma endregion

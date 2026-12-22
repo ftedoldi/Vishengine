@@ -20,11 +20,19 @@
 #include <optional>
 #include <vector>
 
-/// @brief The entities with a Mesh, a Material and a WorldTransform, mirrored on the GPU, which decides for each view what to draw.
-/// @note It follows the signals of the registry: the components must be changed with registry.patch() or replace().
+/**
+ * \brief The entities with a Mesh, a Material and a WorldTransform, on the GPU, which decides for each view what to
+ *  draw. The components must be changed with registry.patch() or registry.replace().
+ */
 class GpuScene {
 public:
-    /// @param device It outlives the scene, as the registry and the stores.
+    /**
+     * \brief Makes the scene with the entities that are there, and from now on follows the registry.
+     * \param registry The registry of the scene. It outlives this object.
+     * \param device The GPU device. It outlives the scene.
+     * \param meshes The store of the meshes. It outlives the scene.
+     * \param materials The store of the materials. It outlives the scene.
+     */
     GpuScene(entt::registry& registry, GpuDevice& device, const MeshStore& meshes, const MaterialStore& materials);
 
     ~GpuScene();
@@ -39,48 +47,88 @@ public:
 
 #pragma region Frame
 
-    /// @brief Sends what changed since the last call. Once in a frame, before culling.
+    /**
+     * \brief Takes what changed since the last call. To be called once in a frame, before anything is culled.
+     */
     void Update();
 
-    /// @brief A view that has not been used yet since the last Update(). They are numbered from 0.
+    /**
+     * \brief Gives a view that has not been used yet since the last Update().
+     * \return The number of the view. They are numbered from 0.
+     */
     [[nodiscard]] std::size_t AcquireView();
 
-    /// @brief Finds the instances inside a frustum, for a view (any number).
-    /// @param cullingShader RenderShaders::Culling.
+    /**
+     * \brief Finds what is inside a frustum, for a view. No view is bound for drawing any more.
+     * \param view The number of the view: one that was acquired, or any other small number.
+     * \param frustum The frustum to look in, in the world.
+     * \param cullingShader The pipeline that finds it: RenderShaders::Culling.
+     */
     void Cull(std::size_t view, const Frustum& frustum, const GpuPipeline& cullingShader);
 
-    /// @brief The next draws are of what the last Cull() of a view found. Cull() ends it, also of another view.
+    /**
+     * \brief Makes the next draws be of what the last Cull() of a view found, until the next Cull() of any view.
+     * \param view The number of a view that has been culled.
+     */
     void BindForDrawing(std::size_t view);
 
-    /// @brief Draws the view that is bound, with the pipeline in use, a batch after the other.
-    /// @param bindTextures Called before each batch with its material. The rest of the material is on the GPU.
+    /**
+     * \brief Draws the view that is bound, with the pipeline in use, a batch after the other.
+     * \tparam BindTextures A callable that takes a material.
+     * \param bindTextures Called before each batch with its material, to bind the textures. The shaders have the rest
+     *  of the material already.
+     */
     template<std::invocable<const MaterialAsset&> BindTextures>
     void DrawBatches(const BindTextures& bindTextures) const;
 
-    /// @brief Draws the view that is bound, with the pipeline in use, for a pass that needs no textures.
+    /**
+     * \brief Draws the view that is bound, with the pipeline in use, for a pass that needs no textures.
+     */
     void DrawWithoutTextures() const;
 
 #pragma endregion
 
 #pragma region Getters
 
-    /// @brief The ones with a two-sided material are last, as they were when the commands were made.
+    /**
+     * \brief Gives what the scene is drawn in: a batch for each material.
+     * \return The batches. The ones with a two-sided material are last, as they were when the batches were made. Valid
+     *  until the next Update().
+     */
     [[nodiscard]] const std::vector<DrawBatch>& GetBatches() const;
 
+    /**
+     * \brief Tells how many different pairs of a mesh and a material the scene draws.
+     * \return The number of pairs, as of the last Update().
+     */
     [[nodiscard]] uint32_t GetCommandCount() const;
 
+    /**
+     * \brief Tells how many entities the scene draws.
+     * \return The number of entities.
+     */
     [[nodiscard]] uint32_t GetInstanceCount() const;
 
-    /// @brief The entity of an instance, by its index on the GPU. Valid until the scene changes.
+    /**
+     * \brief Finds the entity of an instance, as the shaders number them.
+     * \param index The index of the instance, less than GetInstanceCount().
+     * \return The entity. The index is its own until the scene changes.
+     */
     [[nodiscard]] entt::entity GetInstanceEntity(uint32_t index) const;
 
-    /// @brief Number of instances sent to the GPU by the last Update().
+    /**
+     * \brief Tells how many instances the last Update() sent to the GPU.
+     * \return The number of instances, also of the ones that were sent without a change.
+     */
     [[nodiscard]] uint32_t GetUploadedInstanceCount() const;
 
 #pragma endregion
 
-    /// @brief The entities that passed the last culling of a view: for tests and debugging.
-    /// @note Waits for the GPU.
+    /**
+     * \brief Reads which entities passed the last culling of a view: for tests and debugging. It waits for the GPU.
+     * \param view The number of the view.
+     * \return The entities. None if the view has never been culled.
+     */
     [[nodiscard]] std::vector<entt::entity> ReadVisibleEntities(std::size_t view) const;
 
 private:

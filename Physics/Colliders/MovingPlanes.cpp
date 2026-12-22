@@ -27,6 +27,8 @@ bool PlaneTraits::IsStill(const Plane& start, const Plane& target) {
     return start.Normal == target.Normal && start.Distance == target.Distance;
 }
 
+// The height of a position above the plane goes from the one above start to the one above target: the surface rises
+// there by the difference, in seconds.
 PlaneTraits::Motion PlaneTraits::MotionBetween(const Plane& start, const Plane& target, const float seconds) {
     return {.Gradient = (start.Normal - target.Normal) / seconds, .Offset = (start.Distance - target.Distance) / seconds};
 }

@@ -1,8 +1,12 @@
 #pragma once
 
-// A sphere that the particles cannot go into, around the position of its entity. It follows its entity: what it meets on the way gets
-// its motion, and what lies on it is carried by it.
+/**
+ * \brief A sphere that the particles cannot go into, around the position of its entity. It follows its entity, pushes
+ *  what it meets on the way and carries what lies on it.
+ */
 struct SphereCollider {
-    // In the space of the entity: as large as the scale of the entity makes it.
+    /**
+     * \brief The radius of the sphere, in the space of the entity, whose scale applies.
+     */
     float Radius{0.5f};
 };

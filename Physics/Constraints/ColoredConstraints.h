@@ -10,45 +10,81 @@
 #include <span>
 #include <vector>
 
-// The constraints that move something, sorted by color: the ones of color c are from Constraints[ColorStarts[c]] to
-// Constraints[ColorStarts[c + 1]]. Valid until they are sorted again.
+/**
+ * \brief The constraints that move something, sorted by color. Valid until they are sorted again.
+ */
 struct ConstraintsByColor {
     std::span<const DistanceConstraint> Constraints{};
 
-    // VE::Constraint::ColorCount + 1 of them: the last is where the constraints end.
+    /**
+     * \brief The constraints of a color c go from ColorStarts[c] to ColorStarts[c + 1]. There are
+     *  VE::Constraint::ColorCount + 1 of them: the last is where the constraints end.
+     */
     std::span<const uint32_t> ColorStarts{};
 
-    // Sorted again by this call: any was added or removed since the last one.
+    /**
+     * \brief Whether this is a new order, because constraints were added or removed.
+     */
     bool WasSortedNow{};
 };
 
-// The distance constraints, each with a color: no two of a color move the same particle. A color is taken when a constraint
-// is added and never changes. Bookkeeping only, for both solvers. See Docs/Physics.md.
+/**
+ * \brief The distance constraints of a solver, each with a color: two of a color do not move the same particle, but
+ *  for the serial color. See Docs/Physics.md.
+ */
 class ColoredConstraints {
 public:
 #pragma region Constraints
 
-    // inverseMasses: of all the particles. A fixed particle takes no color.
+    /**
+     * \brief Adds constraints, and gives each a color that it keeps.
+     * \param constraints The constraints to add. Their particles exist.
+     * \param inverseMasses 1 / the mass of all the particles of the solver, in 1/kg, 0 for the fixed ones.
+     * \return The places of the constraints, in the same order.
+     */
     [[nodiscard]] ConstraintRange Add(std::span<const DistanceConstraint> constraints, std::span<const float> inverseMasses);
 
+    /**
+     * \brief Removes constraints. Their places are used again for the next ones.
+     * \param constraints The places that Add() gave to the constraints.
+     */
     void Remove(ConstraintRange constraints);
 
-    // The particles were added or removed: their places take every color again.
+    /**
+     * \brief Makes constraints of any color possible at some particles again, when the particles are added or removed.
+     * \param particles The particles. No constraint is on them.
+     */
     void FreeParticleColors(ParticleRange particles);
 
-    // Sorted again only if any was added or removed since the last call.
+    /**
+     * \brief Gives the constraints sorted by color. It costs nothing when none was added or removed since the last
+     *  time.
+     * \return The constraints of each color.
+     */
     [[nodiscard]] ConstraintsByColor SortByColor();
 
 #pragma endregion
 
 #pragma region Getters
 
-    // In their places, also the free ones: constraints of a particle with itself.
+    /**
+     * \brief Tells which constraints there are.
+     * \return The constraint of each place. In a free place there is one of a particle with itself. Valid until
+     *  constraints are added.
+     */
     [[nodiscard]] std::span<const DistanceConstraint> Get() const;
 
-    // NoColor for the ones between two fixed particles, and for the free places.
+    /**
+     * \brief Tells the colors of the constraints.
+     * \return The color of each place, VE::Constraint::NoColor for the constraints between two fixed particles and the
+     *  free places.
+     */
     [[nodiscard]] std::span<const uint8_t> GetColors() const;
 
+    /**
+     * \brief Tells how many colors the constraints have.
+     * \return One more than the largest color of a constraint, 0 when no constraint has one.
+     */
     [[nodiscard]] uint32_t GetColorCount() const;
 
 #pragma endregion

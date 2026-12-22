@@ -10,40 +10,78 @@
 
 #include <entt/entt.hpp>
 
-// The only place that knows which components a simulated object is made of. PhysicsSystem makes the particles of an object in its next
-// update. Called for an entity that already is that object, it gives it another description: PhysicsSystem then makes it again.
+/**
+ * \brief The only place that knows which components a simulated object is made of. The simulation has the object from
+ *  its next update. An entity that has a bounding box keeps it.
+ */
 namespace PhysicsFactory {
 
 #pragma region Particle objects
 
-// Makes entity a rope that hangs from it (see Rope), with its transform and a small box to pick it with.
+/**
+ * \brief Makes an entity a rope that hangs from it, with a small box to pick it with.
+ * \param registry The registry of the scene.
+ * \param entity The entity that the rope hangs from. One without a transform gets one at the origin.
+ * \param rope What the rope is like.
+ */
 void AddRope(entt::registry& registry, entt::entity entity, const Rope& rope = {});
 
-// Makes entity a cloth held by it (see Cloth), with its transform and a small box to pick it with.
+/**
+ * \brief Makes an entity a cloth held by it, with a small box to pick it with.
+ * \param registry The registry of the scene.
+ * \param entity The entity that holds the cloth. One without a transform gets one at the origin.
+ * \param cloth What the cloth is like.
+ */
 void AddCloth(entt::registry& registry, entt::entity entity, const Cloth& cloth = {});
 
-// Makes entity a block of loose particles around it (see LooseParticles), with its transform and a small box to pick it with.
+/**
+ * \brief Makes an entity a block of loose particles around it, with a small box to pick it with.
+ * \param registry The registry of the scene.
+ * \param entity The entity in the middle of the block. One without a transform gets one at the origin.
+ * \param particles What the block is like.
+ */
 void AddLooseParticles(entt::registry& registry, entt::entity entity, const LooseParticles& particles = {});
 
 #pragma endregion
 
 #pragma region Colliders
 
-// Makes entity a plane that the particles do not go through (see PlaneCollider), with its transform.
+/**
+ * \brief Makes an entity a plane that the particles do not go through: see PlaneCollider.
+ * \param registry The registry of the scene.
+ * \param entity The entity that the plane goes through. One without a transform gets one at the origin.
+ */
 void AddPlaneCollider(entt::registry& registry, entt::entity entity);
 
-// Makes entity a sphere that the particles do not go into (see SphereCollider), with its transform and a box as large as it to pick
-// it with.
+/**
+ * \brief Makes an entity a sphere that the particles do not go into, with a box as large as it to pick it with.
+ * \param registry The registry of the scene.
+ * \param entity The entity in the center of the sphere. One without a transform gets one at the origin.
+ * \param sphere What the sphere is like.
+ */
 void AddSphereCollider(entt::registry& registry, entt::entity entity, const SphereCollider& sphere = {});
 
-// Makes entity a box that the particles do not go into (see BoxCollider), with its transform and itself to pick it with.
+/**
+ * \brief Makes an entity a box that the particles do not go into. It is picked with the same box.
+ * \param registry The registry of the scene.
+ * \param entity The entity in the center of the box. One without a transform gets one at the origin.
+ * \param box What the box is like.
+ */
 void AddBoxCollider(entt::registry& registry, entt::entity entity, const BoxCollider& box = {});
 
-// Makes entity a capsule that the particles do not go into (see CapsuleCollider), with its transform and a box as large as it to
-// pick it with.
+/**
+ * \brief Makes an entity a capsule that the particles do not go into, with a box as large as it to pick it with.
+ * \param registry The registry of the scene.
+ * \param entity The entity in the center of the capsule. One without a transform gets one at the origin.
+ * \param capsule What the capsule is like.
+ */
 void AddCapsuleCollider(entt::registry& registry, entt::entity entity, const CapsuleCollider& capsule = {});
 
-// Makes the meshes of entity, a mesh node, surfaces that the particles do not go through (see MeshCollider).
+/**
+ * \brief Makes the meshes of an entity surfaces that the particles do not go through: see MeshCollider.
+ * \param registry The registry of the scene.
+ * \param entity A mesh node.
+ */
 void AddMeshCollider(entt::registry& registry, entt::entity entity);
 
 #pragma endregion

@@ -8,8 +8,15 @@
 
 #include <entt/entt.hpp>
 
-// Everything the scene is drawn with. It needs the device as long as it exists.
+/**
+ * \brief Everything that the scene is drawn with.
+ */
 struct AssetLibrary {
+    /**
+     * \brief Makes the stores, with nothing in them.
+     * \param registry The registry of the scene. It outlives the stores.
+     * \param device The GPU device. It outlives the stores.
+     */
     AssetLibrary(entt::registry& registry, GpuDevice& device);
 
     TextureStore Textures;

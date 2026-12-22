@@ -2,9 +2,13 @@
 
 #include <glm/vec3.hpp>
 
-// A box that the particles cannot go into, around the position of its entity and turned as it is. It follows its entity: what it meets
-// on the way gets its motion, and what lies on it is carried by it.
+/**
+ * \brief A box that the particles cannot go into, around the position of its entity and turned as it is. It follows
+ *  its entity, pushes what it meets on the way and carries what lies on it.
+ */
 struct BoxCollider {
-    // Half its sides along the axes of the entity, in its space: as large as the scale of the entity makes them.
+    /**
+     * \brief Half its sides along the axes of the entity, in the space of the entity, whose scale applies.
+     */
     glm::vec3 HalfSize{0.5f};
 };

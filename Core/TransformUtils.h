@@ -9,22 +9,39 @@
 #include <concepts>
 #include <ranges>
 
-// The only place where the transforms of the entities are created and changed: a change goes unnoticed without its
-// TransformDirtyFlag, and nothing else has to remember it. The world transforms follow in the next update of TransformSystem.
+/**
+ * \brief The only way to give an entity a transform and to change it. The world transforms follow in the next update
+ *  of the transforms.
+ */
 namespace TransformUtils {
 
-// Gives entity a place in the scene: its transform, relative to the parent, and its links in the hierarchy.
-// An entity that already has a transform keeps it, and its parent.
+/**
+ * \brief Gives an entity a place in the scene. An entity that already has a transform keeps it, and its parent.
+ * \param registry The registry of the scene.
+ * \param entity The entity to place.
+ * \param relativeTransform The transform of the entity, relative to its parent.
+ * \param parent The parent of the entity, null for none.
+ */
 void AddTransform(entt::registry& registry, entt::entity entity, const Transform& relativeTransform = Transform{}, entt::entity parent = entt::null);
 
 #pragma region Relative transforms
 
-// The entity must have a transform.
+/**
+ * \brief Moves an entity with respect to its parent.
+ * \param registry The registry of the scene.
+ * \param entity An entity that has a transform.
+ * \param relativeTransform The new transform, relative to the parent.
+ */
 void SetRelativeTransform(entt::registry& registry, entt::entity entity, const Transform& relativeTransform);
 
-// The same for many entities, e.g. all the bodies moved by a step of the physics: each gets relativeTransformOf(entity). Much faster
-// than one by one, because the components are found once. The entities must have a transform; they can come from a view, as long as
-// it is not a view of TransformDirtyFlag.
+/**
+ * \brief Moves many entities with respect to their parents. Much faster than one by one.
+ * \tparam Entities A range of entities.
+ * \tparam RelativeTransformOf A callable that takes an entity and returns its transform.
+ * \param registry The registry of the scene.
+ * \param entities Entities that have a transform. A view of the entities whose transform changed is not accepted.
+ * \param relativeTransformOf Gives the new transform of an entity, relative to its parent.
+ */
 template<std::ranges::input_range Entities, typename RelativeTransformOf>
     requires std::convertible_to<std::ranges::range_value_t<Entities>, entt::entity> &&
              std::is_invocable_r_v<Transform, const RelativeTransformOf&, entt::entity>
@@ -43,12 +60,21 @@ void SetRelativeTransforms(entt::registry& registry, const Entities& entities, c
 
 #pragma region World transforms
 
-// The world transform of an entity, also when its WorldTransform is not up to date yet (TransformSystem has not run since it, or one of
-// its ancestors, changed): cumulated from the relative transforms of the entity and of its ancestors. For a few entities: it walks up the
-// hierarchy, where reading WorldTransform does not.
+/**
+ * \brief Finds where an entity is in the world now, also when its world transform is not up to date yet. For a few
+ *  entities: reading the world transform is faster.
+ * \param registry The registry of the scene.
+ * \param entity The entity to look for.
+ * \return The transform of the entity in the world.
+ */
 [[nodiscard]] Transform ComputeWorldTransform(const entt::registry& registry, entt::entity entity);
 
-// Changes the relative transform so that the entity ends up at worldTransform, as long as its parent does not move.
+/**
+ * \brief Moves an entity to a place in the world. It stays there as long as its parent does not move.
+ * \param registry The registry of the scene.
+ * \param entity An entity that has a transform.
+ * \param worldTransform The new transform, in the world.
+ */
 void SetWorldTransform(entt::registry& registry, entt::entity entity, const Transform& worldTransform);
 
 #pragma endregion

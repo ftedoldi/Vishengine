@@ -10,38 +10,68 @@
 
 namespace VE::Gpu {
 
-/// @brief The staging memory is made in chunks of this size, or of the size of what is sent when that is larger.
+/**
+ * \brief The least that the staging memory grows by, in bytes.
+ */
 constexpr std::size_t StagingChunkBytes{16u << 20};
 
-/// @brief When the commands being recorded read more staging memory than this, they are sent and waited for before more is used.
+/**
+ * \brief How much staging memory the commands being recorded may read, in bytes. Before they read more, they are sent
+ *  and waited for.
+ */
 constexpr std::size_t MaxPendingStagingBytes{64u << 20};
 
 }
 
-/// @brief Where bytes are in the staging memory.
+/**
+ * \brief Where some bytes are in the staging memory.
+ */
 struct GpuStagedBytes {
     VkBuffer Buffer{};
+
+    /**
+     * \brief Where they begin, in bytes from the beginning of the buffer.
+     */
     std::size_t Offset{};
 };
 
-/// @brief Memory that the CPU writes, where what is sent to a buffer or an image waits for the commands that copy it.
-/// @see "Review" in Docs/Vulkan.md.
+/**
+ * \brief Memory that the CPU writes, where what is sent to a buffer or an image waits for the commands that copy it.
+ *  See "Review" in Docs/Vulkan.md.
+ */
 class GpuStagingMemory {
 public:
+    /**
+     * \brief Makes the staging memory, which has no size until something is written.
+     * \param device The GPU device. It outlives the staging memory.
+     */
     explicit GpuStagingMemory(GpuDevice& device);
 
-    /// @brief Keeps a copy of bytes for the commands that are recorded now, which can read them there until they are done.
+    /**
+     * \brief Keeps a copy of some bytes for the commands that are recorded now, which can read it until they are done.
+     * \param bytes The bytes to copy.
+     * \return Where the copy is.
+     */
     [[nodiscard]] GpuStagedBytes Write(std::span<const std::byte> bytes);
 
-    /// @brief Frees what the GPU is done with and nothing used for a while.
+    /**
+     * \brief Frees what the GPU is done with and nothing used for a while.
+     * \param completedSerial The last serial whose commands are done.
+     */
     void Trim(uint64_t completedSerial);
 
 #pragma region Getters
 
-    /// @brief The bytes that the commands being recorded read.
+    /**
+     * \brief Tells how much staging memory the commands being recorded read.
+     * \return The size, in bytes.
+     */
     [[nodiscard]] std::size_t GetPendingBytes() const;
 
-    /// @brief The bytes of all of it.
+    /**
+     * \brief Tells how large the staging memory is.
+     * \return The size of all of it, in bytes.
+     */
     [[nodiscard]] std::size_t GetBytes() const;
 
 #pragma endregion

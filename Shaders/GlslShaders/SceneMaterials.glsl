@@ -1,4 +1,4 @@
-// The materials of the batches of GpuScene, by the MaterialIndex of their drawables: the same layout as in GpuScene.cpp (std430).
+// The materials of the batches of GpuScene, by the MaterialIndex of their drawables: the same layout as in SceneData.h (std430).
 
 #include "Bindings.h"
 

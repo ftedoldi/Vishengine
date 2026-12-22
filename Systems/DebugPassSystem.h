@@ -8,16 +8,26 @@
 
 #include <entt/entt.hpp>
 
-// Draws the debug lines, and removes the ones that have lasted long enough; the lines of the particles that are on the GPU, from
-// there; and the bounding boxes, colored by whether they are in the frustum of the culling viewpoint.
-// A class because of its line drawers, on the GPU.
+/**
+ * \brief Draws over the views that ask for it what helps to debug: the debug lines, the particles, and the bounding
+ *  boxes, red when the frustum of the culling viewpoint touches them, otherwise green.
+ */
 // reads: RenderTarget, ViewTransform, Projection, BoundingBox, WorldTransform, FrameTime (resource), ParticleLines (resource)
 // writes: Framebuffer (GPU), DebugLines (resource)
 class DebugPassSystem {
 public:
-    // shaders: they outlive the system.
+    /**
+     * \brief Makes the system.
+     * \param device The GPU device. It outlives the system.
+     * \param shaders The pipelines to draw with. They outlive the system.
+     */
     DebugPassSystem(GpuDevice& device, const RenderShaders& shaders);
 
+    /**
+     * \brief Draws over the views that are drawn already, then removes the debug lines that have lasted long enough.
+     * \param registry The registry of the scene.
+     * \param context What the rendering systems share.
+     */
     void Update(entt::registry& registry, const RenderContext& context) const;
 
 private:

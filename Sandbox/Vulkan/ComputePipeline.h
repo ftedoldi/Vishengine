@@ -7,11 +7,18 @@
 #include <cstdint>
 #include <string_view>
 
-// A compute shader and what it reads: no fixed state, as there is nothing to draw. OpenGL has a program of one shader for it
-// (glDispatchCompute, Physics/Gpu/GpuParticleShaders.cpp:14).
+/**
+ * \brief A compute shader that is ready to run, with what it reads.
+ */
 class ComputePipeline {
 public:
-    // shaderFile is the SPIR-V in the Shaders folder. pushConstantBytes is the size of the values that each dispatch gives it.
+    /**
+     * \brief Makes the pipeline of a shader. It throws when the shader cannot be read or the pipeline cannot be made.
+     * \param context The device that the pipeline is of. It outlives the pipeline.
+     * \param descriptorSetLayout Which resources the shader reads.
+     * \param shaderFile The name of the SPIR-V file, in the folder of the shaders.
+     * \param pushConstantBytes The size of the values that each dispatch gives to the shader, in bytes.
+     */
     ComputePipeline(const Context& context, VkDescriptorSetLayout descriptorSetLayout, std::string_view shaderFile, uint32_t pushConstantBytes);
 
     ~ComputePipeline();
@@ -26,8 +33,16 @@ public:
 
 #pragma region Getters
 
+    /**
+     * \brief Gives the Vulkan pipeline.
+     * \return The handle. It is valid as long as the object.
+     */
     [[nodiscard]] VkPipeline GetHandle() const;
 
+    /**
+     * \brief Gives what the commands that hand resources and values to the shader ask for.
+     * \return The layout. It is valid as long as the object.
+     */
     [[nodiscard]] VkPipelineLayout GetLayout() const;
 
 #pragma endregion

@@ -12,32 +12,58 @@
 #include <filesystem>
 #include <string>
 
-/// @brief An image on the GPU and how the shaders sample it. One made by default is empty.
+/**
+ * \brief An image on the GPU and how the shaders sample it. One made by default is empty.
+ */
 class Texture {
 public:
     Texture() = default;
 
 #pragma region Loading
 
-    /// @brief The texture of an image file. Its first row is the top of the image.
-    /// @return The texture, or why it could not be loaded.
+    /**
+     * \brief Makes the texture of an image file. Its first row is the top of the image.
+     * \param device The GPU device. It outlives the texture.
+     * \param path The path to the file.
+     * \return The texture, or why it could not be loaded.
+     */
     [[nodiscard]] static std::expected<Texture, std::string> FromFile(GpuDevice& device, const std::filesystem::path& path);
 
-    /// @brief The texture of an image that is inside the file of a model. Its first row is the top of the image.
-    /// @return The texture, or why it could not be loaded.
+    /**
+     * \brief Makes the texture of an image that is inside the file of a model. Its first row is the top of the image.
+     * \param device The GPU device. It outlives the texture.
+     * \param texture The image, as Assimp gives it. It is not needed after the call.
+     * \return The texture, or why it could not be loaded.
+     */
     [[nodiscard]] static std::expected<Texture, std::string> FromEmbedded(GpuDevice& device, const aiTexture* texture);
 
 #pragma endregion
 
-    /// @brief The shaders find it at a sampler number of Bindings.h. An empty texture binds nothing.
+    /**
+     * \brief Makes the next draws find the texture at a sampler number. An empty one binds nothing.
+     * \param commands The commands of the draws.
+     * \param binding A sampler number of Bindings.h.
+     */
     void Bind(GpuCommands& commands, uint32_t binding) const;
 
 #pragma region Getters
 
+    /**
+     * \brief Gives the image of the texture.
+     * \return The image, empty when the texture is.
+     */
     [[nodiscard]] const GpuImage& GetImage() const;
 
+    /**
+     * \brief Tells how the shaders sample the texture.
+     * \return The sampler. It means nothing for an empty texture.
+     */
     [[nodiscard]] GpuSampler GetSampler() const;
 
+    /**
+     * \brief Tells whether the texture has no image.
+     * \return Whether the texture is empty.
+     */
     [[nodiscard]] bool IsEmpty() const;
 
 #pragma endregion

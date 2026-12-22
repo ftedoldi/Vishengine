@@ -13,17 +13,26 @@
 #include <optional>
 #include <vector>
 
-/// @brief Whether showing an image waits for the display.
+/**
+ * \brief Whether showing an image waits for the display. A GPU that cannot do without waiting waits all the same.
+ */
 enum class GpuVSync : uint8_t {
     Off,
     On,
 };
 
-/// @brief The images that are shown in a window: GetImage() gives the one of this frame, Present() sends the frame and shows it.
-/// @see "Phase 2" in Docs/Vulkan.md.
+/**
+ * \brief The images that are shown in a window. Every frame gets one of them, and shows it when it ends. See "Phase 2"
+ *  in Docs/Vulkan.md.
+ */
 class GpuSwapchain {
 public:
-    /// @pre The device was made with GpuPresentation::Window.
+    /**
+     * \brief Makes the images of a window. Throws when the engine cannot draw on them.
+     * \param device The GPU device, which can show images in a window. It outlives the swapchain.
+     * \param window The window that the images are shown in. It outlives the swapchain.
+     * \param vsync Whether showing an image waits for the display.
+     */
     GpuSwapchain(GpuDevice& device, GLFWwindow* window, GpuVSync vsync);
 
     ~GpuSwapchain();
@@ -36,24 +45,42 @@ public:
 
     GpuSwapchain& operator=(GpuSwapchain&&) = delete("owns the swapchain and the surface");
 
-    /// @brief The image of this frame, the same until Present(). It holds nothing known.
-    /// @return Null while the window has no size, as when it is minimized.
+    /**
+     * \brief Gives the image of this frame, the same until it is shown. What it holds is undefined. It may wait for
+     *  the display.
+     * \return The image, null when there is none to draw on, as while the window is minimized.
+     */
     [[nodiscard]] const GpuImage* GetImage();
 
-    /// @brief Ends the frame: sends what was recorded, and shows the image if there is one.
+    /**
+     * \brief Ends the frame: sends what was recorded, and shows the image if there is one.
+     */
     void Present();
 
-    /// @brief Takes effect at the next image.
+    /**
+     * \brief Chooses whether showing an image waits for the display, from the next image on.
+     * \param vsync Whether it waits.
+     */
     void SetVSync(GpuVSync vsync);
 
 #pragma region Getters
 
-    /// @brief The format of its images, the same for as long as it lives.
+    /**
+     * \brief Tells what the texels of the images hold.
+     * \return The format, the same for as long as the swapchain lives.
+     */
     [[nodiscard]] GpuFormat GetFormat() const;
 
-    /// @brief The size of its images, in texels: the one of the window when they were last made.
+    /**
+     * \brief Tells how wide the images are.
+     * \return The width that the window had when they were last made, in texels. 0 while there are none.
+     */
     [[nodiscard]] uint32_t GetWidth() const;
 
+    /**
+     * \brief Tells how high the images are.
+     * \return The height that the window had when they were last made, in texels. 0 while there are none.
+     */
     [[nodiscard]] uint32_t GetHeight() const;
 
 #pragma endregion

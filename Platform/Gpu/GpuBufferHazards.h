@@ -4,24 +4,44 @@
 
 #include <cstdint>
 
-/// @brief The barriers between the commands that write buffers and the ones that read them. It does not tell a buffer from another.
-/// @see "Phase 1" and "Review" in Docs/Vulkan.md.
+/**
+ * \brief The barriers between the commands that write buffers and the ones that read them. It does not tell a buffer
+ *  from another. See "Phase 1" and "Review" in Docs/Vulkan.md.
+ */
 class GpuBufferHazards {
 public:
-    /// @brief Before commands that read buffers: they wait for what wrote them.
+    /**
+     * \brief Makes the commands recorded next, which read buffers, wait for the ones that wrote them.
+     * \param commandBuffer The command buffer to record in, outside of the scope of a render target.
+     */
     void BeforeRead(VkCommandBuffer commandBuffer);
 
-    /// @brief Before commands that write buffers: they wait for what wrote and for what read them.
+    /**
+     * \brief Makes the commands recorded next, which write buffers, wait for the ones that wrote and that read them.
+     * \param commandBuffer The command buffer to record in, outside of the scope of a render target.
+     */
     void BeforeWrite(VkCommandBuffer commandBuffer);
 
+    /**
+     * \brief Takes note that commands that read buffers were recorded.
+     */
     void AfterRead();
 
+    /**
+     * \brief Takes note that commands that write buffers were recorded.
+     */
     void AfterWrite();
 
-    /// @brief Whether BeforeRead() would record a barrier.
+    /**
+     * \brief Tells whether commands that read buffers have something to wait for.
+     * \return Whether BeforeRead() would record a barrier.
+     */
     [[nodiscard]] bool HasPendingWrites() const;
 
-    /// @brief How many barriers were recorded.
+    /**
+     * \brief Counts the barriers.
+     * \return How many barriers were recorded until now.
+     */
     [[nodiscard]] uint64_t GetBarrierCount() const;
 
 private:

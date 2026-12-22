@@ -4,10 +4,17 @@
 
 #include <vulkan/vulkan.h>
 
-// A block of GPU memory that the shaders read and write, and the CPU does not touch. OpenGL has it in GlBuffer (Platform/GlBuffer.h):
-// the buffer and its memory are one object there, and two in Vulkan.
+/**
+ * \brief A block of memory of the GPU that the shaders read and write. The CPU does not reach it.
+ */
 class Buffer {
 public:
+    /**
+     * \brief Makes a buffer whose contents are undefined. It throws when it cannot be made.
+     * \param context The device that the buffer is of. It outlives the buffer.
+     * \param sizeBytes The size of the buffer, in bytes.
+     * \param usage What the buffer is used for.
+     */
     Buffer(const Context& context, VkDeviceSize sizeBytes, VkBufferUsageFlags usage);
 
     ~Buffer();
@@ -20,6 +27,10 @@ public:
 
     Buffer& operator=(Buffer&&) = delete("owns the Vulkan objects");
 
+    /**
+     * \brief Gives the Vulkan buffer.
+     * \return The handle. It is valid as long as the object.
+     */
     [[nodiscard]] VkBuffer GetHandle() const;
 
 private:

@@ -2,24 +2,44 @@
 
 #include <cstdint>
 
-/// @brief What a texel of an image holds. The shaders read the ones of 8 bits a channel as numbers from 0 to 1.
+/**
+ * \brief What a texel of an image holds. The shaders read the ones of 8 bits a channel as numbers from 0 to 1.
+ */
 enum class GpuFormat : uint8_t {
     R8,
     RG8,
     RGBA8,
-    /// @brief RGBA8 in the order of the images of a window.
+
+    /**
+     * \brief As RGBA8, in the order that the images of a window can have.
+     */
     BGRA8,
-    /// @brief One unsigned integer of 32 bits.
+
+    /**
+     * \brief One unsigned integer of 32 bits.
+     */
     R32UInt,
-    /// @brief A depth, as a float of 32 bits.
+
+    /**
+     * \brief A depth, as a float of 32 bits.
+     */
     Depth32,
 };
 
 namespace VE::Formats {
 
+/**
+ * \brief Tells whether the images of a format hold depths.
+ * \param format The format to ask about.
+ * \return Whether the texels are depths.
+ */
 [[nodiscard]] constexpr bool IsDepth(GpuFormat format);
 
-/// @brief Whether the shaders read and write its texels as integers, which are not filtered.
+/**
+ * \brief Tells whether the shaders read and write the texels of a format as integers, which are not filtered.
+ * \param format The format to ask about.
+ * \return Whether the texels are unsigned integers.
+ */
 [[nodiscard]] constexpr bool IsUnsignedInteger(GpuFormat format);
 
 }

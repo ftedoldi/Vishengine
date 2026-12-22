@@ -4,9 +4,14 @@
 
 #include <vector>
 
-// Lines in world space, drawn in the views with the DebugLines layer. Whoever wants one adds it, says how long it lasts, and can
-// forget about it: DebugPassSystem removes it when its time is over.
+/**
+ * \brief The lines drawn over the views that show debug lines, in world space. Whoever wants a line adds it and can
+ *  forget it: it goes when its time is over.
+ */
 struct DebugLines {
+    /**
+     * \brief A line, and for how long it is still drawn.
+     */
     struct Line {
         glm::vec3 Start{};
         glm::vec3 End{};
@@ -16,6 +21,12 @@ struct DebugLines {
 
     std::vector<Line> Lines{};
 
-    // Drawn at least once: with a duration of 0, for a single frame.
+    /**
+     * \brief Adds a line. It is drawn at least once, also when it lasts no time.
+     * \param start Where the line starts, in the world.
+     * \param end Where the line ends, in the world.
+     * \param color The color of the line, from 0 to 1.
+     * \param durationSeconds For how long the line is drawn, in seconds.
+     */
     void Add(glm::vec3 start, glm::vec3 end, glm::vec3 color, float durationSeconds = 0.f);
 };

@@ -50,7 +50,7 @@ declared fails, and so does a declaration that is no longer true.
 Mistakes made before these existed: the direction of the light written in the world transform, which is derived; the orientation of the camera
 stored three times.
 
-The signals of the registry that keep something outside in step are listed in `Core/RegistryBindings.h`.
+The signals of the registry that keep something outside in step are listed in `Core/RegistryBindings.cpp`.
 
 ## Assets
 

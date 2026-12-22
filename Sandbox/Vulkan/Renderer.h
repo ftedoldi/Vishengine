@@ -11,12 +11,16 @@
 #include <array>
 #include <cstdint>
 
-// Draws frames: records the commands of each in a command buffer, sends them to the queue and has the image shown. OpenGL has the
-// driver do it as each gl call is made, and glfwSwapBuffers show the image (Core/Window.cpp:152). Two frames are in flight: the CPU
-// records one while the GPU runs the other.
+/**
+ * \brief Draws the frames and has them shown. The CPU can prepare a frame while the GPU draws the one before.
+ */
 class Renderer {
 public:
-    // The swapchain is only looked at to know the format of its images.
+    /**
+     * \brief Prepares what the frames are drawn with. It throws when something cannot be made.
+     * \param context The device to draw with. It outlives the renderer.
+     * \param swapchain Where the frames are shown. Only the format of its images is read.
+     */
     Renderer(const Context& context, const Swapchain& swapchain);
 
     ~Renderer();
@@ -29,8 +33,12 @@ public:
 
     Renderer& operator=(Renderer&&) = delete("owns the Vulkan objects");
 
-    // Draws a frame and has it shown: a compute shader turns the triangle to where it is at elapsedSeconds, and the draw reads it.
-    // False when the swapchain no longer fits the window: make it again.
+    /**
+     * \brief Draws the triangle and has it shown. It waits when the GPU is two frames behind.
+     * \param swapchain The images of the window.
+     * \param elapsedSeconds The time since the start, in seconds, which says how far the triangle has turned.
+     * \return False when the images no longer fit the window: make the swapchain again.
+     */
     [[nodiscard]] bool Draw(const Swapchain& swapchain, float elapsedSeconds);
 
 private:

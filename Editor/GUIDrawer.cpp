@@ -8,6 +8,7 @@
 
 #include "backends/imgui_impl_glfw.h"
 #include "backends/imgui_impl_vulkan.h"
+// ImGuizmo.h needs imgui.h before it, here and in EditorState.h.
 #include "imgui.h"
 #include "ImGuizmo.h"
 

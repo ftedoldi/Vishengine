@@ -10,17 +10,28 @@
 #include <utility>
 #include <vector>
 
-/// @brief The trees of the meshes that particles collide with, one after the other in two buffers of the GPU. None is ever removed.
+/**
+ * \brief The triangles of the meshes that particles collide with, on the GPU. A mesh that was sent there stays until
+ *  this is destroyed.
+ */
 class GpuTriangleTrees {
 public:
+    /**
+     * \brief Makes it without meshes.
+     * \param device The GPU device. It outlives the trees.
+     */
     explicit GpuTriangleTrees(GpuDevice& device);
 
-    /// @brief Sends the tree the first time it is asked for.
-    /// @param tree It outlives this: it is known by its address.
-    /// @return The number of its first node.
+    /**
+     * \brief Finds where the tree of a mesh is on the GPU, and sends it there the first time.
+     * \param tree The tree. It outlives this, and stays at the same address.
+     * \return The number of its first node, counted across all the trees.
+     */
     [[nodiscard]] uint32_t FindRoot(const TriangleBvh& tree);
 
-    /// @brief Does nothing when there is no tree.
+    /**
+     * \brief Lets the shaders find the trees. It does nothing when there are none.
+     */
     void Bind() const;
 
 private:

@@ -3,20 +3,29 @@
 #include <cstdint>
 #include <span>
 
-// Two particles that may touch during the current step: found by the ContactFinder, pushed apart by the ContactSolver.
+/**
+ * \brief Two particles, given by their indices, that may touch each other during the current step.
+ */
 struct ContactPair {
     uint32_t First{};
 
     uint32_t Second{};
 
-    // How far from each other they are kept. 0: as far as their radii say.
+    /**
+     * \brief How far from each other the particles are kept, in meters. 0 is as far as their radii say.
+     */
     float Distance{0.f};
 };
 
-// What the ContactFinder found for a step, for its substeps.
+/**
+ * \brief What may touch what during a step.
+ */
 struct FoundContacts {
     std::span<const ContactPair> Pairs{};
 
-    // The particles with a radius, in the order of their indices.
+    /**
+     * \brief The indices of the particles that have a radius, from the smallest to the largest: they may touch the
+     *  planes and the solids.
+     */
     std::span<const uint32_t> CollidingParticles{};
 };

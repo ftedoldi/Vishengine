@@ -14,45 +14,81 @@
 #include <span>
 #include <vector>
 
-/// @brief A cloth for ClothVertexWriter to write, as the shader reads it.
+/**
+ * \brief A cloth whose vertices are to be written: where its particles are, and where its vertices go.
+ */
 struct ClothToWrite {
-    /// @brief From the space of the particles to the one of the vertices of the mesh.
+    /**
+     * \brief From the space of the particles to the one of the vertices of the mesh.
+     */
     glm::mat4 ParticleToVertex{1.f};
-    /// @brief Its place in the buffers of the particles, which are a grid, row after row.
+
+    /**
+     * \brief The place of its first particle in the buffers of the particles. The others follow as a grid, row after
+     *  row.
+     */
     uint32_t FirstParticle{};
-    /// @brief As many as its particles.
+
+    /**
+     * \brief How many vertices it has: as many as its particles.
+     */
     uint32_t VertexCount{};
-    /// @brief How many particles a row has.
+
+    /**
+     * \brief How many particles a row has.
+     */
     uint32_t Columns{};
-    /// @brief Its place in the buffers of the vertices.
+
+    /**
+     * \brief The place of its first vertex in the buffers of the vertices.
+     */
     uint32_t BaseVertex{};
 };
 
-/// @brief Where the particles are and where they were before the last step of the physics: a vec4 for each, of which xyz is read.
+/**
+ * \brief Where the particles are and where they were before the last step of the physics: a vec4 for each, of which
+ *  xyz is read.
+ */
 struct ClothParticleBuffers {
     const GpuBuffer& Positions;
     const GpuBuffer& PreviousPositions;
-    /// @brief How far from where it was to where it is each particle is taken, from 0 to 1.
+
+    /**
+     * \brief How far from where it was to where it is each particle is taken, from 0 to 1.
+     */
     float Alpha{1.f};
 };
 
-/// @brief The buffers of the vertices to write, three floats for each.
+/**
+ * \brief The buffers of the vertices to write, three floats for each.
+ */
 struct ClothVertexBuffers {
     const GpuBuffer& Positions;
     const GpuBuffer& Normals;
 };
 
-/// @brief The box that holds the vertices of a cloth, in the space of its mesh.
+/**
+ * \brief The box that holds the vertices of a cloth, in the space of its mesh.
+ */
 struct ClothBounds {
+    /**
+     * \brief The entity of the cloth.
+     */
     entt::entity Owner{entt::null};
     Box Bounds{};
 };
 
-/// @brief Moves the vertices of cloths where their particles are, on the GPU. Only the boxes that hold them come back to the CPU, later.
+/**
+ * \brief Moves the vertices of cloths where their particles are, on the GPU. Only the boxes that hold them come back
+ *  to the CPU, later.
+ */
 class ClothVertexWriter {
 public:
-    /// @param device It outlives the writer.
-    /// @param spirvDirectory Where the compiled shaders are.
+    /**
+     * \brief Makes the writer. Throws when its shader cannot be read or used.
+     * \param device The GPU device. It outlives the writer.
+     * \param spirvDirectory The folder of the compiled shaders.
+     */
     ClothVertexWriter(GpuDevice& device, const std::filesystem::path& spirvDirectory);
 
     ClothVertexWriter(const ClothVertexWriter&) = delete("owns a read of the GPU");
@@ -65,13 +101,20 @@ public:
 
 #pragma region Writing
 
-    /// @brief Writes the positions and the normals of the vertices of the cloths.
-    /// @param owners Whose each cloth is: it comes back with its box.
+    /**
+     * \brief Writes the positions and the normals of the vertices of the cloths.
+     * \param cloths The cloths to write. With none, nothing happens.
+     * \param owners The entity of each cloth, in the same order. It comes back with the box of the cloth.
+     * \param particles Where the particles of the cloths are.
+     * \param vertices Where the vertices are written.
+     */
     void Write(std::span<const ClothToWrite> cloths, std::span<const entt::entity> owners, const ClothParticleBuffers& particles, const ClothVertexBuffers& vertices);
 
-    /// @brief The boxes of the cloths of a Write(), in its order, once they are ready. Not of every Write(): none is asked for while others
-    /// are awaited, so they may be some frames old.
-    /// @return None until they are ready, and none once they have been taken. Valid until the next call.
+    /**
+     * \brief Gives the boxes of the cloths of an earlier Write(), in its order, once they are ready. It does not wait
+     *  for them. They may be some frames old, and the ones of some writes never come.
+     * \return The boxes. None until they are ready, and none once they have been taken. Valid until the next call.
+     */
     [[nodiscard]] std::span<const ClothBounds> TakeBounds();
 
 #pragma endregion

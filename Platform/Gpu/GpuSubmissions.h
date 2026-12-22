@@ -7,44 +7,75 @@
 #include <cstdint>
 #include <vector>
 
-/// @brief The queue of a device: the command buffers that are sent to it, and the count of them (the serials) that says what is done.
-/// @see "Phase 1" in Docs/Vulkan.md.
+/**
+ * \brief The queue of a device: the command buffers that are sent to it, and the count of them (the serials) that says
+ *  what is done. See "Phase 1" in Docs/Vulkan.md.
+ */
 class GpuSubmissions {
 public:
+    /**
+     * \brief Makes the submissions to the queue of a device.
+     * \param device The Vulkan device. It outlives the submissions.
+     * \param queueFamily The family of the queue, one that the device was made with.
+     */
     GpuSubmissions(VkDevice device, uint32_t queueFamily);
 
 #pragma region Commands
 
-    /// @brief The command buffer that the next Submit() sends, begun if it was not.
+    /**
+     * \brief Gives the command buffer that the next submission sends, ready to be recorded.
+     * \return The command buffer, valid until the next submission.
+     */
     [[nodiscard]] VkCommandBuffer GetCommandBuffer();
 
-    /// @brief Sends what was recorded since the last time, and does not wait. Also with nothing recorded the serial goes on.
-    /// @param signalWhenDone Signalled when the commands are done. Null for none.
-    /// @return The serial of what was sent.
+    /**
+     * \brief Sends what was recorded since the last time, and does not wait. The serial goes on also when nothing was
+     *  recorded.
+     * \param signalWhenDone Signalled when the commands are done, null for none.
+     * \return The serial of what was sent.
+     */
     uint64_t Submit(VkSemaphore signalWhenDone);
 
-    /// @brief The next submission waits for this semaphore before it first writes an image of a window.
+    /**
+     * \brief Makes the next submission wait for the image of a window, before it first writes it.
+     * \param imageAvailable Signalled when the image can be written.
+     */
     void WaitForImage(VkSemaphore imageAvailable);
 
-    /// @brief Uses again the command buffers that the GPU is done with.
+    /**
+     * \brief Uses again the command buffers that the GPU is done with.
+     * \param completedSerial The last serial whose commands are done.
+     */
     void Recycle(uint64_t completedSerial);
 
 #pragma endregion
 
 #pragma region Serials
 
-    /// @brief The serial of what is recorded now.
+    /**
+     * \brief Tells the serial that what is recorded now is sent with.
+     * \return The serial.
+     */
     [[nodiscard]] uint64_t GetCurrentSerial() const;
 
-    /// @brief The last serial that the GPU is done with.
+    /**
+     * \brief Tells how far the GPU is.
+     * \return The last serial whose commands are done.
+     */
     [[nodiscard]] uint64_t GetCompletedSerial() const;
 
-    /// @brief Waits until the GPU is done with a serial.
-    /// @pre It was sent.
+    /**
+     * \brief Waits until the GPU has done the commands of a serial.
+     * \param serial The serial to wait for. It must have been sent.
+     */
     void WaitFor(uint64_t serial) const;
 
 #pragma endregion
 
+    /**
+     * \brief Gives the queue that the commands are sent to.
+     * \return The handle, valid while the device lives.
+     */
     [[nodiscard]] VkQueue GetQueue() const;
 
 private:

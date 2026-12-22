@@ -19,11 +19,16 @@
 class GpuCommands;
 class GpuStagingMemory;
 
-/// @brief The GPU as the engine uses it: where its commands are recorded and sent, and what is done of them. It outlives all that is made with it.
-/// @see "Phase 1" in Docs/Vulkan.md.
+/**
+ * \brief The GPU as the engine uses it: where its commands are recorded and sent, and what is done of them. It
+ *  outlives all that is made with it. See "Phase 1" in Docs/Vulkan.md.
+ */
 class GpuDevice {
 public:
-    /// @brief Throws when there is no GPU that can run the engine.
+    /**
+     * \brief Makes the device. Throws when there is no GPU that can run the engine.
+     * \param presentation Whether the device can show images in a window.
+     */
     explicit GpuDevice(GpuPresentation presentation = GpuPresentation::None);
 
     ~GpuDevice();
@@ -38,90 +43,175 @@ public:
 
 #pragma region Commands
 
-    /// @brief Where what is asked of the GPU is recorded. Nothing is sent until Submit().
+    /**
+     * \brief Gives the recorder of what is asked of the GPU. Nothing is sent until it is submitted.
+     * \return The recorder, valid while the device lives.
+     */
     [[nodiscard]] GpuCommands& GetCommands();
 
-    /// @brief The command buffer that the next Submit() sends: for what writes commands of its own in it.
+    /**
+     * \brief Gives the command buffer that the next submission sends, for what writes commands of its own in it.
+     * \return The command buffer, valid until the next submission.
+     */
     [[nodiscard]] VkCommandBuffer GetCommandBuffer();
 
-    /// @brief Sends what was recorded since the last time, and does not wait. Also with nothing recorded the serial goes on.
-    /// @param signalWhenDone Signalled when the commands are done. Null for none.
-    /// @return The serial of what was sent.
+    /**
+     * \brief Sends what was recorded since the last time, and does not wait. The serial goes on also when nothing was
+     *  recorded.
+     * \param signalWhenDone Signalled when the commands are done, null for none.
+     * \return The serial of what was sent.
+     */
     uint64_t Submit(VkSemaphore signalWhenDone = VK_NULL_HANDLE);
 
-    /// @brief The next submission waits for this semaphore before it first writes an image of a window.
+    /**
+     * \brief Makes the next submission wait for the image of a window, before it first writes it.
+     * \param imageAvailable Signalled when the image can be written.
+     */
     void WaitForImage(VkSemaphore imageAvailable);
 
-    /// @brief Sends what was recorded and waits until the GPU has done everything.
+    /**
+     * \brief Sends what was recorded, and waits until the GPU has done everything.
+     */
     void FlushAndWait();
 
-    /// @brief The same, and the display is done with the images too: for a destructor. It does not throw: a failure is logged.
+    /**
+     * \brief Sends what was recorded, and waits until the GPU and the display are done with everything. It never
+     *  throws, so that a destructor can use it: a failure is logged.
+     */
     void WaitIdle() noexcept;
 
 #pragma endregion
 
 #pragma region Serials
 
-    /// @brief The serial of what is recorded now: it is done when GetCompletedSerial() is that or more.
+    /**
+     * \brief Tells the serial that what is recorded now is sent with.
+     * \return The serial. The commands are done when the completed serial is that or more.
+     */
     [[nodiscard]] uint64_t GetCurrentSerial() const;
 
+    /**
+     * \brief Tells how far the GPU is.
+     * \return The last serial whose commands are done.
+     */
     [[nodiscard]] uint64_t GetCompletedSerial() const;
 
+    /**
+     * \brief Tells whether the GPU has done the commands of a serial.
+     * \param serial The serial to ask about.
+     * \return Whether its commands are done.
+     */
     [[nodiscard]] bool IsComplete(uint64_t serial) const;
 
-    /// @brief Waits until the GPU has done the commands of a serial. If they are not sent yet, they are.
+    /**
+     * \brief Waits until the GPU has done the commands of a serial. If they are not sent yet, they are.
+     * \param serial The serial to wait for, at most the current one.
+     */
     void WaitFor(uint64_t serial);
 
 #pragma endregion
 
 #pragma region Frames
 
-    /// @brief At the start of a frame.
-    /// @note Waits for the GPU when the CPU is more than VE::Gpu::FramesInFlight frames ahead.
+    /**
+     * \brief Begins a frame. It waits for the GPU while VE::Gpu::FramesInFlight frames are not done yet.
+     */
     void BeginFrame();
 
-    /// @brief At the end of a frame: sends it. See Submit().
+    /**
+     * \brief Ends a frame: sends what was recorded, and does not wait.
+     * \param signalWhenDone Signalled when the commands are done, null for none.
+     * \return The serial of what was sent.
+     */
     uint64_t EndFrame(VkSemaphore signalWhenDone = VK_NULL_HANDLE);
 
 #pragma endregion
 
 #pragma region Lifetime of objects
 
-    /// @brief A number that nothing made with this device had before.
+    /**
+     * \brief Makes a number that tells an object from every other of the device.
+     * \return A number that nothing made with this device had before, never 0.
+     */
     [[nodiscard]] uint64_t MakeId();
 
-    /// @brief Calls destroy when the commands recorded until now are done: they may use what it destroys.
+    /**
+     * \brief Destroys something when the commands recorded until now, which may use it, are done.
+     * \param destroy Destroys it. It is called once, or never when the device is destroyed before.
+     */
     void Retire(std::move_only_function<void()> destroy);
 
-    /// @brief Keeps an owner of something that the commands recorded until now may use, and destroys it when they are done.
+    /**
+     * \brief Keeps the owner of something that the commands recorded until now may use, and destroys it when they are
+     *  done.
+     * \tparam Owner The type of the owner.
+     * \param owner The owner to keep.
+     */
     template<typename Owner>
     void KeepUntilDone(Owner owner);
 
-    /// @brief Destroys what was retired and is done. BeginFrame() does it.
+    /**
+     * \brief Destroys what was retired and is done. A frame does it when it begins.
+     */
     void CollectGarbage();
 
 #pragma endregion
 
 #pragma region Getters
 
-    /// @brief The sampler with these settings: made the first time, and kept for as long as the device lives.
+    /**
+     * \brief Gives the sampler with some settings, the same one every time.
+     * \param description How the sampler reads an image.
+     * \return The sampler, valid while the device lives.
+     */
     [[nodiscard]] GpuSampler GetSampler(const GpuSamplerDesc& description);
 
-    /// @brief The one layout of every pipeline.
+    /**
+     * \brief Gives the one layout of every pipeline.
+     * \return The layout, valid while the device lives.
+     */
     [[nodiscard]] const GpuBindingLayout& GetBindingLayout() const;
 
+    /**
+     * \brief Gives the Vulkan instance.
+     * \return The handle, valid while the device lives.
+     */
     [[nodiscard]] VkInstance GetInstance() const;
 
+    /**
+     * \brief Gives the GPU as Vulkan lists it.
+     * \return The handle, valid while the device lives.
+     */
     [[nodiscard]] VkPhysicalDevice GetPhysicalDevice() const;
 
+    /**
+     * \brief Tells what the GPU is, and its limits.
+     * \return The properties, valid while the device lives.
+     */
     [[nodiscard]] const VkPhysicalDeviceProperties& GetProperties() const;
 
+    /**
+     * \brief Gives the Vulkan device.
+     * \return The handle, valid while this object lives.
+     */
     [[nodiscard]] VkDevice GetDevice() const;
 
+    /**
+     * \brief Gives the queue that the commands are sent to.
+     * \return The handle, valid while the device lives.
+     */
     [[nodiscard]] VkQueue GetQueue() const;
 
+    /**
+     * \brief Tells the family of the queue that the commands are sent to.
+     * \return The number of the family.
+     */
     [[nodiscard]] uint32_t GetQueueFamily() const;
 
+    /**
+     * \brief Gives the allocator of the memory of the buffers and of the images.
+     * \return The allocator, valid while the device lives.
+     */
     [[nodiscard]] VmaAllocator GetAllocator() const;
 
 #pragma endregion

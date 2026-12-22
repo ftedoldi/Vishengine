@@ -12,46 +12,86 @@
 #include <cstdint>
 #include <filesystem>
 
-/// @brief The contacts between the particles of a GpuParticleSolver: which ones can touch others in a step, the grid they are found in, and
-/// how they are pushed apart in a substep. See Docs/Physics.md.
+/**
+ * \brief The contacts of the particles of a solver on the GPU: which ones have something to touch in a step, and how
+ *  they are pushed apart in a substep. See Docs/Physics.md.
+ */
 class GpuContacts {
 public:
-    /// @param spirvDirectory Where the compiled shaders are.
+    /**
+     * \brief Makes it for a solver without particles.
+     * \param device The GPU device. It outlives the contacts.
+     * \param spirvDirectory The directory of the compiled shaders.
+     */
     GpuContacts(GpuDevice& device, const std::filesystem::path& spirvDirectory);
 
 #pragma region Objects
 
-    /// @param capacity How many particles there is room for.
+    /**
+     * \brief Makes room for the contacts of a number of particles.
+     * \param capacity How many places for particles there are.
+     */
     void Grow(uint32_t capacity);
 
+    /**
+     * \brief Takes note that an object was added.
+     * \param collision How the particles of the object collide.
+     * \param particleCount How many particles the object has.
+     */
     void OnAdded(ParticleCollision collision, uint32_t particleCount);
 
-    /// @pre It was added with the same values.
+    /**
+     * \brief Takes note that an object was removed.
+     * \param collision How the particles of the object collide, the same as when it was added.
+     * \param particleCount How many particles the object has.
+     */
     void OnRemoved(ParticleCollision collision, uint32_t particleCount);
 
-    /// @brief Whether any two particles can touch. If not, a step does not need this class.
+    /**
+     * \brief Tells whether any two particles can touch each other. When they cannot, a step does not need
+     *  PrepareStep(), FindSearchingParticles() and Solve().
+     * \return Whether there are two that collide with each other, wherever they are.
+     */
     [[nodiscard]] bool CanParticlesTouch() const;
 
 #pragma endregion
 
 #pragma region Steps
 
+    /**
+     * \brief Finds what the shaders need to know for the contacts of the next step. It is for when particles can touch
+     *  each other.
+     * \param particles What the CPU knows of the particles.
+     * \return The sizes, to send with the other values of the step.
+     */
     [[nodiscard]] ContactStepSizes PrepareStep(const GpuParticleMirror& particles);
 
+    /**
+     * \brief Lets the shaders of a step find what the contacts are looked for in.
+     */
     void Bind() const;
 
-    /// @brief Tells apart the particles of the objects that have something else to touch in the step. It binds its own buffer where the
-    /// constraints are.
-    /// @return How many dispatches it made.
+    /**
+     * \brief Finds which particles have something to touch in the step that begins. The constraints have to be bound
+     *  again after it.
+     * \param particleCount How many places for particles there are, used and free.
+     * \return How many dispatches it made.
+     */
     [[nodiscard]] uint32_t FindSearchingParticles(uint32_t particleCount);
 
-    /// @brief The end of a substep: takes the particles out of each other and of the colliders, and finds their velocities. It binds its own
-    /// buffers where the constraints and the fixed moves are.
-    /// @return How many dispatches it made.
+    /**
+     * \brief Ends a substep: takes the particles out of each other and of the colliders, and finds their velocities.
+     *  The constraints and the fixed moves have to be bound again after it.
+     * \param particles The particles, as the constraints left them. Their positions are in another buffer afterwards.
+     * \return How many dispatches it made.
+     */
     [[nodiscard]] uint32_t Solve(GpuParticleBuffers& particles);
 
-    /// @brief How many particles looked for others in the last step: for the tests.
-    /// @note Waits for the GPU.
+    /**
+     * \brief Reads how many particles looked for others to touch in the last step. It waits for the GPU.
+     * \param particles The particles of the solver.
+     * \return The number of the particles.
+     */
     [[nodiscard]] uint32_t ReadSearchedParticleCount(const GpuParticleBuffers& particles) const;
 
 #pragma endregion

@@ -10,43 +10,80 @@
 #include <cstdint>
 #include <vector>
 
-/// @brief The entities that a scene draws, one after the other in a buffer of the GPU. Only the ones that changed are sent.
+/**
+ * \brief The entities that a scene draws, one after the other in a buffer of the GPU, which gets their changes only
+ *  with Upload().
+ */
 class SceneInstances {
 public:
+    /**
+     * \brief Makes the instances of an empty scene.
+     * \param device The GPU device. It outlives the instances.
+     */
     explicit SceneInstances(GpuDevice& device);
 
 #pragma region Changes
 
-    /// @pre The entity is not among them.
+    /**
+     * \brief Adds an entity.
+     * \param entity The entity to add. It is not among the instances, and has a WorldTransform by the next Upload().
+     * \param drawableID The ID of the drawable that it is drawn with.
+     */
     void Add(entt::entity entity, uint32_t drawableID);
 
-    /// @brief Another instance may take its index.
-    /// @pre The entity is among them.
-    /// @return The drawable that it was drawn with.
+    /**
+     * \brief Takes an entity away. Another instance may take its index.
+     * \param entity The entity to remove. It is among the instances.
+     * \return The ID of the drawable that it was drawn with.
+     */
     uint32_t Remove(entt::entity entity);
 
-    /// @brief The transform of an entity changed.
-    /// @pre The entity is among them.
+    /**
+     * \brief Tells that the transform of an entity changed: the next Upload() sends it.
+     * \param entity The entity that moved. It is among the instances.
+     */
     void MarkDirty(entt::entity entity);
 
-    /// @brief Sends the ones that changed since the last call, where their WorldTransform is now.
+    /**
+     * \brief Sends the instances that changed since the last call, where their WorldTransform is now.
+     * \param registry The registry of the scene.
+     */
     void Upload(const entt::registry& registry);
 
 #pragma endregion
 
 #pragma region Getters
 
+    /**
+     * \brief Tells whether an entity is among the instances.
+     * \param entity The entity to look for.
+     * \return Whether the entity is among them.
+     */
     [[nodiscard]] bool Contains(entt::entity entity) const;
 
+    /**
+     * \brief Tells how many instances there are.
+     * \return The number of instances.
+     */
     [[nodiscard]] uint32_t GetCount() const;
 
-    /// @brief The entity of an instance, by its index on the GPU.
+    /**
+     * \brief Finds the entity of an instance.
+     * \param index The index of the instance, less than GetCount().
+     * \return The entity. The index is its own until an entity is removed.
+     */
     [[nodiscard]] entt::entity GetEntity(uint32_t index) const;
 
-    /// @brief A VE::Scene::InstanceData for each.
+    /**
+     * \brief Gives the instances as the shaders read them.
+     * \return A VE::Scene::InstanceData for each, by index, as of the last Upload().
+     */
     [[nodiscard]] const GpuBuffer& GetBuffer() const;
 
-    /// @brief How many instances the last Upload() sent.
+    /**
+     * \brief Tells how many instances the last Upload() sent.
+     * \return The number of instances, also of the ones that were sent without a change.
+     */
     [[nodiscard]] uint32_t GetUploadedCount() const;
 
 #pragma endregion

@@ -8,36 +8,60 @@
 #include <cstdint>
 #include <vector>
 
-// Where the particles of the cloths are drawn in this frame: between the last two steps of the physics. Written from scratch by
-// PhysicsSystem at every update; read by ClothMeshSystem, which moves the vertices of their meshes there.
-// A cloth is in one of the two lists: the ones simulated on the CPU, whose particles are here, and the ones simulated on the GPU,
-// whose particles stay there.
+/**
+ * \brief Where the particles of the cloths are drawn in this frame: between the last two steps of the physics, which
+ *  writes it anew at every update. A cloth is in one of the two lists.
+ */
 struct ClothShapes {
+    /**
+     * \brief A cloth, and which particles are its own.
+     */
     struct Shape {
         entt::entity Entity{entt::null};
 
-        // Its particles: row after row from the edge at the entity, as Cloth says.
+        /**
+         * \brief Its first particle, in Positions or in the buffers of the GPU. The others follow, row after row from
+         *  the edge at the entity, as Cloth says.
+         */
         uint32_t First{};
 
         uint32_t Count{};
     };
 
-    // The cloths whose particles are in Positions, in the world.
+    /**
+     * \brief The cloths simulated on the CPU, whose particles are in Positions.
+     */
     std::vector<Shape> Shapes{};
 
+    /**
+     * \brief The particles of Shapes, in the world.
+     */
     std::vector<glm::vec3> Positions{};
 
-    // The cloths whose particles are in the two buffers of the GPU, relative to GpuOrigin.
+    /**
+     * \brief The cloths simulated on the GPU, whose particles are in the two buffers below, relative to GpuOrigin.
+     */
     std::vector<Shape> GpuShapes{};
 
-    // Two buffers with a vec4 for each particle, of which xyz is where it is after the last step of the physics, and where it was before
-    // it: a particle is drawn GpuAlpha of the way from the second to the first. Null when there are none.
+    /**
+     * \brief A vec4 for each particle, of which xyz is where it is after the last step of the physics. Null when the
+     *  physics has no solver on the GPU.
+     */
     const GpuBuffer* GpuPositionBuffer{nullptr};
 
+    /**
+     * \brief A vec4 for each particle, of which xyz is where it was before the last step of the physics. Null when the
+     *  physics has no solver on the GPU.
+     */
     const GpuBuffer* GpuPreviousPositionBuffer{nullptr};
 
+    /**
+     * \brief How far from where it was to where it is a particle of the GPU is drawn, from 0 to 1.
+     */
     float GpuAlpha{1.f};
 
-    // Where the origin of those positions is, in the world.
+    /**
+     * \brief Where the origin of the positions in the buffers of the GPU is, in the world.
+     */
     glm::vec3 GpuOrigin{0.f};
 };

@@ -17,24 +17,29 @@
 #include <optional>
 #include <vector>
 
-// Draws the cloths. It makes each a mesh node, with a grid of triangles that has a vertex for each particle and a two-sided material,
-// and at every frame moves the vertices where ClothShapes says the particles are, with the normals of the surface they make. The
-// vertices of a cloth whose particles are on the CPU are sent from there. The ones of a cloth whose particles are in buffers of the
-// GPU are written there (ClothVertexWriter), and only the box that holds them comes back, a frame late: the mesh and the entity get
-// it enlarged by how much it changed since the frame before.
-// After PhysicsSystem, which writes ClothShapes. Before TransformSystem, which places a new mesh with its node in the same frame: so
-// it reads where the entities are with TransformUtils::ComputeWorldTransform().
-// A cloth on an entity that already has meshes is not drawn: a node has its meshes from a single place.
-// The mesh of a cloth goes when its Cloth does, and is made again when the physics makes the cloth again with other squares.
-// A class for the stores it is given, for who writes the vertices on the GPU, and for its scratch memory.
+/**
+ * \brief Draws the cloths: gives each a mesh that goes where its particles are, and takes it away when it is no longer
+ *  a cloth. It runs after PhysicsSystem and before TransformSystem.
+ */
 // reads: Cloth, ClothShapes (resource)
 // writes: ClothMesh, MeshNode, MeshOwner, Mesh, Material, WorldTransform, BoundingBox, RelativeTransform, TransformDirtyFlag,
 //         Relationship
 class ClothMeshSystem {
 public:
-    // spirvDirectory: where the compute shader of ClothVertexWriter is.
+    /**
+     * \brief Makes the system. Throws when its shader cannot be read or used.
+     * \param device The GPU device. It outlives the system.
+     * \param meshes The store that the meshes of the cloths are added to. It outlives the system.
+     * \param materials The store that the material of the cloths is added to. It outlives the system.
+     * \param spirvDirectory The folder of the compiled shaders.
+     */
     ClothMeshSystem(GpuDevice& device, MeshStore& meshes, MaterialStore& materials, const std::filesystem::path& spirvDirectory);
 
+    /**
+     * \brief Moves the meshes where the particles of the cloths are. A cloth whose entity has other meshes is not
+     *  drawn. The box of a cloth simulated on the GPU is some frames late, and larger for it.
+     * \param registry The registry of the scene.
+     */
     void Update(entt::registry& registry);
 
 private:

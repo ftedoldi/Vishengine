@@ -61,7 +61,16 @@ The base is the C++ Core Guidelines, without the parts written for object-orient
 - A suffix says what a thing is: a system, a factory, a store, a tag, settings, utilities.
 - A comment is one or two lines: what a thing is for, a unit, a precondition. Not what the next line does, not a name said again.
 - Long reasons, measurements, alternatives and papers go in a document of the docs folder, by subject.
-- The public part of a header is documented with Doxygen. It says what a thing does, what it asks and what it costs who calls it, never how it works, who calls it, or what was there before. Only the tags that add something. The folders that already follow it are checked by a test, and the others follow when they are rewritten.
+- **Every public type and function of a header is documented with Doxygen**, in the one style that the user chose; fields and enumerators when their name does not say it all. The private part, the source files and the shaders keep plain comments.
+
+      /**
+       * \brief Tells what the thing does, in one sentence that begins with a verb: a second line begins with one more
+       *  space.
+       * \param name What is given, with its unit, its space, and what is asked of it.
+       * \return What comes back, and what null means.
+       */
+
+  Only these tags, and the one for a template parameter; every parameter and every result has its own; one or two lines each, 120 columns. It says what the thing does, what it asks, and what it costs who calls it. **Never how it works**, who calls it, what was there before, a measurement or a paper: that is in the bodies or in the docs folder. Overrides, copies, moves and what is deleted have none. Tests check the format.
 
 ## Values, const and types
 

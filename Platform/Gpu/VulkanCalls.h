@@ -10,18 +10,36 @@
 #include <type_traits>
 #include <vector>
 
-/// @brief The two shapes that most functions of Vulkan have: the ones that make an object, and the ones that fill a list.
+/**
+ * \brief The two shapes that most functions of Vulkan have: the ones that make an object, and the ones that fill a
+ *  list.
+ */
 namespace VE::Vulkan {
 
-/// @brief What a vkCreate... function of a device makes, with an owner.
-/// @param call The name of the function, for the exception that is thrown when it fails.
+/**
+ * \brief Makes an object of a device with one of the vkCreate... functions. Throws when it fails.
+ * \tparam Handle The type of the object.
+ * \tparam Info The type of the struct that describes the object.
+ * \param call The name of the function, for the message of the exception.
+ * \param create The function.
+ * \param device The Vulkan device. It outlives the object.
+ * \param info What the object is like.
+ * \return The object, with its owner.
+ */
 template<typename Handle, typename Info>
 [[nodiscard]] Unique<Handle> Create(std::string_view call, VkResult (*create)(VkDevice, const Info*, const VkAllocationCallbacks*, Handle*), VkDevice device,
                                     const Info& info);
 
-/// @brief All the elements that a vkEnumerate... or vkGet... function lists.
-/// @param call The name of the function, for the exception that is thrown when it fails.
-/// @param arguments What the function takes before the count and the elements.
+/**
+ * \brief Finds all that one of the vkEnumerate... or vkGet... functions lists. Throws when it fails.
+ * \tparam Element The type of what is listed.
+ * \tparam Function The type of the function.
+ * \tparam Arguments The types of what the function takes before the count and the elements.
+ * \param call The name of the function, for the message of the exception.
+ * \param list The function.
+ * \param arguments What the function takes before the count and the elements.
+ * \return All the elements.
+ */
 template<typename Element, typename Function, typename... Arguments>
 [[nodiscard]] std::vector<Element> Enumerate(std::string_view call, Function list, Arguments... arguments);
 

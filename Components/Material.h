@@ -3,7 +3,10 @@
 #include "AssetStores/Handle.h"
 #include "AssetStores/MaterialAsset.h"
 
-// What the mesh of the entity looks like. Changed with registry.replace() or patch(). See MaterialStore.
+/**
+ * \brief What the mesh of an entity looks like. Change it with registry.replace() or patch(): writing into it is not
+ *  noticed.
+ */
 struct Material {
     Handle<MaterialAsset> Value{};
 };

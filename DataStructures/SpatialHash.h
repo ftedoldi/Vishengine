@@ -11,14 +11,26 @@
 #include <span>
 #include <vector>
 
-// Finds the points near a position: cubic cells hashed into a table, built with a counting sort. Two cells may share a slot.
-// See Docs/Physics.md.
+/**
+ * \brief Finds the points near a position. See Docs/Physics.md.
+ */
 class SpatialHash {
 public:
-    // points: indices into positions. cellSize: at least the largest distance asked of ForEachNear().
+    /**
+     * \brief Takes the points to look among, in place of the ones it had.
+     * \param positions The positions, which are not kept.
+     * \param points The points to look among, as indices into positions.
+     * \param cellSize The largest distance that ForEachNear() is asked for, or more. More than 0.
+     */
     void Build(std::span<const glm::vec3> positions, std::span<const uint32_t> points, float cellSize);
 
-    // Calls visit(point) once for each point of the cells within distance of position: some are further.
+    /**
+     * \brief Calls a function once for each point near a position. Some of the points are further than asked.
+     * \tparam Visit A callable that takes the index of a point.
+     * \param position The position to look around.
+     * \param distance How far to look, not more than the cell size of Build().
+     * \param visit Gets each point, as its index into the positions of Build().
+     */
     template<typename Visit>
         requires std::invocable<const Visit&, uint32_t>
     void ForEachNear(glm::vec3 position, float distance, const Visit& visit) const;

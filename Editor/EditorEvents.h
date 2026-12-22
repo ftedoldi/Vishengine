@@ -2,11 +2,19 @@
 
 #include <filesystem>
 
-// Sent through the dispatcher, always with enqueue(): they are delivered at the beginning of the next frame (see Engine).
+/**
+ * \brief What the user asks of the editor. The events are sent with enqueue() of the dispatcher, always, and delivered
+ *  at the beginning of the next frame.
+ */
 namespace EditorEvents {
 
-// The user asked to add a model file to the scene (e.g. from the Content Browser).
+/**
+ * \brief The user asked to add a model to the scene, e.g. from the content browser.
+ */
 struct ImportModelRequestedEvent {
+    /**
+     * \brief The file of the model.
+     */
     std::filesystem::path ModelPath{};
 };
 

@@ -6,11 +6,16 @@
 
 #include <cstdint>
 
-// What Vulkan needs before anything is drawn: the instance, the surface, the GPU, the device and its queue. OpenGL has all of it
-// inside the context that GLFW makes (Core/Window.cpp). See "Phase 0b" in Docs/Vulkan.md.
+/**
+ * \brief What Vulkan needs before anything is drawn: the instance, the surface, the GPU, the device and its queue. See
+ *  Docs/Vulkan.md.
+ */
 class Context {
 public:
-    // Throws if no GPU can do what the sandbox needs.
+    /**
+     * \brief Prepares Vulkan to draw on a window. It throws when no GPU can do what the sandbox needs.
+     * \param window The window to draw on. It outlives the context.
+     */
     explicit Context(GLFWwindow* window);
 
     ~Context();
@@ -25,14 +30,34 @@ public:
 
 #pragma region Getters
 
+    /**
+     * \brief Gives the GPU that was chosen.
+     * \return The physical device.
+     */
     [[nodiscard]] VkPhysicalDevice GetPhysicalDevice() const;
 
+    /**
+     * \brief Gives the part of the window that is drawn on.
+     * \return The surface. It is valid as long as the context.
+     */
     [[nodiscard]] VkSurfaceKHR GetSurface() const;
 
+    /**
+     * \brief Gives the device that every object is made on.
+     * \return The device. It is valid as long as the context.
+     */
     [[nodiscard]] VkDevice GetDevice() const;
 
+    /**
+     * \brief Tells which family the queue is of.
+     * \return The index of the queue family.
+     */
     [[nodiscard]] uint32_t GetQueueFamily() const;
 
+    /**
+     * \brief Gives the queue that draws, computes and shows the images.
+     * \return The queue. It is valid as long as the context.
+     */
     [[nodiscard]] VkQueue GetQueue() const;
 
 #pragma endregion

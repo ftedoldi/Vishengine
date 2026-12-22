@@ -13,10 +13,20 @@
 #include <filesystem>
 #include <string>
 
-/// @brief Owns the ImGui context, and draws the user interface of the editor over the frame.
+/**
+ * \brief Draws the user interface of the editor over the frame. There is one at a time.
+ */
 class GUIDrawer {
 public:
-    /// @param framebuffers The images that the panels show. They outlive the drawer, as the device, the swapchain and the window.
+    /**
+     * \brief Makes the user interface of a window.
+     * \param device The GPU device. It outlives the drawer.
+     * \param swapchain The images of the window. It outlives the drawer.
+     * \param window The window. It outlives the drawer.
+     * \param framebuffers The images that the panels show. They outlive the drawer.
+     * \param viewports Which framebuffer each panel shows.
+     * \param assetsRoot The folder of the assets, for the content browser.
+     */
     GUIDrawer(GpuDevice& device,
               GpuSwapchain& swapchain,
               GLFWwindow* window,
@@ -36,13 +46,21 @@ public:
 
 #pragma region Frame
 
-    /// @brief First in a frame: the input of the user interface is read.
+    /**
+     * \brief Begins a frame of the user interface and reads its input. Before DrawUI().
+     */
     void BeginFrame();
 
-    /// @brief Lays out the panels, after the scene that they show was drawn.
+    /**
+     * \brief Lays out the panels, after the scene that they show was drawn.
+     * \param registry The registry of the scene.
+     * \param dispatcher Gets the events of what the user asks.
+     */
     void DrawUI(entt::registry& registry, entt::dispatcher& dispatcher);
 
-    /// @brief Draws the panels on the image of the window. Last in a frame, after DrawUI().
+    /**
+     * \brief Draws the panels on the image of the window. Last in a frame, after DrawUI().
+     */
     void Render();
 
 #pragma endregion

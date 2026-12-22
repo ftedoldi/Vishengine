@@ -1,67 +1,208 @@
-// The number of each buffer and texture that a shader reads, written once: the shaders #include it, and C++ reads it as VE::Bindings.
-// const and guards, because GLSL has neither constexpr nor pragma once. See "Phase 0.4" in Docs/Vulkan.md.
 #ifndef VE_BINDINGS_H
 #define VE_BINDINGS_H
 
 #ifdef __cplusplus
+
+/**
+ * \brief The number of each buffer and texture that a shader reads: the same constants for the shaders and for C++.
+ *  See Docs/Vulkan.md.
+ */
 namespace VE::Bindings {
 #endif
 
-// Each kind of resource has the numbers from its first one to the first one of the next kind, and the storage buffers start at 0. The
-// one layout of the pipelines is made from these.
+/**
+ * \brief The first number of the uniform blocks. The storage buffers have the numbers before it, from 0.
+ */
 const int FirstUniformBinding = 10;
+
+/**
+ * \brief The first number of the samplers of colors. The uniform blocks have the numbers before it.
+ */
 const int FirstSamplerBinding = 14;
-// The samplers of depths, which compare (sampler2DShadow).
+
+/**
+ * \brief The first number of the samplers of depths, which compare. The samplers of colors have the numbers before it.
+ */
 const int FirstDepthSamplerBinding = 16;
+
+/**
+ * \brief How many numbers there are. The samplers of depths have the last ones.
+ */
 const int BindingCount = 17;
 
-// Storage buffers of the particle shaders (Particle*.glsl).
+/**
+ * \brief The position and the inverse mass of each particle. From here on, the storage buffers of the shaders that
+ *  move the particles.
+ */
 const int ParticlePositionBinding = 0;
+
+/**
+ * \brief The velocity and the radius of each particle.
+ */
 const int ParticleVelocityBinding = 1;
+
+/**
+ * \brief How much the constraints moved each particle in the current substep.
+ */
 const int ParticleCorrectionBinding = 2;
+
+/**
+ * \brief The distance constraints, sorted by color.
+ */
 const int ParticleConstraintBinding = 3;
+
+/**
+ * \brief Where the fixed particles that are moved in the step go from and to.
+ */
 const int ParticleFixedMoveBinding = 4;
+
+/**
+ * \brief The planes, then the solids.
+ */
 const int ParticleColliderBinding = 5;
+
+/**
+ * \brief The numbers that are kept for each particle to find what it touches.
+ */
 const int ParticleLinkBinding = 6;
+
+/**
+ * \brief The first particle in each slot of the grid that the contacts are found in.
+ */
 const int ParticleHeadBinding = 7;
-// The trees of the meshes in ParticleColliders.glsl.
+
+/**
+ * \brief The nodes of the trees of the meshes that the particles collide with.
+ */
 const int ParticleMeshNodeBinding = 8;
+
+/**
+ * \brief The corners of the triangles of the meshes that the particles collide with.
+ */
 const int ParticleMeshVertexBinding = 9;
-// Of the contact shaders, which have no constraints and no fixed particles to move.
+
+/**
+ * \brief What the contacts leave of each particle for its velocity. It shares its number with the constraints, which
+ *  the shaders of the contacts do not read.
+ */
 const int ParticleMovedBinding = ParticleConstraintBinding;
+
+/**
+ * \brief Where the contacts write the positions. It shares its number with the fixed moves, which the shaders of the
+ *  contacts do not read.
+ */
 const int ParticleContactPositionBinding = ParticleFixedMoveBinding;
-// In the shader of the regions, the same.
+
+/**
+ * \brief Which objects are in each region of space. It shares its number with the constraints, which the shader of the
+ *  regions does not read.
+ */
 const int ParticleRegionBinding = ParticleConstraintBinding;
 
-// Storage buffers of the shader that draws the particles as lines (ParticleLinesVertex.glsl).
+/**
+ * \brief Where each particle is. From here on, the storage buffers of the shader that draws the particles as lines.
+ */
 const int ParticleLinePositionBinding = 0;
+
+/**
+ * \brief Where each particle was before the last step.
+ */
 const int ParticleLinePreviousPositionBinding = 1;
+
+/**
+ * \brief The radius of each particle, as the fourth number of its element.
+ */
 const int ParticleLineRadiusBinding = 2;
+
+/**
+ * \brief The distance constraints, each in its place.
+ */
 const int ParticleLineConstraintBinding = 3;
 
-// Storage buffers of the shader that writes the vertices of the cloths (ClothVertices.glsl).
+/**
+ * \brief Where each particle is. From here on, the storage buffers of the shader that writes the vertices of the
+ *  cloths.
+ */
 const int ClothWriterPositionBinding = 0;
+
+/**
+ * \brief Where each particle was before the last step.
+ */
 const int ClothWriterPreviousPositionBinding = 1;
+
+/**
+ * \brief Which particles and which vertices each cloth has.
+ */
 const int ClothWriterClothBinding = 2;
+
+/**
+ * \brief The positions of the vertices of all the meshes, three numbers for each vertex.
+ */
 const int ClothWriterVertexBinding = 3;
+
+/**
+ * \brief The normals of the vertices of all the meshes, three numbers for each vertex.
+ */
 const int ClothWriterNormalBinding = 4;
+
+/**
+ * \brief The box that holds the vertices of each cloth.
+ */
 const int ClothWriterBoundsBinding = 5;
 
-// Storage buffers of the scene (SceneInstances.glsl, SceneMaterials.glsl, CullInstances.glsl).
+/**
+ * \brief The instances of the drawables. From here on, the storage buffers of the scene.
+ */
 const int SceneInstanceBinding = 0;
+
+/**
+ * \brief Which instances of each drawable are drawn.
+ */
 const int SceneVisibleInstanceBinding = 1;
+
+/**
+ * \brief What is known of each drawable, which is a mesh with a material.
+ */
 const int SceneDrawableInfoBinding = 2;
+
+/**
+ * \brief The draw commands of the drawables.
+ */
 const int SceneCommandBinding = 3;
+
+/**
+ * \brief The materials of the drawables.
+ */
 const int SceneMaterialBinding = 4;
 
-// Uniform blocks. The push constants of a pipeline have no number: they are not in the list.
+/**
+ * \brief The values of a step of the physics. From here on, the uniform blocks. The push constants have no number.
+ */
 const int StepBinding = 10;
+
+/**
+ * \brief The matrices of the camera that draws.
+ */
 const int CameraBinding = 11;
+
+/**
+ * \brief The lights of the scene, in the space of the view.
+ */
 const int LightsBinding = 12;
 
-// Samplers: the texture unit that each is bound to.
+/**
+ * \brief The colors of a material. From here on, the samplers.
+ */
 const int TextureDiffuseBinding = 14;
+
+/**
+ * \brief The specular colors of a material.
+ */
 const int TextureSpecularBinding = 15;
+
+/**
+ * \brief The depths of the scene as the light that casts the shadows sees them.
+ */
 const int ShadowMapBinding = 16;
 
 #ifdef __cplusplus

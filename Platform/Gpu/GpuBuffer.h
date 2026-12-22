@@ -10,7 +10,9 @@
 #include <span>
 #include <type_traits>
 
-/// @brief What a buffer is used for. It can always be copied from and to.
+/**
+ * \brief What a buffer is used for. Any buffer can also be copied from and to.
+ */
 enum class GpuBufferUsage : uint32_t {
     Storage = 1,
     Uniform = 2,
@@ -24,21 +26,36 @@ inline constexpr bool VE::IsFlags<GpuBufferUsage>{true};
 
 namespace VE::Gpu {
 
-/// @brief What is copied to a buffer or from it: a vector, a span, an array, of elements that are only bytes.
+/**
+ * \brief What can be copied to a buffer or from it: elements one after the other, such as a vector, a span or an
+ *  array, that are only bytes.
+ * \tparam Range The type of the range of elements.
+ */
 template<typename Range>
 concept Elements = std::ranges::contiguous_range<Range> && std::ranges::sized_range<Range> && std::is_trivially_copyable_v<std::ranges::range_value_t<Range>>;
 
 }
 
-/// @brief A block of memory of the GPU, that the CPU only reaches with commands. It has no storage until it is given some.
+/**
+ * \brief A block of memory of the GPU. It has no storage until it is given some.
+ */
 class GpuBuffer {
 public:
     GpuBuffer() = default;
 
-    /// @brief A buffer without storage.
+    /**
+     * \brief Makes a buffer without storage.
+     * \param device The device that the buffer is of. It outlives the buffer.
+     * \param usage What the buffer is used for.
+     */
     GpuBuffer(GpuDevice& device, GpuBufferUsage usage);
 
-    /// @brief A buffer with storage, which holds nothing known.
+    /**
+     * \brief Makes a buffer with storage, whose contents are undefined.
+     * \param device The device that the buffer is of. It outlives the buffer.
+     * \param usage What the buffer is used for.
+     * \param bytes The size of the storage, in bytes.
+     */
     GpuBuffer(GpuDevice& device, GpuBufferUsage usage, std::size_t bytes);
 
     ~GpuBuffer();
@@ -53,18 +70,35 @@ public:
 
 #pragma region Storage
 
-    /// @brief Gives it new storage: what it held is lost, and what is bound to it stays bound.
+    /**
+     * \brief Gives the buffer new storage. What it held is lost, and what is bound to it stays bound.
+     * \param bytes The size of the new storage, in bytes.
+     */
     void Reallocate(std::size_t bytes);
 
-    /// @brief Makes it at least as large as bytes. When it has to grow it grows to twice its size at least, and what it held is lost.
+    /**
+     * \brief Makes room for a number of bytes. When the buffer has to grow, what it held is lost.
+     * \param bytes The least size of the storage, in bytes.
+     */
     void Reserve(std::size_t bytes);
 
-    /// @brief Makes it as large as bytes, not less than it is, and keeps what it held. What is after that holds nothing known.
+    /**
+     * \brief Makes the buffer larger and keeps what it held. The contents of the new part are undefined.
+     * \param bytes The new size of the storage, in bytes, not less than the current one.
+     */
     void Grow(std::size_t bytes);
 
-    /// @brief Makes it hold these bytes and be as large as them. With none it has no storage any more.
+    /**
+     * \brief Replaces what the buffer holds, and gives it the size of the new contents.
+     * \param bytes The new contents. With none, the buffer has no storage any more.
+     */
     void SetData(std::span<const std::byte> bytes);
 
+    /**
+     * \brief Replaces what the buffer holds, and gives it the size of the new contents.
+     * \tparam Range The type of the range of elements.
+     * \param elements The new contents. With none, the buffer has no storage any more.
+     */
     template<VE::Gpu::Elements Range>
     void SetData(const Range& elements);
 
@@ -72,15 +106,28 @@ public:
 
 #pragma region Contents
 
-    /// @brief Writes bytes at offset, in the order of the commands.
+    /**
+     * \brief Writes a part of the buffer, in order with the other commands.
+     * \param offset Where to write, in bytes from the beginning.
+     * \param bytes What to write.
+     */
     void Update(std::size_t offset, std::span<const std::byte> bytes) const;
 
-    /// @brief Writes elements from the place of the element firstElement on.
+    /**
+     * \brief Writes a part of the buffer, in order with the other commands.
+     * \tparam Range The type of the range of elements.
+     * \param firstElement Where to write, in elements from the beginning.
+     * \param elements What to write.
+     */
     template<VE::Gpu::Elements Range>
     void Update(std::size_t firstElement, const Range& elements) const;
 
-    /// @brief Fills elements with what it holds from the place of the element firstElement on.
-    /// @note Waits for the GPU. GpuReadRequest does not.
+    /**
+     * \brief Reads a part of the buffer. It waits for the GPU: a read request does not.
+     * \tparam Range The type of the range of elements.
+     * \param firstElement Where to read, in elements from the beginning.
+     * \param elements Filled with what is read, as many elements as it has.
+     */
     template<VE::Gpu::Elements Range>
     void Read(std::size_t firstElement, Range& elements) const;
 
@@ -88,14 +135,28 @@ public:
 
 #pragma region Getters
 
-    /// @brief A number that no other buffer of the device has or had, the same also when it is given other storage or is moved.
+    /**
+     * \brief Tells this buffer from every other of the device, also from the ones that were destroyed.
+     * \return A number that stays the same when the buffer is moved or gets new storage.
+     */
     [[nodiscard]] uint64_t GetId() const;
 
-    /// @brief Null when it has no storage.
+    /**
+     * \brief Gives the Vulkan buffer.
+     * \return The handle, null when the buffer has no storage.
+     */
     [[nodiscard]] VkBuffer GetHandle() const;
 
+    /**
+     * \brief Tells how large the buffer is.
+     * \return The size of the storage, in bytes.
+     */
     [[nodiscard]] std::size_t GetBytes() const;
 
+    /**
+     * \brief Tells whether the buffer can hold anything.
+     * \return Whether the buffer has storage.
+     */
     [[nodiscard]] bool HasStorage() const;
 
 #pragma endregion

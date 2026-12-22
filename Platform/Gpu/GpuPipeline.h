@@ -10,41 +10,77 @@
 
 class GpuDevice;
 
-/// @brief What a buffer of vertices holds for each vertex: one attribute, of floats, with nothing between a vertex and the next.
+/**
+ * \brief What a buffer of vertices holds for each vertex: one attribute, of floats, with nothing between a vertex and
+ *  the next.
+ */
 enum class GpuVertexFormat : uint8_t {
     Float2,
     Float3,
 };
 
+/**
+ * \brief What the vertices of a draw make: a triangle for every three of them, or a line for every two.
+ */
 enum class GpuTopology : uint8_t {
     Triangles,
     Lines,
 };
 
-/// @brief What a pipeline is run by: a draw, or a dispatch.
+/**
+ * \brief What a pipeline is run by: a draw, or a dispatch.
+ */
 enum class GpuPipelineKind : uint8_t {
     Graphics,
     Compute,
 };
 
-/// @brief What a draw pipeline is told that is not in its shaders. The front of a triangle is counter-clockwise.
+/**
+ * \brief What a draw pipeline is told that is not in its shaders. The front of a triangle is counter-clockwise.
+ */
 struct GpuGraphicsState {
-    /// @brief The attribute that the vertex shader reads at each location, in the buffer that is bound at the same number.
+    /**
+     * \brief The attribute that the vertex shader reads at each location, from the buffer that is bound at the same
+     *  number. At most VE::Gpu::MaxVertexBuffers.
+     */
     std::vector<GpuVertexFormat> VertexBuffers{};
+
     GpuTopology Topology{GpuTopology::Triangles};
-    /// @brief The formats of the images it draws on.
+
+    /**
+     * \brief The formats of the images of colors that the pipeline draws on.
+     */
     std::vector<GpuFormat> ColorFormats{};
-    /// @brief With one, depth is tested (less) and written.
+
+    /**
+     * \brief The format of the image of depths. With one, only what is nearer than what is there is drawn, and its
+     *  depth is written.
+     */
     std::optional<GpuFormat> DepthFormat{};
 };
 
-/// @brief The shaders of a draw or a dispatch. They find their resources at the numbers of Bindings.h, and 128 bytes of push constants.
+/**
+ * \brief The shaders of a draw or a dispatch. They find their resources at the numbers of Bindings.h, and 128 bytes of
+ *  push constants.
+ */
 class GpuPipeline {
 public:
-    /// @param spirvFile The compiled compute shader. Throws when it cannot be read or used.
+    /**
+     * \brief Makes the pipeline of a dispatch. Throws when the shader cannot be read or used.
+     * \param device The GPU device. It outlives the pipeline.
+     * \param spirvFile The compiled compute shader.
+     * \return The pipeline.
+     */
     [[nodiscard]] static GpuPipeline Compute(GpuDevice& device, const std::filesystem::path& spirvFile);
 
-    /// @param vertexFile The compiled shaders. Throws when they cannot be read or used.
+    /**
+     * \brief Makes the pipeline of a draw. Throws when a shader cannot be read or used.
+     * \param device The GPU device. It outlives the pipeline.
+     * \param vertexFile The compiled vertex shader.
+     * \param fragmentFile The compiled fragment shader.
+     * \param state What the pipeline is told that is not in its shaders.
+     * \return The pipeline.
+     */
     [[nodiscard]] static GpuPipeline Graphics(GpuDevice& device, const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile,
                                               const GpuGraphicsState& state);
 
@@ -60,8 +96,16 @@ public:
 
 #pragma region Getters
 
+    /**
+     * \brief Gives the Vulkan pipeline.
+     * \return The handle, valid while the pipeline lives.
+     */
     [[nodiscard]] VkPipeline GetHandle() const;
 
+    /**
+     * \brief Tells what the pipeline is run by.
+     * \return Whether it is of a draw or of a dispatch.
+     */
     [[nodiscard]] GpuPipelineKind GetKind() const;
 
 #pragma endregion

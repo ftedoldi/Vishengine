@@ -6,42 +6,86 @@
 #include <array>
 #include <cstdint>
 
-/// @brief What the shaders of the scene read, with the same layout as there (std430): SceneData, SceneMaterials and CullInstances.glsl.
+/**
+ * \brief What the shaders of the scene read, with the same layout as there (std430).
+ */
 namespace VE::Scene {
 
-/// @brief The command of a drawable that has nothing to draw.
+/**
+ * \brief The command of a drawable that has nothing to draw.
+ */
 constexpr uint32_t NoCommand{0xFFFFFFFF};
 
+/**
+ * \brief An entity that is drawn.
+ */
 struct InstanceData {
+    /**
+     * \brief xyz is its position in the world, w its scale.
+     */
     glm::vec4 WorldPositionAndScale{};
+
+    /**
+     * \brief Its rotation in the world, a quaternion whose real part is w.
+     */
     glm::vec4 WorldRotation{};
     uint32_t DrawableID{};
     std::array<uint32_t, 3> Padding{};
 };
 
-/// @brief A mesh with a material: it is drawn by one command.
+/**
+ * \brief A mesh with a material: it is drawn by one command.
+ */
 struct DrawableInfo {
-    /// @brief The bounds of the mesh, in its own space.
+    /**
+     * \brief The center of the box of the mesh, in the space of the mesh.
+     */
     glm::vec4 BoundsCenter{};
+
+    /**
+     * \brief Half the size of the box of the mesh, in the space of the mesh.
+     */
     glm::vec4 BoundsExtent{};
+
+    /**
+     * \brief The place of its command, NoCommand when it has nothing to draw.
+     */
     uint32_t CommandIndex{NoCommand};
-    /// @brief Where the visible instances of the drawable are listed.
+
+    /**
+     * \brief Where the visible instances of the drawable are listed.
+     */
     uint32_t BaseInstance{};
-    /// @brief The place of its batch among the materials.
+
+    /**
+     * \brief The place of its material, among the ones of the batches.
+     */
     uint32_t MaterialIndex{};
     uint32_t Padding{};
 };
 
-/// @brief What the shaders read of a material: its textures are bound apart.
+/**
+ * \brief What the shaders read of a material: its textures are bound apart.
+ */
 struct MaterialData {
     glm::vec4 DiffuseColor{};
     glm::vec3 SpecularColor{};
+
+    /**
+     * \brief 1 when the texture is read instead of the color, 0 when there is none.
+     */
     uint32_t HasTextureDiffuse{};
+
+    /**
+     * \brief 1 when the texture is read instead of the color, 0 when there is none.
+     */
     uint32_t HasTextureSpecular{};
     std::array<uint32_t, 3> Padding{};
 };
 
-/// @brief The five integers of an indexed indirect draw: see GpuCommands::DrawIndexedIndirect().
+/**
+ * \brief The five integers of an indexed indirect draw: see GpuCommands::DrawIndexedIndirect().
+ */
 struct DrawCommand {
     uint32_t IndexCount{};
     uint32_t InstanceCount{};

@@ -9,7 +9,9 @@
 #include <cstdint>
 #include <initializer_list>
 
-// What can be drawn: each layer is drawn by a system.
+/**
+ * \brief What a view can show. Each layer is drawn on its own.
+ */
 enum class RenderLayer : uint8_t {
     SceneMeshes,
     ShadowCasters,
@@ -19,33 +21,58 @@ enum class RenderLayer : uint8_t {
     DebugLines,
 };
 
+/**
+ * \brief The set of the layers that a view shows.
+ */
 struct RenderLayers {
     std::bitset<32> Bits{};
 
+    /**
+     * \brief Makes a set of layers.
+     * \param layers The layers in the set.
+     * \return The set.
+     */
     [[nodiscard]] static RenderLayers Of(std::initializer_list<RenderLayer> layers);
 
 #pragma region Layers
 
+    /**
+     * \brief Adds a layer to the set. One that is there already changes nothing.
+     * \param layer The layer to add.
+     */
     void Add(RenderLayer layer);
 
+    /**
+     * \brief Tells whether a layer is in the set.
+     * \param layer The layer to look for.
+     * \return Whether the layer is in the set.
+     */
     [[nodiscard]] bool Contains(RenderLayer layer) const;
 
 #pragma endregion
 };
 
-// An image of the scene to be drawn in every frame.
+/**
+ * \brief An image of the scene that is drawn in every frame.
+ */
 struct RenderTarget {
     Handle<Framebuffer> Output{};
 
-    // The viewpoint is the entity (camera, light, etc.) from which the scene is to be drawn.
+    /**
+     * \brief The entity the scene is seen from: a camera, a light.
+     */
     entt::entity Viewpoint{entt::null};
 
-    // Only the meshes in the frustum of this entity are drawn. When null it is the Viewpoint; a different one shows from
-    // outside what it culls.
+    /**
+     * \brief The entity whose frustum chooses what is drawn, the viewpoint when null. Another one shows from outside
+     *  what it leaves out.
+     */
     entt::entity CullingViewpoint{entt::null};
 
     RenderLayers Layers{};
 };
 
-// This tag is used to define that a certain target can have lights.
+/**
+ * \brief Marks a target whose scene is lit.
+ */
 struct LitPassTag {};

@@ -11,6 +11,9 @@
 #include <span>
 #include <vector>
 
+/**
+ * \brief The mesh and the material that something is drawn with.
+ */
 struct DrawableKey {
     Handle<MeshAsset> Mesh{};
     Handle<MaterialAsset> Material{};
@@ -18,23 +21,42 @@ struct DrawableKey {
     auto operator<=>(const DrawableKey&) const = default;
 };
 
-/// @brief A mesh with a material, and how many instances of the scene are drawn with them.
+/**
+ * \brief A mesh with a material, and how many instances of the scene are drawn with them.
+ */
 struct Drawable {
     DrawableKey Key{};
-    /// @brief 0 when its ID is free.
+
+    /**
+     * \brief How many instances are drawn with it, 0 when its ID is free.
+     */
     uint32_t InstanceCount{0};
 };
 
-/// @brief The different pairs of a mesh and a material that a scene draws. Each has an ID, which stays while it has instances.
+/**
+ * \brief The different pairs of a mesh and a material that a scene draws. Each has an ID, which stays while it has
+ *  instances.
+ */
 class SceneDrawables {
 public:
-    /// @return The ID of the drawable, new if it had no instances.
+    /**
+     * \brief Counts one more instance of a drawable.
+     * \param key The mesh and the material of the instance.
+     * \return The ID of the drawable, a new one if it had no instances.
+     */
     [[nodiscard]] uint32_t AddInstance(const DrawableKey& key);
 
-    /// @pre The drawable has an instance.
+    /**
+     * \brief Counts one less instance of a drawable. Without instances its ID is free, and another drawable may get
+     *  it.
+     * \param drawableID The ID of the drawable, which has an instance.
+     */
     void RemoveInstance(uint32_t drawableID);
 
-    /// @brief All of them, by ID, with the free ones.
+    /**
+     * \brief Gives all the drawables.
+     * \return The drawables by ID, with the free ones. Valid until an instance is added.
+     */
     [[nodiscard]] std::span<const Drawable> GetAll() const;
 
 private:

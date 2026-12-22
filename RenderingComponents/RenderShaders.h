@@ -5,19 +5,35 @@
 
 #include <filesystem>
 
-/// @brief The pipelines that draw the scene and what is drawn over it, made for the formats of VE::RenderFormats.
+/**
+ * \brief The pipelines that draw the scene and what is drawn over it, made for the formats of VE::RenderFormats.
+ */
 struct RenderShaders {
-    /// @param spirvDirectory Where the compiled shaders are.
-    /// @param cullingShader Another one to use instead of the one in the folder. Empty for none.
+    /**
+     * \brief Makes the pipelines. Throws when a shader cannot be read or used.
+     * \param device The GPU device. It outlives the pipelines.
+     * \param spirvDirectory The folder of the compiled shaders.
+     * \param cullingShader The file of another culling shader, to use instead of the one in the folder. Empty for
+     *  none.
+     */
     RenderShaders(GpuDevice& device, const std::filesystem::path& spirvDirectory, const std::filesystem::path& cullingShader = {});
 
     GpuPipeline Scene;
     GpuPipeline Shadow;
     GpuPipeline Picking;
-    /// @brief A compute shader, for GpuScene::Cull().
+
+    /**
+     * \brief For GpuScene::Cull(). The only one that computes instead of drawing.
+     */
     GpuPipeline Culling;
-    /// @brief For LineDrawer.
+
+    /**
+     * \brief For LineDrawer.
+     */
     GpuPipeline Lines;
-    /// @brief For ParticleLineDrawer.
+
+    /**
+     * \brief For ParticleLineDrawer.
+     */
     GpuPipeline ParticleLines;
 };

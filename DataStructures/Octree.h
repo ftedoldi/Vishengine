@@ -19,51 +19,73 @@
 
 namespace OC {
 
-// An entity stored in a node. The box is stored along with it, so that the queries only touch the memory of the tree.
+/**
+ * \brief An entity of the tree.
+ */
 struct Entry {
     entt::entity Entity{entt::null};
 
-    // World space bounds.
+    /**
+     * \brief The box of the entity, in the world.
+     */
     Box Bounds{};
 };
 
-// A cube of space. An entity belongs to a node when its center is inside the cell of the node and it is not larger than the
-// cell: it can stick out by half of its size, so everything in a node and in its descendants is inside its loose bounds,
-// a cube twice as large as the cell. Unlike in a regular octree, an object across the border of two cells does not end up
-// in a much larger one.
+/**
+ * \brief A cube of space, called cell, and the entities that have their center in it. They may stick out of the cell:
+ *  see GetLooseBounds().
+ */
 struct Node {
-    // The center of the cell.
+    /**
+     * \brief The center of the cell, in the world.
+     */
     glm::vec3 Center{};
 
-    // Half the size of the cell.
+    /**
+     * \brief Half the size of the cell.
+     */
     float HalfWidth{};
 
-    // The parent node.
+    /**
+     * \brief The parent of the node, null for the root.
+     */
     Node* Parent{};
 
-    // The children that exist: they are created when they are needed, and deleted when they are empty.
+    /**
+     * \brief The children, null where there is none.
+     */
     std::array<Node*, 8> Children{};
 
     uint32_t ChildCount{0};
 
-    // Number of entries in this node and in all its descendants.
+    /**
+     * \brief How many entities are in the node and in all its descendants.
+     */
     uint32_t SubtreeEntryCount{0};
 
+    /**
+     * \brief The entities of the node, without the ones of its descendants.
+     */
     std::vector<Entry> Entries{};
 };
 
-// What contains everything in the node and in its descendants: a cube twice as large as the cell.
+/**
+ * \brief Finds what contains all the entities of a node and of its descendants.
+ * \param node The node. The root may also have entities that are out of these bounds.
+ * \return A cube about twice as large as the cell, in the world.
+ */
 [[nodiscard]] Box GetLooseBounds(const Node& node);
 
 }
 
-// A loose octree, made for many moving entities: an entity that moves within its cell only updates its box.
-// Nodes are split when they hold too many entries, and merged when they hold too few.
+/**
+ * \brief Finds entities by where they are: the ones that a ray hits, the ones in a frustum. Made for many entities
+ *  that move.
+ */
 class Octree {
 public:
     Octree() = default;
 
-    // The nodes point at each other: the ones of a copy would point into the tree it was copied from.
     Octree(const Octree&) = delete;
 
     Octree& operator=(const Octree&) = delete;
@@ -74,44 +96,89 @@ public:
 
 #pragma region Entities
 
-    // Inserts every entity with a BoundingBox and a WorldTransform. The smallest cells are 2^maxDepth times smaller than
-    // the whole scene, as it is now.
+    /**
+     * \brief Begins again from the scene: the tree has every entity with a BoundingBox and a WorldTransform.
+     * \param registry The registry of the scene.
+     * \param maxDepth How fine the tree is: its smallest cells are 2^maxDepth times smaller than the whole scene, as
+     *  it is now.
+     */
     void Init(entt::registry& registry, int32_t maxDepth);
 
-    // Inserts an entity with a BoundingBox and a WorldTransform, and adds its OctreeLocation.
+    /**
+     * \brief Adds an entity, which gets an OctreeLocation. Init() comes before.
+     * \param entity An entity with a BoundingBox and a WorldTransform, which is not in the tree.
+     * \param registry The registry of the scene.
+     */
     void Insert(entt::entity entity, entt::registry& registry);
 
-    // Must be called when the bounds of an entity change.
+    /**
+     * \brief Follows an entity whose bounds changed. Needed every time they do.
+     * \param entity An entity of the tree.
+     * \param registry The registry of the scene.
+     */
     void Update(entt::entity entity, entt::registry& registry);
 
-    // Updates many entities, each to the world box at the same index of bounds: faster than one by one. The entities that are not
-    // in the octree are ignored.
+    /**
+     * \brief Follows many entities whose bounds changed: faster than one by one.
+     * \param entities The entities. The ones that are not in the tree are ignored.
+     * \param bounds The box of each entity in the world, in the order of the entities.
+     * \param registry The registry of the scene.
+     */
     void Update(std::span<const entt::entity> entities, std::span<const Box> bounds, entt::registry& registry);
 
-    // Takes an entity out of the tree. Its OctreeLocation must still exist, and is not removed.
+    /**
+     * \brief Takes an entity out of the tree.
+     * \param entity An entity that has an OctreeLocation, which is not removed. Nothing happens to one that is already
+     *  out.
+     * \param registry The registry of the scene.
+     */
     void Remove(entt::entity entity, entt::registry& registry);
 
 #pragma endregion
 
 #pragma region Queries
 
-    // The closest entity whose bounds are hit by the ray.
+    /**
+     * \brief Finds the closest entity whose bounds are hit by a ray.
+     * \param ray The ray, in the world.
+     * \param registry The registry of the scene.
+     * \return Where the ray enters the bounds of the entity, nothing when it hits none.
+     */
     [[nodiscard]] std::optional<RaycastHit> Raycast(const Ray& ray, const entt::registry& registry) const;
 
-    // The closest one among the entities that accept(entity) is true for.
+    /**
+     * \brief Finds the closest entity whose bounds are hit by a ray, among the ones that are accepted.
+     * \tparam Accept A callable that takes an entity and returns whether it can be hit.
+     * \param ray The ray, in the world.
+     * \param registry The registry of the scene.
+     * \param accept Tells whether an entity can be hit. The ray goes through the others.
+     * \return Where the ray enters the bounds of the entity, nothing when it hits none.
+     */
     template<typename Accept>
         requires std::predicate<const Accept&, entt::entity>
     [[nodiscard]] std::optional<RaycastHit> Raycast(const Ray& ray, const entt::registry& registry, const Accept& accept) const;
 
-    // The entities whose bounds are in the frustum.
+    /**
+     * \brief Finds the entities whose bounds are in a frustum.
+     * \param frustum The frustum, in the world.
+     * \return The entities, in no particular order. A few that are just outside may be there.
+     */
     [[nodiscard]] std::vector<entt::entity> QueryFrustum(const Frustum& frustum) const;
 
 #pragma endregion
 
 #pragma region Getters
 
+    /**
+     * \brief Gives the root of the tree, for who wants to walk it.
+     * \return The root, null before Init(). Valid until the tree changes.
+     */
     [[nodiscard]] const OC::Node* GetRootNode() const;
 
+    /**
+     * \brief Tells how many nodes the tree has.
+     * \return The number of nodes.
+     */
     [[nodiscard]] std::size_t GetNodeCount() const;
 
 #pragma endregion
@@ -172,7 +239,7 @@ private:
     // The tree does not shrink below the size it started from.
     float _initialHalfWidth{};
 
-    // Owns the nodes. Deleted ones are reused.
+    // Owns the nodes. Deleted ones are reused. They point at each other: the ones of a copy would point into the tree it was copied from.
     std::deque<OC::Node> _nodes{};
 
     std::vector<OC::Node*> _freeNodes{};

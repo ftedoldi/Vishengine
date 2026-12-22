@@ -4,6 +4,9 @@
 
 #include <string_view>
 
-// Most Vulkan functions return a result, and nothing happens by itself when it is not a success: this throws, naming the call.
-// OpenGL keeps its errors in a global that glGetError reads.
+/**
+ * \brief Throws when a call of Vulkan did not succeed.
+ * \param result What the call returned.
+ * \param call The name of the call, for the message of the error.
+ */
 void Check(VkResult result, std::string_view call);

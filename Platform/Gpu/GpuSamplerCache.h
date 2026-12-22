@@ -6,12 +6,22 @@
 #include <utility>
 #include <vector>
 
-/// @brief The samplers of a device: one for each description, kept for as long as it lives.
+/**
+ * \brief The samplers of a device: one for each description, kept for as long as the cache lives.
+ */
 class GpuSamplerCache {
 public:
+    /**
+     * \brief Makes an empty cache.
+     * \param device The Vulkan device. It outlives the cache.
+     */
     explicit GpuSamplerCache(VkDevice device);
 
-    /// @brief The sampler with these settings, made the first time it is asked for.
+    /**
+     * \brief Gives the sampler with some settings, the same one every time.
+     * \param description How the sampler reads an image.
+     * \return The sampler, valid while the cache lives.
+     */
     [[nodiscard]] GpuSampler Get(const GpuSamplerDesc& description);
 
 private:

@@ -10,6 +10,7 @@ namespace {
 constexpr std::size_t MaxEntries{5000};
 
 struct LogStorage {
+    // The messages of the validation layer may come from threads of the driver.
     std::mutex Mutex{};
     std::deque<LogEntry> Entries{};
     uint64_t Revision{};

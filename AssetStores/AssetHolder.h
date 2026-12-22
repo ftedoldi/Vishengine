@@ -5,9 +5,12 @@
 #include <concepts>
 #include <utility>
 
-// Keeps an asset alive as long as it exists, even when no component refers to it: e.g. the mesh that a game gives to the objects it
-// makes from time to time, which would otherwise be released with the last of them, leaving the game a handle to nothing.
-// Store is the store of the asset (see the aliases next to them, e.g. HeldMesh), and must outlive it. It can be moved, not copied.
+/**
+ * \brief Keeps an asset alive as long as it exists, even when no component refers to it, as HeldMesh does for a mesh
+ *  that is given to objects made from time to time. It can be moved, not copied.
+ * \tparam Store The type of the store of the asset.
+ * \tparam Asset The type of the asset.
+ */
 template<typename Store, typename Asset>
     requires requires(Store& store, const Handle<Asset> handle) {
         store.AddReference(handle);
@@ -18,6 +21,11 @@ class AssetHolder {
 public:
     AssetHolder() = default;
 
+    /**
+     * \brief Keeps an asset alive from now on.
+     * \param store The store of the asset. It outlives the holder.
+     * \param handle The asset to keep.
+     */
     AssetHolder(Store& store, Handle<Asset> handle);
 
     ~AssetHolder();
@@ -30,7 +38,10 @@ public:
 
     AssetHolder& operator=(AssetHolder&& other) noexcept;
 
-    // Null if it holds nothing.
+    /**
+     * \brief Tells which asset is kept.
+     * \return The handle to the asset, null if it holds nothing.
+     */
     [[nodiscard]] Handle<Asset> Get() const;
 
 private:

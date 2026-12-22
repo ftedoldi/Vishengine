@@ -34,7 +34,7 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     _engine.LoadScene(modelPath);
     // The scene is edited first: the simulation starts with Play.
     registry.ctx().get<SimulationSettings>().IsPaused = true;
-    // The particles are only drawn with debug lines, for now.
+    // The ropes and the loose particles are only drawn with debug lines, for now.
     registry.ctx().get<PhysicsSettings>().DrawDebugLines = true;
     // The times of the profiler are the real ones: with it, who waits for the GPU first also waits for the display. It can be put
     // back from the profiler.

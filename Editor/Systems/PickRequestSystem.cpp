@@ -86,6 +86,7 @@ void PickRequestSystem::Update(entt::registry& registry) {
 
     // A new click replaces the previous one, and the answer to it that nobody has taken yet.
     *meshPicking = {.Request = PickRequest{viewTransform.Value, projection.Matrix, *clickedPosition, scenePanel->Size}};
+    // What has no meshes, e.g. a light, is found now, by its box. The answer about the meshes comes later.
     pendingSelection->BoxHit = octree->Raycast(ray, registry, [&registry](const entt::entity entity) { return !registry.all_of<MeshNode>(entity); });
 
     const auto* const debugDrawSettings{registry.ctx().find<const DebugDrawSettings>()};

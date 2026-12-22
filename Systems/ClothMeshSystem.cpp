@@ -60,6 +60,8 @@ struct ClothMeshSystem::DrawnCloth {
 ClothMeshSystem::ClothMeshSystem(GpuDevice& device, MeshStore& meshes, MaterialStore& materials, const std::filesystem::path& spirvDirectory)
     : _meshes{meshes}, _materials{materials}, _writer{device, spirvDirectory} {}
 
+// It runs before TransformSystem, which places a new mesh with its node in the same frame. So the world transforms are not up to
+// date yet, and TransformUtils::ComputeWorldTransform() says where the entities are.
 void ClothMeshSystem::Update(entt::registry& registry) {
     const auto* const shapes{registry.ctx().find<const ClothShapes>()};
     if (!shapes) {

@@ -6,13 +6,19 @@
 #include <cstdint>
 #include <optional>
 
-// Turns the real time of the frames into fixed steps of simulation: the real time goes into an accumulator, from which every whole step
-// is taken; what is left waits for the next frame. Its limits are in FrameConstants.h.
-// The time is given, not read: the engine gives the time of the clock of the window, the tests whatever they need.
+/**
+ * \brief Turns the real time of the frames into fixed steps of simulation. What is less than a step waits for the next
+ *  frame.
+ */
 class FrameClock {
 public:
-    // Advances to nowSeconds: the time of the frame that begins. The first time, nothing has passed yet.
-    // Takes one of the SimulationSettings::PendingSteps, if paused.
+    /**
+     * \brief Begins a frame. In the first one no time has passed.
+     * \param nowSeconds The time at which the frame begins, in seconds, of a clock that is always the same.
+     * \param settings How the simulation advances. While it is paused one of its pending steps is made, while it runs
+     *  they are dropped.
+     * \return How much time has passed, and how many steps the simulation makes.
+     */
     [[nodiscard]] FrameTime Tick(double nowSeconds, SimulationSettings& settings);
 
 private:

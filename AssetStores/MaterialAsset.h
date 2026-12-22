@@ -6,17 +6,31 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-// How a surface looks like.
+/**
+ * \brief What a surface looks like.
+ */
 struct MaterialAsset {
-    // Null without a texture.
+    /**
+     * \brief The texture that is read instead of ColorDiffuse, null for none.
+     */
     Handle<Texture> TextureDiffuse{};
+
+    /**
+     * \brief The texture that is read instead of ColorSpecular, null for none.
+     */
     Handle<Texture> TextureSpecular{};
+
+    /**
+     * \brief The texture of the normals, null for none. It is kept, but nothing is drawn with it yet.
+     */
     Handle<Texture> TextureNormal{};
     glm::vec4 ColorDiffuse{};
     glm::vec3 ColorSpecular{};
 
-    // Whether both sides of its triangles are drawn, and lit each from its side: a cloth, a leaf, a sheet. Otherwise only their front
-    // is, which is enough for a closed shape and half the work.
+    /**
+     * \brief Whether both sides of its triangles are drawn, and lit each from its side: a cloth, a leaf, a sheet.
+     *  Otherwise only their front is, which is enough for a closed shape and half the work.
+     */
     bool IsTwoSided{false};
 
     bool operator==(const MaterialAsset&) const = default;

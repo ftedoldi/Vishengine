@@ -7,7 +7,9 @@
 #include "GpuScene.h"
 #include "RenderShaders.h"
 
-/// @brief What the rendering systems share on the GPU. What it knows of the scene comes from the registry.
+/**
+ * \brief What the rendering systems share on the GPU. What it knows of the scene comes from the registry.
+ */
 struct RenderContext {
     GpuDevice& Device;
     const AssetLibrary& Assets;

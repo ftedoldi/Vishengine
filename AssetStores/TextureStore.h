@@ -14,36 +14,72 @@
 #include <string>
 #include <string_view>
 
-// Owns the textures: each image is loaded once, whatever uses it and however many times it is imported.
+/**
+ * \brief Owns the textures: each image is loaded once, whatever uses it and however many times it is imported.
+ */
 class TextureStore {
 public:
-    // The textures are made on the device, which outlives the store.
+    /**
+     * \brief Makes a store without textures.
+     * \param device The GPU device. It outlives the store.
+     */
     explicit TextureStore(GpuDevice& device);
 
 #pragma region Loading
 
-    // The texture of an image file. The same file gives the same texture, unless it changed in the meantime.
+    /**
+     * \brief Gives the texture of an image file. The same file gives the same texture, unless it changed in the
+     *  meantime.
+     * \param path The path to the file.
+     * \return The handle to the texture. When the file cannot be loaded, the texture is empty and the reason is in the
+     *  log.
+     */
     Handle<Texture> Load(const std::filesystem::path& path);
 
-    // The texture of an image that is inside a model file.
+    /**
+     * \brief Gives the texture of an image that is inside the file of a model. The same image gives the same texture,
+     *  unless the file changed in the meantime.
+     * \param modelPath The path to the file of the model.
+     * \param name The name of the image, different from the others of the model.
+     * \param texture The image, as Assimp gives it. It is not needed after the call.
+     * \return The handle to the texture. When the image cannot be loaded, the texture is empty and the reason is in
+     *  the log.
+     */
     Handle<Texture> LoadEmbedded(const std::filesystem::path& modelPath, std::string_view name, const aiTexture* texture);
 
 #pragma endregion
 
 #pragma region Getters
 
-    // Null if it has been released.
+    /**
+     * \brief Finds a texture.
+     * \param handle The handle to the texture.
+     * \return The texture, null if it has been released. Valid until a texture is added.
+     */
     [[nodiscard]] const Texture* Get(Handle<Texture> handle) const;
 
+    /**
+     * \brief Tells how many textures there are.
+     * \return The number of textures.
+     */
     [[nodiscard]] std::size_t GetCount() const;
 
 #pragma endregion
 
 #pragma region References
 
-    // Called for the materials. A texture is released with its last reference; one that has never been referenced stays.
+    /**
+     * \brief Counts one more reference to a texture. The materials do it by themselves. A texture that has never had
+     *  one stays.
+     * \param handle The handle to the texture. Nothing happens if it has been released.
+     */
     void AddReference(Handle<Texture> handle);
 
+    /**
+     * \brief Counts one less reference to a texture, which goes with the last one.
+     * \param handle The handle to the texture, given to AddReference() before. Nothing happens if it has been
+     *  released.
+     */
     void Release(Handle<Texture> handle);
 
 #pragma endregion

@@ -24,8 +24,10 @@
 #include <filesystem>
 #include <functional>
 
-/// @brief What every application has: the window, the scene, the renderer and the phases of a frame. The application puts the phases in
-/// order, with its own systems between them, and runs them with Run().
+/**
+ * \brief What every application has: the window, the scene, the renderer and the phases of a frame. The application
+ *  puts the phases in order, with its own systems between them.
+ */
 class Engine {
 public:
     Engine();
@@ -34,60 +36,117 @@ public:
 
     Engine& operator=(const Engine&) = delete("its members refer to each other");
 
-    /// @brief Calls frame until the window is closed, also while the window is being resized.
+    /**
+     * \brief Calls a function for every frame until the window is closed, also while the window is being resized. Not
+     *  while it is minimized.
+     * \param frame Makes a frame: it calls the phases, from BeginFrame() to EndFrame().
+     */
     void Run(std::move_only_function<void()> frame);
 
 #pragma region Scene
 
-    /// @brief Loads a model, or the default scene when the path is empty or the model cannot be loaded, and adds the default lights.
+    /**
+     * \brief Loads a model as the scene, and adds the default lights. When it cannot be loaded, the default scene
+     *  takes its place.
+     * \param modelPath The file of the model, empty for the default scene.
+     */
     void LoadScene(const std::filesystem::path& modelPath);
 
-    /// @brief Adds a model to the scene. Only between two frames.
-    /// @return Whether it could be loaded.
+    /**
+     * \brief Adds a model to the scene. Only between two frames, or when an event is delivered.
+     * \param modelPath The file of the model.
+     * \return Whether it could be loaded. If not, the reason is in the log.
+     */
     bool ImportModel(const std::filesystem::path& modelPath);
 
-    /// @brief Adds a framebuffer to draw a view on, as large as the window.
+    /**
+     * \brief Adds a framebuffer to draw a view on, as large as the window is now.
+     * \return The framebuffer, which lives as long as the engine.
+     */
     Handle<Framebuffer> AddViewportFramebuffer();
 
 #pragma endregion
 
 #pragma region Frame phases
 
-    /// @brief What happened outside of the systems since the last frame becomes data: events, input, and the time (FrameTime).
+    /**
+     * \brief Begins a frame: what happened outside of the systems since the last one becomes data. The events are
+     *  delivered, the input and the time (FrameTime) are up to date. It may wait for the GPU.
+     */
     void BeginFrame();
 
+    /**
+     * \brief Runs the simulation for the time of the frame. The transforms in the world, the lights and the
+     *  projections follow.
+     */
     void Simulate();
 
+    /**
+     * \brief Draws the views of the scene on their framebuffers. After Simulate().
+     */
     void Render();
 
-    /// @brief Destroys the dead entities and shows the frame.
+    /**
+     * \brief Ends a frame: destroys the dead entities and shows the image of the window.
+     */
     void EndFrame();
 
 #pragma endregion
 
 #pragma region Getters
 
+    /**
+     * \brief Gives the registry of the scene.
+     * \return The registry, which lives as long as the engine.
+     */
     [[nodiscard]] entt::registry& GetRegistry();
 
-    /// @brief What the scene is drawn with, e.g. to make objects from code with MeshShapes and MeshNodeFactory.
+    /**
+     * \brief Gives what the scene is drawn with, e.g. to make objects from code with MeshShapes and MeshNodeFactory.
+     * \return The meshes, the materials and the textures.
+     */
     [[nodiscard]] AssetLibrary& GetAssets();
 
-    /// @brief For the systems of the application that split their work among threads.
+    /**
+     * \brief Gives the threads of the engine, for the systems of the application that split their work.
+     * \return The threads.
+     */
     [[nodiscard]] ThreadPool& GetThreadPool();
 
-    /// @brief For what is outside of the systems, e.g. the window and the editor.
+    /**
+     * \brief Gives the dispatcher of the events, for what is outside of the systems, e.g. the window and the editor.
+     * \return The dispatcher.
+     */
     [[nodiscard]] entt::dispatcher& GetDispatcher() const;
 
+    /**
+     * \brief Gives the window of the application.
+     * \return The window.
+     */
     [[nodiscard]] const Window& GetWindow() const;
 
+    /**
+     * \brief Gives the GPU device that everything is drawn with.
+     * \return The GPU device.
+     */
     [[nodiscard]] GpuDevice& GetDevice();
 
-    /// @brief The images of the window that the frame is shown on.
+    /**
+     * \brief Gives the images of the window that the frame is shown on.
+     * \return The swapchain of the window.
+     */
     [[nodiscard]] GpuSwapchain& GetSwapchain();
 
+    /**
+     * \brief Gives the framebuffers that the scene is drawn on.
+     * \return The framebuffers.
+     */
     [[nodiscard]] const FramebufferStore& GetFramebuffers() const;
 
-    /// @brief Where the application draws its main view.
+    /**
+     * \brief Tells where the application draws its main view.
+     * \return The framebuffer of the main view.
+     */
     [[nodiscard]] Handle<Framebuffer> GetMainFramebuffer() const;
 
 #pragma endregion

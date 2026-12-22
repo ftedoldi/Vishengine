@@ -7,7 +7,9 @@
 
 #include <cstdint>
 
-/// @brief What an image is used for. It can always be copied from and to.
+/**
+ * \brief What an image is used for. Any image can also be copied from and to.
+ */
 enum class GpuImageUsage : uint32_t {
     Sampled = 1,
     ColorAttachment = 2,
@@ -17,25 +19,51 @@ enum class GpuImageUsage : uint32_t {
 template<>
 inline constexpr bool VE::IsFlags<GpuImageUsage>{true};
 
+/**
+ * \brief What an image is like: its size, its format and its use.
+ */
 struct GpuImageSpec {
-    /// @brief In texels.
+    /**
+     * \brief The width of the first level, in texels.
+     */
     uint32_t Width{};
+
+    /**
+     * \brief The height of the first level, in texels.
+     */
     uint32_t Height{};
+
     GpuFormat Format{GpuFormat::RGBA8};
-    /// @brief The levels of its mipmap chain, the first one included.
+
+    /**
+     * \brief How many levels its mipmap chain has, the first one included.
+     */
     uint32_t MipLevels{1};
+
     GpuImageUsage Usage{GpuImageUsage::Sampled};
 };
 
-/// @brief A 2D image on the GPU. One made by default holds none.
+/**
+ * \brief A 2D image of the GPU. One made by default holds none.
+ */
 class GpuImage {
 public:
     GpuImage() = default;
 
-    /// @brief An image that holds nothing known.
+    /**
+     * \brief Makes an image, whose contents are undefined.
+     * \param device The GPU device. It outlives the image.
+     * \param spec What the image is like.
+     */
     GpuImage(GpuDevice& device, const GpuImageSpec& spec);
 
-    /// @brief An image that something else owns, e.g. one of a swapchain: it is not destroyed with this.
+    /**
+     * \brief Wraps an image that something else owns, such as one of a window: it is not destroyed with this.
+     * \param device The GPU device. It outlives the image.
+     * \param image The image to wrap. It lives until the GPU is done with it.
+     * \param spec What the image is like.
+     * \return The image, used as any other.
+     */
     [[nodiscard]] static GpuImage Wrap(GpuDevice& device, VkImage image, const GpuImageSpec& spec);
 
     ~GpuImage();
@@ -50,27 +78,64 @@ public:
 
 #pragma region Getters
 
-    /// @brief A number that no other image of the device has or had, also when its handle comes back. 0 for an empty one.
+    /**
+     * \brief Tells this image from every other of the device, also from the ones that were destroyed.
+     * \return A number that stays the same when the image is moved, 0 for an empty one.
+     */
     [[nodiscard]] uint64_t GetId() const;
 
+    /**
+     * \brief Gives the Vulkan image.
+     * \return The handle, null for an empty image.
+     */
     [[nodiscard]] VkImage GetHandle() const;
 
-    /// @brief The view of all of it.
+    /**
+     * \brief Gives the view of all of the image.
+     * \return The handle, null for an empty image.
+     */
     [[nodiscard]] VkImageView GetView() const;
 
+    /**
+     * \brief Tells what the texels of the image hold.
+     * \return The format of the image.
+     */
     [[nodiscard]] GpuFormat GetFormat() const;
 
+    /**
+     * \brief Tells how wide the image is.
+     * \return The width of the first level, in texels.
+     */
     [[nodiscard]] uint32_t GetWidth() const;
 
+    /**
+     * \brief Tells how high the image is.
+     * \return The height of the first level, in texels.
+     */
     [[nodiscard]] uint32_t GetHeight() const;
 
+    /**
+     * \brief Tells how many levels the mipmap chain of the image has.
+     * \return The number of levels, the first one included.
+     */
     [[nodiscard]] uint32_t GetMipLevels() const;
 
+    /**
+     * \brief Tells whether the image holds depths.
+     * \return Whether the texels are depths.
+     */
     [[nodiscard]] bool IsDepth() const;
 
-    /// @brief Whether a shader can read it.
+    /**
+     * \brief Tells whether the shaders can read the image.
+     * \return Whether the image is used for that.
+     */
     [[nodiscard]] bool IsSampled() const;
 
+    /**
+     * \brief Tells whether this holds no image.
+     * \return Whether it is empty.
+     */
     [[nodiscard]] bool IsEmpty() const;
 
 #pragma endregion

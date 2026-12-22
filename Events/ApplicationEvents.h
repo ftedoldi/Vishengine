@@ -1,9 +1,14 @@
 #pragma once
 
-// Sent through the dispatcher, always with enqueue(): they are delivered at the beginning of the next frame (see Engine).
+/**
+ * \brief What the user asks of the application. The events are sent with enqueue() of the dispatcher, always, and
+ *  delivered at the beginning of the next frame.
+ */
 namespace ApplicationEvents {
 
-// The user asked to close the application.
+/**
+ * \brief The user asked to close the application.
+ */
 struct ExitRequestedEvent {};
 
 }

@@ -10,13 +10,10 @@
 #include <unordered_set>
 #include <vector>
 
-// Scene tree (left panel): every named entity, mesh node and light, following the Relationship hierarchy.
-//
-// Click to select, Delete to remove the selection with its children, right-click for the context menus.
-// Selecting an entity elsewhere (e.g. picking in the viewport) expands its ancestors and scrolls to it.
-//
-// Scenes can have tens of thousands of entities: the list of rows is only rebuilt when the scene changes (see
-// _onSceneChanged) or a row is expanded, and only the rows in view are submitted to ImGui.
+/**
+ * \brief Shows the tree of the scene: every entity with a name, mesh node and light, but the cameras. Entities are
+ *  selected, made and deleted, with their children, here. What is selected elsewhere is brought into view.
+ */
 class HierarchyPanel final : public IPanel {
 public:
     HierarchyPanel();
@@ -59,7 +56,8 @@ private:
 
 #pragma region Private updates
 
-    // Rebuilds what depends on the scene, if it changed.
+    // Rebuilds what depends on the scene, if it changed. A scene can have tens of thousands of entities: the rows are made again
+    // only when it changes or a row is expanded, and only the ones in view are given to ImGui.
     void _updateEntities(const entt::registry& registry);
 
     void _updateRows(const entt::registry& registry);

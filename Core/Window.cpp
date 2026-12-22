@@ -121,6 +121,7 @@ void Window::_setFramebufferSizeCallback() const {
     glfwSetFramebufferSizeCallback(_window, framebufferSizeCallback);
 }
 
+// Enqueued, never triggered: GLFW calls these in the middle of glfwPollEvents().
 void Window::_setMouseButtonCallback() const {
     const auto mouseButtonCallback{[](GLFWwindow* window, const int button, const int action, int) {
         if (const auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {

@@ -13,15 +13,22 @@
 
 class LineDrawer;
 
-/// @brief Lines of one color, given in the world and drawn together when the batch dies. See LineDrawer::BeginBatch().
+/**
+ * \brief Lines of one color, given in the world and drawn together, at the latest when the batch is destroyed.
+ */
 class LineBatch {
 public:
-    /// @param drawer Draws the lines, and outlives the batch.
+    /**
+     * \brief Makes a batch without lines, as LineDrawer::BeginBatch() does.
+     * \param drawer Draws the lines. It outlives the batch.
+     * \param cameraViewTransform From the world to the view.
+     * \param projectionMatrix From the view to clip space.
+     * \param color The color of the lines, from 0 to 1.
+     */
     LineBatch(const LineDrawer& drawer, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, glm::vec3 color);
 
     ~LineBatch();
 
-    /// @brief The batch moved from draws nothing more.
     LineBatch(LineBatch&& other) noexcept;
 
     LineBatch(const LineBatch&) = delete("its lines would be drawn twice");
@@ -32,14 +39,31 @@ public:
 
 #pragma region Drawing
 
+    /**
+     * \brief Adds a line.
+     * \param startWorld Where the line starts, in the world.
+     * \param endWorld Where the line ends, in the world.
+     */
     void AddLine(glm::vec3 startWorld, glm::vec3 endWorld);
 
-    /// @brief Three circles, each of as many lines as segments.
+    /**
+     * \brief Adds a sphere, shown by three circles.
+     * \param centerWorld The center of the sphere, in the world.
+     * \param radius The radius of the sphere.
+     * \param segments How many lines each circle is made of.
+     */
     void AddSphere(glm::vec3 centerWorld, float radius, uint32_t segments = 16);
 
+    /**
+     * \brief Adds the edges of a box whose sides are along the axes of the world.
+     * \param minWorld The corner with the smallest coordinates, in the world.
+     * \param maxWorld The corner with the largest coordinates, in the world.
+     */
     void AddBox(glm::vec3 minWorld, glm::vec3 maxWorld);
 
-    /// @brief Draws the lines now. The batch draws nothing more.
+    /**
+     * \brief Draws the lines now. The batch draws nothing more, not even lines that are added later.
+     */
     void Flush();
 
 #pragma endregion
@@ -59,10 +83,16 @@ private:
     bool _flushed{false};
 };
 
-/// @brief Draws lines into the framebuffer that is bound.
+/**
+ * \brief Draws lines into the framebuffer that is bound.
+ */
 class LineDrawer {
 public:
-    /// @param pipeline RenderShaders::Lines. It outlives the drawer.
+    /**
+     * \brief Makes the drawer.
+     * \param device The GPU device. It outlives the drawer.
+     * \param pipeline The pipeline to draw with: RenderShaders::Lines. It outlives the drawer.
+     */
     LineDrawer(GpuDevice& device, const GpuPipeline& pipeline);
 
     LineDrawer(const LineDrawer&) = delete("its batches refer to it");
@@ -73,10 +103,21 @@ public:
 
     LineDrawer& operator=(LineDrawer&&) = delete("its batches refer to it");
 
-    /// @brief A batch of lines, as seen with the given view and projection.
+    /**
+     * \brief Makes a batch of lines, seen from a viewpoint.
+     * \param viewTransform From the world to the view.
+     * \param projectionMatrix From the view to clip space.
+     * \param color The color of the lines, from 0 to 1.
+     * \return The batch, without lines. The drawer outlives it.
+     */
     [[nodiscard]] LineBatch BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, glm::vec3 color = {0.f, 1.f, 0.f}) const;
 
-    /// @brief Draws lines, two vertices each, that are already in the space of the view.
+    /**
+     * \brief Draws lines that are already in the space of the view.
+     * \param projectionMatrix From the view to clip space.
+     * \param color The color of the lines, from 0 to 1.
+     * \param viewSpaceVertices The two ends of each line, a line after the other.
+     */
     void Draw(const glm::mat4& projectionMatrix, glm::vec3 color, std::span<const glm::vec3> viewSpaceVertices) const;
 
 private:

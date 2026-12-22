@@ -4,12 +4,18 @@
 
 #include <vulkan/vulkan.h>
 
-// The shaders of a draw and all the state it is made with, as one object. OpenGL keeps that state in the context, set by glEnable and
-// the like before each draw (Core/Window.cpp:105-109), and has a program for the shaders (Shaders/Shader.cpp).
+/**
+ * \brief The shaders of a draw, with all the settings that the draw is made with.
+ */
 class GraphicsPipeline {
 public:
-    // Made to draw into images of colorFormat: with dynamic rendering the pipeline is told the formats it writes, not a render pass.
-    // The descriptor set layout says which resources its shaders read.
+    /**
+     * \brief Makes the pipeline that draws the triangle. It throws when a shader cannot be read or the pipeline cannot
+     *  be made.
+     * \param context The device that the pipeline is of. It outlives the pipeline.
+     * \param descriptorSetLayout Which resources the shaders read.
+     * \param colorFormat The format of the images that are drawn on.
+     */
     GraphicsPipeline(const Context& context, VkDescriptorSetLayout descriptorSetLayout, VkFormat colorFormat);
 
     ~GraphicsPipeline();
@@ -24,9 +30,16 @@ public:
 
 #pragma region Getters
 
+    /**
+     * \brief Gives the Vulkan pipeline.
+     * \return The handle. It is valid as long as the object.
+     */
     [[nodiscard]] VkPipeline GetHandle() const;
 
-    // What is told to the commands that give the pipeline its resources.
+    /**
+     * \brief Gives what the commands that hand resources to the shaders ask for.
+     * \return The layout. It is valid as long as the object.
+     */
     [[nodiscard]] VkPipelineLayout GetLayout() const;
 
 #pragma endregion

@@ -96,6 +96,7 @@ ImU32 ToU32(const ImVec4 color) {
 
 #pragma region Icons
 
+// Lines and shapes: no font of icons is needed.
 void DrawIcon(ImDrawList* const drawList, const Icon icon, const ImVec2 center, const float size, const ImU32 color) {
     const float h{size * 0.5f};
     const float t{std::max(1.f, size * 0.09f)};

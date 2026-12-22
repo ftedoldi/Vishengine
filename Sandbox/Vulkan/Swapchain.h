@@ -6,11 +6,16 @@
 
 #include <vector>
 
-// The images that are shown in the window, and a view of each. OpenGL has them in the default framebuffer of the window
-// (glfwSwapBuffers, Core/Window.cpp); Vulkan has the program make them, and again when the window changes size.
+/**
+ * \brief The images that are shown in the window.
+ */
 class Swapchain {
 public:
-    // framebufferSize is the size of the window's framebuffer in pixels, not 0 in either direction.
+    /**
+     * \brief Makes the images for a window. It throws when the window cannot be drawn on.
+     * \param context The device and the surface of the window. It outlives the swapchain.
+     * \param framebufferSize The size of the framebuffer of the window, in pixels. No side is 0.
+     */
     Swapchain(const Context& context, VkExtent2D framebufferSize);
 
     ~Swapchain();
@@ -23,22 +28,51 @@ public:
 
     Swapchain& operator=(Swapchain&&) = delete("owns the Vulkan objects");
 
-    // Makes the images again for a window of another size. Waits for the GPU, which may use the old ones.
+    /**
+     * \brief Makes the images again for a window of another size. It waits for the GPU.
+     * \param framebufferSize The size of the framebuffer of the window, in pixels. No side is 0.
+     */
     void Recreate(VkExtent2D framebufferSize);
 
 #pragma region Getters
 
+    /**
+     * \brief Gives the Vulkan swapchain.
+     * \return The handle. It is valid until the images are made again.
+     */
     [[nodiscard]] VkSwapchainKHR GetHandle() const;
 
+    /**
+     * \brief Tells how large the images are.
+     * \return The size, in pixels.
+     */
     [[nodiscard]] VkExtent2D GetExtent() const;
 
+    /**
+     * \brief Tells the format of the images.
+     * \return The format.
+     */
     [[nodiscard]] VkFormat GetFormat() const;
 
+    /**
+     * \brief Gives an image.
+     * \param index The index of the image.
+     * \return The image. It is valid until the images are made again.
+     */
     [[nodiscard]] VkImage GetImage(uint32_t index) const;
 
+    /**
+     * \brief Gives the view that an image is drawn on through.
+     * \param index The index of the image.
+     * \return The view. It is valid until the images are made again.
+     */
     [[nodiscard]] VkImageView GetImageView(uint32_t index) const;
 
-    // Signalled when the commands that draw on the image are done: what showing the image waits for. One for each image.
+    /**
+     * \brief Gives the semaphore that showing an image waits for, signaled when what is drawn on the image is done.
+     * \param index The index of the image.
+     * \return The semaphore. It is valid until the images are made again.
+     */
     [[nodiscard]] VkSemaphore GetRenderFinishedSemaphore(uint32_t index) const;
 
 #pragma endregion

@@ -49,7 +49,8 @@ bool IsCenterInCell(const OC::Node& node, const glm::vec3 center) {
     return distance.x <= node.HalfWidth && distance.y <= node.HalfWidth && distance.z <= node.HalfWidth;
 }
 
-// Whether an entity with these bounds can be stored in node.
+// Whether an entity with these bounds can be stored in node: it sticks out of the cell by half of its size at the most. So, unlike in a
+// regular octree, one that is across the border of two cells does not end up in a much larger one.
 bool BelongsTo(const OC::Node& node, const Box& bounds) {
     return GetMaxExtent(bounds) <= node.HalfWidth && IsCenterInCell(node, bounds.GetCenter());
 }
@@ -98,7 +99,8 @@ void CollectInFrustum(const OC::Node& node, const Frustum& frustum, std::vector<
 }
 
 template<typename Locations>
-// Locations: the storage of the OctreeLocation components.
+// Locations: the storage of the OctreeLocation components. The box is kept with the entity, so that the queries only touch the
+// memory of the tree.
 void AddEntry(OC::Node* const node, const OC::Entry& entry, Locations& locations) {
     locations.get(entry.Entity) = OctreeLocation{node, static_cast<uint32_t>(node->Entries.size())};
     node->Entries.push_back(entry);

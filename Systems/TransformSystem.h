@@ -9,18 +9,35 @@
 #include <cstddef>
 #include <vector>
 
-// Computes the world transforms. With a thread pool, large updates are split among its threads.
+/**
+ * \brief Computes where the entities are in the world, and how the viewpoints see it, from the transforms relative to
+ *  the parents.
+ */
 // reads: RelativeTransform, Relationship, MeshNode, DirectionalLight
 // writes: WorldTransform (patched, for the mesh entities), ViewTransform (not of the directional lights), TransformChanges (resource),
 //         TransformDirtyFlag (cleared)
 class TransformSystem {
 public:
+    /**
+     * \brief Makes the system.
+     * \param threadPool The threads that share the large updates, null to do everything in the calling thread. It
+     *  outlives the system.
+     */
     explicit TransformSystem(ThreadPool* threadPool = nullptr);
 
 #pragma region Update
 
+    /**
+     * \brief Computes all the world transforms, as for a scene that has just been loaded.
+     * \param registry The registry of the scene.
+     */
     void Init(entt::registry& registry);
 
+    /**
+     * \brief Computes the world transforms of the entities that moved and of what is under them, and lists these in
+     *  TransformChanges.
+     * \param registry The registry of the scene.
+     */
     void Update(entt::registry& registry);
 
 #pragma endregion

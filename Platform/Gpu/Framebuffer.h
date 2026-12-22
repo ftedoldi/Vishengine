@@ -11,21 +11,48 @@
 #include <optional>
 #include <vector>
 
-/// @brief The images of a framebuffer, by their formats. The shaders can read each of them.
+/**
+ * \brief The size and the images of a framebuffer. The shaders can read each of the images.
+ */
 struct FramebufferSpec {
-    /// @brief In texels.
+    /**
+     * \brief The width of the images, in texels.
+     */
     int32_t Width{};
+
+    /**
+     * \brief The height of the images, in texels.
+     */
     int32_t Height{};
+
+    /**
+     * \brief The formats of the images of colors, at most VE::Gpu::MaxColorImages.
+     */
     std::vector<GpuFormat> ColorFormats{};
+
+    /**
+     * \brief The format of the image of depths. None for a framebuffer without one.
+     */
     std::optional<GpuFormat> DepthFormat{};
+
     glm::vec4 ClearColor{0.1f, 0.1f, 0.1f, 1.0f};
-    /// @brief False for a size that stays, as the one of a shadow map: Resize() does nothing.
+
+    /**
+     * \brief Whether the framebuffer can be resized. False for a size that stays, such as the one of a shadow map.
+     */
     bool ResizableWithViewport{true};
 };
 
-/// @brief The images that a view is drawn on, with y up. They are stored from their top row.
+/**
+ * \brief The images that a view is drawn on, with y up. The first row of each is the one at the top.
+ */
 class Framebuffer {
 public:
+    /**
+     * \brief Makes the images, whose contents are undefined.
+     * \param device The GPU device. It outlives the framebuffer.
+     * \param spec The size and the formats of the images.
+     */
     Framebuffer(GpuDevice& device, FramebufferSpec spec);
 
     Framebuffer(const Framebuffer&) = delete("owns images of the GPU");
@@ -38,26 +65,48 @@ public:
 
 #pragma region Binding
 
-    /// @brief The next draws are on it, and it is cleared: the color to the one of the spec, the depth to the farthest.
+    /**
+     * \brief Makes the next draws go on all of the framebuffer, and clears it: the color to the one of the spec, the
+     *  depth to the farthest.
+     */
     void Bind() const;
 
+    /**
+     * \brief Makes the next draws go on all of the framebuffer, over what is already there.
+     */
     void BindWithoutClearing() const;
 
 #pragma endregion
 
 #pragma region Getters
 
+    /**
+     * \brief Gives an image of colors.
+     * \param index The place of the image among the formats of colors of the spec.
+     * \return The image, valid until the framebuffer is resized.
+     */
     [[nodiscard]] const GpuImage& GetColorImage(std::size_t index = 0) const;
 
-    /// @pre The spec has a depth format.
+    /**
+     * \brief Gives the image of depths. The spec must have a format for it.
+     * \return The image, valid until the framebuffer is resized.
+     */
     [[nodiscard]] const GpuImage& GetDepthImage() const;
 
 #pragma endregion
 
-    /// @brief Makes its images again with another size. What was drawn is lost.
+    /**
+     * \brief Gives the images another size, and loses what was drawn. Nothing changes when the spec keeps the size, or
+     *  when the new one is not positive.
+     * \param width The new width, in texels.
+     * \param height The new height, in texels.
+     */
     void Resize(int32_t width, int32_t height);
 
-    /// @brief Copies the first color image to the whole image of a window.
+    /**
+     * \brief Copies the first image of colors to the whole image of a window.
+     * \param windowImage The image of the window, which may have another size.
+     */
     void PresentToWindow(const GpuImage& windowImage) const;
 
 private:

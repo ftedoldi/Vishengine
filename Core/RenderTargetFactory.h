@@ -12,10 +12,23 @@ namespace RenderTargetFactory {
 
 #pragma region Render targets
 
-// Draws the lit scene into output, as seen by viewpoint, and the other layers over it. Returns the entity of the target.
+/**
+ * \brief Makes a view, which draws the lit scene in every frame.
+ * \param registry The registry of the scene.
+ * \param viewpoint The entity the scene is seen from: a camera.
+ * \param output The framebuffer to draw on.
+ * \param otherLayers What else is drawn, over the scene.
+ * \return The entity of the view: destroying it ends the view.
+ */
 entt::entity CreateView(entt::registry& registry, entt::entity viewpoint, Handle<Framebuffer> output, std::initializer_list<RenderLayer> otherLayers = {});
 
-// Draws the shadow map of a light into output.
+/**
+ * \brief Makes the shadow map of a light, which is drawn in every frame. Only one light at a time can have shadows.
+ * \param registry The registry of the scene.
+ * \param light The light, made by LightFactory::AddDirectionalLight().
+ * \param output The framebuffer to draw on, which has a depth image.
+ * \return The entity of the shadow map: destroying it ends the shadows of the light.
+ */
 entt::entity CreateShadowMap(entt::registry& registry, entt::entity light, Handle<Framebuffer> output);
 
 #pragma endregion

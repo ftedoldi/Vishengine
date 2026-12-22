@@ -26,24 +26,39 @@
 
 namespace VE::Mesh {
 
-/// @brief The buffers of the vertices, by the number that a draw binds them at: positions, texture coordinates, normals.
+/**
+ * \brief The buffers of the vertices, by the number that a draw binds them at: positions, texture coordinates,
+ *  normals.
+ */
 constexpr std::array VertexFormats{GpuVertexFormat::Float3, GpuVertexFormat::Float2, GpuVertexFormat::Float3};
 
 }
 
-/// @brief The geometry of a mesh on the CPU: only to make a mesh, it is not kept.
+/**
+ * \brief The geometry of a mesh on the CPU: only to make a mesh or to read one back, it is not kept.
+ */
 struct RawMeshData {
     std::vector<glm::vec3> Vertices{};
+
+    /**
+     * \brief The three vertices of each triangle, counterclockwise when it is seen from its front.
+     */
     std::vector<uint32_t> Indices{};
     std::vector<glm::vec2> TextureCoords{};
     std::vector<glm::vec3> Normals{};
 };
 
-/// @brief Owns the geometry of the meshes, all in the same buffers of the GPU. A mesh is released with the last Mesh component or HeldMesh
-/// that refers to it; one that has never been used stays.
+/**
+ * \brief Owns the geometry of the meshes, all in the same buffers of the GPU. A mesh is released with the last Mesh
+ *  component or HeldMesh that refers to it. One that has never been used stays.
+ */
 class MeshStore {
 public:
-    /// @param device It outlives the store.
+    /**
+     * \brief Makes a store without meshes.
+     * \param registry The registry of the scene. It outlives the store.
+     * \param device The GPU device. It outlives the store.
+     */
     MeshStore(entt::registry& registry, GpuDevice& device);
 
     MeshStore(const MeshStore&) = delete("the registry refers to it");
@@ -56,55 +71,114 @@ public:
 
 #pragma region Meshes
 
+    /**
+     * \brief Adds a mesh.
+     * \param rawMeshData The geometry of the mesh: not empty, with a texture coordinate and a normal for each vertex.
+     * \return The handle to the mesh.
+     */
     Handle<MeshAsset> Add(RawMeshData&& rawMeshData);
 
-    /// @brief Moves the vertices of a mesh that changes shape, e.g. a cloth. Its triangles and its texture coordinates stay.
-    /// @pre The mesh exists, and there are as many positions and normals as it has vertices.
+    /**
+     * \brief Moves the vertices of a mesh that changes shape, such as a cloth. Its triangles and its texture
+     *  coordinates stay.
+     * \param handle The handle to the mesh, which exists.
+     * \param vertices The new positions, as many as the mesh has vertices.
+     * \param normals The new normals, as many as the mesh has vertices.
+     */
     void Update(Handle<MeshAsset> handle, std::span<const glm::vec3> vertices, std::span<const glm::vec3> normals);
 
-    /// @brief The geometry of a mesh, back from the GPU.
-    /// @pre The mesh exists.
-    /// @note Waits for the GPU.
+    /**
+     * \brief Reads the geometry of a mesh back from the GPU, and waits for it.
+     * \param handle The handle to the mesh, which exists.
+     * \return The geometry of the mesh.
+     */
     [[nodiscard]] RawMeshData Read(Handle<MeshAsset> handle) const;
 
 #pragma endregion
 
 #pragma region Getters
 
-    /// @return Null if it has been released. Valid until a mesh is added.
+    /**
+     * \brief Finds a mesh.
+     * \param handle The handle to the mesh.
+     * \return The mesh, null if it has been released. Valid until a mesh is added.
+     */
     [[nodiscard]] const MeshAsset* Get(Handle<MeshAsset> handle) const;
 
+    /**
+     * \brief Tells how many meshes there are.
+     * \return The number of meshes.
+     */
     [[nodiscard]] std::size_t GetCount() const;
 
-    /// @brief Of all the meshes, as VE::Mesh::VertexFormats says: a mesh starts at its BaseVertex. Without storage until a mesh is added, as
-    /// the other buffers. When the vertices are moved on the GPU, SetBounds() says where they are.
+    /**
+     * \brief Gives the positions of the vertices of all the meshes. Whoever moves them on the GPU then calls
+     *  SetBounds().
+     * \return The buffer, as VE::Mesh::VertexFormats says: a mesh starts at its BaseVertex. Without storage until a
+     *  mesh is added.
+     */
     [[nodiscard]] const GpuBuffer& GetPositionBuffer() const;
 
+    /**
+     * \brief Gives the texture coordinates of the vertices of all the meshes.
+     * \return The buffer, as VE::Mesh::VertexFormats says: a mesh starts at its BaseVertex. Without storage until a
+     *  mesh is added.
+     */
     [[nodiscard]] const GpuBuffer& GetTextureCoordBuffer() const;
 
+    /**
+     * \brief Gives the normals of the vertices of all the meshes.
+     * \return The buffer, as VE::Mesh::VertexFormats says: a mesh starts at its BaseVertex. Without storage until a
+     *  mesh is added.
+     */
     [[nodiscard]] const GpuBuffer& GetNormalBuffer() const;
 
-    /// @brief Of 32 bits: a mesh starts at its FirstIndex.
+    /**
+     * \brief Gives the indices of the triangles of all the meshes, counted from the BaseVertex of each.
+     * \return The buffer, of 32 bits for each index: a mesh starts at its FirstIndex. Without storage until a mesh is
+     *  added.
+     */
     [[nodiscard]] const GpuBuffer& GetIndexBuffer() const;
 
-    /// @brief Another number whenever the bounds of a mesh change: for what keeps a copy of them.
+    /**
+     * \brief Tells whoever keeps a copy of the bounds of the meshes when to copy them again.
+     * \return Another number whenever the bounds of a mesh change.
+     */
     [[nodiscard]] uint32_t GetBoundsVersion() const;
 
+    /**
+     * \brief Tells which places of the buffers of the vertices are taken.
+     * \return The places, in vertices.
+     */
     [[nodiscard]] const RangeAllocator& GetVertexRanges() const;
 
+    /**
+     * \brief Tells which places of the buffer of the indices are taken.
+     * \return The places, in indices.
+     */
     [[nodiscard]] const RangeAllocator& GetIndexRanges() const;
 
 #pragma endregion
 
-    /// @brief The box that holds the vertices of a mesh, when they were moved on the GPU.
-    /// @pre The mesh exists.
+    /**
+     * \brief Tells the store where the vertices of a mesh are, when they were moved on the GPU.
+     * \param handle The handle to the mesh, which exists.
+     * \param bounds The box that holds the vertices, in the space of the mesh.
+     */
     void SetBounds(Handle<MeshAsset> handle, const Box& bounds);
 
 #pragma region References
 
-    /// @brief Called for the Mesh components, and by HeldMesh.
+    /**
+     * \brief Counts one more reference to a mesh. The Mesh components and HeldMesh do it by themselves.
+     * \param handle The handle to the mesh. Nothing happens if it has been released.
+     */
     void AddReference(Handle<MeshAsset> handle);
 
+    /**
+     * \brief Counts one less reference to a mesh, which goes with the last one.
+     * \param handle The handle to the mesh, given to AddReference() before. Nothing happens if it has been released.
+     */
     void Release(Handle<MeshAsset> handle);
 
 #pragma endregion
@@ -135,5 +209,7 @@ private:
     ComponentReferences<Mesh, MeshStore> _references;
 };
 
-/// @brief Keeps a mesh alive: see AssetHolder.
+/**
+ * \brief Keeps a mesh alive.
+ */
 using HeldMesh = AssetHolder<MeshStore, MeshAsset>;

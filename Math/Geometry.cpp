@@ -68,6 +68,7 @@ float FindDistanceBetweenSegments(const glm::vec3 startA, const glm::vec3 motion
     return glm::length(between + motionA * partA - motionB * partB);
 }
 
+// The same as SquaredDistanceToBox() of ParticleColliders.glsl.
 float FindSquaredDistanceToBox(const glm::vec3 point, const glm::vec3 lower, const glm::vec3 upper) {
     const auto outside{glm::max(glm::max(lower - point, point - upper), 0.f)};
     return glm::dot(outside, outside);
@@ -77,6 +78,8 @@ float FindSquaredDistanceToBox(const glm::vec3 point, const glm::vec3 lower, con
 
 #pragma region Closest points
 
+// Ericson, Real-Time Collision Detection, 5.1.5: in the region of a corner, of a side, or inside. The same steps as
+// ClosestPointOnTriangle() of ParticleColliders.glsl.
 glm::vec3 FindClosestPointOnTriangle(const glm::vec3 point, const glm::vec3 a, const glm::vec3 b, const glm::vec3 c) {
     const auto ab{b - a};
     const auto ac{c - a};
