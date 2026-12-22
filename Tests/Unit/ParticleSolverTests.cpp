@@ -344,6 +344,22 @@ TEST(ParticleSolver, TranslatingKeepsTheMotion) {
     EXPECT_VEC3_NEAR(simulate({3.f, -2.f, 5.f}), simulate(glm::vec3{0.f}), 1e-4f);
 }
 
+TEST(ParticleSolver, TranslatingMovesWhereTheFixedParticlesAreSent) {
+    const auto bobVelocity{[](const glm::vec3 offset) {
+        ParticleSolver solver{WithoutGravity()};
+        const auto anchor{solver.AddFixedParticle(glm::vec3{0.f})};
+        const auto bob{solver.AddParticle({0.f, 1.f, 0.f}, 1.f)};
+        solver.AddDistanceConstraint(anchor, bob);
+        solver.MoveFixedParticle(anchor, {0.f, 0.1f, 0.f});
+        solver.Translate(offset);
+        solver.Step(Step);
+        EXPECT_VEC3_NEAR(solver.GetPositions()[anchor], offset + glm::vec3(0.f, 0.1f, 0.f), 1e-5f);
+        return solver.GetVelocities()[bob];
+    }};
+    // Pushed as if nothing had been translated: the anchor also leaves from the right place.
+    EXPECT_VEC3_NEAR(bobVelocity({3.f, -2.f, 5.f}), bobVelocity(glm::vec3{0.f}), 1e-2f);
+}
+
 // The positions are floats: the farther from the origin, the larger their smallest step. In a substep a slow particle moves by
 // little, and far enough it would not move at all. Measured, for 10 cm/s in 10 seconds, against 1 m: 0.99995 m at the origin, 1.007 at
 // 100 m, 1.099 at 1 km, 0 at 10 km. This is the area the solver promises.

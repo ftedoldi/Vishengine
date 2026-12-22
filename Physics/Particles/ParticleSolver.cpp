@@ -160,6 +160,10 @@ void ParticleSolver::Translate(const glm::vec3 offset) {
     for (auto& position : _particles.Positions) {
         position += offset;
     }
+    for (auto& move : _fixedParticleMoves) {
+        move.Start += offset;
+        move.Target += offset;
+    }
     _planes.Translate(offset);
     _solids.Translate(offset);
 }

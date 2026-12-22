@@ -200,8 +200,8 @@ public:
     void SetPosition(uint32_t particle, glm::vec3 position);
 
     /**
-     * \brief Moves all the particles and the colliders, e.g. when the origin of the solver changes. The fixed
-     *  particles are sent somewhere after this, not before.
+     * \brief Moves all the particles and the colliders, with the places they are sent to, e.g. when the origin of the
+     *  solver changes.
      * \param offset How far they go, in meters.
      */
     void Translate(glm::vec3 offset);
