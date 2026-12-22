@@ -2,9 +2,9 @@
 
 #include "Core/Log.h"
 #include "Core/Window.h"
-#include "Platform/GpuCommands.h"
-#include "Platform/GpuDevice.h"
-#include "Platform/GpuSwapchain.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuSwapchain.h"
 
 #include <GLFW/glfw3.h>
 #include <entt/entt.hpp>

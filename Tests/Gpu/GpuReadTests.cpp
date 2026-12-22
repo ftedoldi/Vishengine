@@ -2,12 +2,12 @@
 
 #include "Support/GpuTest.h"
 
-#include "Platform/GpuBuffer.h"
-#include "Platform/GpuCommands.h"
-#include "Platform/GpuDevice.h"
-#include "Platform/GpuImage.h"
-#include "Platform/GpuPipeline.h"
-#include "Platform/GpuReadRequest.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuImage.h"
+#include "Platform/Gpu/GpuPipeline.h"
+#include "Platform/Gpu/GpuReadRequest.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <gmock/gmock.h>

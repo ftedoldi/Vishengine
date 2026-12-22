@@ -1,7 +1,7 @@
 #include "RenderShaders.h"
 
 #include "AssetStores/MeshStore.h"
-#include "Platform/RenderFormats.h"
+#include "RenderingComponents/RenderFormats.h"
 
 #include <cstddef>
 #include <vector>

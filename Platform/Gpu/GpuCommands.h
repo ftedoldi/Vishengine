@@ -1,11 +1,11 @@
 #pragma once
 
-#include "Platform/GpuConstants.h"
-#include "Platform/GpuHostBuffer.h"
-#include "Platform/GpuImageLayouts.h"
-#include "Platform/GpuPlaceholders.h"
-#include "Platform/GpuSampler.h"
-#include "Platform/GpuStagingMemory.h"
+#include "Platform/Gpu/GpuConstants.h"
+#include "Platform/Gpu/GpuHostBuffer.h"
+#include "Platform/Gpu/GpuImageLayouts.h"
+#include "Platform/Gpu/GpuPlaceholders.h"
+#include "Platform/Gpu/GpuSampler.h"
+#include "Platform/Gpu/GpuStagingMemory.h"
 #include "Shaders/GlslShaders/Bindings.h"
 #include "Shaders/PushConstants.h"
 

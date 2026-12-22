@@ -8,8 +8,8 @@
 #include "Physics/Gpu/GpuParticleBuffers.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Physics/Particles/ParticleSolver.h"
-#include "Platform/GpuBuffer.h"
-#include "Platform/GpuPipeline.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuPipeline.h"
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>

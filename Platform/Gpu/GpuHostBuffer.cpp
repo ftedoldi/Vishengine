@@ -1,7 +1,7 @@
 #include "GpuHostBuffer.h"
 
-#include "Platform/GpuDevice.h"
-#include "Platform/VulkanCheck.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/VulkanCheck.h"
 
 #include <vulkan/vulkan.h>
 

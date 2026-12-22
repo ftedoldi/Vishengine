@@ -1,9 +1,9 @@
 #include "GpuSwapchain.h"
 
 #include "Core/Log.h"
-#include "Platform/GpuCommands.h"
-#include "Platform/VulkanCheck.h"
-#include "Platform/VulkanTypes.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/VulkanCheck.h"
+#include "Platform/Gpu/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>
 

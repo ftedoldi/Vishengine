@@ -7,8 +7,8 @@
 #include "Support/TestAssets.h"
 
 #include "Components/OctreeLocation.h"
-#include "Platform/Framebuffer.h"
-#include "Platform/GpuDevice.h"
+#include "Platform/Gpu/Framebuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Core/Game.h"
 #include "Editor/EditorApplication.h"
 #include "Platform/Paths.h"

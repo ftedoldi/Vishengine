@@ -4,8 +4,8 @@
 #include "AssetStores/MeshStore.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
-#include "Platform/GpuBuffer.h"
-#include "Platform/GpuPipeline.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuPipeline.h"
 
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>

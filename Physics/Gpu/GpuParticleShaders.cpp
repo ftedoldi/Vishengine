@@ -1,6 +1,6 @@
 #include "GpuParticleShaders.h"
 
-#include "Platform/GpuCommands.h"
+#include "Platform/Gpu/GpuCommands.h"
 
 namespace VE::GpuParticle {
 

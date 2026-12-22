@@ -3,7 +3,7 @@
 #include "DataStructures/Plane.h"
 #include "Physics/Colliders/MovingPlanes.h"
 #include "Physics/Colliders/MovingSolids.h"
-#include "Platform/GpuBuffer.h"
+#include "Platform/Gpu/GpuBuffer.h"
 
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>

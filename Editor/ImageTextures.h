@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Platform/GpuImage.h"
+#include "Platform/Gpu/GpuImage.h"
 
 #include "imgui.h"
 #include <ankerl/unordered_dense.h>

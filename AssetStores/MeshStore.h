@@ -5,8 +5,8 @@
 #include "Components/Mesh.h"
 #include "DataStructures/RangeAllocator.h"
 #include "MeshAsset.h"
-#include "Platform/GpuBuffer.h"
-#include "Platform/GpuPipeline.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuPipeline.h"
 #include "SlotMap.h"
 
 #include "glm/vec2.hpp"

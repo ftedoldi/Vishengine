@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Platform/GpuTimer.h"
+#include "Platform/Gpu/GpuTimer.h"
 #include "RenderingComponents/RenderContext.h"
 #include "Systems/DebugPassSystem.h"
 #include "Systems/MeshPickSystem.h"

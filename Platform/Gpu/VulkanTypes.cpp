@@ -1,6 +1,6 @@
 #include "VulkanTypes.h"
 
-#include "Platform/GpuBindings.h"
+#include "Platform/Gpu/GpuBindings.h"
 
 #include <utility>
 

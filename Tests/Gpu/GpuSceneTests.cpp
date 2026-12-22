@@ -8,7 +8,7 @@
 
 #include "AssetStores/AssetLibrary.h"
 #include "Components/Mesh.h"
-#include "Platform/GpuPipeline.h"
+#include "Platform/Gpu/GpuPipeline.h"
 #include "Platform/Paths.h"
 #include "RenderingComponents/GpuScene.h"
 #include "Systems/TransformSystem.h"

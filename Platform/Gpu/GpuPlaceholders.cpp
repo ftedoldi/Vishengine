@@ -1,8 +1,8 @@
 #include "GpuPlaceholders.h"
 
-#include "Platform/GpuDevice.h"
-#include "Platform/GpuImageLayouts.h"
-#include "Platform/VulkanCheck.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuImageLayouts.h"
+#include "Platform/Gpu/VulkanCheck.h"
 
 #include <vulkan/vulkan.h>
 

@@ -1,8 +1,8 @@
 #pragma once
 
-#include "Platform/GpuFormat.h"
-#include "Platform/GpuImage.h"
-#include "Platform/GpuSampler.h"
+#include "Platform/Gpu/GpuFormat.h"
+#include "Platform/Gpu/GpuImage.h"
+#include "Platform/Gpu/GpuSampler.h"
 
 #include <glm/vec4.hpp>
 

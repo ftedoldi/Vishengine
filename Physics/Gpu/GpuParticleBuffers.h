@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Physics/Particles/ParticleRange.h"
-#include "Platform/GpuBuffer.h"
+#include "Platform/Gpu/GpuBuffer.h"
 
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>

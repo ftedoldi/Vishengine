@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Platform/GpuFormat.h"
+#include "Platform/Gpu/GpuFormat.h"
 
 #include <vulkan/vulkan_core.h>
 

@@ -85,6 +85,7 @@ file(GLOB PROJECT_HEADERS CONFIGURE_DEPENDS
         Core/*.h
         Shaders/*.h
         Platform/*.h
+        Platform/Gpu/*.h
         Components/*.h
         Components/Camera/*.h
         Components/Lights/*.h
@@ -106,6 +107,7 @@ file(GLOB PROJECT_SOURCES CONFIGURE_DEPENDS
         Camera/*.cpp
         Core/*.cpp
         Platform/*.cpp
+        Platform/Gpu/*.cpp
         Components/*.cpp
         Components/Camera/*.cpp
         Components/Lights/*.cpp
@@ -206,7 +208,7 @@ else()
     target_compile_options(${PROJECT_NAME}Core PUBLIC -Wall -Wextra -Wpedantic)
     # A Vulkan struct is filled by the names of the fields it needs (designated initializers), the others are 0 on purpose: the files
     # that call Vulkan do not hear of the fields they leave out.
-    file(GLOB VULKAN_SOURCES CONFIGURE_DEPENDS Platform/*.cpp Editor/ImGuiVulkanBackend.cpp)
+    file(GLOB VULKAN_SOURCES CONFIGURE_DEPENDS Platform/Gpu/*.cpp Editor/ImGuiVulkanBackend.cpp)
     set_source_files_properties(${VULKAN_SOURCES} PROPERTIES COMPILE_OPTIONS -Wno-missing-field-initializers)
 endif()
 
@@ -234,7 +236,7 @@ target_link_libraries(${PROJECT_NAME}Core PUBLIC
         Threads::Threads
 )
 
-# The memory allocator: one header, whose implementation is in Platform/VulkanMemoryAllocator.cpp. A system include: its warnings are not ours.
+# The memory allocator: one header, whose implementation is in Platform/Gpu/VulkanMemoryAllocator.cpp. A system include: its warnings are not ours.
 target_include_directories(${PROJECT_NAME}Core SYSTEM PRIVATE Libs/VulkanMemoryAllocator/include)
 
 # -----------------------------

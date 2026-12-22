@@ -1,6 +1,6 @@
 #include "GpuImageLayouts.h"
 
-#include "Platform/GpuConstants.h"
+#include "Platform/Gpu/GpuConstants.h"
 
 #include <vulkan/vulkan.h>
 

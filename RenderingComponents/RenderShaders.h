@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Platform/GpuPipeline.h"
+#include "Platform/Gpu/GpuPipeline.h"
 
 #include <filesystem>
 

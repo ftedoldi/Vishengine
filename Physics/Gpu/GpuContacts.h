@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Physics/Particles/ParticleSolver.h"
-#include "Platform/GpuBuffer.h"
-#include "Platform/GpuPipeline.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuPipeline.h"
 
 #include <cstdint>
 #include <filesystem>

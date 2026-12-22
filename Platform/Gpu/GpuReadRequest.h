@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Platform/GpuHostBuffer.h"
+#include "Platform/Gpu/GpuHostBuffer.h"
 
 #include <cstddef>
 #include <cstdint>

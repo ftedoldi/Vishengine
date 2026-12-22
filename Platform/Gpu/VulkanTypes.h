@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Platform/GpuFormat.h"
-#include "Platform/GpuSampler.h"
+#include "Platform/Gpu/GpuFormat.h"
+#include "Platform/Gpu/GpuSampler.h"
 
 #include <vulkan/vulkan_core.h>
 

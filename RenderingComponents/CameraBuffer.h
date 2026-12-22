@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Coordinates/Transform.h"
-#include "Platform/GpuBuffer.h"
+#include "Platform/Gpu/GpuBuffer.h"
 
 #include <glm/mat4x4.hpp>
 

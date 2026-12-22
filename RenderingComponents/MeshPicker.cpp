@@ -1,9 +1,9 @@
 #include "MeshPicker.h"
 
 #include "DataStructures/Frustum.h"
-#include "Platform/GpuCommands.h"
-#include "Platform/GpuDevice.h"
-#include "Platform/RenderFormats.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "RenderingComponents/RenderFormats.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <glm/gtc/matrix_transform.hpp>

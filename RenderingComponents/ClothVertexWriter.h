@@ -1,9 +1,9 @@
 #pragma once
 
 #include "DataStructures/Box.h"
-#include "Platform/GpuBuffer.h"
-#include "Platform/GpuPipeline.h"
-#include "Platform/GpuReadRequest.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuPipeline.h"
+#include "Platform/Gpu/GpuReadRequest.h"
 
 #include <entt/entt.hpp>
 #include <glm/mat4x4.hpp>

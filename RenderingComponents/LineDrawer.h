@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Coordinates/Transform.h"
-#include "Platform/GpuBuffer.h"
-#include "Platform/GpuPipeline.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuPipeline.h"
 
 #include <glm/glm.hpp>
 

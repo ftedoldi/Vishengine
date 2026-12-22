@@ -1,7 +1,7 @@
 #pragma once
 
 #include "AssetStores/SlotMap.h"
-#include "Platform/Framebuffer.h"
+#include "Platform/Gpu/Framebuffer.h"
 
 #include <cstdint>
 #include <memory>

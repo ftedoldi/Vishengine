@@ -1,8 +1,8 @@
 #include "Texture.h"
 
 #include "Core/Log.h"
-#include "Platform/GpuCommands.h"
-#include "Platform/GpuDevice.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Paths.h"
 
 #define STB_IMAGE_IMPLEMENTATION

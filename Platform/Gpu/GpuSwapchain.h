@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Platform/GpuDevice.h"
-#include "Platform/GpuImage.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuImage.h"
 
 #include <vulkan/vulkan_core.h>
 

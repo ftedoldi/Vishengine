@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Platform/GpuDevice.h"
+#include "Platform/Gpu/GpuDevice.h"
 
 #include <gtest/gtest.h>
 

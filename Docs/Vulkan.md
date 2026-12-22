@@ -171,18 +171,18 @@ done and why. The engine draws and simulates with Vulkan since phase 3; OpenGL i
 
 ## Phase 1: the device, the commands, the buffers
 
-- `Platform/GpuDevice`: the instance, the device, the queue, the memory allocator (VMA, `Libs/VulkanMemoryAllocator`) and a
+- `Platform/Gpu/GpuDevice`: the instance, the device, the queue, the memory allocator (VMA, `Libs/VulkanMemoryAllocator`) and a
   timeline semaphore that counts the submissions. Each submission has a serial; the GPU says which it has finished. An object that the GPU may
   still use is retired with the serial of the commands recorded so far (`Retire`), and destroyed when the GPU has passed it. `BeginFrame` waits for
   the frame that came two before; `EndFrame` submits.
-- `Platform/GpuCommands`: what is asked of the GPU, recorded as it is asked, in the command buffer of the device. It has the state that
+- `Platform/Gpu/GpuCommands`: what is asked of the GPU, recorded as it is asked, in the command buffer of the device. It has the state that
   OpenGL had in the context: the buffers at the numbers of `Bindings.h` (one push descriptor set, with all the bindings, that every
   pipeline has), the pipeline in use, the push constants (real ones, 128 bytes), and they stay when a command buffer ends. A binding stays when
   its buffer gets new storage (`GpuBuffer::Reallocate`), as in OpenGL; one that is destroyed is bound to zeros.
 - Barriers are made as they are needed, for buffers: something wrote (a copy, an update, a dispatch) and nothing has said so yet, or a
   draw read and a write follows. One memory barrier names the stages and the accesses of buffers (not all commands). `Read` waits.
 - Staging memory: chunks of 16 MB that the CPU writes, kept while a submission reads them, reused after. Small updates go inside the command buffer.
-- `Platform/GpuBuffer` (as `GlBuffer`), `Platform/GpuPipeline` (compute for now, as `Shader`): the pipelines have one layout.
+- `Platform/Gpu/GpuBuffer` (as `GlBuffer`), `Platform/Gpu/GpuPipeline` (compute for now, as `Shader`): the pipelines have one layout.
 - Tests: `Tests/Support/GpuTest` gives every test one `GpuDevice` without a window and fails the test if the validation layer says anything.
   The executable is `VishengineGpuTests` (`Tests/Gpu/`), with shaders in `Tests/Shaders/` that glslc compiles when it is built.
 - The validation layer is used in a debug build unless `VISHENGINE_VULKAN_VALIDATION` is 0, and in a release build only when it is 1 (it slows
@@ -190,7 +190,7 @@ done and why. The engine draws and simulates with Vulkan since phase 3; OpenGL i
 
 ## Phase 2: images, render targets, draws, the swapchain
 
-- `Platform/GpuImage` (a 2D image and its view, as a texture or a renderbuffer), `GpuSampler` (the settings of a sampler: the device keeps one
+- `Platform/Gpu/GpuImage` (a 2D image and its view, as a texture or a renderbuffer), `GpuSampler` (the settings of a sampler: the device keeps one
   for each, `GpuDevice::GetSampler`), `GpuPipeline::Graphics` (vertex and fragment SPIR-V, the layout of the vertices, the formats of the
   images drawn on), `GpuSwapchain` (the images of a window; `GetImage()` takes the one of the frame, `Present()` sends the frame and shows it).
 - `GpuCommands` keeps the render target as `glBindFramebuffer` did: `SetRenderTarget`, `SetViewport`, `ClearRenderTarget`, `SetCullBackFaces`,
@@ -218,7 +218,7 @@ What changed, in the order the work was done (one commit, `Draw the engine with 
   and a `GpuSwapchain`, declared after the window and before everything that uses the GPU. A frame is `device.BeginFrame()` (waits for the frame that used the
   slot two before, and frees what that one used) and `swapchain.Present()` (submits, shows). `Game` and the benchmarks copy the main framebuffer to the
   image of the window with a blit (`Framebuffer::PresentToWindow`); the editor draws its interface on that image.
-- **Formats.** `Platform/RenderFormats.h`: the views are RGBA8 and D32 float (the 3 channels of RGB8 and the 24 bits of depth are not on every GPU, and a
+- **Formats.** `RenderingComponents/RenderFormats.h`: the views are RGBA8 and D32 float (the 3 channels of RGB8 and the 24 bits of depth are not on every GPU, and a
   view is always sampled), what the picker writes is R32 uint. A framebuffer and the pipelines that draw on it share them.
 - **The state machine.** Every class that called OpenGL (`GpuScene`, the passes, `LineDrawer`, `ParticleLineDrawer`, `MeshPicker`, `ClothVertexWriter`,
   the parts of `GpuParticleSolver`, `MeshStore`, `Texture`, `GpuTimer`) now records into `GpuCommands`: the same calls in the same order, with `GpuBuffer`
@@ -236,7 +236,7 @@ What changed, in the order the work was done (one commit, `Draw the engine with 
 What the validation layer found while the engine ran, and was fixed:
 
 - The first barrier of the image of the window had no source stage, and the submission waits for the image at the stages of a copy or of drawing: the layout
-  change could come before the display let go. `VE::Gpu::ImageFirstUseStages` (`Platform/GpuConstants.h`) names those stages, and a barrier from `UNDEFINED` starts there.
+  change could come before the display let go. `VE::Gpu::ImageFirstUseStages` (`Platform/Gpu/GpuConstants.h`) names those stages, and a barrier from `UNDEFINED` starts there.
 - A copy reads its source, and a write that comes after it (an update, a clear) must wait: a copy was not counted among the reads that a write waits for.
 - `discard` becomes `OpDemoteToHelperInvocation`, which is a feature of the device (`shaderDemoteToHelperInvocation`): it is asked for and required.
 - What the loader says (`Loader Message`) is about how Vulkan is installed, not about the engine: it is logged as information. An SDK that is only unpacked,
@@ -280,7 +280,7 @@ The fixes:
   tells the device when it takes an image (`GpuDevice::WaitForImage`), and the next submission, whichever it is, waits.
 - **Destructors do not throw.** `~GpuSwapchain` and `ImageTextures::Release` waited with `FlushAndWait`, which throws when a call fails: on a lost
   device the program ended before `main` logged the first error. `GpuDevice::WaitIdle()` is the same wait, which logs.
-- **Staging memory is given back, and bounded.** `Platform/GpuStagingMemory`: a chunk is freed when 120 submissions passed since it was used, and
+- **Staging memory is given back, and bounded.** `Platform/Gpu/GpuStagingMemory`: a chunk is freed when 120 submissions passed since it was used, and
   when the commands being recorded read more than 64 MB (`VE::Gpu::MaxPendingStagingBytes`) they are sent and waited for before more is
   allocated. Before, loading a scene left as much staging memory as everything it uploaded, for the life of the device. Not measured on a
   large scene.
@@ -298,7 +298,7 @@ The fixes:
   window must take images that are drawn on and copied to; its format is chosen once (BGRA8 or RGBA8), because the pipeline of ImGui is made for
   it. `shaderDrawParameters` is not asked for: no shader uses it. A `GpuTimer` on a queue that writes no timestamps measures nothing, and says so.
 - **One description of the binding table.** `Bindings.h` has the first number of each kind and the count (`FirstUniformBinding`,
-  `FirstSamplerBinding`, `FirstDepthSamplerBinding`, `BindingCount`); `Platform/GpuBindings.h` gives the kind of a number (`KindOf`), which the
+  `FirstSamplerBinding`, `FirstDepthSamplerBinding`, `BindingCount`); `Platform/Gpu/GpuBindings.h` gives the kind of a number (`KindOf`), which the
   layout of the device, the recorder and the tests read. Binding 17 is gone. `Platform` no longer knows the shadow map: a number of a sampler of
   depths gets the depth placeholder.
 - **`GpuCommands` is the recorder, and its parts are classes.** `GpuStagingMemory`, `GpuImageLayouts` (the layout of every image, and the

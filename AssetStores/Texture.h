@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Platform/GpuImage.h"
-#include "Platform/GpuSampler.h"
+#include "Platform/Gpu/GpuImage.h"
+#include "Platform/Gpu/GpuSampler.h"
 
 #include <cstdint>
 #include <expected>

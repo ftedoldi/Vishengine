@@ -2,11 +2,11 @@
 
 #include "Editor/EditorTheme.h"
 #include "Editor/ImGuiVulkanBackend.h"
-#include "Platform/GpuCommands.h"
-#include "Platform/GpuDevice.h"
-#include "Platform/GpuSwapchain.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuSwapchain.h"
+#include "Platform/Gpu/VulkanTypes.h"
 #include "Platform/Paths.h"
-#include "Platform/VulkanTypes.h"
 
 #include "backends/imgui_impl_glfw.h"
 #include "backends/imgui_impl_vulkan.h"

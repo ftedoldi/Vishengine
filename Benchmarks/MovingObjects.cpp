@@ -10,7 +10,7 @@
 #include "Core/MeshNodeFactory.h"
 #include "Core/RenderTargetFactory.h"
 #include "Core/TransformUtils.h"
-#include "Platform/Framebuffer.h"
+#include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Profiler.h"
 #include "Resources/DisplaySettings.h"
 #include "Resources/ViewportSizes.h"

@@ -1,9 +1,9 @@
 #include "GpuTest.h"
 
 #include "Core/Log.h"
-#include "Platform/GpuBuffer.h"
-#include "Platform/GpuCommands.h"
-#include "Platform/GpuImage.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuImage.h"
 #include "Platform/Paths.h"
 
 #include <cstdlib>

@@ -4,7 +4,7 @@
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "DataStructures/Frustum.h"
-#include "Platform/Framebuffer.h"
+#include "Platform/Gpu/Framebuffer.h"
 #include "RenderingComponents/RenderPasses.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"

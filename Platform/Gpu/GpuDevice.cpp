@@ -2,13 +2,12 @@
 
 #include "Core/Log.h"
 #include "Platform/Environment.h"
-#include "Platform/GpuBindings.h"
-#include "Platform/GpuCommands.h"
-#include "Platform/GpuConstants.h"
-#include "Platform/GpuStagingMemory.h"
-#include "Platform/RenderFormats.h"
-#include "Platform/VulkanCheck.h"
-#include "Platform/VulkanTypes.h"
+#include "Platform/Gpu/GpuBindings.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuConstants.h"
+#include "Platform/Gpu/GpuStagingMemory.h"
+#include "Platform/Gpu/VulkanCheck.h"
+#include "Platform/Gpu/VulkanTypes.h"
 #include "Shaders/PushConstants.h"
 
 #include <vulkan/vulkan.h>
@@ -236,7 +235,7 @@ bool HasDepthFormat(const VkPhysicalDevice device) {
     constexpr VkFormatFeatureFlags needed{VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
                                           VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT};
     VkFormatProperties properties{};
-    vkGetPhysicalDeviceFormatProperties(device, VE::Vulkan::ToVulkan(VE::RenderFormats::Depth), &properties);
+    vkGetPhysicalDeviceFormatProperties(device, VE::Vulkan::ToVulkan(GpuFormat::Depth32), &properties);
     return (properties.optimalTilingFeatures & needed) == needed;
 }
 

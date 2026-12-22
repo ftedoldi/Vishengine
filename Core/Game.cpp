@@ -2,7 +2,7 @@
 
 #include "Camera/CameraFactory.h"
 #include "Components/Camera/ActiveCameraTag.h"
-#include "Platform/Framebuffer.h"
+#include "Platform/Gpu/Framebuffer.h"
 #include "RenderTargetFactory.h"
 #include "Resources/ViewportSizes.h"
 

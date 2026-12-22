@@ -3,8 +3,8 @@
 #include "Physics/Gpu/GpuParticleBuffers.h"
 #include "Physics/Gpu/GpuParticleShaders.h"
 #include "Physics/Particles/ParticleConstants.h"
-#include "Platform/GpuCommands.h"
-#include "Platform/GpuDevice.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <algorithm>

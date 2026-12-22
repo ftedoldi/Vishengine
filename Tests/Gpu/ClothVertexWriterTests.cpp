@@ -4,9 +4,9 @@
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 
-#include "Platform/GpuBuffer.h"
-#include "Platform/GpuCommands.h"
-#include "Platform/GpuDevice.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Paths.h"
 #include "RenderingComponents/ClothVertexWriter.h"
 

@@ -1,13 +1,13 @@
 #include "GpuCommands.h"
 
-#include "Platform/GpuBindings.h"
-#include "Platform/GpuBuffer.h"
-#include "Platform/GpuConstants.h"
-#include "Platform/GpuDevice.h"
-#include "Platform/GpuImage.h"
-#include "Platform/GpuPipeline.h"
-#include "Platform/VulkanCheck.h"
-#include "Platform/VulkanTypes.h"
+#include "Platform/Gpu/GpuBindings.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuConstants.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuImage.h"
+#include "Platform/Gpu/GpuPipeline.h"
+#include "Platform/Gpu/VulkanCheck.h"
+#include "Platform/Gpu/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>
 

@@ -2,8 +2,8 @@
 
 #include "Physics/Constraints/ColoredConstraints.h"
 #include "Physics/Particles/ParticleRange.h"
-#include "Platform/GpuBuffer.h"
-#include "Platform/GpuPipeline.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuPipeline.h"
 
 #include <cstdint>
 #include <filesystem>

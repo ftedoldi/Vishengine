@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Platform/GpuFormat.h"
+#include "Platform/Gpu/GpuFormat.h"
 
 // The formats of what the scene is drawn on: the framebuffers have them, and the pipelines that draw on them are made for them.
 namespace VE::RenderFormats {

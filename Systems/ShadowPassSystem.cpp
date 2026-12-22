@@ -1,8 +1,8 @@
 #include "ShadowPassSystem.h"
 
-#include "Platform/Framebuffer.h"
-#include "Platform/GpuCommands.h"
-#include "Platform/GpuDevice.h"
+#include "Platform/Gpu/Framebuffer.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "RenderingComponents/RenderPasses.h"
 
 void ShadowPassSystem::Update(const entt::registry& registry, RenderContext& context) {

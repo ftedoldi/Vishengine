@@ -50,7 +50,12 @@ TEST(Architecture, OnlyThePlatformSpeaksVulkan) {
                                    "Resources", "Shaders", "Systems"})};
     ASSERT_FALSE(engine.empty());
     for (const auto& file : engine) {
-        file.Forbid(vulkanName, "Above Platform/ the GPU is asked with the types of the engine.");
+        file.Forbid(vulkanName, "Above Platform/Gpu/ the GPU is asked with the types of the engine.");
+    }
+    for (const auto& file : ReadFolder("Platform")) {
+        if (file.Path.parent_path().filename() != "Gpu") {
+            file.Forbid(vulkanName, "What speaks Vulkan is in Platform/Gpu/.");
+        }
     }
     // The backend of ImGui draws with Vulkan commands of its own: the files that give it what it needs are the border.
     const std::regex backend{R"(^(ImGuiVulkanBackend|ImageTextures|GUIDrawer)$)"};
@@ -58,6 +63,14 @@ TEST(Architecture, OnlyThePlatformSpeaksVulkan) {
         if (!std::regex_match(file.Path.stem().string(), backend)) {
             file.Forbid(vulkanName, "In the editor only the backend of ImGui speaks Vulkan.");
         }
+    }
+}
+
+TEST(Architecture, ThePlatformDoesNotKnowTheEngine) {
+    const auto files{ReadFolder("Platform")};
+    ASSERT_FALSE(files.empty());
+    for (const auto& file : files) {
+        file.Forbid(R"(#include "(?!Platform/|Shaders/|Core/Log\.h")[^"/]+/[^"]*")", "It is what the rest stands on: only the log, and what the shaders and C++ share.");
     }
 }
 

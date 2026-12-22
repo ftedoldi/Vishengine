@@ -5,7 +5,7 @@
 #include "Support/LogTesting.h"
 
 #include "Physics/Gpu/GpuParticleSolver.h"
-#include "Platform/GpuCommands.h"
+#include "Platform/Gpu/GpuCommands.h"
 #include "Physics/Particles/ParticleSolver.h"
 #include "Physics/Particles/ParticleConstants.h"
 #include "Physics/Colliders/TriangleBvh.h"

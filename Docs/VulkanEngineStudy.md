@@ -108,7 +108,7 @@ window is given to the display. The GPU does the work after the call returns, wh
 
 ## Step 2. `GpuDevice`: from nothing to a queue (60 minutes)
 
-**Read.** `Platform/GpuDevice.cpp`: the constructor first, as a list of steps. Then `UseValidation`, `CreateInstance`, `CanRunTheEngine`,
+**Read.** `Platform/Gpu/GpuDevice.cpp`: the constructor first, as a list of steps. Then `UseValidation`, `CreateInstance`, `CanRunTheEngine`,
 `ChoosePhysicalDevice`, `CreateDevice`, `CreateDescriptorSetLayout`, `CreatePipelineLayout`.
 
 **The idea.** OpenGL gives a program a context: one object that is the driver, the GPU and all the state. Vulkan has the program build each
@@ -164,7 +164,7 @@ what the shaders of a pipeline can find at each binding: the number and the kind
 
 ## Step 3. Serials, frames in flight, and destroying late (60 minutes)
 
-**Read.** `Platform/GpuDevice.cpp`: `Submit`, `WaitFor`, `FlushAndWait`, `WaitIdle`, `BeginFrame`, `EndFrame`, `Retire`, `CollectGarbage`,
+**Read.** `Platform/Gpu/GpuDevice.cpp`: `Submit`, `WaitFor`, `FlushAndWait`, `WaitIdle`, `BeginFrame`, `EndFrame`, `Retire`, `CollectGarbage`,
 `CreateTimelineSemaphore`. `Tests/Gpu/GpuDeviceTests.cpp`: the first four tests.
 
 **The idea.** The GPU works later than the CPU asks. Three questions follow, and one mechanism answers all of them.
@@ -210,8 +210,8 @@ last expectation fails. The commands were sent, but nothing waited for them and 
 
 ## Step 4. Buffers: writing them and reading them (70 minutes)
 
-**Read.** `Platform/GpuBuffer.h` and `.cpp` (all). `Platform/GpuDevice.cpp`: `GetCommandBuffer`, `Submit`. `Platform/GpuCommands.cpp`:
-`_getCommandBuffer`, `Update` (of a buffer), `Copy`, `Clear`, `Read`, `CopyToHost`, `Rebind`, `Unbind` (of a buffer), `_allocateStaging`. `Platform/GpuStagingMemory.cpp`, `Platform/GpuHostBuffer.cpp`, `Platform/GpuReadRequest.cpp`.
+**Read.** `Platform/Gpu/GpuBuffer.h` and `.cpp` (all). `Platform/Gpu/GpuDevice.cpp`: `GetCommandBuffer`, `Submit`. `Platform/Gpu/GpuCommands.cpp`:
+`_getCommandBuffer`, `Update` (of a buffer), `Copy`, `Clear`, `Read`, `CopyToHost`, `Rebind`, `Unbind` (of a buffer), `_allocateStaging`. `Platform/Gpu/GpuStagingMemory.cpp`, `Platform/Gpu/GpuHostBuffer.cpp`, `Platform/Gpu/GpuReadRequest.cpp`.
 
 **The idea.** A `GpuBuffer` is memory on the GPU. The CPU has no pointer to it. Everything the CPU does with it is a command: write these
 bytes, copy from that buffer, copy to a place I can read. A command runs in its turn among the other commands, so "write, dispatch, write,
@@ -266,7 +266,7 @@ it again: it fails, because the staging memory grew to the size of the whole loa
 
 ## Step 5. Barriers for buffers (60 minutes, the hard part)
 
-**Read.** `Platform/GpuCommands.cpp`: `_beforeAccess`, and every place that calls it or sets `_hasPendingWrites` and `_hasPendingReads`
+**Read.** `Platform/Gpu/GpuCommands.cpp`: `_beforeAccess`, and every place that calls it or sets `_hasPendingWrites` and `_hasPendingReads`
 (`Update`, `Copy`, `Clear`, `CopyToHost`, `Dispatch`, `_prepareToDraw`). `Docs/Vulkan.md`, "Review", the first list.
 
 **The idea.** The GPU does not run commands one at a time. It runs them in stages and overlaps them: the copy of one command and the
@@ -319,9 +319,9 @@ the layer says nothing, and the buffer holds 6 where 50 dispatches should have l
 
 ## Step 6. Pipelines, bindings and a dispatch (60 minutes)
 
-**Read.** `Platform/GpuPipeline.cpp`: `Compute`, `CreateShaderModule`. `Shaders/GlslShaders/Bindings.h`, `Platform/GpuBindings.h`.
-`Platform/GpuCommands.cpp`: `BindStorageBuffer`, `_bindBuffer`, `Use`, `SetPushConstants` (in the header), `Dispatch`, `_prepareToRun`,
-`_pushDescriptors`. `Platform/GpuPlaceholders.cpp`. One shader: `Shaders/GlslShaders/ParticleCarry.glsl`.
+**Read.** `Platform/Gpu/GpuPipeline.cpp`: `Compute`, `CreateShaderModule`. `Shaders/GlslShaders/Bindings.h`, `Platform/Gpu/GpuBindings.h`.
+`Platform/Gpu/GpuCommands.cpp`: `BindStorageBuffer`, `_bindBuffer`, `Use`, `SetPushConstants` (in the header), `Dispatch`, `_prepareToRun`,
+`_pushDescriptors`. `Platform/Gpu/GpuPlaceholders.cpp`. One shader: `Shaders/GlslShaders/ParticleCarry.glsl`.
 
 **The idea.** A shader names what it reads by number: `layout (binding = 3) buffer ...`. Before it runs, something must say which buffer is
 number 3. In OpenGL that was `glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, buffer)`, and it stayed so until changed. Vulkan has no such
@@ -372,9 +372,9 @@ resources now share a number. Put it back.
 
 ## Step 7. Images, layouts, textures and samplers (70 minutes)
 
-**Read.** `Platform/GpuFormat.h`, `Platform/GpuImage.h` and `.cpp`, `Platform/GpuImageLayouts.cpp` (all), `Platform/GpuSampler.h`.
-`Platform/GpuCommands.cpp`: `Update` (of an image), `GenerateMipmaps`, `Blit`, `ReadImage`, `PrepareToSample`, `BindTexture`,
-`_transitionImage`. `AssetStores/Texture.cpp`: `_fromTexels`. `Platform/GpuDevice.cpp`: `GetSampler`.
+**Read.** `Platform/Gpu/GpuFormat.h`, `Platform/Gpu/GpuImage.h` and `.cpp`, `Platform/Gpu/GpuImageLayouts.cpp` (all), `Platform/Gpu/GpuSampler.h`.
+`Platform/Gpu/GpuCommands.cpp`: `Update` (of an image), `GenerateMipmaps`, `Blit`, `ReadImage`, `PrepareToSample`, `BindTexture`,
+`_transitionImage`. `AssetStores/Texture.cpp`: `_fromTexels`. `Platform/Gpu/GpuDevice.cpp`: `GetSampler`.
 
 **The idea.** An image is memory with a shape: a width, a height, a format, and maybe mip levels. Shaders do not read it by offset. They
 **sample** it: they give a position from 0 to 1 and get a color, filtered between the texels around it.
@@ -386,7 +386,7 @@ can come back after its image is destroyed, so what is kept for an image (the ed
 
 **Formats** (`GpuFormat`). `R8`, `RG8`, `RGBA8` (8 bits a channel, read as numbers from 0 to 1), `BGRA8` (the same in the order of a
 window), `R32UInt` (one integer, for the picker), `Depth32` (a depth as a float). Above `Platform/` no Vulkan name is used:
-`Platform/VulkanTypes.cpp` turns these into Vulkan's.
+`Platform/Gpu/VulkanTypes.cpp` turns these into Vulkan's.
 
 **Layouts** (`GpuImageLayouts`). The GPU stores the texels of an image differently for different uses, and the program must say which use
 comes next. The layouts the engine uses:
@@ -435,9 +435,9 @@ still in the layout of a copy. (Expected from the rules; not run for this docume
 
 ## Step 8. Render targets and draws (70 minutes)
 
-**Read.** `Platform/GpuCommands.cpp`: `SetRenderTarget`, `SetViewport`, `ClearRenderTarget`, `SetCullBackFaces`, `Draw`,
+**Read.** `Platform/Gpu/GpuCommands.cpp`: `SetRenderTarget`, `SetViewport`, `ClearRenderTarget`, `SetCullBackFaces`, `Draw`,
 `DrawIndexedIndirect`, `_prepareToDraw`, `_beginRendering`, `_endRendering`, `_flushClear`, `BeginRenderingForOthers`.
-`Platform/GpuPipeline.cpp`: `Graphics`. `Platform/Framebuffer.cpp`: `Bind`.
+`Platform/Gpu/GpuPipeline.cpp`: `Graphics`. `Platform/Gpu/Framebuffer.cpp`: `Bind`.
 
 **The idea.** A draw writes images. Vulkan wants the drawing to happen inside a **rendering scope**: `vkCmdBeginRendering` names the images
 (up to four of colors and one of depth here) and says for each whether it is cleared first or keeps what it holds; `vkCmdEndRendering`
@@ -500,7 +500,7 @@ pipeline fixes was set call by call before each draw.
 
 ## Step 9. The swapchain (60 minutes)
 
-**Read.** `Platform/GpuSwapchain.h` and `.cpp` (all). `Platform/GpuDevice.cpp`: `WaitForImage`, and `Submit` again.
+**Read.** `Platform/Gpu/GpuSwapchain.h` and `.cpp` (all). `Platform/Gpu/GpuDevice.cpp`: `WaitForImage`, and `Submit` again.
 `Tests/Gpu/GpuSwapchainTests.cpp`.
 
 **The idea.** The images shown in a window belong to the window system, not to the engine. A **surface** is the window as Vulkan sees it.
@@ -549,7 +549,7 @@ There is one `_imageAvailable` for each frame in flight, and one `_renderFinishe
 
 ## Step 10. `Framebuffer` and the passes (40 minutes)
 
-**Read.** `Platform/Framebuffer.h` and `.cpp`. `Core/RenderPipeline.cpp`: `Update`. `RenderingComponents/RenderPasses.cpp`: `CullAndBind`.
+**Read.** `Platform/Gpu/Framebuffer.h` and `.cpp`. `Core/RenderPipeline.cpp`: `Update`. `RenderingComponents/RenderPasses.cpp`: `CullAndBind`.
 `Systems/ShadowPassSystem.cpp`, `Systems/ScenePassSystem.cpp`: `Update` and the constructor. `RenderingComponents/RenderShaders.cpp`.
 `RenderingComponents/CameraBuffer.cpp`.
 
@@ -704,7 +704,7 @@ This is the one place above `Platform/` where Vulkan names appear: these three f
 
 ## Step 14. Measuring the GPU: `GpuTimer` (20 minutes)
 
-**Read.** `Platform/GpuTimer.cpp` (all). `Core/RenderPipeline.cpp`: where `_gpuTimer` is used.
+**Read.** `Platform/Gpu/GpuTimer.cpp` (all). `Core/RenderPipeline.cpp`: where `_gpuTimer` is used.
 
 **The idea.** A CPU clock around `Render` measures how long it takes to record the commands. To know how long the GPU takes, the GPU must
 write the time itself. A **query pool** is a small array of results on the GPU. `vkCmdWriteTimestamp2` is a command that stores the GPU's

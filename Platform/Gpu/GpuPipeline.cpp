@@ -1,11 +1,11 @@
 #include "GpuPipeline.h"
 
-#include "Platform/GpuCommands.h"
-#include "Platform/GpuConstants.h"
-#include "Platform/GpuDevice.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuConstants.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/VulkanCheck.h"
+#include "Platform/Gpu/VulkanTypes.h"
 #include "Platform/Paths.h"
-#include "Platform/VulkanCheck.h"
-#include "Platform/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>
 

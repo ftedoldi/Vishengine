@@ -1,10 +1,10 @@
 #include "ParticleLineDrawer.h"
 
-#include "Platform/GpuBuffer.h"
-#include "Platform/GpuCommands.h"
-#include "Platform/GpuDevice.h"
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Paths.h"
-#include "Platform/RenderFormats.h"
+#include "RenderingComponents/RenderFormats.h"
 #include "Resources/ParticleLines.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
