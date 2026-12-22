@@ -20,10 +20,12 @@
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
 #include "Platform/Gpu/GpuTimer.h"
+#include "Platform/Paths.h"
 #include "Shaders/GlslShaders/Bindings.h"
 #include "Physics/Constraints/ColoredConstraints.h"
 #include "RenderingComponents/LineDrawer.h"
 #include "RenderingComponents/ParticleLineDrawer.h"
+#include "RenderingComponents/RenderShaders.h"
 #include "Resources/ParticleLines.h"
 #include "Systems/TransformSystem.h"
 
@@ -55,8 +57,8 @@ FramebufferSpec ColorSpec(const int width, const int height) {
     FramebufferSpec spec{};
     spec.Width = width;
     spec.Height = height;
-    spec.ColorAttachments.push_back(AttachmentSpec{.Format = GpuFormat::RGBA8});
-    spec.DepthAttachment = AttachmentSpec{.Format = GpuFormat::Depth32};
+    spec.ColorFormats.push_back(GpuFormat::RGBA8);
+    spec.DepthFormat = GpuFormat::Depth32;
     return spec;
 }
 
@@ -78,7 +80,6 @@ TEST_F(FramebufferTest, CreatesItsAttachments) {
     EXPECT_EQ(color.GetWidth(), 64u);
     EXPECT_EQ(color.GetHeight(), 32u);
     EXPECT_EQ(color.GetFormat(), GpuFormat::RGBA8);
-    ASSERT_TRUE(framebuffer.HasDepth());
     EXPECT_EQ(framebuffer.GetDepthImage().GetWidth(), 64u);
     EXPECT_EQ(framebuffer.GetDepthImage().GetFormat(), GpuFormat::Depth32);
 }
@@ -96,7 +97,7 @@ TEST_F(FramebufferTest, BindMakesItCurrentAndClearsIt) {
 
 TEST_F(FramebufferTest, BindClearsTheDepth) {
     FramebufferSpec spec{.Width = 4, .Height = 4};
-    spec.DepthAttachment = AttachmentSpec{.Format = GpuFormat::Depth32};
+    spec.DepthFormat = GpuFormat::Depth32;
     const Framebuffer framebuffer{Device(), spec};
     framebuffer.Bind();
     EXPECT_THAT(ReadDepths(framebuffer.GetDepthImage()), testing::Each(1.f));
@@ -104,7 +105,7 @@ TEST_F(FramebufferTest, BindClearsTheDepth) {
 
 TEST_F(FramebufferTest, DepthOnlyFramebuffersCanBeBound) {
     FramebufferSpec spec{.Width = 128, .Height = 128};
-    spec.DepthAttachment = AttachmentSpec{.Format = GpuFormat::Depth32};
+    spec.DepthFormat = GpuFormat::Depth32;
     const Framebuffer framebuffer{Device(), spec};
     framebuffer.Bind();
     EXPECT_EQ(framebuffer.GetDepthImage().GetFormat(), GpuFormat::Depth32);
@@ -113,8 +114,8 @@ TEST_F(FramebufferTest, DepthOnlyFramebuffersCanBeBound) {
 
 TEST_F(FramebufferTest, SupportsSeveralColorAttachments) {
     auto spec{ColorSpec(8, 8)};
-    spec.ColorAttachments.push_back(AttachmentSpec{.Format = GpuFormat::RGBA8});
-    spec.ColorAttachments.push_back(AttachmentSpec{.Format = GpuFormat::RGBA8});
+    spec.ColorFormats.push_back(GpuFormat::RGBA8);
+    spec.ColorFormats.push_back(GpuFormat::RGBA8);
     const Framebuffer framebuffer{Device(), spec};
     EXPECT_NE(framebuffer.GetColorImage(0).GetHandle(), framebuffer.GetColorImage(1).GetHandle());
     EXPECT_NE(framebuffer.GetColorImage(1).GetHandle(), framebuffer.GetColorImage(2).GetHandle());
@@ -122,28 +123,13 @@ TEST_F(FramebufferTest, SupportsSeveralColorAttachments) {
     framebuffer.Bind();
 }
 
-TEST_F(FramebufferTest, WithoutDepthThereIsNoDepthAttachment) {
+TEST_F(FramebufferTest, CanBeWithoutDepth) {
     auto spec{ColorSpec(8, 8)};
-    spec.DepthAttachment.reset();
+    spec.ClearColor = glm::vec4{0.f, 1.f, 0.f, 1.f};
+    spec.DepthFormat.reset();
     const Framebuffer framebuffer{Device(), spec};
-    EXPECT_FALSE(framebuffer.HasDepth());
     framebuffer.Bind();
-}
-
-TEST_F(FramebufferTest, AppliesFiltersAndWrapModes) {
-    auto spec{ColorSpec(8, 8)};
-    spec.ColorAttachments[0].MinFilter = TextureFilter::Nearest;
-    spec.ColorAttachments[0].MagFilter = TextureFilter::Linear;
-    spec.ColorAttachments[0].WrapS = TextureWrap::Repeat;
-    spec.ColorAttachments[0].WrapT = TextureWrap::ClampToBorder;
-    const Framebuffer framebuffer{Device(), spec};
-    // The device keeps one sampler for each way of reading an image.
-    const auto expected{Device().GetSampler({.MinFilter = TextureFilter::Nearest,
-                                             .MagFilter = TextureFilter::Linear,
-                                             .WrapU = TextureWrap::Repeat,
-                                             .WrapV = TextureWrap::ClampToBorder,
-                                             .Border = TextureBorder::OpaqueWhite})};
-    EXPECT_EQ(framebuffer.GetColorSampler(), expected);
+    EXPECT_EQ(ReadPixels(framebuffer.GetColorImage()).Center(), (Pixel{0, 255, 0, 255}));
 }
 
 TEST_F(FramebufferTest, ResizeRecreatesTheAttachments) {
@@ -793,7 +779,8 @@ protected:
         auto spec{ColorSpec(64, 64)};
         spec.ClearColor = glm::vec4{0.f, 0.f, 0.f, 1.f};
         Target = std::make_unique<Framebuffer>(Device(), spec);
-        Lines = std::make_unique<LineDrawer>(Device());
+        Shaders = std::make_unique<RenderShaders>(Device(), Paths::GetSpirvDirectory());
+        Lines = std::make_unique<LineDrawer>(Device(), Shaders->Lines);
         Target->Bind();
     }
 
@@ -808,6 +795,7 @@ protected:
     [[nodiscard]] int LitPixels() const { return Image().Count(IsLit); }
 
     Transform Camera{};
+    std::unique_ptr<RenderShaders> Shaders{};
     std::unique_ptr<LineDrawer> Lines{};
     std::unique_ptr<Framebuffer> Target{};
 };
@@ -844,7 +832,7 @@ protected:
         if (IsSkipped()) {
             return;
         }
-        Drawer = std::make_unique<ParticleLineDrawer>(Device());
+        Drawer = std::make_unique<ParticleLineDrawer>(Device(), Shaders->ParticleLines);
         for (auto buffer{0uz}; buffer < BufferCount; ++buffer) {
             Buffers.emplace_back(Device(), GpuBufferUsage::Storage);
         }

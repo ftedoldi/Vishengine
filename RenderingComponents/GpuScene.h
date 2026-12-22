@@ -1,114 +1,92 @@
 #pragma once
 
-#include "AssetStores/MaterialStore.h"
-#include "AssetStores/MeshStore.h"
-#include "Coordinates/Transform.h"
-#include "DataStructures/Frustum.h"
 #include "Platform/Gpu/GpuBuffer.h"
-#include "Platform/Gpu/GpuPipeline.h"
+#include "RenderingComponents/SceneDrawables.h"
+#include "RenderingComponents/SceneDrawList.h"
+#include "RenderingComponents/SceneInstances.h"
 
 #include <entt/entt.hpp>
-#include <glm/glm.hpp>
 
-#include <array>
+#include <cassert>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <vector>
 
 class GpuDevice;
+class GpuPipeline;
+struct Frustum;
 
-// Commands with the same material, drawn by a single multi-draw call. The material is on the GPU, at the place of its batch
-// (SceneMaterials.glsl): only its textures are bound for it.
-struct DrawBatch {
-    Handle<MaterialAsset> Material{};
-    uint32_t FirstCommand{};
-    uint32_t CommandCount{};
-};
-
-// The (Mesh, Material, WorldTransform) entities of the registry, mirrored in GPU buffers, so that the GPU itself can decide what to
-// draw: for every view a compute shader tests the bounds of each instance and fills the instance counts of the indirect
-// draw commands. The CPU only sends what changes.
-//
-// Changes are noticed through the registry signals: the components must be changed with registry.patch() or replace().
+/// @brief The entities with a Mesh, a Material and a WorldTransform, mirrored on the GPU, which decides for each view what to draw.
+/// @note It follows the signals of the registry: the components must be changed with registry.patch() or replace().
 class GpuScene {
 public:
-    // The buffers are made on the device, which outlives the scene.
+    /// @param device It outlives the scene, as the registry and the stores.
     GpuScene(entt::registry& registry, GpuDevice& device, const MeshStore& meshes, const MaterialStore& materials);
 
     ~GpuScene();
 
-    GpuScene(const GpuScene&) = delete;
+    GpuScene(const GpuScene&) = delete("the signals of the registry refer to it");
 
-    GpuScene& operator=(const GpuScene&) = delete;
+    GpuScene& operator=(const GpuScene&) = delete("the signals of the registry refer to it");
 
-    GpuScene(GpuScene&&) = delete;
+    GpuScene(GpuScene&&) = delete("the signals of the registry refer to it");
 
-    GpuScene& operator=(GpuScene&&) = delete;
+    GpuScene& operator=(GpuScene&&) = delete("the signals of the registry refer to it");
 
 #pragma region Frame
 
-    // Sends the changes since the last call to the GPU. Must be called once per frame, before culling.
+    /// @brief Sends what changed since the last call. Once in a frame, before culling.
     void Update();
 
-    // A view that has not been used yet since the last Update(). They are numbered from 0.
+    /// @brief A view that has not been used yet since the last Update(). They are numbered from 0.
     [[nodiscard]] std::size_t AcquireView();
 
-    // Fills the draw commands of a view (any number, starting from 0) with the instances inside frustum.
+    /// @brief Finds the instances inside a frustum, for a view (any number).
+    /// @param cullingShader RenderShaders::Culling.
     void Cull(std::size_t view, const Frustum& frustum, const GpuPipeline& cullingShader);
 
-    // Binds the vertices, the instances, the materials and the draw commands of a view, as filled by the last Cull(). To be called again
-    // after another view is culled.
+    /// @brief The next draws are of what the last Cull() of a view found. Cull() ends it, also of another view.
     void BindForDrawing(std::size_t view);
 
-    // Draws part of the commands of the view that is bound: the front of their triangles, or both sides (see MaterialAsset::IsTwoSided).
-    void DrawCommands(uint32_t firstCommand, uint32_t commandCount, bool areTwoSided = false) const;
+    /// @brief Draws the view that is bound, with the pipeline in use, a batch after the other.
+    /// @param bindTextures Called before each batch with its material. The rest of the material is on the GPU.
+    template<std::invocable<const MaterialAsset&> BindTextures>
+    void DrawBatches(const BindTextures& bindTextures) const;
 
-    // Draws all the commands of the view that is bound, each with the sides that its material shows: for the passes that do not need
-    // the materials. A draw call for the one-sided ones and one for the others, as the batches are in that order.
-    void DrawAllCommands() const;
+    /// @brief Draws the view that is bound, with the pipeline in use, for a pass that needs no textures.
+    void DrawWithoutTextures() const;
 
 #pragma endregion
 
 #pragma region Getters
 
-    // The ones with a two-sided material are last, as they were when the commands were made.
+    /// @brief The ones with a two-sided material are last, as they were when the commands were made.
     [[nodiscard]] const std::vector<DrawBatch>& GetBatches() const;
 
     [[nodiscard]] uint32_t GetCommandCount() const;
 
     [[nodiscard]] uint32_t GetInstanceCount() const;
 
-    // The entity of an instance, by its index on the GPU. Valid until the scene changes.
+    /// @brief The entity of an instance, by its index on the GPU. Valid until the scene changes.
     [[nodiscard]] entt::entity GetInstanceEntity(uint32_t index) const;
 
-    // Number of instances sent to the GPU by the last Update().
+    /// @brief Number of instances sent to the GPU by the last Update().
     [[nodiscard]] uint32_t GetUploadedInstanceCount() const;
 
 #pragma endregion
 
-    // The entities that passed the last culling of a view. Slow (it waits for the GPU): for tests and debugging.
+    /// @brief The entities that passed the last culling of a view: for tests and debugging.
+    /// @note Waits for the GPU.
     [[nodiscard]] std::vector<entt::entity> ReadVisibleEntities(std::size_t view) const;
 
 private:
-    // Defined in the .cpp, the only one that reads them. The vectors of them have no {}: GCC would need them complete here.
-    struct InstanceData;
-    struct DrawableInfo;
-    struct DrawCommand;
-    struct View;
-    struct Drawable;
-    struct MaterialData;
-
-    static constexpr uint32_t NoCommand{static_cast<uint32_t>(-1)};
-
-    static constexpr uint32_t NoSlot{static_cast<uint32_t>(-1)};
-
-    struct DrawableKey {
-        Handle<MeshAsset> Mesh{};
-        Handle<MaterialAsset> Material{};
-
-        auto operator<=>(const DrawableKey&) const = default;
+    // What the culling writes for a view.
+    struct View {
+        GpuBuffer Commands;
+        // The indices of the visible instances, grouped by drawable.
+        GpuBuffer VisibleInstances;
     };
 
 #pragma region Registry signals
@@ -124,37 +102,12 @@ private:
 
 #pragma endregion
 
-#pragma region Instances and drawables
-
-    [[nodiscard]] uint32_t _findSlot(entt::entity entity) const;
-
     void _add(entt::entity entity);
 
     void _remove(entt::entity entity);
 
-    void _markDirty(uint32_t slot);
-
-    // The ID of the drawable, new if needed, with one more instance.
-    [[nodiscard]] uint32_t _addToDrawable(const DrawableKey& key);
-
-    void _removeFromDrawable(uint32_t drawableID);
-
-#pragma endregion
-
-#pragma region Uploads
-
-    void _updateInstances();
-
-    // Rebuilds the draw commands and the batches: needed when the drawables, or their instance counts, change.
-    void _updateCommands();
-
-    // Only the bounds of the drawables, where the meshes are now: needed when a mesh changes shape, which a cloth does at every frame.
-    void _updateBounds();
-
-    // The materials of the batches: needed when the batches, or a material, change.
-    void _updateMaterials();
-
-#pragma endregion
+    // Draws commands of the view that is bound: the front of their triangles, or both sides.
+    void _drawCommands(uint32_t firstCommand, uint32_t commandCount, bool areTwoSided) const;
 
     entt::registry& _registry;
 
@@ -164,53 +117,35 @@ private:
 
     const MaterialStore& _materials;
 
-    // Copy of the instances on the GPU, and the entity each one belongs to.
-    std::vector<InstanceData> _instances;
-    std::vector<entt::entity> _instanceEntities{};
+    SceneInstances _instances;
 
-    // Slot in _instances by entity index.
-    std::vector<uint32_t> _slots{};
+    SceneDrawables _drawables{};
 
-    std::vector<uint32_t> _dirtySlots{};
-    std::vector<bool> _isSlotDirty{};
+    SceneDrawList _drawList;
 
-    // By ID. The IDs of the drawables without instances are used again.
-    std::vector<Drawable> _drawables;
-    std::vector<uint32_t> _freeDrawableIDs{};
-    std::map<DrawableKey, uint32_t> _drawableIDs{};
+    // The drawables, or their instance counts, changed since the draw list was made.
+    bool _isDrawListStale{true};
 
-    bool _areCommandsDirty{true};
-
-    // Copy of the drawables on the GPU, by ID.
-    std::vector<DrawableInfo> _drawableInfos;
-
-    // MeshStore::GetBoundsVersion() when the bounds were last copied.
+    // MeshStore::GetBoundsVersion() and MaterialStore::GetVersion() of what the draw list has.
     uint32_t _meshBoundsVersion{0};
 
-    // MaterialStore::GetVersion() when the materials were last copied.
     uint32_t _materialVersion{0};
 
-    // The commands with no instances, as they are before culling.
-    std::vector<DrawCommand> _commands;
+    std::vector<View> _views{};
 
-    std::vector<DrawBatch> _batches{};
-
-    GpuBuffer _instanceBuffer;
-    std::size_t _instanceCapacity{0};
-
-    GpuBuffer _drawableInfoBuffer;
-
-    GpuBuffer _commandTemplateBuffer;
-
-    // One for each batch, in their order.
-    GpuBuffer _materialBuffer;
-
-    std::vector<View> _views;
-
-    // The view that BindForDrawing bound. None after a Cull(), which binds the buffers of its own view.
+    // None after a Cull(), which binds buffers of its own.
     std::optional<std::size_t> _boundView{};
 
     std::size_t _acquiredViewCount{0};
-
-    uint32_t _uploadedInstanceCount{0};
 };
+
+template<std::invocable<const MaterialAsset&> BindTextures>
+void GpuScene::DrawBatches(const BindTextures& bindTextures) const {
+    for (const DrawBatch& batch : GetBatches()) {
+        // Not null: there is no batch for a material that has been released.
+        const MaterialAsset* const material{_materials.Get(batch.Material)};
+        assert(material);
+        bindTextures(*material);
+        _drawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
+    }
+}

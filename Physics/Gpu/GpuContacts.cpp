@@ -14,7 +14,6 @@
 
 namespace {
 
-using VE::GpuParticle::Dispatch;
 using VE::GpuParticle::LinksPerParticle;
 using VE::GpuParticle::NoParticle;
 using VE::GpuParticle::SearchesBit;
@@ -136,7 +135,7 @@ uint32_t GpuContacts::FindSearchingParticles(const uint32_t particleCount) {
     commands.Use(_regionShader);
     for (const auto isMarking : {true, false}) {
         commands.SetPushConstants(RegionConstants{.IsMarking = isMarking ? 1u : 0u});
-        Dispatch(commands, particleCount);
+        commands.DispatchFor(particleCount);
     }
     return 2;
 }
@@ -147,16 +146,16 @@ uint32_t GpuContacts::Solve(GpuParticleBuffers& particles) {
     // The grid, from scratch: the particles are not where they were in the substep before.
     commands.Clear(_headBuffer, 0, _headBuffer.GetBytes(), NoParticle);
     commands.Use(_gridShader);
-    Dispatch(commands, particleCount);
+    commands.DispatchFor(particleCount);
 
     commands.BindStorageBuffer(VE::Bindings::ParticleMovedBinding, _movedBuffer);
     commands.BindStorageBuffer(VE::Bindings::ParticleContactPositionBinding, particles.GetNextPositionBuffer());
     commands.Use(_contactShader);
     commands.SetPushConstants(ContactConstants{.ReadCrowding = _readCrowding});
-    Dispatch(commands, particleCount);
+    commands.DispatchFor(particleCount);
     commands.Use(_contactVelocityShader);
     commands.SetPushConstants(ContactConstants{.ReadCrowding = _readCrowding});
-    Dispatch(commands, particleCount);
+    commands.DispatchFor(particleCount);
 
     // The written positions are read, and the crowding of this substep is read in the next.
     particles.SwapPositions();

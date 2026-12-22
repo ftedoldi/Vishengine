@@ -54,6 +54,10 @@ void GpuShaderBindings::BindTexture(const uint32_t binding, const GpuTextureRef&
     _markDirty(binding);
 }
 
+void GpuShaderBindings::UnbindTexture(const uint32_t binding) {
+    BindTexture(binding, PlaceholderOf(_placeholders, binding));
+}
+
 void GpuShaderBindings::SetStorage(const uint64_t bufferId, const VkBuffer storage) {
     for (uint32_t binding{0}; binding < _buffers.size(); ++binding) {
         if (_buffers[binding].Id == bufferId) {
@@ -66,7 +70,7 @@ void GpuShaderBindings::SetStorage(const uint64_t bufferId, const VkBuffer stora
 void GpuShaderBindings::Unbind(const VkImage image) {
     for (uint32_t binding{FirstSamplerBinding}; binding < BindingCount; ++binding) {
         if (_textures[binding - FirstSamplerBinding].Image.Handle == image) {
-            BindTexture(binding, PlaceholderOf(_placeholders, binding));
+            UnbindTexture(binding);
         }
     }
 }

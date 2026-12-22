@@ -1,10 +1,11 @@
 #version 460 core
 #include "Bindings.h"
+#include "ComputeGroups.h"
 
 // Moves the vertices of the meshes of the cloths where their particles are drawn, with the normals of the surface they make, and
 // finds the box that holds the vertices of each cloth. An invocation for each vertex (x) of each cloth (y). See ClothVertexWriter.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 struct Cloth {
     // From the space of the particles to the one of the vertices of the mesh.

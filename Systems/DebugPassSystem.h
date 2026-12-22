@@ -13,7 +13,8 @@
 // writes: Framebuffer (GPU), DebugLines (resource)
 class DebugPassSystem {
 public:
-    explicit DebugPassSystem(GpuDevice& device);
+    // shaders: they outlive the system.
+    DebugPassSystem(GpuDevice& device, const RenderShaders& shaders);
 
     void Update(entt::registry& registry, const RenderContext& context) const;
 

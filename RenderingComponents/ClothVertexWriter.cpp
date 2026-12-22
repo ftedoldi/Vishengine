@@ -1,6 +1,7 @@
 #include "ClothVertexWriter.h"
 
 #include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuConstants.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
@@ -10,12 +11,6 @@
 #include <limits>
 
 namespace {
-
-// As local_size_x in the shader.
-constexpr uint32_t GroupSize{64};
-
-// The groups that a dispatch can have in each direction, on any device (Vulkan guarantees 65,535).
-constexpr uint32_t MaxGroups{65535};
 
 // The smallest three and the largest three.
 constexpr uint32_t NumbersInABox{6};
@@ -72,13 +67,11 @@ void ClothVertexWriter::Write(const std::span<const ClothToWrite> cloths, const 
 
     // A row of invocations for each cloth, as long as the cloth with the most vertices needs.
     const auto mostVertices{std::ranges::max(cloths, {}, &ClothToWrite::VertexCount).VertexCount};
-    const auto groupsForACloth{(mostVertices + GroupSize - 1) / GroupSize};
-    assert(groupsForACloth <= MaxGroups);
     commands.Use(_pipeline);
     const auto clothCount{static_cast<uint32_t>(cloths.size())};
-    for (uint32_t first{0}; first < clothCount; first += MaxGroups) {
+    for (uint32_t first{0}; first < clothCount; first += VE::Gpu::MaxDispatchGroups) {
         commands.SetPushConstants(WriteConstants{.Alpha = particles.Alpha, .FirstCloth = first});
-        commands.Dispatch(groupsForACloth, std::min(MaxGroups, clothCount - first), 1);
+        commands.DispatchFor(mostVertices, std::min(VE::Gpu::MaxDispatchGroups, clothCount - first));
     }
 
     // Some boxes are awaited already: the ones of this call are not asked for.

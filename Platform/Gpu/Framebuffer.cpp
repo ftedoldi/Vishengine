@@ -1,66 +1,48 @@
 #include "Framebuffer.h"
 
 #include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuConstants.h"
 #include "Platform/Gpu/GpuDevice.h"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
+#include <span>
 #include <utility>
 
 namespace {
 
-using VE::Formats::IsDepth;
-
-GpuImage MakeAttachment(GpuDevice& device, const AttachmentSpec& spec, const int32_t width, const int32_t height) {
-    return GpuImage{device,
-                    {.Width = static_cast<uint32_t>(width),
-                     .Height = static_cast<uint32_t>(height),
-                     .Format = spec.Format,
-                     .MipLevels = 1,
-                     .Usage = GpuImageUsage::Sampled | (IsDepth(spec.Format) ? GpuImageUsage::DepthAttachment : GpuImageUsage::ColorAttachment)}};
-}
-
-GpuSampler MakeSampler(GpuDevice& device, const AttachmentSpec& spec) {
-    // The border of a depth image is the far plane, as it was for the shadow map.
-    return device.GetSampler({.MinFilter = spec.MinFilter,
-                              .MagFilter = spec.MagFilter,
-                              .WrapU = spec.WrapS,
-                              .WrapV = spec.WrapT,
-                              .Border = TextureBorder::OpaqueWhite});
+GpuImage MakeImage(GpuDevice& device, const GpuFormat format, const FramebufferSpec& spec) {
+    const GpuImageUsage drawnOn{VE::Formats::IsDepth(format) ? GpuImageUsage::DepthAttachment : GpuImageUsage::ColorAttachment};
+    return GpuImage{device, {.Width = static_cast<uint32_t>(spec.Width), .Height = static_cast<uint32_t>(spec.Height), .Format = format, .Usage = GpuImageUsage::Sampled | drawnOn}};
 }
 
 }
 
 Framebuffer::Framebuffer(GpuDevice& device, FramebufferSpec spec) : _device{device}, _spec{std::move(spec)} {
-    _createAttachments();
+    assert(_spec.ColorFormats.size() <= VE::Gpu::MaxColorImages && std::ranges::none_of(_spec.ColorFormats, VE::Formats::IsDepth));
+    assert(!_spec.DepthFormat || VE::Formats::IsDepth(*_spec.DepthFormat));
+    _makeImages();
 }
 
 #pragma region Binding
 
 void Framebuffer::Bind() const {
     BindWithoutClearing();
-
     GpuClear clear{};
-    if (!_spec.ColorAttachments.empty()) {
+    if (!_spec.ColorFormats.empty()) {
         clear.Color = _spec.ClearColor;
     }
-    if (_spec.DepthAttachment.has_value()) {
+    if (_spec.DepthFormat) {
         clear.Depth = 1.f;
     }
-    if (clear.Color || clear.Depth) {
-        _device.GetCommands().ClearRenderTarget(clear);
-    }
+    _device.GetCommands().ClearRenderTarget(clear);
 }
 
 void Framebuffer::BindWithoutClearing() const {
-    auto& commands{_device.GetCommands()};
-    std::array<const GpuImage*, 4> colors{};
-    assert(_colorAttachments.size() <= colors.size());
-    for (auto index{0uz}; index < _colorAttachments.size(); ++index) {
-        colors[index] = &_colorAttachments[index];
-    }
-    commands.SetRenderTarget(std::span{colors}.first(_colorAttachments.size()), _spec.DepthAttachment ? &_depthAttachment : nullptr);
-    commands.SetViewport(_spec.ViewportX, _spec.ViewportY, static_cast<uint32_t>(_spec.Width), static_cast<uint32_t>(_spec.Height));
+    std::array<const GpuImage*, VE::Gpu::MaxColorImages> colors{};
+    std::ranges::transform(_colorImages, colors.begin(), [](const GpuImage& image) { return &image; });
+    _device.GetCommands().SetRenderTarget(std::span{colors}.first(_colorImages.size()), _spec.DepthFormat ? &_depthImage : nullptr);
 }
 
 #pragma endregion
@@ -68,56 +50,37 @@ void Framebuffer::BindWithoutClearing() const {
 #pragma region Getters
 
 const GpuImage& Framebuffer::GetColorImage(const std::size_t index) const {
-    assert(index < _colorAttachments.size());
-    return _colorAttachments[index];
+    assert(index < _colorImages.size());
+    return _colorImages[index];
 }
 
 const GpuImage& Framebuffer::GetDepthImage() const {
-    assert(_spec.DepthAttachment.has_value());
-    return _depthAttachment;
-}
-
-bool Framebuffer::HasDepth() const {
-    return _spec.DepthAttachment.has_value();
-}
-
-GpuSampler Framebuffer::GetColorSampler(const std::size_t index) const {
-    assert(index < _spec.ColorAttachments.size());
-    return MakeSampler(_device, _spec.ColorAttachments[index]);
-}
-
-GpuSampler Framebuffer::GetDepthSampler() const {
-    assert(_spec.DepthAttachment.has_value());
-    return MakeSampler(_device, *_spec.DepthAttachment);
+    assert(_spec.DepthFormat);
+    return _depthImage;
 }
 
 #pragma endregion
 
 void Framebuffer::Resize(const int32_t width, const int32_t height) {
-    if (!_spec.ResizableWithViewport) return;
-    if (width <= 0 || height <= 0) return;
-    if (width == _spec.Width && height == _spec.Height) return;
-
+    const bool isSameSize{width == _spec.Width && height == _spec.Height};
+    if (!_spec.ResizableWithViewport || width <= 0 || height <= 0 || isSameSize) {
+        return;
+    }
     _spec.Width = width;
     _spec.Height = height;
-
-    _colorAttachments.clear();
-    _depthAttachment = GpuImage{};
-    _createAttachments();
+    _makeImages();
 }
 
 void Framebuffer::PresentToWindow(const GpuImage& windowImage) const {
-    _device.GetCommands().Blit(_colorAttachments.front(), windowImage);
+    _device.GetCommands().Blit(_colorImages.front(), windowImage);
 }
 
-void Framebuffer::_createAttachments() {
-    _colorAttachments.reserve(_spec.ColorAttachments.size());
-    for (const auto& colorSpec : _spec.ColorAttachments) {
-        assert(!IsDepth(colorSpec.Format));
-        _colorAttachments.push_back(MakeAttachment(_device, colorSpec, _spec.Width, _spec.Height));
+void Framebuffer::_makeImages() {
+    _colorImages.clear();
+    for (const GpuFormat format : _spec.ColorFormats) {
+        _colorImages.push_back(MakeImage(_device, format, _spec));
     }
-    if (_spec.DepthAttachment.has_value()) {
-        assert(IsDepth(_spec.DepthAttachment->Format));
-        _depthAttachment = MakeAttachment(_device, *_spec.DepthAttachment, _spec.Width, _spec.Height);
+    if (_spec.DepthFormat) {
+        _depthImage = MakeImage(_device, *_spec.DepthFormat, _spec);
     }
 }

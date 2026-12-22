@@ -1,9 +1,10 @@
 #version 460 core
 #include "Bindings.h"
+#include "ComputeGroups.h"
 
 // The first part of a substep: the particles move freely, with their velocity and the gravity. See GpuParticleSolver.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 #include "ParticleStep.glsl"
 

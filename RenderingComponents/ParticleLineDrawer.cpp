@@ -3,8 +3,7 @@
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "Platform/Paths.h"
-#include "RenderingComponents/RenderFormats.h"
+#include "Platform/Gpu/GpuPipeline.h"
 #include "Resources/ParticleLines.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
@@ -17,25 +16,22 @@ namespace {
 constexpr uint32_t VerticesPerConstraint{2};
 constexpr uint32_t VerticesPerParticle{6};
 
-// The block PushConstants of ParticleLineConstants.glsl (std140): a number takes the four bytes after a vec3.
+// The block PushConstants of ParticleLinesVertex.glsl (std140): a number takes the four bytes after a vec3.
 struct ParticleLineConstants {
     glm::mat4 ViewProjection{};
     glm::vec3 Origin{};
     float Alpha{};
-    glm::vec3 DebugColor{};
+    glm::vec3 Color{};
     uint32_t AreCrosses{};
 };
 
 static_assert(offsetof(ParticleLineConstants, Origin) == 64 && offsetof(ParticleLineConstants, Alpha) == 76 &&
-              offsetof(ParticleLineConstants, DebugColor) == 80 && offsetof(ParticleLineConstants, AreCrosses) == 92 &&
+              offsetof(ParticleLineConstants, Color) == 80 && offsetof(ParticleLineConstants, AreCrosses) == 92 &&
               sizeof(ParticleLineConstants) == 96);
 
 }
 
-ParticleLineDrawer::ParticleLineDrawer(GpuDevice& device)
-    : _device{device},
-      _pipeline{GpuPipeline::Graphics(device, Paths::GetSpirvDirectory() / "ParticleLinesVertex.spv", Paths::GetSpirvDirectory() / "ParticleLinesFragment.spv",
-                                      {.Topology = GpuTopology::Lines, .ColorFormats = {VE::RenderFormats::Color}, .DepthFormat = VE::RenderFormats::Depth})} {}
+ParticleLineDrawer::ParticleLineDrawer(GpuDevice& device, const GpuPipeline& pipeline) : _device{device}, _pipeline{pipeline} {}
 
 void ParticleLineDrawer::Draw(const ParticleLines& lines, const Transform& viewTransform, const glm::mat4& projectionMatrix) const {
     if (lines.PositionBuffer == nullptr || (lines.ParticleCount == 0 && lines.ConstraintCount == 0)) {
@@ -53,13 +49,13 @@ void ParticleLineDrawer::Draw(const ParticleLines& lines, const Transform& viewT
     ParticleLineConstants constants{.ViewProjection = projectionMatrix * viewTransform.ToMatrix(), .Origin = lines.Origin, .Alpha = lines.Alpha};
     if (lines.ConstraintCount > 0 && lines.ConstraintBuffer != nullptr) {
         constants.AreCrosses = 0;
-        constants.DebugColor = lines.ConstraintColor;
+        constants.Color = lines.ConstraintColor;
         commands.SetPushConstants(constants);
         commands.Draw(lines.ConstraintCount * VerticesPerConstraint);
     }
     if (lines.ParticleCount > 0) {
         constants.AreCrosses = 1;
-        constants.DebugColor = lines.ParticleColor;
+        constants.Color = lines.ParticleColor;
         commands.SetPushConstants(constants);
         commands.Draw(lines.ParticleCount * VerticesPerParticle);
     }

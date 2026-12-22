@@ -24,6 +24,9 @@ public:
 
     void BindTexture(uint32_t binding, const GpuTextureRef& texture);
 
+    /// @brief The number holds its placeholder.
+    void UnbindTexture(uint32_t binding);
+
     /// @brief What is bound to a buffer is bound to another storage of it.
     void SetStorage(uint64_t bufferId, VkBuffer storage);
 

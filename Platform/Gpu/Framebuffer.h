@@ -2,7 +2,6 @@
 
 #include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Gpu/GpuImage.h"
-#include "Platform/Gpu/GpuSampler.h"
 
 #include <glm/vec4.hpp>
 
@@ -13,28 +12,19 @@
 
 class GpuDevice;
 
-// An image of a framebuffer, and how the shaders read it. Every one can be read.
-struct AttachmentSpec {
-    GpuFormat Format{GpuFormat::RGBA8};
-    TextureFilter MinFilter{TextureFilter::Linear};
-    TextureFilter MagFilter{TextureFilter::Linear};
-    TextureWrap WrapS{TextureWrap::ClampToEdge};
-    TextureWrap WrapT{TextureWrap::ClampToEdge};
-};
-
+/// @brief The images of a framebuffer, by their formats. The shaders can read each of them.
 struct FramebufferSpec {
+    /// @brief In texels.
     int32_t Width{};
     int32_t Height{};
-    int32_t ViewportX{0};
-    int32_t ViewportY{0};
-    std::vector<AttachmentSpec> ColorAttachments{};
-    std::optional<AttachmentSpec> DepthAttachment{};
+    std::vector<GpuFormat> ColorFormats{};
+    std::optional<GpuFormat> DepthFormat{};
     glm::vec4 ClearColor{0.1f, 0.1f, 0.1f, 1.0f};
-    // When false, Resize() is a no-op — useful for fixed-size targets like shadow maps.
+    /// @brief False for a size that stays, as the one of a shadow map: Resize() does nothing.
     bool ResizableWithViewport{true};
 };
 
-// The images that a view is drawn on. The scene is drawn with y up, and the images are stored from their top row.
+/// @brief The images that a view is drawn on, with y up. They are stored from their top row.
 class Framebuffer {
 public:
     Framebuffer(GpuDevice& device, FramebufferSpec spec);
@@ -49,7 +39,7 @@ public:
 
 #pragma region Binding
 
-    // The next draws are into it, and it is cleared.
+    /// @brief The next draws are on it, and it is cleared: the color to the one of the spec, the depth to the farthest.
     void Bind() const;
 
     void BindWithoutClearing() const;
@@ -60,31 +50,26 @@ public:
 
     [[nodiscard]] const GpuImage& GetColorImage(std::size_t index = 0) const;
 
-    // The image of the depth attachment. It has one.
+    /// @pre The spec has a depth format.
     [[nodiscard]] const GpuImage& GetDepthImage() const;
-
-    [[nodiscard]] bool HasDepth() const;
-
-    // How the shaders and the editor read an attachment: as its spec says.
-    [[nodiscard]] GpuSampler GetColorSampler(std::size_t index = 0) const;
-
-    [[nodiscard]] GpuSampler GetDepthSampler() const;
 
 #pragma endregion
 
+    /// @brief Makes its images again with another size. What was drawn is lost.
     void Resize(int32_t width, int32_t height);
 
-    // Copies the first color attachment to the whole image of a window.
+    /// @brief Copies the first color image to the whole image of a window.
     void PresentToWindow(const GpuImage& windowImage) const;
 
 private:
-    void _createAttachments();
+    void _makeImages();
 
     GpuDevice& _device;
 
     FramebufferSpec _spec{};
 
-    std::vector<GpuImage> _colorAttachments{};
+    std::vector<GpuImage> _colorImages{};
 
-    GpuImage _depthAttachment{};
+    // Empty without a depth format.
+    GpuImage _depthImage{};
 };

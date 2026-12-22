@@ -1,30 +1,15 @@
 #version 460 core
 #include "Bindings.h"
+#include "ComputeGroups.h"
+#include "SceneData.glsl"
 
 // Finds the instances inside a frustum: each one is appended to the visible instances of its drawable (a mesh with a
 // material), and counted in the draw command of its drawable. See GpuScene.
 
-#define NO_COMMAND 0xFFFFFFFFu
+// Of a drawable that has nothing to draw.
+const uint NoCommand = 0xFFFFFFFFu;
 
-layout (local_size_x = 64) in;
-
-struct InstanceData {
-    vec4 WorldPositionAndScale;
-    vec4 WorldRotation;
-    uint DrawableID;
-    uint Padding0;
-    uint Padding1;
-    uint Padding2;
-};
-
-struct DrawableInfo {
-    vec4 BoundsCenter;
-    vec4 BoundsExtent;
-    uint CommandIndex;
-    uint BaseInstance;
-    uint MaterialIndex;
-    uint Padding;
-};
+layout (local_size_x = GroupSize) in;
 
 struct DrawCommand {
     uint IndexCount;
@@ -57,10 +42,6 @@ layout (std140, push_constant) uniform PushConstants {
     uint InstanceCount;
 };
 
-vec3 RotateVectorByQuaternion(vec4 quaternion, vec3 vector) {
-    return vector + 2.0 * cross(quaternion.xyz, cross(quaternion.xyz, vector) + quaternion.w * vector);
-}
-
 void main() {
     uint instanceIndex = gl_GlobalInvocationID.x;
     if (instanceIndex >= InstanceCount) {
@@ -68,7 +49,7 @@ void main() {
     }
     InstanceData instance = instances[instanceIndex];
     DrawableInfo drawableInfo = drawableInfos[instance.DrawableID];
-    if (drawableInfo.CommandIndex == NO_COMMAND) {
+    if (drawableInfo.CommandIndex == NoCommand) {
         return;
     }
 

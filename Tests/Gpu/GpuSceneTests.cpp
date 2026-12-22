@@ -8,6 +8,7 @@
 
 #include "AssetStores/AssetLibrary.h"
 #include "Components/Mesh.h"
+#include "DataStructures/Frustum.h"
 #include "Platform/Gpu/GpuPipeline.h"
 #include "Platform/Paths.h"
 #include "RenderingComponents/GpuScene.h"

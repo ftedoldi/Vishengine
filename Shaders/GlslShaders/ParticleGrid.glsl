@@ -1,10 +1,11 @@
 #version 460 core
 #include "Bindings.h"
+#include "ComputeGroups.h"
 
 // Puts the particles that collide and have something to touch in the grid, all at once. The table must hold NoParticle
 // everywhere before. See ParticleCells.glsl.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 #include "ParticleStep.glsl"
 

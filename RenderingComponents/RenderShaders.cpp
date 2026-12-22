@@ -20,10 +20,15 @@ std::vector<GpuVertexFormat> MeshBuffers(const std::size_t count) {
 }
 
 RenderShaders::RenderShaders(GpuDevice& device, const std::filesystem::path& spirvDirectory, const std::filesystem::path& cullingShader)
-    : Scene{GpuPipeline::Graphics(device, spirvDirectory / "vertex.spv", spirvDirectory / "fragment.spv",
+    : Scene{GpuPipeline::Graphics(device, spirvDirectory / "SceneVertex.spv", spirvDirectory / "SceneFragment.spv",
                                   {.VertexBuffers = MeshBuffers(3), .ColorFormats = {Color}, .DepthFormat = Depth})},
-      Shadow{GpuPipeline::Graphics(device, spirvDirectory / "ShadowVertex.spv", spirvDirectory / "EmptyFrag.spv",
+      Shadow{GpuPipeline::Graphics(device, spirvDirectory / "ShadowVertex.spv", spirvDirectory / "EmptyFragment.spv",
                                    {.VertexBuffers = MeshBuffers(1), .DepthFormat = Depth})},
-      Culling{GpuPipeline::Compute(device, cullingShader.empty() ? spirvDirectory / "CullInstances.spv" : cullingShader)},
       Picking{GpuPipeline::Graphics(device, spirvDirectory / "PickingVertex.spv", spirvDirectory / "PickingFragment.spv",
-                                    {.VertexBuffers = MeshBuffers(2), .ColorFormats = {Identifier}, .DepthFormat = Depth})} {}
+                                    {.VertexBuffers = MeshBuffers(2), .ColorFormats = {Identifier}, .DepthFormat = Depth})},
+      Culling{GpuPipeline::Compute(device, cullingShader.empty() ? spirvDirectory / "CullInstances.spv" : cullingShader)},
+      Lines{GpuPipeline::Graphics(device, spirvDirectory / "LineVertex.spv", spirvDirectory / "LineFragment.spv",
+                                  {.VertexBuffers = {GpuVertexFormat::Float3}, .Topology = GpuTopology::Lines, .ColorFormats = {Color}, .DepthFormat = Depth})},
+      // Without buffers of vertices: the shader finds the ends of a line from the number of the vertex.
+      ParticleLines{GpuPipeline::Graphics(device, spirvDirectory / "ParticleLinesVertex.spv", spirvDirectory / "LineFragment.spv",
+                                          {.Topology = GpuTopology::Lines, .ColorFormats = {Color}, .DepthFormat = Depth})} {}

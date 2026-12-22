@@ -2,7 +2,6 @@
 
 #include "Coordinates/Transform.h"
 #include "Platform/Gpu/GpuBuffer.h"
-#include "Platform/Gpu/GpuPipeline.h"
 
 #include <glm/glm.hpp>
 
@@ -11,23 +10,23 @@
 #include <vector>
 
 class GpuDevice;
+class GpuPipeline;
 class LineDrawer;
 
-// The lines of one draw of a LineDrawer, made by its BeginBatch(). Accumulates geometry in world space and flushes on destruction.
-// Do not create nested batches.
+/// @brief Lines of one color, given in the world and drawn together when the batch dies. See LineDrawer::BeginBatch().
 class LineBatch {
 public:
-    // drawer draws the lines when the batch is flushed, and outlives it.
+    /// @param drawer Draws the lines, and outlives the batch.
     LineBatch(const LineDrawer& drawer, const Transform& cameraViewTransform, const glm::mat4& projectionMatrix, glm::vec3 color);
 
     ~LineBatch();
 
-    // The batch moved from draws nothing more.
+    /// @brief The batch moved from draws nothing more.
     LineBatch(LineBatch&& other) noexcept;
 
-    LineBatch(const LineBatch&) = delete;
+    LineBatch(const LineBatch&) = delete("its lines would be drawn twice");
 
-    LineBatch& operator=(const LineBatch&) = delete;
+    LineBatch& operator=(const LineBatch&) = delete("its lines would be drawn twice");
 
     LineBatch& operator=(LineBatch&&) = delete("it would drop the lines not drawn yet: make a new batch");
 
@@ -35,11 +34,12 @@ public:
 
     void AddLine(glm::vec3 startWorld, glm::vec3 endWorld);
 
+    /// @brief Three circles, each of as many lines as segments.
     void AddSphere(glm::vec3 centerWorld, float radius, uint32_t segments = 16);
 
     void AddBox(glm::vec3 minWorld, glm::vec3 maxWorld);
 
-    // Manually flush before destruction (rarely needed).
+    /// @brief Draws the lines now. The batch draws nothing more.
     void Flush();
 
 #pragma endregion
@@ -53,35 +53,37 @@ private:
 
     glm::vec3 _color{1.f};
 
+    // The two ends of each line, in the space of the view.
     std::vector<glm::vec3> _vertices{};
 
     bool _flushed{false};
 };
 
-// Draws lines into the framebuffer that is bound.
+/// @brief Draws lines into the framebuffer that is bound.
 class LineDrawer {
 public:
-    explicit LineDrawer(GpuDevice& device);
+    /// @param pipeline RenderShaders::Lines. It outlives the drawer.
+    LineDrawer(GpuDevice& device, const GpuPipeline& pipeline);
 
-    LineDrawer(const LineDrawer&) = delete;
+    LineDrawer(const LineDrawer&) = delete("its batches refer to it");
 
-    LineDrawer& operator=(const LineDrawer&) = delete;
+    LineDrawer& operator=(const LineDrawer&) = delete("its batches refer to it");
 
-    LineDrawer(LineDrawer&&) = delete;
+    LineDrawer(LineDrawer&&) = delete("its batches refer to it");
 
-    LineDrawer& operator=(LineDrawer&&) = delete;
+    LineDrawer& operator=(LineDrawer&&) = delete("its batches refer to it");
 
-    // Start a batched draw, as seen with the given view and projection.
+    /// @brief A batch of lines, as seen with the given view and projection.
     [[nodiscard]] LineBatch BeginBatch(const Transform& viewTransform, const glm::mat4& projectionMatrix, glm::vec3 color = {0.f, 1.f, 0.f}) const;
 
-    // Draws lines, two vertices each, that are already in the space of the view: what a batch does with its lines when it is flushed.
+    /// @brief Draws lines, two vertices each, that are already in the space of the view.
     void Draw(const glm::mat4& projectionMatrix, glm::vec3 color, std::span<const glm::vec3> viewSpaceVertices) const;
 
 private:
     GpuDevice& _device;
 
-    GpuPipeline _pipeline;
+    const GpuPipeline& _pipeline;
 
-    // The vertices of the batch being drawn: it holds the largest so far, and a batch rewrites it.
+    // As large as the largest batch so far: each batch writes it again, after the draws that read it.
     mutable GpuBuffer _vertexBuffer;
 };

@@ -10,16 +10,24 @@ layout (std430, binding = ParticleLinePreviousPositionBinding) readonly buffer P
 // w: the radius of each particle, 0 for the ones that do not collide.
 layout (std430, binding = ParticleLineRadiusBinding) readonly buffer Radii { vec4 radii[]; };
 
-struct DistanceConstraint {
-    uint First;
-    uint Second;
-    float RestLength;
-    float Compliance;
-};
+#include "DistanceConstraint.glsl"
 
 layout (std430, binding = ParticleLineConstraintBinding) readonly buffer Constraints { DistanceConstraint constraints[]; };
 
-#include "ParticleLineConstants.glsl"
+// As ParticleLineConstants of ParticleLineDrawer.cpp: a number takes the four bytes after a vec3 (std140).
+layout (std140, push_constant) uniform PushConstants {
+    // From the world to the screen.
+    mat4 ViewProjection;
+    // Where the origin of the particles is, in the world.
+    vec3 Origin;
+    // How far from where it was to where it is each particle is drawn.
+    float Alpha;
+    vec3 Color;
+    // 1 for the vertices of the crosses, 0 for the ones of the constraints. A bool has no layout in a block for Vulkan.
+    uint AreCrosses;
+};
+
+layout (location = 0) flat out vec3 LineColor;
 
 vec3 DrawnAt(const uint particle) {
     return mix(previousPositions[particle].xyz, positions[particle].xyz, Alpha) + Origin;
@@ -38,5 +46,6 @@ void main() {
         const DistanceConstraint constraint = constraints[gl_VertexIndex / 2];
         position = DrawnAt((gl_VertexIndex & 1) == 0 ? constraint.First : constraint.Second);
     }
+    LineColor = Color;
     gl_Position = ViewProjection * vec4(position, 1.0);
 }

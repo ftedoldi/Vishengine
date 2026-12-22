@@ -1,6 +1,5 @@
 #include "Texture.h"
 
-#include "Core/Log.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Paths.h"
@@ -123,7 +122,7 @@ std::expected<Texture, std::string> Texture::_fromTexels(GpuDevice& device, cons
     const auto levels{static_cast<uint32_t>(std::bit_width(static_cast<uint32_t>(std::max(width, height))))};
     texture._image = GpuImage{device, {.Width = static_cast<uint32_t>(width), .Height = static_cast<uint32_t>(height), .Format = format, .MipLevels = levels,
                                        .Usage = GpuImageUsage::Sampled}};
-    // TODO: remove magic numbers with actual parameters
+    // As the materials of a model are usually read: the file of the model may ask for other settings, which are not imported.
     texture._sampler = device.GetSampler({.MinFilter = TextureFilter::Linear,
                                           .MagFilter = TextureFilter::Linear,
                                           .MipmapFilter = TextureFilter::Linear,

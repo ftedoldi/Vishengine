@@ -1,10 +1,11 @@
 #version 460 core
 #include "Bindings.h"
+#include "ComputeGroups.h"
 
 // The end of a substep when no particles can touch: the colliders push each particle out, its velocity becomes what it did,
 // and the colliders set its speed along their normals.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 #include "ParticleStep.glsl"
 

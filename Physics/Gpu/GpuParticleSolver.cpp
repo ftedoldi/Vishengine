@@ -349,7 +349,7 @@ void GpuParticleSolver::SetSettings(const ParticleSolverSettings settings) {
 }
 
 void GpuParticleSolver::_dispatch(const uint32_t count) {
-    VE::GpuParticle::Dispatch(_device.GetCommands(), count);
+    _device.GetCommands().DispatchFor(count);
     ++_dispatchCount;
 }
 

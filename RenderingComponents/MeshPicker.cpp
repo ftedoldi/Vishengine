@@ -9,7 +9,6 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <array>
-#include <cassert>
 #include <cstddef>
 #include <span>
 
@@ -45,22 +44,17 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
     auto& commands{context.Device.GetCommands()};
     const std::array colors{&_identifierImage};
     commands.SetRenderTarget(colors, &_depthImage);
-    commands.SetViewport(0, 0, 1, 1);
     // 0 means nothing.
     commands.ClearRenderTarget({.Color = glm::vec4{0.f}, .Depth = 1.f});
 
     commands.Use(context.Shaders.Picking);
     context.Camera.Set(viewTransform, pixelProjectionMatrix);
     scene.BindForDrawing(view);
-    for (const auto& batch : scene.GetBatches()) {
-        // Not null: GpuScene makes no batch for a material that has been released.
-        const auto* const material{context.Assets.Materials.Get(batch.Material)};
-        assert(material);
-        if (const auto* const textureDiffuse{context.Assets.Textures.Get(material->TextureDiffuse)}) {
+    scene.DrawBatches([&](const MaterialAsset& material) {
+        if (const auto* const textureDiffuse{context.Assets.Textures.Get(material.TextureDiffuse)}) {
             textureDiffuse->Bind(commands, VE::Bindings::TextureDiffuseBinding);
         }
-        scene.DrawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
-    }
+    });
 
     // Both texels with one wait for the GPU.
     commands.CopyToHost(_identifierImage, 0, 0, 1, 1, _readback, offsetof(PickedPixel, Identifier));

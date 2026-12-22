@@ -12,7 +12,7 @@ RenderPipeline::RenderPipeline(entt::registry& registry,
                                FramebufferStore& framebuffers)
     : _context{device, assets, shaders, framebuffers, {registry, device, assets.Meshes, assets.Materials}, CameraBuffer{device}},
       _scenePassSystem{device},
-      _debugPassSystem{device},
+      _debugPassSystem{device, shaders},
       _meshPickSystem{device},
       _gpuTimer{device} {}
 

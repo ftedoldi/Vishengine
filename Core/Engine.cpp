@@ -104,8 +104,8 @@ Handle<Framebuffer> Engine::AddViewportFramebuffer() {
     FramebufferSpec spec{};
     spec.Width = _window.GetWidth();
     spec.Height = _window.GetHeight();
-    spec.ColorAttachments.push_back(AttachmentSpec{.Format = VE::RenderFormats::Color});
-    spec.DepthAttachment = AttachmentSpec{.Format = VE::RenderFormats::Depth};
+    spec.ColorFormats = {VE::RenderFormats::Color};
+    spec.DepthFormat = VE::RenderFormats::Depth;
     return _framebuffers.Add(std::make_unique<Framebuffer>(_device, std::move(spec)));
 }
 
@@ -225,12 +225,7 @@ void Engine::_addDefaultLights() {
     FramebufferSpec shadowSpec{};
     shadowSpec.Width = 1024;
     shadowSpec.Height = 1024;
-    shadowSpec.DepthAttachment = AttachmentSpec{
-        .Format = VE::RenderFormats::Depth,
-        .MinFilter = TextureFilter::Linear,
-        .MagFilter = TextureFilter::Linear,
-        .WrapS = TextureWrap::ClampToEdge,
-        .WrapT = TextureWrap::ClampToEdge};
+    shadowSpec.DepthFormat = VE::RenderFormats::Depth;
     shadowSpec.ResizableWithViewport = false;
     const auto shadowMap{_framebuffers.Add(std::make_unique<Framebuffer>(_device, std::move(shadowSpec)))};
     RenderTargetFactory::CreateShadowMap(_registry, dirLightEntity, shadowMap);

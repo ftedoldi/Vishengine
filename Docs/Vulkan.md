@@ -23,7 +23,7 @@ done and why. The engine draws and simulates with Vulkan since phase 3; OpenGL i
   in the depth buffer does not change, only what the depth means in clip space (and the floats keep more precision).
 - Where the engine assumed -1 to 1: the near plane of `FrustumUtils::FromMatrix` (the third row, not the sum of the third and
   the fourth), the position rebuilt from the depth in `MeshPicker` (`depth`, not `depth * 2 - 1`), and the coordinates of the
-  shadow map in `fragment.glsl` (only x and y are scaled to 0..1). The ray of `PickRequestSystem` does not depend on it.
+  shadow map in `SceneFragment.glsl` (only x and y are scaled to 0..1). The ray of `PickRequestSystem` does not depend on it.
 - The clip control is state of the context: the fixture of the tests sets it as `Window` does.
 - Not done here: the y axis. In Vulkan clip space y points down, which a negative viewport height solves without touching the
   shaders (phase 3 and 4).
@@ -78,7 +78,7 @@ done and why. The engine draws and simulates with Vulkan since phase 3; OpenGL i
   in `GpuParticleShaders.h`, `CameraBuffer.cpp`, `ClothVertexWriter.cpp`, `GpuScene.cpp`, `ParticleLineDrawer.cpp`,
   `ScenePassSystem.cpp`, `MeshPicker.cpp` and `PushConstants.h` are gone. A constant expression in `layout (binding = ...)` needs
   GLSL 4.40 or later; glslc compiles every program when the engine is built, so a shader that breaks it shows at once.
-- Not in the file: the places of the vertex attributes of the meshes (`MeshStore.cpp`, `vertex.glsl`), which are not resources.
+- Not in the file: the places of the vertex attributes of the meshes (`MeshStore.cpp`, `SceneVertex.glsl`), which are not resources.
 - The two `samplerBuffer` of the trees of the meshes are storage buffers now (`GpuColliders.cpp`): the buffers were already there,
   only their view as a texture is gone. Vulkan has texel buffers, but they need a buffer view and another type of descriptor.
   The cost is that the contact shaders use ten storage buffers; OpenGL guarantees 8, and that was the reason for the textures. The
@@ -435,3 +435,30 @@ that only it changes:
 - **Who uses a buffer or an image does not compile Vulkan.** The headers that the engine includes declare the handles
   (`VulkanForward.h`), which `Architecture.WhatIsKeptOfTheGpuDoesNotIncludeVulkan` checks. `GpuDevice.h` and `GpuCommands.h` do include it:
   hiding the parts behind a pointer (pimpl) would give an allocation and a second list of functions for nothing that anybody asked.
+
+**What was written twice above `Platform/`.**
+
+- **The size of a workgroup** was in eleven shaders and three `.cpp` files. It is in `ComputeGroups.h`, which GLSL and C++ include as they
+  include `Bindings.h`, and `GpuCommands::DispatchFor(count)` does the division that rounds up.
+- **A buffer that grows** was written in four ways. `GpuBuffer::Reserve` (to twice the size at least, what it held is lost) and `GpuBuffer::Grow`
+  (what it held is copied) are the two that are needed. The buffers of `MeshStore` stay the same objects when they grow, so what is bound to
+  them stays bound: before, they were replaced by others.
+- **The structs of the scene** were in two shaders each: `SceneData.glsl` and `DistanceConstraint.glsl` have them now.
+- **One fragment shader for the lines** (`LineFragment.glsl`). There were two because the color was in the push constants, at another offset for
+  each vertex shader (phase 0.3): the vertex shader gives it the color, `flat`.
+- **The images of a scene without a shadow map.** `ScenePassSystem` had an image of one far texel of its own, as `GpuPlaceholders` has.
+  `GpuCommands::UnbindTexture` asks for the second.
+- **The loop over the batches** was in the scene pass and in the picker: `GpuScene::DrawBatches` has it, and calls back to bind the textures.
+- **The names of the shaders** follow one rule, what it draws and then the stage: `SceneVertex`, `SceneFragment`, `ShadowVertex`,
+  `EmptyFragment`, `PickingVertex`, `LineVertex`... All the pipelines that draw are made in `RenderShaders`, with the formats of what they draw on.
+- **What nobody used is gone**: the filters and the wrapping of an attachment of `Framebuffer` (every sampler is asked by who samples), its
+  viewport offset, its samplers.
+
+**`GpuScene`** did four things in 27 members. It listens to the registry and culls and draws the views; the rest is in three classes, of which one
+has tests without a GPU:
+
+| Class | What it knows |
+|---|---|
+| `SceneInstances` | Which place each entity has in the buffer of the instances, and which places changed. |
+| `SceneDrawables` | The different pairs of a mesh and a material, their IDs, how many instances each has. No GPU. |
+| `SceneDrawList` | The commands and the batches made from them, with the bounds and the materials. |

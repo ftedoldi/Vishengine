@@ -1,10 +1,11 @@
 #version 460 core
 #include "Bindings.h"
+#include "ComputeGroups.h"
 
 // The end of a substep when particles can touch: the contacts set the speeds along their normals, other particles then
 // colliders, all at once. See Docs/Physics.md.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 #include "ParticleStep.glsl"
 

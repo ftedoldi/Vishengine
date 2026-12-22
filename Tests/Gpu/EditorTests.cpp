@@ -50,7 +50,7 @@ protected:
         }
         for (const auto id : {MainView, DebugView}) {
             FramebufferSpec spec{.Width = 64, .Height = 64};
-            spec.ColorAttachments.push_back(AttachmentSpec{.Format = GpuFormat::RGBA8});
+            spec.ColorFormats.push_back(GpuFormat::RGBA8);
             EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(Device(), spec)), id);
         }
         EditorTheme::LoadFonts();

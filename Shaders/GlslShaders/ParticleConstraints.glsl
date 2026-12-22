@@ -1,18 +1,14 @@
 #version 460 core
 #include "Bindings.h"
+#include "ComputeGroups.h"
 
 // Solves the distance constraints of one color at once (XPBD): no two of them move the same particle. See ColoredConstraints.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 #include "ParticleStep.glsl"
 
-struct DistanceConstraint {
-    uint First;
-    uint Second;
-    float RestLength;
-    float Compliance;
-};
+#include "DistanceConstraint.glsl"
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
 layout (std430, binding = ParticlePositionBinding) buffer Positions { vec4 positions[]; };

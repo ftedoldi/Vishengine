@@ -1,10 +1,11 @@
 #version 460 core
 #include "Bindings.h"
+#include "ComputeGroups.h"
 
 // The contacts of a substep for each particle, all at once: other particles, then the colliders, then the velocity. Writes
 // the positions elsewhere. ParticleContactVelocities.glsl runs after it. See Docs/Physics.md.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 #include "ParticleStep.glsl"
 

@@ -9,15 +9,13 @@
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "RenderingComponents/RenderFormats.h"
 #include "RenderingComponents/RenderPasses.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <array>
-#include <cassert>
-#include <span>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace {
 
@@ -104,8 +102,8 @@ LightsData FindLights(const entt::registry& registry, const Transform& viewTrans
     return lights;
 }
 
-void SetupLighting(const GpuBuffer& lightBuffer, const Transform& viewTransform, const GpuSampler shadowMapSampler, const GpuImage& noShadowImage,
-                   const RenderContext& context, const entt::registry& registry) {
+void SetupLighting(const GpuBuffer& lightBuffer, const Transform& viewTransform, const GpuSampler shadowMapSampler, const RenderContext& context,
+                   const entt::registry& registry) {
     // The shadow-casting light is the viewpoint of the target that fills the shadow map.
     entt::entity shadowLight{entt::null};
     const Framebuffer* shadowFramebuffer{};
@@ -119,8 +117,12 @@ void SetupLighting(const GpuBuffer& lightBuffer, const Transform& viewTransform,
     const auto lights{FindLights(registry, viewTransform, shadowLight)};
     lightBuffer.Update(0, std::span{&lights, 1});
 
-    // The sampler2DShadow must always be bound to a depth image with comparison enabled, even when unused.
-    context.Device.GetCommands().BindTexture(VE::Bindings::ShadowMapBinding, shadowFramebuffer ? shadowFramebuffer->GetDepthImage() : noShadowImage, shadowMapSampler);
+    auto& commands{context.Device.GetCommands()};
+    if (shadowFramebuffer) {
+        commands.BindTexture(VE::Bindings::ShadowMapBinding, shadowFramebuffer->GetDepthImage(), shadowMapSampler);
+    } else {
+        commands.UnbindTexture(VE::Bindings::ShadowMapBinding);
+    }
 }
 
 }
@@ -134,14 +136,7 @@ ScenePassSystem::ScenePassSystem(GpuDevice& device)
                                            .WrapV = TextureWrap::ClampToBorder,
                                            .Border = TextureBorder::OpaqueWhite,
                                            .Compare = true})},
-      _noShadowImage{device, {.Width = 1, .Height = 1, .Format = VE::RenderFormats::Depth, .MipLevels = 1,
-                              .Usage = GpuImageUsage::Sampled | GpuImageUsage::DepthAttachment}},
       _lightBuffer{device, GpuBufferUsage::Uniform} {
-    // The far plane: nothing is in shadow.
-    auto& commands{device.GetCommands()};
-    commands.SetRenderTarget({}, &_noShadowImage);
-    commands.ClearRenderTarget({.Depth = 1.f});
-
     // No lights, until a lit pass finds them.
     constexpr LightsData noLights{};
     _lightBuffer.SetData(std::span{&noLights, 1});
@@ -154,16 +149,10 @@ void ScenePassSystem::Update(const entt::registry& registry, RenderContext& cont
         commands.Use(context.Shaders.Scene);
         context.Camera.Set(viewTransform, projectionMatrix);
         if (registry.all_of<LitPassTag>(entity)) {
-            SetupLighting(_lightBuffer, viewTransform, _shadowMapSampler, _noShadowImage, context, registry);
+            SetupLighting(_lightBuffer, viewTransform, _shadowMapSampler, context, registry);
         }
         commands.BindUniformBuffer(VE::Bindings::LightsBinding, _lightBuffer);
 
-        for (const auto& batch : context.Scene.GetBatches()) {
-            // Not null: GpuScene makes no batch for a material that has been released.
-            const auto* const material{context.Assets.Materials.Get(batch.Material)};
-            assert(material);
-            BindTextures(commands, *material, context.Assets.Textures);
-            context.Scene.DrawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
-        }
+        context.Scene.DrawBatches([&](const MaterialAsset& material) { BindTextures(commands, material, context.Assets.Textures); });
     });
 }

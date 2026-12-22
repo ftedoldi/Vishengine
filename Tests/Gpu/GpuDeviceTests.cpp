@@ -23,12 +23,6 @@ struct ScaleConstants {
     uint32_t Factor{};
 };
 
-constexpr uint32_t GroupSize{64};
-
-uint32_t GroupsFor(const uint32_t count) {
-    return (count + GroupSize - 1) / GroupSize;
-}
-
 std::vector<uint32_t> Iota(const uint32_t count, const uint32_t first = 0) {
     std::vector<uint32_t> words(count);
     std::ranges::iota(words, first);
@@ -179,7 +173,7 @@ TEST_F(GpuDeviceTest, AComputeShaderChangesABuffer) {
     commands.Use(pipeline);
     commands.BindStorageBuffer(VE::Bindings::ParticlePositionBinding, buffer);
     commands.SetPushConstants(CountConstants{.Count = count});
-    commands.Dispatch(GroupsFor(count));
+    commands.DispatchFor(count);
     EXPECT_EQ(ReadWords(buffer, count), Iota(count, 1));
 }
 
@@ -192,7 +186,7 @@ TEST_F(GpuDeviceTest, DispatchesOneAfterTheOtherSeeWhatTheOnesBeforeWrote) {
     commands.BindStorageBuffer(0, buffer);
     commands.SetPushConstants(CountConstants{.Count = count});
     for (int i{0}; i < 50; ++i) {
-        commands.Dispatch(GroupsFor(count));
+        commands.DispatchFor(count);
     }
     EXPECT_EQ(ReadWords(buffer, count), Iota(count, 50));
 }
@@ -226,7 +220,7 @@ TEST_F(GpuDeviceTest, ADispatchReadsWhatAnUpdateWroteBeforeIt) {
     for (uint32_t factor{2}; factor < 6; ++factor) {
         source.Update(0, Iota(count, factor));
         commands.SetPushConstants(ScaleConstants{.Count = count, .Factor = factor});
-        commands.Dispatch(GroupsFor(count));
+        commands.DispatchFor(count);
     }
     auto expected{Iota(count, 5)};
     std::ranges::transform(expected, expected.begin(), [](const uint32_t word) { return word * 5; });
@@ -241,9 +235,9 @@ TEST_F(GpuDeviceTest, AnUpdateAfterADispatchDoesNotLoseToIt) {
     commands.Use(pipeline);
     commands.BindStorageBuffer(0, buffer);
     commands.SetPushConstants(CountConstants{.Count = count});
-    commands.Dispatch(GroupsFor(count));
+    commands.DispatchFor(count);
     buffer.Update(0, std::vector<uint32_t>(count, 40));
-    commands.Dispatch(GroupsFor(count));
+    commands.DispatchFor(count);
     EXPECT_EQ(ReadWords(buffer, count), std::vector<uint32_t>(count, 41));
 }
 

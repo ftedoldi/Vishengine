@@ -46,13 +46,13 @@ public:
     // The buffers are made on the device, which outlives the store.
     MeshStore(entt::registry& registry, GpuDevice& device);
 
-    MeshStore(const MeshStore&) = delete;
+    MeshStore(const MeshStore&) = delete("the registry refers to it");
 
-    MeshStore& operator=(const MeshStore&) = delete;
+    MeshStore& operator=(const MeshStore&) = delete("the registry refers to it");
 
-    MeshStore(MeshStore&&) = delete;
+    MeshStore(MeshStore&&) = delete("the registry refers to it");
 
-    MeshStore& operator=(MeshStore&&) = delete;
+    MeshStore& operator=(MeshStore&&) = delete("the registry refers to it");
 
 #pragma region Meshes
 
@@ -75,7 +75,7 @@ public:
     [[nodiscard]] std::size_t GetCount() const;
 
     // The buffers of all the meshes, as VE::Mesh::VertexFormats says, and indices of 32 bits: a mesh starts at its BaseVertex and at
-    // its FirstIndex. Without storage until a mesh is added, and other buffers when one is: ask again at every frame.
+    // its FirstIndex. Without storage until a mesh is added. What is bound to them stays bound when they grow.
     [[nodiscard]] const GpuBuffer& GetPositionBuffer() const;
 
     [[nodiscard]] const GpuBuffer& GetTextureCoordBuffer() const;
@@ -112,17 +112,15 @@ private:
 
     [[nodiscard]] uint32_t _allocateIndices(uint32_t count);
 
-    GpuDevice& _device;
-
     SlotMap<MeshAsset> _meshes{};
 
-    GpuBuffer _positionBuffer{};
+    GpuBuffer _positionBuffer;
 
-    GpuBuffer _textureCoordBuffer{};
+    GpuBuffer _textureCoordBuffer;
 
-    GpuBuffer _normalBuffer{};
+    GpuBuffer _normalBuffer;
 
-    GpuBuffer _indexBuffer{};
+    GpuBuffer _indexBuffer;
 
     RangeAllocator _vertexRanges{};
 

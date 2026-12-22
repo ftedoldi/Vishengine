@@ -1,28 +1,24 @@
 #pragma once
 
 #include "Coordinates/Transform.h"
-#include "Platform/Gpu/GpuPipeline.h"
 
 #include <glm/glm.hpp>
 
-#include <cstdint>
-
 class GpuDevice;
+class GpuPipeline;
 struct ParticleLines;
 
-// Draws the debug lines of the particles that are in buffers of the GPU (see ParticleLines) into the render target that is set: their ends
-// are found there by a vertex shader, from the number of each vertex, so that nothing comes back to the CPU.
+/// @brief Draws the debug lines of the particles that are in buffers of the GPU into the framebuffer that is bound. See ParticleLines.
 class ParticleLineDrawer {
 public:
-    explicit ParticleLineDrawer(GpuDevice& device);
+    /// @param pipeline RenderShaders::ParticleLines. It outlives the drawer.
+    ParticleLineDrawer(GpuDevice& device, const GpuPipeline& pipeline);
 
-    // As seen with the given view and projection. It binds the buffers of the lines where its shader reads them: who had others
-    // there binds them again.
+    /// @brief Draws them as seen with the given view and projection. It leaves its buffers bound at the first numbers of Bindings.h.
     void Draw(const ParticleLines& lines, const Transform& viewTransform, const glm::mat4& projectionMatrix) const;
 
 private:
     GpuDevice& _device;
 
-    // Without vertex buffers: the shader finds the ends from the number of the vertex.
-    GpuPipeline _pipeline;
+    const GpuPipeline& _pipeline;
 };

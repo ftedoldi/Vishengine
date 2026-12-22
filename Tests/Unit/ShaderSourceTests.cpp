@@ -168,8 +168,8 @@ TEST(ShaderSources, TheKindsOfTheNumbersFollowOneAnother) {
 
 TEST(ShaderSources, EveryStageOfThePipelinesIsFound) {
     const auto names{EntryShaders()};
-    EXPECT_GE(names.size(), 21u);
-    EXPECT_TRUE(std::ranges::contains(names, std::string{"vertex.glsl"}));
+    EXPECT_GE(names.size(), 20u);
+    EXPECT_TRUE(std::ranges::contains(names, std::string{"SceneVertex.glsl"}));
     EXPECT_TRUE(std::ranges::contains(names, std::string{"CullInstances.glsl"}));
     EXPECT_FALSE(std::ranges::contains(names, std::string{"Camera.glsl"})) << "included, not a stage";
 }

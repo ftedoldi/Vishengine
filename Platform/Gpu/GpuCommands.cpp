@@ -8,6 +8,7 @@
 #include "Platform/Gpu/GpuStagingMemory.h"
 #include "Platform/Gpu/VulkanBarriers.h"
 #include "Platform/Gpu/VulkanTypes.h"
+#include "Shaders/GlslShaders/ComputeGroups.h"
 
 #include <vulkan/vulkan.h>
 
@@ -224,6 +225,10 @@ void GpuCommands::BindTexture(const uint32_t binding, const GpuImage& image, con
     _bindings.BindTexture(binding, {.Image = RefTo(image), .Sampler = sampler.GetHandle()});
 }
 
+void GpuCommands::UnbindTexture(const uint32_t binding) {
+    _bindings.UnbindTexture(binding);
+}
+
 void GpuCommands::BindVertexBuffer(const uint32_t binding, const GpuBuffer& buffer, const std::size_t offset) {
     _vertexBindings.BindVertices(binding, _describe(buffer, offset, VE::Gpu::WholeBuffer));
 }
@@ -272,12 +277,17 @@ void GpuCommands::Dispatch(const uint32_t groupCountX, const uint32_t groupCount
     if (groupCountX == 0 || groupCountY == 0 || groupCountZ == 0) {
         return;
     }
+    assert(groupCountX <= VE::Gpu::MaxDispatchGroups && groupCountY <= VE::Gpu::MaxDispatchGroups && groupCountZ <= VE::Gpu::MaxDispatchGroups);
     const VkCommandBuffer commandBuffer{_getCommandBufferOutsideScope()};
     // A dispatch may read and write any buffer: it follows what was written, and what comes after follows it.
     _hazards.BeforeWrite(commandBuffer);
     _pushState(commandBuffer, GpuPipelineKind::Compute);
     vkCmdDispatch(commandBuffer, groupCountX, groupCountY, groupCountZ);
     _hazards.AfterWrite();
+}
+
+void GpuCommands::DispatchFor(const uint32_t elementCount, const uint32_t rowCount) {
+    Dispatch((elementCount + VE::Compute::GroupSize - 1) / VE::Compute::GroupSize, rowCount);
 }
 
 #pragma endregion

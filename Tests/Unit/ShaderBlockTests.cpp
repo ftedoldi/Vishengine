@@ -115,20 +115,20 @@ INSTANTIATE_TEST_SUITE_P(
     Engine, ShaderBlocks,
     testing::Values(
         // CameraData (CameraBuffer.cpp).
-        BlockMember{"vertex", "Camera", "Projection", 0}, BlockMember{"vertex", "Camera", "View", 64},
+        BlockMember{"SceneVertex", "Camera", "Projection", 0}, BlockMember{"SceneVertex", "Camera", "View", 64},
         // LightsData and its lights (ScenePassSystem.cpp).
-        BlockMember{"fragment", "Lights", "LightSpaceMatrix", 0}, BlockMember{"fragment", "Lights", "DirLights", 64},
-        BlockMember{"fragment", "Lights", "PointLights", 320}, BlockMember{"fragment", "Lights", "DirLightCount", 1344},
-        BlockMember{"fragment", "Lights", "PointLightCount", 1348}, BlockMember{"fragment", "Lights", "ShadowLightIndex", 1352},
-        BlockMember{"fragment", "DirectionalLight", "Direction", 0}, BlockMember{"fragment", "DirectionalLight", "Ambient", 16},
-        BlockMember{"fragment", "DirectionalLight", "Diffuse", 32}, BlockMember{"fragment", "DirectionalLight", "Specular", 48},
-        BlockMember{"fragment", "PointLight", "Position", 0}, BlockMember{"fragment", "PointLight", "Constant", 12},
-        BlockMember{"fragment", "PointLight", "Ambient", 16}, BlockMember{"fragment", "PointLight", "Linear", 28},
-        BlockMember{"fragment", "PointLight", "Diffuse", 32}, BlockMember{"fragment", "PointLight", "Quadratic", 44},
-        BlockMember{"fragment", "PointLight", "Specular", 48},
+        BlockMember{"SceneFragment", "Lights", "LightSpaceMatrix", 0}, BlockMember{"SceneFragment", "Lights", "DirLights", 64},
+        BlockMember{"SceneFragment", "Lights", "PointLights", 320}, BlockMember{"SceneFragment", "Lights", "DirLightCount", 1344},
+        BlockMember{"SceneFragment", "Lights", "PointLightCount", 1348}, BlockMember{"SceneFragment", "Lights", "ShadowLightIndex", 1352},
+        BlockMember{"SceneFragment", "DirectionalLight", "Direction", 0}, BlockMember{"SceneFragment", "DirectionalLight", "Ambient", 16},
+        BlockMember{"SceneFragment", "DirectionalLight", "Diffuse", 32}, BlockMember{"SceneFragment", "DirectionalLight", "Specular", 48},
+        BlockMember{"SceneFragment", "PointLight", "Position", 0}, BlockMember{"SceneFragment", "PointLight", "Constant", 12},
+        BlockMember{"SceneFragment", "PointLight", "Ambient", 16}, BlockMember{"SceneFragment", "PointLight", "Linear", 28},
+        BlockMember{"SceneFragment", "PointLight", "Diffuse", 32}, BlockMember{"SceneFragment", "PointLight", "Quadratic", 44},
+        BlockMember{"SceneFragment", "PointLight", "Specular", 48},
         // MaterialData, InstanceData, DrawableInfo, DrawCommand and CullConstants (GpuScene.cpp).
-        BlockMember{"fragment", "Material", "DiffuseColor", 0}, BlockMember{"fragment", "Material", "SpecularColor", 16},
-        BlockMember{"fragment", "Material", "HasTextureDiffuse", 28}, BlockMember{"fragment", "Material", "HasTextureSpecular", 32},
+        BlockMember{"SceneFragment", "Material", "DiffuseColor", 0}, BlockMember{"SceneFragment", "Material", "SpecularColor", 16},
+        BlockMember{"SceneFragment", "Material", "HasTextureDiffuse", 28}, BlockMember{"SceneFragment", "Material", "HasTextureSpecular", 32},
         BlockMember{"CullInstances", "InstanceData", "WorldPositionAndScale", 0}, BlockMember{"CullInstances", "InstanceData", "WorldRotation", 16},
         BlockMember{"CullInstances", "InstanceData", "DrawableID", 32}, BlockMember{"CullInstances", "DrawableInfo", "BoundsCenter", 0},
         BlockMember{"CullInstances", "DrawableInfo", "BoundsExtent", 16}, BlockMember{"CullInstances", "DrawableInfo", "CommandIndex", 32},
@@ -162,10 +162,10 @@ INSTANTIATE_TEST_SUITE_P(
         BlockMember{"ClothVertices", "Cloth", "vertexCount", 68}, BlockMember{"ClothVertices", "Cloth", "columns", 72},
         BlockMember{"ClothVertices", "Cloth", "baseVertex", 76}, BlockMember{"ClothVertices", "PushConstants", "Alpha", 0},
         BlockMember{"ClothVertices", "PushConstants", "FirstCloth", 4},
-        // DebugLineConstants (LineDrawer.cpp) and ParticleLineConstants (ParticleLineDrawer.cpp).
-        BlockMember{"debug_vertex", "PushConstants", "Projection", 0}, BlockMember{"debug_vertex", "PushConstants", "DebugColor", 64},
+        // LineConstants (LineDrawer.cpp) and ParticleLineConstants (ParticleLineDrawer.cpp).
+        BlockMember{"LineVertex", "PushConstants", "Projection", 0}, BlockMember{"LineVertex", "PushConstants", "Color", 64},
         BlockMember{"ParticleLinesVertex", "PushConstants", "ViewProjection", 0}, BlockMember{"ParticleLinesVertex", "PushConstants", "Origin", 64},
-        BlockMember{"ParticleLinesVertex", "PushConstants", "Alpha", 76}, BlockMember{"ParticleLinesVertex", "PushConstants", "DebugColor", 80},
+        BlockMember{"ParticleLinesVertex", "PushConstants", "Alpha", 76}, BlockMember{"ParticleLinesVertex", "PushConstants", "Color", 80},
         BlockMember{"ParticleLinesVertex", "PushConstants", "AreCrosses", 92}),
     [](const auto& info) {
         // A name of a test has letters and digits only.

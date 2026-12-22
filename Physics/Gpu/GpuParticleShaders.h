@@ -2,22 +2,16 @@
 
 #include <cstdint>
 
-class GpuCommands;
-
-// What the parts of the GpuParticleSolver and the Particle*.glsl shaders agree on.
+/// @brief What the parts of the GpuParticleSolver and the Particle*.glsl shaders agree on, as in ParticleCells.glsl.
 namespace VE::GpuParticle {
 
-// As local_size_x in the shaders.
-constexpr uint32_t GroupSize{64};
-
-// Where the shaders find each buffer: Shaders/GlslShaders/Bindings.h.
-
-// As in ParticleCells.glsl.
+/// @brief The end of a list of particles.
 constexpr uint32_t NoParticle{0xFFFFFFFF};
-constexpr uint32_t LinksPerParticle{8};
-constexpr uint32_t SearchesBit{0x80000000};
 
-// Runs the compute shader in use on count elements, in groups of GroupSize. What it wrote is seen by the next command.
-void Dispatch(GpuCommands& commands, uint32_t count);
+/// @brief The numbers that the grid keeps for each particle.
+constexpr uint32_t LinksPerParticle{8};
+
+/// @brief In the group of a particle that has something to touch in this step.
+constexpr uint32_t SearchesBit{0x80000000};
 
 }

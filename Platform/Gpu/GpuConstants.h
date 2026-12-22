@@ -19,4 +19,7 @@ constexpr uint32_t MaxVertexBuffers{3};
 /// @brief How many images of colors can be drawn on at once.
 constexpr uint32_t MaxColorImages{4};
 
+/// @brief How many groups a dispatch can have in each direction, on any device.
+constexpr uint32_t MaxDispatchGroups{65535};
+
 }

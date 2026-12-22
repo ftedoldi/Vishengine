@@ -723,7 +723,7 @@ reads one (`vkGetQueryPoolResults`) when its serial is complete. Reading never w
 
 ## Step 15. The shaders and the build (40 minutes)
 
-**Read.** The "Shaders" part of the root `CMakeLists.txt`. `Shaders/GlslShaders/vertex.glsl`, `fragment.glsl` (the shadow lookup),
+**Read.** The "Shaders" part of the root `CMakeLists.txt`. `Shaders/GlslShaders/SceneVertex.glsl`, `SceneFragment.glsl` (the shadow lookup),
 `ParticleCarry.glsl`. `Platform/Paths.cpp`: `GetSpirvDirectory`. `Tests/CMakeLists.txt`: the test shaders.
 
 **The idea.** OpenGL takes GLSL text, and the driver compiles it when the program starts. Vulkan takes SPIR-V, a binary form, so the text
@@ -739,7 +739,7 @@ file and the line, and never reaches the GPU.
 
 **What OpenGL did.** `Shader` read the files, resolved `#include` itself, and called `glCompileShader` at start.
 
-**Try.** Put a typo in `vertex.glsl` and build: the build stops at that file.
+**Try.** Put a typo in `SceneVertex.glsl` and build: the build stops at that file.
 
 **Check yourself.**
 

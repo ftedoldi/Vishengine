@@ -67,14 +67,14 @@ uint32_t GpuConstraints::Solve() {
     for (uint32_t color{0}; color < VE::Constraint::SerialColor; ++color) {
         if (const auto count{colorStarts[color + 1] - colorStarts[color]}; count > 0) {
             commands.SetPushConstants(SolveConstants{.FirstConstraint = colorStarts[color], .ConstraintCount = count});
-            VE::GpuParticle::Dispatch(commands, count);
+            commands.DispatchFor(count);
             ++dispatchCount;
         }
     }
     // The ones of the serial color share particles: one after the other.
     for (auto constraint{colorStarts[VE::Constraint::SerialColor]}; constraint < colorStarts[VE::Constraint::SerialColor + 1]; ++constraint) {
         commands.SetPushConstants(SolveConstants{.FirstConstraint = constraint, .ConstraintCount = 1});
-        VE::GpuParticle::Dispatch(commands, 1);
+        commands.DispatchFor(1);
         ++dispatchCount;
     }
     return dispatchCount;

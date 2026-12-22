@@ -1,10 +1,11 @@
 #version 460 core
 #include "Bindings.h"
+#include "ComputeGroups.h"
 
 // Puts the fixed particles that are being moved a part of their way, in a substep: what they hold is pulled as by a real motion.
 // See GpuParticleSolver.
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 #include "ParticleStep.glsl"
 

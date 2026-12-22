@@ -105,6 +105,9 @@ public:
     /// @brief The image that the shaders find at a sampler number of Bindings.h. A depth image is read as a shadow map.
     void BindTexture(uint32_t binding, const GpuImage& image, GpuSampler sampler);
 
+    /// @brief The shaders find nothing at a sampler number: they read white there, or that everything is lit where a shadow map would be.
+    void UnbindTexture(uint32_t binding);
+
     /// @brief The buffer that the draws take an attribute of the vertices from. See GpuGraphicsState.
     void BindVertexBuffer(uint32_t binding, const GpuBuffer& buffer, std::size_t offset = 0);
 
@@ -134,8 +137,12 @@ public:
     template<VE::PushConstants::Block Constants>
     void SetPushConstants(const Constants& constants);
 
-    /// @brief Runs the compute pipeline in use on groups of its invocations.
+    /// @brief Runs the compute pipeline in use on groups of its invocations: at most VE::Gpu::MaxDispatchGroups in each direction.
     void Dispatch(uint32_t groupCountX, uint32_t groupCountY = 1, uint32_t groupCountZ = 1);
+
+    /// @brief Runs the compute pipeline in use at least once for each element of a row, in groups of VE::Compute::GroupSize.
+    /// @param rowCount The shader is run for as many rows, one group high.
+    void DispatchFor(uint32_t elementCount, uint32_t rowCount = 1);
 
 #pragma endregion
 

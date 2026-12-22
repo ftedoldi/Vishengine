@@ -1,11 +1,7 @@
 #include "MeshStore.h"
 
-#include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
-
 #include <algorithm>
 #include <cassert>
-#include <ranges>
 #include <span>
 
 namespace {
@@ -13,29 +9,21 @@ namespace {
 constexpr uint32_t InitialVertexCapacity{1u << 16};
 constexpr uint32_t InitialIndexCapacity{1u << 18};
 
-// A larger buffer with the same contents.
-[[nodiscard]] GpuBuffer GrowBuffer(GpuDevice& device, const GpuBuffer& buffer, const GpuBufferUsage usage, const std::size_t oldSizeBytes, const std::size_t newSizeBytes) {
-    GpuBuffer newBuffer{device, usage, newSizeBytes};
-    if (buffer.HasStorage()) {
-        device.GetCommands().Copy(buffer, 0, newBuffer, 0, oldSizeBytes);
-    }
-    return newBuffer;
-}
-
 uint32_t GetGrownCapacity(const uint32_t capacity, const uint32_t initialCapacity, const uint32_t neededSize) {
     return std::max({initialCapacity, capacity * 2, capacity + neededSize});
 }
 
-// Elements: a vector, a span, an array.
-template<std::ranges::contiguous_range Elements>
-    requires std::ranges::sized_range<Elements>
-void Upload(const GpuBuffer& buffer, const uint32_t firstElement, const Elements& elements) {
-    buffer.Update(firstElement, elements);
-}
+// The positions and the normals are also written by a compute shader that moves cloths.
+constexpr GpuBufferUsage Written{GpuBufferUsage::Vertex | GpuBufferUsage::Storage};
 
 }
 
-MeshStore::MeshStore(entt::registry& registry, GpuDevice& device) : _device{device}, _references{registry, *this} {}
+MeshStore::MeshStore(entt::registry& registry, GpuDevice& device)
+    : _positionBuffer{device, Written},
+      _textureCoordBuffer{device, GpuBufferUsage::Vertex},
+      _normalBuffer{device, Written},
+      _indexBuffer{device, GpuBufferUsage::Index},
+      _references{registry, *this} {}
 
 #pragma region Meshes
 
@@ -56,10 +44,10 @@ Handle<MeshAsset> MeshStore::Add(RawMeshData&& rawMeshData) {
     mesh.BaseVertex = _allocateVertices(mesh.VertexCount);
     mesh.FirstIndex = _allocateIndices(mesh.IndexCount);
 
-    Upload(_positionBuffer, mesh.BaseVertex, vertices);
-    Upload(_textureCoordBuffer, mesh.BaseVertex, textureCoords);
-    Upload(_normalBuffer, mesh.BaseVertex, normals);
-    Upload(_indexBuffer, mesh.FirstIndex, indices);
+    _positionBuffer.Update(mesh.BaseVertex, vertices);
+    _textureCoordBuffer.Update(mesh.BaseVertex, textureCoords);
+    _normalBuffer.Update(mesh.BaseVertex, normals);
+    _indexBuffer.Update(mesh.FirstIndex, indices);
 
     return _meshes.Add(mesh);
 }
@@ -67,8 +55,8 @@ Handle<MeshAsset> MeshStore::Add(RawMeshData&& rawMeshData) {
 void MeshStore::Update(const Handle<MeshAsset> handle, const std::span<const glm::vec3> vertices, const std::span<const glm::vec3> normals) {
     auto* const mesh{_meshes.Get(handle)};
     assert(mesh && vertices.size() == mesh->VertexCount && normals.size() == mesh->VertexCount);
-    Upload(_positionBuffer, mesh->BaseVertex, vertices);
-    Upload(_normalBuffer, mesh->BaseVertex, normals);
+    _positionBuffer.Update(mesh->BaseVertex, vertices);
+    _normalBuffer.Update(mesh->BaseVertex, normals);
     mesh->Bounds = Box{vertices};
     ++_boundsVersion;
 }
@@ -81,11 +69,10 @@ RawMeshData MeshStore::Read(const Handle<MeshAsset> handle) const {
     rawMeshData.TextureCoords.resize(mesh.VertexCount);
     rawMeshData.Normals.resize(mesh.VertexCount);
     rawMeshData.Indices.resize(mesh.IndexCount);
-    auto& commands{_device.GetCommands()};
-    commands.Read(_positionBuffer, mesh.BaseVertex * sizeof(glm::vec3), std::as_writable_bytes(std::span{rawMeshData.Vertices}));
-    commands.Read(_textureCoordBuffer, mesh.BaseVertex * sizeof(glm::vec2), std::as_writable_bytes(std::span{rawMeshData.TextureCoords}));
-    commands.Read(_normalBuffer, mesh.BaseVertex * sizeof(glm::vec3), std::as_writable_bytes(std::span{rawMeshData.Normals}));
-    commands.Read(_indexBuffer, mesh.FirstIndex * sizeof(uint32_t), std::as_writable_bytes(std::span{rawMeshData.Indices}));
+    _positionBuffer.Read(mesh.BaseVertex, rawMeshData.Vertices);
+    _textureCoordBuffer.Read(mesh.BaseVertex, rawMeshData.TextureCoords);
+    _normalBuffer.Read(mesh.BaseVertex, rawMeshData.Normals);
+    _indexBuffer.Read(mesh.FirstIndex, rawMeshData.Indices);
     return rawMeshData;
 }
 
@@ -160,14 +147,11 @@ uint32_t MeshStore::_allocateVertices(const uint32_t count) {
         return *offset;
     }
 
-    const std::size_t oldCapacity{_vertexRanges.GetCapacity()};
-    const std::size_t newCapacity{GetGrownCapacity(_vertexRanges.GetCapacity(), InitialVertexCapacity, count)};
-    // The positions and the normals are also written by a compute shader that moves cloths.
-    constexpr auto written{GpuBufferUsage::Vertex | GpuBufferUsage::Storage};
-    _positionBuffer = GrowBuffer(_device, _positionBuffer, written, oldCapacity * sizeof(glm::vec3), newCapacity * sizeof(glm::vec3));
-    _textureCoordBuffer = GrowBuffer(_device, _textureCoordBuffer, GpuBufferUsage::Vertex, oldCapacity * sizeof(glm::vec2), newCapacity * sizeof(glm::vec2));
-    _normalBuffer = GrowBuffer(_device, _normalBuffer, written, oldCapacity * sizeof(glm::vec3), newCapacity * sizeof(glm::vec3));
-    _vertexRanges.Grow(static_cast<uint32_t>(newCapacity));
+    const uint32_t capacity{GetGrownCapacity(_vertexRanges.GetCapacity(), InitialVertexCapacity, count)};
+    _positionBuffer.Grow(capacity * sizeof(glm::vec3));
+    _textureCoordBuffer.Grow(capacity * sizeof(glm::vec2));
+    _normalBuffer.Grow(capacity * sizeof(glm::vec3));
+    _vertexRanges.Grow(capacity);
     return *_vertexRanges.Allocate(count);
 }
 
@@ -176,9 +160,8 @@ uint32_t MeshStore::_allocateIndices(const uint32_t count) {
         return *offset;
     }
 
-    const std::size_t oldCapacity{_indexRanges.GetCapacity()};
-    const std::size_t newCapacity{GetGrownCapacity(_indexRanges.GetCapacity(), InitialIndexCapacity, count)};
-    _indexBuffer = GrowBuffer(_device, _indexBuffer, GpuBufferUsage::Index, oldCapacity * sizeof(uint32_t), newCapacity * sizeof(uint32_t));
-    _indexRanges.Grow(static_cast<uint32_t>(newCapacity));
+    const uint32_t capacity{GetGrownCapacity(_indexRanges.GetCapacity(), InitialIndexCapacity, count)};
+    _indexBuffer.Grow(capacity * sizeof(uint32_t));
+    _indexRanges.Grow(capacity);
     return *_indexRanges.Allocate(count);
 }

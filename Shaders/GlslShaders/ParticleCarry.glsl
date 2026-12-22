@@ -1,10 +1,11 @@
 #version 460 core
 #include "Bindings.h"
+#include "ComputeGroups.h"
 
 // Moves some particles as a whole, with their velocities: turned around a point, and then moved. Not a motion: nothing is pushed,
 // pulled or met on the way. See GpuParticleSolver::CarryParticles().
 
-layout (local_size_x = 64) in;
+layout (local_size_x = GroupSize) in;
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
 layout (std430, binding = ParticlePositionBinding) buffer Positions { vec4 positions[]; };

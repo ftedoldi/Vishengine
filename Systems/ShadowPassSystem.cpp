@@ -12,6 +12,6 @@ void ShadowPassSystem::Update(const entt::registry& registry, RenderContext& con
         context.Camera.Set(viewTransform, projectionMatrix);
 
         // No material is needed: everything is drawn at once, but for the sides of the triangles that each material shows.
-        context.Scene.DrawAllCommands();
+        context.Scene.DrawWithoutTextures();
     });
 }

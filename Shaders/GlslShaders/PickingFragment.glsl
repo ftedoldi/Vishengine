@@ -16,7 +16,7 @@ void main() {
     const Material material = materials[MaterialIndex];
     // The view is a pixel of the image at its real size, so the derivatives, and the mipmap level, are the same as in the image.
     float alpha = material.HasTextureDiffuse != 0u ? texture(TextureDiffuse0, TexCoord).a : material.DiffuseColor.a;
-    // As in fragment.glsl.
+    // As in SceneFragment.glsl.
     if (alpha < 0.1) {
         discard;
     }
