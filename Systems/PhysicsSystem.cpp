@@ -1,12 +1,8 @@
 #include "PhysicsSystem.h"
 
 #include "Components/Physics/Cloth.h"
-#include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/PhysicsEffectTag.h"
-#include "Components/Physics/Rope.h"
-#include "Components/Transforms/RelativeTransform.h"
 #include "Core/Physics/SolverUtils.h"
-#include "Core/TransformUtils.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsColliders.h"
@@ -17,9 +13,7 @@
 #include <algorithm>
 #include <cstdint>
 
-PhysicsSystem::PhysicsSystem(entt::registry& registry, const MeshStore* const meshes) : _registry{registry}, _changes{registry}, _colliders{meshes} {
-    _registry.on_destroy<ParticleBody>().connect<&PhysicsSystem::_onBodyDestroyed>(this);
-}
+PhysicsSystem::PhysicsSystem(entt::registry& registry, const MeshStore* const meshes) : _registry{registry}, _staleBodies{registry}, _colliders{meshes} {}
 
 PhysicsSystem::~PhysicsSystem() {
     // Their spans point into this system.
@@ -29,7 +23,6 @@ PhysicsSystem::~PhysicsSystem() {
     if (auto* const colliders{_registry.ctx().find<PhysicsColliders>()}) {
         *colliders = {};
     }
-    _registry.on_destroy<ParticleBody>().disconnect(this);
 }
 
 void PhysicsSystem::Update(entt::registry& registry) {
@@ -38,8 +31,9 @@ void PhysicsSystem::Update(entt::registry& registry) {
     const auto settings{foundSettings ? *foundSettings : PhysicsSettings{}};
     _solver.SetSettings(VE::SolverUtils::MakeSettings(settings, settings.Substeps));
     _moveOrigin(settings.Origin);
-    _removeObjects(registry);
-    _makeObjects(registry);
+    VE::SolverUtils::RemoveObjects(_solver, _objects, _staleBodies.Take());
+    VE::SolverUtils::ForEachNewObject(registry, entt::get<>, entt::exclude<ParticleBody, PhysicsEffectTag>,
+                                      [&](const entt::entity entity, const ParticleShape& shape, const Transform& world) { _makeObject(registry, entity, shape, world); });
 
     const auto colliders{_colliders.Gather(registry, _origin, {.Planes = _solver.GetPlanes(), .Solids = _solver.GetSolids()})};
     VE::SolverUtils::MoveColliders(_solver, colliders);
@@ -73,10 +67,6 @@ const ParticleSolver& PhysicsSystem::GetSolver() const {
     return _solver;
 }
 
-void PhysicsSystem::_onBodyDestroyed(entt::registry& registry, const entt::entity entity) {
-    _destroyed.push_back(registry.get<const ParticleBody>(entity));
-}
-
 void PhysicsSystem::_moveOrigin(const glm::vec3 origin) {
     if (origin == _origin) {
         return;
@@ -90,35 +80,8 @@ void PhysicsSystem::_moveOrigin(const glm::vec3 origin) {
     _origin = origin;
 }
 
-void PhysicsSystem::_removeObjects(entt::registry& registry) {
-    // Their particles are no longer what the description says. Made again after this, if it still has one.
-    for (const auto entity : _changes.Take()) {
-        if (registry.valid(entity)) {
-            registry.remove<ParticleBody>(entity);
-        }
-    }
-    VE::SolverUtils::RemoveObjects(_solver, _objects, _destroyed);
-    _destroyed.clear();
-}
-
-void PhysicsSystem::_makeObjects(entt::registry& registry) {
-    for (const auto entity : registry.view<const Rope, const RelativeTransform>(entt::exclude<ParticleBody, PhysicsEffectTag>)) {
-        _makeObject(registry, entity, VE::ParticleShapes::Make(registry.get<const Rope>(entity)));
-    }
-    for (const auto entity : registry.view<const Cloth, const RelativeTransform>(entt::exclude<ParticleBody, PhysicsEffectTag>)) {
-        _makeObject(registry, entity, VE::ParticleShapes::Make(registry.get<const Cloth>(entity)));
-    }
-    for (const auto entity : registry.view<const LooseParticles, const RelativeTransform>(entt::exclude<ParticleBody, PhysicsEffectTag>)) {
-        _makeObject(registry, entity, VE::ParticleShapes::Make(registry.get<const LooseParticles>(entity)));
-    }
-}
-
-void PhysicsSystem::_makeObject(entt::registry& registry, const entt::entity entity, const std::optional<ParticleShape>& shape) {
-    if (!shape) {
-        return;
-    }
-    const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
-    const auto body{VE::SolverUtils::AddObject<ParticleBody>(_solver, _objects, entity, *shape, world, _origin)};
+void PhysicsSystem::_makeObject(entt::registry& registry, const entt::entity entity, const ParticleShape& shape, const Transform& world) {
+    const auto body{VE::SolverUtils::AddObject<ParticleBody>(_solver, _objects, entity, shape, world, _origin)};
     registry.emplace<ParticleBody>(entity, body);
     // Nothing before: it is drawn where it is.
     const auto [first, count]{body.Particles};

@@ -1,8 +1,13 @@
 #pragma once
 
+#include "Components/Physics/Cloth.h"
+#include "Components/Physics/LooseParticles.h"
+#include "Components/Physics/Rope.h"
+#include "Components/Transforms/RelativeTransform.h"
 #include "Coordinates/Transform.h"
 #include "Core/Physics/ParticleObjects.h"
 #include "Core/Physics/ParticleShapes.h"
+#include "Core/TransformUtils.h"
 #include "DataStructures/Plane.h"
 #include "Physics/Colliders/ColliderSet.h"
 #include "Physics/Colliders/Solid.h"
@@ -20,6 +25,7 @@
 #include <concepts>
 #include <cstdint>
 #include <span>
+#include <type_traits>
 #include <vector>
 
 /**
@@ -66,6 +72,21 @@ namespace VE::SolverUtils {
 [[nodiscard]] ParticleSolverSettings MakeSettings(const PhysicsSettings& settings, uint32_t substeps);
 
 #pragma region Objects
+
+/**
+ * \brief Finds the entities with a rope, a cloth or loose particles that have to be made.
+ * \tparam Required The components that the entities have.
+ * \tparam Excluded The components that they do not have, among which the body that the made ones have.
+ * \tparam Make A callable that takes an entity, the particles that its object is made of, and where it is in the world.
+ * \param registry The registry of the scene.
+ * \param required Names the required components.
+ * \param excluded Names the excluded components.
+ * \param make Gets each entity once. A description of something that cannot be made is left out. It may give the entity
+ *  its body.
+ */
+template<typename... Required, typename... Excluded, typename Make>
+    requires std::invocable<const Make&, entt::entity, const ParticleShape&, const Transform&>
+void ForEachNewObject(entt::registry& registry, entt::get_t<Required...> required, entt::exclude_t<Excluded...> excluded, const Make& make);
 
 /**
  * \brief Adds an object to a solver, at rest where its entity is.
@@ -124,6 +145,21 @@ void PrepareStep(Solver& solver, ParticleObjects& objects, const entt::registry&
 }
 
 #pragma region Objects
+
+template<typename... Required, typename... Excluded, typename Make>
+    requires std::invocable<const Make&, entt::entity, const ParticleShape&, const Transform&>
+void VE::SolverUtils::ForEachNewObject(entt::registry& registry, entt::get_t<Required...>, const entt::exclude_t<Excluded...> excluded, const Make& make) {
+    const auto findOf{[&]<typename Description>(std::type_identity<Description>) {
+        for (const auto entity : registry.view<const Description, const RelativeTransform, Required...>(excluded)) {
+            if (const auto shape{VE::ParticleShapes::Make(registry.get<const Description>(entity))}) {
+                make(entity, *shape, TransformUtils::ComputeWorldTransform(registry, entity));
+            }
+        }
+    }};
+    findOf(std::type_identity<Rope>{});
+    findOf(std::type_identity<Cloth>{});
+    findOf(std::type_identity<LooseParticles>{});
+}
 
 template<typename Body, SolvesParticles Solver>
 Body VE::SolverUtils::AddObject(Solver& solver, ParticleObjects& objects, const entt::entity entity, const ParticleShape& shape, const Transform& world,

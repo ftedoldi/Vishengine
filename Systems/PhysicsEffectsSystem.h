@@ -1,16 +1,12 @@
 #pragma once
 
 #include "Components/Physics/EffectBody.h"
-#include "Core/Physics/DescriptionChanges.h"
 #include "Core/Physics/ParticleObjects.h"
-#include "Core/Physics/ParticleShapes.h"
+#include "Core/Physics/StaleBodies.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
 
 #include <entt/entt.hpp>
 #include <glm/vec3.hpp>
-
-#include <optional>
-#include <vector>
 
 /**
  * \brief Simulates the ropes, the cloths and the loose particles that are effects, only to be seen, in fixed steps, on
@@ -46,29 +42,16 @@ public:
     void Update(entt::registry& registry);
 
 private:
-    // Its particles are freed in the next update.
-    void _onBodyDestroyed(entt::registry& registry, entt::entity entity);
-
     // The particles stay where they are in the world.
     void _moveOrigin(glm::vec3 origin);
-
-    // The ones that are gone, and the ones that are to be made again.
-    void _removeObjects(entt::registry& registry);
-
-    void _makeObjects(entt::registry& registry);
-
-    // Nothing when there is no shape: the description is not of something that can be made.
-    void _makeObject(entt::registry& registry, entt::entity entity, const std::optional<ParticleShape>& shape);
 
     // alpha: how far from the step before the last to the last one the particles are drawn.
     void _writeState(entt::registry& registry, float alpha) const;
 
     entt::registry& _registry;
 
-    DescriptionChanges _changes;
-
-    // Since the last update.
-    std::vector<EffectBody> _destroyed{};
+    // Of the effects that are gone, and of the ones to be made again.
+    StaleBodies<EffectBody> _staleBodies;
 
     GpuParticleSolver& _solver;
 

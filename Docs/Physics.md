@@ -487,6 +487,7 @@ both. What is new and concerns the game (rigid bodies, joints) goes in the simul
 | `SceneColliders` | the colliders of the scene, for the simulation, which publishes them |
 | `ParticleObjects` | how the objects follow their entities: the anchors, what is carried, the substeps they need |
 | `DescriptionChanges` | the entities whose description, or tag, changed |
+| `StaleBodies` | the bodies that a solver has to let go: of what is gone, and of what changed, which is made again |
 | `SolverUtils` | the few calls that give all this to a solver: templates on the concept `SolvesParticles`, as nothing is chosen while running |
 
 Both run before `TransformSystem`, the effects after the simulation, so they read where the entities are with

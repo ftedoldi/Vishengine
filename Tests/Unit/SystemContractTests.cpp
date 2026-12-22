@@ -51,6 +51,7 @@ const std::map<std::string, Access>& KnownHelpers() {
         {"RenderPasses::IsViewpoint", {{"ViewTransform", "Projection"}, {}}},
         {"Gather",
          {{"PlaneCollider", "SphereCollider", "BoxCollider", "CapsuleCollider", "MeshCollider", "MeshNode", "Mesh", "RelativeTransform", "Relationship"}, {}}},
+        {"VE::SolverUtils::ForEachNewObject", {{"Rope", "Cloth", "LooseParticles", "RelativeTransform", "Relationship"}, {}}},
         {"VE::SolverUtils::PrepareStep", {{"RelativeTransform", "Relationship"}, {}}},
         {"octree->Raycast", {{"Octree"}, {}}},
         {"octree->Update", {{"BoundingBox", "WorldTransform"}, {"Octree", "OctreeLocation"}}},

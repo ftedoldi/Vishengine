@@ -2,17 +2,17 @@
 
 #include "AssetStores/MeshStore.h"
 #include "Components/Physics/ParticleBody.h"
-#include "Core/Physics/DescriptionChanges.h"
+#include "Coordinates/Transform.h"
 #include "Core/Physics/ParticleObjects.h"
 #include "Core/Physics/ParticleShapes.h"
 #include "Core/Physics/SceneColliders.h"
+#include "Core/Physics/StaleBodies.h"
 #include "Physics/Particles/ParticleSolver.h"
 #include "Resources/PhysicsState.h"
 
 #include <entt/entt.hpp>
 #include <glm/vec3.hpp>
 
-#include <optional>
 #include <vector>
 
 /**
@@ -56,28 +56,18 @@ public:
     [[nodiscard]] const ParticleSolver& GetSolver() const;
 
 private:
-    // Its particles are freed in the next update.
-    void _onBodyDestroyed(entt::registry& registry, entt::entity entity);
-
     // The particles stay where they are in the world.
     void _moveOrigin(glm::vec3 origin);
 
-    // The ones that are gone, and the ones that are to be made again.
-    void _removeObjects(entt::registry& registry);
-
-    void _makeObjects(entt::registry& registry);
-
-    // Nothing when there is no shape: the description is not of something that can be made.
-    void _makeObject(entt::registry& registry, entt::entity entity, const std::optional<ParticleShape>& shape);
+    // world: where the entity is.
+    void _makeObject(entt::registry& registry, entt::entity entity, const ParticleShape& shape, const Transform& world);
 
     void _writeClothShapes(entt::registry& registry, const PhysicsState& state) const;
 
     entt::registry& _registry;
 
-    DescriptionChanges _changes;
-
-    // Since the last update.
-    std::vector<ParticleBody> _destroyed{};
+    // Of the objects that are gone, and of the ones to be made again.
+    StaleBodies<ParticleBody> _staleBodies;
 
     ParticleSolver _solver{};
 
