@@ -44,8 +44,7 @@ slope stays where it is, while taking the speed away afterwards would let it go 
 substep, every substep (1.6 cm/s). It is the friction of Macklin et al., "Unified Particle Physics for Real-Time
 Applications", 2014, with one coefficient for static and kinetic friction: within the hold (friction × depth, which stands
 for the normal force) the whole slide is undone and the sides stick; beyond it, the hold along the same direction, and
-they keep sliding by the rest. `SlideTakenBack` (`ContactSolver.cpp`) and `Friction` (`ParticleColliders.glsl`) are the
-same.
+they keep sliding by the rest. `SlideTakenBack` is the same in `ContactSolver.cpp` and in `ParticleColliders.glsl`.
 
 **Leaving an overlap.** Of the push of a collider, the part of the overlap that the particle made in the substep, by its
 motion, is stopped. The rest was already there: it only moves the particle out, by no more than a set travel in a

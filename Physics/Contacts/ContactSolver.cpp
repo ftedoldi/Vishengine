@@ -15,7 +15,7 @@ constexpr glm::vec3 SamePlaceDirection{0.f, 1.f, 0.f};
 // The second particle of a contact with a plane or a solid.
 constexpr uint32_t StaticSide{0xFFFFFFFF};
 
-// Coulomb friction in positions (Macklin 2014), as Friction of ParticleColliders.glsl. slide: along the surface in this
+// Coulomb friction in positions (Macklin 2014), as SlideTakenBack of ParticleColliders.glsl. slide: along the surface in this
 // substep. hold: friction times depth. Returns how much of slide to undo: all of it within hold, else hold along it.
 glm::vec3 SlideTakenBack(const glm::vec3 slide, const float hold) {
     const auto length{glm::length(slide)};
