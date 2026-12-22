@@ -20,4 +20,14 @@ struct ParticleCollision {
      *  not go through itself. 0 if they are not, as it has to be with WithEachOther. See Docs/Physics.md.
      */
     float SelfDistance{0.f};
+
+    /**
+     * \brief Tells whether particles can collide so.
+     * \return Whether no size is negative, and not both WithEachOther and SelfDistance are asked for.
+     */
+    [[nodiscard]] constexpr bool IsValid() const;
 };
+
+constexpr bool ParticleCollision::IsValid() const {
+    return Radius >= 0.f && SelfDistance >= 0.f && !(WithEachOther && SelfDistance > 0.f);
+}

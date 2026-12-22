@@ -1,5 +1,7 @@
 #include "Solid.h"
 
+#include "Math/Geometry.h"
+
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 
@@ -50,7 +52,7 @@ SurfaceDistance FindDistance(const Solid& solid, const SolidBox& box, const glm:
         return {.WayOut = solid.Rotation * (glm::sign(local) * outside / distance), .Distance = distance};
     }
     // Inside: out of the face that is the nearest.
-    const auto axis{beyond.x > beyond.y ? (beyond.x > beyond.z ? 0 : 2) : (beyond.y > beyond.z ? 1 : 2)};
+    const auto axis{Math::FindLargestComponent(beyond)};
     glm::vec3 wayOut{0.f};
     wayOut[axis] = local[axis] < 0.f ? -1.f : 1.f;
     return {.WayOut = solid.Rotation * wayOut, .Distance = beyond[axis]};

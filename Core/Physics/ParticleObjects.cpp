@@ -2,6 +2,7 @@
 
 #include "Components/Transforms/RelativeTransform.h"
 #include "Core/TransformUtils.h"
+#include "Math/Rotation.h"
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 
 #include <glm/geometric.hpp>
@@ -139,11 +140,8 @@ glm::vec3 ParticleObjects::_moveAnchors(const std::span<const Anchor> anchors, c
 
 void ParticleObjects::_carry(HeldObject& held, const glm::vec3 position, const glm::quat rotation, const uint32_t substeps) {
     const auto moved{position - held.Position};
-    // What turns the entity from how it was to how it is, the short way around.
-    auto turned{glm::normalize(rotation * glm::conjugate(held.Rotation))};
-    if (turned.w < 0.f) {
-        turned = -turned;
-    }
+    // What turns the entity from how it was to how it is.
+    const auto turned{glm::normalize(Math::FindTurn(held.Rotation, rotation))};
     // How far the furthest anchor goes, at the most.
     const auto furthest{glm::length(moved) + 2.f * glm::length(glm::vec3{turned.x, turned.y, turned.z}) * held.Reach};
     const auto followed{HeldTravelShare * VE::Particle::SelfTravelShare * held.SelfDistance * static_cast<float>(substeps)};

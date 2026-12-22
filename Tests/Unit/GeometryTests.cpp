@@ -136,3 +136,17 @@ TEST(Geometry, PointBesideAFaceOfABoxIsAsFarAsThatFace) {
 TEST(Geometry, PointBeyondACornerOfABoxIsAsFarAsThatCorner) {
     EXPECT_NEAR(Math::FindSquaredDistanceToBox({2.f, 3.f, -1.f}, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}), 1.f + 4.f + 1.f, Tolerance);
 }
+
+TEST(Geometry, TheLargestComponentIsFoundWhereverItIs) {
+    EXPECT_EQ(Math::FindLargestComponent({3.f, 1.f, 2.f}), 0);
+    EXPECT_EQ(Math::FindLargestComponent({1.f, 3.f, 2.f}), 1);
+    EXPECT_EQ(Math::FindLargestComponent({1.f, 2.f, 3.f}), 2);
+    EXPECT_EQ(Math::FindLargestComponent({-3.f, -1.f, -2.f}), 1) << "with its sign, not by its size";
+}
+
+TEST(Geometry, OfComponentsAsLargeTheLastOneIsTheLargest) {
+    EXPECT_EQ(Math::FindLargestComponent({1.f, 1.f, 0.f}), 1);
+    EXPECT_EQ(Math::FindLargestComponent({1.f, 0.f, 1.f}), 2);
+    EXPECT_EQ(Math::FindLargestComponent({0.f, 1.f, 1.f}), 2);
+    EXPECT_EQ(Math::FindLargestComponent({1.f, 1.f, 1.f}), 2);
+}

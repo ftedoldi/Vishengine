@@ -41,8 +41,7 @@ GpuParticleSolver::GpuParticleSolver(GpuDevice& device, const std::filesystem::p
 #pragma region Particles
 
 ParticleRange GpuParticleSolver::AddParticles(const std::span<const glm::vec3> positions, const std::span<const float> inverseMasses, const ParticleCollision collision) {
-    assert(positions.size() == inverseMasses.size() && !positions.empty() && collision.Radius >= 0.f && collision.SelfDistance >= 0.f);
-    assert(!(collision.WithEachOther && collision.SelfDistance > 0.f));
+    assert(positions.size() == inverseMasses.size() && !positions.empty() && collision.IsValid());
     const auto count{static_cast<uint32_t>(positions.size())};
     auto first{_particleRanges.Allocate(count)};
     if (!first) {

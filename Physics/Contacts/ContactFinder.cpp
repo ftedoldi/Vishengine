@@ -3,6 +3,7 @@
 #include "DataStructures/Plane.h"
 #include "Math/Geometry.h"
 #include "Physics/Colliders/Solid.h"
+#include "Physics/Particles/GravityLimits.h"
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 
 #include <glm/common.hpp>
@@ -57,7 +58,7 @@ void ContactFinder::_findParticlePairs(const ParticleArrays& particles, const st
     if (_collidingParticles.size() < 2) {
         return;
     }
-    _step.Slack = glm::length(settings.Gravity) * deltaSeconds * deltaSeconds;
+    _step.Slack = VE::GravityLimits::FindStepSlack(settings.Gravity, deltaSeconds);
 
     // From here on, only the particles that are searched.
     _chooseSearchedParticles(particles);

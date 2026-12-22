@@ -37,8 +37,7 @@ void BuildNodes(std::vector<BvhNode>& nodes, std::vector<Triangle>& triangles, c
         return;
     }
     // In halves, by where their centers are along the longest side of the box of the centers.
-    const auto size{upperCenter - lowerCenter};
-    const auto axis{size.x > size.y ? (size.x > size.z ? 0 : 2) : (size.y > size.z ? 1 : 2)};
+    const auto axis{Math::FindLargestComponent(upperCenter - lowerCenter)};
     const auto middle{first + count / 2};
     std::nth_element(triangles.begin() + first, triangles.begin() + middle, triangles.begin() + first + count,
                      [axis](const Triangle& one, const Triangle& other) { return one.Center[axis] < other.Center[axis]; });

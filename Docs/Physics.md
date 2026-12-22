@@ -22,7 +22,8 @@ A step is divided into substeps, and in each of them:
 4. the contacts of the substep set the velocities along their normals: as fast as the restitution says, and no faster.
 
 **Constants** (`Shaders/GlslShaders/Particles/ParticleConstants.h`, which both solvers, the shaders, `ParticleObjects` and the
-tests include: each number is written once):
+tests include: each number is written once). `VE::GravityLimits` makes of them, with the gravity and the time, the distances and
+the speeds that both solvers use:
 
 - `LeavingSubsteps`: leaving an overlap that was already there may add as much speed as the gravity gives in these many
   substeps (0.26 m/s with 10 substeps). Some is needed: the spheres of a pile at rest overlap a little, the more the

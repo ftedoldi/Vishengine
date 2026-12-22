@@ -1,6 +1,7 @@
 #include "ContactSolver.h"
 
 #include "Physics/Colliders/Solid.h"
+#include "Physics/Particles/GravityLimits.h"
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 
 #include <glm/geometric.hpp>
@@ -31,7 +32,7 @@ void ContactSolver::Solve(const ContactParticles particles, const FoundContacts 
     // How far a particle went in this substep by its motion: not what took it out of an overlap.
     const auto motionOf{[&](const uint32_t particle) { return velocities[particle] * substepSeconds + corrections[particle]; }};
     // And what leaving an overlap may add to it.
-    const auto allowance{VE::Particle::LeavingSubsteps * glm::length(settings.Gravity) * substepSeconds * substepSeconds};
+    const auto allowance{VE::GravityLimits::FindLeavingTravel(settings.Gravity, substepSeconds)};
 
     // Particle against particle: a distance constraint that only pushes.
     for (const auto [first, second, distance] : found.Pairs) {
@@ -113,7 +114,7 @@ void ContactSolver::Solve(const ContactParticles particles, const FoundContacts 
 void ContactSolver::SolveVelocities(const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses, const ParticleSolverSettings& settings,
                                     const float substepSeconds) {
     // Slower impacts do not bounce, so that what rests on the floor stays.
-    const auto restingSpeed{VE::Particle::RestingSubsteps * glm::length(settings.Gravity) * substepSeconds};
+    const auto restingSpeed{VE::GravityLimits::FindRestingSpeed(settings.Gravity, substepSeconds)};
     for (const auto& [first, second, normal, normalSpeedBefore, staticSpeed] : _touchingContacts) {
         const auto isStatic{second == StaticSide};
         const auto weightFirst{inverseMasses[first]};

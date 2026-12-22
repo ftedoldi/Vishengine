@@ -13,8 +13,7 @@ ParticleSolver::ParticleSolver(const ParticleSolverSettings settings) : _setting
 #pragma region Particles
 
 ParticleRange ParticleSolver::AddParticles(const std::span<const glm::vec3> positions, const std::span<const float> inverseMasses, const ParticleCollision collision) {
-    assert(positions.size() == inverseMasses.size() && !positions.empty() && collision.Radius >= 0.f && collision.SelfDistance >= 0.f);
-    assert(!(collision.WithEachOther && collision.SelfDistance > 0.f));
+    assert(positions.size() == inverseMasses.size() && !positions.empty() && collision.IsValid());
     const auto count{static_cast<uint32_t>(positions.size())};
     const ParticleRange range{.First = _allocateParticles(count), .Count = count};
     const auto group{collision.WithEachOther ? 0u : _nextGroup++};

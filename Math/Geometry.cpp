@@ -119,4 +119,11 @@ glm::vec3 FindClosestPointOnTriangle(const glm::vec3 point, const glm::vec3 a, c
 
 #pragma endregion
 
+glm::length_t FindLargestComponent(const glm::vec3 vector) {
+    if (vector.x > vector.y) {
+        return vector.x > vector.z ? 0 : 2;
+    }
+    return vector.y > vector.z ? 1 : 2;
+}
+
 }

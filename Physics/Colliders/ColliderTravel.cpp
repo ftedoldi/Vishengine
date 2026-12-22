@@ -1,6 +1,7 @@
 #include "ColliderTravel.h"
 
 #include "Math/Geometry.h"
+#include "Math/Rotation.h"
 
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -14,7 +15,7 @@ namespace {
 
 // The angle that a rotation turns by, in radians: the short way around.
 float FindAngle(const glm::quat from, const glm::quat to) {
-    const auto turn{to * glm::conjugate(from)};
+    const auto turn{Math::FindTurn(from, to)};
     return 2.f * std::asin(std::min(glm::length(glm::vec3{turn.x, turn.y, turn.z}), 1.f));
 }
 

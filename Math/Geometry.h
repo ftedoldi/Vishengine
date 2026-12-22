@@ -61,4 +61,11 @@ namespace Math {
 
 #pragma endregion
 
+/**
+ * \brief Finds the largest component of a vector, such as the axis along which a box is the longest.
+ * \param vector The vector. A negative component is less than a positive one.
+ * \return The index of the component: the last one, when several are as large.
+ */
+[[nodiscard]] glm::length_t FindLargestComponent(glm::vec3 vector);
+
 }

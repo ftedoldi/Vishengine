@@ -1,6 +1,7 @@
 // The solver against the physics it simulates: falling bodies, rods, springs, momentum.
 
 #include "Support/GlmTesting.h"
+#include "Support/ParticleTesting.h"
 
 #include "Physics/Constraints/ConstraintConstants.h"
 #include "Physics/Particles/ParticleSolver.h"
@@ -18,6 +19,16 @@
 #include <random>
 #include <span>
 #include <vector>
+
+using ParticleTesting::AddBlock;
+using ParticleTesting::AddTwoLayers;
+using ParticleTesting::AddUnevenBlock;
+using ParticleTesting::BlockMass;
+using ParticleTesting::BlockRadius;
+using ParticleTesting::ClosestTwo;
+using ParticleTesting::FastestSpeed;
+using ParticleTesting::FastestUp;
+using ParticleTesting::Slope;
 
 namespace {
 
@@ -614,54 +625,10 @@ TEST(ParticleSolver, ContactsNeverAddEnergy) {
 
 namespace {
 
-constexpr float BlockRadius{0.1f};
-
-constexpr float BlockMass{0.05f};
-
-// A block of spheres around center: sphere (x, y, z) is the one at x * counts.y * counts.z + y * counts.z + z.
-ParticleRange AddBlock(ParticleSolver& solver, const glm::vec3 center, const glm::uvec3 counts, const float spacing = 0.22f) {
-    std::vector<glm::vec3> positions{};
-    for (uint32_t x{0}; x < counts.x; ++x) {
-        for (uint32_t y{0}; y < counts.y; ++y) {
-            for (uint32_t z{0}; z < counts.z; ++z) {
-                positions.push_back(center + (glm::vec3{x, y, z} - (glm::vec3{counts} - 1.f) * 0.5f) * spacing);
-            }
-        }
-    }
-    return solver.AddParticles(positions, std::vector<float>(positions.size(), 1.f / BlockMass), {.Radius = BlockRadius, .WithEachOther = true});
-}
-
 void SetVelocities(ParticleSolver& solver, const ParticleRange range, const glm::vec3 velocity) {
     for (auto i{range.First}; i < range.First + range.Count; ++i) {
         solver.SetVelocity(i, velocity);
     }
-}
-
-float FastestUp(const ParticleSolver& solver, const ParticleRange range) {
-    auto fastest{0.f};
-    for (auto i{range.First}; i < range.First + range.Count; ++i) {
-        fastest = std::max(fastest, solver.GetVelocities()[i].y);
-    }
-    return fastest;
-}
-
-float FastestSpeed(const ParticleSolver& solver, const ParticleRange range) {
-    auto fastest{0.f};
-    for (auto i{range.First}; i < range.First + range.Count; ++i) {
-        fastest = std::max(fastest, glm::length(solver.GetVelocities()[i]));
-    }
-    return fastest;
-}
-
-// The distance between the two spheres of the range that are the closest.
-float ClosestTwo(const ParticleSolver& solver, const ParticleRange range) {
-    auto closest{1e9f};
-    for (auto i{range.First}; i < range.First + range.Count; ++i) {
-        for (auto j{i + 1}; j < range.First + range.Count; ++j) {
-            closest = std::min(closest, glm::distance(solver.GetPositions()[i], solver.GetPositions()[j]));
-        }
-    }
-    return closest;
 }
 
 }
@@ -725,18 +692,18 @@ TEST(ParticleSolver, WhatAnImpactLeavesOverlappingIsNotThrownBack) {
     solver.SetPlanes(std::vector{Floor});
     const auto column{AddBlock(solver, {0.f, 0.6f, 0.f}, {1, 6, 1}, 2.f * BlockRadius)};
     Simulate(solver, 1.f);
-    ASSERT_LT(FastestSpeed(solver, column), 0.05f);
+    ASSERT_LT(FastestSpeed(solver.GetVelocities(), column), 0.05f);
     const auto hammer{solver.AddParticle({0.f, 3.f, 0.f}, BlockMass, BlockRadius)};
     solver.SetVelocity(hammer, {0.f, -36.f, 0.f});
 
     auto fastestUp{0.f};
     for (int frame{0}; frame < 120; ++frame) {
         solver.Step(Step);
-        fastestUp = std::max({fastestUp, FastestUp(solver, column), solver.GetVelocities()[hammer].y});
+        fastestUp = std::max({fastestUp, FastestUp(solver.GetVelocities(), column), solver.GetVelocities()[hammer].y});
     }
     // Measured: 1.4 m/s, and 6 with the whole push counted as a motion.
     EXPECT_LT(fastestUp, 3.f);
-    EXPECT_LT(FastestSpeed(solver, column), 0.05f) << "at rest again";
+    EXPECT_LT(FastestSpeed(solver.GetVelocities(), column), 0.05f) << "at rest again";
     EXPECT_NEAR(solver.GetPositions()[hammer].y, BlockRadius * 13.f, 0.02f) << "on top of the column";
 }
 
@@ -748,7 +715,7 @@ TEST(ParticleSolver, ATallColumnRestsOnItsOwnWeight) {
     const auto column{AddBlock(solver, {0.f, 2.f, 0.f}, {1, 20, 1}, 2.f * BlockRadius)};
     Simulate(solver, 5.f);
     EXPECT_NEAR(solver.GetPositions()[column.First + 19].y, BlockRadius * 39.f, 0.02f);
-    EXPECT_LT(FastestSpeed(solver, column), 0.1f);
+    EXPECT_LT(FastestSpeed(solver.GetVelocities(), column), 0.1f);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -945,15 +912,15 @@ TEST(ParticleSolver, APlaneThatRisesThrowsAPileAtItsSpeed) {
         solver.Step(Step);
     }
     // Measured: 31.4 m/s, and 48.5 with every push out of an overlap counted as a motion.
-    EXPECT_GT(FastestUp(solver, pile), 27.f);
-    EXPECT_LT(FastestUp(solver, pile), 33.f);
+    EXPECT_GT(FastestUp(solver.GetVelocities(), pile), 27.f);
+    EXPECT_LT(FastestUp(solver.GetVelocities(), pile), 33.f);
 
     // They fly for 6 seconds, and once they are back they stay down.
     Simulate(solver, 8.f);
     auto fastestUp{0.f};
     for (int frame{0}; frame < 240; ++frame) {
         solver.Step(Step);
-        fastestUp = std::max(fastestUp, FastestUp(solver, pile));
+        fastestUp = std::max(fastestUp, FastestUp(solver.GetVelocities(), pile));
     }
     // Measured: 0.0002 m/s. It was 33 m/s: the ones that landed threw the ones that lay there, again and again.
     EXPECT_LT(fastestUp, 1.f);
@@ -969,7 +936,7 @@ TEST(ParticleSolver, APlanePutAtOnceTakesOutWhatIsUnderItWithoutThrowingIt) {
     auto fastestUp{0.f};
     for (int frame{0}; frame < 240; ++frame) {
         solver.Step(Step);
-        fastestUp = std::max(fastestUp, FastestUp(solver, pile));
+        fastestUp = std::max(fastestUp, FastestUp(solver.GetVelocities(), pile));
     }
     for (auto i{pile.First}; i < pile.First + pile.Count; ++i) {
         ASSERT_GE(solver.GetPositions()[i].y, 2.f + BlockRadius - 1e-3f);
@@ -977,7 +944,7 @@ TEST(ParticleSolver, APlanePutAtOnceTakesOutWhatIsUnderItWithoutThrowingIt) {
     // Measured: 2.8 m/s, while the 54 spheres that the plane left in a single layer make room for each other. 50 m/s with every push
     // counted as a motion.
     EXPECT_LT(fastestUp, 5.f);
-    EXPECT_GT(ClosestTwo(solver, pile), 0.19f) << "out of each other again";
+    EXPECT_GT(ClosestTwo(solver.GetPositions(), pile), 0.19f) << "out of each other again";
 }
 
 TEST(ParticleSolver, TwoSpheresInTheSamePlaceAreTakenApart) {
@@ -1207,27 +1174,6 @@ TEST(ParticleSolver, ConstraintsAddedAndRemovedBetweenTwoStepsAreTheOnesThatAreS
 // Objects that are kept out of themselves
 // ---------------------------------------------------------------------------------------------------------------------
 
-namespace {
-
-// Two layers of side * side particles, 10 cm apart in each, the upper one over the lower one: a single object, as a cloth
-// folded in two without its threads. The particles of the lower layer are fixed; the upper one is the second half of the range.
-template<typename Solver>
-ParticleRange AddTwoLayers(Solver& solver, const float lowerHeight, const float upperHeight, const uint32_t side, const ParticleCollision collision) {
-    std::vector<glm::vec3> positions{};
-    std::vector<float> inverseMasses{};
-    for (const auto height : {lowerHeight, upperHeight}) {
-        for (uint32_t x{0}; x < side; ++x) {
-            for (uint32_t z{0}; z < side; ++z) {
-                positions.emplace_back(0.1f * static_cast<float>(x), height, 0.1f * static_cast<float>(z));
-                inverseMasses.push_back(height == lowerHeight ? 0.f : 100.f);
-            }
-        }
-    }
-    return solver.AddParticles(positions, inverseMasses, collision);
-}
-
-}
-
 TEST(ParticleSolver, TheParticlesOfAnObjectAreKeptApartByItsSelfDistance) {
     ParticleSolver solver{WithoutGravity()};
     // 30 cm apart when the object is at rest, and coming together.
@@ -1419,32 +1365,6 @@ TEST(ParticleSolver, WhatTakesThePlaceOfAnObjectKeptOutOfItselfIsNot) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Friction
 // ---------------------------------------------------------------------------------------------------------------------
-
-namespace {
-
-// A plane through the origin that goes down towards +X, by this many degrees.
-Plane Slope(const float degrees) {
-    return {.Normal = {std::sin(glm::radians(degrees)), std::cos(glm::radians(degrees)), 0.f}, .Distance = 0.f};
-}
-
-// A block of spheres of 10 cm that collide with everything, a little out of order so that they do not stay in columns: the
-// lowest ones a little over the floor.
-template<typename Solver>
-ParticleRange AddUnevenBlock(Solver& solver, const glm::uvec3 counts) {
-    std::mt19937 random{7};
-    std::uniform_real_distribution<float> jitter{-0.02f, 0.02f};
-    std::vector<glm::vec3> positions{};
-    for (uint32_t x{0}; x < counts.x; ++x) {
-        for (uint32_t y{0}; y < counts.y; ++y) {
-            for (uint32_t z{0}; z < counts.z; ++z) {
-                positions.emplace_back(static_cast<float>(x) * 0.22f + jitter(random), 0.15f + static_cast<float>(y) * 0.22f, static_cast<float>(z) * 0.22f + jitter(random));
-            }
-        }
-    }
-    return solver.AddParticles(positions, std::vector<float>(positions.size(), 20.f), {.Radius = 0.1f, .WithEachOther = true});
-}
-
-}
 
 TEST(ParticleSolver, WhatSlidesOnAFloorStopsWhereTheFrictionSays) {
     ParticleSolver solver{{.Friction = 0.5f}};

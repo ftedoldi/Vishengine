@@ -1,5 +1,7 @@
 #include "MovingSolids.h"
 
+#include "Math/Rotation.h"
+
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -12,11 +14,7 @@ using SolidTraits = VE::Kinematic::Traits<Solid>;
 
 // The axis that a solid turns around to go from a rotation to another, as long as the angle it turns by: the shorter way round.
 glm::vec3 TurnBetween(const glm::quat from, const glm::quat to) {
-    auto turn{to * glm::conjugate(from)};
-    // The two quaternions of a rotation: the one of the turn of less than half a round.
-    if (turn.w < 0.f) {
-        turn = -turn;
-    }
+    const auto turn{Math::FindTurn(from, to)};
     const glm::vec3 axis{turn.x, turn.y, turn.z};
     const auto sine{glm::length(axis)};
     // No turn, or one so small that its axis is only rounding.

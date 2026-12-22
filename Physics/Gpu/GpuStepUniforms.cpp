@@ -1,8 +1,6 @@
 #include "GpuStepUniforms.h"
 
-#include "Shaders/GlslShaders/Particles/ParticleConstants.h"
-
-#include <glm/geometric.hpp>
+#include "Physics/Particles/GravityLimits.h"
 
 namespace {
 
@@ -13,16 +11,15 @@ constexpr float LeavingShare{0.25f};
 
 GpuStepUniforms MakeStepUniforms(const ParticleSolverSettings& settings, const float deltaSeconds) {
     const float substepSeconds{deltaSeconds / static_cast<float>(settings.Substeps)};
-    const float gravity{glm::length(settings.Gravity)};
-    const float allowance{VE::Particle::LeavingSubsteps * gravity * substepSeconds * substepSeconds};
+    const float allowance{VE::GravityLimits::FindLeavingTravel(settings.Gravity, substepSeconds)};
     return {.Gravity = settings.Gravity,
             .SubstepSeconds = substepSeconds,
             .InverseSubstepSquared = 1.f / (substepSeconds * substepSeconds),
             .Allowance = allowance,
-            .RestingSpeed = VE::Particle::RestingSubsteps * gravity * substepSeconds,
+            .RestingSpeed = VE::GravityLimits::FindRestingSpeed(settings.Gravity, substepSeconds),
             .Restitution = settings.Restitution,
             .Friction = settings.Friction,
             .LeavingLimit = LeavingShare * allowance,
             .StepSeconds = deltaSeconds,
-            .StepSlack = gravity * deltaSeconds * deltaSeconds};
+            .StepSlack = VE::GravityLimits::FindStepSlack(settings.Gravity, deltaSeconds)};
 }
