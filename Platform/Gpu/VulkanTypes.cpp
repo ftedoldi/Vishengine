@@ -1,11 +1,6 @@
 #include "VulkanTypes.h"
 
 #include "Platform/Gpu/GpuBindings.h"
-#include "Platform/Gpu/GpuBuffer.h"
-#include "Platform/Gpu/GpuFormat.h"
-#include "Platform/Gpu/GpuImage.h"
-#include "Platform/Gpu/GpuPipeline.h"
-#include "Platform/Gpu/GpuSampler.h"
 
 #include <utility>
 

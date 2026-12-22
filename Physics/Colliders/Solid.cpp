@@ -1,7 +1,5 @@
 #include "Solid.h"
 
-#include "Physics/Colliders/TriangleBvh.h"
-
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 

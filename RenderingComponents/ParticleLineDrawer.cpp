@@ -2,9 +2,6 @@
 
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
-#include "Platform/Gpu/GpuPipeline.h"
-#include "Resources/ParticleLines.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <cstddef>

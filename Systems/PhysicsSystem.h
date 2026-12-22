@@ -2,10 +2,15 @@
 
 #include "Components/Physics/ParticleBody.h"
 #include "AssetStores/Handle.h"
+#include "AssetStores/MeshAsset.h"
+#include "AssetStores/MeshStore.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Plane.h"
 #include "Physics/Colliders/MovingSolids.h"
+#include "Physics/Colliders/TriangleBvh.h"
+#include "Physics/Gpu/GpuParticleSolver.h"
 #include "Physics/Particles/ParticleSolver.h"
+#include "Resources/PhysicsSettings.h"
 
 #include <entt/entt.hpp>
 #include <glm/vec3.hpp>
@@ -14,12 +19,6 @@
 #include <memory>
 #include <span>
 #include <vector>
-
-class GpuParticleSolver;
-class MeshStore;
-class TriangleBvh;
-struct MeshAsset;
-struct PhysicsSettings;
 
 // Simulates Rope, Cloth and LooseParticles in fixed steps, against the colliders. Objects are on the CPU solver, or on the GPU
 // one when they ask for it (IsOnGpu). Runs before TransformSystem. See Docs/Physics.md.

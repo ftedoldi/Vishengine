@@ -1,14 +1,13 @@
 #pragma once
 
 #include "Coordinates/Transform.h"
+#include "Core/ThreadPool.h"
 
 #include "entt/entt.hpp"
 
 #include <concepts>
 #include <cstddef>
 #include <vector>
-
-class ThreadPool;
 
 // Computes the world transforms. With a thread pool, large updates are split among its threads.
 // reads: RelativeTransform, Relationship, MeshNode, DirectionalLight

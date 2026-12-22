@@ -1,18 +1,17 @@
 #pragma once
 
 #include "Platform/Gpu/GpuConstants.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Gpu/GpuImage.h"
 #include "Platform/Gpu/VulkanHandles.h"
+
+#include <GLFW/glfw3.h>
 
 #include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
-
-struct GLFWwindow;
-
-class GpuDevice;
 
 /// @brief Whether showing an image waits for the display.
 enum class GpuVSync : uint8_t {

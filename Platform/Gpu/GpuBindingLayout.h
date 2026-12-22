@@ -1,13 +1,12 @@
 #pragma once
 
+#include "Platform/Gpu/GpuPipeline.h"
 #include "Platform/Gpu/VulkanHandles.h"
 
 #include <vulkan/vulkan_core.h>
 
 #include <cstddef>
 #include <span>
-
-enum class GpuPipelineKind : uint8_t;
 
 /// @brief What the shaders of every pipeline find, and where: the resources at the numbers of Bindings.h, and 128 bytes of push constants.
 class GpuBindingLayout {

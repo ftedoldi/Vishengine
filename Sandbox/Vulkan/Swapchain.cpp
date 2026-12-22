@@ -1,7 +1,6 @@
 #include "Swapchain.h"
 
 #include "Check.h"
-#include "Context.h"
 #include "Core/Log.h"
 
 #include <vulkan/vk_enum_string_helper.h>

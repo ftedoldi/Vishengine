@@ -1,12 +1,11 @@
 #pragma once
 
 #include "Coordinates/Transform.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuPipeline.h"
+#include "Resources/ParticleLines.h"
 
 #include <glm/glm.hpp>
-
-class GpuDevice;
-class GpuPipeline;
-struct ParticleLines;
 
 /// @brief Draws the debug lines of the particles that are in buffers of the GPU into the framebuffer that is bound. See ParticleLines.
 class ParticleLineDrawer {

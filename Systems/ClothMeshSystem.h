@@ -1,8 +1,13 @@
 #pragma once
 
 #include "AssetStores/Handle.h"
+#include "AssetStores/MaterialStore.h"
+#include "AssetStores/MeshAsset.h"
+#include "AssetStores/MeshStore.h"
 #include "Components/Physics/Cloth.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "RenderingComponents/ClothVertexWriter.h"
+#include "Resources/ClothShapes.h"
 
 #include <entt/entt.hpp>
 #include <glm/vec3.hpp>
@@ -11,12 +16,6 @@
 #include <filesystem>
 #include <optional>
 #include <vector>
-
-class GpuDevice;
-class MaterialStore;
-class MeshStore;
-struct ClothShapes;
-struct MeshAsset;
 
 // Draws the cloths. It makes each a mesh node, with a grid of triangles that has a vertex for each particle and a two-sided material,
 // and at every frame moves the vertices where ClothShapes says the particles are, with the normals of the surface they make. The

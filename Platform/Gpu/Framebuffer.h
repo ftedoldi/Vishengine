@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Gpu/GpuImage.h"
 
@@ -9,8 +10,6 @@
 #include <cstdint>
 #include <optional>
 #include <vector>
-
-class GpuDevice;
 
 /// @brief The images of a framebuffer, by their formats. The shaders can read each of them.
 struct FramebufferSpec {

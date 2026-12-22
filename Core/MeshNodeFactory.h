@@ -1,14 +1,13 @@
 #pragma once
 
 #include "AssetStores/Handle.h"
+#include "AssetStores/MaterialAsset.h"
+#include "AssetStores/MeshAsset.h"
+#include "AssetStores/MeshStore.h"
 
 #include <entt/entt.hpp>
 
 #include <span>
-
-struct MaterialAsset;
-struct MeshAsset;
-class MeshStore;
 
 // The only place that knows which components a visible object is made of: a node in the hierarchy, with a transform and a box,
 // and the mesh entities that draw it (see MeshNode). The models are loaded with it, and the scenes made from code too.

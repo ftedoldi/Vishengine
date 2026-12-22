@@ -1,12 +1,11 @@
 #pragma once
 
 #include "Platform/EnumFlags.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Gpu/VulkanMemory.h"
 
 #include <cstdint>
-
-class GpuDevice;
 
 /// @brief What an image is used for. It can always be copied from and to.
 enum class GpuImageUsage : uint32_t {

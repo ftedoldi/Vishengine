@@ -1,14 +1,13 @@
 #pragma once
 
 #include "AssetStores/Handle.h"
+#include "Platform/Gpu/Framebuffer.h"
 
 #include "entt/entt.hpp"
 
 #include <bitset>
 #include <cstdint>
 #include <initializer_list>
-
-class Framebuffer;
 
 // What can be drawn: each layer is drawn by a system.
 enum class RenderLayer : uint8_t {

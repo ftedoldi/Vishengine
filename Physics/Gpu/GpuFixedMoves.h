@@ -1,7 +1,9 @@
 #pragma once
 
+#include "Physics/Gpu/GpuParticleBuffers.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
 
 #include <glm/vec3.hpp>
@@ -9,9 +11,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <vector>
-
-class GpuDevice;
-class GpuParticleBuffers;
 
 /// @brief The fixed particles of a GpuParticleSolver that go somewhere during the next step: what they hold is pulled at their velocity.
 class GpuFixedMoves {

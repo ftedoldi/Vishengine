@@ -1,7 +1,6 @@
 #include "Buffer.h"
 
 #include "Check.h"
-#include "Context.h"
 
 #include <stdexcept>
 

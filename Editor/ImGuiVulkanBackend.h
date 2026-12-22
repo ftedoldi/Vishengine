@@ -1,8 +1,8 @@
 #pragma once
 
-#include <vulkan/vulkan_core.h>
+#include "Platform/Gpu/GpuDevice.h"
 
-class GpuDevice;
+#include <vulkan/vulkan_core.h>
 
 /// @brief The part of ImGui that draws with Vulkan. It lives inside an ImGui context.
 namespace ImGuiVulkanBackend {

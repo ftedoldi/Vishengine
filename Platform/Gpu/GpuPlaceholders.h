@@ -1,11 +1,10 @@
 #pragma once
 
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuImageLayouts.h"
 #include "Platform/Gpu/GpuImageRef.h"
+#include "Platform/Gpu/GpuSampler.h"
 #include "Platform/Gpu/VulkanMemory.h"
-
-class GpuDevice;
-class GpuImageLayouts;
-struct GpuSamplerDesc;
 
 /// @brief What the numbers of the shaders hold while nothing is bound to them: a buffer of zeros, a white texel, a far depth.
 class GpuPlaceholders {

@@ -3,8 +3,6 @@
 #include "Editor/EditorTheme.h"
 #include "Editor/ImGuiVulkanBackend.h"
 #include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
-#include "Platform/Gpu/GpuSwapchain.h"
 #include "Platform/Gpu/VulkanTypes.h"
 #include "Platform/Paths.h"
 

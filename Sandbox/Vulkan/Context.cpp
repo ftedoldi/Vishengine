@@ -3,8 +3,6 @@
 #include "Check.h"
 #include "Core/Log.h"
 
-#include <GLFW/glfw3.h>
-
 #include <algorithm>
 #include <array>
 #include <optional>

@@ -2,7 +2,6 @@
 
 #include "Physics/Gpu/GpuParticleConstants.h"
 #include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <glm/vec4.hpp>

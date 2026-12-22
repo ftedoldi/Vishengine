@@ -1,6 +1,5 @@
 #include "MeshNodeFactory.h"
 
-#include "AssetStores/MeshStore.h"
 #include "Components/BoundingBox.h"
 #include "Components/Material.h"
 #include "Components/Mesh.h"

@@ -1,6 +1,5 @@
 #include "ImGuiVulkanBackend.h"
 
-#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/VulkanCheck.h"
 
 #include "backends/imgui_impl_vulkan.h"

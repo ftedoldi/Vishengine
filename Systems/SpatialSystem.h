@@ -1,12 +1,11 @@
 #pragma once
 
+#include "Core/ThreadPool.h"
 #include "DataStructures/Box.h"
 
 #include <entt/entt.hpp>
 
 #include <vector>
-
-class ThreadPool;
 
 // Keeps the octree in sync with the scene. (The destroyed entities leave it right away, see RegistryBindings.)
 // Only the applications that query the octree run it: the editor, to pick what has no mesh. A game does not pay for it.

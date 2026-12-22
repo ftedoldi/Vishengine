@@ -1,7 +1,6 @@
 #include "GraphicsPipeline.h"
 
 #include "Check.h"
-#include "Context.h"
 #include "ShaderModule.h"
 
 #include <array>

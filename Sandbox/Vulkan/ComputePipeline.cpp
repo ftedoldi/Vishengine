@@ -1,7 +1,6 @@
 #include "ComputePipeline.h"
 
 #include "Check.h"
-#include "Context.h"
 #include "ShaderModule.h"
 
 ComputePipeline::ComputePipeline(const Context& context, const VkDescriptorSetLayout descriptorSetLayout, const std::string_view shaderFile,

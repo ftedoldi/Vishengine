@@ -1,15 +1,14 @@
 #pragma once
 
+#include "Physics/Colliders/TriangleBvh.h"
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 
 #include <glm/vec4.hpp>
 
 #include <cstdint>
 #include <utility>
 #include <vector>
-
-class GpuDevice;
-class TriangleBvh;
 
 /// @brief The trees of the meshes that particles collide with, one after the other in two buffers of the GPU. None is ever removed.
 class GpuTriangleTrees {

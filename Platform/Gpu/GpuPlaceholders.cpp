@@ -1,10 +1,7 @@
 #include "GpuPlaceholders.h"
 
 #include "Platform/Gpu/GpuBuffer.h"
-#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuImage.h"
-#include "Platform/Gpu/GpuImageLayouts.h"
-#include "Platform/Gpu/GpuSampler.h"
 #include "Platform/Gpu/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>

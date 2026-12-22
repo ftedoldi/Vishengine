@@ -1,7 +1,5 @@
 #include "GpuRenderTarget.h"
 
-#include "Platform/Gpu/GpuImage.h"
-#include "Platform/Gpu/GpuImageLayouts.h"
 #include "Platform/Gpu/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>

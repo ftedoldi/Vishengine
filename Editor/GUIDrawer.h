@@ -2,6 +2,8 @@
 
 #include "Editor/EditorLayer.h"
 #include "Editor/ImageTextures.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuSwapchain.h"
 #include "RenderingComponents/FramebufferStore.h"
 
 #include "GLFW/glfw3.h"
@@ -9,9 +11,6 @@
 
 #include <filesystem>
 #include <string>
-
-class GpuDevice;
-class GpuSwapchain;
 
 /// @brief Owns the ImGui context, and draws the user interface of the editor over the frame.
 class GUIDrawer {

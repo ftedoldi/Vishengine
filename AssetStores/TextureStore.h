@@ -1,19 +1,17 @@
 #pragma once
 
+#include "Platform/Gpu/GpuDevice.h"
 #include "SlotMap.h"
 #include "Texture.h"
 
 #include <ankerl/unordered_dense.h>
+#include <assimp/texture.h>
 
 #include <concepts>
 #include <cstddef>
 #include <filesystem>
 #include <string>
 #include <string_view>
-
-struct aiTexture;
-
-class GpuDevice;
 
 // Owns the textures: each image is loaded once, whatever uses it and however many times it is imported.
 class TextureStore {

@@ -1,11 +1,10 @@
 #pragma once
 
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/VulkanMemory.h"
 
 #include <cstddef>
 #include <span>
-
-class GpuDevice;
 
 /// @brief Memory that the GPU copies to and the CPU reads: where what is read back arrives. It only grows.
 class GpuHostBuffer {

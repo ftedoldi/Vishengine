@@ -1,10 +1,10 @@
 #pragma once
 
+#include "Context.h"
+
 #include <vulkan/vulkan.h>
 
 #include <vector>
-
-class Context;
 
 // The images that are shown in the window, and a view of each. OpenGL has them in the default framebuffer of the window
 // (glfwSwapBuffers, Core/Window.cpp); Vulkan has the program make them, and again when the window changes size.

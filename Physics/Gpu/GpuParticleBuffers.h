@@ -3,6 +3,7 @@
 #include "Physics/Gpu/GpuParticleMirror.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 
 #include <glm/vec3.hpp>
 
@@ -10,8 +11,6 @@
 #include <cstdint>
 #include <span>
 #include <vector>
-
-class GpuDevice;
 
 /// @brief The particles of a GpuParticleSolver in buffers of the GPU, an element for each place, and what the CPU knows of them.
 class GpuParticleBuffers {

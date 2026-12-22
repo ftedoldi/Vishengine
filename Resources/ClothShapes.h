@@ -1,12 +1,12 @@
 #pragma once
 
+#include "Platform/Gpu/GpuBuffer.h"
+
 #include <entt/entt.hpp>
 #include <glm/vec3.hpp>
 
 #include <cstdint>
 #include <vector>
-
-class GpuBuffer;
 
 // Where the particles of the cloths are drawn in this frame: between the last two steps of the physics. Written from scratch by
 // PhysicsSystem at every update; read by ClothMeshSystem, which moves the vertices of their meshes there.

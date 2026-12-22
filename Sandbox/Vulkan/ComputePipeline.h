@@ -1,11 +1,11 @@
 #pragma once
 
+#include "Context.h"
+
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
 #include <string_view>
-
-class Context;
 
 // A compute shader and what it reads: no fixed state, as there is nothing to draw. OpenGL has a program of one shader for it
 // (glDispatchCompute, Physics/Gpu/GpuParticleShaders.cpp:14).

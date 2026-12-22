@@ -1,13 +1,14 @@
 #pragma once
 
-#include "Platform/Gpu/VulkanForward.h"
+#include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Gpu/VulkanHandles.h"
+
+#include <vk_mem_alloc.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 
-enum class GpuFormat : uint8_t;
 struct GpuImageSpec;
 
 namespace VE::Vulkan {

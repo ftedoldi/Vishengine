@@ -1,9 +1,11 @@
 #pragma once
 
-#include "Platform/Gpu/VulkanForward.h"
+#include <vulkan/vulkan_core.h>
 
 #include <memory>
 #include <type_traits>
+
+static_assert(sizeof(void*) == 8, "on 32 bits the handles of Vulkan are integers, all of the same type");
 
 namespace VE::Vulkan {
 

@@ -3,13 +3,12 @@
 #include "Physics/Constraints/ColoredConstraints.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
 
 #include <cstdint>
 #include <filesystem>
 #include <span>
-
-class GpuDevice;
 
 /// @brief The distance constraints of a GpuParticleSolver, solved on the GPU a color at a time. See ColoredConstraints.
 class GpuConstraints {

@@ -2,6 +2,7 @@
 
 #include "DataStructures/Box.h"
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
 #include "Platform/Gpu/GpuReadRequest.h"
 
@@ -12,8 +13,6 @@
 #include <filesystem>
 #include <span>
 #include <vector>
-
-class GpuDevice;
 
 /// @brief A cloth for ClothVertexWriter to write, as the shader reads it.
 struct ClothToWrite {

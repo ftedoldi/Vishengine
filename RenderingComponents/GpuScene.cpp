@@ -3,9 +3,7 @@
 #include "Components/Material.h"
 #include "Components/Mesh.h"
 #include "Components/Transforms/WorldTransform.h"
-#include "DataStructures/Frustum.h"
 #include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <algorithm>

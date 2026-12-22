@@ -1,18 +1,14 @@
 #pragma once
 
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuFormat.h"
+#include "Platform/Gpu/GpuImage.h"
+#include "Platform/Gpu/GpuPipeline.h"
+#include "Platform/Gpu/GpuSampler.h"
+
 #include <vulkan/vulkan_core.h>
 
 #include <cstdint>
-
-enum class GpuBufferUsage : uint32_t;
-enum class GpuFormat : uint8_t;
-enum class GpuImageUsage : uint32_t;
-enum class GpuPipelineKind : uint8_t;
-enum class GpuTopology : uint8_t;
-enum class GpuVertexFormat : uint8_t;
-enum class TextureBorder : uint8_t;
-enum class TextureFilter : uint8_t;
-enum class TextureWrap : uint8_t;
 
 /// @brief The words of the engine in the ones of Vulkan.
 namespace VE::Vulkan {

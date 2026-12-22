@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "RenderingComponents/SceneData.h"
 
 #include <entt/entt.hpp>
@@ -8,8 +9,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
-
-class GpuDevice;
 
 /// @brief The entities that a scene draws, one after the other in a buffer of the GPU. Only the ones that changed are sent.
 class SceneInstances {

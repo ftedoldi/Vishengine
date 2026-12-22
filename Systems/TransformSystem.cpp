@@ -8,7 +8,6 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/Transform.h"
-#include "Core/ThreadPool.h"
 #include "Resources/TransformChanges.h"
 
 #include <algorithm>

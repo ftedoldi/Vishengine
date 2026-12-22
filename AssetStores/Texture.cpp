@@ -1,15 +1,11 @@
 #include "Texture.h"
 
-#include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Paths.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 // File names are UTF-8 on Windows too.
 #define STBI_WINDOWS_UTF8
 #include "stb_image.h"
-
-#include <assimp/texture.h>
 
 #include <algorithm>
 #include <bit>

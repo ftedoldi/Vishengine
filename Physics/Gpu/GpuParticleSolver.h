@@ -10,6 +10,7 @@
 #include "Physics/Particles/ParticleRange.h"
 #include "Physics/Particles/ParticleSolver.h"
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
 
 #include <glm/gtc/quaternion.hpp>
@@ -20,8 +21,6 @@
 #include <filesystem>
 #include <span>
 #include <vector>
-
-class GpuDevice;
 
 /// @brief The ParticleSolver on the GPU: the same simulation, whose positions are read back only when they are asked for. See Docs/Physics.md.
 class GpuParticleSolver {

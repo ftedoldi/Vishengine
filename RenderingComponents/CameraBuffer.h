@@ -2,10 +2,9 @@
 
 #include "Coordinates/Transform.h"
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 
 #include <glm/mat4x4.hpp>
-
-class GpuDevice;
 
 /// @brief The camera that the shaders draw with: see Camera.glsl.
 class CameraBuffer {

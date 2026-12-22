@@ -1,16 +1,15 @@
 #pragma once
 
-#include "Platform/Gpu/VulkanForward.h"
+#include "Platform/Gpu/GpuBindingLayout.h"
+#include "Platform/Gpu/GpuPipeline.h"
 #include "Shaders/PushConstants.h"
+
+#include <vulkan/vulkan_core.h>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
-
-class GpuBindingLayout;
-class GpuPipeline;
-enum class GpuPipelineKind : uint8_t;
 
 /// @brief The pipeline of the next draws, the one of the next dispatches, and their push constants. They stay in the next command buffer.
 class GpuPipelineState {

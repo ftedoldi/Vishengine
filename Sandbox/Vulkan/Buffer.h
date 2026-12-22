@@ -1,8 +1,8 @@
 #pragma once
 
-#include <vulkan/vulkan.h>
+#include "Context.h"
 
-class Context;
+#include <vulkan/vulkan.h>
 
 // A block of GPU memory that the shaders read and write, and the CPU does not touch. OpenGL has it in GlBuffer (Platform/GlBuffer.h):
 // the buffer and its memory are one object there, and two in Vulkan.

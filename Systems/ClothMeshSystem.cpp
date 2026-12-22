@@ -1,14 +1,11 @@
 #include "ClothMeshSystem.h"
 
-#include "AssetStores/MaterialStore.h"
 #include "AssetStores/MeshShapes.h"
-#include "AssetStores/MeshStore.h"
 #include "Components/BoundingBox.h"
 #include "Components/ClothMesh.h"
 #include "Components/MeshNode.h"
 #include "Core/MeshNodeFactory.h"
 #include "Core/TransformUtils.h"
-#include "Resources/ClothShapes.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>

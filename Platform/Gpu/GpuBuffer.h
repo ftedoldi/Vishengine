@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Platform/EnumFlags.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/VulkanMemory.h"
 
 #include <cstddef>
@@ -8,8 +9,6 @@
 #include <ranges>
 #include <span>
 #include <type_traits>
-
-class GpuDevice;
 
 /// @brief What a buffer is used for. It can always be copied from and to.
 enum class GpuBufferUsage : uint32_t {

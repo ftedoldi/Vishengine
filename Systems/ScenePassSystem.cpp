@@ -8,7 +8,6 @@
 #include "Components/Transforms/WorldTransform.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
 #include "RenderingComponents/RenderPasses.h"
 #include "Shaders/GlslShaders/Bindings.h"
 

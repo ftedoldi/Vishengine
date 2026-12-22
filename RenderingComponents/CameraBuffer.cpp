@@ -1,7 +1,6 @@
 #include "CameraBuffer.h"
 
 #include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <span>

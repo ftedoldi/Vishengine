@@ -1,8 +1,8 @@
 #pragma once
 
-#include <vulkan/vulkan.h>
+#include "Context.h"
 
-class Context;
+#include <vulkan/vulkan.h>
 
 // The shaders of a draw and all the state it is made with, as one object. OpenGL keeps that state in the context, set by glEnable and
 // the like before each draw (Core/Window.cpp:105-109), and has a program for the shaders (Shaders/Shader.cpp).

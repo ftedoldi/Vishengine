@@ -1,7 +1,5 @@
 #include "GpuStagingMemory.h"
 
-#include "Platform/Gpu/GpuDevice.h"
-
 #include <algorithm>
 #include <cstring>
 #include <functional>

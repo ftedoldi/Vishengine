@@ -1,10 +1,10 @@
 #pragma once
 
+#include "Platform/Gpu/GpuBuffer.h"
+
 #include <glm/vec3.hpp>
 
 #include <cstdint>
-
-class GpuBuffer;
 
 // The debug lines of the particles that are in buffers of the GPU, drawn from there in the views with the DebugLines layer: a line along
 // each distance constraint, a cross on each particle that collides. Written by PhysicsSystem at every update; read by DebugPassSystem.

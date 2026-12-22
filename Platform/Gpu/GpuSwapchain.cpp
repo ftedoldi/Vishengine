@@ -2,13 +2,10 @@
 
 #include "Core/Log.h"
 #include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/VulkanCalls.h"
 #include "Platform/Gpu/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>
-
-#include <GLFW/glfw3.h>
 
 #include <algorithm>
 #include <limits>

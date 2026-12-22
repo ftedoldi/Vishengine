@@ -1,8 +1,6 @@
 #include "GpuReadRequest.h"
 
-#include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
 
 #include <cassert>
 

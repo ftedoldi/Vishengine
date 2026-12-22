@@ -1,8 +1,5 @@
 #include "GpuShaderBindings.h"
 
-#include "Platform/Gpu/GpuBindingLayout.h"
-#include "Platform/Gpu/GpuPipeline.h"
-#include "Platform/Gpu/GpuPlaceholders.h"
 #include "Platform/Gpu/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>

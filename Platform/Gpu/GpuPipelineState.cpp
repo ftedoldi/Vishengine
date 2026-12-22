@@ -1,7 +1,5 @@
 #include "GpuPipelineState.h"
 
-#include "Platform/Gpu/GpuBindingLayout.h"
-#include "Platform/Gpu/GpuPipeline.h"
 #include "Platform/Gpu/VulkanTypes.h"
 
 #include <vulkan/vulkan.h>

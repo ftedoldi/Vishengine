@@ -1,11 +1,11 @@
 #pragma once
 
+#include "Physics/Colliders/TriangleBvh.h"
+
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 
 #include <variant>
-
-class TriangleBvh;
 
 #pragma region Shapes
 

@@ -1,28 +1,26 @@
 #pragma once
 
+#include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuBufferHazards.h"
 #include "Platform/Gpu/GpuConstants.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuHostBuffer.h"
+#include "Platform/Gpu/GpuImage.h"
 #include "Platform/Gpu/GpuImageLayouts.h"
+#include "Platform/Gpu/GpuPipeline.h"
 #include "Platform/Gpu/GpuPipelineState.h"
 #include "Platform/Gpu/GpuPlaceholders.h"
 #include "Platform/Gpu/GpuRasterState.h"
 #include "Platform/Gpu/GpuRenderTarget.h"
 #include "Platform/Gpu/GpuSampler.h"
 #include "Platform/Gpu/GpuShaderBindings.h"
+#include "Platform/Gpu/GpuStagingMemory.h"
 #include "Platform/Gpu/GpuVertexBindings.h"
 #include "Shaders/PushConstants.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <span>
-
-class GpuBuffer;
-class GpuDevice;
-class GpuImage;
-class GpuPipeline;
-class GpuStagingMemory;
-struct GpuStagedBytes;
 
 /// @brief What the recorder did since the device was made, and what it holds: for the tests, and for a look at what a frame costs.
 struct GpuCommandStatistics {

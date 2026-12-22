@@ -1,6 +1,9 @@
 #pragma once
 
+#include "DataStructures/Frustum.h"
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuPipeline.h"
 #include "RenderingComponents/SceneDrawables.h"
 #include "RenderingComponents/SceneDrawList.h"
 #include "RenderingComponents/SceneInstances.h"
@@ -13,10 +16,6 @@
 #include <cstdint>
 #include <optional>
 #include <vector>
-
-class GpuDevice;
-class GpuPipeline;
-struct Frustum;
 
 /// @brief The entities with a Mesh, a Material and a WorldTransform, mirrored on the GPU, which decides for each view what to draw.
 /// @note It follows the signals of the registry: the components must be changed with registry.patch() or replace().

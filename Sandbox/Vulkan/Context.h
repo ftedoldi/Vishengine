@@ -2,9 +2,9 @@
 
 #include <vulkan/vulkan.h>
 
-#include <cstdint>
+#include <GLFW/glfw3.h>
 
-struct GLFWwindow;
+#include <cstdint>
 
 // What Vulkan needs before anything is drawn: the instance, the surface, the GPU, the device and its queue. OpenGL has all of it
 // inside the context that GLFW makes (Core/Window.cpp). See "Phase 0b" in Docs/Vulkan.md.

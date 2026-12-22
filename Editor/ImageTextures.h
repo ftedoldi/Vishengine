@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuImage.h"
 
 #include "imgui.h"
@@ -7,8 +8,6 @@
 #include <vulkan/vulkan_core.h>
 
 #include <cstdint>
-
-class GpuDevice;
 
 /// @brief The images of the GPU as ImGui::Image() shows them.
 class ImageTextures {

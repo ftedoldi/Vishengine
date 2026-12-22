@@ -1,11 +1,11 @@
 #pragma once
 
 #include "Platform/Gpu/GpuFormat.h"
-#include "Platform/Gpu/VulkanForward.h"
+#include "Platform/Gpu/GpuImage.h"
+
+#include <vulkan/vulkan_core.h>
 
 #include <cstdint>
-
-class GpuImage;
 
 /// @brief An image as the commands remember it, also while the GpuImage that owns it is moved.
 struct GpuImageRef {

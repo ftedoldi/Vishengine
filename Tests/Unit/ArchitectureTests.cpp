@@ -5,12 +5,8 @@
 
 #include <gtest/gtest.h>
 
-#include <ankerl/unordered_dense.h>
-
-#include <algorithm>
 #include <regex>
 #include <string>
-#include <vector>
 
 using SourceFiles::ReadFolder;
 using SourceFiles::ReadFolders;
@@ -69,27 +65,6 @@ TEST(Architecture, OnlyThePlatformSpeaksVulkan) {
     }
 }
 
-TEST(Architecture, WhatIsKeptOfTheGpuDoesNotIncludeVulkan) {
-    // The headers that the headers of the engine include. The device and the recorder are not among them: a reference to them is enough.
-    std::vector<std::string> toRead{"GpuBuffer.h", "GpuFormat.h", "GpuHostBuffer.h", "GpuImage.h", "GpuPipeline.h", "GpuReadRequest.h", "GpuSampler.h", "GpuTimer.h", "Framebuffer.h"};
-    const auto files{ReadFolder("Platform")};
-    const std::regex platformInclude{R"re(#include "Platform/(?:\w+/)?(\w+\.h)")re"};
-    ankerl::unordered_dense::set<std::string> read{};
-    while (!toRead.empty()) {
-        const std::string name{toRead.back()};
-        toRead.pop_back();
-        const auto file{std::ranges::find_if(files, [&name](const auto& candidate) { return candidate.Path.filename().string() == name; })};
-        ASSERT_NE(file, files.end()) << name;
-        if (!read.insert(name).second) {
-            continue;
-        }
-        file->Forbid(R"(#include [<"]vulkan/)", "VulkanForward.h declares the handles: who draws with the engine does not compile the headers of Vulkan.");
-        for (std::sregex_iterator it{file->Text.begin(), file->Text.end(), platformInclude}; it != std::sregex_iterator{}; ++it) {
-            toRead.push_back((*it)[1].str());
-        }
-    }
-}
-
 TEST(Architecture, ThePlatformDoesNotKnowTheEngine) {
     const auto files{ReadFolder("Platform")};
     ASSERT_FALSE(files.empty());
@@ -118,7 +93,7 @@ TEST(Architecture, ComponentsAndResourcesAreOnlyData) {
         for (const auto& file : files) {
             file.Forbid(R"(#include "(Systems/|Editor/Systems/|Editor/\w+\.h)[^"]*")", "Data does not know who uses it.");
             file.Forbid(R"(\bvirtual\b|entt::registry\s*[*&]|std::(move_only_)?function)", "Data has no behavior and does not refer to the registry.");
-            file.Forbid(R"(shared_ptr|unique_ptr|#include "AssetStores/(?!Handle))", "Data refers to the assets with handles.");
+            file.Forbid(R"(shared_ptr|unique_ptr|#include "AssetStores/(?!Handle\.h|\w+Asset\.h))", "Data refers to the assets with handles, and does not know the stores.");
         }
     }
 }

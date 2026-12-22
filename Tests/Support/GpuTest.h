@@ -1,6 +1,8 @@
 #pragma once
 
+#include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuImage.h"
 
 #include <gtest/gtest.h>
 
@@ -13,9 +15,6 @@
 #include <span>
 #include <string_view>
 #include <vector>
-
-class GpuBuffer;
-class GpuImage;
 
 // A texel of a 4-channel image of 8 bits.
 using Texel = std::array<uint8_t, 4>;

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Platform/Gpu/GpuConstants.h"
+#include "Platform/Gpu/GpuImage.h"
+#include "Platform/Gpu/GpuImageLayouts.h"
 #include "Platform/Gpu/GpuImageRef.h"
 
 #include <glm/vec4.hpp>
@@ -10,9 +12,6 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-
-class GpuImage;
-class GpuImageLayouts;
 
 /// @brief What to clear a render target to. What is not given is not cleared.
 struct GpuClear {

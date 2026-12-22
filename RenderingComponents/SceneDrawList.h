@@ -1,14 +1,13 @@
 #pragma once
 
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "RenderingComponents/SceneData.h"
 #include "RenderingComponents/SceneDrawables.h"
 
 #include <cstdint>
 #include <span>
 #include <vector>
-
-class GpuDevice;
 
 /// @brief Commands with the same material, which are drawn by one call: only the textures are bound between a batch and the next.
 struct DrawBatch {

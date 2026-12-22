@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuTimer.h"
 #include "RenderingComponents/RenderContext.h"
 #include "Systems/DebugPassSystem.h"
@@ -7,8 +8,6 @@
 #include "Systems/ScenePassSystem.h"
 
 #include <entt/entt.hpp>
-
-class GpuDevice;
 
 /// @brief The rendering systems, and the order they run in: nothing else knows them.
 class RenderPipeline {

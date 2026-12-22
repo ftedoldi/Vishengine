@@ -1,16 +1,15 @@
 #pragma once
 
+#include "Platform/Gpu/GpuBindingLayout.h"
 #include "Platform/Gpu/GpuBindings.h"
 #include "Platform/Gpu/GpuBoundBuffer.h"
 #include "Platform/Gpu/GpuImageRef.h"
+#include "Platform/Gpu/GpuPipeline.h"
+#include "Platform/Gpu/GpuPlaceholders.h"
 
 #include <array>
 #include <cstdint>
 #include <span>
-
-class GpuBindingLayout;
-class GpuPlaceholders;
-enum class GpuPipelineKind : uint8_t;
 
 /// @brief What the shaders find at each number of Bindings.h. What is bound stays bound, also in the next command buffer.
 class GpuShaderBindings {

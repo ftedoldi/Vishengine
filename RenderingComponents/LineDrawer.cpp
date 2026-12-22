@@ -1,8 +1,6 @@
 #include "LineDrawer.h"
 
 #include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
-#include "Platform/Gpu/GpuPipeline.h"
 
 #include <glm/gtc/constants.hpp>
 

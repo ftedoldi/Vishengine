@@ -3,7 +3,6 @@
 #include "Components/Physics/BoxCollider.h"
 #include "Components/Physics/CapsuleCollider.h"
 #include "Components/Physics/Cloth.h"
-#include "AssetStores/MeshStore.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
 #include "Components/Physics/LooseParticles.h"
@@ -13,14 +12,11 @@
 #include "Components/Physics/SphereCollider.h"
 #include "Core/TransformUtils.h"
 #include "Math/Geometry.h"
-#include "Physics/Gpu/GpuParticleSolver.h"
 #include "Physics/Particles/ParticleConstants.h"
-#include "Physics/Colliders/TriangleBvh.h"
 #include "Resources/ClothShapes.h"
 #include "Resources/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/ParticleLines.h"
-#include "Resources/PhysicsSettings.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>

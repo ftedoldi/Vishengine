@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Platform/Gpu/VulkanForward.h"
+#include <vulkan/vulkan_core.h>
 
 #include <cstdint>
 

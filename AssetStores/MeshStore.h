@@ -6,6 +6,7 @@
 #include "DataStructures/RangeAllocator.h"
 #include "MeshAsset.h"
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
 #include "SlotMap.h"
 
@@ -20,8 +21,6 @@
 #include <cstdint>
 #include <span>
 #include <vector>
-
-class GpuDevice;
 
 namespace VE::Mesh {
 

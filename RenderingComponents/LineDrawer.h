@@ -2,6 +2,8 @@
 
 #include "Coordinates/Transform.h"
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuPipeline.h"
 
 #include <glm/glm.hpp>
 
@@ -9,8 +11,6 @@
 #include <span>
 #include <vector>
 
-class GpuDevice;
-class GpuPipeline;
 class LineDrawer;
 
 /// @brief Lines of one color, given in the world and drawn together when the batch dies. See LineDrawer::BeginBatch().

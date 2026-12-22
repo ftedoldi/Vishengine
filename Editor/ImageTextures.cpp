@@ -1,7 +1,6 @@
 #include "ImageTextures.h"
 
 #include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/VulkanTypes.h"
 
 #include "backends/imgui_impl_vulkan.h"

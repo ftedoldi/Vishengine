@@ -1,10 +1,9 @@
 #pragma once
 
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
 
 #include <filesystem>
-
-class GpuDevice;
 
 /// @brief The pipelines that draw the scene and what is drawn over it, made for the formats of VE::RenderFormats.
 struct RenderShaders {

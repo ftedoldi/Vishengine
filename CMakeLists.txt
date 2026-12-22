@@ -237,7 +237,7 @@ target_link_libraries(${PROJECT_NAME}Core PUBLIC
 )
 
 # The memory allocator: one header, whose implementation is in Platform/Gpu/VulkanMemoryAllocator.cpp. A system include: its warnings are not ours.
-target_include_directories(${PROJECT_NAME}Core SYSTEM PRIVATE Libs/VulkanMemoryAllocator/include)
+target_include_directories(${PROJECT_NAME}Core SYSTEM PUBLIC Libs/VulkanMemoryAllocator/include)
 
 # -----------------------------
 # Editor library

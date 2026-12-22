@@ -1,11 +1,10 @@
 #pragma once
 
 #include "Handle.h"
+#include "Texture.h"
 
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
-
-class Texture;
 
 // How a surface looks like.
 struct MaterialAsset {

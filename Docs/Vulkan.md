@@ -387,7 +387,6 @@ them are functions or small types, not a layer: the code still calls Vulkan by n
 
 | File in `Platform/Gpu/` | What it holds |
 |---|---|
-| `VulkanForward.h` | The handles, declared without the headers of Vulkan. |
 | `VulkanHandles.h` | `Unique<Handle>`: a `std::unique_ptr` with a deleter that knows the instance or the device. |
 | `VulkanMemory.h` | A buffer or an image with its memory (VMA), and the flush and invalidate of what the CPU reaches. |
 | `VulkanCalls.h` | `Create` (a create call, its check, its owner) and `Enumerate` (the two calls of a list). |
@@ -432,9 +431,11 @@ that only it changes:
 - **The parts that decide without calling Vulkan have tests without a GPU** (`GpuRetirementQueue`).
 - **`Submit` does not begin a command buffer to find that there is nothing to end.** `EndRendering` asks for it only when a scope is open or a
   clear waits.
-- **Who uses a buffer or an image does not compile Vulkan.** The headers that the engine includes declare the handles
-  (`VulkanForward.h`), which `Architecture.WhatIsKeptOfTheGpuDoesNotIncludeVulkan` checks. `GpuDevice.h` and `GpuCommands.h` do include it:
-  hiding the parts behind a pointer (pimpl) would give an allocation and a second list of functions for nothing that anybody asked.
+- **A header includes what it needs, also of Vulkan.** Until 2026-12-22 the handles were declared by a file of their own (`VulkanForward.h`)
+  and most headers only declared `GpuDevice`, so that who uses a buffer did not compile the headers of Vulkan. The declarations were everywhere
+  and are gone: 115 of the 222 `.cpp` files compile those headers now, and 79 did before. Above `Platform/Gpu/` nobody names anything of Vulkan,
+  as before (`Architecture.OnlyThePlatformSpeaksVulkan`). The parts are not hidden behind a pointer (pimpl): it would give an allocation and a
+  second list of functions for nothing that anybody asked.
 
 **What was written twice above `Platform/`.**
 

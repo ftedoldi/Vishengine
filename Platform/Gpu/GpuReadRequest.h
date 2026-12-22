@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuHostBuffer.h"
 
 #include <cstddef>
@@ -7,9 +9,6 @@
 #include <optional>
 #include <span>
 #include <type_traits>
-
-class GpuBuffer;
-class GpuDevice;
 
 /// @brief A read of a buffer that does not wait: what it held when it was asked for is taken some frames later.
 class GpuReadRequest {

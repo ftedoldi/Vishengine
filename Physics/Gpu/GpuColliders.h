@@ -5,6 +5,7 @@
 #include "Physics/Colliders/MovingSolids.h"
 #include "Physics/Gpu/GpuTriangleTrees.h"
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -12,8 +13,6 @@
 #include <cstdint>
 #include <span>
 #include <vector>
-
-class GpuDevice;
 
 /// @brief The planes and the solids of a GpuParticleSolver, on the GPU where they are in the current substep.
 class GpuColliders {

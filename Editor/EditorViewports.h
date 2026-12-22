@@ -1,8 +1,7 @@
 #pragma once
 
 #include "AssetStores/Handle.h"
-
-class Framebuffer;
+#include "Platform/Gpu/Framebuffer.h"
 
 // The framebuffers displayed by the panels.
 struct EditorViewports {

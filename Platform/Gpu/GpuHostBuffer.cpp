@@ -1,7 +1,5 @@
 #include "GpuHostBuffer.h"
 
-#include "Platform/Gpu/GpuDevice.h"
-
 #include <cassert>
 #include <cstring>
 #include <utility>

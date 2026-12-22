@@ -1,16 +1,15 @@
 #pragma once
 
 #include "Physics/Contacts/CollidingObjects.h"
+#include "Physics/Gpu/GpuParticleBuffers.h"
+#include "Physics/Gpu/GpuParticleMirror.h"
 #include "Physics/Gpu/GpuStepUniforms.h"
 #include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
 
 #include <cstdint>
 #include <filesystem>
-
-class GpuDevice;
-class GpuParticleBuffers;
-class GpuParticleMirror;
 
 /// @brief The contacts between the particles of a GpuParticleSolver: which ones can touch others in a step, the grid they are found in, and
 /// how they are pushed apart in a substep. See Docs/Physics.md.

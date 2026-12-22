@@ -1,13 +1,12 @@
 #pragma once
 
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/VulkanMemory.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
-
-class GpuDevice;
 
 namespace VE::Gpu {
 

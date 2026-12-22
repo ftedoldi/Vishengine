@@ -1,13 +1,12 @@
 #pragma once
 
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/VulkanHandles.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-
-class GpuDevice;
 
 /// @brief Measures how long the GPU takes for some commands. A result is there a few frames later, and nothing waits for it.
 class GpuTimer {

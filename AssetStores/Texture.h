@@ -1,17 +1,16 @@
 #pragma once
 
+#include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuImage.h"
 #include "Platform/Gpu/GpuSampler.h"
+
+#include <assimp/texture.h>
 
 #include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <string>
-
-struct aiTexture;
-
-class GpuCommands;
-class GpuDevice;
 
 /// @brief An image on the GPU and how the shaders sample it. One made by default is empty.
 class Texture {

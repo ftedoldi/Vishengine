@@ -2,15 +2,14 @@
 
 #include "Buffer.h"
 #include "ComputePipeline.h"
+#include "Context.h"
 #include "GraphicsPipeline.h"
+#include "Swapchain.h"
 
 #include <vulkan/vulkan.h>
 
 #include <array>
 #include <cstdint>
-
-class Context;
-class Swapchain;
 
 // Draws frames: records the commands of each in a command buffer, sends them to the queue and has the image shown. OpenGL has the
 // driver do it as each gl call is made, and glfwSwapBuffers show the image (Core/Window.cpp:152). Two frames are in flight: the CPU

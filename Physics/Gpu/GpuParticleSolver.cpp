@@ -3,7 +3,6 @@
 #include "Physics/Gpu/GpuStepUniforms.h"
 #include "Physics/Particles/ParticleConstants.h"
 #include "Platform/Gpu/GpuCommands.h"
-#include "Platform/Gpu/GpuDevice.h"
 #include "Shaders/GlslShaders/Bindings.h"
 
 #include <cassert>
