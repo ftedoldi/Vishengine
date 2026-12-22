@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <ranges>
 #include <regex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -101,6 +102,25 @@ TEST(CodeStyle, TypesSayTheirSizeAndConstIsNotCastAway) {
         file.Forbid(R"(\bunsigned int\b)", "Use uint32_t: the size is part of the type.");
         file.Forbid(R"(\bconst_cast\b)", "Write one function with an explicit object parameter (this Self& self) instead of two overloads.");
     }
+}
+
+TEST(CodeStyle, FilesIncludeWhatTheyNeedInsteadOfForwardDeclaring) {
+    // Each would be a cycle of includes, but Traits, which every kind of collider specializes. A type nested in a class is its own business.
+    const std::set<std::string> allowed{
+        "KinematicColliders.h: Traits",
+        "GpuDevice.h: GpuCommands",
+        "GpuDevice.h: GpuStagingMemory",
+        "GpuPipeline.h: GpuDevice",
+        "VulkanMemory.h: GpuImageSpec",
+        "LineDrawer.h: LineDrawer"};
+    static const std::regex declaration{R"(\n(?:class|struct|union|enum class) (\w+)(?: : \w+)?;)"};
+    std::set<std::string> found{};
+    for (const auto& file : ReadEngineAndEditor()) {
+        for (std::sregex_iterator match{file.Text.begin(), file.Text.end(), declaration}; match != std::sregex_iterator{}; ++match) {
+            found.insert(file.Path.filename().string() + ": " + match->str(1));
+        }
+    }
+    EXPECT_EQ(found, allowed) << "Include the header of the type. A forward declaration is for a cycle, and is listed here.";
 }
 
 TEST(CodeStyle, NoClassIsAFriendOfAnother) {
