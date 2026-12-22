@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Physics/Particles/ParticleSolver.h"
+#include "Physics/Particles/ParticleCollision.h"
 
 #include <cstdint>
 #include <span>

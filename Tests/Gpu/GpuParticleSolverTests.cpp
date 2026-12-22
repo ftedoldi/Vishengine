@@ -14,6 +14,7 @@
 #include "Platform/Gpu/GpuCommands.h"
 #include "Physics/Particles/ParticleSolver.h"
 #include "Physics/Colliders/TriangleBvh.h"
+#include "Physics/Particles/ParticleCollision.h"
 #include "Platform/Paths.h"
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 

@@ -4,7 +4,7 @@
 #include "Physics/Gpu/GpuParticleBuffers.h"
 #include "Physics/Gpu/GpuParticleMirror.h"
 #include "Physics/Gpu/GpuStepUniforms.h"
-#include "Physics/Particles/ParticleSolver.h"
+#include "Physics/Particles/ParticleCollision.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"

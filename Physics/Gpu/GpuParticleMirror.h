@@ -1,7 +1,7 @@
 #pragma once
 
+#include "Physics/Particles/ParticleCollision.h"
 #include "Physics/Particles/ParticleRange.h"
-#include "Physics/Particles/ParticleSolver.h"
 
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>

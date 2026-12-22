@@ -1,5 +1,5 @@
 #include "Physics/Contacts/CollidingObjects.h"
-#include "Physics/Particles/ParticleSolver.h"
+#include "Physics/Particles/ParticleCollision.h"
 
 #include <gtest/gtest.h>
 

@@ -5,7 +5,7 @@
 #include "Components/Physics/Rope.h"
 #include "Coordinates/Transform.h"
 #include "Physics/Constraints/DistanceConstraint.h"
-#include "Physics/Particles/ParticleSolver.h"
+#include "Physics/Particles/ParticleCollision.h"
 
 #include <glm/vec3.hpp>
 

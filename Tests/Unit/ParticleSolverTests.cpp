@@ -5,6 +5,7 @@
 #include "Physics/Constraints/ConstraintConstants.h"
 #include "Physics/Particles/ParticleSolver.h"
 #include "Physics/Colliders/TriangleBvh.h"
+#include "Physics/Particles/ParticleCollision.h"
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 
 #include <glm/ext/scalar_constants.hpp>

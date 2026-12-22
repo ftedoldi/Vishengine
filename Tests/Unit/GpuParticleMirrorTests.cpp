@@ -1,6 +1,6 @@
 #include "Physics/Gpu/GpuParticleMirror.h"
+#include "Physics/Particles/ParticleCollision.h"
 #include "Physics/Particles/ParticleRange.h"
-#include "Physics/Particles/ParticleSolver.h"
 #include "Shaders/GlslShaders/Particles/GpuParticleConstants.h"
 
 #include <gtest/gtest.h>

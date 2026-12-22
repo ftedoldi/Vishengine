@@ -7,6 +7,7 @@
 
 #include "DataStructures/Plane.h"
 #include "Physics/Constraints/DistanceConstraint.h"
+#include "Physics/Particles/ParticleCollision.h"
 #include "Physics/Particles/ParticleSolver.h"
 
 #include <glm/geometric.hpp>

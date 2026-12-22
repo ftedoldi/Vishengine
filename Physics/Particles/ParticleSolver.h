@@ -8,6 +8,7 @@
 #include "Physics/Contacts/ContactFinder.h"
 #include "Physics/Contacts/ContactSolver.h"
 #include "Physics/Particles/ParticleArrays.h"
+#include "Physics/Particles/ParticleCollision.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Physics/Particles/ParticleSolverSettings.h"
 
@@ -18,28 +19,6 @@
 #include <cstdint>
 #include <span>
 #include <vector>
-
-/**
- * \brief How the particles of an object collide: each is a sphere.
- */
-struct ParticleCollision {
-    /**
-     * \brief The radius of each particle, in meters, 0 for particles that do not collide.
-     */
-    float Radius{0.f};
-
-    /**
-     * \brief Whether the particles of the object collide with each other: the ones of a block of marbles do, the ones
-     *  of a rope do not.
-     */
-    bool WithEachOther{false};
-
-    /**
-     * \brief How far apart the ones that are not next to each other at rest are kept, in meters, so that a cloth does
-     *  not go through itself. 0 if they are not, as it has to be with WithEachOther. See Docs/Physics.md.
-     */
-    float SelfDistance{0.f};
-};
 
 /**
  * \brief Simulates particles on the CPU, with the constraints that link them and their contacts with each other,
