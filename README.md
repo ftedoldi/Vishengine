@@ -60,7 +60,7 @@ physics simulations with a very large number of entities.
 ├── Shaders/GlslShaders/  # GLSL vertex/fragment/geometry/compute shaders
 ├── Systems/              # ECS systems (rendering, input, ...)
 ├── Tests/                # Automated tests (GoogleTest)
-├── claude-skills/        # The decisions of the project and why (C++, ECS, performance, GPU, reviewing)
+├── .claude/skills/       # The decisions of the project and why (C++, ECS, performance, GPU, reviewing)
 ├── CMakeLists.txt
 ├── main.cpp              # The editor
 └── PlayerMain.cpp        # The engine without the editor

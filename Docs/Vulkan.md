@@ -153,7 +153,7 @@ done and why. The engine draws and simulates with Vulkan since phase 3; OpenGL i
   fence) is made twice, in the slots of `Renderer::Frame`. `Draw` waits only for the fence of its slot, so the CPU records one frame
   while the GPU runs the other. The "drawing done" semaphores stay one for each swapchain image, and the swapchain waits for the
   whole GPU when it is made again (rare). Deferred destruction of buffers is for phase 2.
-- The sandbox follows `claude-skills/cpp-modern-ecs`, since phases 1-4 are written from it: `Log` and `Paths` of the engine are
+- The sandbox follows `.claude/skills/cpp-modern-ecs`, since phases 1-4 are written from it: `Log` and `Paths` of the engine are
   compiled into it, helpers are functions, a constructor that throws ends the program.
 - Session 5, compute: a compute shader (`Corners.comp`) writes the three corners of the triangle into a buffer, turning it with the time
   (a push constant), and the vertex shader of the draw reads them from the same buffer. New: `Buffer` (a buffer and its memory, two
@@ -480,5 +480,5 @@ test without a GPU. Now a step is `_beginStep`, `_runSubstep` for each substep, 
 **What the comments say.** The headers of the port explained how each thing works, what OpenGL did in its place and who calls it. Who uses a
 class needs what it does, what it asks (`@pre`), what it costs (`@note Waits for the GPU.`) and what comes back (`@return`): the headers of
 `Platform/`, `RenderingComponents/`, `Physics/Gpu/`, and the ones of the engine that the port touched, say that in Doxygen, and the rest is
-here or with the bodies. The rule is in `claude-skills/cpp-modern-ecs/SKILL.md`, and `Tests/Unit/CodeStyleTests.cpp` checks what a test can:
+here or with the bodies. The rule is in `.claude/skills/cpp-modern-ecs/SKILL.md`, and `Tests/Unit/CodeStyleTests.cpp` checks what a test can:
 no plain comment in the public part of a header of those three folders, no mention of OpenGL there, no comment of more than two lines.

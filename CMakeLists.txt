@@ -286,7 +286,7 @@ endforeach()
 # -----------------------------
 # Link-time optimization
 # -----------------------------
-# Every function is defined in a .cpp, also a one-line getter (see claude-skills/cpp-modern-ecs): in Release the linker inlines
+# Every function is defined in a .cpp, also a one-line getter (see .claude/skills/cpp-modern-ecs): in Release the linker inlines
 # them across files, as the compiler did when they were in the headers.
 include(CheckIPOSupported)
 check_ipo_supported(RESULT VISHENGINE_HAS_IPO OUTPUT VISHENGINE_IPO_ERROR LANGUAGES CXX)

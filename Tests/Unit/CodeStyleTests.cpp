@@ -1,4 +1,4 @@
-// The rules of claude-skills/cpp-modern-ecs/SKILL.md that can be checked by reading the source code.
+// The rules of .claude/skills/cpp-modern-ecs/SKILL.md that can be checked by reading the source code.
 
 #include "Support/SourceFiles.h"
 

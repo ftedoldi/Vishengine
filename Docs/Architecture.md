@@ -1,7 +1,7 @@
 # Architecture
 
 How the ECS of the engine is put together today: the frame, who does what in it, the conventions that the tests check, and what was measured
-of EnTT here. The decisions behind it, without names, are in `claude-skills/entt-ecs-architecture`; the physics is in `Docs/Physics.md`, the
+of EnTT here. The decisions behind it, without names, are in `.claude/skills/entt-ecs-architecture`; the physics is in `Docs/Physics.md`, the
 GPU in `Docs/Vulkan.md`.
 
 ## The frame
