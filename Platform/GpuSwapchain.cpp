@@ -199,8 +199,8 @@ bool GpuSwapchain::_create() {
         imageCount = std::min(imageCount, capabilities.maxImageCount);
     }
 
-    // The images that go are used by the frames in flight until the GPU is done with them.
-    _device.FlushAndWait();
+    // The images that go are used by the frames in flight, and by the display, until the GPU is done with them.
+    _device.WaitIdle();
     const VkSwapchainCreateInfoKHR info{
         .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
         .surface = _surface,

@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <vector>
 
 class GpuDevice;
@@ -57,7 +58,8 @@ public:
     // Fills the draw commands of a view (any number, starting from 0) with the instances inside frustum.
     void Cull(std::size_t view, const Frustum& frustum, const GpuPipeline& cullingShader);
 
-    // Binds the vertices, the instances, the materials and the draw commands of a view, as filled by the last Cull().
+    // Binds the vertices, the instances, the materials and the draw commands of a view, as filled by the last Cull(). To be called again
+    // after another view is culled.
     void BindForDrawing(std::size_t view);
 
     // Draws part of the commands of the view that is bound: the front of their triangles, or both sides (see MaterialAsset::IsTwoSided).
@@ -205,8 +207,8 @@ private:
 
     std::vector<View> _views;
 
-    // The draw commands of the view that BindForDrawing bound.
-    const GpuBuffer* _boundCommands{nullptr};
+    // The view that BindForDrawing bound. None after a Cull(), which binds the buffers of its own view.
+    std::optional<std::size_t> _boundView{};
 
     std::size_t _acquiredViewCount{0};
 

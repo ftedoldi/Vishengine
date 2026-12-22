@@ -116,10 +116,10 @@ public:
 
     void BindIndexBuffer(const GpuBuffer& buffer);
 
-    // What is bound to a buffer is bound to the storage that it has now: the buffer says it when it is given another one.
+    // What is bound to a buffer is bound to the storage that it has now, or to nothing until it has some: the buffer says it when its storage changes.
     void Rebind(const GpuBuffer& buffer);
 
-    // Nothing is bound to a buffer any more, as after glDeleteBuffers: the buffer says it when it loses its storage.
+    // Nothing is bound to a buffer any more, as after glDeleteBuffers: the buffer says it when it dies.
     void Unbind(const GpuBuffer& buffer);
 
     // No number holds an image any more, and it is not the render target any more: the image says it when it dies.
@@ -179,7 +179,7 @@ private:
     // What is bound at a number: a buffer, or an image and its sampler.
     struct Binding {
         VkBuffer Buffer{};
-        // The id of the buffer that the storage is of: 0 for the placeholder.
+        // The id of the buffer that the storage is of, also while it has none and the storage is the placeholder. 0: of no buffer.
         uint64_t BufferId{};
         VkDeviceSize Offset{};
         VkDeviceSize Range{VK_WHOLE_SIZE};
@@ -227,6 +227,9 @@ private:
     // What is bound to the buffer with an id is bound to a storage, as the buffer newId (0: as nothing).
     void _bindStorage(uint64_t bufferId, VkBuffer storage, uint64_t newId);
 
+    // The storage of a buffer, or the placeholder while it has none.
+    [[nodiscard]] VkBuffer _storageOf(const GpuBuffer& buffer) const;
+
     // What a sampler number holds while no image is bound to it.
     [[nodiscard]] Binding _placeholderOf(uint32_t binding) const;
 
@@ -260,8 +263,8 @@ private:
 
     void _transitionImage(VkImage image, VkImageAspectFlags aspect, uint32_t levels, VkImageLayout layout);
 
-    // Space in the staging memory. It may send what was recorded and wait: it is asked for before the command buffer is.
-    [[nodiscard]] GpuStagingSpace _allocateStaging(std::size_t bytes);
+    // Keeps bytes in the staging memory. It may send what was recorded and wait: it is done before the command buffer is asked for.
+    [[nodiscard]] GpuStagedBytes _stage(std::span<const std::byte> bytes);
 
     // After a copy to memory that the CPU reads: what the copy wrote is there for the CPU when the GPU is done.
     void _makeReadableByHost();

@@ -263,6 +263,26 @@ TEST_F(GpuDeviceTest, ABufferThatGetsNewStorageStaysBound) {
     EXPECT_EQ(ReadWords(buffer, count), std::vector<uint32_t>(count, 11));
 }
 
+TEST_F(GpuDeviceTest, ABufferThatIsBoundWithoutStorageIsBoundToTheStorageItGets) {
+    constexpr uint32_t count{64};
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("AddOne.comp.spv"))};
+    GpuBuffer buffer{Device(), GpuBufferUsage::Storage};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.BindStorageBuffer(0, buffer);
+    commands.SetPushConstants(CountConstants{.Count = count});
+    buffer.SetData(Iota(count));
+    commands.Dispatch(1);
+    EXPECT_EQ(ReadWords(buffer, count), Iota(count, 1));
+
+    // The same when its data is taken away, and other data comes.
+    buffer.SetData(std::vector<uint32_t>{});
+    ASSERT_FALSE(buffer.HasStorage());
+    buffer.SetData(Iota(count));
+    commands.Dispatch(1);
+    EXPECT_EQ(ReadWords(buffer, count), Iota(count, 1));
+}
+
 TEST_F(GpuDeviceTest, DataOfTheSameSizeGoesInTheSameStorage) {
     constexpr uint32_t count{64};
     auto buffer{MakeWords(Iota(count))};

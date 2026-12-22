@@ -9,7 +9,7 @@
 #include <vk_mem_alloc.h>
 
 #include <algorithm>
-#include <iterator>
+#include <cstring>
 
 namespace {
 
@@ -46,39 +46,21 @@ GpuStagingMemory::~GpuStagingMemory() {
     }
 }
 
-GpuStagingSpace GpuStagingMemory::Allocate(const std::size_t bytes) {
-    // A chunk that the commands being recorded already read, with room.
-    const uint64_t recording{_device.GetCurrentSerial()};
-    for (Chunk& chunk : _chunks) {
-        const std::size_t offset{AlignUp(chunk.Used, Alignment)};
-        if (chunk.Serial == recording && offset + bytes <= chunk.Size) {
-            chunk.Used = offset + bytes;
-            return {.Buffer = chunk.Buffer, .Offset = offset, .Mapped = chunk.Mapped + offset};
-        }
-    }
-
-    // Else the first that the GPU is done with, large enough: the ones after it stay unused, and are freed.
-    const uint64_t completed{_device.GetCompletedSerial()};
-    auto found{std::ranges::find_if(_chunks, [completed, bytes](const Chunk& chunk) {
-        return chunk.Serial <= completed && chunk.Size >= bytes;
-    })};
-    if (found == _chunks.end()) {
-        _chunks.push_back(_makeChunk(std::max(VE::Gpu::StagingChunkBytes, AlignUp(bytes, Alignment))));
-        found = std::prev(_chunks.end());
-    }
-    found->Used = bytes;
-    found->Serial = recording;
-    return {.Buffer = found->Buffer, .Offset = 0, .Mapped = found->Mapped};
+GpuStagedBytes GpuStagingMemory::Write(const std::span<const std::byte> bytes) {
+    const Chunk& chunk{_allocate(bytes.size())};
+    const std::size_t offset{chunk.Used - bytes.size()};
+    std::memcpy(chunk.Mapped + offset, bytes.data(), bytes.size());
+    // The memory may be of a kind whose writes the GPU does not see by itself.
+    Check(vmaFlushAllocation(_device.GetAllocator(), chunk.Allocation, offset, bytes.size()), "vmaFlushAllocation");
+    return {.Buffer = chunk.Buffer, .Offset = offset};
 }
 
 void GpuStagingMemory::Trim(const uint64_t completedSerial) {
-    std::erase_if(_chunks, [this, completedSerial](const Chunk& chunk) {
-        if (chunk.Serial + IdleSubmissions > completedSerial) {
-            return false;
-        }
+    const auto idle{std::ranges::partition(_chunks, [completedSerial](const Chunk& chunk) { return chunk.Serial + IdleSubmissions > completedSerial; })};
+    for (const Chunk& chunk : idle) {
         vmaDestroyBuffer(_device.GetAllocator(), chunk.Buffer, chunk.Allocation);
-        return true;
-    });
+    }
+    _chunks.erase(idle.begin(), idle.end());
 }
 
 #pragma region Getters
@@ -118,5 +100,27 @@ GpuStagingMemory::Chunk GpuStagingMemory::_makeChunk(const std::size_t bytes) co
     VmaAllocationInfo allocation{};
     Check(vmaCreateBuffer(_device.GetAllocator(), &bufferInfo, &allocationInfo, &chunk.Buffer, &chunk.Allocation, &allocation), "vmaCreateBuffer");
     chunk.Mapped = static_cast<std::byte*>(allocation.pMappedData);
+    return chunk;
+}
+
+GpuStagingMemory::Chunk& GpuStagingMemory::_allocate(const std::size_t bytes) {
+    // A chunk that the commands being recorded already read, with room.
+    const uint64_t recording{_device.GetCurrentSerial()};
+    for (Chunk& chunk : _chunks) {
+        const std::size_t offset{AlignUp(chunk.Used, Alignment)};
+        if (chunk.Serial == recording && offset + bytes <= chunk.Size) {
+            chunk.Used = offset + bytes;
+            return chunk;
+        }
+    }
+
+    // Else the first that the GPU is done with, large enough: the ones after it stay unused, and are freed.
+    const uint64_t completed{_device.GetCompletedSerial()};
+    const auto found{std::ranges::find_if(_chunks, [completed, bytes](const Chunk& chunk) {
+        return chunk.Serial <= completed && chunk.Size >= bytes;
+    })};
+    Chunk& chunk{found != _chunks.end() ? *found : _chunks.emplace_back(_makeChunk(std::max(VE::Gpu::StagingChunkBytes, AlignUp(bytes, Alignment))))};
+    chunk.Used = bytes;
+    chunk.Serial = recording;
     return chunk;
 }

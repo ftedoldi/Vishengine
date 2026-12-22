@@ -83,8 +83,11 @@ void GpuBuffer::Reallocate(const std::size_t bytes) {
 
 void GpuBuffer::SetData(const std::span<const std::byte> bytes) {
     if (bytes.empty()) {
-        // A buffer of no bytes has no storage: what is bound to it is the placeholder that Vulkan needs in an unbound number.
-        _free();
+        // A buffer of no bytes has no storage: what is bound to it reads zeros, until it has some again.
+        if (HasStorage()) {
+            _retire();
+            _device->GetCommands().Rebind(*this);
+        }
         return;
     }
     // An update is ordered with the other commands: only another size needs another storage.
@@ -121,8 +124,8 @@ bool GpuBuffer::HasStorage() const {
 #pragma endregion
 
 void GpuBuffer::_free() {
-    if (_buffer != VK_NULL_HANDLE) {
-        // Nothing is bound to it any more, as for an OpenGL buffer that is deleted.
+    // One made by default, or moved from, has no device, and nothing is bound to it.
+    if (_device != nullptr) {
         _device->GetCommands().Unbind(*this);
         _retire();
     }

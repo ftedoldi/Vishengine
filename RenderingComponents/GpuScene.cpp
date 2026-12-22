@@ -169,6 +169,7 @@ void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const GpuPip
     while (_views.size() <= view) {
         _views.emplace_back(_device);
     }
+    _boundView.reset();
     if (_commands.empty()) {
         return;
     }
@@ -200,7 +201,7 @@ void GpuScene::BindForDrawing(const std::size_t view) {
     commands.BindVertexBuffer(1, _meshes.GetTextureCoordBuffer());
     commands.BindVertexBuffer(2, _meshes.GetNormalBuffer());
     commands.BindIndexBuffer(_meshes.GetIndexBuffer());
-    _boundCommands = &_views[view].CommandBuffer;
+    _boundView = view;
     commands.BindStorageBuffer(VE::Bindings::SceneInstanceBinding, _instanceBuffer);
     commands.BindStorageBuffer(VE::Bindings::SceneVisibleInstanceBinding, _views[view].VisibleInstanceBuffer);
     commands.BindStorageBuffer(VE::Bindings::SceneDrawableInfoBinding, _drawableInfoBuffer);
@@ -211,13 +212,13 @@ void GpuScene::DrawCommands(const uint32_t firstCommand, const uint32_t commandC
     if (commandCount == 0) {
         return;
     }
-    assert(_boundCommands != nullptr);
+    assert(_boundView && "BindForDrawing() comes after the last Cull()");
     auto& commands{_device.GetCommands()};
     // The back faces are culled everywhere else.
     if (areTwoSided) {
         commands.SetCullBackFaces(false);
     }
-    commands.DrawIndexedIndirect(*_boundCommands, firstCommand * sizeof(DrawCommand), commandCount);
+    commands.DrawIndexedIndirect(_views[*_boundView].CommandBuffer, firstCommand * sizeof(DrawCommand), commandCount);
     if (areTwoSided) {
         commands.SetCullBackFaces(true);
     }

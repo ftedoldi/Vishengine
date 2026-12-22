@@ -4,17 +4,17 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 struct VmaAllocation_T;
 
 class GpuDevice;
 
-// A place in the staging memory: the CPU writes at Mapped, and the GPU copies from Buffer at Offset.
-struct GpuStagingSpace {
+// Where bytes are in the staging memory: the GPU copies them from Buffer at Offset.
+struct GpuStagedBytes {
     VkBuffer Buffer{};
     std::size_t Offset{};
-    std::byte* Mapped{};
 };
 
 // Memory that the CPU writes and the GPU reads, where what is sent to a buffer or an image waits for the commands that copy it. It is made
@@ -33,9 +33,9 @@ public:
 
     GpuStagingMemory& operator=(GpuStagingMemory&&) = delete("owns memory of the GPU");
 
-    // Space for bytes, which the commands that are recorded now read. A chunk remembers the serial of those commands, which the device
-    // gives: nobody has to say when they are sent.
-    [[nodiscard]] GpuStagingSpace Allocate(std::size_t bytes);
+    // Keeps a copy of bytes for the commands that are recorded now, which read them from where it says. A chunk remembers the serial of
+    // those commands, which the device gives: nobody has to say when they are sent.
+    [[nodiscard]] GpuStagedBytes Write(std::span<const std::byte> bytes);
 
     // Frees the chunks that the GPU is done with and that nothing used for a while.
     void Trim(uint64_t completedSerial);
@@ -54,6 +54,9 @@ private:
     struct Chunk;
 
     [[nodiscard]] Chunk _makeChunk(std::size_t bytes) const;
+
+    // A chunk with room for bytes, which are the last ones of what it uses.
+    [[nodiscard]] Chunk& _allocate(std::size_t bytes);
 
     GpuDevice& _device;
 

@@ -22,15 +22,16 @@ ImTextureID ImageTextures::Get(const GpuImage& image) {
 }
 
 void ImageTextures::RemoveUnused() {
-    std::erase_if(_entries, [this](auto& item) {
-        Entry& entry{item.second};
-        if (std::exchange(entry.IsUsed, false)) {
-            return false;
+    for (const auto& [_, entry] : _entries) {
+        if (!entry.IsUsed) {
+            // The frames in flight may still read it.
+            _device.Retire([set = entry.Set] { ImGui_ImplVulkan_RemoveTexture(set); });
         }
-        // The frames in flight may still read it.
-        _device.Retire([set = entry.Set] { ImGui_ImplVulkan_RemoveTexture(set); });
-        return true;
-    });
+    }
+    std::erase_if(_entries, [](const auto& item) { return !item.second.IsUsed; });
+    for (auto& [_, entry] : _entries) {
+        entry.IsUsed = false;
+    }
 }
 
 void ImageTextures::Release() {

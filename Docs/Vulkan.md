@@ -358,3 +358,25 @@ is left in the engine (`CodeStyle.NoClassIsAFriendOfAnother`):
 Not chosen: an abstract `GpuCommands` for the systems with the real class under it (thirty virtual functions, declared twice, for one
 implementation), and public functions "for `Platform` only" that take Vulkan handles (how it was before the review: `End()` was there to
 be called).
+
+## Second review: the parts, the utilities, the documentation
+
+The port was read a third time on 2026-12-22, for its structure: what is written twice, which classes do too much, what the comments say.
+What was changed, and why:
+
+**Latent defects.** None showed on this computer.
+
+- **The staging memory is flushed.** Memory that the CPU writes may be of a kind (not `HOST_COHERENT`) whose writes the GPU sees only after
+  `vmaFlushAllocation`, as the header of VMA says; nothing asked for the other kind, and only the side that reads had its call. The copy
+  into the memory is now made by the class that owns it (`GpuStagingMemory::Write`), so that nobody can forget it. On memory that needs no
+  flush the call does nothing.
+- **`WaitIdle()` waits for the display too.** It waited for the timeline, which counts submissions, and `vkQueuePresentKHR` is not one: the
+  swapchain and the semaphores that presenting waits for were destroyed after it. It now calls `vkDeviceWaitIdle` as well. That this covers
+  presenting is what every program relies on, not what the specification promises (an extension, `VK_EXT_swapchain_maintenance1`, exists
+  for it): from memory, not read again. The swapchain waits in the same way when it is made again.
+- **A buffer that is bound before it has storage is bound to the storage it gets.** A binding kept no trace of a buffer without storage, so it
+  went on holding the placeholder. It keeps the id of the buffer now, and `Rebind` finds it.
+- **A view of `GpuScene` is bound until the next `Cull`.** The scene kept the address of the draw commands of the view, in a vector that grows
+  when a view is added; and `Cull` binds the buffers of its own view, so drawing the one that was bound before would have drawn the wrong
+  instances. The view is kept by its index, and `Cull` forgets it: an `assert` tells who draws without binding again.
+- **No predicate does anything but answer.** Three calls of `std::erase_if` destroyed or retired what they were asked about.

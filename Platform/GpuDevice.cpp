@@ -20,6 +20,7 @@
 #include <array>
 #include <cassert>
 #include <cstdlib>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <span>
@@ -501,6 +502,8 @@ void GpuDevice::WaitIdle() noexcept {
         // Nothing more can be done with the device: what is destroyed next is destroyed all the same.
         Log::Error("The GPU could not be waited for: {}", exception.what());
     }
+    // The timeline counts the submissions, and presenting an image is not one. See "Second review" in Docs/Vulkan.md.
+    vkDeviceWaitIdle(_device);
 }
 
 #pragma endregion
@@ -589,20 +592,14 @@ void GpuDevice::Retire(std::move_only_function<void()> destroy) {
 
 void GpuDevice::CollectGarbage() {
     const uint64_t completed{GetCompletedSerial()};
-    std::erase_if(_retired, [completed](Retired& retired) {
-        if (retired.Serial > completed) {
-            return false;
-        }
-        retired.Destroy();
-        return true;
-    });
-    std::erase_if(_sentCommandBuffers, [this, completed](const SentCommandBuffer& sent) {
-        if (sent.Serial > completed) {
-            return false;
-        }
-        _freeCommandBuffers.push_back(sent.CommandBuffer);
-        return true;
-    });
+    // Both lists are in the order of their serials: what is done comes first.
+    const auto firstPending{std::ranges::upper_bound(_retired, completed, {}, &Retired::Serial)};
+    std::ranges::for_each(_retired.begin(), firstPending, [](Retired& retired) { retired.Destroy(); });
+    _retired.erase(_retired.begin(), firstPending);
+
+    const auto firstRunning{std::ranges::upper_bound(_sentCommandBuffers, completed, {}, &SentCommandBuffer::Serial)};
+    std::ranges::transform(_sentCommandBuffers.begin(), firstRunning, std::back_inserter(_freeCommandBuffers), &SentCommandBuffer::CommandBuffer);
+    _sentCommandBuffers.erase(_sentCommandBuffers.begin(), firstRunning);
     _staging->Trim(completed);
 }
 

@@ -13,7 +13,6 @@
 
 #include <algorithm>
 #include <cassert>
-#include <cstring>
 #include <utility>
 
 namespace {
@@ -79,7 +78,7 @@ void GpuCommands::Update(const GpuBuffer& buffer, const std::size_t offset, cons
         return;
     }
     const bool isInline{bytes.size() <= MaxInlineUpdateBytes && offset % 4 == 0 && bytes.size() % 4 == 0};
-    const GpuStagingSpace staging{isInline ? GpuStagingSpace{} : _allocateStaging(bytes.size())};
+    const GpuStagedBytes staged{isInline ? GpuStagedBytes{} : _stage(bytes)};
     const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     // Copies are not made inside the scope of a render target.
     _endRendering();
@@ -87,9 +86,8 @@ void GpuCommands::Update(const GpuBuffer& buffer, const std::size_t offset, cons
     if (isInline) {
         vkCmdUpdateBuffer(commandBuffer, buffer.GetHandle(), offset, bytes.size(), bytes.data());
     } else {
-        std::memcpy(staging.Mapped, bytes.data(), bytes.size());
-        const VkBufferCopy region{.srcOffset = staging.Offset, .dstOffset = offset, .size = bytes.size()};
-        vkCmdCopyBuffer(commandBuffer, staging.Buffer, buffer.GetHandle(), 1, &region);
+        const VkBufferCopy region{.srcOffset = staged.Offset, .dstOffset = offset, .size = bytes.size()};
+        vkCmdCopyBuffer(commandBuffer, staged.Buffer, buffer.GetHandle(), 1, &region);
     }
     _hasPendingWrites = true;
 }
@@ -155,18 +153,17 @@ void GpuCommands::Update(const GpuImage& image, const uint32_t level, const std:
     if (texels.empty()) {
         return;
     }
-    const GpuStagingSpace staging{_allocateStaging(texels.size())};
-    std::memcpy(staging.Mapped, texels.data(), texels.size());
+    const GpuStagedBytes staged{_stage(texels)};
     _endRendering();
     _flushClearOf(image.GetHandle());
     const VkCommandBuffer commandBuffer{_getCommandBuffer()};
     _transition(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     const VkBufferImageCopy region{
-        .bufferOffset = staging.Offset,
+        .bufferOffset = staged.Offset,
         .imageSubresource = {.aspectMask = image.GetAspect(), .mipLevel = level, .layerCount = 1},
         .imageExtent = {LevelSize(image.GetWidth(), level), LevelSize(image.GetHeight(), level), 1},
     };
-    vkCmdCopyBufferToImage(commandBuffer, staging.Buffer, image.GetHandle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    vkCmdCopyBufferToImage(commandBuffer, staged.Buffer, image.GetHandle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 }
 
 void GpuCommands::GenerateMipmaps(const GpuImage& image) {
@@ -292,20 +289,17 @@ void GpuCommands::BindTexture(const uint32_t binding, const GpuImage& image, con
 
 void GpuCommands::BindVertexBuffer(const uint32_t binding, const GpuBuffer& buffer, const std::size_t offset) {
     assert(binding < _vertexBuffers.size());
-    _vertexBuffers[binding] = {.Buffer = buffer.HasStorage() ? buffer.GetHandle() : _placeholders.GetBuffer(),
-                               .BufferId = buffer.HasStorage() ? buffer.GetId() : 0,
-                               .Offset = offset};
+    _vertexBuffers[binding] = {.Buffer = _storageOf(buffer), .BufferId = buffer.GetId(), .Offset = offset};
     _areVertexBuffersPushed = false;
 }
 
 void GpuCommands::BindIndexBuffer(const GpuBuffer& buffer) {
-    _indexBuffer = {.Buffer = buffer.HasStorage() ? buffer.GetHandle() : _placeholders.GetBuffer(), .BufferId = buffer.HasStorage() ? buffer.GetId() : 0};
+    _indexBuffer = {.Buffer = _storageOf(buffer), .BufferId = buffer.GetId()};
     _isIndexBufferPushed = false;
 }
 
 void GpuCommands::Rebind(const GpuBuffer& buffer) {
-    assert(buffer.HasStorage());
-    _bindStorage(buffer.GetId(), buffer.GetHandle(), buffer.GetId());
+    _bindStorage(buffer.GetId(), _storageOf(buffer), buffer.GetId());
 }
 
 void GpuCommands::Unbind(const GpuBuffer& buffer) {
@@ -482,8 +476,8 @@ VkCommandBuffer GpuCommands::_getCommandBuffer() {
 
 void GpuCommands::_bindBuffer(const uint32_t binding, const GpuBuffer& buffer, const std::size_t offset, const std::size_t bytes) {
     _bindings[binding] = {
-        .Buffer = buffer.HasStorage() ? buffer.GetHandle() : _placeholders.GetBuffer(),
-        .BufferId = buffer.HasStorage() ? buffer.GetId() : 0,
+        .Buffer = _storageOf(buffer),
+        .BufferId = buffer.GetId(),
         .Offset = offset,
         .Range = bytes == VE::Gpu::WholeBuffer ? VK_WHOLE_SIZE : bytes,
     };
@@ -493,7 +487,7 @@ void GpuCommands::_bindBuffer(const uint32_t binding, const GpuBuffer& buffer, c
 }
 
 void GpuCommands::_bindStorage(const uint64_t bufferId, const VkBuffer storage, const uint64_t newId) {
-    // A buffer without storage was bound as nothing: no binding is its own.
+    // The id of a buffer that was made by default, or moved from: no binding is its own.
     if (bufferId == 0) {
         return;
     }
@@ -517,6 +511,10 @@ void GpuCommands::_bindStorage(const uint64_t bufferId, const VkBuffer storage, 
         _indexBuffer = {.Buffer = storage, .BufferId = newId};
         _isIndexBufferPushed = false;
     }
+}
+
+VkBuffer GpuCommands::_storageOf(const GpuBuffer& buffer) const {
+    return buffer.HasStorage() ? buffer.GetHandle() : _placeholders.GetBuffer();
 }
 
 GpuCommands::Binding GpuCommands::_placeholderOf(const uint32_t binding) const {
@@ -753,12 +751,12 @@ void GpuCommands::_transitionImage(const VkImage image, const VkImageAspectFlags
     }
 }
 
-GpuStagingSpace GpuCommands::_allocateStaging(const std::size_t bytes) {
+GpuStagedBytes GpuCommands::_stage(const std::span<const std::byte> bytes) {
     // A load reads more than the memory should hold at once: what was recorded is sent and waited for, and its chunks are used again.
-    if (const std::size_t pending{_staging.GetPendingBytes()}; pending > 0 && pending + bytes > VE::Gpu::MaxPendingStagingBytes) {
+    if (const std::size_t pending{_staging.GetPendingBytes()}; pending > 0 && pending + bytes.size() > VE::Gpu::MaxPendingStagingBytes) {
         _device.FlushAndWait();
     }
-    return _staging.Allocate(bytes);
+    return _staging.Write(bytes);
 }
 
 void GpuCommands::_makeReadableByHost() {

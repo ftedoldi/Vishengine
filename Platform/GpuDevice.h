@@ -55,7 +55,8 @@ public:
     // Sends what was recorded and waits until the GPU has done everything.
     void FlushAndWait();
 
-    // The same for a destructor, which cannot throw: a failure (a lost device) is logged.
+    // Sends what was recorded and waits until the GPU does nothing, not even showing an image, which no serial counts: for what is destroyed
+    // at once. Does not throw, as it is for destructors: a failure (a lost device) is logged.
     void WaitIdle() noexcept;
 
 #pragma endregion
