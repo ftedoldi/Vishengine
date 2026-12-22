@@ -35,7 +35,7 @@ This is a record of decisions and of their reasons. It names nothing of our code
 
 ## Bindings and data
 
-- **Every resource of a shader has one number, written once** in a file that the shaders and C++ both include. No literal number in a shader, no copy of it in C++. Within one pipeline no number is used twice. The same goes for the size of a workgroup.
+- **Every resource of a shader has one number, written once** in a file that the shaders and C++ both include. No literal number in a shader, no copy of it in C++. Within one pipeline no number is used twice. The same goes for the size of a workgroup, and for every constant that a shader and C++ must agree on: a copy checked by an assertion only checks its own side.
 - All pipelines share one layout, and what is not bound holds a harmless placeholder.
 - What many draws or shaders read (camera, lights, materials) is in buffers. What one draw or dispatch alone reads is in push constants, within the 128 bytes that every device gives.
 - A struct that C++ and a shader share has its layout checked when compiling, and the offsets checked by a test. A bool in it is an integer.

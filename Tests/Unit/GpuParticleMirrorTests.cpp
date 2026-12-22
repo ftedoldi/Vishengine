@@ -1,7 +1,7 @@
-#include "Physics/Gpu/GpuParticleConstants.h"
 #include "Physics/Gpu/GpuParticleMirror.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Physics/Particles/ParticleSolver.h"
+#include "Shaders/GlslShaders/Particles/GpuParticleConstants.h"
 
 #include <gtest/gtest.h>
 
@@ -9,6 +9,10 @@
 #include <bit>
 #include <cstdint>
 
+using VE::GpuParticle::LinkGroup;
+using VE::GpuParticle::LinkNext;
+using VE::GpuParticle::LinkRest;
+using VE::GpuParticle::LinkSelfDistance;
 using VE::GpuParticle::LinksPerParticle;
 using VE::GpuParticle::NoParticle;
 using VE::GpuParticle::SearchesBit;
@@ -38,13 +42,13 @@ TEST(GpuParticleMirror, PacksThePlaceTheWeightAndTheRadius) {
 TEST(GpuParticleMirror, PacksTheLinksAsTheShadersReadThem) {
     const auto links{MakeMirror({.Radius = 0.1f}, 7).PackLinks(Pair)};
     ASSERT_EQ(links.size(), 2 * LinksPerParticle);
-    EXPECT_EQ(links[0], 7u);
-    EXPECT_EQ(links[1], NoParticle);
-    EXPECT_EQ(std::bit_cast<float>(links[LinksPerParticle + 4]), 4.f);
+    EXPECT_EQ(links[LinkGroup], 7u);
+    EXPECT_EQ(links[LinkNext], NoParticle);
+    EXPECT_EQ(std::bit_cast<float>(links[LinksPerParticle + LinkRest]), 4.f);
 
     const auto selfLinks{MakeMirror({.SelfDistance = 0.2f}, 7).PackLinks(Pair)};
-    EXPECT_EQ(selfLinks[0], 7u | SearchesBit) << "it always looks for the others of its object";
-    EXPECT_EQ(std::bit_cast<float>(selfLinks[7]), 0.2f);
+    EXPECT_EQ(selfLinks[LinkGroup], 7u | SearchesBit) << "it always looks for the others of its object";
+    EXPECT_EQ(std::bit_cast<float>(selfLinks[LinkSelfDistance]), 0.2f);
 }
 
 TEST(GpuParticleMirror, ARemovedObjectLeavesFixedParticlesThatDoNotCollide) {

@@ -1,9 +1,10 @@
 #include "GpuContacts.h"
 
-#include "Physics/Gpu/GpuParticleConstants.h"
-#include "Physics/Particles/ParticleConstants.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
+#include "Shaders/GlslShaders/Particles/GpuParticleConstants.h"
+
+#include <glm/vec4.hpp>
 
 #include <algorithm>
 #include <bit>
@@ -13,7 +14,9 @@
 
 namespace {
 
+using VE::GpuParticle::LinkGroup;
 using VE::GpuParticle::LinksPerParticle;
+using VE::GpuParticle::MaxListedTouches;
 using VE::GpuParticle::NoParticle;
 using VE::GpuParticle::SearchesBit;
 
@@ -21,8 +24,9 @@ using VE::GpuParticle::SearchesBit;
 constexpr float MinRegionSize{1.f};
 constexpr float RegionSizeInRadii{2.f};
 
-// Of a MovedParticle of the shaders of the contacts (ParticleMoved.glsl): four vec4, and the 16 particles it touched.
-constexpr std::size_t MovedParticleBytes{4 * 16 + 16 * 4};
+// Of a MovedParticle of the shaders of the contacts (ParticleMoved.glsl): four vec4, and the particles it touched.
+constexpr std::size_t MovedParticleBytes{4 * sizeof(glm::vec4) + MaxListedTouches * sizeof(uint32_t)};
+static_assert(MovedParticleBytes % sizeof(glm::vec4) == 0, "std430 rounds the struct up to a vec4");
 
 // Few cells share a slot.
 constexpr uint32_t SlotsPerParticle{2};
@@ -55,10 +59,7 @@ GpuContacts::GpuContacts(GpuDevice& device, const std::filesystem::path& spirvDi
       _movedBuffer{device, GpuBufferUsage::Storage},
       _headBuffer{device, GpuBufferUsage::Storage},
       _regionBuffer{device, GpuBufferUsage::Storage},
-      _unmarkedRegionBuffer{device, GpuBufferUsage::Storage} {
-    static_assert(VE::Particle::NextToEachOther == 1.001f, "as in ParticlePairs.glsl");
-    static_assert(VE::Particle::SelfTravelShare == 0.2f, "as in ParticleCells.glsl");
-}
+      _unmarkedRegionBuffer{device, GpuBufferUsage::Storage} {}
 
 #pragma region Objects
 
@@ -149,7 +150,7 @@ uint32_t GpuContacts::ReadSearchedParticleCount(const GpuParticleBuffers& partic
     const auto selfDistances{particles.GetMirror().GetSelfDistances()};
     uint32_t count{0};
     for (auto particle{0uz}; particle < particles.GetCount(); ++particle) {
-        const auto isSearched{groups[particle] == 0 || (links[particle * LinksPerParticle] & SearchesBit) != 0};
+        const auto isSearched{groups[particle] == 0 || (links[LinksPerParticle * particle + LinkGroup] & SearchesBit) != 0};
         count += (radii[particle] > 0.f || selfDistances[particle] > 0.f) && isSearched ? 1 : 0;
     }
     return count;

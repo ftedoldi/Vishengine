@@ -1,6 +1,7 @@
 // The contacts of a particle with the planes and the solids, as in ContactSolver, for the shaders that end a substep.
 
 #include "../Common/Bindings.h"
+#include "ColliderConstants.h"
 
 // The planes, PlaneSize elements each, then the solids, SolidSize each: one buffer, as the contact shaders have no room for
 // another.
@@ -10,21 +11,10 @@
 // y for a mesh; velocity; angular velocity.
 layout (std430, binding = ParticleColliderBinding) readonly buffer Colliders { vec4 colliders[]; };
 
-const uint PlaneSize = 2;
-const uint SolidSize = 5;
-// The places of the kinds in SolidShape (Solid.h).
-const float Sphere = 0.0;
-const float Box = 1.0;
-const float Capsule = 2.0;
-const float Mesh = 3.0;
-
 // The trees of the meshes one after the other, as TriangleBvh: two vec4 for each node (lower corner + First, upper corner +
 // Count), three for each triangle. Numbered across all the meshes.
 layout (std430, binding = ParticleMeshNodeBinding) readonly buffer MeshNodes { vec4 meshNodes[]; };
 layout (std430, binding = ParticleMeshVertexBinding) readonly buffer MeshVertices { vec4 meshVertices[]; };
-
-// How deep the search of a tree goes: as StackSize of TriangleBvh.cpp.
-const int MeshStackSize = 32;
 
 // The largest number: how far a mesh with nothing near is.
 const float NothingNear = 3.402823466e38;
@@ -99,7 +89,7 @@ float SquaredDistanceToBox(const vec3 point, const vec3 lower, const vec3 upper)
 bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance, out vec3 closest, out vec3 triangleNormal) {
     float nearestSquared = maxDistance * maxDistance;
     bool isFound = false;
-    int stack[MeshStackSize];
+    int stack[BvhStackSize];
     int stackSize = 0;
     stack[stackSize++] = root;
     while (stackSize > 0) {
@@ -132,7 +122,7 @@ bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance
         const int right = int(lowerAndFirst.w);
         const float leftSquared = SquaredDistanceToBox(point, meshNodes[2 * left].xyz, meshNodes[2 * left + 1].xyz);
         const float rightSquared = SquaredDistanceToBox(point, meshNodes[2 * right].xyz, meshNodes[2 * right + 1].xyz);
-        if (stackSize + 2 > MeshStackSize) {
+        if (stackSize + 2 > int(BvhStackSize)) {
             continue;
         }
         if (leftSquared < rightSquared) {
@@ -150,14 +140,14 @@ bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance
 // negative inside.
 vec4 FindSurfaceDistance(const uint solid, const vec3 point) {
     const vec3 fromCenter = point - colliders[solid].xyz;
-    if (colliders[solid].w == Sphere) {
+    if (colliders[solid].w == SphereKind) {
         const float distanceFromCenter = length(fromCenter);
         return vec4(distanceFromCenter > 0.0 ? fromCenter / distanceFromCenter : vec3(0.0, 1.0, 0.0), distanceFromCenter - colliders[solid + 2].x);
     }
     // In the space of the solid, where its sides are along the axes.
     const vec4 rotation = colliders[solid + 1];
     const vec3 local = Rotate(vec4(-rotation.xyz, rotation.w), fromCenter);
-    if (colliders[solid].w == Capsule) {
+    if (colliders[solid].w == CapsuleKind) {
         // From the point of its axis that is the nearest: a sphere around it.
         const float halfLength = colliders[solid + 2].y;
         const vec3 fromAxis = local - vec3(0.0, clamp(local.y, -halfLength, halfLength), 0.0);
@@ -183,7 +173,7 @@ vec4 FindSurfaceDistance(const uint solid, const vec3 point) {
 // A mesh has no inside: the plane through its nearest point to `from`, facing it, looked for as far as the particle went plus its
 // radius.
 vec4 FindContact(const uint solid, const vec3 from, const vec3 to, const float radius) {
-    if (colliders[solid].w != Mesh) {
+    if (colliders[solid].w != MeshKind) {
         return FindSurfaceDistance(solid, to);
     }
     const vec4 rotation = colliders[solid + 1];

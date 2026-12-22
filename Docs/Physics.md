@@ -21,8 +21,8 @@ A step is divided into substeps, and in each of them:
    spheres of a pile hit at 36 m/s were thrown back up at 30 m/s, again and again;
 4. the contacts of the substep set the velocities along their normals: as fast as the restitution says, and no faster.
 
-**Constants** (`ParticleConstants.h`, shared by both solvers, the shaders, `ParticleObjects` and the tests; a GLSL copy names
-its constant there):
+**Constants** (`Shaders/GlslShaders/Particles/ParticleConstants.h`, which both solvers, the shaders, `ParticleObjects` and the
+tests include: each number is written once):
 
 - `LeavingSubsteps`: leaving an overlap that was already there may add as much speed as the gravity gives in these many
   substeps (0.26 m/s with 10 substeps). Some is needed: the spheres of a pile at rest overlap a little, the more the
@@ -256,8 +256,9 @@ data goes in as references and spans:
   objects by how they collide, and tells it whether any two particles can touch;
 - `GpuFixedMoves`: the fixed particles that go somewhere during a step, with their shader;
 - `GpuStepUniforms`: the values of a step that the shaders share, from the settings and the time;
-- `GpuParticleConstants.h`: the constants of the links that the parts and the shaders agree on. The bindings are in
-  `Shaders/GlslShaders/Common/Bindings.h`, the size of a workgroup in `ComputeGroups.h`.
+- `GpuParticleConstants.h` and `ColliderConstants.h`, beside the shaders: how the links of a particle and the colliders are laid
+  out in their buffers, for the parts and for the shaders. The bindings are in `Common/Bindings.h`, the size of a workgroup in
+  `Common/ComputeGroups.h`. All of them are read by C++ and by GLSL: what the two write in another way is in `Common/CppWords.h`.
 
 `GpuParticleSolver` adds and removes, fills the step uniform buffer and runs the substeps. The contact shaders reuse the
 bindings of the constraints and of the fixed moves, so the solver binds everything again after them.

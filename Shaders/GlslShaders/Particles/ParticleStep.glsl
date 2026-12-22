@@ -32,6 +32,3 @@ layout (std140, binding = StepBinding) uniform Step {
     // What the gravity adds in the step.
     float StepSlack;
 };
-
-// Closer than this, two particles have no direction to be pushed apart along: VE::Particle::SamePlaceDistance.
-const float SamePlaceDistance = 1e-9;

@@ -1,6 +1,6 @@
 #include "GpuParticleMirror.h"
 
-#include "Physics/Gpu/GpuParticleConstants.h"
+#include "Shaders/GlslShaders/Particles/GpuParticleConstants.h"
 
 #include <algorithm>
 #include <array>
@@ -9,6 +9,10 @@
 
 namespace {
 
+using VE::GpuParticle::LinkGroup;
+using VE::GpuParticle::LinkNext;
+using VE::GpuParticle::LinkRest;
+using VE::GpuParticle::LinkSelfDistance;
 using VE::GpuParticle::LinksPerParticle;
 using VE::GpuParticle::NoParticle;
 using VE::GpuParticle::SearchesBit;
@@ -108,12 +112,16 @@ std::vector<glm::vec4> GpuParticleMirror::PackStillVelocities(const ParticleRang
 std::vector<uint32_t> GpuParticleMirror::PackLinks(const ParticleRange particles) const {
     std::vector<uint32_t> links{};
     links.reserve(static_cast<std::size_t>(particles.Count) * LinksPerParticle);
-    // The group, the rest position and the SelfDistance. The particles that are kept out of their own object always look for others.
     for (uint32_t i{particles.First}; i < particles.First + particles.Count; ++i) {
-        const uint32_t searches{_selfDistances[i] > 0.f ? SearchesBit : 0u};
-        links.append_range(std::array<uint32_t, LinksPerParticle>{_groups[i] | searches, NoParticle, 0u, 0u, std::bit_cast<uint32_t>(_positions[i].x),
-                                                                  std::bit_cast<uint32_t>(_positions[i].y), std::bit_cast<uint32_t>(_positions[i].z),
-                                                                  std::bit_cast<uint32_t>(_selfDistances[i])});
+        std::array<uint32_t, LinksPerParticle> own{};
+        // The particles that are kept out of their own object always look for others.
+        own[LinkGroup] = _groups[i] | (_selfDistances[i] > 0.f ? SearchesBit : 0u);
+        own[LinkNext] = NoParticle;
+        own[LinkRest] = std::bit_cast<uint32_t>(_positions[i].x);
+        own[LinkRest + 1] = std::bit_cast<uint32_t>(_positions[i].y);
+        own[LinkRest + 2] = std::bit_cast<uint32_t>(_positions[i].z);
+        own[LinkSelfDistance] = std::bit_cast<uint32_t>(_selfDistances[i]);
+        links.append_range(own);
     }
     return links;
 }

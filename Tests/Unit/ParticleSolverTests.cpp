@@ -4,8 +4,8 @@
 
 #include "Physics/Constraints/ConstraintConstants.h"
 #include "Physics/Particles/ParticleSolver.h"
-#include "Physics/Particles/ParticleConstants.h"
 #include "Physics/Colliders/TriangleBvh.h"
+#include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 
 #include <glm/ext/scalar_constants.hpp>
 #include <glm/geometric.hpp>

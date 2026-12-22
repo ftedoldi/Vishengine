@@ -3,17 +3,19 @@
 #include "Physics/Colliders/TriangleBvh.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
+#include "Shaders/GlslShaders/Particles/ColliderConstants.h"
 
+#include <cassert>
 #include <type_traits>
 #include <variant>
 
 namespace {
 
 // As ParticleColliders.glsl reads the kinds and their sizes.
-static_assert(std::is_same_v<std::variant_alternative_t<0, SolidShape>, SolidSphere> &&
-              std::is_same_v<std::variant_alternative_t<1, SolidShape>, SolidBox> &&
-              std::is_same_v<std::variant_alternative_t<2, SolidShape>, SolidCapsule> &&
-              std::is_same_v<std::variant_alternative_t<3, SolidShape>, SolidMesh>);
+static_assert(std::is_same_v<std::variant_alternative_t<VE::Collider::SphereKind, SolidShape>, SolidSphere> &&
+              std::is_same_v<std::variant_alternative_t<VE::Collider::BoxKind, SolidShape>, SolidBox> &&
+              std::is_same_v<std::variant_alternative_t<VE::Collider::CapsuleKind, SolidShape>, SolidCapsule> &&
+              std::is_same_v<std::variant_alternative_t<VE::Collider::MeshKind, SolidShape>, SolidMesh>);
 
 // A function for each kind, for std::visit.
 template<typename... Visits>
@@ -114,6 +116,7 @@ void GpuColliders::_upload() {
         _transfer.emplace_back(motions[solid].Velocity, 0.f);
         _transfer.emplace_back(motions[solid].AngularVelocity, 0.f);
     }
+    assert(_transfer.size() == VE::Collider::PlaneSize * planes.size() + VE::Collider::SolidSize * solids.size());
     _buffer.SetData(_transfer);
 }
 

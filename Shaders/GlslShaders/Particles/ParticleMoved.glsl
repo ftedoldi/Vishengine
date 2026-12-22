@@ -1,7 +1,6 @@
 // What ParticleContacts.glsl leaves of each particle to ParticleContactVelocities.glsl.
 
-// Beyond these, the touched particles are looked for again.
-const uint MaxListedTouches = 16;
+#include "GpuParticleConstants.h"
 
 struct MovedParticle {
     // xyz: its velocity, with what stopped it in this substep. w: its radius.

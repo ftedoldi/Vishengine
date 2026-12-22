@@ -2,7 +2,7 @@
 
 #include "Components/Transforms/RelativeTransform.h"
 #include "Core/TransformUtils.h"
-#include "Physics/Particles/ParticleConstants.h"
+#include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 
 #include <glm/geometric.hpp>
 

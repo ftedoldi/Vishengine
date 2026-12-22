@@ -1,6 +1,6 @@
 #include "GpuStepUniforms.h"
 
-#include "Physics/Particles/ParticleConstants.h"
+#include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 
 #include <glm/geometric.hpp>
 

@@ -3,8 +3,8 @@
 
 #include "Support/GlmTesting.h"
 
-#include "Physics/Colliders/ColliderConstants.h"
 #include "Physics/Colliders/TriangleBvh.h"
+#include "Shaders/GlslShaders/Particles/ColliderConstants.h"
 
 #include <glm/geometric.hpp>
 #include <gtest/gtest.h>

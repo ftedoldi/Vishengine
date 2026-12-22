@@ -13,9 +13,9 @@
 #include "Physics/Gpu/GpuParticleSolver.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Physics/Particles/ParticleSolver.h"
-#include "Physics/Particles/ParticleConstants.h"
 #include "Physics/Colliders/TriangleBvh.h"
 #include "Platform/Paths.h"
+#include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 
 #include <gmock/gmock.h>
 

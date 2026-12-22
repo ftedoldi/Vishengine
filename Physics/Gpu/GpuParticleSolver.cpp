@@ -2,7 +2,6 @@
 
 #include "Physics/Gpu/GpuParticleMirror.h"
 #include "Physics/Gpu/GpuStepUniforms.h"
-#include "Physics/Particles/ParticleConstants.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 
@@ -37,9 +36,7 @@ GpuParticleSolver::GpuParticleSolver(GpuDevice& device, const std::filesystem::p
       _carryShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleCarry.spv")},
       _integrateShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleIntegrate.spv")},
       _velocityShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleVelocities.spv")},
-      _stepBuffer{device, GpuBufferUsage::Uniform, sizeof(GpuStepUniforms)} {
-    static_assert(VE::Particle::SamePlaceDistance == 1e-9f, "as in ParticleStep.glsl");
-}
+      _stepBuffer{device, GpuBufferUsage::Uniform, sizeof(GpuStepUniforms)} {}
 
 #pragma region Particles
 

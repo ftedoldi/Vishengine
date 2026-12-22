@@ -2,30 +2,13 @@
 // Docs/Physics.md.
 
 #include "../Common/Bindings.h"
+#include "GpuParticleConstants.h"
+#include "ParticleConstants.h"
 
-// Eight numbers for each particle, at LinksPerParticle * particle + these.
-const uint LinksPerParticle = 8;
-// Its group in GroupMask (0: collides with everything), and SearchesBit when it has something else to touch in this step.
-const uint LinkGroup = 0;
-const uint GroupMask = 0x7FFFFFFFu;
-const uint SearchesBit = 0x80000000u;
-// The next particle of its slot, or NoParticle.
-const uint LinkNext = 1;
-// Its crowding (ParticlePairs.glsl) as float bits, of the last two substeps. 0: it touched none.
-const uint LinkCrowding = 2;
-// Its rest position, as the bits of three floats.
-const uint LinkRest = 4;
-// Its SelfDistance, as the bits of a float.
-const uint LinkSelfDistance = 7;
-
-// VE::Particle::SelfTravelShare.
-const float SelfTravelShare = 0.2;
-
+// Of a particle: at LinksPerParticle * particle + one of the places of GpuParticleConstants.h.
 layout (std430, binding = ParticleLinkBinding) buffer Links { uint links[]; };
 // The first particle of each slot, or NoParticle.
 layout (std430, binding = ParticleHeadBinding) buffer Heads { uint heads[]; };
-
-const uint NoParticle = 0xFFFFFFFFu;
 
 // Whether a particle is in the grid: it collides, and has something to touch. radius: its own.
 bool Searches(const uint particle, const float radius) {

@@ -2,15 +2,14 @@
 // include it after ParticleCells.glsl and declare positions (xyz, inverse mass) and RadiusOf(particle).
 
 #include "../Common/Bindings.h"
+#include "GpuParticleConstants.h"
+#include "ParticleConstants.h"
 
 // As ContactConstants of GpuContacts.cpp; the block is the push constants of the pipeline.
 layout (std140, push_constant) uniform PushConstants {
     // Which of the two crowdings of each particle (LinkCrowding) is of the substep before.
     uint ReadCrowding;
 };
-
-// At rest, in units of SelfDistance: no further than this, two particles of a self object are next to each other.
-const float NextToEachOther = 1.001;
 
 // A contact of a particle with another one.
 struct Touch {

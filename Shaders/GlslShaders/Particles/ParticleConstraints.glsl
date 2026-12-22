@@ -9,6 +9,7 @@ layout (local_size_x = GroupSize) in;
 #include "ParticleStep.glsl"
 
 #include "DistanceConstraint.glsl"
+#include "ParticleConstants.h"
 
 // xyz: position. w: inverse mass, 0 for a fixed particle.
 layout (std430, binding = ParticlePositionBinding) buffer Positions { vec4 positions[]; };

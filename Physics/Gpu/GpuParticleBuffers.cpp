@@ -1,8 +1,8 @@
 #include "GpuParticleBuffers.h"
 
-#include "Physics/Gpu/GpuParticleConstants.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
+#include "Shaders/GlslShaders/Particles/GpuParticleConstants.h"
 
 #include <glm/vec4.hpp>
 

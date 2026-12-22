@@ -1,7 +1,7 @@
 #include "TriangleBvh.h"
 
 #include "Math/Geometry.h"
-#include "Physics/Colliders/ColliderConstants.h"
+#include "Shaders/GlslShaders/Particles/ColliderConstants.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -11,10 +11,6 @@
 #include <limits>
 
 namespace {
-
-// How deep the search goes: a tree of 2^32 leaves split in halves. Deeper nodes are not searched. The same as MeshStackSize of
-// ParticleColliders.glsl.
-constexpr uint32_t StackSize{32};
 
 struct Triangle {
     std::array<glm::vec3, 3> Corners{};
@@ -84,7 +80,7 @@ std::optional<SurfacePoint> TriangleBvh::FindClosest(const glm::vec3 point, cons
     }
     auto nearestSquared{maxDistance * maxDistance};
     std::optional<SurfacePoint> closest{};
-    std::array<uint32_t, StackSize> stack{};
+    std::array<uint32_t, VE::Collider::BvhStackSize> stack{};
     uint32_t stackSize{0};
     stack[stackSize++] = 0;
     while (stackSize > 0) {
@@ -113,7 +109,7 @@ std::optional<SurfacePoint> TriangleBvh::FindClosest(const glm::vec3 point, cons
         const auto right{static_cast<uint32_t>(node.First)};
         const auto leftSquared{Math::FindSquaredDistanceToBox(point, _nodes[left].Lower, _nodes[left].Upper)};
         const auto rightSquared{Math::FindSquaredDistanceToBox(point, _nodes[right].Lower, _nodes[right].Upper)};
-        if (stackSize + 2 > StackSize) {
+        if (stackSize + 2 > VE::Collider::BvhStackSize) {
             continue;
         }
         if (leftSquared < rightSquared) {
