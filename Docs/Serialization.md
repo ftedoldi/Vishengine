@@ -76,14 +76,20 @@ A mesh collider can be added to an entity that has a `ModelNode` and no meshes y
 
 ## The components of a game
 
-A game registers its components after it made its `Engine`, and before it loads a scene:
+A game registers its components before a scene that has them is loaded. `EditorApplication` and `Game` load the first one in their
+constructor, so it is the first thing that `main` does:
 
     VE::Reflection::RegisterComponent<Creature>();
+    EditorApplication editor{CommandLine::GetScenePath(argc, argv)};
+    editor.Run();
+
+The descriptions belong to the program and not to an `Engine`, which adds its own to them.
 
 From then on a scene has them as those of the engine, with no other line: the writer and the reader know no type of
 component. A field can be a `bool`, a `float`, a whole number of 32 bits, a vector of `glm`, a rotation, a text, an enum, an
-entity, or a struct registered with `RegisterFields` (`Core/Serialization/FieldValues.cpp`). A field of another type is not saved, and
-the log says it at every saving. A new type of value needs one function that writes it, one that reads it, and its name in one list.
+entity, or a struct registered with `RegisterFields` (`VE::Reflection::PlainFieldTypes`). A field of another type is not saved, and
+the log says it at every saving. A new type of value needs one function that writes it, one that reads it, one that draws it in
+the inspector, and its name in that list.
 
 A program that does not have a component skips it with a warning: the editor of the engine can open the scene of a game, but
 what it saves is without the components of the game. The editor of a game registers them too.

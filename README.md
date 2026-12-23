@@ -195,6 +195,7 @@ re-docked and restored with *View > Reset Layout*; the layout is saved in
 | Save the scene                 | Ctrl + S, or *File > Save Scene As...*       |
 | Open a scene                   | Double-click it in the Content Browser       |
 | Add a model to the scene       | Drag it from the Content Browser to the Scene |
+| Refer to an entity in a field  | Drag it from the Hierarchy to the field in the Inspector |
 | Create an entity               | The **+** of the Hierarchy, or right click in it |
 
 The same list is available in *Help > Controls*. *Debug > Profiler* shows CPU and

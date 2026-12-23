@@ -14,6 +14,7 @@
 #include "Components/Name.h"
 #include "Components/OctreeLocation.h"
 #include "Components/RenderingComponents.h"
+#include "Core/Reflection/Reflection.h"
 #include "Core/TransformUtils.h"
 #include "Core/App/Game.h"
 #include "Platform/Gpu/Framebuffer.h"
@@ -34,6 +35,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <set>
 #include <string>
@@ -316,6 +318,64 @@ TEST_F(ApplicationTest, TheEditorAndTheGameStartWithASceneFile) {
     }
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
+}
+
+namespace {
+
+// Stands in for what a game has of its own: the engine and the editor are built without it.
+struct Creature {
+    std::string Nickname{"Bo"};
+    int32_t Courage{0};
+    entt::entity Friend{entt::null};
+};
+
+}
+
+TEST_F(ApplicationTest, AGameHasItsComponentsInTheScenesOfTheEditor) {
+    const TempDirectory directory{};
+    const auto path{directory.Path() / "Level.scene"};
+    // As the main of a game does, before the application that loads the first scene.
+    VE::Reflection::RegisterComponent<Creature>();
+    {
+        EditorApplication editor{};
+        auto& registry{editor.GetEngine().GetRegistry()};
+        const auto cat{registry.create()};
+        const auto dog{registry.create()};
+        registry.emplace<Creature>(cat, Creature{.Nickname = "Cat", .Courage = -3});
+        registry.emplace<Creature>(dog, Creature{.Nickname = "Dog", .Courage = 5, .Friend = cat});
+        ASSERT_TRUE(editor.GetEngine().SaveScene(path));
+    }
+    const auto check{[](const entt::registry& registry) {
+        ASSERT_EQ(registry.view<const Creature>().size(), 2u);
+        for (const auto [entity, creature] : registry.view<const Creature>().each()) {
+            if (creature.Nickname == "Dog") {
+                EXPECT_EQ(creature.Courage, 5);
+                ASSERT_TRUE(registry.valid(creature.Friend));
+                EXPECT_EQ(registry.get<const Creature>(creature.Friend).Nickname, "Cat");
+            }
+        }
+    }};
+    {
+        EditorApplication editor{path};
+        check(editor.GetEngine().GetRegistry());
+    }
+    {
+        Game game{path};
+        check(game.GetEngine().GetRegistry());
+    }
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
+    entt::meta_reset<Creature>();
+}
+
+TEST_F(ApplicationTest, AProgramWithoutTheComponentsOfTheGameOpensItsScenes) {
+    const TempDirectory directory{};
+    const auto path{directory.Write("Level.scene", R"({"Version": 1, "Entities": [
+        {"Id": 0, "Components": {"Name": {"Value": "Dog"}, "Creature": {"Nickname": "Dog", "Courage": 5}}}]})")};
+    Game game{path};
+    EXPECT_EQ(NamesOf(game.GetEngine().GetRegistry()), std::multiset<std::string>{"Dog"});
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+    EXPECT_EQ(LogTesting::Messages(LogLevel::Warning).size(), 1u);
 }
 
 TEST_F(ApplicationTest, TheEditorSavesAndOpensWhatTheUserAsks) {

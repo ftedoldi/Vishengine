@@ -171,8 +171,8 @@ axes are those of its entity.
 
 The types of the fields that are one value are in one list, `VE::Reflection::PlainFieldTypes`. The scene files have a function that
 writes and one that reads each of them, the inspector has one that draws it (`Draw` in `Editor/Panels/Inspector.cpp`), and all of
-them go through that list: a type that is added to it without its three functions does not compile. The two were apart for a day,
-and the inspector said "No widget for this type" of six kinds of fields that a scene could save.
+them go through that list: a type that is added to it without its three functions does not compile. The two lists were apart at
+first, and the inspector said "No widget for this type" of kinds of fields that a scene could save.
 
 - A **rotation** is shown in degrees around the three axes. Many degrees describe the same rotation, and finding them again in
   every frame makes the numbers jump while they are dragged. So `EditorWidgets::RotationProperty` keeps the ones that were

@@ -243,6 +243,7 @@ void EditorLayer::_drawControlsWindow() {
             ControlRow("World / local space", "T");
             ControlRow("Snap while dragging", "Hold Ctrl");
             ControlRow("Delete selection", "Del");
+            ControlRow("Refer to an entity in a field", "Drag it from the Hierarchy to the field");
             ControlRow("Save the scene", "Ctrl + S");
             ControlRow("Open a scene", "Double-click it in the Content Browser");
             ControlRow("Add a model to the scene", "Drag it from the Content Browser, or double-click it");
