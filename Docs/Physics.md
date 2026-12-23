@@ -326,8 +326,10 @@ reads is written while the threads search: that a particle may be stopped is wri
 
 A particle with several points is found several times: each chunk remembers the last search that found each particle. This is a number
 for each particle in each chunk, so there are at most 64 chunks. The waves of a step number their searches one after the other, so these
-numbers are cleared once and not in each wave: the step in which 8,000 spheres land went from 4.1 to 3.7 ms. Milliseconds of
-`Find()` in a step, the slowest and the median one:
+numbers are cleared once and not in each wave: the step in which 8,000 spheres land went from 4.1 to 3.7 ms. When particles have several
+points the search before the waves clears them too: numbering that one as well, to clear once in the step, was tried and gives nothing (8,000
+spheres at 25 m/s onto 1,728, 8 threads, mean step: 15.1 to 15.2 ms, and 14.9 to 15.1 as it is). Milliseconds of `Find()` in a step, the
+slowest and the median one:
 
 | Scene, from when it falls | 1 thread | 2 | 4 | 8 |
 |---|---|---|---|---|
