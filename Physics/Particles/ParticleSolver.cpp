@@ -1,5 +1,6 @@
 #include "ParticleSolver.h"
 
+#include "Core/ThreadUtils.h"
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 
 #include <glm/common.hpp>
@@ -8,7 +9,14 @@
 #include <algorithm>
 #include <cassert>
 
-ParticleSolver::ParticleSolver(const ParticleSolverSettings settings) : _settings{settings} {}
+namespace {
+
+// Particles moved by a single task: enough to make up for the cost of starting it. See "Several threads" in Docs/Physics.md.
+constexpr std::size_t ParticleChunkSize{8192};
+
+}
+
+ParticleSolver::ParticleSolver(const ParticleSolverSettings settings, ThreadPool* const threadPool) : _settings{settings}, _threadPool{threadPool} {}
 
 #pragma region Particles
 
@@ -251,8 +259,12 @@ uint32_t ParticleSolver::_allocateParticles(const uint32_t count) {
 
 void ParticleSolver::_integrate(const float substepSeconds) {
     // Not the free places after the last particle: see "Lifetime of an object" in Docs/Physics.md.
-    const auto end{GetUsedParticleEnd()};
-    for (auto i{0uz}; i < end; ++i) {
+    VE::ThreadUtils::ForEachChunk(_threadPool, GetUsedParticleEnd(), ParticleChunkSize,
+                                  [this, substepSeconds](const std::size_t begin, const std::size_t end) { _integrateChunk(begin, end, substepSeconds); });
+}
+
+void ParticleSolver::_integrateChunk(const std::size_t begin, const std::size_t end, const float substepSeconds) {
+    for (auto i{begin}; i < end; ++i) {
         _particles.Corrections[i] = glm::vec3{0.f};
         if (_particles.InverseMasses[i] > 0.f) {
             _particles.Velocities[i] += _settings.Gravity * substepSeconds;
@@ -297,8 +309,9 @@ void ParticleSolver::_push(const uint32_t first, const uint32_t second, const gl
 
 void ParticleSolver::_updateVelocities(const float substepSeconds) {
     const auto inverseSubstep{1.f / substepSeconds};
-    const auto end{GetUsedParticleEnd()};
-    for (auto i{0uz}; i < end; ++i) {
-        _particles.Velocities[i] += _particles.Corrections[i] * inverseSubstep;
-    }
+    VE::ThreadUtils::ForEachChunk(_threadPool, GetUsedParticleEnd(), ParticleChunkSize, [this, inverseSubstep](const std::size_t begin, const std::size_t end) {
+        for (auto i{begin}; i < end; ++i) {
+            _particles.Velocities[i] += _particles.Corrections[i] * inverseSubstep;
+        }
+    });
 }

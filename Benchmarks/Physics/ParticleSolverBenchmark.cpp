@@ -1,10 +1,13 @@
 // How long a step of the ParticleSolver takes, alone: no window, no rendering, no entities. To compare the solver before and after a
 // change: the scenes are the same at every run, and so is what happens in them.
-// Run it in Release, with the sizes to try: VishenginePhysicsBenchmarks 10 20 (the default). For each size, two scenes:
+// Run it in Release, with the sizes to try: VishenginePhysicsBenchmarks 10 20 (the default). For each size, three scenes:
+// - free: 8 x size^3 particles that touch nothing fall: only the loops over the particles have something to do;
 // - pile: size^3 spheres that collide with everything fall on the floor, land and come to rest;
 // - cloths: size cloths of size x size particles, each kept out of itself, fall one after the other on a pile of size^3 spheres.
-// For each scene: the median and the slowest step, in milliseconds, and the contact pairs of the last step.
+// For each scene, with one thread and with the ones that the engine uses: the median and the slowest step, in milliseconds. Then the
+// contact pairs of the last step.
 
+#include "Core/ThreadPool.h"
 #include "DataStructures/Plane.h"
 #include "Physics/Constraints/DistanceConstraint.h"
 #include "Physics/Particles/ParticleCollision.h"
@@ -37,6 +40,8 @@ constexpr float SphereSpacing{2.1f * SphereRadius};
 
 constexpr float SphereInverseMass{10.f};
 
+constexpr ParticleCollision SphereCollision{.Radius = SphereRadius, .WithEachOther = true};
+
 // Of the cloths: 10 cm between two particles next to each other, 10 g each, 2 cm thick, kept 5 cm out of themselves.
 constexpr float ClothSpacing{0.1f};
 
@@ -57,8 +62,8 @@ struct Result {
     std::size_t ContactPairs{};
 };
 
-// A block of side^3 spheres that collide with everything, its lowest corner at corner.
-void AddPile(ParticleSolver& solver, const uint32_t side, const glm::vec3 corner) {
+// A block of side^3 particles, its lowest corner at corner.
+void AddBlock(ParticleSolver& solver, const uint32_t side, const glm::vec3 corner, const ParticleCollision collision) {
     std::vector<glm::vec3> positions{};
     for (uint32_t x{0}; x < side; ++x) {
         for (uint32_t y{0}; y < side; ++y) {
@@ -67,7 +72,7 @@ void AddPile(ParticleSolver& solver, const uint32_t side, const glm::vec3 corner
             }
         }
     }
-    static_cast<void>(solver.AddParticles(positions, std::vector(positions.size(), SphereInverseMass), {.Radius = SphereRadius, .WithEachOther = true}));
+    static_cast<void>(solver.AddParticles(positions, std::vector(positions.size(), SphereInverseMass), collision));
 }
 
 // A flat square cloth of side x side particles, linked as the one of the tests (AddClothGrid in ParticleSolverTests): along its sides,
@@ -116,8 +121,34 @@ Result Measure(ParticleSolver& solver) {
     return result;
 }
 
-void Print(const char* const scene, const std::size_t particles, const Result& result) {
-    std::printf("  %-8s %8zu %10.2f %10.2f %10zu\n", scene, particles, result.MedianMilliseconds, result.SlowestMilliseconds, result.ContactPairs);
+void AddFreeParticles(ParticleSolver& solver, const uint32_t size) {
+    AddBlock(solver, 2 * size, glm::vec3{0.f}, {});
+}
+
+void AddPile(ParticleSolver& solver, const uint32_t size) {
+    solver.SetPlanes(std::vector{Floor});
+    AddBlock(solver, size, glm::vec3{0.f, 0.5f, 0.f}, SphereCollision);
+}
+
+void AddClothsOnPile(ParticleSolver& solver, const uint32_t size) {
+    solver.SetPlanes(std::vector{Floor});
+    AddBlock(solver, size, glm::vec3{0.f, SphereRadius, 0.f}, SphereCollision);
+    const auto pileTop{SphereRadius + static_cast<float>(size) * SphereSpacing};
+    for (uint32_t cloth{0}; cloth < size; ++cloth) {
+        AddCloth(solver, size, glm::vec3{0.f, pileTop + ClothGap * static_cast<float>(cloth + 1), 0.f});
+    }
+}
+
+// Both start from the same scene, so that what happens in it is the same.
+void Compare(const char* const scene, void (*const addScene)(ParticleSolver&, uint32_t), const uint32_t size, ThreadPool& threadPool) {
+    ParticleSolver serial{};
+    addScene(serial, size);
+    const auto one{Measure(serial)};
+    ParticleSolver parallel{{}, &threadPool};
+    addScene(parallel, size);
+    const auto several{Measure(parallel)};
+    std::printf("  %-8s %10zu %10.3f %10.3f %10.3f %10.3f %10zu\n", scene, serial.GetUsedParticleEnd(), one.MedianMilliseconds, one.SlowestMilliseconds,
+                several.MedianMilliseconds, several.SlowestMilliseconds, one.ContactPairs);
     std::fflush(stdout);
 }
 
@@ -132,23 +163,13 @@ int main(const int argc, char** argv) {
         sizes = {10, 20};
     }
 
+    ThreadPool threadPool{};
     for (const auto size : sizes) {
-        std::printf("size %u\n", size);
-        std::printf("  %-8s %8s %10s %10s %10s\n", "", "particles", "median ms", "slowest ms", "pairs");
-
-        ParticleSolver pile{};
-        pile.SetPlanes(std::vector{Floor});
-        AddPile(pile, size, glm::vec3{0.f, 0.5f, 0.f});
-        Print("pile", std::size_t{size} * size * size, Measure(pile));
-
-        ParticleSolver cloths{};
-        cloths.SetPlanes(std::vector{Floor});
-        AddPile(cloths, size, glm::vec3{0.f, SphereRadius, 0.f});
-        const auto pileTop{SphereRadius + static_cast<float>(size) * SphereSpacing};
-        for (uint32_t cloth{0}; cloth < size; ++cloth) {
-            AddCloth(cloths, size, glm::vec3{0.f, pileTop + ClothGap * static_cast<float>(cloth + 1), 0.f});
-        }
-        Print("cloths", 2uz * size * size * size, Measure(cloths));
+        std::printf("size %u, 1 thread and then %zu\n", size, threadPool.GetThreadCount());
+        std::printf("  %-8s %10s %10s %10s %10s %10s %10s\n", "", "particles", "median ms", "slowest ms", "median ms", "slowest ms", "pairs");
+        Compare("free", AddFreeParticles, size, threadPool);
+        Compare("pile", AddPile, size, threadPool);
+        Compare("cloths", AddClothsOnPile, size, threadPool);
     }
     return 0;
 }

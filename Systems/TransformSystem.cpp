@@ -8,9 +8,9 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/Transform.h"
+#include "Core/ThreadUtils.h"
 #include "Resources/TransformChanges.h"
 
-#include <algorithm>
 #include <cstddef>
 
 namespace {
@@ -91,13 +91,7 @@ void TransformSystem::_forEachChunk(const std::size_t count, const Function& fun
         _chunkOutputs.resize(chunkCount);
     }
     const auto runChunk{[this, &function](const std::size_t begin, const std::size_t end) { function(begin, end, _chunkOutputs[begin / ChunkSize]); }};
-    if (_threadPool) {
-        _threadPool->ParallelFor(count, ChunkSize, runChunk);
-    } else {
-        for (std::size_t begin{0}; begin < count; begin += ChunkSize) {
-            runChunk(begin, std::min(begin + ChunkSize, count));
-        }
-    }
+    VE::ThreadUtils::ForEachChunk(_threadPool, count, ChunkSize, runChunk);
     for (std::size_t chunk{0}; chunk < chunkCount; ++chunk) {
         auto& entities{_chunkOutputs[chunk].Entities};
         _updatedEntities.insert(_updatedEntities.end(), entities.begin(), entities.end());

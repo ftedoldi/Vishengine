@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/ThreadPool.h"
 #include "DataStructures/Plane.h"
 #include "DataStructures/RangeAllocator.h"
 #include "Physics/Colliders/MovingPlanes.h"
@@ -29,8 +30,10 @@ public:
     /**
      * \brief Makes a solver with nothing to simulate.
      * \param settings How the particles are simulated.
+     * \param threadPool The threads that share the large loops, null to do everything in the calling thread. The motion
+     *  is the same in both cases. It outlives the solver.
      */
-    explicit ParticleSolver(ParticleSolverSettings settings = {});
+    explicit ParticleSolver(ParticleSolverSettings settings = {}, ThreadPool* threadPool = nullptr);
 
 #pragma region Particles
 
@@ -302,6 +305,9 @@ private:
 
     void _integrate(float substepSeconds);
 
+    // The particles from begin to end, excluded.
+    void _integrateChunk(std::size_t begin, std::size_t end, float substepSeconds);
+
     void _solveDistanceConstraints(float substepSeconds);
 
     // direction: from the second to the first.
@@ -310,6 +316,9 @@ private:
     void _updateVelocities(float substepSeconds);
 
     ParticleSolverSettings _settings{};
+
+    // Null: everything runs in the calling thread.
+    ThreadPool* _threadPool{};
 
     std::vector<FixedParticleMove> _fixedParticleMoves{};
 

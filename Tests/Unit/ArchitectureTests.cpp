@@ -139,7 +139,8 @@ TEST(Architecture, TheSolverDoesNotKnowTheScene) {
     const auto files{ReadFolder("Physics")};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
-        file.Forbid(R"(#include [<"](entt/|Components/|Resources/|Systems/|Core/))", "The particles are not entities: the solver only knows its arrays.");
+        file.Forbid(R"(#include [<"](entt/|Components/|Resources/|Systems/|Core/(?!Thread(Pool|Utils)\.h)))",
+                    "The particles are not entities: the solver only knows its arrays, and the threads that share its loops.");
     }
 }
 

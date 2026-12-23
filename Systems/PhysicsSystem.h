@@ -7,6 +7,7 @@
 #include "Core/Physics/ParticleShapes.h"
 #include "Core/Physics/SceneColliders.h"
 #include "Core/Physics/StaleBodies.h"
+#include "Core/ThreadPool.h"
 #include "Physics/Particles/ParticleSolver.h"
 #include "Resources/PhysicsState.h"
 
@@ -29,8 +30,10 @@ public:
      * \param registry The registry of the scene. It outlives the system.
      * \param meshes The store of the meshes, for the mesh colliders, which stop nothing when it is null. It outlives
      *  the system.
+     * \param threadPool The threads that share the large loops, null to do everything in the calling thread. It
+     *  outlives the system.
      */
-    explicit PhysicsSystem(entt::registry& registry, const MeshStore* meshes = nullptr);
+    explicit PhysicsSystem(entt::registry& registry, const MeshStore* meshes = nullptr, ThreadPool* threadPool = nullptr);
 
     ~PhysicsSystem();
 
@@ -69,7 +72,7 @@ private:
     // Of the objects that are gone, and of the ones to be made again.
     StaleBodies<ParticleBody> _staleBodies;
 
-    ParticleSolver _solver{};
+    ParticleSolver _solver;
 
     ParticleObjects _objects{};
 

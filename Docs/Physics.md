@@ -245,6 +245,28 @@ contacts undoing what the constraints did, and a step cost twice as much.
   cloths of NvCloth and of Unreal ("transform positions and velocities and thus keep the simulation state, just translate
   it to a new pose").
 
+### Several threads
+
+`ParticleSolver` is given the `ThreadPool` of the engine, or none. The loops that threads share go through
+`VE::ThreadUtils::ForEachChunk`: the elements are divided in chunks, and each thread takes the next chunk until there are none.
+**The motion is the same to the last bit with any number of threads**, and without a pool (`ParallelParticleSolverTests`): in a
+shared loop no chunk writes what another one reads or writes, and where the chunks begin does not depend on the threads.
+
+A thread that sleeps takes tens of microseconds to wake up, and a loop on 8,000 particles lasts 12. So a chunk is large, and a
+loop of a single chunk stays in the thread that calls it.
+
+**The loops over the particles** (`_integrate`, `_updateVelocities`): each particle is written by itself. Measured on 2026-12-23,
+Ryzen 7 7745HX, Release, 10 substeps, milliseconds for all the substeps of a step, 1 thread and then 8, by the size of the chunk:
+
+| Scene | Loop | 1 thread | 1,024 | 4,096 | 8,192 | 16,384 |
+|---|---|---|---|---|---|---|
+| 8,000 spheres in a pile | `_integrate` | 0.12 | 0.23 | 0.13 | 0.12 | 0.11 |
+| | `_updateVelocities` | 0.04 | 0.19 | 0.07 | 0.04 | 0.04 |
+| 64,000 free particles | `_integrate` | 0.97 | 0.28 | 0.29 | 0.32 | 0.45 |
+| | `_updateVelocities` | 0.31 | 0.16 | 0.11 | 0.13 | 0.15 |
+
+8,192: it costs nothing to what is small.
+
 ## GpuParticleSolver
 
 The `ParticleSolver` on the GPU: the same substeps, in compute shaders, with the particles and the constraints in GPU

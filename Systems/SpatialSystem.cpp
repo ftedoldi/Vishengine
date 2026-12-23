@@ -4,6 +4,7 @@
 #include "Components/OctreeLocation.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/CoordinateUtils.h"
+#include "Core/ThreadUtils.h"
 #include "DataStructures/Octree.h"
 #include "Resources/SpatialCandidates.h"
 #include "Resources/TransformChanges.h"
@@ -49,11 +50,7 @@ void SpatialSystem::Update(entt::registry& registry) {
                 }
             }
         }};
-        if (_threadPool) {
-            _threadPool->ParallelFor(entities.size(), ChunkSize, computeBounds);
-        } else {
-            computeBounds(0, entities.size());
-        }
+        VE::ThreadUtils::ForEachChunk(_threadPool, entities.size(), ChunkSize, computeBounds);
         octree->Update(entities, _bounds, registry);
     }
 

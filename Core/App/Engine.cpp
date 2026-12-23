@@ -45,7 +45,7 @@ Engine::Engine()
       _renderPipeline{_registry, _device, _assets, _shaders, _framebuffers},
       _inputManager{_window.GetGLFWWindow()},
       _transformSystem{&_threadPool},
-      _physicsSystem{_registry, &_assets.Meshes},
+      _physicsSystem{_registry, &_assets.Meshes, &_threadPool},
       _gpuParticleSolver{_device, Paths::GetSpirvDirectory()},
       _physicsEffectsSystem{_registry, _gpuParticleSolver},
       _clothMeshSystem{_device, _assets.Meshes, _assets.Materials, Paths::GetSpirvDirectory()} {

@@ -13,7 +13,8 @@
 #include <algorithm>
 #include <cstdint>
 
-PhysicsSystem::PhysicsSystem(entt::registry& registry, const MeshStore* const meshes) : _registry{registry}, _staleBodies{registry}, _colliders{meshes} {}
+PhysicsSystem::PhysicsSystem(entt::registry& registry, const MeshStore* const meshes, ThreadPool* const threadPool)
+    : _registry{registry}, _staleBodies{registry}, _solver{{}, threadPool}, _colliders{meshes} {}
 
 PhysicsSystem::~PhysicsSystem() {
     // Their spans point into this system.
