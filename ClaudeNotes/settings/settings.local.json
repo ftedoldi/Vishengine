@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const p=((JSON.parse(s).tool_input||{}).file_path||'').replaceAll(String.fromCharCode(92),'/');if(/\\.(h|cpp)$/i.test(p)&&!p.includes('/Libs/'))console.log(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',additionalContext:'C++ file of Vishengine: the cpp-modern-ecs skill applies. If it is not loaded in this context, invoke it before writing. Check the code against its checklist (namespaces VE::, no bodies in headers, concepts on templates, Doxygen contract-only docs, no per-frame allocation, braces, const, _ for unused bindings) before showing it.'}}))})\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

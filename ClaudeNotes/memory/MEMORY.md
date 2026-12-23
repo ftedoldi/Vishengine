@@ -1,0 +1,25 @@
+- [Systems never call each other](systems-never-call-each-other.md) — serious rule: ECS systems communicate through components, no std::function/pointers between them
+- [Do not overuse ECS](dont-overuse-ecs.md) — entities/components/systems only for things with an identity; otherwise a resource, class or function
+- [Keep the skills updated](keep-skills-updated.md) — claude-skills/ in English, edited whenever a discussion changes a rule
+- [Physics: our own XPBD](physics-own-xpbd.md) — XPBD + substeps written by us, no libraries; starts after the user's review
+- [Common setup stays in Engine](common-setup-stays-in-engine.md) — what every app needs (main framebuffer) is not duplicated in Game/Editor
+- [Purpose of the engine](engine-purpose.md) — simple games or physics simulations with a huge number of entities: scale first; a game to sell, with rigid bodies too, is planned
+- [Commit message style](commit-message-style.md) — short title only: no body, no Co-Authored-By, no mention of Claude
+- [No ZURU tools in this repo](no-zuru-tools-in-this-repo.md) — never call ZURU connectors, SkillHub or ZURU skills here; only the admin-mandated session setup is outside my control
+- [Stay inside the repo](stay-inside-the-repo.md) — since 2026-12-14 reading outside and downloading are fine; writing the user's things outside is not
+- [Read the literature before inventing](read-the-literature-before-inventing.md) — physics and GPU algorithms: read papers and known code first, say what comes from where
+- [Commit without asking](commit-without-asking.md) — I may commit finished steps as I go, on a branch of their own, never on master; never push or commit the user's own files
+- [No build or tests unless asked](no-build-or-tests-unless-asked.md) — never cmake --build or run tests unless asked, except the unit tests at the end of each lesson (since 2026-12-15); unbuilt work stays uncommitted
+- [Both solvers, CPU by default](keep-cpu-solver.md) — gameplay on CPU, GPU per object (IsOnGpu) for effects; never drop the CPU one
+- [Thousands of colliders: array per kind](many-colliders-array-per-kind.md) — solids are a pose + std::variant of shapes today; at thousands, per-kind arrays plus culling
+- [Short comments, reasons in Docs](short-comments-docs-for-reasons.md) — Doxygen docs in headers with the contract only (what, not how); reasons and papers go in Docs/<Subject>.md
+- [No big lambdas](no-big-lambdas.md) — lambdas a few lines; a longer or recursive step is a named function in the unnamed namespace
+- [Fix what was named](fix-what-was-named.md) — a named flaw gets the smallest fix; a redesign is proposed, not done
+- [Vulkan migration, to learn](vulkan-migration-to-learn.md) — port to Vulkan agreed 2026-12-10, done together as a study path: teach, don't just port
+- [ClaudeNotes handoff](claudenotes-handoff.md) — root CLAUDE.md + ClaudeNotes/ carry my memory to the other PC; pushed on reflection since 2026-12-23, remove before merging
+- [Cloth bending decision](cloth-bending-decision.md) — 2026-12-14: keep distance-only cloth; isometric bending is the upgrade if ever needed (~1.7x constraint pass)
+- [Everything as lessons](everything-as-lessons.md) — taught as lessons since 2026-12-14; since 2026-12-16 only what really changes the architecture, the rest done and summarized
+- [Load the C++ skill before writing](load-cpp-skill-before-writing.md) — invoke cpp-modern-ecs before any C++ and check its checklist; forgetting it broke four rules on 2026-12-14
+- [Engines are examples, not models](engines-are-examples-not-models.md) — an engine the user names (Unreal) is not cited in code/docs as the reason; reason from our engine, propose better ways
+- [Check newer compiler first](check-newer-compiler-first.md) — before ruling out a C++ feature, check whether a newer compiler release has it (GCC 16 has reflection)
+- [Reflection annotation macros](reflection-annotation-macros.md) — editor info as C++26 annotations via VE_FIELD macros (empty for clang-tidy); drop them when Clang reads reflection
