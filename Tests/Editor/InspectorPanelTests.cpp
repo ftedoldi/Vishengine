@@ -18,8 +18,14 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
 #include "Components/Name.h"
-#include "Components/Physics/Cloth.h"
 #include "Components/Physics/BoxCollider.h"
+#include "Components/Physics/CapsuleCollider.h"
+#include "Components/Physics/Cloth.h"
+#include "Components/Physics/LooseParticles.h"
+#include "Components/Physics/MeshCollider.h"
+#include "Components/Physics/PhysicsEffectTag.h"
+#include "Components/Physics/PlaneCollider.h"
+#include "Components/Physics/Rope.h"
 #include "Components/Physics/SphereCollider.h"
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
@@ -44,8 +50,14 @@
 
 namespace {
 
+// As in the editor, where Engine registers the components of the engine.
 class InspectorPanelTest : public PanelTest {
 protected:
+    InspectorPanelTest() { VE::Reflection::RegisterEngineComponents(); }
+
+    // Every test registers what it needs: none shares the descriptions with another.
+    ~InspectorPanelTest() override { entt::meta_reset(); }
+
     void Inspect(const entt::entity entity) {
         EditorSelection::Select(Registry, entity);
         Registry.clear<TransformDirtyFlag>();
@@ -72,6 +84,7 @@ protected:
     }
 
     void AddComponent(const char* const component) {
+        ScrollToTheBottom();
         Gui.Activate(Path().Str("Add Component"));
         Gui.ChooseMenuItem(component);
     }
@@ -232,10 +245,19 @@ TEST_F(InspectorPanelTest, EditsAPointLight) {
     const auto entity{SceneTesting::MakeNode(Registry)};
     Registry.emplace<PointLight>(entity);
     Inspect(entity);
-    Gui.EnterText(Property("Point Light", "PointLightProperties", "Linear").Str("##value"), "0.5");
-    Gui.EnterText(Property("Point Light", "PointLightProperties", "Quadratic").Str("##value"), "100");
+    Gui.EnterText(Property("Point Light", "Fields", "Linear").Str("##value"), "0.5");
+    Gui.EnterText(Property("Point Light", "Fields", "Quadratic").Str("##value"), "100");
     EXPECT_FLOAT_EQ(Registry.get<PointLight>(entity).Linear, 0.5f);
     EXPECT_FLOAT_EQ(Registry.get<PointLight>(entity).Quadratic, 10.f) << "clamped";
+}
+
+TEST_F(InspectorPanelTest, EditsTheColorOfAPointLight) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<PointLight>(entity);
+    Inspect(entity);
+    // ImGui::ColorEdit3 names its red, green and blue fields as the coordinates of a vector.
+    Gui.EnterText(Property("Point Light", "Fields", "Diffuse").Str("##value").Str("##Y"), "0.25");
+    EXPECT_FLOAT_EQ(Registry.get<PointLight>(entity).Diffuse.g, 0.25f);
 }
 
 TEST_F(InspectorPanelTest, RemovesAPointLight) {
@@ -272,7 +294,7 @@ TEST_F(InspectorPanelTest, TheBoxFollowsASphereColliderThatIsEdited) {
     PhysicsFactory::AddSphereCollider(Registry, entity, {.Radius = 0.5f});
     Inspect(entity);
     EXPECT_FALSE(IsDirty()) << "drawing alone changes nothing";
-    Gui.EnterText(Property("Sphere Collider", "SphereColliderProperties", "Radius").Str("##value"), "3");
+    Gui.EnterText(Property("Sphere Collider", "Fields", "Radius").Str("##value"), "3");
     EXPECT_FLOAT_EQ(Registry.get<SphereCollider>(entity).Radius, 3.f);
     EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(entity).Box.Max, glm::vec3{3.f}, 0.f);
     EXPECT_TRUE(IsDirty()) << "the octree takes the new box with the transform";
@@ -292,7 +314,7 @@ TEST_F(InspectorPanelTest, TheSidesOfABoxColliderAreNeverZero) {
     const auto entity{SceneTesting::MakeNode(Registry)};
     PhysicsFactory::AddBoxCollider(Registry, entity, {.HalfSize = {1.f, 1.f, 1.f}});
     Inspect(entity);
-    Gui.EnterText(Property("Box Collider", "BoxColliderProperties", "Half size").Str("Y").Str("##value"), "0");
+    Gui.EnterText(Property("Box Collider", "Fields", "Half size").Str("Y").Str("##value"), "0");
     EXPECT_VEC3_NEAR(Registry.get<BoxCollider>(entity).HalfSize, glm::vec3(1.f, 0.001f, 1.f), 0.f);
     EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(entity).Box.Max, glm::vec3(1.f, 0.001f, 1.f), 0.f);
 }
@@ -461,12 +483,16 @@ enum class Shift : uint8_t {
 // Stands in for a component of the game, which the inspector knows only by its description.
 struct Worker {
     float Fatigue{0.f};
+    VE_FIELD(.Label = "Strength left", .Tooltip = "What the worker can still lift", .Min = 0.f, .Max = 100.f, .Format = "%.1f N")
     float Strength{80.f};
     bool IsResting{false};
+    VE_FIELD(.Min = 1.f, .Max = 20.f)
     uint32_t Crew{1};
     glm::vec3 Home{};
     Shift Turn{Shift::Day};
+    VE_FIELD(.Axes = "XZ")
     glm::vec2 Yard{};
+    VE_FIELD(.Min = 1.f, .Max = 10.f)
     glm::uvec2 Teams{2, 3};
     // A type without a widget.
     glm::vec4 Unknown{};
@@ -488,21 +514,7 @@ void CallTheRoll(Worker&) {}
 class ReflectedComponentTest : public InspectorPanelTest {
 protected:
     ReflectedComponentTest() {
-        entt::meta_factory<Shift>{}.type("Shift").data<Shift::Day>("Day").data<Shift::Night>("Night");
-        VE::Reflection::RegisterComponent<Worker>("Worker")
-            .data<&Worker::Fatigue>("Fatigue")
-            .data<&Worker::Strength>("Strength")
-            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Label = "Strength left", .Tooltip = "What the worker can still lift", .Min = 0.f, .Max = 100.f, .Format = "%.1f N"})
-            .data<&Worker::IsResting>("IsResting")
-            .data<&Worker::Crew>("Crew")
-            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Min = 1.f, .Max = 20.f})
-            .data<&Worker::Home>("Home")
-            .data<&Worker::Turn>("Turn")
-            .data<&Worker::Yard>("Yard")
-            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Axes = "XZ"})
-            .data<&Worker::Teams>("Teams")
-            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Min = 1.f, .Max = 10.f})
-            .data<&Worker::Unknown>("Unknown")
+        VE::Reflection::RegisterComponent<Worker>()
             .func<&Rest>("Rest")
             .custom<VE::Reflection::ActionInfo>(VE::Reflection::ActionInfo{.Label = "Rest", .Tooltip = "Takes the fatigue away"})
             .func<&CallTheRoll>("CallTheRoll")
@@ -547,7 +559,7 @@ TEST_F(ReflectedComponentTest, DrawingAloneReplacesNothing) {
 
 TEST_F(ReflectedComponentTest, EditsEveryKindOfFieldItHasAWidgetFor) {
     Inspect(WorkerEntity);
-    Gui.Activate(Field("IsResting").Str("##value"));
+    Gui.Activate(Field("Is resting").Str("##value"));
     Gui.EnterText(Field("Crew").Str("##value"), "12");
     Gui.EnterText(Field("Home").Str("Y").Str("##value"), "8");
     EXPECT_TRUE(TheWorker().IsResting);
@@ -604,22 +616,23 @@ TEST_F(ReflectedComponentTest, KeepsAVectorOfTwoCountsInsideTheLimitsOfItsInfo) 
 namespace {
 
 // A component with a label of its own and its fields in groups.
-struct Crane {
+struct VE_COMPONENT(.Label = "Tower crane", .Category = VE::Reflection::ComponentCategory::Physics) Crane {
     float Height{20.f};
+    VE_FIELD(.Group = "Arm")
     float Reach{15.f};
+    VE_FIELD(.Group = "Arm")
     float Load{2.f};
+};
+
+// A component that the editor would show in its own way.
+struct VE_COMPONENT(.IsHiddenInInspector = true) Scaffold {
+    float Height{10.f};
 };
 
 class InfoOfAComponentTest : public InspectorPanelTest {
 protected:
     InfoOfAComponentTest() {
-        VE::Reflection::RegisterComponent<Crane>("Crane")
-            .custom<VE::Reflection::ComponentInfo>(VE::Reflection::ComponentInfo{.Label = "Tower crane", .Category = VE::Reflection::ComponentCategory::Physics})
-            .data<&Crane::Height>("Height")
-            .data<&Crane::Reach>("Reach")
-            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Group = "Arm"})
-            .data<&Crane::Load>("Load")
-            .custom<VE::Reflection::FieldInfo>(VE::Reflection::FieldInfo{.Group = "Arm"});
+        VE::Reflection::RegisterComponent<Crane>();
         CraneEntity = SceneTesting::MakeNode(Registry);
         Registry.emplace<Crane>(CraneEntity);
     }
@@ -651,9 +664,69 @@ TEST_F(InfoOfAComponentTest, RemovesAComponentItKnowsOnlyByItsDescription) {
     EXPECT_FALSE(Registry.all_of<Crane>(CraneEntity));
 }
 
+TEST_F(InspectorPanelTest, NeitherShowsNorOffersAComponentHiddenInTheInspector) {
+    VE::Reflection::RegisterComponent<Scaffold>();
+    const auto withScaffold{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Scaffold>(withScaffold);
+    Inspect(withScaffold);
+    EXPECT_FALSE(Gui.Hover(Path().Str("Scaffold"), ImGuiHarness::FindWindow("Inspector")));
+
+    const auto withoutScaffold{SceneTesting::MakeNode(Registry)};
+    Inspect(withoutScaffold);
+    AddComponent("Scaffold");
+    EXPECT_FALSE(Registry.all_of<Scaffold>(withoutScaffold));
+}
+
+TEST_F(InspectorPanelTest, ShowsTheNameAndTheTransformOnlyInTheirOwnWay) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    // The section of a reflected component would be named after its type.
+    EXPECT_FALSE(Gui.Hover(Path().Str("Name"), ImGuiHarness::FindWindow("Inspector")));
+    EXPECT_TRUE(Gui.Hover(Path().Str("##Name"), ImGuiHarness::FindWindow("Inspector")));
+    EXPECT_FALSE(Gui.Hover(Path().Str("RelativeTransform"), ImGuiHarness::FindWindow("Inspector")));
+    EXPECT_TRUE(Gui.Hover(Path().Str("Transform"), ImGuiHarness::FindWindow("Inspector")));
+}
+
+namespace {
+
+// A crane stays where it is built: no Remove.
+struct BuiltCraneOperations {
+    static void Add(entt::registry& registry, const entt::entity entity) {
+        registry.emplace<Crane>(entity);
+    }
+
+    [[nodiscard]] static bool CanAdd(const entt::registry& registry, const entt::entity entity) {
+        return !registry.all_of<Crane>(entity);
+    }
+
+    static void Replace(entt::registry& registry, const entt::entity entity, const Crane& crane) {
+        registry.replace<Crane>(entity, crane);
+    }
+};
+
+}
+
+TEST_F(InspectorPanelTest, DoesNotOfferToRemoveAComponentWhoseOperationsCannot) {
+    VE::Reflection::RegisterComponent<Crane, BuiltCraneOperations>();
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Crane>(entity);
+    Inspect(entity);
+    EXPECT_TRUE(Gui.Hover(Path().Str("Tower crane"), ImGuiHarness::FindWindow("Inspector")));
+    EXPECT_FALSE(Gui.Hover(Path().Str("Tower crane").Str("Tower crane").Str("##options"), ImGuiHarness::FindWindow("Inspector")));
+}
+
+TEST_F(InfoOfAComponentTest, AddsAComponentItKnowsOnlyByItsDescription) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Inspect(entity);
+    AddComponent("Tower crane");
+    ASSERT_TRUE(Registry.all_of<Crane>(entity));
+    EXPECT_FLOAT_EQ(Registry.get<Crane>(entity).Height, 20.f);
+}
+
 TEST_F(ReflectedComponentTest, RemovesOnlyTheComponentItWasAskedTo) {
     Registry.emplace<Crane>(WorkerEntity);
-    VE::Reflection::RegisterComponent<Crane>("Crane").data<&Crane::Height>("Height");
+    VE::Reflection::RegisterComponent<Crane>();
     Inspect(WorkerEntity);
     RemoveComponent("Worker");
     EXPECT_FALSE(Registry.all_of<Worker>(WorkerEntity));
@@ -690,18 +763,14 @@ struct ClothListener {
     std::vector<entt::entity> Updated{};
 };
 
-class ClothInspectorTest : public InspectorPanelTest {
+class EngineComponentsTest : public InspectorPanelTest {};
+
+class ClothInspectorTest : public EngineComponentsTest {
 protected:
     ClothInspectorTest() {
-        VE::Reflection::RegisterEngineComponents();
         ClothEntity = SceneTesting::MakeNode(Registry);
         PhysicsFactory::AddCloth(Registry, ClothEntity);
         Registry.on_update<Cloth>().connect<&ClothListener::OnUpdate>(Listener);
-    }
-
-    ~ClothInspectorTest() override {
-        entt::meta_reset<Cloth>();
-        entt::meta_reset<ClothPins>();
     }
 
     [[nodiscard]] const Cloth& TheCloth() const { return Registry.get<const Cloth>(ClothEntity); }
@@ -748,4 +817,166 @@ TEST_F(ClothInspectorTest, RemovesTheCloth) {
     Inspect(ClothEntity);
     RemoveComponent("Cloth");
     EXPECT_FALSE(Registry.all_of<Cloth>(ClothEntity));
+}
+
+TEST_F(ClothInspectorTest, AddsAClothWithWhatItNeeds) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    AddComponent("Cloth");
+    EXPECT_TRUE((Registry.all_of<Cloth, BoundingBox, RelativeTransform, WorldTransform, Relationship>(entity)));
+}
+
+TEST_F(ClothInspectorTest, DoesNotAddAClothToARope) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddRope(Registry, entity);
+    Inspect(entity);
+    AddComponent("Cloth");
+    EXPECT_FALSE(Registry.all_of<Cloth>(entity));
+}
+
+TEST_F(ClothInspectorTest, DoesNotAddARopeToACloth) {
+    Inspect(ClothEntity);
+    AddComponent("Rope");
+    EXPECT_FALSE(Registry.all_of<Rope>(ClothEntity));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Rope and loose particles, which the engine registers
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+struct RopeListener {
+    void OnUpdate(entt::registry&, const entt::entity entity) { Updated.push_back(entity); }
+
+    std::vector<entt::entity> Updated{};
+};
+
+}
+
+TEST_F(EngineComponentsTest, EditsTheLengthOfARopeInMeters) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddRope(Registry, entity);
+    Inspect(entity);
+    Gui.EnterText(Property("Rope", "Fields", "Length").Str("##value"), "5");
+    EXPECT_FLOAT_EQ(Registry.get<Rope>(entity).Length, 5.f);
+}
+
+TEST_F(EngineComponentsTest, MakesTheRopeAgainByReplacingIt) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddRope(Registry, entity);
+    RopeListener listener{};
+    Registry.on_update<Rope>().connect<&RopeListener::OnUpdate>(listener);
+    Inspect(entity);
+    ScrollToTheBottom();
+    Gui.Activate(Path().Str("Rope").Str("Make again"));
+    EXPECT_EQ(listener.Updated, std::vector{entity});
+}
+
+TEST_F(EngineComponentsTest, AddsARopeWithWhatItNeeds) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    AddComponent("Rope");
+    EXPECT_TRUE((Registry.all_of<Rope, BoundingBox, RelativeTransform, WorldTransform, Relationship>(entity)));
+}
+
+TEST_F(EngineComponentsTest, EditsHowManyLooseParticlesAreAlongY) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddLooseParticles(Registry, entity);
+    Inspect(entity);
+    Gui.EnterText(Property("Loose Particles", "Fields", "Particles along").Str("Y").Str("##value"), "9");
+    EXPECT_EQ(Registry.get<LooseParticles>(entity).Counts, glm::uvec3(6, 9, 6));
+}
+
+TEST_F(EngineComponentsTest, KeepsTheLooseParticlesInsideTheirLimits) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddLooseParticles(Registry, entity);
+    Inspect(entity);
+    Gui.EnterText(Property("Loose Particles", "Fields", "Particles along").Str("X").Str("##value"), "500");
+    EXPECT_EQ(Registry.get<LooseParticles>(entity).Counts.x, 200u);
+}
+
+TEST_F(EngineComponentsTest, TheTotalOfTheLooseParticlesCanOnlyBeRead) {
+    const entt::meta_data total{entt::resolve<LooseParticles>().data(entt::hashed_string::value("Total"))};
+    ASSERT_TRUE(total);
+    EXPECT_TRUE(total.is_const());
+    entt::meta_any particles{LooseParticles{.Counts{2, 3, 4}}};
+    EXPECT_EQ(total.get(particles).cast<uint32_t>(), 24u);
+    EXPECT_FALSE(total.set(particles, 5u));
+}
+
+TEST_F(EngineComponentsTest, AddsASphereColliderWithABoxAsLargeAsItIs) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    AddComponent("Sphere Collider");
+    ASSERT_TRUE((Registry.all_of<SphereCollider, BoundingBox, RelativeTransform>(entity)));
+    EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(entity).Box.Max, glm::vec3{0.5f}, 0.f);
+}
+
+TEST_F(EngineComponentsTest, KeepsTheRadiusOfASphereColliderAboveAMillimeter) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddSphereCollider(Registry, entity);
+    Inspect(entity);
+    Gui.EnterText(Property("Sphere Collider", "Fields", "Radius").Str("##value"), "0");
+    EXPECT_FLOAT_EQ(Registry.get<SphereCollider>(entity).Radius, 0.001f);
+}
+
+TEST_F(EngineComponentsTest, EditsTheHalfHeightOfACapsuleCollider) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddCapsuleCollider(Registry, entity);
+    Inspect(entity);
+    Gui.EnterText(Property("Capsule Collider", "Fields", "Half height").Str("##value"), "2");
+    EXPECT_FLOAT_EQ(Registry.get<CapsuleCollider>(entity).HalfHeight, 2.f);
+}
+
+TEST_F(EngineComponentsTest, RemovesAPlaneCollider) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddPlaneCollider(Registry, entity);
+    Inspect(entity);
+    RemoveComponent("Plane Collider");
+    EXPECT_FALSE(Registry.all_of<PlaneCollider>(entity));
+}
+
+TEST_F(EngineComponentsTest, AddsAMeshColliderToAMeshNode) {
+    const auto node{SceneTesting::MakeNode(Registry)};
+    static_cast<void>(SceneTesting::AddMeshEntity(Registry, node));
+    Inspect(node);
+    AddComponent("Mesh Collider");
+    EXPECT_TRUE(Registry.all_of<MeshCollider>(node));
+}
+
+TEST_F(EngineComponentsTest, DoesNotAddAMeshColliderToAnEntityWithoutMeshes) {
+    const auto node{SceneTesting::MakeNode(Registry)};
+    Inspect(node);
+    AddComponent("Mesh Collider");
+    EXPECT_FALSE(Registry.all_of<MeshCollider>(node));
+}
+
+TEST_F(EngineComponentsTest, AddsLooseParticlesWithWhatTheyNeed) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    AddComponent("Loose Particles");
+    EXPECT_TRUE((Registry.all_of<LooseParticles, BoundingBox, RelativeTransform, WorldTransform, Relationship>(entity)));
+}
+
+TEST_F(EngineComponentsTest, MakesAnEffectOfWhatIsMadeOfParticles) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddRope(Registry, entity);
+    Inspect(entity);
+    AddComponent("Physics Effect");
+    ASSERT_TRUE(Registry.all_of<PhysicsEffectTag>(entity));
+    RemoveComponent("Physics Effect");
+    EXPECT_FALSE(Registry.all_of<PhysicsEffectTag>(entity));
+}
+
+TEST_F(EngineComponentsTest, DoesNotMakeAnEffectOfWhatHasNoParticles) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    PhysicsFactory::AddSphereCollider(Registry, entity);
+    Inspect(entity);
+    AddComponent("Physics Effect");
+    EXPECT_FALSE(Registry.all_of<PhysicsEffectTag>(entity));
 }

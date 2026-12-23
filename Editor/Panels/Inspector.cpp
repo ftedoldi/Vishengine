@@ -7,11 +7,13 @@
 #include <glm/glm.hpp>
 #include "imgui.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -40,6 +42,21 @@ const VE::Reflection::ComponentInfo& InfoOf(const entt::meta_type type) {
     return registered != nullptr ? *registered : NoComponentInfo;
 }
 
+// The texts of the infos are empty when they say nothing.
+bool IsEmpty(const char* const text) {
+    return text[0] == '\0';
+}
+
+const char* LabelOf(const entt::meta_type type) {
+    const char* const label{InfoOf(type).Label};
+    return IsEmpty(label) ? ToLabel(type.name()) : label;
+}
+
+struct Addable {
+    const char* Label{};
+    entt::meta_type Type{};
+};
+
 struct Look {
     EditorWidgets::Icon Icon{};
     ImVec4 Color{};
@@ -49,18 +66,40 @@ Look LookOf(const VE::Reflection::ComponentCategory category) {
     switch (category) {
         case VE::Reflection::ComponentCategory::General: return Look{.Icon = EditorWidgets::Icon::Entity, .Color = EditorTheme::Colors::Accent};
         case VE::Reflection::ComponentCategory::Physics: return Look{.Icon = EditorWidgets::Icon::Entity, .Color = EditorTheme::Colors::Physics};
+        case VE::Reflection::ComponentCategory::Light: return Look{.Icon = EditorWidgets::Icon::PointLight, .Color = EditorTheme::Colors::Light};
     }
     std::unreachable();
 }
 
+void DrawDescription(const char* const description) {
+    ImGui::PushTextWrapPos(0.f);
+    ImGui::TextColored(EditorTheme::Colors::TextMuted, "%s", description);
+    ImGui::PopTextWrapPos();
+}
+
 // The fields without a group in a table, then each group under its title, in a table of its own.
 bool DrawFields(const entt::meta_type type, entt::meta_any& component) {
+    // A component without fields, as a tag, has no table.
+    if (type.data().begin() == type.data().end()) {
+        return false;
+    }
     bool changed{false};
+    if (EditorWidgets::BeginPropertyTable("Fields")) {
+        for (auto&& [_, field] : type.data()) {
+            if (IsEmpty(InfoOf(field).Group)) {
+                changed |= VE::Inspector::DrawField(field, component);
+            }
+        }
+        EditorWidgets::EndPropertyTable();
+    }
     std::string_view group{};
-    bool isTableOpen{EditorWidgets::BeginPropertyTable("Fields")};
+    bool isTableOpen{false};
     for (auto&& [_, field] : type.data()) {
         const char* const fieldGroup{InfoOf(field).Group};
-        if (fieldGroup != nullptr && fieldGroup != group) {
+        if (IsEmpty(fieldGroup)) {
+            continue;
+        }
+        if (fieldGroup != group) {
             if (isTableOpen) {
                 EditorWidgets::EndPropertyTable();
             }
@@ -111,6 +150,14 @@ UintLimits ToUintLimits(const VE::Reflection::FieldInfo& info) {
     return UintLimits{.Min = static_cast<uint32_t>(info.Min), .Max = static_cast<uint32_t>(info.Max)};
 }
 
+void DrawReadOnlyField(const char* const label, const entt::meta_any& value) {
+    if (const auto* const count{value.try_cast<uint32_t>()}) {
+        EditorWidgets::ReadOnlyProperty(label, std::to_string(*count).c_str());
+    } else {
+        EditorWidgets::ReadOnlyProperty(label, "No widget for this type");
+    }
+}
+
 bool DrawEnumField(const char* const label, entt::meta_any& value) {
     std::array<entt::meta_data, MaxEnumerators> constants{};
     std::array<const char*, MaxEnumerators> names{};
@@ -145,10 +192,12 @@ namespace VE::Inspector {
 
 bool DrawField(const entt::meta_data field, entt::meta_any& component) {
     const Reflection::FieldInfo& info{InfoOf(field)};
-    const char* const label{info.Label != nullptr ? info.Label : ToLabel(field.name())};
+    const char* const label{IsEmpty(info.Label) ? ToLabel(field.name()) : info.Label};
     entt::meta_any value{field.get(component)};
     bool changed{false};
-    if (auto* const number{value.try_cast<float>()}) {
+    if (field.is_const()) {
+        DrawReadOnlyField(label, value);
+    } else if (auto* const number{value.try_cast<float>()}) {
         changed = EditorWidgets::FloatProperty(label, *number, info.Speed, info.Min, info.Max, info.Format);
     } else if (auto* const flag{value.try_cast<bool>()}) {
         changed = EditorWidgets::BoolProperty(label, *flag);
@@ -160,14 +209,19 @@ bool DrawField(const entt::meta_data field, entt::meta_any& component) {
     } else if (auto* const counts{value.try_cast<glm::uvec2>()}) {
         const auto [min, max]{ToUintLimits(info)};
         changed = EditorWidgets::Uvec2Property(label, *counts, min, max, info.Axes);
+    } else if (auto* const threeCounts{value.try_cast<glm::uvec3>()}) {
+        const auto [min, max]{ToUintLimits(info)};
+        changed = EditorWidgets::Uvec3Property(label, *threeCounts, min, max);
+    } else if (auto* const color{info.IsColor ? value.try_cast<glm::vec3>() : nullptr}) {
+        changed = EditorWidgets::ColorProperty(label, *color);
     } else if (auto* const vector{value.try_cast<glm::vec3>()}) {
-        changed = EditorWidgets::Vec3Property(label, *vector, 0.f, info.Speed, info.Format);
+        changed = EditorWidgets::Vec3Property(label, *vector, 0.f, info.Speed, info.Min, info.Max, info.Format);
     } else if (value.type().is_enum()) {
         changed = DrawEnumField(label, value);
     } else {
         EditorWidgets::ReadOnlyProperty(label, "No widget for this type");
     }
-    if (info.Tooltip != nullptr) {
+    if (!IsEmpty(info.Tooltip)) {
         ImGui::SetItemTooltip("%s", info.Tooltip);
     }
     return changed && field.set(component, value);
@@ -182,18 +236,22 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
             continue;
         }
         const entt::meta_type type{entt::resolve(storage.info())};
-        if (!type || !type.func(Reflection::ReplaceId)) {
+        if (!type || !type.func(Reflection::ReplaceId) || InfoOf(type).IsHiddenInInspector) {
             continue;
         }
         const Reflection::ComponentInfo& info{InfoOf(type)};
         const auto [icon, color]{LookOf(info.Category)};
         bool removeRequested{false};
-        const bool isOpen{EditorWidgets::BeginComponent(info.Label != nullptr ? info.Label : ToLabel(type.name()), icon, color, &removeRequested)};
+        const bool isRemovable{static_cast<bool>(type.func(Reflection::RemoveId))};
+        const bool isOpen{EditorWidgets::BeginComponent(LabelOf(type), icon, color, isRemovable ? &removeRequested : nullptr)};
         if (removeRequested) {
             removed.push_back(type);
         }
         if (!isOpen) {
             continue;
+        }
+        if (!IsEmpty(info.Description)) {
+            DrawDescription(info.Description);
         }
         // original refers to the component; edited is a copy.
         const entt::meta_any original{type.from_void(storage.value(entity))};
@@ -211,6 +269,23 @@ void DrawComponents(entt::registry& registry, const entt::entity entity) {
     for (const auto type : removed) {
         Reflection::Remove(registry, entity, type);
     }
+}
+
+bool DrawAddMenuItems(entt::registry& registry, const entt::entity entity) {
+    // Gathered only while the menu is open. The order of the registered types is that of a hash map.
+    std::vector<Addable> addable{};
+    for (auto&& [_, type] : entt::resolve()) {
+        if (!InfoOf(type).IsHiddenInInspector && Reflection::CanAdd(registry, entity, type)) {
+            addable.push_back(Addable{.Label = LabelOf(type), .Type = type});
+        }
+    }
+    std::ranges::sort(addable, {}, [](const Addable& item) { return std::string_view{item.Label}; });
+    for (const auto& [label, type] : addable) {
+        if (ImGui::MenuItem(label)) {
+            Reflection::Add(registry, entity, type);
+        }
+    }
+    return !addable.empty();
 }
 
 }

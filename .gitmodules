@@ -40,3 +40,7 @@
 [submodule "Libs/VulkanMemoryAllocator"]
 	path = Libs/VulkanMemoryAllocator
 	url = https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
+
+[submodule "Libs/yyjson"]
+	path = Libs/yyjson
+	url = https://github.com/ibireme/yyjson

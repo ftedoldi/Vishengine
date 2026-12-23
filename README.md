@@ -97,7 +97,7 @@ application (`EditorApplication` or `Game`).
 
 ## Requirements
 
-- A C++26 compiler: built and tested with GCC 15.2 (MinGW)
+- A C++26 compiler with static reflection: built and tested with GCC 16.2 (MinGW), which needs `-freflection` (set by CMake)
 - [CMake](https://cmake.org/) **3.28** or newer
 - A GPU with Vulkan 1.3 and up-to-date drivers
 - The [Vulkan SDK](https://vulkan.lunarg.com/) (the compiler `glslc`, the headers and the validation layer). CMake finds it through
@@ -264,6 +264,7 @@ All third-party code is vendored as a submodule under `Libs/`:
 | GLM        | Math (vectors, matrices, quats)  |
 | Assimp     | Model importing                  |
 | EnTT       | Entity–component–system          |
+| yyjson     | Reading and writing scene files  |
 | Dear ImGui | Immediate-mode editor UI         |
 | ImGuizmo   | 3D manipulation gizmos           |
 | stb        | Image loading (`stb_image.h`)    |

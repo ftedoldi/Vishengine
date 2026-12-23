@@ -49,6 +49,12 @@ if(EXISTS "${VULKAN_SDK_ROOT}/Bin/VkLayer_khronos_validation.json")
 endif()
 
 # -----------------------------
+# yyjson: the scene files. See Docs/Serialization.md.
+# -----------------------------
+add_library(yyjson Libs/yyjson/src/yyjson.c)
+target_include_directories(yyjson SYSTEM PUBLIC Libs/yyjson/src)
+
+# -----------------------------
 # ImGui
 # -----------------------------
 add_library(imgui
@@ -212,6 +218,15 @@ else()
     set_source_files_properties(${VULKAN_SOURCES} PROPERTIES COMPILE_OPTIONS -Wno-missing-field-initializers)
 endif()
 
+# The descriptions of the components are filled by the static reflection of C++26 (P2996), which GCC has from 16 behind
+# -freflection. See Docs/Reflection.md.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16)
+        message(FATAL_ERROR "Vishengine needs GCC 16 or newer, for the reflection of C++26; this is GCC ${CMAKE_CXX_COMPILER_VERSION}")
+    endif()
+    target_compile_options(${PROJECT_NAME}Core PUBLIC $<$<COMPILE_LANGUAGE:CXX>:-freflection>)
+endif()
+
 # -----------------------------
 # Definitions
 # -----------------------------
@@ -235,6 +250,8 @@ target_link_libraries(${PROJECT_NAME}Core PUBLIC
         Vulkan::Vulkan
         Threads::Threads
 )
+# Only the sources of Core see yyjson: the rest reads and writes scenes through Core.
+target_link_libraries(${PROJECT_NAME}Core PRIVATE yyjson)
 
 # The memory allocator: one header, whose implementation is in Platform/Gpu/VulkanMemoryAllocator.cpp. A system include: its warnings are not ours.
 target_include_directories(${PROJECT_NAME}Core SYSTEM PUBLIC Libs/VulkanMemoryAllocator/include)

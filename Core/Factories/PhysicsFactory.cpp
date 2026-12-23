@@ -2,6 +2,7 @@
 
 #include "Components/BoundingBox.h"
 #include "Components/MeshNode.h"
+#include "Components/Physics/PhysicsEffectTag.h"
 #include "Components/Physics/PlaneCollider.h"
 #include "DataStructures/Box.h"
 #include "Core/TransformUtils.h"
@@ -37,6 +38,15 @@ void FitBoxToColliders(entt::registry& registry, const entt::entity entity) {
 namespace PhysicsFactory {
 
 #pragma region Particle objects
+
+bool CanAddParticleObject(const entt::registry& registry, const entt::entity entity) {
+    // One for each entity: its ParticleBody says where the particles are.
+    return !registry.any_of<Rope, Cloth, LooseParticles>(entity);
+}
+
+bool CanAddEffect(const entt::registry& registry, const entt::entity entity) {
+    return registry.any_of<Rope, Cloth, LooseParticles>(entity) && !registry.all_of<PhysicsEffectTag>(entity);
+}
 
 void AddRope(entt::registry& registry, const entt::entity entity, const Rope& rope) {
     registry.emplace_or_replace<Rope>(entity, rope);
@@ -81,6 +91,10 @@ void AddCapsuleCollider(entt::registry& registry, const entt::entity entity, con
     registry.emplace_or_replace<CapsuleCollider>(entity, capsule);
     FitBoxToColliders(registry, entity);
     TransformUtils::AddTransform(registry, entity);
+}
+
+bool CanAddMeshCollider(const entt::registry& registry, const entt::entity entity) {
+    return registry.all_of<MeshNode>(entity) && !registry.all_of<MeshCollider>(entity);
 }
 
 void AddMeshCollider(entt::registry& registry, const entt::entity entity) {

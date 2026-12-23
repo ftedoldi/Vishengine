@@ -19,6 +19,22 @@ namespace PhysicsFactory {
 #pragma region Particle objects
 
 /**
+ * \brief Tells whether an entity can become an object made of particles. An entity is one of them at the most.
+ * \param registry The registry of the scene.
+ * \param entity The entity.
+ * \return False when the entity already is a rope, a cloth or a block of loose particles.
+ */
+[[nodiscard]] bool CanAddParticleObject(const entt::registry& registry, entt::entity entity);
+
+/**
+ * \brief Tells whether an entity can become an effect: see PhysicsEffectTag.
+ * \param registry The registry of the scene.
+ * \param entity The entity.
+ * \return True when the entity is an object made of particles and is not an effect yet.
+ */
+[[nodiscard]] bool CanAddEffect(const entt::registry& registry, entt::entity entity);
+
+/**
  * \brief Makes an entity a rope that hangs from it, with a small box to pick it with if it has none.
  * \param registry The registry of the scene.
  * \param entity The entity that the rope hangs from. One without a transform gets one at the origin.
@@ -80,6 +96,14 @@ void AddBoxCollider(entt::registry& registry, entt::entity entity, const BoxColl
  * \param capsule What the capsule is like.
  */
 void AddCapsuleCollider(entt::registry& registry, entt::entity entity, const CapsuleCollider& capsule = {});
+
+/**
+ * \brief Tells whether the meshes of an entity can become surfaces that the particles do not go through.
+ * \param registry The registry of the scene.
+ * \param entity The entity.
+ * \return True when the entity is a mesh node without a MeshCollider.
+ */
+[[nodiscard]] bool CanAddMeshCollider(const entt::registry& registry, entt::entity entity);
 
 /**
  * \brief Makes the meshes of an entity surfaces that the particles do not go through: see MeshCollider.

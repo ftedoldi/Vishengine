@@ -1,9 +1,11 @@
 #pragma once
 
+#include "Core/Reflection/Annotations.h"
+#include "Core/Reflection/TypeReader.h"
+
 #include <entt/entt.hpp>
 
 #include <concepts>
-#include <cstdint>
 
 /**
  * \brief Describes the components at run time, for the code that works with components whose types it does not know.
@@ -22,73 +24,14 @@ inline constexpr entt::id_type ReplaceId{entt::hashed_string::value("Replace")};
 inline constexpr entt::id_type RemoveId{entt::hashed_string::value("Remove")};
 
 /**
- * \brief How the editor shows a field of a registered component, and which values it accepts. It is attached to the
- *  field, right after the field is registered. The texts are string literals.
+ * \brief The identifier of the function that adds a registered component.
  */
-struct FieldInfo {
-    /**
-     * \brief Shown instead of the name of the field. Null: the name.
-     */
-    const char* Label{};
-
-    /**
-     * \brief What the field is for, shown when the cursor is on it. Null: nothing.
-     */
-    const char* Tooltip{};
-
-    /**
-     * \brief How much the value changes for each pixel that the mouse is dragged.
-     */
-    float Speed{0.05f};
-
-    /**
-     * \brief The smallest value that can be chosen, not negative for an unsigned field. There are no limits when this
-     *  and Max are 0.
-     */
-    float Min{};
-
-    /**
-     * \brief The largest value that can be chosen.
-     */
-    float Max{};
-
-    /**
-     * \brief How a number is written, as for printf, with its unit: "%.3f kg".
-     */
-    const char* Format{"%.3f"};
-
-    /**
-     * \brief The letters of the axes that two numbers lie along, as "XZ".
-     */
-    const char* Axes{"XY"};
-
-    /**
-     * \brief The title of the group of the field, shown below the fields without one. Null: no group. The fields of a
-     *  group are registered one after the other.
-     */
-    const char* Group{};
-};
+inline constexpr entt::id_type AddId{entt::hashed_string::value("Add")};
 
 /**
- * \brief What a component is for, which the editor shows with an icon and a color.
+ * \brief The identifier of the function that tells whether a registered component can be added.
  */
-enum class ComponentCategory : uint8_t {
-    General,
-    Physics,
-};
-
-/**
- * \brief How the editor shows a registered component. It is attached to the type before any field. The texts are string
- *  literals.
- */
-struct ComponentInfo {
-    /**
-     * \brief Shown instead of the name of the type. Null: the name.
-     */
-    const char* Label{};
-
-    ComponentCategory Category{ComponentCategory::General};
-};
+inline constexpr entt::id_type CanAddId{entt::hashed_string::value("CanAdd")};
 
 /**
  * \brief Something that the editor can do to a registered component, as a button. It is attached to a function that
@@ -107,32 +50,79 @@ struct ActionInfo {
 };
 
 /**
- * \brief Replaces the component of an entity. Who listens to its changes is told.
+ * \brief How a registered component is added, replaced and removed. A component that must be changed in another way has
+ *  operations of its own, which can derive from these and hide only the ones that change: see RegisterComponent.
  * \tparam T The type of the component.
- * \param registry The registry of the entity.
- * \param entity The entity. It has a T.
- * \param component What the component becomes.
  */
 template<std::copyable T>
-void ReplaceComponent(entt::registry& registry, entt::entity entity, const T& component);
+struct ComponentOperations {
+    /**
+     * \brief Adds a component with the default value of its fields. Who listens to its construction is told.
+     * \param registry The registry of the entity.
+     * \param entity The entity. It has no T.
+     */
+    static void Add(entt::registry& registry, entt::entity entity)
+        requires std::default_initializable<T>;
+
+    /**
+     * \brief Tells whether the component can be added to an entity.
+     * \param registry The registry of the entity.
+     * \param entity The entity.
+     * \return True when the entity has no T.
+     */
+    [[nodiscard]] static bool CanAdd(const entt::registry& registry, entt::entity entity);
+
+    /**
+     * \brief Replaces the component of an entity. Who listens to its changes is told.
+     * \param registry The registry of the entity.
+     * \param entity The entity. It has a T.
+     * \param component What the component becomes.
+     */
+    static void Replace(entt::registry& registry, entt::entity entity, const T& component);
+
+    /**
+     * \brief Removes the component of an entity, if it has one. Who listens to its removal is told.
+     * \param registry The registry of the entity.
+     * \param entity The entity.
+     */
+    static void Remove(entt::registry& registry, entt::entity entity);
+};
 
 /**
- * \brief Removes the component of an entity, if it has one. Who listens to its removal is told.
- * \tparam T The type of the component.
- * \param registry The registry of the entity.
- * \param entity The entity.
+ * \brief Operations that can add and replace a component: static functions with the names and the parameters of the ones
+ *  of ComponentOperations. They need no Remove.
  */
-template<std::movable T>
-void RemoveComponent(entt::registry& registry, entt::entity entity);
+template<typename Operations, typename T>
+concept ComponentOperationsOf = requires(entt::registry& registry, const entt::registry& constRegistry, entt::entity entity, const T& component) {
+    Operations::Add(registry, entity);
+    { Operations::CanAdd(constRegistry, entity) } -> std::convertible_to<bool>;
+    Operations::Replace(registry, entity, component);
+};
 
 /**
- * \brief Registers a type of component, so that it can be found by name, shown, replaced and removed.
- * \tparam T The type of the component.
- * \param name The name of the type, a string literal.
- * \return What the fields of the component are added to, with names that are string literals.
+ * \brief Operations that can remove the component too, with a Remove as the one of ComponentOperations.
+ */
+template<typename Operations>
+concept RemovingOperations = requires(entt::registry& registry, entt::entity entity) { Operations::Remove(registry, entity); };
+
+/**
+ * \brief Registers a type by its public fields, each with its name and its VE_FIELD, so that a component that has a field
+ *  of this type can be described. The enums of the fields are registered with the names of their values.
+ * \tparam T The type.
+ * \return What more is added to.
  */
 template<std::copyable T>
-entt::meta_factory<T> RegisterComponent(const char* name);
+entt::meta_factory<T> RegisterFields();
+
+/**
+ * \brief Registers a type of component, with its VE_COMPONENT and its fields as RegisterFields does, so that it can be
+ *  found by name, shown, added, replaced and removed.
+ * \tparam T The type of the component.
+ * \tparam Operations What adds, replaces and removes the component. One whose operations have no Remove cannot be removed.
+ * \return What more is added to, as a field computed from the others, with names that are string literals.
+ */
+template<std::copyable T, ComponentOperationsOf<T> Operations = ComponentOperations<T>>
+entt::meta_factory<T> RegisterComponent();
 
 /**
  * \brief Replaces the component of an entity with a value whose type is known only at run time. Who listens to its
@@ -149,25 +139,77 @@ bool Replace(entt::registry& registry, entt::entity entity, const entt::meta_any
  * \param registry The registry of the entity.
  * \param entity The entity.
  * \param type The type of the component.
- * \return False when the type is not registered: nothing changes.
+ * \return False when the type is not registered, or cannot be removed: nothing changes.
  */
 bool Remove(entt::registry& registry, entt::entity entity, entt::meta_type type);
 
+/**
+ * \brief Adds a component whose type is known only at run time to an entity, with what else the entity needs for it.
+ * \param registry The registry of the entity.
+ * \param entity The entity. CanAdd() says yes for it.
+ * \param type The type of the component.
+ * \return False when the type is not registered: nothing changes.
+ */
+bool Add(entt::registry& registry, entt::entity entity, entt::meta_type type);
+
+/**
+ * \brief Tells whether a component whose type is known only at run time can be added to an entity.
+ * \param registry The registry of the entity.
+ * \param entity The entity.
+ * \param type The type of the component.
+ * \return Whether it can. False when the type is not registered.
+ */
+[[nodiscard]] bool CanAdd(const entt::registry& registry, entt::entity entity, entt::meta_type type);
+
 }
 
 template<std::copyable T>
-void VE::Reflection::ReplaceComponent(entt::registry& registry, const entt::entity entity, const T& component) {
+void VE::Reflection::ComponentOperations<T>::Add(entt::registry& registry, const entt::entity entity)
+    requires std::default_initializable<T>
+{
+    registry.emplace<T>(entity);
+}
+
+template<std::copyable T>
+bool VE::Reflection::ComponentOperations<T>::CanAdd(const entt::registry& registry, const entt::entity entity) {
+    return !registry.all_of<T>(entity);
+}
+
+template<std::copyable T>
+void VE::Reflection::ComponentOperations<T>::Replace(entt::registry& registry, const entt::entity entity, const T& component) {
     registry.replace<T>(entity, component);
 }
 
-template<std::movable T>
-void VE::Reflection::RemoveComponent(entt::registry& registry, const entt::entity entity) {
+template<std::copyable T>
+void VE::Reflection::ComponentOperations<T>::Remove(entt::registry& registry, const entt::entity entity) {
     registry.remove<T>(entity);
 }
 
+#if defined(__cpp_impl_reflection)
+
 template<std::copyable T>
-entt::meta_factory<T> VE::Reflection::RegisterComponent(const char* const name) {
-    entt::meta_factory<T>{}.type(name).template func<&ReplaceComponent<T>>(ReplaceId).template func<&RemoveComponent<T>>(RemoveId);
-    // A new factory, so that what is added belongs to the type and not to the function.
+entt::meta_factory<T> VE::Reflection::RegisterFields() {
+    entt::meta_factory<T> factory{};
+    factory.type(TypeReader::NameOf<T>());
+    TypeReader::DescribeFields(factory);
     return entt::meta_factory<T>{};
 }
+
+template<std::copyable T, VE::Reflection::ComponentOperationsOf<T> Operations>
+entt::meta_factory<T> VE::Reflection::RegisterComponent() {
+    constexpr ComponentInfo info{TypeReader::ReadComponentInfo(^^T)};
+    entt::meta_factory<T> factory{};
+    factory.type(TypeReader::NameOf<T>())
+        .template custom<ComponentInfo>(info)
+        .template func<&Operations::Add>(AddId)
+        .template func<&Operations::CanAdd>(CanAddId)
+        .template func<&Operations::Replace>(ReplaceId);
+    if constexpr (RemovingOperations<Operations>) {
+        factory.template func<&Operations::Remove>(RemoveId);
+    }
+    TypeReader::DescribeFields(factory);
+    // A new factory, so that what is added belongs to the type and not to the last field.
+    return entt::meta_factory<T>{};
+}
+
+#endif

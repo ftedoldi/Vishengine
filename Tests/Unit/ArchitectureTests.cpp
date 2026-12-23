@@ -132,7 +132,8 @@ TEST(Architecture, TransformsAreOnlyChangedByTransformUtils) {
     for (const auto* const folder : {"Systems", "Editor", "Core", "Camera"}) {
         for (auto file : ReadFolder(folder)) {
             const auto name{file.Path.stem().string()};
-            if (name == "TransformUtils" || name == "TransformSystem") {
+            // TransformReflection registers the transform with operations that go through TransformUtils.
+            if (name == "TransformUtils" || name == "TransformSystem" || name == "TransformReflection") {
                 continue;
             }
             file.Forbid("#include \"Components/Transforms/TransformDirtyFlag.h\"", "Use TransformUtils, which sets the flag.");

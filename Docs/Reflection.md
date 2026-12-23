@@ -14,17 +14,56 @@ written once, in the engine. The components stay plain structs, without a pointe
 
 A component is a description that a system reads when it hears of a change: `PhysicsSystem` makes a cloth again on
 `on_update<Cloth>`, and a field written in place goes unheard. Only code that knows `T` can call `registry.replace<T>`, so each
-type is registered with `ReplaceComponent<T>`, and `VE::Reflection::Replace` calls it by name. It captures nothing and belongs to
+type is registered with a function that replaces it, `ComponentOperations<T>::Replace` by default, and
+`VE::Reflection::Replace` calls it by name. It captures nothing and belongs to
 the type, as an entry of a vtable does; it is not a callback from one system into another. The same scheme, with
 `std::function`, in Hirsch, "C++ Static Reflection, Part 2", 2023 (https://ph3at.github.io/posts/CPP-Static-Reflection-2),
 whose editor writes in place and so would not be heard.
 
 ## Removing goes through a function registered with the type too
 
-Only code that knows `T` can call `registry.remove<T>`, so `RegisterComponent` registers `RemoveComponent<T>` beside
-`ReplaceComponent<T>`, and `VE::Reflection::Remove` calls it by name, for the reason above. Every registered component can
-be removed from the inspector: a component that must not be (a transform) will need a flag in `ComponentInfo`, when one is
-registered.
+Only code that knows `T` can call `registry.remove<T>`, so `RegisterComponent` registers a function that removes it beside
+the one that replaces it, and `VE::Reflection::Remove` calls it by name, for the reason above. A component whose operations
+have no `Remove` cannot be removed, and the inspector does not offer it: see the transform, below.
+
+## Adding goes through a function registered with the type, and so does the question whether it can
+
+`registry.emplace<T>` too needs `T`, so `RegisterComponent` registers two more functions: one that adds the component, and
+one that tells whether the entity can have it. By default `ComponentOperations<T>::Add` emplaces `T{}`, and `CanAdd` says yes
+when the entity has no `T`.
+
+A component may need more than itself. A cloth needs a transform and a small box to be picked with, and an entity is at most
+one object made of particles, because its `ParticleBody` says where they are. A list of the types that come with a component
+would not be enough: the box of a cloth has a size, which the factory decides. So the type is registered with the functions
+that already know it: `PhysicsFactory::AddRope`, `AddCloth` and `AddLooseParticles`, and
+`PhysicsFactory::CanAddParticleObject` for all three, so the rule is in one place.
+
+## The operations of a type are a struct
+
+The four functions are the static functions of one struct, a template argument of `RegisterComponent`:
+`ComponentOperations<T>` by default, and for a component that must be changed in another way a struct of its own, which
+derives from it and hides only the functions that change (`ParticleObjectOperations` in `EngineReflection.cpp`). The
+functions are found by name, and a concept (`ComponentOperationsOf`) makes a missing one an error at the call of
+`RegisterComponent`. They were first template arguments one by one (`RegisterComponent<T, Add, CanAdd>`): with one more
+there, nobody could tell which was which, and changing the last meant writing all those before it.
+
+They are template arguments, and not functions registered after `RegisterComponent`. EnTT keeps a second function with the
+same identifier as an overload of the first (`func` of `basic_meta_factory`), and calls the first whose arguments match, so
+the default would win.
+
+A shape that stops the particles is changed and removed by the factory too, and not only added: the box that its entity is
+picked with holds all the shapes, and must follow (`ShapeOperations`). The mark of an effect of the physics can be added only
+to what is made of particles, which its factory says too (`PhysicsFactory::CanAddEffect`).
+
+The transform is the case that asked for it. Only `TransformUtils` changes it
+(`Architecture.TransformsAreOnlyChangedByTransformUtils`): it marks the transform to compute, without which the
+`TransformSystem`, which computes only the marked ones, leaves the entity where it was; and it keeps the two sides of the
+hierarchy in step. So `TransformOperations` (`TransformReflection.cpp`) does not derive from `ComponentOperations`, whose
+functions would go to the registry: it adds with `TransformUtils::AddTransform`, replaces with `SetRelativeTransform`, and
+has no `Remove`, because `TransformUtils` has no way to take an entity out of the hierarchy.
+
+The menu lists the registered types in the order of their labels. EnTT keeps them in a hash map, whose order changes as types
+are added.
 
 ## The inspector replaces and removes after the walk
 
@@ -38,18 +77,46 @@ component that a listener has already taken away, `registry.replace` would asser
 `type.from_void(storage.value(entity))` gives a `meta_any` that refers to the component; copying that `meta_any` copies the
 component (`entt/core/any.hpp`, `request::copy`). The inspector changes the copy and replaces the component with it.
 
-For a type that cannot be copied, that copy silently does nothing, so `RegisterComponent` and `ReplaceComponent` take only a
+For a type that cannot be copied, that copy silently does nothing, so `RegisterComponent` and `ComponentOperations` take only a
 `std::copyable` type: the mistake is an error of the compiler instead of an inspector that edits nothing.
 
-## Names are string literals
+## The compiler fills the descriptions
 
-EnTT keeps the pointer to the name of a type or a field, not a copy. The inspector passes those names to ImGui as they are,
-so as not to allocate a string for each field in each frame.
+The descriptions were first written by hand, a line for each field (`.data<&Rope::Length>("Length")`) and one for its info
+right after it (`.custom<FieldInfo>(...)`): the name twice, and an info one line too low attached to the wrong field without
+a word from the compiler. Since GCC 16 has the static reflection of C++26 (P2996, with `-freflection`), `RegisterComponent`
+reads the type instead (`Core/Reflection/TypeReader.h`): its name (`identifier_of`), its public fields in their order
+(`nonstatic_data_members_of` with `access_context::unprivileged`), the enum of a field with its enumerators
+(`enumerators_of`), and what the type and each field are annotated with (`annotations_of_with_type`, P3394). Chosen with the
+user on 2026-12-16, after asking whether the registration had to be this long; the projects that keep it short have a code
+generator or a language with reflection, and C++ now has one.
+
+The editor's info is written next to what it describes, as an annotation: `VE_COMPONENT(...)` between `struct` and the name,
+`VE_FIELD(...)` before a field, `VE_FIELD_AS(constant)` for an info that several fields share (`Components/Physics/PhysicsFieldInfos.h`).
+They are macros only because clang-tidy, with Clang 22, cannot read an annotation, and stops at the first one with an error
+for the whole file; the components are included almost everywhere, so it would have checked almost nothing. For it the
+macros are empty, and `TypeReader.h` and the definitions of `RegisterComponent` and `RegisterFields` are behind
+`__cpp_impl_reflection`, so that it sees them only declared. Upstream Clang is expected to read the reflection around its version 25
+(https://github.com/llvm/llvm-project/issues/148123): then the macros become the annotations they stand for, and nothing
+else changes. The way kept as the alternative wrote the infos beside the registration (`.Field<^^Rope::Length>({...})`),
+with the reflection only in the files of the registrations.
+
+A value of an annotation must be usable as a template argument, which a pointer to a string literal is not, so the texts of
+`FieldInfo` and `ComponentInfo` are arrays of characters, which a string literal initializes; a text too long for its array
+is an error of the compiler. A label not given is the name in words, made while compiling: "HalfSize" is "Half size" for a
+field, "PointLight" is "Point Light" for a component.
+
+The names are made static strings while compiling (`define_static_string`): EnTT keeps the pointer to the name of a type or
+a field, not a copy, and the inspector passes those names to ImGui as they are, so as not to allocate a string for each
+field in each frame.
+
+A field is named in a file after its name in C++, so renaming a field or a component breaks the files saved before. If it
+must happen, the info of the field will carry its former name.
 
 ## What the editor knows of a field travels with its description
 
-A label, a tooltip, the limits and the unit of a field are attached to it with `custom<FieldInfo>()`, where it is registered:
-EnTT keeps any value with any part of a description and gives it back with `field.custom()` (`entt/meta/factory.hpp`). A
+A label, a tooltip, the limits and the unit of a field are attached to its description with `custom<FieldInfo>()`, from its
+annotation: EnTT keeps any value with any part of a description and gives it back with `field.custom()` (`entt/meta/factory.hpp`). A
 table of its own, kept by the editor beside the registrations, would be written by whoever adds a field to a component and
 remembered nowhere else. `FieldInfo` is in `Core` and not in the editor, because the game registers its components, and it
 does not depend on the editor.
@@ -58,12 +125,14 @@ One `FieldInfo` serves every kind of field, and each widget takes what it needs 
 reads the limits as whole numbers. One struct for each kind would make the registration choose the right one, for a gain of
 a few bytes kept once for each field of the program. Min and Max both 0 mean no limits, as for `EditorWidgets::FloatProperty`,
 which clamps only when it is given some. The unit is in the format (`"%.3f kg"`), as the inspector written by hand does.
+The letter of an axis resets its coordinate to 0, moved inside the limits: the half size of a box goes to a millimeter, its
+smallest, and the size of a cloth to a centimeter.
 
 ## An enum is the list of its values
 
-C++ does not tell the names of the values of an enum, so they are registered as constants of the enum's meta type:
-`entt::meta_factory<ClothPins>{}.data<ClothPins::Corners>("Corners")`, as the documentation of EnTT does
-(`docs/md/meta.md`, "Named constants and enums"). EnTT keeps them in the order they were registered.
+The values of an enum are registered as constants of the enum's meta type, as the documentation of EnTT does
+(`docs/md/meta.md`, "Named constants and enums"), by `RegisterFields` for the enum of each field, in the order the
+reflection gives them, that of their declaration.
 
 The inspector shows the field as a choice among those names, and finds the chosen one by comparing the value of the field
 with each constant, as `meta_any`s. It never turns a value into a number: an enum whose values are not 0, 1, 2... (a mask,
@@ -81,19 +150,37 @@ along X, Squares along Z), with each coordinate registered as a field of its own
 functions for one component, and a description, and so a saved file, that is no longer the struct. Chosen with the user on
 2026-12-15.
 
+`LooseParticles::Counts` is a `glm::uvec3`, one row with X, Y and Z. A vector of three has no `FieldInfo::Axes`: the three
+axes are those of its entity.
+
+## A value computed from the fields is a field that can only be read
+
+The inspector written by hand showed how many loose particles there are, which no field holds. It is registered as a field
+with a getter and no setter (`data<nullptr, &CountParticles>`), which EnTT marks as const (`is_const` of `meta_data`), and
+the inspector shows it without a widget to edit it. It is part of the description, and the inspector needs nothing of its
+own for it. A file that saves the components will have to skip it: it is computed from the others. The reflection does not
+see it, so it is registered by hand on the factory that `RegisterComponent` returns, after the fields.
+
 ## A component says what it is for, the editor how that looks
 
-`ComponentInfo` is attached to the type, with `custom<>()` on the factory that `RegisterComponent` returns, before any
-field: EnTT gives custom data to the last thing registered, and that factory has registered nothing yet. It holds the label
+`ComponentInfo` is the annotation of the type, attached to its description right after its name. It holds the label
 of the section and a `ComponentCategory`, not an icon and a color: `ComponentInfo` is in `Core`, which does not know the
 icons and the colors of the editor, and the game registers its components without depending on the editor. The inspector
 turns the category into an icon and a color (`LookOf` in `Editor/Panels/Inspector.cpp`), those that the inspector written by hand
-gives to the physics. Only the categories of what is registered exist: a component whose icon differs from the others of its
-kind, as the lights, will need a category of its own or an icon in `ComponentInfo`.
+gives to the physics. Only the categories of what is registered exist. `Light` has the icon of the point light, the only light
+registered: the directional light, drawn by hand, has another, and will need a category of its own or an icon in
+`ComponentInfo` when it is registered. The mesh collider had the icon of the meshes in the inspector written by hand, and now
+has the one of the physics.
 
-The groups of fields are in `FieldInfo::Group`, one for each field, as `Category` in the `UPROPERTY` of Unreal: the inspector
-walks the fields in the order they were registered and starts a table under a title where the group changes. So the fields
-of a group are registered one after the other, after the fields without one.
+A color is a `glm::vec3` with `FieldInfo::IsColor`: the type does not say it, and a position is a `glm::vec3` too.
+
+`ComponentInfo::Description` is a sentence shown above the fields. The plane and the mesh collider have no fields: what they
+do is all the inspector can say of them, and their section has no table.
+
+The groups of fields are in `FieldInfo::Group`, one for each field, so that a group needs no description of its own: the
+inspector draws the fields without a group first, then walks the others in the order they are declared and starts a table
+under a title where the group changes. So the fields of a group are declared one after the other, and may come before the
+fields without one (the compliances of `Cloth`).
 
 ## An action changes the component, and the component is replaced
 

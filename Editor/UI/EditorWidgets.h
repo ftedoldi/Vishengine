@@ -138,23 +138,25 @@ bool BoolProperty(const char* label, bool& value);
 bool ChoiceProperty(const char* label, int& choice, std::span<const char* const> names);
 
 /**
- * \brief Adds three numbers, one for each axis. A click on the name of an axis resets its number.
+ * \brief Adds three numbers, one for each axis. A click on the letter of an axis resets its number.
  * \param label The name of the property.
  * \param value The three numbers.
- * \param resetValue What a number becomes when it is reset.
+ * \param resetValue What a number becomes when it is reset, kept inside the limits.
  * \param speed How much a number changes for each pixel that the mouse is dragged.
+ * \param min The smallest number that can be chosen. There are no limits when this and max are 0.
+ * \param max The largest number that can be chosen.
  * \param format How the numbers are written, as for printf.
  * \return Whether the user changed one of them.
  */
-bool Vec3Property(const char* label, glm::vec3& value, float resetValue = 0.f, float speed = 0.05f,
-                  const char* format = "%.3f");
+bool Vec3Property(const char* label, glm::vec3& value, float resetValue = 0.f, float speed = 0.05f, float min = 0.f,
+                  float max = 0.f, const char* format = "%.3f");
 
 /**
  * \brief Adds two numbers, one for each axis they lie along. A click on the letter of an axis resets its number.
  * \param label The name of the property.
  * \param value The two numbers.
  * \param axes The letters of the two axes, as "XZ". X, Y and Z have the colors of the gizmo.
- * \param resetValue What a number becomes when it is reset.
+ * \param resetValue What a number becomes when it is reset, kept inside the limits.
  * \param speed How much a number changes for each pixel that the mouse is dragged.
  * \param min The smallest number that can be chosen. There are no limits when this and max are 0.
  * \param max The largest number that can be chosen.
@@ -175,6 +177,17 @@ bool Vec2Property(const char* label, glm::vec2& value, const char* axes = "XY", 
  * \return Whether the user changed one of them.
  */
 bool Uvec2Property(const char* label, glm::uvec2& value, uint32_t min, uint32_t max, const char* axes = "XY");
+
+/**
+ * \brief Adds three whole numbers, one for each axis. A click on the letter of an axis resets its number to the
+ *  smallest.
+ * \param label The name of the property.
+ * \param value The three numbers.
+ * \param min The smallest number that can be chosen.
+ * \param max The largest number that can be chosen.
+ * \return Whether the user changed one of them.
+ */
+bool Uvec3Property(const char* label, glm::uvec3& value, uint32_t min, uint32_t max);
 
 /**
  * \brief Adds a color that the user can change.

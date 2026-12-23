@@ -3,24 +3,13 @@
 #include "Components/Camera/Camera.h"
 #include "Editor/Components/FlySpeed.h"
 #include "Components/Lights/DirectionalLight.h"
-#include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
-#include "Components/Physics/BoxCollider.h"
-#include "Components/Physics/CapsuleCollider.h"
-#include "Components/Physics/Cloth.h"
-#include "Components/Physics/LooseParticles.h"
-#include "Components/Physics/MeshCollider.h"
-#include "Components/Physics/PhysicsEffectTag.h"
-#include "Components/Physics/PlaneCollider.h"
-#include "Components/Physics/Rope.h"
-#include "Components/Physics/SphereCollider.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Core/Factories/LightFactory.h"
-#include "Core/Factories/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
 #include "Math/Math.h"
 #include "Editor/EditorSelection.h"
@@ -93,29 +82,6 @@ void DrawMeshComponent(const entt::entity entity, entt::registry& registry) {
     EditorWidgets::EndComponent();
 }
 
-void DrawPointLightComponent(const entt::entity entity, entt::registry& registry) {
-    if (!registry.all_of<PointLight>(entity)) {
-        return;
-    }
-    bool removeRequested{false};
-    if (EditorWidgets::BeginComponent("Point Light", Icon::PointLight, EditorTheme::Colors::Light, &removeRequested)) {
-        auto& light{registry.get<PointLight>(entity)};
-        if (EditorWidgets::BeginPropertyTable("PointLightProperties")) {
-            EditorWidgets::ColorProperty("Diffuse", light.Diffuse);
-            EditorWidgets::ColorProperty("Specular", light.Specular);
-            EditorWidgets::ColorProperty("Ambient", light.Ambient);
-            EditorWidgets::FloatProperty("Constant", light.Constant, 0.01f, 0.f, 10.f);
-            EditorWidgets::FloatProperty("Linear", light.Linear, 0.001f, 0.f, 10.f, "%.4f");
-            EditorWidgets::FloatProperty("Quadratic", light.Quadratic, 0.001f, 0.f, 10.f, "%.4f");
-            EditorWidgets::EndPropertyTable();
-        }
-        EditorWidgets::EndComponent();
-    }
-    if (removeRequested) {
-        registry.remove<PointLight>(entity);
-    }
-}
-
 void DrawDirectionalLightComponent(const entt::entity entity, entt::registry& registry) {
     if (!registry.all_of<DirectionalLight>(entity)) {
         return;
@@ -182,175 +148,6 @@ void DrawCameraComponent(const entt::entity entity, entt::registry& registry) {
     EditorWidgets::EndComponent();
 }
 
-// The objects made of particles. A change gives the object another description (PhysicsFactory): the physics makes it again
-// from it, at rest where its entity is.
-void DrawRopeComponent(const entt::entity entity, entt::registry& registry) {
-    if (!registry.all_of<Rope>(entity)) {
-        return;
-    }
-    bool removeRequested{false};
-    if (EditorWidgets::BeginComponent("Rope", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-        auto rope{registry.get<const Rope>(entity)};
-        bool changed{false};
-        if (EditorWidgets::BeginPropertyTable("RopeProperties")) {
-            changed |= EditorWidgets::FloatProperty("Length", rope.Length, 0.01f, 0.01f, 1000.f, "%.2f m");
-            changed |= EditorWidgets::UintProperty("Segments", rope.Segments, 1, 2000);
-            changed |= EditorWidgets::FloatProperty("Mass", rope.Mass, 0.01f, 0.001f, 10000.f, "%.3f kg");
-            changed |= EditorWidgets::FloatProperty("Compliance", rope.Compliance, 0.0001f, 0.f, 100.f, "%.4f m/N");
-            ImGui::SetItemTooltip("How much each segment stretches: 0 does not");
-            changed |= EditorWidgets::FloatProperty("Radius", rope.Radius, 0.001f, 0.f, 10.f, "%.3f m");
-            ImGui::SetItemTooltip("Half its thickness. 0: it goes through everything");
-            changed |= EditorWidgets::BoolProperty("Collides with itself", rope.CollidesWithItself);
-            ImGui::SetItemTooltip("Kept out of itself where it coils: it is then as thick as its segments are long there, and no faster than a fifth of a segment in a substep");
-            EditorWidgets::EndPropertyTable();
-        }
-        if (ImGui::Button("Make again")) {
-            changed = true;
-        }
-        ImGui::SetItemTooltip("At rest where its entity is, as when it was made: for one that is knotted, which nothing unties");
-        EditorWidgets::EndComponent();
-        if (changed) {
-            PhysicsFactory::AddRope(registry, entity, rope);
-        }
-    }
-    if (removeRequested) {
-        registry.remove<Rope>(entity);
-    }
-}
-
-void DrawLooseParticlesComponent(const entt::entity entity, entt::registry& registry) {
-    if (!registry.all_of<LooseParticles>(entity)) {
-        return;
-    }
-    bool removeRequested{false};
-    if (EditorWidgets::BeginComponent("Loose Particles", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-        auto particles{registry.get<const LooseParticles>(entity)};
-        bool changed{false};
-        if (EditorWidgets::BeginPropertyTable("LooseParticlesProperties")) {
-            changed |= EditorWidgets::UintProperty("Along X", particles.Counts.x, 1, 200);
-            changed |= EditorWidgets::UintProperty("Along Y", particles.Counts.y, 1, 200);
-            changed |= EditorWidgets::UintProperty("Along Z", particles.Counts.z, 1, 200);
-            EditorWidgets::ReadOnlyProperty("Particles", std::to_string(particles.Counts.x * particles.Counts.y * particles.Counts.z).c_str());
-            changed |= EditorWidgets::FloatProperty("Radius", particles.Radius, 0.001f, 0.001f, 10.f, "%.3f m");
-            changed |= EditorWidgets::FloatProperty("Mass of each", particles.Mass, 0.001f, 0.0001f, 10000.f, "%.4f kg");
-            EditorWidgets::EndPropertyTable();
-        }
-        if (ImGui::Button("Make again")) {
-            changed = true;
-        }
-        ImGui::SetItemTooltip("At rest where its entity is, as when it was made: for one that is knotted, which nothing unties");
-        EditorWidgets::EndComponent();
-        if (changed) {
-            PhysicsFactory::AddLooseParticles(registry, entity, particles);
-        }
-    }
-    if (removeRequested) {
-        registry.remove<LooseParticles>(entity);
-    }
-}
-
-// Of a rope, a cloth or loose particles: which of the two systems simulates them.
-void DrawPhysicsEffectComponent(const entt::entity entity, entt::registry& registry) {
-    if (!registry.all_of<PhysicsEffectTag>(entity)) {
-        return;
-    }
-    bool removeRequested{false};
-    if (EditorWidgets::BeginComponent("Physics Effect", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-        ImGui::TextWrapped("Only to be seen, for many particles: the colliders push it, it pushes nothing, and the game cannot read where it is.");
-        EditorWidgets::EndComponent();
-    }
-    if (removeRequested) {
-        registry.remove<PhysicsEffectTag>(entity);
-    }
-}
-
-// What stops the particles: read by the physics at every frame. A shape is changed by the factory, so that the box that the entity is
-// picked with follows.
-void DrawColliderComponents(const entt::entity entity, entt::registry& registry) {
-    if (registry.all_of<PlaneCollider>(entity)) {
-        bool removeRequested{false};
-        if (EditorWidgets::BeginComponent("Plane Collider", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-            ImGui::TextColored(EditorTheme::Colors::TextMuted, "Through its entity: the particles stay on the side of its Y axis.");
-            EditorWidgets::EndComponent();
-        }
-        if (removeRequested) {
-            registry.remove<PlaneCollider>(entity);
-        }
-    }
-    if (registry.all_of<SphereCollider>(entity)) {
-        bool removeRequested{false};
-        if (EditorWidgets::BeginComponent("Sphere Collider", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-            auto sphere{registry.get<SphereCollider>(entity)};
-            auto changed{false};
-            if (EditorWidgets::BeginPropertyTable("SphereColliderProperties")) {
-                changed = EditorWidgets::FloatProperty("Radius", sphere.Radius, 0.01f, 0.001f, 1000.f, "%.3f");
-                ImGui::SetItemTooltip("In the space of its entity: as large as its scale makes it");
-                EditorWidgets::EndPropertyTable();
-            }
-            EditorWidgets::EndComponent();
-            if (changed) {
-                PhysicsFactory::AddSphereCollider(registry, entity, sphere);
-            }
-        }
-        if (removeRequested) {
-            PhysicsFactory::RemoveSphereCollider(registry, entity);
-        }
-    }
-    if (registry.all_of<BoxCollider>(entity)) {
-        bool removeRequested{false};
-        if (EditorWidgets::BeginComponent("Box Collider", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-            auto box{registry.get<BoxCollider>(entity)};
-            auto changed{false};
-            if (EditorWidgets::BeginPropertyTable("BoxColliderProperties")) {
-                changed = EditorWidgets::Vec3Property("Half size", box.HalfSize, 0.5f, 0.01f);
-                ImGui::SetItemTooltip("In the space of its entity: as large as its scale makes it");
-                EditorWidgets::EndPropertyTable();
-            }
-            EditorWidgets::EndComponent();
-            if (changed) {
-                box.HalfSize = glm::max(box.HalfSize, glm::vec3{0.001f});
-                PhysicsFactory::AddBoxCollider(registry, entity, box);
-            }
-        }
-        if (removeRequested) {
-            PhysicsFactory::RemoveBoxCollider(registry, entity);
-        }
-    }
-    if (registry.all_of<MeshCollider>(entity)) {
-        bool removeRequested{false};
-        if (EditorWidgets::BeginComponent("Mesh Collider", Icon::Mesh, EditorTheme::Colors::Physics, &removeRequested)) {
-            ImGui::PushTextWrapPos(0.f);
-            ImGui::TextColored(EditorTheme::Colors::TextMuted,
-                               "The triangles of its meshes, each with two sides: the particles stay on the side they come from. Nothing is inside.");
-            ImGui::PopTextWrapPos();
-            EditorWidgets::EndComponent();
-        }
-        if (removeRequested) {
-            registry.remove<MeshCollider>(entity);
-        }
-    }
-    if (registry.all_of<CapsuleCollider>(entity)) {
-        bool removeRequested{false};
-        if (EditorWidgets::BeginComponent("Capsule Collider", Icon::Entity, EditorTheme::Colors::Physics, &removeRequested)) {
-            auto capsule{registry.get<CapsuleCollider>(entity)};
-            auto changed{false};
-            if (EditorWidgets::BeginPropertyTable("CapsuleColliderProperties")) {
-                changed |= EditorWidgets::FloatProperty("Radius", capsule.Radius, 0.01f, 0.001f, 1000.f, "%.3f");
-                changed |= EditorWidgets::FloatProperty("Half height", capsule.HalfHeight, 0.01f, 0.f, 1000.f, "%.3f");
-                ImGui::SetItemTooltip("Half the length of its axis, along the Y of its entity, between the centers of its round ends");
-                EditorWidgets::EndPropertyTable();
-            }
-            EditorWidgets::EndComponent();
-            if (changed) {
-                PhysicsFactory::AddCapsuleCollider(registry, entity, capsule);
-            }
-        }
-        if (removeRequested) {
-            PhysicsFactory::RemoveCapsuleCollider(registry, entity);
-        }
-    }
-}
-
 void DrawAddComponentButton(const entt::entity entity, entt::registry& registry) {
     const float width{std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 14.f)};
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x - width) * 0.5f);
@@ -366,64 +163,13 @@ void DrawAddComponentButton(const entt::entity entity, entt::registry& registry)
                 TransformUtils::AddTransform(registry, entity);
             }
         }
-        if (!registry.all_of<PointLight>(entity) && !registry.all_of<DirectionalLight>(entity)) {
+        if (LightFactory::CanAddLight(registry, entity)) {
             hasEntries = true;
-            if (ImGui::MenuItem("Point Light")) {
-                LightFactory::AddPointLight(registry, entity);
-            }
             if (ImGui::MenuItem("Directional Light")) {
                 LightFactory::AddDirectionalLight(registry, entity);
             }
         }
-        // One object made of particles for each entity: its body says where they are.
-        if (!registry.any_of<Rope, Cloth, LooseParticles>(entity)) {
-            hasEntries = true;
-            if (ImGui::MenuItem("Rope")) {
-                PhysicsFactory::AddRope(registry, entity);
-            }
-            if (ImGui::MenuItem("Cloth")) {
-                PhysicsFactory::AddCloth(registry, entity);
-            }
-            if (ImGui::MenuItem("Loose Particles")) {
-                PhysicsFactory::AddLooseParticles(registry, entity);
-            }
-        } else if (!registry.all_of<PhysicsEffectTag>(entity)) {
-            hasEntries = true;
-            if (ImGui::MenuItem("Physics Effect")) {
-                registry.emplace<PhysicsEffectTag>(entity);
-            }
-        }
-        if (!registry.all_of<PlaneCollider>(entity)) {
-            hasEntries = true;
-            if (ImGui::MenuItem("Plane Collider")) {
-                PhysicsFactory::AddPlaneCollider(registry, entity);
-            }
-        }
-        if (!registry.all_of<SphereCollider>(entity)) {
-            hasEntries = true;
-            if (ImGui::MenuItem("Sphere Collider")) {
-                PhysicsFactory::AddSphereCollider(registry, entity);
-            }
-        }
-        if (!registry.all_of<BoxCollider>(entity)) {
-            hasEntries = true;
-            if (ImGui::MenuItem("Box Collider")) {
-                PhysicsFactory::AddBoxCollider(registry, entity);
-            }
-        }
-        if (!registry.all_of<CapsuleCollider>(entity)) {
-            hasEntries = true;
-            if (ImGui::MenuItem("Capsule Collider")) {
-                PhysicsFactory::AddCapsuleCollider(registry, entity);
-            }
-        }
-        // Of the meshes it has.
-        if (registry.all_of<MeshNode>(entity) && !registry.all_of<MeshCollider>(entity)) {
-            hasEntries = true;
-            if (ImGui::MenuItem("Mesh Collider")) {
-                PhysicsFactory::AddMeshCollider(registry, entity);
-            }
-        }
+        hasEntries |= VE::Inspector::DrawAddMenuItems(registry, entity);
         if (!hasEntries) {
             ImGui::TextDisabled("No other component available");
         }
@@ -452,13 +198,8 @@ void InspectorPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
 
     _drawTransformComponent(entity, registry);
     DrawMeshComponent(entity, registry);
-    DrawPointLightComponent(entity, registry);
     DrawDirectionalLightComponent(entity, registry);
     DrawCameraComponent(entity, registry);
-    DrawRopeComponent(entity, registry);
-    DrawLooseParticlesComponent(entity, registry);
-    DrawPhysicsEffectComponent(entity, registry);
-    DrawColliderComponents(entity, registry);
     VE::Inspector::DrawComponents(registry, entity);
 
     ImGui::Spacing();
@@ -486,7 +227,7 @@ void InspectorPanel::_drawTransformComponent(const entt::entity entity, entt::re
             _eulerRotation = transform.Rotation;
             _eulerDegrees = glm::degrees(glm::eulerAngles(transform.Rotation));
         }
-        if (EditorWidgets::Vec3Property("Rotation", _eulerDegrees, 0.f, 0.5f, "%.1f°")) {
+        if (EditorWidgets::Vec3Property("Rotation", _eulerDegrees, 0.f, 0.5f, 0.f, 0.f, "%.1f°")) {
             transform.Rotation = glm::normalize(glm::quat{glm::radians(_eulerDegrees)});
             _eulerRotation = transform.Rotation;
             changed = true;

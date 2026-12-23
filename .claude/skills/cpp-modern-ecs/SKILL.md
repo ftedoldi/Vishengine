@@ -39,8 +39,11 @@ The base is the C++ Core Guidelines, without the parts written for object-orient
 
 - Where the newest standard says something more directly, write it the new way, also in the code you are already changing: explicit object parameters instead of a const and a non-const overload, move-only functions, `std::expected`, monadic optionals, enumerate and zip views, `ranges::to`, flat maps for small or read-only maps, a deleted function with its reason.
 - A switch over all the enumerators has no default, so that a new one is a warning.
-- Not in the compiler yet (GCC 15.2, tried on 2026-12-22): contracts, optional references, `function_ref`, `inplace_vector`, `hive`, `mdspan`, reflection, `import std`. Do not write them, and do not add a library to have them. The print functions compile but need one more library to link: what is printed goes through the log. Try again when the compiler changes.
-- Until the language has reflection, the fields of a component that the editor or a file must know are described once, with the runtime reflection of the ECS library, and every operation on them is written once over the descriptions. Virtual functions on the components were the alternative: each would list its fields again for every operation.
+- **Before ruling out a feature, check whether a newer release of the compiler has it.** Static reflection was once ruled out because of the compiler of the day, when the next release already had it: the user was right to be surprised.
+- Arrived with GCC 16.2 (tried on 2026-12-16): static reflection with annotations, optional references, `function_ref`, `inplace_vector`, `mdspan`. Use them where they say something more directly.
+- Not in the compiler yet (same check): `hive`, `import std`. Contracts compile, but the program must define what a violation does, which was not decided: assertions until then. The print functions need one more library to link: what is printed goes through the log. Do not add a library to have any of these, and try again when the compiler changes.
+- **A component is described once, in its own declaration.** The compiler reads the names, the public fields and the enums, and what the editor must know of a field is an annotation beside it. From that the runtime descriptions of the ECS library are filled when the program starts, and every operation (showing, saving, loading) is written once over them. The alternatives were virtual functions on the components, which list the fields again for each operation, and a registration by hand, which repeated each name and could attach a text to the wrong field without a word.
+- The annotations are written through macros, because the static analysis cannot read them yet and would stop at the first one. What reads the types with the reflection is behind the feature test of the language, for the same reason. The macros go when the analysis can read the annotations: propose it then.
 - Before using a feature that is new to the project, compile three lines with it.
 - Not worth it here even if they compile: coroutines and generators (they allocate and hide the order of a frame), assumptions given to the optimizer without a measurement.
 
@@ -83,7 +86,7 @@ The base is the C++ Core Guidelines, without the parts written for object-orient
 - Scoped enums only. Conversions that may lose something are written with `static_cast`. No C casts, no `const_cast`; `reinterpret_cast` only at the border with a C library. Signed and unsigned are not mixed.
 - Computed floats are not compared exactly, nor with an epsilon made up on the spot: there is one set of functions with one tolerance, relative above 1. The exact comparison stays where it is right: a value that was assigned and never computed, a choice where both answers are good at the threshold, a guard against dividing by zero, a test that must not accept more than what is true.
 - "Nothing" is a null pointer, a null entity, a default handle, or an empty optional.
-- No C arrays.
+- No C arrays, but for the texts of an annotation: its value must be usable as a template argument, which a pointer to a literal is not, and a literal initializes only a plain array of characters.
 
 ## Functions
 
