@@ -101,14 +101,14 @@ void AddCapsuleCollider(entt::registry& registry, entt::entity entity, const Cap
  * \brief Tells whether the meshes of an entity can become surfaces that the particles do not go through.
  * \param registry The registry of the scene.
  * \param entity The entity.
- * \return True when the entity is a mesh node without a MeshCollider.
+ * \return True when the entity is a mesh node, or gets its meshes from a ModelNode, and has no MeshCollider.
  */
 [[nodiscard]] bool CanAddMeshCollider(const entt::registry& registry, entt::entity entity);
 
 /**
  * \brief Makes the meshes of an entity surfaces that the particles do not go through: see MeshCollider.
  * \param registry The registry of the scene.
- * \param entity A mesh node.
+ * \param entity A mesh node, or an entity that becomes one before the physics is updated.
  */
 void AddMeshCollider(entt::registry& registry, entt::entity entity);
 

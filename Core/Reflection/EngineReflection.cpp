@@ -4,6 +4,7 @@
 #include "Components/Camera/Camera.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
+#include "Components/ModelNode.h"
 #include "Components/Name.h"
 #include "Components/Physics/BoxCollider.h"
 #include "Components/Physics/CapsuleCollider.h"
@@ -148,6 +149,7 @@ namespace VE::Reflection {
 void RegisterEngineComponents() {
     RegisterComponent<Name>();
     RegisterTransform();
+    RegisterComponent<ModelNode>();
     RegisterParticleObjects();
     RegisterColliders();
     RegisterComponent<PointLight, LightOperations<PointLight, &LightFactory::AddPointLight>>();

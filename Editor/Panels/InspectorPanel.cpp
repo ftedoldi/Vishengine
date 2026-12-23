@@ -5,6 +5,7 @@
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
+#include "Components/ModelNode.h"
 #include "Components/Name.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/RelativeTransform.h"
@@ -63,6 +64,13 @@ void DrawMeshComponent(const entt::entity entity, entt::registry& registry) {
 
     const auto& meshNode{registry.get<MeshNode>(entity)};
     if (EditorWidgets::BeginPropertyTable("MeshProperties")) {
+        if (const auto* const source{registry.try_get<const ModelNode>(entity)}) {
+            EditorWidgets::ReadOnlyProperty("Model", source->Model.c_str());
+            ImGui::SetItemTooltip("Its node %s", source->Node.c_str());
+        } else {
+            EditorWidgets::ReadOnlyProperty("Model", "None");
+            ImGui::SetItemTooltip("Made by code: its meshes are not saved with the scene");
+        }
         EditorWidgets::ReadOnlyProperty("Sub-meshes", std::to_string(meshNode.Meshes.size()).c_str());
 
         std::string meshIds{};

@@ -121,6 +121,19 @@ TEST(Paths, TheEditorFontsExist) {
     EXPECT_TRUE(std::filesystem::is_regular_file(Paths::GetFontsDirectory() / "Cousine-Regular.ttf"));
 }
 
+TEST(Paths, AnAssetIsNamedFromTheDirectoryOfTheAssets) {
+    const auto path{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf"};
+    EXPECT_EQ(Paths::NameAsset(path), "Default/DefaultScene.gltf") << "the same on every computer and system";
+    EXPECT_TRUE(std::filesystem::equivalent(Paths::FindAsset("Default/DefaultScene.gltf"), path));
+}
+
+TEST(Paths, AFileThatIsNotAnAssetIsNamedWithItsWholePath) {
+    const auto path{Paths::GetExecutableDirectory() / "Somewhere" / "Model.obj"};
+    const auto name{Paths::NameAsset(path)};
+    EXPECT_FALSE(name.contains('\\'));
+    EXPECT_EQ(Paths::FindAsset(name).lexically_normal(), path.lexically_normal());
+}
+
 TEST(Paths, Utf8RoundTrip) {
     const std::filesystem::path path{u8"Assets/citt\u00E0/\u30E2\u30C7\u30EB.obj"};
     const auto text{Paths::ToUtf8(path)};

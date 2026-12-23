@@ -2,6 +2,7 @@
 
 #include "Components/BoundingBox.h"
 #include "Components/MeshNode.h"
+#include "Components/ModelNode.h"
 #include "Components/Physics/PhysicsEffectTag.h"
 #include "Components/Physics/PlaneCollider.h"
 #include "DataStructures/Box.h"
@@ -94,7 +95,7 @@ void AddCapsuleCollider(entt::registry& registry, const entt::entity entity, con
 }
 
 bool CanAddMeshCollider(const entt::registry& registry, const entt::entity entity) {
-    return registry.all_of<MeshNode>(entity) && !registry.all_of<MeshCollider>(entity);
+    return registry.any_of<MeshNode, ModelNode>(entity) && !registry.all_of<MeshCollider>(entity);
 }
 
 void AddMeshCollider(entt::registry& registry, const entt::entity entity) {

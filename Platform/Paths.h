@@ -66,6 +66,21 @@ namespace Paths {
  */
 [[nodiscard]] std::filesystem::path FromUtf8(std::string_view text);
 
+/**
+ * \brief Names a file as a scene refers to it: from the directory of the assets when it is in there, so that the name
+ *  holds on another computer too.
+ * \param path The path of the file.
+ * \return The name, in UTF-8 and with slashes. The whole path for a file that is somewhere else.
+ */
+[[nodiscard]] std::string NameAsset(const std::filesystem::path& path);
+
+/**
+ * \brief Finds the file that a scene refers to.
+ * \param name What NameAsset() gave.
+ * \return The path of the file.
+ */
+[[nodiscard]] std::filesystem::path FindAsset(std::string_view name);
+
 #pragma endregion
 
 }

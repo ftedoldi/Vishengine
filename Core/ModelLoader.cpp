@@ -1,5 +1,6 @@
 #include "ModelLoader.h"
 
+#include "Components/MeshNode.h"
 #include "Components/Name.h"
 #include "Components/RenderingComponents.h"
 #include "Core/Log.h"
@@ -51,28 +52,81 @@ RenderLayers ReadHiddenLayers(const aiNode* const node) {
     return layers;
 }
 
+// The nodes of a model that have meshes, by name, the ones with the same name in the order of the model.
+using NodesByName = ankerl::unordered_dense::map<std::string, std::vector<const aiNode*>>;
+
+// In the order in which ImportModel() makes the entities, which is what ModelNode::Occurrence counts.
+void CollectNodes(const aiNode* const node, NodesByName& nodes) {
+    if (node->mNumMeshes > 0) {
+        nodes[node->mName.C_Str()].push_back(node);
+    }
+    for (uint32_t i{0}; i < node->mNumChildren; ++i) {
+        CollectNodes(node->mChildren[i], nodes);
+    }
+}
+
+// Null when the model does not have it.
+const aiNode* FindNode(const NodesByName& nodes, const ModelNode& wanted) {
+    const auto found{nodes.find(wanted.Node)};
+    return found != nodes.end() && wanted.Occurrence < found->second.size() ? found->second[wanted.Occurrence] : nullptr;
+}
+
 }
 
 ModelLoader::ModelLoader(entt::registry& registry, AssetLibrary& assets) : _registry{registry}, _assets{assets} {}
 
 bool ModelLoader::ImportModel(const std::filesystem::path& modelPath) {
+    const auto* const scene{_read(modelPath)};
+    if (!scene) {
+        return false;
+    }
+    _processNode(scene->mRootNode, scene, entt::null, aiMatrix4x4{});
+    _importer.FreeScene();
+    return true;
+}
+
+void ModelLoader::AddMissingMeshes() {
+    // Each model is read once. Collected first: the meshes are entities too.
+    ankerl::unordered_dense::map<std::string, std::vector<entt::entity>> entitiesByModel{};
+    for (const auto [entity, node] : _registry.view<const ModelNode>(entt::exclude<MeshNode>).each()) {
+        entitiesByModel[node.Model].push_back(entity);
+    }
+    for (const auto& [model, entities] : entitiesByModel) {
+        const auto* const scene{_read(Paths::FindAsset(model))};
+        if (!scene) {
+            continue;
+        }
+        NodesByName nodes{};
+        CollectNodes(scene->mRootNode, nodes);
+        for (const auto entity : entities) {
+            const auto& wanted{_registry.get<const ModelNode>(entity)};
+            if (const auto* const node{FindNode(nodes, wanted)}) {
+                _addMeshes(node, scene, entity);
+            } else {
+                Log::Warning("The model '{}' does not have the node '{}' any more: its entity is not drawn", model, wanted.Node);
+            }
+        }
+        _importer.FreeScene();
+    }
+}
+
+const aiScene* ModelLoader::_read(const std::filesystem::path& modelPath) {
     // Assimp paths are UTF-8.
     const auto utf8ModelPath{Paths::ToUtf8(modelPath)};
     const auto* const scene{_importer.ReadFile(utf8ModelPath,aiProcess_Triangulate | aiProcess_JoinIdenticalVertices | aiProcess_FlipUVs | aiProcess_OptimizeMeshes/* | aiProcess_OptimizeGraph*/)};
     if (!scene || !scene->mRootNode || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)) {
         Log::Error("Failed to load model '{}': {}", utf8ModelPath, _importer.GetErrorString());
         _importer.FreeScene();
-        return false;
+        return nullptr;
     }
 
     _modelPath = modelPath;
+    _modelName = Paths::NameAsset(modelPath);
     // The indices of Assimp are only meaningful within a single scene.
     _loadedMeshes.clear();
     _loadedMaterials.clear();
-
-    _processNode(scene->mRootNode, scene, entt::null, aiMatrix4x4{});
-    _importer.FreeScene();
-    return true;
+    _nodeCounts.clear();
+    return scene;
 }
 
 void ModelLoader::_processNode(const aiNode* const node,
@@ -84,21 +138,12 @@ void ModelLoader::_processNode(const aiNode* const node,
 
     if (node->mNumMeshes > 0) {
         // The node holds the accumulated transform, and its meshes follow it.
-        std::vector<MeshNodeFactory::MeshPart> parts{};
-        parts.reserve(node->mNumMeshes);
-        for (uint32_t i{0}; i < node->mNumMeshes; ++i) {
-            const auto sourceMeshIndex{node->mMeshes[i]};
-            const auto* const sourceMesh{scene->mMeshes[sourceMeshIndex]};
-            parts.push_back({_loadMesh(sourceMesh, sourceMeshIndex), _loadMaterial(scene, sourceMesh->mMaterialIndex)});
-        }
-
+        const std::string name{node->mName.C_Str()};
         const auto nodeEntity{_registry.create()};
-        _registry.emplace<Name>(nodeEntity, node->mName.C_Str());
+        _registry.emplace<Name>(nodeEntity, name);
+        _registry.emplace<ModelNode>(nodeEntity, ModelNode{.Model = _modelName, .Node = name, .Occurrence = _nodeCounts[name]++});
         TransformUtils::AddTransform(_registry, nodeEntity, DecomposeMatrixIntoTransform(worldTransform), parentEntity);
-        MeshNodeFactory::AddMeshes(_registry, nodeEntity, _assets.Meshes, parts);
-        if (const auto hiddenLayers{ReadHiddenLayers(node)}; hiddenLayers.Bits.any()) {
-            _registry.emplace<HiddenInLayers>(nodeEntity, hiddenLayers);
-        }
+        _addMeshes(node, scene, nodeEntity);
 
         worldTransform = aiMatrix4x4{};
         parentEntity = nodeEntity;
@@ -106,6 +151,20 @@ void ModelLoader::_processNode(const aiNode* const node,
 
     for(uint32_t i{0}; i < node->mNumChildren; ++i) {
         _processNode(node->mChildren[i], scene, parentEntity, worldTransform);
+    }
+}
+
+void ModelLoader::_addMeshes(const aiNode* const node, const aiScene* const scene, const entt::entity entity) {
+    std::vector<MeshNodeFactory::MeshPart> parts{};
+    parts.reserve(node->mNumMeshes);
+    for (uint32_t i{0}; i < node->mNumMeshes; ++i) {
+        const auto sourceMeshIndex{node->mMeshes[i]};
+        const auto* const sourceMesh{scene->mMeshes[sourceMeshIndex]};
+        parts.push_back({_loadMesh(sourceMesh, sourceMeshIndex), _loadMaterial(scene, sourceMesh->mMaterialIndex)});
+    }
+    MeshNodeFactory::AddMeshes(_registry, entity, _assets.Meshes, parts);
+    if (const auto hiddenLayers{ReadHiddenLayers(node)}; hiddenLayers.Bits.any()) {
+        _registry.emplace_or_replace<HiddenInLayers>(entity, hiddenLayers);
     }
 }
 

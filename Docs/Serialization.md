@@ -43,6 +43,26 @@ The order of the children is not said by the parents. So the entities are writte
 followed by its children, and the children are attached in the order of the file. The file then reads as the hierarchy of the
 editor, and one that is read and written again stays the same, byte by byte.
 
+## The models: which node, not the triangles
+
+What draws an entity are its meshes and their materials, which are in the file of the model and must not be copied in the scene:
+the scene would be as large, and would not see the model change. So each entity made from a model has a `ModelNode`: the file of the
+model and the node that it shows. `ModelLoader::ImportModel` adds it, the scene saves it as any other component, and
+`ModelLoader::AddMissingMeshes` gives their meshes to the entities that have one and are not drawn yet, reading each model once.
+The entity stays the owner of the rest: it can be moved, renamed, put under another one, or removed, and the model is not asked.
+
+- The **file** is named from the directory of the assets, with slashes (`Paths::NameAsset`), so that a scene works on another
+  computer. A model that is somewhere else has its whole path, which works only here.
+- The **node** is named with its name, and with which one it is among those with the same name, because a glTF file may
+  repeat them. The place in the list of the nodes would be simpler, but a model that is exported again with one more object moves
+  all of them, and each entity would show the mesh of another.
+- A model or a node that is **not there any more** leaves its entity without meshes, with the reason in the log, and with its
+  `ModelNode`: saving the scene again does not lose what it was.
+- What is made **by code** (`MeshShapes`) has no `ModelNode`, and is saved without its meshes. The mesh of a cloth needs nothing:
+  it is made again from the `Cloth`.
+
+A mesh collider can be added to an entity that has a `ModelNode` and no meshes yet: in a file it comes before they are made.
+
 ## What is not saved: the state of the simulation
 
 The particles of a cloth or a rope are made again by the physics, at rest where their entity is, as "Make again" does.

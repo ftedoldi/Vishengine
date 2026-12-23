@@ -14,6 +14,7 @@
     #include <vector>
 #endif
 
+#include <algorithm>
 #include <system_error>
 
 namespace Paths {
@@ -109,6 +110,20 @@ std::string ToUtf8(const std::filesystem::path& path) {
 
 std::filesystem::path FromUtf8(const std::string_view text) {
     return std::filesystem::path{std::u8string{text.begin(), text.end()}};
+}
+
+std::string NameAsset(const std::filesystem::path& path) {
+    std::error_code error{};
+    const auto fromAssets{std::filesystem::relative(path, GetAssetsDirectory(), error)};
+    const bool isInAssets{!error && !fromAssets.empty() && *fromAssets.begin() != ".."};
+    auto name{ToUtf8(isInAssets ? fromAssets : std::filesystem::absolute(path, error))};
+    std::ranges::replace(name, static_cast<char>(std::filesystem::path::preferred_separator), '/');
+    return name;
+}
+
+std::filesystem::path FindAsset(const std::string_view name) {
+    // The whole path stays as it is.
+    return GetAssetsDirectory() / FromUtf8(name);
 }
 
 #pragma endregion

@@ -15,6 +15,7 @@
 #include "Components/Mesh.h"
 #include "Components/Material.h"
 #include "Components/MeshNode.h"
+#include "Components/ModelNode.h"
 #include "Components/Name.h"
 #include "Components/Relationship.h"
 #include "Components/RenderingComponents.h"
@@ -23,6 +24,7 @@
 #include "Components/Transforms/WorldTransform.h"
 #include "Core/EntityUtils.h"
 #include "Core/ModelLoader.h"
+#include "Core/TransformUtils.h"
 #include "Platform/Paths.h"
 #include "Systems/TransformSystem.h"
 
@@ -458,4 +460,98 @@ TEST_F(ModelLoaderTest, LoadsModelsAndTexturesWithUnicodeNames) {
 TEST_F(ModelLoaderTest, AMissingFileWithAUnicodeNameIsReported) {
     EXPECT_FALSE(Loader->ImportModel(Directory.Path() / std::filesystem::path{u8"\u30E2\u30C7\u30EB.obj"}));
     EXPECT_FALSE(LogTesting::Messages(LogLevel::Error).empty());
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The meshes of an entity that comes from a scene file. See Docs/Serialization.md.
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class MissingMeshesTest : public ModelLoaderTest {
+protected:
+    // An entity as the reading of a scene makes it: it only says which node it shows.
+    entt::entity MakeEntityOf(const ModelNode& node) {
+        const auto entity{Registry.create()};
+        Registry.emplace<ModelNode>(entity, node);
+        TransformUtils::AddTransform(Registry, entity, Transform{glm::vec3{1.f, 2.f, 3.f}});
+        return entity;
+    }
+
+    static constexpr const char* TwoColors{R"({"pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 1]}},
+                                              {"pbrMetallicRoughness": {"baseColorFactor": [0, 1, 0, 1]}})"};
+};
+
+}
+
+TEST_F(MissingMeshesTest, AnImportedNodeSaysWhereItsMeshesComeFrom) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})"}));
+    const auto& node{Registry.get<ModelNode>(Find("Quad"))};
+    EXPECT_EQ(node.Model, Paths::NameAsset(Directory.Path() / "model.gltf"));
+    EXPECT_EQ(node.Node, "Quad");
+    EXPECT_EQ(node.Occurrence, 0u);
+}
+
+TEST_F(MissingMeshesTest, AnEntityGetsTheMeshesOfItsNode) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "One", "mesh": 0}, {"name": "Two", "mesh": 1})", .RootNodes = "0, 1", .Meshes = {{0}, {0, 1}}, .Materials = TwoColors}));
+    const auto entity{MakeEntityOf(Registry.get<ModelNode>(Find("Two")))};
+    Loader->AddMissingMeshes();
+    ASSERT_TRUE(Registry.all_of<MeshNode>(entity));
+    const auto& meshes{Registry.get<MeshNode>(entity).Meshes};
+    ASSERT_EQ(meshes.size(), 2u);
+    EXPECT_EQ(MaterialOf(meshes[0]), MaterialOf(MeshesOf("Two")[0]));
+    EXPECT_EQ(MaterialOf(meshes[1]), MaterialOf(MeshesOf("Two")[1]));
+    EXPECT_EQ(Registry.get<RelativeTransform>(entity).Value.Position, glm::vec3(1.f, 2.f, 3.f)) << "where the scene puts it";
+}
+
+TEST_F(MissingMeshesTest, NodesWithTheSameNameAreToldApart) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0}, {"name": "Quad", "mesh": 1})", .RootNodes = "0, 1", .Meshes = {{0}, {1}}, .Materials = TwoColors}));
+    std::vector<ModelNode> nodes{};
+    for (const auto [entity, node, meshNode] : Registry.view<const ModelNode, const MeshNode>().each()) {
+        nodes.push_back(node);
+    }
+    ASSERT_EQ(nodes.size(), 2u);
+    EXPECT_NE(nodes[0].Occurrence, nodes[1].Occurrence);
+    for (const auto& node : nodes) {
+        const auto entity{MakeEntityOf(node)};
+        Loader->AddMissingMeshes();
+        const auto color{MaterialOf(Registry.get<MeshNode>(entity).Meshes.front()).ColorDiffuse};
+        EXPECT_EQ(color.g > 0.5f, node.Occurrence == 1) << "the second is green";
+    }
+}
+
+TEST_F(MissingMeshesTest, WhatIsDrawnStaysAsItIs) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})"}));
+    const auto meshes{MeshesOf("Quad")};
+    const auto count{Assets->Meshes.GetCount()};
+    Loader->AddMissingMeshes();
+    EXPECT_EQ(MeshesOf("Quad"), meshes);
+    EXPECT_EQ(Assets->Meshes.GetCount(), count);
+}
+
+TEST_F(MissingMeshesTest, AModelThatIsGoneLeavesTheEntityWithItsModelNode) {
+    const auto entity{MakeEntityOf({.Model = "Lost/Castle.obj", .Node = "Tower"})};
+    Loader->AddMissingMeshes();
+    EXPECT_FALSE(Registry.all_of<MeshNode>(entity));
+    EXPECT_EQ(Registry.get<ModelNode>(entity).Node, "Tower") << "saving the scene again does not lose it";
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), testing::SizeIs(1));
+}
+
+TEST_F(MissingMeshesTest, ANodeThatIsGoneLeavesTheOthers) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})"}));
+    const auto model{Registry.get<ModelNode>(Find("Quad")).Model};
+    const auto gone{MakeEntityOf({.Model = model, .Node = "Tower"})};
+    const auto there{MakeEntityOf({.Model = model, .Node = "Quad"})};
+    Loader->AddMissingMeshes();
+    EXPECT_FALSE(Registry.all_of<MeshNode>(gone));
+    EXPECT_TRUE(Registry.all_of<MeshNode>(there));
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), testing::SizeIs(1));
+}
+
+TEST_F(MissingMeshesTest, TheLayersThatHideTheNodeComeWithTheMeshes) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Roof", "mesh": 0, "extras": {"HiddenInLayers": "ShadowCasters"}})"}));
+    const auto entity{MakeEntityOf(Registry.get<ModelNode>(Find("Roof")))};
+    Loader->AddMissingMeshes();
+    ASSERT_TRUE(Registry.all_of<HiddenInLayers>(entity));
+    EXPECT_TRUE(Registry.get<HiddenInLayers>(entity).Layers.Contains(RenderLayer::ShadowCasters));
 }

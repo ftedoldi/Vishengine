@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AssetStores/AssetLibrary.h"
+#include "Components/ModelNode.h"
 
 #include "assimp/Importer.hpp"
 #include "assimp/scene.h"
@@ -31,7 +32,18 @@ public:
      */
     [[nodiscard]] bool ImportModel(const std::filesystem::path& modelPath);
 
+    /**
+     * \brief Gives their meshes to the entities that have a ModelNode and are not drawn yet, as the ones of a scene file.
+     *  When the model, or its node, is not there any more the entity stays without, and the reason is in the log.
+     */
+    void AddMissingMeshes();
+
 private:
+    // Null when the file cannot be read, with the reason in the log. Valid until FreeScene() of the importer.
+    [[nodiscard]] const aiScene* _read(const std::filesystem::path& modelPath);
+
+    void _addMeshes(const aiNode* node, const aiScene* scene, entt::entity entity);
+
     void _processNode(const aiNode* node, const aiScene* scene, entt::entity parentEntity, const aiMatrix4x4& accumulatedTransform);
 
     [[nodiscard]] Handle<MeshAsset> _loadMesh(const aiMesh* sourceMesh, uint32_t sourceMeshIndex);
@@ -47,7 +59,14 @@ private:
 
     Assimp::Importer _importer{};
 
+    // The model that is being read.
     std::filesystem::path _modelPath{};
+
+    // What a ModelNode calls it.
+    std::string _modelName{};
+
+    // How many nodes with each name were made into an entity, of the model that is being read.
+    ankerl::unordered_dense::map<std::string, uint32_t> _nodeCounts{};
 
     // By index in the scene of Assimp.
     ankerl::unordered_dense::map<uint32_t, Handle<MeshAsset>> _loadedMeshes{};
