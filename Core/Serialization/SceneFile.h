@@ -5,6 +5,7 @@
 #include <expected>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace VE::Serialization {
 
@@ -33,8 +34,8 @@ std::expected<void, std::string> SaveScene(const entt::registry& registry, const
  * \brief Adds the entities of a scene file to a registry: see ReadScene().
  * \param registry The registry that gets the entities. When it fails, it stays as it was.
  * \param path The file.
- * \return Nothing, or why it could not be loaded.
+ * \return The entities, in the order of the file, or why it could not be loaded.
  */
-std::expected<void, std::string> LoadScene(entt::registry& registry, const std::filesystem::path& path);
+std::expected<std::vector<entt::entity>, std::string> LoadScene(entt::registry& registry, const std::filesystem::path& path);
 
 }

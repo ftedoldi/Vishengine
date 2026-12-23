@@ -6,7 +6,8 @@
 #include <filesystem>
 
 /**
- * \brief The part of the File menu that saves the scene, with the window that asks for the name of a new file.
+ * \brief The part of the File menu that saves the scene, with the window that asks for the name of a new file. A scene is
+ *  not saved while it is played: the game has changed it.
  */
 class SceneFileMenu {
 public:

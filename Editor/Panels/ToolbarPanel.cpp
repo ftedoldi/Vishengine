@@ -1,5 +1,7 @@
 #include "ToolbarPanel.h"
 
+#include "Editor/EditorEvents.h"
+#include "Editor/Resources/SceneBeforePlay.h"
 #include "Editor/UI/EditorWidgets.h"
 #include "Resources/SimulationSettings.h"
 
@@ -26,7 +28,7 @@ float ToolbarPanel::GetHeight() {
     return ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y;
 }
 
-void ToolbarPanel::Draw(entt::registry& registry) {
+void ToolbarPanel::Draw(entt::dispatcher& dispatcher, entt::registry& registry) {
     using EditorWidgets::Icon;
     using EditorWidgets::IconButton;
 
@@ -81,9 +83,11 @@ void ToolbarPanel::Draw(entt::registry& registry) {
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::SameLine();
-    // Without a copy of the scene taken at Play, there is nothing to go back to.
-    ImGui::BeginDisabled();
-    IconButton("##Stop", Icon::Stop, "Going back to the scene as it was before Play is not available yet");
+    const auto* const sceneBeforePlay{registry.ctx().find<const SceneBeforePlay>()};
+    ImGui::BeginDisabled(!sceneBeforePlay || !sceneBeforePlay->Copy);
+    if (IconButton("##Stop", Icon::Stop, "End the simulation, and go back to the scene as it was before it")) {
+        dispatcher.enqueue<EditorEvents::StopRequestedEvent>();
+    }
     ImGui::EndDisabled();
 
     ImGui::PopStyleVar();

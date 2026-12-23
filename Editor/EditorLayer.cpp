@@ -75,7 +75,7 @@ void EditorLayer::OnRender(entt::dispatcher& dispatcher, entt::registry& registr
     scenePanelState.IsGizmoActive = false;
 
     _drawMenuBar(dispatcher, registry);
-    _drawDockSpace(registry);
+    _drawDockSpace(dispatcher, registry);
 
     // Panels are closed from their tab (and reopened from the View menu): hide the extra close button of dock nodes.
     ImGuiWindowClass panelClass{};
@@ -179,7 +179,7 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
     ImGui::EndMainMenuBar();
 }
 
-void EditorLayer::_drawDockSpace(entt::registry& registry) {
+void EditorLayer::_drawDockSpace(entt::dispatcher& dispatcher, entt::registry& registry) {
     // A full-screen host window below the menu bar: the toolbar at the top, the dock space below it.
     const ImGuiViewport* const viewport{ImGui::GetMainViewport()};
     ImGui::SetNextWindowPos(viewport->WorkPos);
@@ -198,7 +198,7 @@ void EditorLayer::_drawDockSpace(entt::registry& registry) {
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(3);
 
-    _toolbar.Draw(registry);
+    _toolbar.Draw(dispatcher, registry);
     ImGui::SetCursorPosY(ToolbarPanel::GetHeight() + ImGui::GetStyle().WindowPadding.y * 0.5f);
 
     const ImGuiID dockId{ImGui::GetID("EditorDockSpace")};

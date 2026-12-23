@@ -141,6 +141,19 @@ protected:
 
 #pragma region Writing
 
+TEST_F(SceneSerializationTest, TheEntitiesAreGivenInTheOrderInWhichTheyWereWritten) {
+    const auto parent{MakeNamed("Crane")};
+    MakeNamed("Lamp");
+    MakeNamed("Hook", Transform{}, parent);
+    const auto written{VE::Serialization::CollectSceneEntities(Scene)};
+    const auto read{VE::Serialization::ReadScene(Loaded, Write())};
+    ASSERT_TRUE(read.has_value());
+    ASSERT_EQ(read->size(), written.size());
+    for (const auto& [before, after] : std::views::zip(written, *read)) {
+        EXPECT_EQ(Scene.get<const Name>(before).Value, Loaded.get<const Name>(after).Value);
+    }
+}
+
 TEST_F(SceneSerializationTest, WritesTheComponentsByName) {
     PhysicsFactory::AddRope(Scene, MakeNamed("Crane", Transform{glm::vec3{0.f, 5.f, 0.5f}}), Rope{.Length = 3.f, .Segments = 10});
     EXPECT_EQ(Write(), R"({

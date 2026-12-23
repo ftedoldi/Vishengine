@@ -414,6 +414,12 @@ TEST_F(ApplicationTest, AGameRunsItsSystemsInTheEditorAsInTheGame) {
         glfwSetWindowShouldClose(editor.GetEngine().GetWindow().GetGLFWWindow(), GLFW_FALSE);
         Run(editor, std::chrono::milliseconds{300});
         EXPECT_GE(GetHeight(registry), 3.f);
+
+        editor.GetEngine().GetDispatcher().enqueue<EditorEvents::StopRequestedEvent>();
+        glfwSetWindowShouldClose(editor.GetEngine().GetWindow().GetGLFWWindow(), GLFW_FALSE);
+        Run(editor, std::chrono::milliseconds{200});
+        EXPECT_FLOAT_EQ(GetHeight(registry), 0.f) << "as it was before Play";
+        EXPECT_TRUE(IsDefaultSceneVisible(editor)) << "with its meshes";
     }
     {
         Game game{path, StartCreatures};

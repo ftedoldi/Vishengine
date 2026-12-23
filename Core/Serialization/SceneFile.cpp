@@ -50,7 +50,7 @@ std::expected<void, std::string> SaveScene(const entt::registry& registry, const
     return {};
 }
 
-std::expected<void, std::string> LoadScene(entt::registry& registry, const std::filesystem::path& path) {
+std::expected<std::vector<entt::entity>, std::string> LoadScene(entt::registry& registry, const std::filesystem::path& path) {
     std::ifstream file{path, std::ios::binary};
     if (!file) {
         return std::unexpected{std::string{"the file cannot be read"}};

@@ -24,6 +24,9 @@
 
 #include <filesystem>
 #include <functional>
+#include <span>
+#include <string>
+#include <vector>
 
 /**
  * \brief What every application has: the window, the scene, the renderer and the phases of a frame. The application
@@ -68,6 +71,13 @@ public:
      * \return Whether it could be saved. If not, the reason is in the log.
      */
     bool SaveScene(const std::filesystem::path& scenePath) const;
+
+    /**
+     * \brief Puts a copy of the scene in place of the scene. Only between two frames, or when an event is delivered.
+     * \param copy The copy, as VE::Serialization::WriteScene() wrote it.
+     * \return The entities of the scene, in the order of the copy. None when it is not a scene: the reason is in the log.
+     */
+    std::vector<entt::entity> RestoreScene(std::string copy);
 
     /**
      * \brief Adds a model to the scene. Only between two frames, or when an event is delivered.
@@ -173,6 +183,9 @@ private:
     void _initResources();
 
     void _addDefaultLights();
+
+    // After the entities of another scene were added: destroys the old ones, and makes what a scene does not have in itself.
+    void _finishScene(std::span<const entt::entity> oldEntities);
 
     // Gives a shadow map to the first directional light of the scene, instead of the one of the scene before.
     void _renewShadowMap();

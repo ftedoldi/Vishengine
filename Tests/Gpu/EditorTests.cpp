@@ -13,6 +13,7 @@
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 #include "Support/ImGuiHarness.h"
+#include "Support/LogTesting.h"
 #include "Support/SceneTesting.h"
 #include "Support/TempDirectory.h"
 
@@ -21,6 +22,7 @@
 #include "Components/Name.h"
 #include "Components/RenderingComponents.h"
 #include "RenderingComponents/FramebufferStore.h"
+#include "Core/Log.h"
 #include "Core/Reflection/Reflection.h"
 #include "Editor/Panels/ContentBrowserPanel.h"
 #include "Editor/Panels/Debug/DebugFramebufferPanel.h"
@@ -31,6 +33,7 @@
 #include "Editor/ImGuiVulkanBackend.h"
 #include "Editor/ImageTextures.h"
 #include "Editor/Resources/OpenScene.h"
+#include "Editor/Resources/SceneBeforePlay.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/EditorEvents.h"
 #include "Events/ApplicationEvents.h"
@@ -733,6 +736,21 @@ TEST_F(EditorLayerTest, TheKeyboardSavesTheScene) {
     Gui.Frame(2);
     Dispatcher.update();
     EXPECT_THAT(SaveRequests, testing::ElementsAre("Level.scene"));
+}
+
+TEST_F(EditorLayerTest, ASceneIsNotSavedWhileItIsPlayed) {
+    Registry.ctx().emplace<OpenScene>().Path = "Level.scene";
+    Registry.ctx().emplace<SceneBeforePlay>().Copy = "The scene";
+    Log::Clear();
+    Gui.ChooseMainMenuItem("File", "Save Scene");
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+    Gui.PressKey(ImGuiKey_S);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+    Gui.Frame(2);
+    Dispatcher.update();
+    EXPECT_THAT(SaveRequests, testing::IsEmpty()) << "the file would have what the game did";
+    EXPECT_EQ(LogTesting::Messages(LogLevel::Warning).size(), 1u) << "who presses the keys must know it";
+    Log::Clear();
 }
 
 TEST_F(EditorLayerTest, TheProfilerIsShownFromTheDebugMenu) {

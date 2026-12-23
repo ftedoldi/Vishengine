@@ -1,8 +1,10 @@
 #include "SceneFileMenu.h"
 
+#include "Core/Log.h"
 #include "Core/Serialization/SceneFile.h"
 #include "Editor/EditorEvents.h"
 #include "Editor/Resources/OpenScene.h"
+#include "Editor/Resources/SceneBeforePlay.h"
 #include "Editor/UI/EditorTheme.h"
 #include "Platform/Paths.h"
 
@@ -21,22 +23,33 @@ std::filesystem::path GetScenePath(const entt::registry& registry) {
     return openScene ? openScene->Path : std::filesystem::path{};
 }
 
+bool IsPlayed(const entt::registry& registry) {
+    const auto* const sceneBeforePlay{registry.ctx().find<const SceneBeforePlay>()};
+    return sceneBeforePlay && sceneBeforePlay->Copy;
+}
+
 }
 
 SceneFileMenu::SceneFileMenu(const std::filesystem::path& assetsRoot) : _scenesDirectory{assetsRoot / "Scenes"} {}
 
 void SceneFileMenu::DrawItems(entt::dispatcher& dispatcher, const entt::registry& registry) {
+    ImGui::BeginDisabled(IsPlayed(registry));
     if (ImGui::MenuItem("Save Scene", "Ctrl+S")) {
         _save(dispatcher, registry);
     }
     if (ImGui::MenuItem("Save Scene As...")) {
         _askForTheName(registry);
     }
+    ImGui::EndDisabled();
 }
 
 void SceneFileMenu::Update(entt::dispatcher& dispatcher, const entt::registry& registry) {
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, ImGuiInputFlags_RouteGlobal)) {
-        _save(dispatcher, registry);
+        if (IsPlayed(registry)) {
+            Log::Warning("The scene is not saved while it is played: stop the simulation first");
+        } else {
+            _save(dispatcher, registry);
+        }
     }
     if (_openNamePopup) {
         ImGui::OpenPopup(NamePopup);

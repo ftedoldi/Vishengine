@@ -3,9 +3,12 @@
 #include "Support/GlfwInput.h"
 #include "Support/GpuTest.h"
 
+#include "Components/Name.h"
 #include "Core/App/Engine.h"
 #include "Core/App/GameLogic.h"
+#include "Editor/EditorSelection.h"
 #include "Editor/PlaySession.h"
+#include "Editor/Resources/SceneBeforePlay.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Resources/FrameTime.h"
 #include "Resources/InputState.h"
@@ -15,7 +18,9 @@
 #include <entt/entt.hpp>
 #include <gmock/gmock.h>
 
+#include <algorithm>
 #include <memory>
+#include <string>
 #include <vector>
 
 using testing::ElementsAre;
@@ -68,6 +73,7 @@ protected:
         App = std::make_unique<Engine>();
         auto& context{App->GetRegistry().ctx()};
         context.emplace<ScenePanelInputState>(ScenePanelInputState{.IsHovered = true, .Position = {100.f, 50.f}, .Size = {400.f, 300.f}});
+        context.emplace<SceneBeforePlay>();
         context.get<SimulationSettings>().IsPaused = true;
         glfwSetTime(100.0);
         App->BeginFrame();
@@ -84,6 +90,15 @@ protected:
         glfwSetTime(_seconds);
         App->BeginFrame();
         session.Update();
+    }
+
+    std::vector<std::string> SortedNames() {
+        std::vector<std::string> names{};
+        for (const auto [entity, name] : App->GetRegistry().view<const Name>().each()) {
+            names.push_back(name.Value);
+        }
+        std::ranges::sort(names);
+        return names;
     }
 
     SimulationSettings& Settings() { return App->GetRegistry().ctx().get<SimulationSettings>(); }
@@ -148,8 +163,68 @@ TEST_F(PlaySessionTest, AnotherSceneIsAnotherGame) {
     Frame(session);
     session.End();
     EXPECT_EQ(Diary.Ends, 1);
+    EXPECT_TRUE(Settings().IsPaused) << "it is edited first";
+    Settings().IsPaused = false;
     Frame(session);
     EXPECT_EQ(Diary.Starts, 2);
+}
+
+TEST_F(PlaySessionTest, StopGoesBackToTheSceneAsItWasBeforePlay) {
+    auto& registry{App->GetRegistry()};
+    registry.emplace<Name>(registry.create(), "Cat");
+    const auto dog{registry.create()};
+    registry.emplace<Name>(dog, "Dog");
+    EditorSelection::Select(registry, dog);
+    // A game that changes one, destroys the other, and makes a third one.
+    PlaySession session{*App, [](Engine& engine) -> GameLogic {
+        engine.GetRegistry().emplace<Name>(engine.GetRegistry().create(), "Made by the game");
+        return [](entt::registry& scene) {
+            for (const auto [entity, name] : scene.view<Name>().each()) {
+                if (name.Value == "Cat") {
+                    scene.destroy(entity);
+                } else {
+                    name.Value += "!";
+                }
+            }
+        };
+    }};
+    for (int i{0}; i < 2; ++i) {
+        Settings().IsPaused = false;
+        Frame(session);
+        EXPECT_TRUE(registry.ctx().get<const SceneBeforePlay>().Copy.has_value());
+        EXPECT_THAT(SortedNames(), ElementsAre("Dog!", "Made by the game!"));
+        session.Stop();
+        EXPECT_THAT(SortedNames(), ElementsAre("Cat", "Dog"));
+        EXPECT_FALSE(registry.ctx().get<const SceneBeforePlay>().Copy.has_value());
+        EXPECT_TRUE(Settings().IsPaused);
+        const auto selected{EditorSelection::GetSelected(registry)};
+        ASSERT_TRUE(registry.valid(selected));
+        EXPECT_EQ(registry.get<const Name>(selected).Value, "Dog") << "the same is edited again";
+    }
+}
+
+TEST_F(PlaySessionTest, StopDoesNothingWhileTheSceneIsEdited) {
+    auto& registry{App->GetRegistry()};
+    const auto cat{registry.create()};
+    registry.emplace<Name>(cat, "Cat");
+    PlaySession session{*App, KeepDiary(Diary)};
+    session.Stop();
+    EXPECT_TRUE(registry.valid(cat));
+    EXPECT_EQ(Diary.Ends, 0);
+}
+
+TEST_F(PlaySessionTest, WhatTheGameMadeIsNotSelectedAfterStop) {
+    auto& registry{App->GetRegistry()};
+    registry.emplace<Name>(registry.create(), "Cat");
+    PlaySession session{*App, {}};
+    Settings().IsPaused = false;
+    Frame(session);
+    const auto made{registry.create()};
+    registry.emplace<Name>(made, "Made while it is played");
+    EditorSelection::Select(registry, made);
+    session.Stop();
+    EXPECT_EQ(EditorSelection::GetSelected(registry), entt::entity{entt::null});
+    EXPECT_THAT(SortedNames(), ElementsAre("Cat"));
 }
 
 TEST_F(PlaySessionTest, TheGameEndsWithTheSession) {

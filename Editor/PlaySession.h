@@ -3,8 +3,13 @@
 #include "Core/App/Engine.h"
 #include "Core/App/GameLogic.h"
 
+#include <entt/entt.hpp>
+
+#include <vector>
+
 /**
- * \brief Runs a game in the editor. The game starts with the simulation, and is paused with it.
+ * \brief Runs a game in the editor. The game starts with the simulation, and is paused with it. While it is played, the
+ *  scene as it was before is in the resource SceneBeforePlay.
  */
 class PlaySession {
 public:
@@ -22,11 +27,20 @@ public:
     void Update();
 
     /**
-     * \brief Ends the game, because another scene took the place of its own. The next one starts with the simulation.
+     * \brief Ends the game and puts the scene back as it was before, with the same entity selected. It does nothing while
+     *  the scene is edited. Only between two frames, or when an event is delivered.
+     */
+    void Stop();
+
+    /**
+     * \brief Ends the game and pauses the simulation, because another scene took the place of the one that was played.
      */
     void End();
 
 private:
+    // False when the scene cannot be copied: it is not played then, because there would be no way back.
+    bool _start();
+
     Engine& _engine;
 
     GameStart _startGame;
@@ -34,5 +48,6 @@ private:
     // Empty when there is no game, also while the scene is played.
     GameLogic _logic{};
 
-    bool _isPlaying{false};
+    // The entities that are in the copy of the scene, in its order.
+    std::vector<entt::entity> _copiedEntities{};
 };

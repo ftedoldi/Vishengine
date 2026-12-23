@@ -43,7 +43,7 @@ public:
 private:
     void _drawMenuBar(entt::dispatcher& dispatcher, entt::registry& registry);
 
-    void _drawDockSpace(entt::registry& registry);
+    void _drawDockSpace(entt::dispatcher& dispatcher, entt::registry& registry);
 
     void _drawControlsWindow();
 

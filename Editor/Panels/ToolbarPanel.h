@@ -5,7 +5,7 @@
 #include <entt/entt.hpp>
 
 /**
- * \brief The strip at the top of the editor: the tools of the gizmo, and the controls that run, pause and step the
+ * \brief The strip at the top of the editor: the tools of the gizmo, and the controls that run, pause, step and stop the
  *  simulation. It always has the same height.
  */
 class ToolbarPanel {
@@ -24,9 +24,10 @@ public:
 
     /**
      * \brief Lays out the toolbar, in the current window of ImGui.
+     * \param dispatcher Gets the events of what the user asks.
      * \param registry The registry of the scene.
      */
-    void Draw(entt::registry& registry);
+    void Draw(entt::dispatcher& dispatcher, entt::registry& registry);
 
 private:
     EditorState& _editorState;

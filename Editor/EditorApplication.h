@@ -49,6 +49,8 @@ private:
 
     void _onSaveSceneRequested(const EditorEvents::SaveSceneRequestedEvent& saveSceneRequestedEvent);
 
+    void _onStopRequested(EditorEvents::StopRequestedEvent);
+
     // Declared first so it is destroyed last: the user interface needs the window and the device.
     Engine _engine{};
 

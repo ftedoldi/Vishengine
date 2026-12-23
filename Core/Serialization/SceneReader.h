@@ -4,6 +4,7 @@
 
 #include <expected>
 #include <string>
+#include <vector>
 
 namespace VE::Serialization {
 
@@ -13,8 +14,8 @@ namespace VE::Serialization {
  * \param registry The registry that gets the entities. The ones that it has stay, and the resources of the text take the
  *  place of its own.
  * \param text The scene, in JSON.
- * \return Nothing, or why the text is not a scene: then nothing is added.
+ * \return The entities, in the order of the text, or why it is not a scene: then nothing is added.
  */
-std::expected<void, std::string> ReadScene(entt::registry& registry, std::string text);
+std::expected<std::vector<entt::entity>, std::string> ReadScene(entt::registry& registry, std::string text);
 
 }

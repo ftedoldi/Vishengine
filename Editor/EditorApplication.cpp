@@ -11,6 +11,7 @@
 #include "Editor/EditorViewports.h"
 #include "Editor/Resources/OpenScene.h"
 #include "Editor/Resources/PendingSelection.h"
+#include "Editor/Resources/SceneBeforePlay.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/Resources/ViewportClick.h"
 #include "Editor/Systems/Debug/PickingRaySystem.h"
@@ -29,6 +30,7 @@ EditorApplication::EditorApplication(const std::filesystem::path& scenePath, Gam
     registry.ctx().emplace<PendingSelection>();
     registry.ctx().emplace<ViewportClick>();
     registry.ctx().emplace<OpenScene>();
+    registry.ctx().emplace<SceneBeforePlay>();
 
     const auto& window{_engine.GetWindow()};
     const auto aspectRatio{static_cast<float>(window.GetWidth()) / static_cast<float>(window.GetHeight())};
@@ -55,6 +57,7 @@ EditorApplication::EditorApplication(const std::filesystem::path& scenePath, Gam
     _engine.GetDispatcher().sink<EditorEvents::ImportModelRequestedEvent>().connect<&EditorApplication::_onImportModelRequested>(this);
     _engine.GetDispatcher().sink<EditorEvents::OpenSceneRequestedEvent>().connect<&EditorApplication::_onOpenSceneRequested>(this);
     _engine.GetDispatcher().sink<EditorEvents::SaveSceneRequestedEvent>().connect<&EditorApplication::_onSaveSceneRequested>(this);
+    _engine.GetDispatcher().sink<EditorEvents::StopRequestedEvent>().connect<&EditorApplication::_onStopRequested>(this);
     _guiDrawer = std::make_unique<GUIDrawer>(_engine.GetDevice(), _engine.GetSwapchain(), window.GetGLFWWindow(), &_engine.GetFramebuffers(), viewports,
                                              Paths::GetAssetsDirectory());
 }
@@ -115,11 +118,9 @@ void EditorApplication::_onImportModelRequested(const EditorEvents::ImportModelR
 void EditorApplication::_onOpenSceneRequested(const EditorEvents::OpenSceneRequestedEvent& openSceneRequestedEvent) {
     const auto& path{openSceneRequestedEvent.ScenePath};
     if (_engine.OpenScene(path)) {
-        _playSession.End();
-        auto& context{_engine.GetRegistry().ctx()};
-        context.get<OpenScene>().Path = path;
         // As at the start: it is edited first.
-        context.get<SimulationSettings>().IsPaused = true;
+        _playSession.End();
+        _engine.GetRegistry().ctx().get<OpenScene>().Path = path;
         Log::Info("Opened {}", Paths::ToUtf8(path.filename()));
     }
 }
@@ -130,4 +131,8 @@ void EditorApplication::_onSaveSceneRequested(const EditorEvents::SaveSceneReque
         _engine.GetRegistry().ctx().get<OpenScene>().Path = path;
         Log::Info("Saved {}", Paths::ToUtf8(path.filename()));
     }
+}
+
+void EditorApplication::_onStopRequested(EditorEvents::StopRequestedEvent) {
+    _playSession.Stop();
 }

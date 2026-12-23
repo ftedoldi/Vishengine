@@ -11,6 +11,7 @@
 #include "Core/Log.h"
 #include "Core/ModelLoader.h"
 #include "Core/Serialization/SceneFile.h"
+#include "Core/Serialization/SceneReader.h"
 #include "Core/Serialization/SceneWriter.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Paths.h"
@@ -115,13 +116,19 @@ bool Engine::OpenScene(const std::filesystem::path& scenePath) {
         Log::Error("Could not open the scene '{}': {}", Paths::ToUtf8(scenePath), result.error());
         return false;
     }
-    // Only now: a file that is not a scene leaves the old one. Before the meshes: the memory of the old ones is free again.
-    for (const auto entity : oldEntities) {
-        EntityUtils::DestroyHierarchy(_registry, entity);
-    }
-    ModelLoader{_registry, _assets}.AddMissingMeshes();
-    _renewShadowMap();
+    _finishScene(oldEntities);
     return true;
+}
+
+std::vector<entt::entity> Engine::RestoreScene(std::string copy) {
+    const auto oldEntities{VE::Serialization::CollectSceneEntities(_registry)};
+    auto entities{VE::Serialization::ReadScene(_registry, std::move(copy))};
+    if (!entities) {
+        Log::Error("Could not go back to the copy of the scene: {}", entities.error());
+        return {};
+    }
+    _finishScene(oldEntities);
+    return std::move(*entities);
 }
 
 bool Engine::SaveScene(const std::filesystem::path& scenePath) const {
@@ -267,6 +274,15 @@ void Engine::_addDefaultLights() {
     dirLight.Diffuse = {0.5, 0.5, 0.5};
     dirLight.Specular = {1.f, 1.f, 1.f};
 
+    _renewShadowMap();
+}
+
+void Engine::_finishScene(const std::span<const entt::entity> oldEntities) {
+    // Only when the new ones are there: what is not a scene leaves the old one. Before the meshes: the memory of the old ones is free again.
+    for (const auto entity : oldEntities) {
+        EntityUtils::DestroyHierarchy(_registry, entity);
+    }
+    ModelLoader{_registry, _assets}.AddMissingMeshes();
     _renewShadowMap();
 }
 

@@ -11,6 +11,7 @@
 #include "Editor/Panels/ContentBrowserPanel.h"
 #include "Editor/Panels/Debug/ProfilerPanel.h"
 #include "Editor/Panels/ToolbarPanel.h"
+#include "Editor/Resources/SceneBeforePlay.h"
 #include "Resources/SimulationSettings.h"
 #include "Editor/EditorEvents.h"
 #include "Platform/Paths.h"
@@ -479,7 +480,7 @@ protected:
             ImGui::SetNextWindowPos(ImVec2{0.f, 0.f});
             ImGui::SetNextWindowSize(ImVec2{1000.f, 100.f});
             ImGui::Begin("Toolbar");
-            Toolbar.Draw(Registry);
+            Toolbar.Draw(Dispatcher, Registry);
             ImGui::End();
         });
         Gui.Frame(2);
@@ -532,10 +533,19 @@ TEST_F(ToolbarPanelTest, StepsOnlyWhilePaused) {
     EXPECT_EQ(Simulation.PendingSteps, 0u) << "disabled while running";
 }
 
-TEST_F(ToolbarPanelTest, ThereIsNoSceneToGoBackTo) {
-    Click("##Play");
+TEST_F(ToolbarPanelTest, StopsOnlyWhenThereIsASceneToGoBackTo) {
+    int stops{0};
+    constexpr auto count{[](int& counter, EditorEvents::StopRequestedEvent) { ++counter; }};
+    Dispatcher.sink<EditorEvents::StopRequestedEvent>().connect<+count>(stops);
+    auto& sceneBeforePlay{Registry.ctx().emplace<SceneBeforePlay>()};
     Click("##Stop");
-    EXPECT_FALSE(Simulation.IsPaused) << "disabled";
+    Dispatcher.update();
+    EXPECT_EQ(stops, 0) << "disabled while the scene is edited";
+    sceneBeforePlay.Copy = "The scene";
+    Click("##Stop");
+    EXPECT_EQ(stops, 0) << "not in the middle of the panels";
+    Dispatcher.update();
+    EXPECT_EQ(stops, 1);
 }
 
 TEST_F(ToolbarPanelTest, HasAPositiveHeight) {

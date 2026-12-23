@@ -29,6 +29,11 @@ struct OpenSceneRequestedEvent {
 };
 
 /**
+ * \brief The user asked to end the simulation, and to go back to the scene as it was before.
+ */
+struct StopRequestedEvent {};
+
+/**
  * \brief The user asked to save the scene.
  */
 struct SaveSceneRequestedEvent {

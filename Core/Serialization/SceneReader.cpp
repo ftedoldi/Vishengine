@@ -13,6 +13,7 @@
 #include <format>
 #include <limits>
 #include <memory>
+#include <ranges>
 #include <string_view>
 #include <type_traits>
 #include <utility>
@@ -148,7 +149,7 @@ void LoadComponents(entt::registry& registry, const FileEntity& entity, const Nu
 
 namespace VE::Serialization {
 
-std::expected<void, std::string> ReadScene(entt::registry& registry, std::string text) {
+std::expected<std::vector<entt::entity>, std::string> ReadScene(entt::registry& registry, std::string text) {
     const auto document{Parse(std::move(text))};
     if (!document) {
         return std::unexpected{document.error()};
@@ -158,16 +159,18 @@ std::expected<void, std::string> ReadScene(entt::registry& registry, std::string
         return std::unexpected{fileEntities.error()};
     }
     // All of them before any component, which may refer to an entity that comes later.
+    std::vector<entt::entity> added(fileEntities->size());
+    registry.create(added.begin(), added.end());
     NumberedEntities entities{};
-    entities.reserve(fileEntities->size());
-    for (const auto& entity : *fileEntities) {
-        entities.emplace(entity.Number, registry.create());
+    entities.reserve(added.size());
+    for (const auto& [entity, addedEntity] : std::views::zip(*fileEntities, added)) {
+        entities.emplace(entity.Number, addedEntity);
     }
     LoadSettings(registry, yyjson_obj_get(yyjson_doc_get_root(document->get()), SceneFormat::SettingsKey), entities);
     for (const auto& entity : *fileEntities) {
         LoadComponents(registry, entity, entities);
     }
-    return {};
+    return added;
 }
 
 }
