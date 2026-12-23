@@ -323,7 +323,9 @@ reads is written while the threads search: that a particle may be stopped is wri
 - *What the colliders may stop*: in chunks of 1,024 checks, as for their contacts (`VE::ColliderChecks`).
 
 A particle with several points is found several times: each chunk remembers the last search that found each particle. This is a number
-for each particle in each chunk, so there are at most 64 chunks. Milliseconds of `Find()` in a step, the slowest and the median one:
+for each particle in each chunk, so there are at most 64 chunks. The waves of a step number their searches one after the other, so these
+numbers are cleared once and not in each wave: the step in which 8,000 spheres land went from 4.1 to 3.7 ms. Milliseconds of
+`Find()` in a step, the slowest and the median one:
 
 | Scene, from when it falls | 1 thread | 2 | 4 | 8 |
 |---|---|---|---|---|

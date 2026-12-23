@@ -137,15 +137,19 @@ void ContactFinder::_addStraightPair(const SearchedParticles& searched, const ui
 
 void ContactFinder::_findStoppedPairs(const SearchedParticles& searched) {
     _stoppedPairs.clear();
+    for (auto& findings : _findings) {
+        findings.LastSearches.clear();
+    }
     // In waves: the particles that a wave finds are the next one.
     for (auto waveBegin{0uz}; waveBegin < _stoppables.Get().size();) {
         const auto wave{_stoppables.Get().subspan(waveBegin)};
         const auto searchChunk{[&](const std::size_t begin, const std::size_t end, Findings& findings) {
             findings.Pairs.clear();
             findings.Stoppables.clear();
-            findings.LastSearches.assign(searched.GetCount(), 0);
+            // It fills them with 0 only the first time: no two waves have a search in common.
+            findings.LastSearches.resize(searched.GetCount(), 0);
             for (auto i{begin}; i < end; ++i) {
-                _searchStopped(searched, wave[i], static_cast<uint32_t>(i + 1), findings);
+                _searchStopped(searched, wave[i], static_cast<uint32_t>(waveBegin + i + 1), findings);
             }
         }};
         const auto chunks{VE::ThreadUtils::CollectFromChunks(_threadPool, wave.size(), FindChunkSize(wave.size(), StoppedChunkSize), _findings, searchChunk)};
