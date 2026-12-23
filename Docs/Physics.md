@@ -329,11 +329,11 @@ numbers are cleared once and not in each wave: the step in which 8,000 spheres l
 
 | Scene, from when it falls | 1 thread | 2 | 4 | 8 |
 |---|---|---|---|---|
-| 8,000 spheres land in a pile | 17.5 / 4.0 | 9.0 / 2.5 | 4.4 / 1.5 | 3.0 / 0.95 |
-| 20 cloths land on 8,000 spheres | 92.9 / 13.9 | 52.9 / 7.5 | 29.1 / 3.5 | 16.1 / 3.2 |
-| 8,000 spheres on 20 solid spheres | 32.5 / 25.0 | 18.3 / 13.6 | 10.5 / 7.6 | 6.2 / 4.9 |
+| 8,000 spheres land in a pile | 17.2 / 4.4 | 8.8 / 2.5 | 5.4 / 1.4 | 3.0 / 0.97 |
+| 20 cloths land on 8,000 spheres | 84.3 / 10.3 | 44.3 / 7.4 | 24.5 / 4.6 | 15.3 / 2.2 |
+| 8,000 spheres on 20 solid spheres | 37.7 / 29.5 | 18.9 / 15.9 | 11.5 / 9.4 | 5.7 / 5.3 |
 
-**The slowest step is the search for what may be stopped**: 14 of the 19 ms of the step in which the spheres land, 77 of 105 with the
+**The slowest step is the search for what may be stopped**: 13 of the 19 ms of the step in which the spheres land, 69 of 96 with the
 cloths, and nothing once they are at rest.
 
 **The contacts between particles** (`PairContactSolver`): a pile is a single group in which everything touches something, so the pairs
@@ -361,7 +361,18 @@ Milliseconds of the pushes, for all the substeps of a step, and of the whole ste
 The order of the contacts changed, so the motion did, in its details. Compared on columns of 8, 20 and 50 spheres, heaps of 216 to 8,000 and
 boxes filled with 648 to 24,000: as high, and as deep in each other, as before. A column is now the same to the last bit whether its spheres
 are numbered from the floor up or from the top down, which it was not. What was wrong is still wrong: a column of 50, or a box filled 36
-layers high, sinks into itself.
+layers high, sinks into itself. It takes more substeps: the column, of 9.9 m, is 7.2 m high with 10, 8.5 with 20, 9.5 with 40, 9.8 with 80.
+
+**What it all gave.** Milliseconds of the median step with 8 threads, as the loops were shared one after the other:
+
+| Scene | Before, 1 thread | Particles | + constraints | + colliders | + search | + pairs |
+|---|---|---|---|---|---|---|
+| 8,000 spheres in a pile | 6.4 | 6.4 | 6.5 | 6.4 | 3.7 | 2.0 |
+| 100 hanging cloths | 18.5 | 17.9 | 5.0 | 4.1 | 4.0 | 4.2 |
+| 20 cloths on 8,000 spheres | 36.8 | 37.5 | 36.1 | 35.9 | 13.0 | 8.2 |
+
+What is left in one thread: choosing who searches (`ContactCandidates::Choose()`, 1.0 of the 4.2 ms of the hanging cloths), building the
+`SpatialHash` of the paths (0.2 ms for 8,000 spheres), joining the lists, and giving the colors.
 
 **Where Windows puts the threads.** A core of this computer runs two threads, which slow each other down. 8,000 spheres and
 20 solids take 1.8 ms with 8 threads when each has its own core (`SetProcessAffinityMask`), and from 1.8 to 2.8 when Windows
