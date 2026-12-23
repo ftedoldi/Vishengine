@@ -16,6 +16,53 @@
 #include <utility>
 #include <vector>
 
+namespace {
+
+// The texels are rows of channelCount bytes, without padding.
+std::expected<Texture, std::string> MakeFromTexels(GpuDevice& device, const int width, const int height, const int channelCount, const uint8_t* const texels) {
+    if (channelCount < 1 || channelCount > 4) {
+        return std::unexpected{std::format("unsupported channel count: {}", channelCount)};
+    }
+
+    // The formats of 3 channels are not on every GPU: the texels get a fourth one, opaque.
+    GpuFormat format{};
+    std::vector<uint8_t> expanded{};
+    std::span<const uint8_t> data{texels, static_cast<std::size_t>(width) * height * channelCount};
+    switch (channelCount) {
+        case 1: format = GpuFormat::R8; break;
+        case 2: format = GpuFormat::RG8; break;
+        case 3:
+            format = GpuFormat::RGBA8;
+            expanded.reserve(static_cast<std::size_t>(width) * height * 4);
+            for (auto texel{0uz}; texel < static_cast<std::size_t>(width) * height; ++texel) {
+                expanded.insert(expanded.end(), {data[texel * 3], data[texel * 3 + 1], data[texel * 3 + 2], uint8_t{255}});
+            }
+            data = expanded;
+            break;
+        default: format = GpuFormat::RGBA8; break;
+    }
+
+    // The full mipmap chain, down to 1 x 1.
+    const auto levels{static_cast<uint32_t>(std::bit_width(static_cast<uint32_t>(std::max(width, height))))};
+    GpuImage image{device, {.Width = static_cast<uint32_t>(width), .Height = static_cast<uint32_t>(height), .Format = format, .MipLevels = levels,
+                            .Usage = GpuImageUsage::Sampled}};
+    // As the materials of a model are usually read: the file of the model may ask for other settings, which are not imported.
+    const auto sampler{device.GetSampler({.MinFilter = TextureFilter::Linear,
+                                          .MagFilter = TextureFilter::Linear,
+                                          .MipmapFilter = TextureFilter::Linear,
+                                          .WrapU = TextureWrap::Repeat,
+                                          .WrapV = TextureWrap::Repeat,
+                                          .UsesMipmaps = true})};
+    auto& commands{device.GetCommands()};
+    commands.Update(image, 0, std::as_bytes(data));
+    commands.GenerateMipmaps(image);
+    return Texture{std::move(image), sampler};
+}
+
+}
+
+Texture::Texture(GpuImage image, const GpuSampler sampler) : _image{std::move(image)}, _sampler{sampler} {}
+
 #pragma region Loading
 
 std::expected<Texture, std::string> Texture::FromFile(GpuDevice& device, const std::filesystem::path& path) {
@@ -31,7 +78,7 @@ std::expected<Texture, std::string> Texture::FromFile(GpuDevice& device, const s
         return std::unexpected{describe(stbi_failure_reason())};
     }
 
-    auto texture{_fromTexels(device, width, height, channelCount, texels)};
+    auto texture{MakeFromTexels(device, width, height, channelCount, texels)};
     stbi_image_free(texels);
     return std::move(texture).transform_error(describe);
 }
@@ -50,7 +97,7 @@ std::expected<Texture, std::string> Texture::FromEmbedded(GpuDevice& device, con
             const auto& texel{texture->pcData[i]};
             texels.insert(texels.end(), {texel.r, texel.g, texel.b, texel.a});
         }
-        return _fromTexels(device, static_cast<int>(texture->mWidth), static_cast<int>(texture->mHeight), 4, texels.data()).transform_error(describe);
+        return MakeFromTexels(device, static_cast<int>(texture->mWidth), static_cast<int>(texture->mHeight), 4, texels.data()).transform_error(describe);
     }
 
     int width{};
@@ -62,7 +109,7 @@ std::expected<Texture, std::string> Texture::FromEmbedded(GpuDevice& device, con
         return std::unexpected{describe(stbi_failure_reason())};
     }
 
-    auto result{_fromTexels(device, width, height, channelCount, texels)};
+    auto result{MakeFromTexels(device, width, height, channelCount, texels)};
     stbi_image_free(texels);
     return std::move(result).transform_error(describe);
 }
@@ -90,44 +137,3 @@ bool Texture::IsEmpty() const {
 }
 
 #pragma endregion
-
-std::expected<Texture, std::string> Texture::_fromTexels(GpuDevice& device, const int width, const int height, const int channelCount, const uint8_t* const texels) {
-    if (channelCount < 1 || channelCount > 4) {
-        return std::unexpected{std::format("unsupported channel count: {}", channelCount)};
-    }
-
-    // The formats of 3 channels are not on every GPU: the texels get a fourth one, opaque.
-    GpuFormat format{};
-    std::vector<uint8_t> expanded{};
-    std::span<const uint8_t> data{texels, static_cast<std::size_t>(width) * height * channelCount};
-    switch (channelCount) {
-        case 1: format = GpuFormat::R8; break;
-        case 2: format = GpuFormat::RG8; break;
-        case 3:
-            format = GpuFormat::RGBA8;
-            expanded.reserve(static_cast<std::size_t>(width) * height * 4);
-            for (auto texel{0uz}; texel < static_cast<std::size_t>(width) * height; ++texel) {
-                expanded.insert(expanded.end(), {data[texel * 3], data[texel * 3 + 1], data[texel * 3 + 2], uint8_t{255}});
-            }
-            data = expanded;
-            break;
-        default: format = GpuFormat::RGBA8; break;
-    }
-
-    Texture texture{};
-    // The full mipmap chain, down to 1 x 1.
-    const auto levels{static_cast<uint32_t>(std::bit_width(static_cast<uint32_t>(std::max(width, height))))};
-    texture._image = GpuImage{device, {.Width = static_cast<uint32_t>(width), .Height = static_cast<uint32_t>(height), .Format = format, .MipLevels = levels,
-                                       .Usage = GpuImageUsage::Sampled}};
-    // As the materials of a model are usually read: the file of the model may ask for other settings, which are not imported.
-    texture._sampler = device.GetSampler({.MinFilter = TextureFilter::Linear,
-                                          .MagFilter = TextureFilter::Linear,
-                                          .MipmapFilter = TextureFilter::Linear,
-                                          .WrapU = TextureWrap::Repeat,
-                                          .WrapV = TextureWrap::Repeat,
-                                          .UsesMipmaps = true});
-    auto& commands{device.GetCommands()};
-    commands.Update(texture._image, 0, std::as_bytes(data));
-    commands.GenerateMipmaps(texture._image);
-    return texture;
-}

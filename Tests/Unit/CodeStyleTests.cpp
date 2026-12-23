@@ -154,10 +154,8 @@ TEST(CodeStyle, FilesIncludeWhatTheyNeedInsteadOfForwardDeclaring) {
 }
 
 TEST(CodeStyle, WhatOnlyTheSourceFileUsesIsNotInTheHeader) {
-    // It writes the private members of the texture that it makes.
-    const std::set<std::string> allowed{"Texture.h: _fromTexels"};
     static const std::regex function{R"(\bstatic [^;=(\n]*\b(_\w+)\()"};
-    EXPECT_EQ(FindNames(ReadHeaders(), function), allowed) << "A private static function does not touch the object: put it in the unnamed namespace of the source file.";
+    EXPECT_EQ(FindNames(ReadHeaders(), function), std::set<std::string>{}) << "A private static function does not touch the object: put it in the unnamed namespace of the source file.";
 }
 
 TEST(CodeStyle, NoClassIsAFriendOfAnother) {

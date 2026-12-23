@@ -422,7 +422,7 @@ resources now share a number. Put it back.
 
 **Read.** `Platform/Gpu/GpuFormat.h`, `Platform/Gpu/GpuImage.h` and `.cpp`, `Platform/Gpu/GpuImageLayouts.cpp` (all), `Platform/Gpu/GpuSampler.h`.
 `Platform/Gpu/GpuCommands.cpp`: `Update` (of an image), `GenerateMipmaps`, `Blit`, `ReadImage`, `PrepareToSample`, `BindTexture`.
-`AssetStores/Texture.cpp`: `_fromTexels`. `Platform/Gpu/GpuSamplerCache.cpp`.
+`AssetStores/Texture.cpp`: `MakeFromTexels`. `Platform/Gpu/GpuSamplerCache.cpp`.
 
 **The idea.** An image is memory with a shape: a width, a height, a format, and maybe mip levels. Shaders do not read it by offset. They
 **sample** it: they give a position from 0 to 1 and get a color, filtered between the texels around it.
@@ -452,7 +452,7 @@ A change of layout is a barrier (`VE::Gpu::RecordLayoutChange`): it waits for th
 for each layout) and it is itself a write of the image. OpenGL had none of this. Here the class remembers the layout of every image by its
 handle, and `Transition` records a change only when the image is in another layout. Nothing above `Platform/` names a layout.
 
-**Uploading a texture** (`Texture::_fromTexels`). The file has 1 to 4 channels. Three become four (a format of three channels is not on
+**Uploading a texture** (`MakeFromTexels`). The file has 1 to 4 channels. Three become four (a format of three channels is not on
 every GPU). The image is made with a full mip chain: the number of levels is the number of bits of the larger side. `Update` copies the
 texels of level 0 through staging memory. `GenerateMipmaps` makes each next level from the one before with a blit that halves the size:
 the level before is moved to "transfer source", the level being made is "transfer destination", and at the end all are "shader read only".

@@ -19,6 +19,13 @@ class Texture {
 public:
     Texture() = default;
 
+    /**
+     * \brief Makes a texture of an image that is already on the GPU.
+     * \param image The image. It is of the texture from now on.
+     * \param sampler How the shaders sample the image.
+     */
+    Texture(GpuImage image, GpuSampler sampler);
+
 #pragma region Loading
 
     /**
@@ -69,9 +76,6 @@ public:
 #pragma endregion
 
 private:
-    // The texels are rows of channelCount bytes, without padding.
-    [[nodiscard]] static std::expected<Texture, std::string> _fromTexels(GpuDevice& device, int width, int height, int channelCount, const uint8_t* texels);
-
     GpuImage _image{};
 
     GpuSampler _sampler{};
