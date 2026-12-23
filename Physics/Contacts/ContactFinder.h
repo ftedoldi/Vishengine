@@ -44,7 +44,8 @@ public:
      * \param deltaSeconds The time that passes in the step, in seconds.
      */
     void Find(const ParticleArrays& particles, std::size_t usedEnd, std::span<const FixedParticleMove> fixedParticleMoves,
-              std::span<const ParticleRange> selfObjects, const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, float deltaSeconds);
+              std::span<const ParticleRange> selfObjects, const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings,
+              float deltaSeconds);
 
     /**
      * \brief Gives what was found for the last step.
@@ -82,9 +83,6 @@ private:
 
     // search: not 0, and another one for each search of the same findings.
     void _searchStopped(const SearchedParticles& searched, uint32_t firstIndex, uint32_t search, Findings& findings) const;
-
-    // If they are such a pair.
-    static void _addStoppedPair(const SearchedParticles& searched, uint32_t firstIndex, uint32_t secondIndex, Findings& findings);
 
     // Adds what each chunk found, chunk after chunk.
     void _join(const SearchedParticles& searched, std::span<const Findings> chunks, std::vector<ContactPair>& pairs);

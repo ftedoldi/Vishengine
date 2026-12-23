@@ -55,6 +55,22 @@ bool MayTouch(const SearchedParticles& searched, const MovingParticle& first, co
            FindTouchingDistance(searched, first, secondIndex);
 }
 
+// Adds the pair if it touches only when one of the two is stopped, and the second particle if the first may stop it.
+void AddStoppedPair(const SearchedParticles& searched, const uint32_t firstIndex, const uint32_t secondIndex, std::vector<ContactPair>& pairs,
+                    std::vector<uint32_t>& stoppables) {
+    const auto first{searched.Get(firstIndex)};
+    if (!CanCollide(searched, first, secondIndex) || !MayTouch(searched, first, secondIndex)) {
+        return;
+    }
+    // The other ones are already among the pairs.
+    if (!TouchGoingStraight(searched, first, secondIndex)) {
+        const auto [smaller, larger]{std::minmax(searched.Places[firstIndex], searched.Places[secondIndex])};
+        pairs.push_back({.First = smaller, .Second = larger});
+    }
+    // What runs into a particle that may be stopped may be stopped by it.
+    stoppables.push_back(secondIndex);
+}
+
 }
 
 ContactFinder::ContactFinder(ThreadPool* const threadPool) : _threadPool{threadPool}, _stoppables{threadPool}, _selfPairFinder{threadPool} {}
@@ -172,7 +188,7 @@ void ContactFinder::_searchStopped(const SearchedParticles& searched, const uint
     }
     const auto check{[&](const uint32_t secondIndex) {
         if (secondIndex != firstIndex && !_stoppables.IsStill(secondIndex) && std::exchange(findings.LastSearches[secondIndex], search) != search) {
-            _addStoppedPair(searched, firstIndex, secondIndex, findings);
+            AddStoppedPair(searched, firstIndex, secondIndex, findings.Pairs, findings.Stoppables);
         }
     }};
     const auto distance{searched.Get(firstIndex).Radius + _paths.GetStoppedReach()};
@@ -184,20 +200,6 @@ void ContactFinder::_searchStopped(const SearchedParticles& searched, const uint
             _paths.ForEachGroupedNear(place, distance, check);
         }
     });
-}
-
-void ContactFinder::_addStoppedPair(const SearchedParticles& searched, const uint32_t firstIndex, const uint32_t secondIndex, Findings& findings) {
-    const auto first{searched.Get(firstIndex)};
-    if (!CanCollide(searched, first, secondIndex) || !MayTouch(searched, first, secondIndex)) {
-        return;
-    }
-    // The other ones are already among the pairs.
-    if (!TouchGoingStraight(searched, first, secondIndex)) {
-        const auto [smaller, larger]{std::minmax(searched.Places[firstIndex], searched.Places[secondIndex])};
-        findings.Pairs.push_back({.First = smaller, .Second = larger});
-    }
-    // What runs into a particle that may be stopped may be stopped by it.
-    findings.Stoppables.push_back(secondIndex);
 }
 
 void ContactFinder::_join(const SearchedParticles& searched, const std::span<const Findings> chunks, std::vector<ContactPair>& pairs) {

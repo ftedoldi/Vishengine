@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <span>
 #include <utility>
 #include <variant>
 
@@ -36,15 +37,30 @@ void ScaleShape(SolidMesh& mesh, const float scale) {
     mesh.Scale *= scale;
 }
 
+// now: the ones of the last call. The ones that were there go on from where they are, the others are where they go.
+template<typename Collider>
+void FindStarts(GatheredColliders<Collider>& gathered, const std::span<const Collider> now) {
+    assert(now.size() == gathered.OwnersBefore.size());
+    if (gathered.Owners == gathered.OwnersBefore) {
+        gathered.Starts.assign(now.begin(), now.end());
+        return;
+    }
+    gathered.Starts.clear();
+    for (auto i{0uz}; i < gathered.Owners.size(); ++i) {
+        const auto before{std::ranges::find(gathered.OwnersBefore, gathered.Owners[i])};
+        gathered.Starts.push_back(before != gathered.OwnersBefore.end() ? now[before - gathered.OwnersBefore.begin()] : gathered.Targets[i]);
+    }
+}
+
 }
 
 SceneColliders::SceneColliders(const MeshStore* const meshes) : _meshes{meshes} {}
 
 PhysicsColliders SceneColliders::Gather(const entt::registry& registry, const glm::vec3 origin, const ColliderSet& now) {
     _gatherPlanes(registry, origin);
-    _findStarts(_planes, now.Planes);
+    FindStarts(_planes, now.Planes);
     _gatherSolids(registry, origin);
-    _findStarts(_solids, now.Solids);
+    FindStarts(_solids, now.Solids);
     return {.Starts = {.Planes = _planes.Starts, .Solids = _solids.Starts}, .Targets = {.Planes = _planes.Targets, .Solids = _solids.Targets}};
 }
 
@@ -89,7 +105,7 @@ void SceneColliders::_gatherSolids(const entt::registry& registry, const glm::ve
     }
 }
 
-void SceneColliders::_addSolid(const Owner& owner, const SolidShape& shape, const Transform& world, const glm::vec3 origin) {
+void SceneColliders::_addSolid(const ColliderOwner& owner, const SolidShape& shape, const Transform& world, const glm::vec3 origin) {
     // As large as its entity.
     auto scaled{shape};
     std::visit([&](auto& kind) { ScaleShape(kind, world.Scale); }, scaled);
@@ -106,18 +122,4 @@ const TriangleBvh* SceneColliders::_findShape(const Handle<MeshAsset> mesh) {
     }
     const auto geometry{_meshes->Read(mesh)};
     return _shapes.emplace_back(mesh, std::make_unique<TriangleBvh>(geometry.Vertices, geometry.Indices)).Triangles.get();
-}
-
-template<typename Collider>
-void SceneColliders::_findStarts(Gathered<Collider>& gathered, const std::span<const Collider> now) {
-    assert(now.size() == gathered.OwnersBefore.size());
-    if (gathered.Owners == gathered.OwnersBefore) {
-        gathered.Starts.assign(now.begin(), now.end());
-        return;
-    }
-    gathered.Starts.clear();
-    for (auto i{0uz}; i < gathered.Owners.size(); ++i) {
-        const auto before{std::ranges::find(gathered.OwnersBefore, gathered.Owners[i])};
-        gathered.Starts.push_back(before != gathered.OwnersBefore.end() ? now[before - gathered.OwnersBefore.begin()] : gathered.Targets[i]);
-    }
 }

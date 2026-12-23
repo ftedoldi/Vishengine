@@ -13,14 +13,37 @@
 #include <vector>
 
 /**
+ * \brief A particle that a collider pushed out in a substep.
+ */
+struct ColliderContact {
+    uint32_t Particle{};
+
+    /**
+     * \brief Out of the collider.
+     */
+    glm::vec3 Normal{};
+
+    /**
+     * \brief How fast the particle went away from the collider before the push, along the normal, in meters per second.
+     *  Less than 0 when it was getting closer.
+     */
+    float SpeedBefore{};
+
+    /**
+     * \brief How fast the surface of the collider goes along the normal, in meters per second.
+     */
+    float ColliderSpeed{};
+};
+
+/**
  * \brief Solves the contacts of the particles with the planes and the solids in a substep.
  */
 class ColliderContactSolver {
 public:
     /**
      * \brief Makes the solver.
-     * \param threadPool The threads that share the particles, null to do everything in the calling thread. It outlives the
-     *  solver.
+     * \param threadPool The threads that share the particles, null to do everything in the calling thread. It outlives
+     *  the solver.
      */
     explicit ColliderContactSolver(ThreadPool* threadPool = nullptr);
 
@@ -41,47 +64,11 @@ public:
     void SolveVelocities(std::span<glm::vec3> velocities, ContactBounce bounce) const;
 
 private:
-    // How a particle is in a plane or in a solid.
-    struct Overlap {
-        // Out of the collider.
-        glm::vec3 Normal{};
-
-        // Between the two surfaces: less than 0.
-        float Separation{};
-
-        // Of the surface of the collider, where the particle is: along the normal, and in all.
-        float NormalSpeed{};
-
-        glm::vec3 Velocity{0.f};
-    };
-
-    // A particle that a collider pushed out.
-    struct Contact {
-        uint32_t Particle{};
-
-        glm::vec3 Normal{};
-
-        // Seen from the collider, before the push. Negative: getting closer.
-        float SpeedBefore{};
-
-        // Of the collider, along the normal.
-        float ColliderSpeed{};
-    };
-
-    // What touched is added to contacts, as in the next two.
-    static void _solvePlanes(const ContactSubstep& substep, std::span<const uint32_t> particles, const MovingPlanes& planes, std::vector<Contact>& contacts);
-
-    static void _solveSolids(const ContactSubstep& substep, std::span<const uint32_t> particles, const MovingSolids& solids, std::vector<Contact>& contacts);
-
-    // The particle takes all the correction.
-    static void _pushOut(const ContactSubstep& substep, uint32_t particle, const Overlap& overlap, std::vector<Contact>& contacts);
-
     // Null: everything runs in the calling thread.
     ThreadPool* _threadPool{};
 
-    // What touched in the last substep, for each chunk of particles.
-    std::span<const std::vector<Contact>> _contacts{};
+    // What touched in the last substep, for each chunk of particles: the first _chunkCount. The others keep their memory.
+    std::vector<std::vector<ColliderContact>> _contacts{};
 
-    // Where _contacts is.
-    std::vector<std::vector<Contact>> _chunkContacts{};
+    std::size_t _chunkCount{0};
 };

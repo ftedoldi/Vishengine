@@ -119,8 +119,6 @@ private:
         bool IsSampled{false};
     };
 
-    [[nodiscard]] static Image _describe(const GpuImage& image);
-
     [[nodiscard]] std::span<const Image> _getColors() const;
 
     std::array<Image, VE::Gpu::MaxColorImages> _colors{};

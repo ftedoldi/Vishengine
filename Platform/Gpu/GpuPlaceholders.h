@@ -58,12 +58,12 @@ public:
 private:
     // An image of one texel.
     struct Texel {
+        Texel(GpuDevice& device, GpuFormat format, const GpuSamplerDesc& sampler);
+
         VE::Vulkan::UniqueImage Image{};
         VE::Vulkan::Unique<VkImageView> View{};
         GpuTextureRef Ref{};
     };
-
-    [[nodiscard]] static Texel _makeTexel(GpuDevice& device, GpuFormat format, const GpuSamplerDesc& sampler);
 
     VE::Vulkan::AllocatedBuffer _buffer;
 

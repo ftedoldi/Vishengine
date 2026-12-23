@@ -16,8 +16,44 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <span>
 #include <vector>
+
+/**
+ * \brief Whose a collider is. An entity may have a collider of each kind.
+ */
+struct ColliderOwner {
+    entt::entity Entity{entt::null};
+
+    /**
+     * \brief The place of the kind in SolidShape, 0 for a plane.
+     */
+    std::size_t Kind{};
+
+    /**
+     * \brief Which mesh of the entity, for a MeshCollider.
+     */
+    uint32_t Part{};
+
+    [[nodiscard]] bool operator==(const ColliderOwner&) const = default;
+};
+
+/**
+ * \brief The colliders of one type that the scene has, in the order of their owners.
+ * \tparam Collider A Plane or a Solid.
+ */
+template<typename Collider>
+struct GatheredColliders {
+    std::vector<Collider> Starts{};
+
+    std::vector<Collider> Targets{};
+
+    std::vector<ColliderOwner> Owners{};
+
+    /**
+     * \brief The owners that the scene had the last time.
+     */
+    std::vector<ColliderOwner> OwnersBefore{};
+};
 
 /**
  * \brief Finds the colliders of the entities, as a solver takes them.
@@ -43,29 +79,6 @@ public:
     [[nodiscard]] PhysicsColliders Gather(const entt::registry& registry, glm::vec3 origin, const ColliderSet& now);
 
 private:
-    // An entity may have a collider of each kind. Part: which mesh of the entity, for a MeshCollider.
-    struct Owner {
-        entt::entity Entity{entt::null};
-        // Its place in SolidShape, 0 for a plane.
-        std::size_t Kind{};
-        uint32_t Part{};
-
-        [[nodiscard]] bool operator==(const Owner&) const = default;
-    };
-
-    // The colliders of one type, in the order of their owners.
-    template<typename Collider>
-    struct Gathered {
-        std::vector<Collider> Starts{};
-
-        std::vector<Collider> Targets{};
-
-        std::vector<Owner> Owners{};
-
-        // Of the last call.
-        std::vector<Owner> OwnersBefore{};
-    };
-
     struct MeshShape {
         Handle<MeshAsset> Mesh{};
         std::unique_ptr<TriangleBvh> Triangles{};
@@ -75,21 +88,17 @@ private:
 
     void _gatherSolids(const entt::registry& registry, glm::vec3 origin);
 
-    void _addSolid(const Owner& owner, const SolidShape& shape, const Transform& world, glm::vec3 origin);
+    void _addSolid(const ColliderOwner& owner, const SolidShape& shape, const Transform& world, glm::vec3 origin);
 
     // Null when the mesh is not there.
     [[nodiscard]] const TriangleBvh* _findShape(Handle<MeshAsset> mesh);
-
-    // now: the ones of the last call. The ones that were there go on from where they are, the others are where they go.
-    template<typename Collider>
-    static void _findStarts(Gathered<Collider>& gathered, std::span<const Collider> now);
 
     const MeshStore* _meshes{};
 
     // Never removed: the solvers keep their addresses.
     std::vector<MeshShape> _shapes{};
 
-    Gathered<Plane> _planes{};
+    GatheredColliders<Plane> _planes{};
 
-    Gathered<Solid> _solids{};
+    GatheredColliders<Solid> _solids{};
 };

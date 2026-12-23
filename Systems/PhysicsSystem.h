@@ -65,8 +65,6 @@ private:
     // world: where the entity is.
     void _makeObject(entt::registry& registry, entt::entity entity, const ParticleShape& shape, const Transform& world);
 
-    static void _writeClothShapes(entt::registry& registry, const PhysicsState& state);
-
     entt::registry& _registry;
 
     // Of the objects that are gone, and of the ones to be made again.

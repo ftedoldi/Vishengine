@@ -9,9 +9,30 @@
 #include <glm/vec3.hpp>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
+
+/**
+ * \brief Two particles that were pushed apart in a substep.
+ */
+struct PairContact {
+    uint32_t First{};
+
+    uint32_t Second{};
+
+    /**
+     * \brief From the second to the first.
+     */
+    glm::vec3 Normal{};
+
+    /**
+     * \brief How fast they went apart before the push, along the normal, in meters per second. Less than 0 when they
+     *  were getting closer.
+     */
+    float SpeedBefore{};
+};
 
 /**
  * \brief Solves the contacts between particles in the substeps of a step.
@@ -47,34 +68,13 @@ public:
     void SolveVelocities(std::span<glm::vec3> velocities, std::span<const float> inverseMasses, ContactBounce bounce) const;
 
 private:
-    // Two particles that were pushed apart.
-    struct Contact {
-        uint32_t First{};
-
-        uint32_t Second{};
-
-        // From the second to the first.
-        glm::vec3 Normal{};
-
-        // Before the push. Negative: getting closer.
-        float SpeedBefore{};
-    };
-
     // What touched in the last substep, of a color.
     struct ColorContacts {
-        // For each chunk of pairs.
-        std::span<const std::vector<Contact>> Chunks{};
+        // For each chunk of pairs: the first ChunkCount. The others keep their memory.
+        std::vector<std::vector<PairContact>> Chunks{};
 
-        // Where Chunks is.
-        std::vector<std::vector<Contact>> Memory{};
+        std::size_t ChunkCount{0};
     };
-
-    static void _solvePairs(const ContactSubstep& substep, std::span<const ContactPair> pairs, std::vector<Contact>& contacts);
-
-    // A distance constraint that only pushes, with friction. The normal goes from the second to the first.
-    static void _pushApart(const ContactSubstep& substep, const ContactPair& pair, glm::vec3 normal, float depth, std::vector<Contact>& contacts);
-
-    static void _bounce(std::span<const Contact> contacts, std::span<glm::vec3> velocities, std::span<const float> inverseMasses, ContactBounce bounce);
 
     // Null: everything runs in the calling thread.
     ThreadPool* _threadPool{};

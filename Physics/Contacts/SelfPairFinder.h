@@ -12,6 +12,25 @@
 #include <vector>
 
 /**
+ * \brief The particles of an object that is kept out of itself, and which of them are near a position.
+ */
+struct SelfObjectSearch {
+    std::vector<uint32_t> Particles{};
+
+    SpatialHash Hash{};
+
+    /**
+     * \brief See ParticleCollision::SelfDistance.
+     */
+    float SelfDistance{};
+
+    /**
+     * \brief How far from each other two particles that may come too close in the step can be, in meters.
+     */
+    float Reach{};
+};
+
+/**
  * \brief Finds the pairs of particles of the same object that may come too close to each other during a step.
  */
 class SelfPairFinder {
@@ -33,27 +52,13 @@ public:
     void Find(const ParticleArrays& particles, std::span<const ParticleRange> selfObjects, uint32_t substeps, std::vector<ContactPair>& pairs);
 
 private:
-    // The particles of an object, and which of them are near a position.
-    struct ObjectSearch {
-        std::vector<uint32_t> Particles{};
-
-        SpatialHash Hash{};
-
-        float SelfDistance{};
-
-        // How far two particles that may come too close in the step can be.
-        float Reach{};
-    };
-
-    void _buildSearches(const ParticleArrays& particles, std::span<const ParticleRange> selfObjects, uint32_t substeps);
-
-    // The ones after it in the object that may come too close to it.
-    static void _findPartners(const ParticleArrays& particles, const ObjectSearch& object, uint32_t particle, std::vector<ContactPair>& pairs);
+    // The pairs of the particles from begin to end, excluded, counted over all the objects, one after the other.
+    void _findInChunk(const ParticleArrays& particles, std::size_t begin, std::size_t end, std::vector<ContactPair>& pairs) const;
 
     // Null: everything runs in the calling thread.
     ThreadPool* _threadPool{};
 
-    std::vector<ObjectSearch> _objects{};
+    std::vector<SelfObjectSearch> _objects{};
 
     // How many particles there are in the objects before each, and in all.
     std::vector<std::size_t> _firstParticles{};

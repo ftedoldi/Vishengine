@@ -16,6 +16,10 @@ constexpr std::size_t BufferBytes{4096};
 
 constexpr GpuBufferUsage BufferUsage{GpuBufferUsage::Storage | GpuBufferUsage::Uniform | GpuBufferUsage::Vertex | GpuBufferUsage::Index};
 
+GpuImageUsage TexelUsageOf(const GpuFormat format) {
+    return VE::Formats::IsDepth(format) ? GpuImageUsage::Sampled | GpuImageUsage::DepthAttachment : GpuImageUsage::Sampled;
+}
+
 VkImageSubresourceRange WholeOf(const GpuImageRef& image) {
     return {.aspectMask = VE::Vulkan::AspectOf(image.Format), .levelCount = 1, .layerCount = 1};
 }
@@ -24,8 +28,8 @@ VkImageSubresourceRange WholeOf(const GpuImageRef& image) {
 
 GpuPlaceholders::GpuPlaceholders(GpuDevice& device)
     : _buffer{VE::Vulkan::MakeBuffer(device.GetAllocator(), BufferBytes, VE::Vulkan::ToVulkan(BufferUsage), VE::Vulkan::MemoryAccess::Gpu)},
-      _color{_makeTexel(device, GpuFormat::RGBA8, {})},
-      _depth{_makeTexel(device, GpuFormat::Depth32, {.Compare = true})} {}
+      _color{device, GpuFormat::RGBA8, {}},
+      _depth{device, GpuFormat::Depth32, {.Compare = true}} {}
 
 void GpuPlaceholders::Fill(const VkCommandBuffer commandBuffer, GpuImageLayouts& layouts) {
     _isFilled = true;
@@ -66,10 +70,7 @@ GpuTextureRef GpuPlaceholders::GetDepth() const {
 
 #pragma endregion
 
-GpuPlaceholders::Texel GpuPlaceholders::_makeTexel(GpuDevice& device, const GpuFormat format, const GpuSamplerDesc& sampler) {
-    const GpuImageUsage usage{VE::Formats::IsDepth(format) ? GpuImageUsage::Sampled | GpuImageUsage::DepthAttachment : GpuImageUsage::Sampled};
-    Texel texel{.Image = VE::Vulkan::MakeImage(device.GetAllocator(), {.Width = 1, .Height = 1, .Format = format, .Usage = usage})};
-    texel.View = VE::Vulkan::MakeImageView(device.GetDevice(), texel.Image.get(), format, 1);
-    texel.Ref = {.Image = {.Handle = texel.Image.get(), .View = texel.View.get(), .Format = format}, .Sampler = device.GetSampler(sampler).GetHandle()};
-    return texel;
-}
+GpuPlaceholders::Texel::Texel(GpuDevice& device, const GpuFormat format, const GpuSamplerDesc& sampler)
+    : Image{VE::Vulkan::MakeImage(device.GetAllocator(), {.Width = 1, .Height = 1, .Format = format, .Usage = TexelUsageOf(format)})},
+      View{VE::Vulkan::MakeImageView(device.GetDevice(), Image.get(), format, 1)},
+      Ref{GpuTextureRef{.Image = {.Handle = Image.get(), .View = View.get(), .Format = format}, .Sampler = device.GetSampler(sampler).GetHandle()}} {}

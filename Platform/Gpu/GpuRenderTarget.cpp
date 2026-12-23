@@ -37,9 +37,12 @@ VkRenderingAttachmentInfo Attach(const VkImageView view, const VkImageLayout lay
 
 void GpuRenderTarget::Set(const std::span<const GpuImage* const> colors, const GpuImage* const depth) {
     assert(!_isOpen && colors.size() <= _colors.size());
-    std::ranges::transform(colors, _colors.begin(), [](const GpuImage* const color) { return _describe(*color); });
+    const auto describe{[](const GpuImage* const image) {
+        return Image{.Ref = VE::Gpu::RefTo(*image), .Size = {image->GetWidth(), image->GetHeight()}, .IsSampled = image->IsSampled()};
+    }};
+    std::ranges::transform(colors, _colors.begin(), describe);
     _colorCount = colors.size();
-    _depth = depth != nullptr ? std::optional{_describe(*depth)} : std::nullopt;
+    _depth = depth != nullptr ? std::optional{describe(depth)} : std::nullopt;
 }
 
 void GpuRenderTarget::Reset() {
@@ -134,10 +137,6 @@ uint64_t GpuRenderTarget::GetScopeCount() const {
 }
 
 #pragma endregion
-
-GpuRenderTarget::Image GpuRenderTarget::_describe(const GpuImage& image) {
-    return {.Ref = VE::Gpu::RefTo(image), .Size = {image.GetWidth(), image.GetHeight()}, .IsSampled = image.IsSampled()};
-}
 
 std::span<const GpuRenderTarget::Image> GpuRenderTarget::_getColors() const {
     return std::span{_colors}.first(_colorCount);

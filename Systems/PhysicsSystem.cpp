@@ -13,6 +13,26 @@
 #include <algorithm>
 #include <cstdint>
 
+namespace {
+
+void WriteClothShapes(entt::registry& registry, const PhysicsState& state) {
+    auto* const shapes{registry.ctx().find<ClothShapes>()};
+    if (!shapes) {
+        return;
+    }
+    shapes->Shapes.clear();
+    shapes->Positions.clear();
+    registry.view<const Cloth, const ParticleBody>().each([&](const entt::entity entity, const Cloth&, const ParticleBody& body) {
+        const auto [first, count]{body.Particles};
+        shapes->Shapes.push_back({.Entity = entity, .First = static_cast<uint32_t>(shapes->Positions.size()), .Count = count});
+        for (auto i{first}; i < first + count; ++i) {
+            shapes->Positions.push_back(glm::mix(state.PreviousPositions[i], state.Positions[i], state.Alpha) + state.Origin);
+        }
+    });
+}
+
+}
+
 PhysicsSystem::PhysicsSystem(entt::registry& registry, const MeshStore* const meshes, ThreadPool* const threadPool)
     : _registry{registry}, _staleBodies{registry}, _solver{{}, threadPool}, _colliders{meshes} {}
 
@@ -58,7 +78,7 @@ void PhysicsSystem::Update(entt::registry& registry) {
                              .Constraints = _solver.GetDistanceConstraints(),
                              .Alpha = frameTime ? frameTime->FixedStepAlpha : 1.f,
                              .Origin = _origin};
-    _writeClothShapes(registry, state);
+    WriteClothShapes(registry, state);
     if (auto* const published{registry.ctx().find<PhysicsState>()}) {
         *published = state;
     }
@@ -88,20 +108,4 @@ void PhysicsSystem::_makeObject(entt::registry& registry, const entt::entity ent
     const auto [first, count]{body.Particles};
     _previousPositions.resize(_solver.GetParticleCount());
     std::ranges::copy(_solver.GetPositions().subspan(first, count), _previousPositions.begin() + first);
-}
-
-void PhysicsSystem::_writeClothShapes(entt::registry& registry, const PhysicsState& state) {
-    auto* const shapes{registry.ctx().find<ClothShapes>()};
-    if (!shapes) {
-        return;
-    }
-    shapes->Shapes.clear();
-    shapes->Positions.clear();
-    registry.view<const Cloth, const ParticleBody>().each([&](const entt::entity entity, const Cloth&, const ParticleBody& body) {
-        const auto [first, count]{body.Particles};
-        shapes->Shapes.push_back({.Entity = entity, .First = static_cast<uint32_t>(shapes->Positions.size()), .Count = count});
-        for (auto i{first}; i < first + count; ++i) {
-            shapes->Positions.push_back(glm::mix(state.PreviousPositions[i], state.Positions[i], state.Alpha) + state.Origin);
-        }
-    });
 }

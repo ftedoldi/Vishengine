@@ -19,53 +19,8 @@ constexpr std::size_t VelocityChunkSize{2};
 // Two particles in the same place are taken apart up, where a floor leaves room.
 constexpr glm::vec3 SamePlaceDirection{0.f, 1.f, 0.f};
 
-}
-
-PairContactSolver::PairContactSolver(ThreadPool* const threadPool) : _threadPool{threadPool} {}
-
-void PairContactSolver::SetPairs(const std::span<const ContactPair> pairs, const std::span<const float> inverseMasses) {
-    _pairs.Set(pairs, inverseMasses);
-}
-
-void PairContactSolver::Solve(const ContactSubstep& substep) {
-    // Gauss-Seidel, color after color, as the distance constraints. The serial color is one chunk.
-    for (uint32_t color{0}; color < _pairs.GetColorCount(); ++color) {
-        const auto pairs{_pairs.GetColor(color)};
-        const auto chunkSize{color == VE::Constraint::SerialColor ? pairs.size() : PairChunkSize};
-        auto& [chunks, memory]{_contacts[color]};
-        chunks = VE::ThreadUtils::CollectFromChunks(_threadPool, pairs.size(), chunkSize, memory,
-                                                    [&](const std::size_t begin, const std::size_t end, std::vector<Contact>& contacts) {
-                                                        contacts.clear();
-                                                        _solvePairs(substep, pairs.subspan(begin, end - begin), contacts);
-                                                    });
-    }
-}
-
-void PairContactSolver::SolveVelocities(const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses, const ContactBounce bounce) const {
-    for (uint32_t color{0}; color < _pairs.GetColorCount(); ++color) {
-        const auto chunks{_contacts[color].Chunks};
-        VE::ThreadUtils::ForEachChunk(_threadPool, chunks.size(), VelocityChunkSize, [&](const std::size_t begin, const std::size_t end) {
-            for (const auto& contacts : chunks.subspan(begin, end - begin)) {
-                _bounce(contacts, velocities, inverseMasses, bounce);
-            }
-        });
-    }
-}
-
-void PairContactSolver::_solvePairs(const ContactSubstep& substep, const std::span<const ContactPair> pairs, std::vector<Contact>& contacts) {
-    const auto positions{substep.Particles.Positions};
-    const auto radii{substep.Particles.Radii};
-    for (const auto& pair : pairs) {
-        const auto difference{positions[pair.First] - positions[pair.Second]};
-        const auto length{glm::length(difference)};
-        const auto minimum{pair.Distance > 0.f ? pair.Distance : radii[pair.First] + radii[pair.Second]};
-        if (length < minimum) {
-            _pushApart(substep, pair, length < VE::Particle::SamePlaceDistance ? SamePlaceDirection : difference / length, minimum - length, contacts);
-        }
-    }
-}
-
-void PairContactSolver::_pushApart(const ContactSubstep& substep, const ContactPair& pair, const glm::vec3 normal, const float depth, std::vector<Contact>& contacts) {
+// A distance constraint that only pushes, with friction. The normal goes from the second to the first.
+void PushApart(const ContactSubstep& substep, const ContactPair& pair, const glm::vec3 normal, const float depth, std::vector<PairContact>& contacts) {
     const auto velocities{substep.Particles.Velocities};
     const auto first{pair.First};
     const auto second{pair.Second};
@@ -86,8 +41,21 @@ void PairContactSolver::_pushApart(const ContactSubstep& substep, const ContactP
     substep.Move(second, secondWeight * back);
 }
 
-void PairContactSolver::_bounce(const std::span<const Contact> contacts, const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses,
-                                const ContactBounce bounce) {
+void SolvePairs(const ContactSubstep& substep, const std::span<const ContactPair> pairs, std::vector<PairContact>& contacts) {
+    const auto positions{substep.Particles.Positions};
+    const auto radii{substep.Particles.Radii};
+    for (const auto& pair : pairs) {
+        const auto difference{positions[pair.First] - positions[pair.Second]};
+        const auto length{glm::length(difference)};
+        const auto minimum{pair.Distance > 0.f ? pair.Distance : radii[pair.First] + radii[pair.Second]};
+        if (length < minimum) {
+            PushApart(substep, pair, length < VE::Particle::SamePlaceDistance ? SamePlaceDirection : difference / length, minimum - length, contacts);
+        }
+    }
+}
+
+void Bounce(const std::span<const PairContact> contacts, const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses,
+            const ContactBounce bounce) {
     for (const auto& [first, second, normal, speedBefore] : contacts) {
         const auto speed{glm::dot(normal, velocities[first] - velocities[second])};
         // Shared as the corrections are, by the inverse masses: the momentum does not change.
@@ -99,5 +67,38 @@ void PairContactSolver::_bounce(const std::span<const Contact> contacts, const s
         if (inverseMasses[second] > 0.f) {
             velocities[second] -= inverseMasses[second] * change;
         }
+    }
+}
+
+}
+
+PairContactSolver::PairContactSolver(ThreadPool* const threadPool) : _threadPool{threadPool} {}
+
+void PairContactSolver::SetPairs(const std::span<const ContactPair> pairs, const std::span<const float> inverseMasses) {
+    _pairs.Set(pairs, inverseMasses);
+}
+
+void PairContactSolver::Solve(const ContactSubstep& substep) {
+    // Gauss-Seidel, color after color, as the distance constraints. The serial color is one chunk.
+    for (uint32_t color{0}; color < _pairs.GetColorCount(); ++color) {
+        const auto pairs{_pairs.GetColor(color)};
+        const auto chunkSize{color == VE::Constraint::SerialColor ? pairs.size() : PairChunkSize};
+        const auto solveChunk{[&](const std::size_t begin, const std::size_t end, std::vector<PairContact>& contacts) {
+            contacts.clear();
+            SolvePairs(substep, pairs.subspan(begin, end - begin), contacts);
+        }};
+        auto& [chunks, chunkCount]{_contacts[color]};
+        chunkCount = VE::ThreadUtils::CollectFromChunks(_threadPool, pairs.size(), chunkSize, chunks, solveChunk).size();
+    }
+}
+
+void PairContactSolver::SolveVelocities(const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses, const ContactBounce bounce) const {
+    for (uint32_t color{0}; color < _pairs.GetColorCount(); ++color) {
+        const auto chunks{std::span{_contacts[color].Chunks}.first(_contacts[color].ChunkCount)};
+        VE::ThreadUtils::ForEachChunk(_threadPool, chunks.size(), VelocityChunkSize, [&](const std::size_t begin, const std::size_t end) {
+            for (const auto& contacts : chunks.subspan(begin, end - begin)) {
+                Bounce(contacts, velocities, inverseMasses, bounce);
+            }
+        });
     }
 }

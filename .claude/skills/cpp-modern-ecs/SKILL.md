@@ -52,7 +52,8 @@ The base is the C++ Core Guidelines, without the parts written for object-orient
 - No function has its body in a header, not even a getter: the header is read to know what a thing does. Only templates and `constexpr` functions stay there, after the class. The release build has link-time optimization, which inlines them again; what that gives was not measured.
 - Regions group the public functions only in a class that is large. A class that needs them to be read is usually two classes: check that first. The regions that small classes already have go when the class is changed.
 - The source file defines the functions in the order in which the header declares them.
-- Helpers of one source file are in an unnamed namespace. Named namespaces are short and under the one of the engine; the older ones are not renamed for this alone.
+- **What only the source file uses is not in the header.** A function that does not touch the object is in the unnamed namespace of the source file, never a private static member: who reads the header would read something that is not about the object. The types that only such functions use go there too. A type that the members need as well stands beside the class, with a name of its own, because a free function cannot name a private one. A test looks for private static functions and lists the exceptions.
+- Named namespaces are short and under the one of the engine; the older ones are not renamed for this alone.
 - No `using namespace` in a header. Macros only for what the language cannot do.
 - Formatting comes from the configuration file at the root: do not format by hand against it, and do not reformat what you are not changing.
 

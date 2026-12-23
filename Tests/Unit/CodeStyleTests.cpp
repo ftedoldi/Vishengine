@@ -104,6 +104,17 @@ std::vector<std::size_t> FindInPublic(const SourceFile& header, const Predicate 
     return found;
 }
 
+// The names that a pattern finds in the files, each as "File.h: Name". The name is the first group of the pattern.
+std::set<std::string> FindNames(const std::vector<SourceFile>& files, const std::regex& pattern) {
+    std::set<std::string> found{};
+    for (const auto& file : files) {
+        for (std::sregex_iterator match{file.Text.begin(), file.Text.end(), pattern}; match != std::sregex_iterator{}; ++match) {
+            found.insert(file.Path.filename().string() + ": " + match->str(1));
+        }
+    }
+    return found;
+}
+
 }
 
 TEST(CodeStyle, SourcesHaveNoTabsNorByteOrderMark) {
@@ -139,13 +150,14 @@ TEST(CodeStyle, FilesIncludeWhatTheyNeedInsteadOfForwardDeclaring) {
         "VulkanMemory.h: GpuImageSpec",
         "LineDrawer.h: LineDrawer"};
     static const std::regex declaration{R"(\n(?:class|struct|union|enum class) (\w+)(?: : \w+)?;)"};
-    std::set<std::string> found{};
-    for (const auto& file : ReadEngineAndEditor()) {
-        for (std::sregex_iterator match{file.Text.begin(), file.Text.end(), declaration}; match != std::sregex_iterator{}; ++match) {
-            found.insert(file.Path.filename().string() + ": " + match->str(1));
-        }
-    }
-    EXPECT_EQ(found, allowed) << "Include the header of the type. A forward declaration is for a cycle, and is listed here.";
+    EXPECT_EQ(FindNames(ReadEngineAndEditor(), declaration), allowed) << "Include the header of the type. A forward declaration is for a cycle, and is listed here.";
+}
+
+TEST(CodeStyle, WhatOnlyTheSourceFileUsesIsNotInTheHeader) {
+    // It writes the private members of the texture that it makes.
+    const std::set<std::string> allowed{"Texture.h: _fromTexels"};
+    static const std::regex function{R"(\bstatic [^;=(\n]*\b(_\w+)\()"};
+    EXPECT_EQ(FindNames(ReadHeaders(), function), allowed) << "A private static function does not touch the object: put it in the unnamed namespace of the source file.";
 }
 
 TEST(CodeStyle, NoClassIsAFriendOfAnother) {
