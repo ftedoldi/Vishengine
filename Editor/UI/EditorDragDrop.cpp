@@ -6,6 +6,7 @@
 
 #include "imgui.h"
 
+#include <cstring>
 #include <string_view>
 
 namespace EditorDragDrop {
@@ -14,6 +15,9 @@ namespace {
 
 // The payload is the path in UTF-8.
 constexpr const char* ModelPayloadType{"VISHENGINE_MODEL"};
+
+// The payload is the identifier.
+constexpr const char* EntityPayloadType{"VISHENGINE_ENTITY"};
 
 }
 
@@ -42,6 +46,31 @@ std::optional<std::filesystem::path> AcceptModel() {
         ImGui::EndDragDropTarget();
     }
     return modelPath;
+}
+
+void EntitySource(const entt::entity entity, const char* const name) {
+    if (!ImGui::BeginDragDropSource()) {
+        return;
+    }
+    ImGui::SetDragDropPayload(EntityPayloadType, &entity, sizeof(entity));
+
+    // Preview following the cursor.
+    EditorWidgets::InlineIcon(EditorWidgets::Icon::Entity, EditorTheme::Colors::Accent);
+    ImGui::SameLine();
+    ImGui::TextUnformatted(name);
+    ImGui::EndDragDropSource();
+}
+
+std::optional<entt::entity> AcceptEntity() {
+    std::optional<entt::entity> entity{};
+    if (ImGui::BeginDragDropTarget()) {
+        if (const auto* const payload{ImGui::AcceptDragDropPayload(EntityPayloadType)}) {
+            entity.emplace();
+            std::memcpy(&*entity, payload->Data, sizeof(*entity));
+        }
+        ImGui::EndDragDropTarget();
+    }
+    return entity;
 }
 
 #pragma endregion

@@ -427,3 +427,35 @@ TEST(EditorTheme, IgnoresAnInvalidDpiScale) {
     EditorTheme::Apply(0.f);
     EXPECT_FLOAT_EQ(ImGui::GetStyle().WindowPadding.x, padding.x);
 }
+
+TEST_F(EditorWidgetsTest, RotationPropertyKeepsTheDegreesThatWereWritten) {
+    glm::quat rotation{glm::quat::wxyz(1.f, 0.f, 0.f, 0.f)};
+    Show([&] {
+        if (EditorWidgets::BeginPropertyTable("Table")) {
+            EditorWidgets::RotationProperty("Rotation", rotation);
+            EditorWidgets::EndPropertyTable();
+        }
+    });
+    const auto property{Path().Str("Table").Str("Rotation")};
+    // Around Y the degrees found from a rotation go only from -90 to 90: from 120 they would come back as others, and the next
+    // number that is written would be put beside those.
+    Gui.EnterText(property.Str("Y").Str("##value"), "120");
+    Gui.EnterText(property.Str("X").Str("##value"), "10");
+    EXPECT_ROTATION_NEAR(rotation, glm::quat{glm::radians(glm::vec3(10.f, 120.f, 0.f))}, 1.e-5f);
+}
+
+TEST_F(EditorWidgetsTest, RotationPropertyShowsARotationThatWasChangedElsewhere) {
+    glm::quat rotation{glm::quat::wxyz(1.f, 0.f, 0.f, 0.f)};
+    Show([&] {
+        if (EditorWidgets::BeginPropertyTable("Table")) {
+            EditorWidgets::RotationProperty("Rotation", rotation);
+            EditorWidgets::EndPropertyTable();
+        }
+    });
+    const auto property{Path().Str("Table").Str("Rotation")};
+    Gui.EnterText(property.Str("X").Str("##value"), "10");
+    rotation = glm::quat{glm::radians(glm::vec3{40.f, 0.f, 0.f})};
+    Gui.Frame(2);
+    Gui.EnterText(property.Str("Z").Str("##value"), "5");
+    EXPECT_ROTATION_NEAR(rotation, glm::quat{glm::radians(glm::vec3(40.f, 0.f, 5.f))}, 1.e-4f);
+}

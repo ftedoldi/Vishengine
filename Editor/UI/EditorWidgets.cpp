@@ -1,6 +1,8 @@
 #include "EditorWidgets.h"
 
+#include "EditorDragDrop.h"
 #include "EditorTheme.h"
+#include "Math/Math.h"
 
 #include "imgui_internal.h"
 #include <glm/gtc/type_ptr.hpp>
@@ -11,6 +13,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <format>
 #include <numbers>
 #include <ranges>
 #include <span>
@@ -133,6 +136,25 @@ float AxisFieldWidth(const float count) {
     return (ImGui::GetContentRegionAvail().x - spacing * (count - 1.f)) / count;
 }
 
+// A row with a drag field for each coordinate, along the axis of its letter in axes.
+bool FloatAxesProperty(const char* const label, const std::span<float> coordinates, const char* const axes, const float resetValue,
+                       const float speed, const float min, const float max, const char* const format) {
+    assert(std::strlen(axes) == coordinates.size());
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+    const float fieldWidth{AxisFieldWidth(static_cast<float>(coordinates.size()))};
+    bool changed{false};
+    for (auto&& [axis, coordinate] : std::views::enumerate(coordinates)) {
+        if (axis > 0) {
+            ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
+        }
+        const std::array letter{axes[axis], '\0'};
+        changed |= AxisDrag(letter.data(), letter.data(), AxisColor(axes[axis]), coordinate, resetValue, speed, min, max, format, fieldWidth);
+    }
+    ImGui::PopID();
+    return changed;
+}
+
 // A row with a drag field of a whole number for each coordinate, along the axis of its letter in axes.
 bool UintAxesProperty(const char* const label, const std::span<uint32_t> coordinates, const char* const axes,
                       const uint32_t min, const uint32_t max) {
@@ -150,6 +172,28 @@ bool UintAxesProperty(const char* const label, const std::span<uint32_t> coordin
     }
     ImGui::PopID();
     return changed;
+}
+
+bool IsSameRotation(const glm::quat a, const glm::quat b) {
+    // q and -q are the same rotation. The dot product is the cosine of half the angle between the two, which near 1
+    // changes with the square of the angle: with the default tolerance a turn of half a degree would be missed.
+    constexpr float tolerance{1.e-6f};
+    return Math::IsNearlyEqual(std::abs(glm::dot(a, b)), 1.f, tolerance);
+}
+
+// Numbers that ImGui keeps for the widget that is being drawn, from frame to frame. Zeros at first.
+template<glm::length_t Size>
+void Recall(const std::span<float, Size> numbers, const int firstKey) {
+    for (auto&& [i, number] : std::views::enumerate(numbers)) {
+        number = ImGui::GetStateStorage()->GetFloat(ImGui::GetID(firstKey + static_cast<int>(i)));
+    }
+}
+
+template<glm::length_t Size>
+void Remember(const std::span<const float, Size> numbers, const int firstKey) {
+    for (auto&& [i, number] : std::views::enumerate(numbers)) {
+        ImGui::GetStateStorage()->SetFloat(ImGui::GetID(firstKey + static_cast<int>(i)), number);
+    }
 }
 
 }
@@ -389,6 +433,14 @@ bool UintProperty(const char* const label, uint32_t& value, const uint32_t min, 
     return changed;
 }
 
+bool IntProperty(const char* const label, int32_t& value, const int32_t min, const int32_t max) {
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+    const bool changed{ImGui::DragScalar("##value", ImGuiDataType_S32, &value, 0.1f, &min, &max, "%d", ImGuiSliderFlags_AlwaysClamp)};
+    ImGui::PopID();
+    return changed;
+}
+
 bool BoolProperty(const char* const label, bool& value) {
     ImGui::PushID(label);
     BeginPropertyRow(label);
@@ -407,37 +459,46 @@ bool ChoiceProperty(const char* const label, int& choice, const std::span<const 
 
 bool Vec3Property(const char* const label, glm::vec3& value, const float resetValue, const float speed,
                   const float min, const float max, const char* const format) {
-    ImGui::PushID(label);
-    BeginPropertyRow(label);
-
-    const float spacing{ImGui::GetStyle().ItemInnerSpacing.x};
-    const float fieldWidth{AxisFieldWidth(3.f)};
-
-    bool changed{AxisDrag("X", "X", EditorTheme::Colors::AxisX, value.x, resetValue, speed, min, max, format, fieldWidth)};
-    ImGui::SameLine(0.f, spacing);
-    changed |= AxisDrag("Y", "Y", EditorTheme::Colors::AxisY, value.y, resetValue, speed, min, max, format, fieldWidth);
-    ImGui::SameLine(0.f, spacing);
-    changed |= AxisDrag("Z", "Z", EditorTheme::Colors::AxisZ, value.z, resetValue, speed, min, max, format, fieldWidth);
-
-    ImGui::PopID();
-    return changed;
+    return FloatAxesProperty(label, std::span{glm::value_ptr(value), 3}, "XYZ", resetValue, speed, min, max, format);
 }
 
 bool Vec2Property(const char* const label, glm::vec2& value, const char* const axes, const float resetValue,
                   const float speed, const float min, const float max, const char* const format) {
-    assert(std::strlen(axes) == 2);
+    return FloatAxesProperty(label, std::span{glm::value_ptr(value), 2}, axes, resetValue, speed, min, max, format);
+}
+
+bool Vec4Property(const char* const label, glm::vec4& value, const float speed, const float min, const float max, const char* const format) {
     ImGui::PushID(label);
     BeginPropertyRow(label);
-    const float fieldWidth{AxisFieldWidth(2.f)};
-    bool changed{false};
-    for (glm::length_t axis{0}; axis < 2; ++axis) {
-        if (axis > 0) {
-            ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
-        }
-        const std::array letter{axes[axis], '\0'};
-        changed |= AxisDrag(letter.data(), letter.data(), AxisColor(axes[axis]), value[axis], resetValue, speed, min, max,
-                            format, fieldWidth);
+    // min = max = 0 means no limits, as in FloatProperty.
+    const bool hasLimits{min != 0.f || max != 0.f};
+    const bool changed{ImGui::DragFloat4("##value", &value.x, speed, min, max, format, hasLimits ? ImGuiSliderFlags_AlwaysClamp : ImGuiSliderFlags_None)};
+    ImGui::PopID();
+    return changed;
+}
+
+bool RotationProperty(const char* const label, glm::quat& rotation) {
+    // Finding the degrees again in every frame makes them jump while they are dragged, because several describe the same rotation:
+    // the ones that were shown stay as long as the rotation is the one they gave.
+    constexpr int degreesKey{0};
+    constexpr int rotationKey{3};
+    glm::vec3 degrees{};
+    glm::vec4 shown{};
+    ImGui::PushID(label);
+    Recall<3>(std::span<float, 3>{glm::value_ptr(degrees), 3}, degreesKey);
+    Recall<4>(std::span<float, 4>{glm::value_ptr(shown), 4}, rotationKey);
+    ImGui::PopID();
+    if (!IsSameRotation(glm::quat::wxyz(shown.w, shown.x, shown.y, shown.z), rotation)) {
+        degrees = glm::degrees(glm::eulerAngles(rotation));
     }
+    const bool changed{Vec3Property(label, degrees, 0.f, 0.5f, 0.f, 0.f, "%.1f\u00B0")};
+    if (changed) {
+        rotation = glm::normalize(glm::quat{glm::radians(degrees)});
+    }
+    shown = glm::vec4{rotation.x, rotation.y, rotation.z, rotation.w};
+    ImGui::PushID(label);
+    Remember<3>(std::span<const float, 3>{glm::value_ptr(degrees), 3}, degreesKey);
+    Remember<4>(std::span<const float, 4>{glm::value_ptr(shown), 4}, rotationKey);
     ImGui::PopID();
     return changed;
 }
@@ -454,6 +515,14 @@ bool ColorProperty(const char* const label, glm::vec3& color) {
     ImGui::PushID(label);
     BeginPropertyRow(label);
     const bool changed{ImGui::ColorEdit3("##value", &color.x, ImGuiColorEditFlags_Float)};
+    ImGui::PopID();
+    return changed;
+}
+
+bool ColorProperty(const char* const label, glm::vec4& color) {
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+    const bool changed{ImGui::ColorEdit4("##value", &color.x, ImGuiColorEditFlags_Float)};
     ImGui::PopID();
     return changed;
 }
@@ -477,6 +546,47 @@ bool TextProperty(const char* const label, std::string& text) {
     }
     ImGui::PopID();
     return changed;
+}
+
+bool EntityProperty(const char* const label, entt::entity& entity, const char* const name) {
+    ImGui::PushID(label);
+    BeginPropertyRow(label);
+    const bool isNone{entity == entt::null};
+    const float clearWidth{isNone ? 0.f : ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x};
+    // The label of the button is what it shows: its identifier is what follows.
+    ImGui::Button(std::format("{}##value", name).c_str(), ImVec2{ImGui::GetContentRegionAvail().x - clearWidth, 0.f});
+    ImGui::SetItemTooltip("Drop an entity here, from the Hierarchy");
+    const auto dropped{EditorDragDrop::AcceptEntity()};
+    if (dropped) {
+        entity = *dropped;
+    }
+    bool isCleared{false};
+    if (!isNone) {
+        ImGui::SameLine(0.f, ImGui::GetStyle().ItemInnerSpacing.x);
+        isCleared = ImGui::Button("x##clear", ImVec2{ImGui::GetFrameHeight(), 0.f});
+        ImGui::SetItemTooltip("None");
+    }
+    if (isCleared) {
+        entity = entt::null;
+    }
+    ImGui::PopID();
+    return dropped || isCleared;
+}
+
+void BeginPropertyGroup(const char* const label) {
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(label);
+    ImGui::PushID(label);
+    ImGui::Indent();
+}
+
+void EndPropertyGroup() {
+    // In the column of the names, which is the one that was indented.
+    ImGui::TableSetColumnIndex(0);
+    ImGui::Unindent();
+    ImGui::PopID();
 }
 
 void ReadOnlyProperty(const char* const label, const char* const value) {

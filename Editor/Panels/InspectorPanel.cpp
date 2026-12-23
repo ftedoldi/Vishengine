@@ -10,7 +10,6 @@
 #include "Coordinates/CoordinateUtils.h"
 #include "Coordinates/Transform.h"
 #include "Core/TransformUtils.h"
-#include "Math/Math.h"
 #include "Editor/EditorSelection.h"
 #include "Editor/UI/EditorTheme.h"
 #include "Editor/UI/EditorWidgets.h"
@@ -19,20 +18,11 @@
 #include "imgui.h"
 
 #include <array>
-#include <cmath>
-#include <format>
 #include <string>
 
 namespace {
 
 using EditorWidgets::Icon;
-
-bool IsSameRotation(const glm::quat a, const glm::quat b) {
-    // q and -q are the same rotation. The dot product is the cosine of half the angle between the two, which near 1
-    // changes with the square of the angle: with the default tolerance a turn of half a degree would be missed.
-    constexpr float tolerance{1.e-6f};
-    return Math::IsNearlyEqual(std::abs(glm::dot(a, b)), 1.f, tolerance);
-}
 
 void DrawHeader(const entt::entity entity, entt::registry& registry) {
     auto& name{registry.get_or_emplace<Name>(entity)};
@@ -100,6 +90,39 @@ bool DrawLightDirection(Transform& transform) {
     return changed;
 }
 
+void DrawTransformComponent(const entt::entity entity, entt::registry& registry) {
+    if (!registry.all_of<RelativeTransform>(entity)) {
+        return;
+    }
+    if (!EditorWidgets::BeginComponent("Transform", Icon::Translate, EditorTheme::Colors::Accent)) {
+        return;
+    }
+
+    auto transform{registry.get<const RelativeTransform>(entity).Value};
+    bool changed{false};
+    if (EditorWidgets::BeginPropertyTable("TransformProperties")) {
+        changed |= EditorWidgets::Vec3Property("Position", transform.Position, 0.f, 0.05f);
+
+        changed |= EditorWidgets::RotationProperty("Rotation", transform.Rotation);
+        if (registry.all_of<DirectionalLight>(entity)) {
+            changed |= DrawLightDirection(transform);
+        }
+
+        // Transforms only support uniform scale.
+        changed |= EditorWidgets::FloatProperty("Scale", transform.Scale, 0.01f, 0.001f, 1000.f);
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TableNextColumn();
+        ImGui::TextColored(EditorTheme::Colors::TextMuted, "Relative to the parent");
+
+        EditorWidgets::EndPropertyTable();
+    }
+    EditorWidgets::EndComponent();
+    if (changed) {
+        TransformUtils::SetRelativeTransform(registry, entity, transform);
+    }
+}
+
 void DrawAddComponentButton(const entt::entity entity, entt::registry& registry) {
     const float width{std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 14.f)};
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x - width) * 0.5f);
@@ -142,7 +165,7 @@ void InspectorPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
     DrawHeader(entity, registry);
     ImGui::Spacing();
 
-    _drawTransformComponent(entity, registry);
+    DrawTransformComponent(entity, registry);
     DrawMeshComponent(entity, registry);
     VE::Inspector::DrawComponents(registry, entity);
 
@@ -152,46 +175,3 @@ void InspectorPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
 
     ImGui::End();
 }
-
-void InspectorPanel::_drawTransformComponent(const entt::entity entity, entt::registry& registry) {
-    if (!registry.all_of<RelativeTransform>(entity)) {
-        return;
-    }
-    if (!EditorWidgets::BeginComponent("Transform", Icon::Translate, EditorTheme::Colors::Accent)) {
-        return;
-    }
-
-    auto transform{registry.get<const RelativeTransform>(entity).Value};
-    bool changed{false};
-    if (EditorWidgets::BeginPropertyTable("TransformProperties")) {
-        changed |= EditorWidgets::Vec3Property("Position", transform.Position, 0.f, 0.05f);
-
-        if (_eulerEntity != entity || !IsSameRotation(_eulerRotation, transform.Rotation)) {
-            _eulerEntity = entity;
-            _eulerRotation = transform.Rotation;
-            _eulerDegrees = glm::degrees(glm::eulerAngles(transform.Rotation));
-        }
-        if (EditorWidgets::Vec3Property("Rotation", _eulerDegrees, 0.f, 0.5f, 0.f, 0.f, "%.1f°")) {
-            transform.Rotation = glm::normalize(glm::quat{glm::radians(_eulerDegrees)});
-            _eulerRotation = transform.Rotation;
-            changed = true;
-        }
-        if (registry.all_of<DirectionalLight>(entity)) {
-            changed |= DrawLightDirection(transform);
-        }
-
-        // Transforms only support uniform scale.
-        changed |= EditorWidgets::FloatProperty("Scale", transform.Scale, 0.01f, 0.001f, 1000.f);
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        ImGui::TableNextColumn();
-        ImGui::TextColored(EditorTheme::Colors::TextMuted, "Relative to the parent");
-
-        EditorWidgets::EndPropertyTable();
-    }
-    EditorWidgets::EndComponent();
-    if (changed) {
-        TransformUtils::SetRelativeTransform(registry, entity, transform);
-    }
-}
-

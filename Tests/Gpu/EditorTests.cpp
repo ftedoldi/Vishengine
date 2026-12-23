@@ -21,6 +21,7 @@
 #include "Components/Name.h"
 #include "Components/RenderingComponents.h"
 #include "RenderingComponents/FramebufferStore.h"
+#include "Core/Reflection/Reflection.h"
 #include "Editor/Panels/ContentBrowserPanel.h"
 #include "Editor/Panels/Debug/DebugFramebufferPanel.h"
 #include "Editor/EditorLayer.h"
@@ -801,6 +802,44 @@ TEST_F(EditorLayerTest, ASelectionIsSharedByThePanels) {
     // The inspector shows the selected entity: rename it there.
     Gui.EnterText(ImGuiPath{ImGuiHarness::FindWindow("Inspector")}.Int(static_cast<int>(entt::to_integral(entity))).Str("##Name"), "Renamed");
     EXPECT_EQ(Registry.get<Name>(entity).Value, "Renamed");
+}
+
+namespace {
+
+// Stands in for a component of a game that refers to an entity.
+struct Follower {
+    entt::entity Leader{entt::null};
+};
+
+}
+
+TEST_F(EditorLayerTest, AnEntityIsDraggedFromTheHierarchyToAField) {
+    VE::Reflection::RegisterComponent<Follower>();
+    const auto leader{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Name>(leader, "Leader");
+    const auto follower{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Name>(follower, "Follower");
+    Registry.emplace<Follower>(follower);
+    EditorSelection::Select(Registry, follower);
+    Gui.Frame(3);
+
+    // Where to drop it, found before: while something is dragged ImGui says of no other item that the cursor is on it.
+    auto* const inspector{ImGuiHarness::FindWindow("Inspector")};
+    ASSERT_TRUE(Gui.Hover(ImGuiPath{inspector}.Int(static_cast<int>(entt::to_integral(follower))).Str("Follower").Str("Fields").Str("Leader").Str("None##value"), inspector));
+    const auto field{ImGui::GetMousePos()};
+
+    auto* const tree{ImGuiHarness::FindWindowContaining("##HierarchyTree")};
+    ASSERT_TRUE(Gui.Hover(ImGuiPath{tree}.Ptr(reinterpret_cast<const void*>(static_cast<intptr_t>(entt::to_integral(leader)))), tree));
+    ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    Gui.Frame(2);
+    const auto start{ImGui::GetMousePos()};
+    Gui.MoveMouse(ImVec2{start.x + 15.f, start.y + 15.f});
+    EXPECT_EQ(EditorSelection::GetSelected(Registry), follower) << "the inspector still shows where to drop it";
+    Gui.MoveMouse(field);
+    ReleaseMouse();
+    EXPECT_EQ(Registry.get<Follower>(follower).Leader, leader);
+    EXPECT_EQ(EditorSelection::GetSelected(Registry), follower);
+    entt::meta_reset<Follower>();
 }
 
 TEST_F(EditorLayerTest, ModelsCanBeDraggedBetweenTheDockedPanels) {

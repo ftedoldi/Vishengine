@@ -16,13 +16,14 @@
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/TransformUtils.h"
 #include "Editor/EditorSelection.h"
+#include "Editor/EntityNames.h"
+#include "Editor/UI/EditorDragDrop.h"
 #include "Editor/UI/EditorTheme.h"
 #include "Editor/UI/EditorWidgets.h"
 
 #include "imgui.h"
 
 #include <algorithm>
-#include <format>
 #include <iterator>
 #include <ranges>
 #include <string>
@@ -37,22 +38,6 @@ bool IsDisplayable(const entt::registry& registry, const entt::entity entity) {
         return false;
     }
     return registry.any_of<Name, MeshNode, PointLight, DirectionalLight, Camera>(entity);
-}
-
-std::string GetDisplayName(const entt::registry& registry, const entt::entity entity) {
-    if (const auto* const name{registry.try_get<Name>(entity)}; name && !name->Value.empty()) {
-        return name->Value;
-    }
-    if (registry.all_of<PointLight>(entity)) {
-        return "Point Light";
-    }
-    if (registry.all_of<DirectionalLight>(entity)) {
-        return "Directional Light";
-    }
-    if (registry.all_of<Camera>(entity)) {
-        return "Camera";
-    }
-    return std::format("Entity {}", entt::to_integral(entity));
 }
 
 std::pair<Icon, ImVec4> GetIcon(const entt::registry& registry, const entt::entity entity) {
@@ -372,14 +357,17 @@ bool HierarchyPanel::_drawEntityNode(const std::size_t rowIndex, entt::registry&
     ImGui::SetNextItemOpen(wasExpanded);
 
     const float iconLeft{ImGui::GetCursorScreenPos().x + ImGui::GetTreeNodeToLabelSpacing()};
-    const auto label{IconPadding + GetDisplayName(registry, entity)};
+    const auto name{EntityNames::GetDisplayName(registry, entity)};
+    const auto label{IconPadding + name};
     const bool isOpen{ImGui::TreeNodeEx(reinterpret_cast<void*>(static_cast<intptr_t>(entt::to_integral(entity))), flags, "%s", label.c_str())};
     const auto [icon, iconColor]{GetIcon(registry, entity)};
     DrawRowIcon(iconLeft, ImGui::GetItemRectMin().y, ImGui::GetItemRectSize().y, icon, iconColor);
 
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen()) {
+    // When the button is released: one that is dragged into a field of the inspector must not take the place of what is in there.
+    if (ImGui::IsItemDeactivated() && ImGui::IsItemHovered() && !ImGui::IsItemToggledOpen()) {
         EditorSelection::Select(registry, entity);
     }
+    EditorDragDrop::EntitySource(entity, name.c_str());
     DrawEntityContextMenu(entity, registry);
 
     // Leaves are always open for ImGui.
@@ -408,7 +396,7 @@ void HierarchyPanel::_drawSearchResults(entt::registry& registry) {
             const auto entity{_searchResults[static_cast<std::size_t>(i)]};
             ImGui::PushID(static_cast<int>(entt::to_integral(entity)));
             const float iconLeft{ImGui::GetCursorScreenPos().x};
-            const auto label{IconPadding + GetDisplayName(registry, entity)};
+            const auto label{IconPadding + EntityNames::GetDisplayName(registry, entity)};
             if (ImGui::Selectable(label.c_str(), EditorSelection::IsSelected(registry, entity))) {
                 EditorSelection::Select(registry, entity);
             }
@@ -499,7 +487,7 @@ void HierarchyPanel::_updateSearchResults(const entt::registry& registry) {
     _searchedText = _search.data();
     _searchResults.clear();
     std::ranges::copy_if(_entities, std::back_inserter(_searchResults), [this, &registry](const entt::entity entity) {
-        return EditorWidgets::ContainsIgnoreCase(GetDisplayName(registry, entity), _search.data());
+        return EditorWidgets::ContainsIgnoreCase(EntityNames::GetDisplayName(registry, entity), _search.data());
     });
 }
 

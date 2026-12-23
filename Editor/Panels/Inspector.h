@@ -10,12 +10,13 @@ namespace VE::Inspector {
 
 /**
  * \brief Adds a field of a component to a table of properties, as its FieldInfo says. A field that is only computed, or
- *  of a type that has no widget, cannot be changed.
+ *  of a type that a scene could not save, cannot be changed.
  * \param field The field.
  * \param component The component that has the field. It gets what the user chooses.
+ * \param registry The registry of the scene, for the names of the entities that a field refers to.
  * \return Whether the user changed it.
  */
-bool DrawField(entt::meta_data field, entt::meta_any& component);
+bool DrawField(entt::meta_data field, entt::meta_any& component, const entt::registry& registry);
 
 /**
  * \brief Draws a section for each registered component of an entity that is not hidden in the inspector. One that the

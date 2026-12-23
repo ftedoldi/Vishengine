@@ -499,6 +499,13 @@ enum class Shift : uint8_t {
     Night,
 };
 
+// A struct inside a component.
+struct Tool {
+    VE_FIELD(.Min = 0.f, .Max = 10.f)
+    float Weight{1.f};
+    uint32_t Uses{0};
+};
+
 // Stands in for a component of the game, which the inspector knows only by its description.
 struct Worker {
     float Fatigue{0.f};
@@ -508,13 +515,22 @@ struct Worker {
     VE_FIELD(.Min = 1.f, .Max = 20.f)
     uint32_t Crew{1};
     glm::vec3 Home{};
-    Shift Turn{Shift::Day};
     VE_FIELD(.Axes = "XZ")
     glm::vec2 Yard{};
     VE_FIELD(.Min = 1.f, .Max = 10.f)
     glm::uvec2 Teams{2, 3};
-    // A type without a widget.
-    glm::vec4 Unknown{};
+    VE_FIELD(.Min = -5.f, .Max = 5.f)
+    int32_t Mood{0};
+    std::string Nickname{"Bo"};
+    glm::vec4 Shares{};
+    VE_FIELD(.IsColor = true)
+    glm::vec4 Vest{};
+    glm::quat Heading{glm::quat::wxyz(1.f, 0.f, 0.f, 0.f)};
+    entt::entity Foreman{entt::null};
+    Tool Hammer{};
+    Shift Turn{Shift::Day};
+    // A type without a widget, which a scene cannot save either.
+    std::vector<int> Unknown{};
 };
 
 struct UpdateListener {
@@ -533,6 +549,7 @@ void CallTheRoll(Worker&) {}
 class ReflectedComponentTest : public InspectorPanelTest {
 protected:
     ReflectedComponentTest() {
+        VE::Reflection::RegisterFields<Tool>();
         VE::Reflection::RegisterComponent<Worker>()
             .func<&Rest>("Rest")
             .custom<VE::Reflection::ActionInfo>(VE::Reflection::ActionInfo{.Label = "Rest", .Tooltip = "Takes the fatigue away"})
@@ -545,6 +562,7 @@ protected:
 
     ~ReflectedComponentTest() override {
         entt::meta_reset<Worker>();
+        entt::meta_reset<Tool>();
         entt::meta_reset<Shift>();
     }
 
@@ -584,6 +602,62 @@ TEST_F(ReflectedComponentTest, EditsEveryKindOfFieldItHasAWidgetFor) {
     EXPECT_TRUE(TheWorker().IsResting);
     EXPECT_EQ(TheWorker().Crew, 12u);
     EXPECT_VEC3_NEAR(TheWorker().Home, glm::vec3(0.f, 8.f, 0.f), 0.f);
+}
+
+TEST_F(ReflectedComponentTest, EditsNumbersThatMayBeNegative) {
+    Inspect(WorkerEntity);
+    ScrollToTheBottom();
+    Gui.EnterText(Field("Mood").Str("##value"), "-3");
+    EXPECT_EQ(TheWorker().Mood, -3);
+    Gui.EnterText(Field("Mood").Str("##value"), "-30");
+    EXPECT_EQ(TheWorker().Mood, -5) << "inside the limits of its info";
+}
+
+TEST_F(ReflectedComponentTest, EditsATextAndFourNumbersAndAColor) {
+    Inspect(WorkerEntity);
+    ScrollToTheBottom();
+    Gui.EnterText(Field("Nickname").Str("##value"), "Bruno");
+    // ImGui gives each number of the four the scope of its index.
+    Gui.EnterText(Field("Shares").Str("##value").Int(3).Str(""), "0.5");
+    Gui.EnterText(Field("Vest").Str("##value").Str("##W"), "0.25");
+    EXPECT_EQ(TheWorker().Nickname, "Bruno");
+    EXPECT_FLOAT_EQ(TheWorker().Shares.w, 0.5f);
+    EXPECT_FLOAT_EQ(TheWorker().Vest.a, 0.25f);
+}
+
+TEST_F(ReflectedComponentTest, EditsARotationInDegrees) {
+    Inspect(WorkerEntity);
+    ScrollToTheBottom();
+    Gui.EnterText(Field("Heading").Str("Y").Str("##value"), "90");
+    EXPECT_ROTATION_NEAR(TheWorker().Heading, glm::angleAxis(glm::radians(90.f), glm::vec3(0.f, 1.f, 0.f)), 1.e-5f);
+}
+
+TEST_F(ReflectedComponentTest, EditsTheFieldsOfAStruct) {
+    Inspect(WorkerEntity);
+    ScrollToTheBottom();
+    Gui.EnterText(Field("Hammer").Str("Weight").Str("##value"), "50");
+    Gui.EnterText(Field("Hammer").Str("Uses").Str("##value"), "7");
+    EXPECT_FLOAT_EQ(TheWorker().Hammer.Weight, 10.f) << "inside the limits of its info";
+    EXPECT_EQ(TheWorker().Hammer.Uses, 7u);
+}
+
+TEST_F(ReflectedComponentTest, TakesAwayAReferenceToAnEntity) {
+    const auto foreman{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Name>(foreman, "Ada");
+    Registry.get<Worker>(WorkerEntity).Foreman = foreman;
+    Inspect(WorkerEntity);
+    ScrollToTheBottom();
+    Gui.Activate(Field("Foreman").Str("x##clear"));
+    EXPECT_TRUE(TheWorker().Foreman == entt::null);
+    EXPECT_EQ(Listener.Updated, std::vector{WorkerEntity});
+}
+
+TEST_F(ReflectedComponentTest, SurvivesAReferenceToAnEntityThatIsGone) {
+    const auto foreman{Registry.create()};
+    Registry.get<Worker>(WorkerEntity).Foreman = foreman;
+    Registry.destroy(foreman);
+    EXPECT_NO_FATAL_FAILURE(Inspect(WorkerEntity));
+    EXPECT_TRUE(Listener.Updated.empty());
 }
 
 TEST_F(ReflectedComponentTest, ShowsAFieldWithTheLabelOfItsInfo) {

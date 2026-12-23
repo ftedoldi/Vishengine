@@ -2,6 +2,7 @@
 
 #include "Core/Log.h"
 #include "Core/Reflection/FieldLimits.h"
+#include "Core/Reflection/FieldTypes.h"
 #include "Math/Math.h"
 
 #include <glm/glm.hpp>
@@ -23,18 +24,15 @@
 namespace {
 
 using VE::Reflection::FieldLimits;
+using VE::Reflection::PlainFieldTypes;
+using VE::Reflection::TypeList;
 using VE::Serialization::EntityNumbers;
 using VE::Serialization::NumberedEntities;
 
-template<typename... Types>
-struct TypeList {};
-
-// The types of the fields that are one value of JSON, each with a ToJson() and a FromJson(). An enum, an entity and a registered
-// type are apart: they need more than the value.
-using PlainTypes = TypeList<bool, float, uint32_t, int32_t, glm::vec2, glm::vec3, glm::vec4, glm::uvec2, glm::uvec3, glm::quat, std::string>;
+// Each of the plain types has a ToJson() and a FromJson() below: one without does not compile.
 
 template<typename T>
-concept Number = std::same_as<T, float> || std::same_as<T, uint32_t>;
+concept Number = std::same_as<T, float> || std::same_as<T, uint32_t> || std::same_as<T, int32_t>;
 
 #pragma region Writing
 
@@ -128,7 +126,7 @@ yyjson_mut_val* WriteValue(yyjson_mut_doc* const document, const entt::meta_any&
     if (value.type().is_enum()) {
         return WriteEnum(document, value);
     }
-    if (auto* const plain{WritePlain(document, value, PlainTypes{})}) {
+    if (auto* const plain{WritePlain(document, value, PlainFieldTypes{})}) {
         return plain;
     }
     const bool isDescribed{value.type().data().begin() != value.type().data().end()};
@@ -245,7 +243,7 @@ bool ReadValue(yyjson_val* const json, entt::meta_any& value, const NumberedEnti
         VE::Serialization::ReadFields(json, value, entities);
         return true;
     }
-    return ReadPlain(json, value, PlainTypes{});
+    return ReadPlain(json, value, PlainFieldTypes{});
 }
 
 template<Number T>
@@ -280,7 +278,7 @@ void KeepInsideLimits(entt::meta_any& object) {
             continue;
         }
         entt::meta_any value{field.get(object)};
-        if (ClampAny(value, *limits, TypeList<float, uint32_t, glm::vec2, glm::vec3, glm::uvec2, glm::uvec3>{})) {
+        if (ClampAny(value, *limits, TypeList<float, uint32_t, int32_t, glm::vec2, glm::vec3, glm::vec4, glm::uvec2, glm::uvec3>{})) {
             Log::Warning("{}.{} was out of its limits in the file", type.name(), field.name());
             field.set(object, value);
         }

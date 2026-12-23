@@ -167,6 +167,22 @@ functions for one component, and a description, and so a saved file, that is no 
 `LooseParticles::Counts` is a `glm::uvec3`, one row with X, Y and Z. A vector of three has no `FieldInfo::Axes`: the three
 axes are those of its entity.
 
+## What can be saved can be edited
+
+The types of the fields that are one value are in one list, `VE::Reflection::PlainFieldTypes`. The scene files have a function that
+writes and one that reads each of them, the inspector has one that draws it (`Draw` in `Editor/Panels/Inspector.cpp`), and all of
+them go through that list: a type that is added to it without its three functions does not compile. The two were apart for a day,
+and the inspector said "No widget for this type" of six kinds of fields that a scene could save.
+
+- A **rotation** is shown in degrees around the three axes. Many degrees describe the same rotation, and finding them again in
+  every frame makes the numbers jump while they are dragged. So `EditorWidgets::RotationProperty` keeps the ones that were
+  written, with the state that ImGui has for each widget, as long as the rotation is the one they gave. The transform section uses
+  the same widget, and has no state of its own any more.
+- An **entity** is shown with its name. The user drags another one on it from the hierarchy, or takes it away. For this the
+  hierarchy selects a row when the button is released and not when it is pressed: otherwise the inspector would show the dragged
+  entity, and the field to drop it on would be gone.
+- A **struct** that is registered with `RegisterFields` is shown with its fields under its name.
+
 ## A value computed from the fields is a field that can only be read
 
 The inspector written by hand showed how many loose particles there are, which no field holds. It is registered as a field
@@ -227,6 +243,6 @@ error. The cost of the global context is in the tests: one that registers a type
 
 `VE::Reflection::RegisterEngineComponents` (`Core/Reflection/EngineReflection.cpp`) registers the components of the engine, and the
 constructor of `Engine` calls it, so that the editor, the player and the game all have them. The game registers its own
-after making its `Engine`. Registering again what is registered changes nothing: EnTT keeps a field or a function that is
+before it makes its application, which loads the first scene in its constructor. Registering again what is registered changes nothing: EnTT keeps a field or a function that is
 there already with the same functions (`data` and `func` of `basic_meta_factory`), so a second `Engine` in the same program,
 as in the tests, adds nothing twice.

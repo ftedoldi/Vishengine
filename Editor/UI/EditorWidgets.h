@@ -2,7 +2,9 @@
 
 #include "imgui.h"
 
+#include <entt/entt.hpp>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <cstdint>
 #include <span>
@@ -121,6 +123,16 @@ bool FloatProperty(const char* label, float& value, float speed = 0.05f, float m
 bool UintProperty(const char* label, uint32_t& value, uint32_t min, uint32_t max);
 
 /**
+ * \brief Adds a whole number, negative too, that the user can change.
+ * \param label The name of the property.
+ * \param value The number.
+ * \param min The smallest number that can be chosen.
+ * \param max The largest number that can be chosen.
+ * \return Whether the user changed it.
+ */
+bool IntProperty(const char* label, int32_t& value, int32_t min, int32_t max);
+
+/**
  * \brief Adds a check box.
  * \param label The name of the property.
  * \param value Whether the box is checked.
@@ -167,6 +179,27 @@ bool Vec2Property(const char* label, glm::vec2& value, const char* axes = "XY", 
                   float min = 0.f, float max = 0.f, const char* format = "%.3f");
 
 /**
+ * \brief Adds four numbers. Without letters, which would leave no room for them.
+ * \param label The name of the property.
+ * \param value The four numbers.
+ * \param speed How much a number changes for each pixel that the mouse is dragged.
+ * \param min The smallest number that can be chosen. There are no limits when this and max are 0.
+ * \param max The largest number that can be chosen.
+ * \param format How the numbers are written, as for printf.
+ * \return Whether the user changed one of them.
+ */
+bool Vec4Property(const char* label, glm::vec4& value, float speed = 0.05f, float min = 0.f, float max = 0.f, const char* format = "%.3f");
+
+/**
+ * \brief Adds a rotation, as the degrees around the three axes. The degrees that the user writes stay as they are as
+ *  long as nobody else changes the rotation, which many other degrees describe too.
+ * \param label The name of the property.
+ * \param rotation The rotation, of length 1.
+ * \return Whether the user changed it.
+ */
+bool RotationProperty(const char* label, glm::quat& rotation);
+
+/**
  * \brief Adds two whole numbers, one for each axis they lie along. A click on the letter of an axis resets its number
  *  to the smallest.
  * \param label The name of the property.
@@ -198,6 +231,14 @@ bool Uvec3Property(const char* label, glm::uvec3& value, uint32_t min, uint32_t 
 bool ColorProperty(const char* label, glm::vec3& color);
 
 /**
+ * \brief Adds a color that the user can change, with how much it covers what is behind.
+ * \param label The name of the property.
+ * \param color The color, from 0 to 1. In w, 0 is transparent.
+ * \return Whether the user changed it.
+ */
+bool ColorProperty(const char* label, glm::vec4& color);
+
+/**
  * \brief Adds a text that the user can change. It changes when the user presses Enter or leaves the field, not at
  *  every key.
  * \param label The name of the property.
@@ -207,11 +248,32 @@ bool ColorProperty(const char* label, glm::vec3& color);
 bool TextProperty(const char* label, std::string& text);
 
 /**
+ * \brief Adds a reference to an entity. The user drops another one on it, from the hierarchy, or takes it away.
+ * \param label The name of the property.
+ * \param entity The entity, null for none.
+ * \param name What is shown for the entity.
+ * \return Whether the user changed it.
+ */
+bool EntityProperty(const char* label, entt::entity& entity, const char* name);
+
+/**
  * \brief Adds a text that the user cannot change.
  * \param label The name of the property.
  * \param value The text.
  */
 void ReadOnlyProperty(const char* label, const char* value);
+
+/**
+ * \brief Begins the properties of a value that is made of others. They are the ones that are added until
+ *  EndPropertyGroup(), under its name.
+ * \param label The name of the value.
+ */
+void BeginPropertyGroup(const char* label);
+
+/**
+ * \brief Ends the properties of a value that is made of others.
+ */
+void EndPropertyGroup();
 
 #pragma endregion
 
