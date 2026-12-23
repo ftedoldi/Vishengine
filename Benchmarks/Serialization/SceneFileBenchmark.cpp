@@ -30,13 +30,17 @@ using Clock = std::chrono::steady_clock;
 
 constexpr int Repetitions{7};
 
-template<std::invocable Work>
+// Of work that tells whether it succeeded.
+template<std::predicate Work>
 double MeasureMilliseconds(const Work& work) {
     std::array<double, Repetitions> times{};
     for (auto& time : times) {
         const auto start{Clock::now()};
-        work();
+        const bool isDone{work()};
         time = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        if (!isDone) {
+            std::printf("It failed: the times mean nothing\n");
+        }
     }
     std::ranges::sort(times);
     return times[Repetitions / 2];
@@ -68,10 +72,10 @@ void Measure(const std::size_t count) {
         std::printf("%s\n", text.error().c_str());
         return;
     }
-    const auto writing{MeasureMilliseconds([&scene] { static_cast<void>(VE::Serialization::WriteScene(scene)); })};
+    const auto writing{MeasureMilliseconds([&scene] { return VE::Serialization::WriteScene(scene).has_value(); })};
     const auto reading{MeasureMilliseconds([&text] {
         entt::registry loaded{};
-        static_cast<void>(VE::Serialization::ReadScene(loaded, *text));
+        return VE::Serialization::ReadScene(loaded, *text).has_value();
     })};
     std::printf("%10zu %12.2f %12.2f %12.2f\n", count, static_cast<double>(text->size()) / 1.e6, writing, reading);
 }

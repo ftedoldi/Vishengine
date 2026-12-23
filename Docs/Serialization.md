@@ -143,7 +143,7 @@ What is not a scene is refused before anything is made: a mistake in the JSON, w
 same number. Inside a scene nothing is refused: a component or a field that this program does not have, a value of another
 type, a parent that is not there are skipped, each with a warning in the log. A number out of the limits that the inspector
 keeps (`FieldInfo::Min` and `Max`) is brought inside them: a rope of no segments stops the physics on an assertion. A
-rotation is normalized.
+rotation whose length is not 1 is normalized; one that is right is not touched, or its last bit would change at every opening.
 
 The same when writing: a field whose type has no form in a file is left out with a warning, and so is a number that is not one.
 A text that is not valid Unicode, which a name that was cut may be, is written as it is. Nothing of these keeps a scene from
@@ -189,5 +189,19 @@ because it reads into structs that the compiler knows; the components of a game 
 descriptions, at runtime, and would go through its generic tree, which that benchmark does not measure. yyjson is measured
 in the way it is used here. Its API is in C, with documents freed by hand, which a class of `Core` hides.
 
-These are the numbers of their authors, on other machines. The time to save and load a scene will be measured here, with the
-code that walks the descriptions, which costs too.
+These are the numbers of their authors, on other machines. Here the code that walks the descriptions costs too.
+
+## What it costs here
+
+Ryzen 7 7745HX, Release, GCC 16.2, one thread, the disk not included (`Benchmarks/Serialization`, 2026-12-23). Each entity has a
+name and a transform, one in ten has nine children, one in ten is a sphere that stops the particles:
+
+| Entities | Text | Write | Read |
+|---|---|---|---|
+| 1,000 | 0.55 MB | 1.0 ms | 2.2 ms |
+| 10,000 | 5.6 MB | 10 ms | 22 ms |
+| 100,000 | 56 MB | 107 ms | 230 ms |
+
+It grows with the entities, and is not worth more work: a real scene waits for its models. The largest one at hand (33,028 nodes,
+86,371 meshes drawn, a model of 376 MB) takes 0.5 s to save and 14.7 s to open in Debug, where importing the model alone takes
+12.1 s. Its text is 24 MB. What is drawn afterwards is the same to the last bit.

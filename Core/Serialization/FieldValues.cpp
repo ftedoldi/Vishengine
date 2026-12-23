@@ -2,6 +2,7 @@
 
 #include "Core/Log.h"
 #include "Core/Reflection/Annotations.h"
+#include "Math/Math.h"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -178,13 +179,15 @@ bool FromJson(yyjson_val* const json, glm::vec<Size, T>& vector) {
     return true;
 }
 
-// A rotation: written by hand, it may not have a length of 1.
+// A rotation: written by hand, it may not have a length of 1. One that has it stays the same to the last bit.
 bool FromJson(yyjson_val* const json, glm::quat& rotation) {
     glm::vec4 numbers{};
     if (!FromJson(json, numbers) || !(glm::length(numbers) > 0.f)) {
         return false;
     }
-    numbers = glm::normalize(numbers);
+    if (!Math::IsNearlyEqual(glm::length(numbers), 1.f)) {
+        numbers = glm::normalize(numbers);
+    }
     rotation = glm::quat::wxyz(numbers.w, numbers.x, numbers.y, numbers.z);
     return true;
 }

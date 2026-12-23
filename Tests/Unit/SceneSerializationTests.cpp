@@ -252,11 +252,13 @@ TEST_F(SceneSerializationTest, EveryKindOfFieldComesBackTheSame) {
     EXPECT_EQ(read.Tint, written.Tint);
     EXPECT_EQ(read.Cell, written.Cell);
     EXPECT_EQ(read.Block, written.Block);
-    EXPECT_ROTATION_NEAR(read.Heading, written.Heading, 1.e-6f);
+    EXPECT_EQ(read.Heading, written.Heading);
     EXPECT_EQ(read.Nickname, written.Nickname);
     EXPECT_EQ(read.Temper, written.Temper);
     EXPECT_EQ(read.Friend, Find("Bear"));
-    EXPECT_TRANSFORM_NEAR(read.Den, written.Den, 1.e-6f);
+    EXPECT_EQ(read.Den.Position, written.Den.Position);
+    EXPECT_EQ(read.Den.Rotation, written.Den.Rotation);
+    EXPECT_EQ(read.Den.Scale, written.Den.Scale);
 }
 
 TEST_F(SceneSerializationTest, TheHierarchyComesBackWithItsOrder) {
@@ -363,6 +365,20 @@ TEST_F(SceneSerializationTest, KeepsTheFieldsInsideTheLimitsOfTheInspector) {
 TEST_F(SceneSerializationTest, ARotationIsNormalized) {
     ReadEntity(R"("RelativeTransform": {"Value": {"Rotation": [0, 2, 0, 2]}})");
     EXPECT_ROTATION_NEAR(TheLoaded<RelativeTransform>().Value.Rotation, glm::angleAxis(glm::radians(90.f), glm::vec3(0.f, 1.f, 0.f)), 1.e-6f);
+}
+
+TEST_F(SceneSerializationTest, ARotationThatIsOneStaysTheSameToTheLastBit) {
+    // As a model gives them: the length is 1 but for a rounding.
+    std::vector<glm::quat> rotations{};
+    for (auto i{0}; i < 100; ++i) {
+        const auto angle{static_cast<float>(i) * 0.37f};
+        rotations.push_back(glm::angleAxis(angle, glm::normalize(glm::vec3{1.f, angle, 0.3f})) * glm::angleAxis(angle * 1.7f, glm::vec3{0.f, 0.f, 1.f}));
+        MakeNamed(std::format("Node {}", i), Transform{glm::vec3{0.f}, rotations.back()});
+    }
+    Read(Write());
+    for (auto i{0uz}; i < rotations.size(); ++i) {
+        EXPECT_EQ(Loaded.get<RelativeTransform>(Find(std::format("Node {}", i))).Value.Rotation, rotations[i]);
+    }
 }
 
 TEST_F(SceneSerializationTest, TheOrderOfTheComponentsDoesNotMatter) {
