@@ -19,7 +19,7 @@ constexpr std::size_t ConstraintChunkSize{256};
 
 }
 
-ParticleSolver::ParticleSolver(const ParticleSolverSettings settings, ThreadPool* const threadPool) : _settings{settings}, _threadPool{threadPool} {}
+ParticleSolver::ParticleSolver(const ParticleSolverSettings settings, ThreadPool* const threadPool) : _settings{settings}, _threadPool{threadPool}, _contactSolver{threadPool} {}
 
 #pragma region Particles
 

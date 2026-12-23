@@ -1,4 +1,4 @@
-// The contacts of a particle with the planes and the solids, as in ContactSolver, for the shaders that end a substep.
+// The contacts of a particle with the planes and the solids, as in ColliderContactSolver, for the shaders that end a substep.
 
 #include "../Common/Bindings.h"
 #include "ColliderConstants.h"
@@ -32,7 +32,7 @@ struct TouchedColliders {
     float SurfaceSpeeds[MaxTouchedColliders];
 };
 
-// Coulomb friction in positions (Macklin 2014), as SlideTakenBack of ContactSolver.cpp. slide: along the surface in this
+// Coulomb friction in positions (Macklin 2014), as FindSlideTakenBack of ContactSubstep.cpp. slide: along the surface in this
 // substep. hold: friction times depth. Returns how much of slide to undo: all of it within hold, else hold along it.
 vec3 SlideTakenBack(const vec3 slide, const float hold) {
     const float slid = length(slide);

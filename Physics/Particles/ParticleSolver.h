@@ -338,7 +338,7 @@ private:
 
     ContactFinder _contactFinder{};
 
-    ContactSolver _contactSolver{};
+    ContactSolver _contactSolver;
 
     ColoredConstraints _constraints{};
 

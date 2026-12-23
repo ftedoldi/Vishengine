@@ -45,7 +45,7 @@ slope stays where it is, while taking the speed away afterwards would let it go 
 substep, every substep (1.6 cm/s). It is the friction of Macklin et al., "Unified Particle Physics for Real-Time
 Applications", 2014, with one coefficient for static and kinetic friction: within the hold (friction × depth, which stands
 for the normal force) the whole slide is undone and the sides stick; beyond it, the hold along the same direction, and
-they keep sliding by the rest. `SlideTakenBack` is the same in `ContactSolver.cpp` and in `ParticleColliders.glsl`.
+they keep sliding by the rest. `ContactSubstep::FindSlideTakenBack` and `SlideTakenBack` of `ParticleColliders.glsl` are the same.
 
 **Leaving an overlap.** Of the push of a collider, the part of the overlap that the particle made in the substep, by its
 motion, is stopped. The rest was already there: it only moves the particle out, by no more than a set travel in a
@@ -288,6 +288,27 @@ two threads that write the same place. Milliseconds for all the substeps of a st
 | 100 (244,000 constraints) | 15.1 | 8.7 | 4.7 | 2.6 | 4.0 |
 
 Chunks of 128 and of 512 are within a few percent for 100 cloths; 128 makes a single cloth slower, 512 makes 10 cloths slower.
+
+**The planes and the solids** (`ColliderContactSolver`): each particle is pushed by itself. What touched is written in a list for
+each chunk, not in a single one, and `SolveVelocities()` gives each list to a thread: a particle is in one chunk only, so its
+contacts are in one list, in order. A chunk is 8,192 *checks* and not a number of particles: a particle is checked against
+every plane (1.6 ns) and every solid (about 7 ns for a sphere, counted as 4 planes). Milliseconds of `Solve()` in a step:
+
+| Scene | 1 thread | 2 | 4 | 8 |
+|---|---|---|---|---|
+| 8,000 spheres in a pile, a floor (one chunk) | 0.19 | 0.22 | 0.22 | 0.23 |
+| 1,000 spheres, a floor and 20 solid spheres | 1.41 | 0.83 | 0.54 | 0.37 |
+| 100 hanging cloths, a floor below them | 0.68 | 0.48 | 0.32 | 0.26 |
+
+Lists that begin on their own cache line were tried, and give nothing here.
+
+**What a loop leaves behind.** With small chunks for the floor of the pile of 8,000 spheres, that loop was faster and the step slower
+(6.4 to 7.0 ms): the loops that stay in one thread took twice as long, because the particles were now in the caches of
+the other cores. A loop is worth sharing when the step gets faster, not when the loop does.
+
+**Where Windows puts the threads.** A core of this computer runs two threads, which slow each other down. 8,000 spheres and
+20 solids take 1.8 ms with 8 threads when each has its own core (`SetProcessAffinityMask`), and from 1.8 to 2.8 when Windows
+chooses, the same during a run and different from one to the next. Not changed in the engine. To compare two versions, use one thread for each core.
 
 ## GpuParticleSolver
 
