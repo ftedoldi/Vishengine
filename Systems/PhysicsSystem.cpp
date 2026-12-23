@@ -90,7 +90,7 @@ void PhysicsSystem::_makeObject(entt::registry& registry, const entt::entity ent
     std::ranges::copy(_solver.GetPositions().subspan(first, count), _previousPositions.begin() + first);
 }
 
-void PhysicsSystem::_writeClothShapes(entt::registry& registry, const PhysicsState& state) const {
+void PhysicsSystem::_writeClothShapes(entt::registry& registry, const PhysicsState& state) {
     auto* const shapes{registry.ctx().find<ClothShapes>()};
     if (!shapes) {
         return;

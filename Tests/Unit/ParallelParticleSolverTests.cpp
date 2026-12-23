@@ -38,7 +38,8 @@ void AddFreeParticles(ParticleSolver& solver) {
     std::vector<glm::vec3> positions{};
     std::vector<float> inverseMasses{};
     for (uint32_t i{0}; i < FreeParticleCount; ++i) {
-        positions.push_back(glm::vec3{0.1f * static_cast<float>(i % 200), 10.f, 0.1f * static_cast<float>(i / 200)});
+        const auto row{i / 200};
+        positions.emplace_back(0.1f * static_cast<float>(i % 200), 10.f, 0.1f * static_cast<float>(row));
         inverseMasses.push_back(i % 10 == 0 ? 0.f : 1.f);
     }
     const auto particles{solver.AddParticles(positions, inverseMasses)};
@@ -69,7 +70,8 @@ void AddCarpetOverColliders(ParticleSolver& solver) {
     constexpr uint32_t side{45};
     std::vector<glm::vec3> positions{};
     for (uint32_t i{0}; i < side * side; ++i) {
-        positions.emplace_back(0.1f * static_cast<float>(i / side), 0.85f + 0.001f * static_cast<float>(i % 7), 0.1f * static_cast<float>(i % side));
+        const auto row{i / side};
+        positions.emplace_back(0.1f * static_cast<float>(row), 0.85f + 0.001f * static_cast<float>(i % 7), 0.1f * static_cast<float>(i % side));
     }
     static_cast<void>(solver.AddParticles(positions, std::vector(positions.size(), 10.f), {.Radius = 0.05f}));
     solver.SetPlanes(std::vector{ParticleTesting::Slope(5.f), Plane{.Normal = {1.f, 0.f, 0.f}, .Distance = -0.1f}});

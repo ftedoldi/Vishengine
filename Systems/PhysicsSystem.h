@@ -65,7 +65,7 @@ private:
     // world: where the entity is.
     void _makeObject(entt::registry& registry, entt::entity entity, const ParticleShape& shape, const Transform& world);
 
-    void _writeClothShapes(entt::registry& registry, const PhysicsState& state) const;
+    static void _writeClothShapes(entt::registry& registry, const PhysicsState& state);
 
     entt::registry& _registry;
 
