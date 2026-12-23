@@ -80,25 +80,28 @@ private:
 
     void _runWorker();
 
+    // Returns when there is a job after the one of lastGeneration, which becomes the new one, or false when the pool stops.
+    [[nodiscard]] bool _waitForJob(uint64_t& lastGeneration);
+
     std::vector<std::thread> _workers{};
 
-    // Protects the members below and Job::Exception.
+    // Protects the next three members and Job::Exception.
     std::mutex _mutex{};
 
     std::condition_variable _wakeCondition{};
 
-    std::condition_variable _doneCondition{};
-
-    // The running job, as long as there are chunks to start.
-    Job* _job{};
-
-    // Workers that are running the job.
-    std::size_t _activeWorkerCount{0};
+    std::size_t _sleepingWorkerCount{0};
 
     bool _isStopping{false};
 
-    // Incremented at every job: also read without the mutex, by the workers that are about to sleep.
+    // Incremented at every job, with the mutex. The workers that are about to sleep read it without.
     std::atomic<uint64_t> _generation{0};
+
+    // The running job, as long as there are chunks to start. A worker counts itself, then reads it: see _run().
+    std::atomic<Job*> _job{};
+
+    // Workers that may be running the job.
+    std::atomic<std::size_t> _activeWorkerCount{0};
 
     std::atomic<bool> _isBusy{false};
 };

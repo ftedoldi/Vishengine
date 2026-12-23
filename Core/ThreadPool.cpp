@@ -48,22 +48,23 @@ void ThreadPool::_run(Job&& job) {
         return;
     }
 
+    _job = &job;
+    std::size_t sleepingWorkerCount{};
     {
         const std::lock_guard lock{_mutex};
-        _job = &job;
-        _generation.fetch_add(1, std::memory_order_relaxed);
+        ++_generation;
+        sleepingWorkerCount = _sleepingWorkerCount;
     }
-    for (std::size_t i{0}; i < std::min(chunkCount - 1, _workers.size()); ++i) {
+    for (std::size_t i{0}; i < std::min(chunkCount - 1, sleepingWorkerCount); ++i) {
         _wakeCondition.notify_one();
     }
 
     _work(job);
 
-    {
-        std::unique_lock lock{_mutex};
-        // From now on no worker can start: those that have not noticed the job yet will not see it.
-        _job = nullptr;
-        _doneCondition.wait(lock, [this] { return _activeWorkerCount == 0; });
+    // From now on no worker can start. One that counted itself before may have the job: its chunk is the last, so the wait is short.
+    _job = nullptr;
+    while (_activeWorkerCount != 0) {
+        std::this_thread::yield();
     }
     _isBusy.store(false, std::memory_order_release);
     if (job.Exception) {
@@ -89,32 +90,33 @@ void ThreadPool::_work(Job& job) {
 
 void ThreadPool::_runWorker() {
     uint64_t lastGeneration{0};
-    while (true) {
-        // Loops often come in a row: waking a thread takes longer than a short loop, so it waits a little before sleeping.
-        constexpr std::chrono::microseconds spinTime{30};
-        const auto spinEnd{std::chrono::steady_clock::now() + spinTime};
-        while (_generation.load(std::memory_order_relaxed) == lastGeneration && std::chrono::steady_clock::now() < spinEnd) {
-            std::this_thread::yield();
-        }
-
-        std::unique_lock lock{_mutex};
-        _wakeCondition.wait(lock, [this, lastGeneration] { return _isStopping || _generation.load(std::memory_order_relaxed) != lastGeneration; });
-        if (_isStopping) {
-            return;
-        }
-        lastGeneration = _generation.load(std::memory_order_relaxed);
-        auto* const job{_job};
-        if (!job) {
-            continue;
-        }
+    while (_waitForJob(lastGeneration)) {
+        // Counted first: who takes the job away afterwards waits for this worker.
         ++_activeWorkerCount;
-        lock.unlock();
+        if (auto* const job{_job.load()}) {
+            _work(*job);
+        }
+        --_activeWorkerCount;
+    }
+}
 
-        _work(*job);
+bool ThreadPool::_waitForJob(uint64_t& lastGeneration) {
+    // Loops often come in a row: waking a thread takes longer than a short loop, so it waits a little before sleeping.
+    constexpr std::chrono::microseconds spinTime{30};
+    const auto spinEnd{std::chrono::steady_clock::now() + spinTime};
+    while (_generation == lastGeneration && std::chrono::steady_clock::now() < spinEnd) {
+        std::this_thread::yield();
+    }
 
-        lock.lock();
-        if (--_activeWorkerCount == 0) {
-            _doneCondition.notify_one();
+    if (_generation == lastGeneration) {
+        std::unique_lock lock{_mutex};
+        ++_sleepingWorkerCount;
+        _wakeCondition.wait(lock, [this, lastGeneration] { return _isStopping || _generation != lastGeneration; });
+        --_sleepingWorkerCount;
+        if (_isStopping) {
+            return false;
         }
     }
+    lastGeneration = _generation;
+    return true;
 }
