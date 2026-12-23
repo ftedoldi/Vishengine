@@ -3,6 +3,7 @@
 #include "Editor/UI/EditorDragDrop.h"
 #include "Editor/UI/EditorTheme.h"
 #include "Editor/UI/EditorWidgets.h"
+#include "Core/Serialization/SceneFile.h"
 #include "Editor/EditorEvents.h"
 #include "Platform/Paths.h"
 
@@ -36,9 +37,22 @@ bool IsImageFile(const std::filesystem::path& path) {
     return HasExtension(path, {".png", ".jpg", ".jpeg", ".tga", ".bmp", ".hdr", ".psd", ".gif"});
 }
 
+const char* GetEntryHint(const std::filesystem::path& path, const bool isDirectory) {
+    if (isDirectory) {
+        return "\nDouble-click to open";
+    }
+    if (VE::Serialization::IsSceneFile(path)) {
+        return "\nDouble-click to open it in place of the scene";
+    }
+    return IsModelFile(path) ? "\nDouble-click or drag into the Scene to add it" : "";
+}
+
 std::pair<Icon, ImVec4> GetEntryIcon(const std::filesystem::path& path, const bool isDirectory) {
     if (isDirectory) {
         return {Icon::Folder, EditorTheme::Colors::Folder};
+    }
+    if (VE::Serialization::IsSceneFile(path)) {
+        return {Icon::World, EditorTheme::Colors::Accent};
     }
     if (IsModelFile(path)) {
         return {Icon::Model, EditorTheme::Colors::Mesh};
@@ -105,6 +119,7 @@ void ContentBrowserPanel::OnRender(entt::dispatcher& dispatcher, entt::registry&
 
         ImGui::EndTable();
     }
+    _drawOpenScenePopup(dispatcher);
 
     ImGui::End();
 }
@@ -255,12 +270,11 @@ void ContentBrowserPanel::_drawContents(entt::dispatcher& dispatcher) {
                           ImGui::GetColorU32(ImGuiCol_Text), label.c_str());
 
         if (hovered) {
-            ImGui::SetItemTooltip("%s%s", entry.Name.c_str(),
-                                  entry.IsDirectory ? "\nDouble-click to open" :
-                                  IsModelFile(entry.Path) ? "\nDouble-click or drag into the Scene to add it" : "");
+            ImGui::SetItemTooltip("%s%s", entry.Name.c_str(), GetEntryHint(entry.Path, entry.IsDirectory));
         }
 
         const bool isModel{!entry.IsDirectory && IsModelFile(entry.Path)};
+        const bool isScene{!entry.IsDirectory && VE::Serialization::IsSceneFile(entry.Path)};
         if (isModel) {
             EditorDragDrop::ModelSource(entry.Path);
         }
@@ -269,6 +283,8 @@ void ContentBrowserPanel::_drawContents(entt::dispatcher& dispatcher) {
                 navigateTarget = entry.Path;
             } else if (isModel) {
                 dispatcher.enqueue<EditorEvents::ImportModelRequestedEvent>({entry.Path});
+            } else if (isScene) {
+                _sceneToOpen = entry.Path;
             }
         }
 
@@ -276,6 +292,9 @@ void ContentBrowserPanel::_drawContents(entt::dispatcher& dispatcher) {
             _selectedPath = entry.Path;
             if (entry.IsDirectory && ImGui::MenuItem("Open")) {
                 navigateTarget = entry.Path;
+            }
+            if (isScene && ImGui::MenuItem("Open scene")) {
+                _sceneToOpen = entry.Path;
             }
             if (isModel && ImGui::MenuItem("Add to scene")) {
                 dispatcher.enqueue<EditorEvents::ImportModelRequestedEvent>({entry.Path});
@@ -346,4 +365,29 @@ void ContentBrowserPanel::_refreshIfNeeded(const bool force) {
         }
         return ToLower(a.Name) < ToLower(b.Name);
     });
+}
+
+void ContentBrowserPanel::_drawOpenScenePopup(entt::dispatcher& dispatcher) {
+    constexpr const char* popup{"Open Scene"};
+    if (!_sceneToOpen.empty() && !ImGui::IsPopupOpen(popup)) {
+        ImGui::OpenPopup(popup);
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+    if (!ImGui::BeginPopupModal(popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        return;
+    }
+    ImGui::Text("Open %s?", Paths::ToUtf8(_sceneToOpen.filename()).c_str());
+    ImGui::TextColored(EditorTheme::Colors::TextMuted, "What was not saved of the scene that is open is lost.");
+    const ImVec2 buttonSize{ImGui::GetFontSize() * 8.f, 0.f};
+    const bool isConfirmed{ImGui::Button("Open", buttonSize)};
+    ImGui::SameLine();
+    const bool isCanceled{ImGui::Button("Cancel", buttonSize) || ImGui::IsKeyPressed(ImGuiKey_Escape)};
+    if (isConfirmed) {
+        dispatcher.enqueue<EditorEvents::OpenSceneRequestedEvent>({_sceneToOpen});
+    }
+    if (isConfirmed || isCanceled) {
+        _sceneToOpen.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
 }

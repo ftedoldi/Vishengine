@@ -19,6 +19,8 @@
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Editor/EditorApplication.h"
+#include "Editor/EditorEvents.h"
+#include "Editor/Resources/OpenScene.h"
 #include "Platform/Paths.h"
 #include "DataStructures/Octree.h"
 #include "Platform/Profiler.h"
@@ -314,6 +316,36 @@ TEST_F(ApplicationTest, TheEditorAndTheGameStartWithASceneFile) {
     }
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
+}
+
+TEST_F(ApplicationTest, TheEditorSavesAndOpensWhatTheUserAsks) {
+    const TempDirectory directory{};
+    const auto path{directory.Path() / "Scenes" / "Level.scene"};
+    EditorApplication editor{};
+    auto& registry{editor.GetEngine().GetRegistry()};
+    auto& dispatcher{editor.GetEngine().GetDispatcher()};
+    const auto names{NamesOf(registry)};
+    dispatcher.enqueue<EditorEvents::SaveSceneRequestedEvent>({path});
+    Run(editor, std::chrono::milliseconds{200});
+    EXPECT_TRUE(std::filesystem::is_regular_file(path));
+    EXPECT_EQ(registry.ctx().get<OpenScene>().Path, path) << "the next time it is saved there";
+
+    registry.emplace<Name>(registry.create(), "Added after saving");
+    registry.ctx().get<SimulationSettings>().IsPaused = false;
+    dispatcher.enqueue<EditorEvents::OpenSceneRequestedEvent>({path});
+    glfwSetWindowShouldClose(editor.GetEngine().GetWindow().GetGLFWWindow(), GLFW_FALSE);
+    Run(editor, std::chrono::milliseconds{300});
+    EXPECT_EQ(NamesOf(registry), names);
+    EXPECT_TRUE(registry.ctx().get<SimulationSettings>().IsPaused);
+    EXPECT_TRUE(IsDefaultSceneVisible(editor));
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
+}
+
+TEST_F(ApplicationTest, ASceneThatIsBrokenIsNotTheOneThatIsSaved) {
+    const TempDirectory directory{};
+    EditorApplication editor{directory.Write("Broken.scene", "{ not a scene")};
+    EXPECT_TRUE(editor.GetEngine().GetRegistry().ctx().get<OpenScene>().Path.empty()) << "saving would write the default scene over it";
 }
 
 TEST_F(ApplicationTest, TheGameIsSeenFromTheCameraOfTheScene) {

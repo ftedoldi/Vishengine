@@ -191,9 +191,12 @@ class ContentBrowserPanelTest : public PanelTest {
 protected:
     void SetUp() override {
         Dispatcher.sink<EditorEvents::ImportModelRequestedEvent>().connect<&ContentBrowserPanelTest::OnImportRequested>(this);
+        Dispatcher.sink<EditorEvents::OpenSceneRequestedEvent>().connect<&ContentBrowserPanelTest::OnOpenRequested>(this);
     }
 
     void OnImportRequested(const EditorEvents::ImportModelRequestedEvent& event) { ImportRequests.push_back(event.ModelPath); }
+
+    void OnOpenRequested(const EditorEvents::OpenSceneRequestedEvent& event) { OpenRequests.push_back(event.ScenePath); }
 
     void Start() {
         Panel = std::make_unique<ContentBrowserPanel>(Assets.Path());
@@ -221,8 +224,34 @@ protected:
     TempDirectory Assets{};
     std::unique_ptr<ContentBrowserPanel> Panel{};
     std::vector<std::filesystem::path> ImportRequests{};
+    std::vector<std::filesystem::path> OpenRequests{};
 };
 
+}
+
+TEST_F(ContentBrowserPanelTest, DoubleClickingASceneAsksBeforeItIsOpened) {
+    const auto scene{Assets.Write("Level.scene", "{}")};
+    Start();
+    DoubleClickTile(scene);
+    EXPECT_THAT(OpenRequests, IsEmpty()) << "what was not saved would be lost";
+    auto* const popup{ImGuiHarness::TopPopup()};
+    ASSERT_NE(popup, nullptr);
+    Gui.Activate(ImGuiPath{popup}.Str("Open"));
+    Dispatcher.update();
+    EXPECT_THAT(OpenRequests, ElementsAre(scene));
+    EXPECT_EQ(ImGuiHarness::TopPopup(), nullptr);
+}
+
+TEST_F(ContentBrowserPanelTest, TheOpeningOfASceneCanBeCanceled) {
+    const auto scene{Assets.Write("Level.scene", "{}")};
+    Start();
+    DoubleClickTile(scene);
+    ASSERT_NE(ImGuiHarness::TopPopup(), nullptr);
+    Gui.Activate(ImGuiPath{ImGuiHarness::TopPopup()}.Str("Cancel"));
+    Gui.Frame(2);
+    Dispatcher.update();
+    EXPECT_THAT(OpenRequests, IsEmpty());
+    EXPECT_EQ(ImGuiHarness::TopPopup(), nullptr);
 }
 
 TEST_F(ContentBrowserPanelTest, ShowsTheContentsOfTheAssetsFolder) {

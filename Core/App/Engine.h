@@ -50,8 +50,9 @@ public:
      * \brief Loads the first scene: a scene file, or a model with the default lights. When it cannot be loaded, the
      *  default scene takes its place.
      * \param path The file of the scene or of the model, empty for the default scene.
+     * \return False when the file could not be loaded.
      */
-    void LoadScene(const std::filesystem::path& path);
+    bool LoadScene(const std::filesystem::path& path);
 
     /**
      * \brief Opens a scene file in place of the scene, which stays when the file cannot be read. Only between two

@@ -1,5 +1,6 @@
 #include "HierarchyPanel.h"
 
+#include "Camera/CameraFactory.h"
 #include "Components/Camera/ActiveCameraTag.h"
 #include "Components/Camera/Camera.h"
 #include "Components/DeadTag.h"
@@ -7,6 +8,7 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
+#include "Components/NotSavedTag.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/Transform.h"
@@ -29,12 +31,12 @@ namespace {
 
 using EditorWidgets::Icon;
 
-// Entities shown in the tree. Cameras and the mesh entities owned by mesh nodes are engine internals.
+// Entities shown in the tree. The camera of the editor is not of the scene, and the mesh entities belong to their node.
 bool IsDisplayable(const entt::registry& registry, const entt::entity entity) {
-    if (!registry.valid(entity) || registry.all_of<Camera>(entity)) {
+    if (!registry.valid(entity) || registry.all_of<NotSavedTag>(entity)) {
         return false;
     }
-    return registry.any_of<Name, MeshNode, PointLight, DirectionalLight>(entity);
+    return registry.any_of<Name, MeshNode, PointLight, DirectionalLight, Camera>(entity);
 }
 
 std::string GetDisplayName(const entt::registry& registry, const entt::entity entity) {
@@ -47,6 +49,9 @@ std::string GetDisplayName(const entt::registry& registry, const entt::entity en
     if (registry.all_of<DirectionalLight>(entity)) {
         return "Directional Light";
     }
+    if (registry.all_of<Camera>(entity)) {
+        return "Camera";
+    }
     return std::format("Entity {}", entt::to_integral(entity));
 }
 
@@ -56,6 +61,9 @@ std::pair<Icon, ImVec4> GetIcon(const entt::registry& registry, const entt::enti
     }
     if (registry.all_of<PointLight>(entity)) {
         return {Icon::PointLight, EditorTheme::Colors::Light};
+    }
+    if (registry.all_of<Camera>(entity)) {
+        return {Icon::Camera, EditorTheme::Colors::Camera};
     }
     if (registry.all_of<MeshNode>(entity)) {
         return {Icon::Mesh, EditorTheme::Colors::Mesh};
@@ -82,6 +90,7 @@ std::vector<entt::entity> CollectDisplayableEntities(const entt::registry& regis
     collect(registry.view<MeshNode>());
     collect(registry.view<PointLight>());
     collect(registry.view<DirectionalLight>());
+    collect(registry.view<Camera>());
 
     std::ranges::sort(entities, {}, [](const entt::entity entity) { return entt::to_integral(entity); });
     const auto duplicates{std::ranges::unique(entities)};
@@ -110,6 +119,22 @@ void ConnectAll(entt::registry& registry, HierarchyPanel* const panel, auto conn
     (connect(registry.template on_destroy<Components>(), panel), ...);
 }
 
+// Where the scene is seen from now, and as it is seen: what is on the screen is what the new camera shows.
+void CreateCamera(entt::registry& registry) {
+    const auto entity{registry.create()};
+    registry.emplace<Name>(entity, "Camera");
+    const auto activeCameras{registry.view<const ActiveCameraTag, const Camera, const WorldTransform>()};
+    if (activeCameras.begin() != activeCameras.end()) {
+        const auto [camera, worldTransform]{activeCameras.get(*activeCameras.begin())};
+        TransformUtils::AddTransform(registry, entity, worldTransform.Value);
+        // A copy: adding a camera may move the others.
+        CameraFactory::AddCamera(registry, entity, Camera{camera});
+    } else {
+        CameraFactory::AddCamera(registry, entity);
+    }
+    EditorSelection::Select(registry, entity);
+}
+
 void DrawCreateMenuItems(entt::registry& registry) {
     ImGui::TextDisabled("Create");
     ImGui::Separator();
@@ -133,6 +158,9 @@ void DrawCreateMenuItems(entt::registry& registry) {
         light.Diffuse = glm::vec3{0.5f};
         light.Specular = glm::vec3{0.5f};
         EditorSelection::Select(registry, entity);
+    }
+    if (ImGui::MenuItem("Camera")) {
+        CreateCamera(registry);
     }
     ImGui::Separator();
     // The physics objects go where the camera sees them: offset is in the space of the camera, which looks towards -Z.
@@ -403,14 +431,14 @@ void HierarchyPanel::_observe(entt::registry& registry) {
     _stopObserving();
     _observedRegistry = &registry;
     _isSceneDirty = true;
-    ConnectAll<Name, MeshNode, PointLight, DirectionalLight, Camera, Relationship>(registry, this, [](auto sink, HierarchyPanel* const panel) {
+    ConnectAll<Name, MeshNode, PointLight, DirectionalLight, Camera, NotSavedTag, Relationship>(registry, this, [](auto sink, HierarchyPanel* const panel) {
         sink.template connect<&HierarchyPanel::_onSceneChanged>(panel);
     });
 }
 
 void HierarchyPanel::_stopObserving() {
     if (_observedRegistry) {
-        ConnectAll<Name, MeshNode, PointLight, DirectionalLight, Camera, Relationship>(*_observedRegistry, this, [](auto sink, HierarchyPanel* const panel) {
+        ConnectAll<Name, MeshNode, PointLight, DirectionalLight, Camera, NotSavedTag, Relationship>(*_observedRegistry, this, [](auto sink, HierarchyPanel* const panel) {
             sink.disconnect(panel);
         });
         _observedRegistry = nullptr;

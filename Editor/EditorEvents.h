@@ -18,4 +18,24 @@ struct ImportModelRequestedEvent {
     std::filesystem::path ModelPath{};
 };
 
+/**
+ * \brief The user asked to open a scene in place of the one that is edited.
+ */
+struct OpenSceneRequestedEvent {
+    /**
+     * \brief The file of the scene.
+     */
+    std::filesystem::path ScenePath{};
+};
+
+/**
+ * \brief The user asked to save the scene.
+ */
+struct SaveSceneRequestedEvent {
+    /**
+     * \brief The file to save it in, which may be there already.
+     */
+    std::filesystem::path ScenePath{};
+};
+
 }

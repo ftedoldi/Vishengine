@@ -89,7 +89,7 @@ void Engine::Run(std::move_only_function<void()> frame) {
 
 #pragma region Scene
 
-void Engine::LoadScene(const std::filesystem::path& path) {
+bool Engine::LoadScene(const std::filesystem::path& path) {
     const bool isScene{VE::Serialization::IsSceneFile(path)};
     const bool isLoaded{!path.empty() && (isScene ? OpenScene(path) : ImportModel(path))};
     if (!isLoaded) {
@@ -106,6 +106,7 @@ void Engine::LoadScene(const std::filesystem::path& path) {
         _addDefaultLights();
     }
     _transformSystem.Init(_registry);
+    return isLoaded || path.empty();
 }
 
 bool Engine::OpenScene(const std::filesystem::path& scenePath) {

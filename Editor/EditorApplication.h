@@ -16,9 +16,9 @@ class EditorApplication {
 public:
     /**
      * \brief Opens the window and loads the scene. The simulation is paused until the user starts it.
-     * \param modelPath The file of the model to edit, empty for the default scene.
+     * \param scenePath The file of the scene, or of a model to begin one with, empty for the default scene.
      */
-    explicit EditorApplication(const std::filesystem::path& modelPath = {});
+    explicit EditorApplication(const std::filesystem::path& scenePath = {});
 
     EditorApplication(const EditorApplication&) = delete;
 
@@ -40,6 +40,10 @@ private:
     void _tick();
 
     void _onImportModelRequested(const EditorEvents::ImportModelRequestedEvent& importModelRequestedEvent);
+
+    void _onOpenSceneRequested(const EditorEvents::OpenSceneRequestedEvent& openSceneRequestedEvent);
+
+    void _onSaveSceneRequested(const EditorEvents::SaveSceneRequestedEvent& saveSceneRequestedEvent);
 
     // Declared first so it is destroyed last: the user interface needs the window and the device.
     Engine _engine{};

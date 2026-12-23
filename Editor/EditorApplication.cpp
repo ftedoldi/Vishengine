@@ -5,9 +5,11 @@
 #include "Core/Log.h"
 #include "Core/Reflection/RegistryBindings.h"
 #include "Core/Factories/RenderTargetFactory.h"
+#include "Core/Serialization/SceneFile.h"
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Editor/EditorCameraFactory.h"
 #include "Editor/EditorViewports.h"
+#include "Editor/Resources/OpenScene.h"
 #include "Editor/Resources/PendingSelection.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/Resources/ViewportClick.h"
@@ -19,11 +21,12 @@
 #include "Resources/SimulationSettings.h"
 #include "ScopedTimer.h"
 
-EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
+EditorApplication::EditorApplication(const std::filesystem::path& scenePath) {
     auto& registry{_engine.GetRegistry()};
     registry.ctx().emplace<ScenePanelInputState>();
     registry.ctx().emplace<PendingSelection>();
     registry.ctx().emplace<ViewportClick>();
+    registry.ctx().emplace<OpenScene>();
 
     const auto& window{_engine.GetWindow()};
     const auto aspectRatio{static_cast<float>(window.GetWidth()) / static_cast<float>(window.GetHeight())};
@@ -32,7 +35,10 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     RenderTargetFactory::CreateView(registry, camera, _engine.GetMainFramebuffer(), {RenderLayer::DebugLines});
     const EditorViewports viewports{.Scene = _engine.GetMainFramebuffer(), .CullingDebug = _engine.AddViewportFramebuffer()};
 
-    _engine.LoadScene(modelPath);
+    // Not the file when the default scene took its place: saving would write that one over it.
+    if (_engine.LoadScene(scenePath) && VE::Serialization::IsSceneFile(scenePath)) {
+        registry.ctx().get<OpenScene>().Path = scenePath;
+    }
     // The scene is edited first: the simulation starts with Play.
     registry.ctx().get<SimulationSettings>().IsPaused = true;
     // The ropes and the loose particles are only drawn with debug lines, for now.
@@ -45,6 +51,8 @@ EditorApplication::EditorApplication(const std::filesystem::path& modelPath) {
     SpatialSystem::Init(registry);
 
     _engine.GetDispatcher().sink<EditorEvents::ImportModelRequestedEvent>().connect<&EditorApplication::_onImportModelRequested>(this);
+    _engine.GetDispatcher().sink<EditorEvents::OpenSceneRequestedEvent>().connect<&EditorApplication::_onOpenSceneRequested>(this);
+    _engine.GetDispatcher().sink<EditorEvents::SaveSceneRequestedEvent>().connect<&EditorApplication::_onSaveSceneRequested>(this);
     _guiDrawer = std::make_unique<GUIDrawer>(_engine.GetDevice(), _engine.GetSwapchain(), window.GetGLFWWindow(), &_engine.GetFramebuffers(), viewports,
                                              Paths::GetAssetsDirectory());
 }
@@ -95,5 +103,24 @@ void EditorApplication::_tick() {
 void EditorApplication::_onImportModelRequested(const EditorEvents::ImportModelRequestedEvent& importModelRequestedEvent) {
     if (_engine.ImportModel(importModelRequestedEvent.ModelPath)) {
         Log::Info("Added {} to the scene", Paths::ToUtf8(importModelRequestedEvent.ModelPath.filename()));
+    }
+}
+
+void EditorApplication::_onOpenSceneRequested(const EditorEvents::OpenSceneRequestedEvent& openSceneRequestedEvent) {
+    const auto& path{openSceneRequestedEvent.ScenePath};
+    if (_engine.OpenScene(path)) {
+        auto& context{_engine.GetRegistry().ctx()};
+        context.get<OpenScene>().Path = path;
+        // As at the start: it is edited first.
+        context.get<SimulationSettings>().IsPaused = true;
+        Log::Info("Opened {}", Paths::ToUtf8(path.filename()));
+    }
+}
+
+void EditorApplication::_onSaveSceneRequested(const EditorEvents::SaveSceneRequestedEvent& saveSceneRequestedEvent) {
+    const auto& path{saveSceneRequestedEvent.ScenePath};
+    if (_engine.SaveScene(path)) {
+        _engine.GetRegistry().ctx().get<OpenScene>().Path = path;
+        Log::Info("Saved {}", Paths::ToUtf8(path.filename()));
     }
 }

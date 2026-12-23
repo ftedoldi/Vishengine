@@ -10,8 +10,8 @@
 #include <vector>
 
 /**
- * \brief Browses the folder of the assets. A double click opens a folder, or adds a model to the scene. A model can
- *  also be dragged into the scene panel.
+ * \brief Browses the folder of the assets. A double click opens a folder or a scene, or adds a model to the scene. A
+ *  model can also be dragged into the scene panel.
  */
 class ContentBrowserPanel final : public IPanel {
 public:
@@ -36,6 +36,9 @@ private:
 
     void _drawContents(entt::dispatcher& dispatcher);
 
+    // Asks before the scene that is edited goes.
+    void _drawOpenScenePopup(entt::dispatcher& dispatcher);
+
     const std::vector<std::filesystem::path>& _getSubdirectories(const std::filesystem::path& directory);
 
     void _navigateTo(const std::filesystem::path& directory);
@@ -48,6 +51,9 @@ private:
     std::filesystem::path _currentDirectory{};
 
     std::filesystem::path _selectedPath{};
+
+    // The one that the user is asked about, empty when they are not.
+    std::filesystem::path _sceneToOpen{};
 
     std::vector<Entry> _entries{};
 

@@ -12,6 +12,7 @@
 #include "Editor/Panels/Debug/ProfilerPanel.h"
 #include "Editor/Panels/ScenePanel.h"
 #include "Editor/Panels/ToolbarPanel.h"
+#include "Editor/UI/SceneFileMenu.h"
 
 #include <entt/entt.hpp>
 #include <filesystem>
@@ -49,6 +50,8 @@ private:
     void _drawAboutPopup();
 
     EditorState _editorState{};
+
+    SceneFileMenu _sceneFileMenu;
 
     ToolbarPanel _toolbar;
     HierarchyPanel _hierarchy{};

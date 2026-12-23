@@ -29,6 +29,7 @@
 #include "Editor/Panels/ScenePanel.h"
 #include "Editor/ImGuiVulkanBackend.h"
 #include "Editor/ImageTextures.h"
+#include "Editor/Resources/OpenScene.h"
 #include "Editor/Resources/ScenePanelInputState.h"
 #include "Editor/EditorEvents.h"
 #include "Events/ApplicationEvents.h"
@@ -72,6 +73,7 @@ protected:
 
         Dispatcher.sink<ApplicationEvents::ExitRequestedEvent>().connect<&EditorTest::OnExitRequested>(this);
         Dispatcher.sink<EditorEvents::ImportModelRequestedEvent>().connect<&EditorTest::OnImportRequested>(this);
+        Dispatcher.sink<EditorEvents::SaveSceneRequestedEvent>().connect<&EditorTest::OnSaveRequested>(this);
     }
 
     void TearDown() override {
@@ -85,6 +87,7 @@ protected:
 
     void OnExitRequested(const ApplicationEvents::ExitRequestedEvent&) { ++ExitRequests; }
     void OnImportRequested(const EditorEvents::ImportModelRequestedEvent& event) { ImportRequests.push_back(event.ModelPath); }
+    void OnSaveRequested(const EditorEvents::SaveSceneRequestedEvent& event) { SaveRequests.push_back(event.ScenePath); }
 
     glm::ivec2 ViewportSize(const Handle<Framebuffer> framebuffer) { return Registry.ctx().emplace<ViewportSizes>().Sizes[framebuffer]; }
 
@@ -119,6 +122,7 @@ protected:
     VkFormat ColorFormat{VE::Vulkan::ToVulkan(VE::RenderFormats::Color)};
 
     std::vector<std::filesystem::path> ImportRequests{};
+    std::vector<std::filesystem::path> SaveRequests{};
     int ExitRequests{};
 };
 
@@ -687,6 +691,47 @@ TEST_F(EditorLayerTest, ExitIsRequestedFromTheFileMenu) {
     Gui.ChooseMainMenuItem("File", "Exit");
     Dispatcher.update();
     EXPECT_EQ(ExitRequests, 1);
+}
+
+TEST_F(EditorLayerTest, ASceneWithAFileIsSavedInIt) {
+    Registry.ctx().emplace<OpenScene>().Path = "Level.scene";
+    Gui.ChooseMainMenuItem("File", "Save Scene");
+    Dispatcher.update();
+    EXPECT_THAT(SaveRequests, testing::ElementsAre("Level.scene"));
+    EXPECT_EQ(ImGuiHarness::TopPopup(), nullptr);
+}
+
+TEST_F(EditorLayerTest, ASceneWithoutAFileAsksForItsName) {
+    Gui.ChooseMainMenuItem("File", "Save Scene");
+    Gui.Frame(2);
+    auto* const popup{ImGuiHarness::TopPopup()};
+    ASSERT_NE(popup, nullptr);
+    Gui.EnterText(ImGuiPath{popup}.Str("##Name"), "First level");
+    Gui.Frame(2);
+    if (ImGuiHarness::TopPopup()) {
+        Gui.Activate(ImGuiPath{popup}.Str("Save"));
+    }
+    Dispatcher.update();
+    EXPECT_THAT(SaveRequests, testing::ElementsAre(Assets.Path() / "Scenes" / "First level.scene"));
+}
+
+TEST_F(EditorLayerTest, ASceneIsNotSavedWithoutAName) {
+    Gui.ChooseMainMenuItem("File", "Save Scene As...");
+    Gui.Frame(2);
+    ASSERT_NE(ImGuiHarness::TopPopup(), nullptr);
+    Gui.Activate(ImGuiPath{ImGuiHarness::TopPopup()}.Str("Save"));
+    Dispatcher.update();
+    EXPECT_THAT(SaveRequests, testing::IsEmpty());
+}
+
+TEST_F(EditorLayerTest, TheKeyboardSavesTheScene) {
+    Registry.ctx().emplace<OpenScene>().Path = "Level.scene";
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, true);
+    Gui.PressKey(ImGuiKey_S);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, false);
+    Gui.Frame(2);
+    Dispatcher.update();
+    EXPECT_THAT(SaveRequests, testing::ElementsAre("Level.scene"));
 }
 
 TEST_F(EditorLayerTest, TheProfilerIsShownFromTheDebugMenu) {

@@ -1,4 +1,6 @@
+#include "Camera/CameraFactory.h"
 #include "Components/BoundingBox.h"
+#include "Components/Camera/ActiveCameraTag.h"
 #include "Components/Camera/Camera.h"
 #include "Components/MeshNode.h"
 #include "Components/Relationship.h"
@@ -7,6 +9,7 @@
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/Transform.h"
 #include "Editor/UI/EditorTheme.h"
+#include "Support/GlmTesting.h"
 #include "Support/ImGuiHarness.h"
 #include "Support/PanelTest.h"
 #include "Support/SceneTesting.h"
@@ -15,6 +18,7 @@
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Name.h"
+#include "Components/NotSavedTag.h"
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Components/Physics/PlaneCollider.h"
@@ -91,7 +95,14 @@ TEST_F(HierarchyPanelTest, ShowsNamedEntitiesMeshNodesAndLights) {
     EXPECT_TRUE(IsShown(RootRow(light)));
 }
 
-TEST_F(HierarchyPanelTest, HidesCamerasMeshEntitiesAndInternalEntities) {
+TEST_F(HierarchyPanelTest, ShowsTheCamerasOfTheScene) {
+    const auto camera{Registry.create()};
+    CameraFactory::AddCamera(Registry, camera);
+    Start();
+    EXPECT_TRUE(IsShown(RootRow(camera)));
+}
+
+TEST_F(HierarchyPanelTest, HidesTheCameraOfTheEditorMeshEntitiesAndInternalEntities) {
     const auto camera{SceneTesting::MakeActiveEditorCamera(Registry)};
     Registry.emplace<Name>(camera, "Camera");
     const auto node{MakeNamed("Node")};
@@ -221,6 +232,18 @@ TEST_F(HierarchyPanelTest, CreatesADirectionalLight) {
     ASSERT_TRUE(Registry.valid(entity));
     EXPECT_TRUE((Registry.all_of<DirectionalLight, RelativeTransform, WorldTransform, TransformDirtyFlag, Relationship, ViewTransform, Projection>(entity)));
     EXPECT_GT(Registry.get<DirectionalLight>(entity).Diffuse.r, 0.f);
+}
+
+TEST_F(HierarchyPanelTest, CreatesACameraWhereTheSceneIsSeenFrom) {
+    const auto editorCamera{SceneTesting::MakeActiveEditorCamera(Registry, {0.f, 0.f, 10.f})};
+    TransformSystem{}.Update(Registry);
+    Start();
+    Create("Camera");
+    const auto camera{Selected()};
+    ASSERT_TRUE(Registry.valid(camera));
+    EXPECT_VEC3_NEAR(Registry.get<RelativeTransform>(camera).Value.Position, glm::vec3(0.f, 0.f, 10.f), 0.f);
+    EXPECT_EQ(Registry.get<Camera>(camera).FovDegrees, Registry.get<Camera>(editorCamera).FovDegrees);
+    EXPECT_FALSE((Registry.any_of<NotSavedTag, ActiveCameraTag>(camera))) << "it is of the scene";
 }
 
 TEST_F(HierarchyPanelTest, CreatesARopeInFrontOfTheCamera) {
@@ -492,13 +515,13 @@ TEST_F(HierarchyPanelTest, SearchResultsFollowTheScene) {
     EXPECT_FALSE(IsShown(ResultRow(added, "Door")));
 }
 
-TEST_F(HierarchyPanelTest, AnEntityHiddenByACameraComponentIsFollowed) {
+TEST_F(HierarchyPanelTest, AnEntityThatIsNotOfTheSceneIsFollowed) {
     const auto entity{MakeNamed("Entity")};
     Start();
-    Registry.emplace<Camera>(entity);
+    Registry.emplace<NotSavedTag>(entity);
     Gui.Frame(2);
     EXPECT_FALSE(IsShown(RootRow(entity)));
-    Registry.remove<Camera>(entity);
+    Registry.remove<NotSavedTag>(entity);
     Gui.Frame(2);
     EXPECT_TRUE(IsShown(RootRow(entity)));
 }

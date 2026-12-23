@@ -62,7 +62,8 @@ void ControlRow(const char* const action, const char* const keys) {
 
 EditorLayer::EditorLayer(const FramebufferStore* const framebuffers, ImageTextures* const textures, const EditorViewports& viewports,
                          const std::filesystem::path& assetsRoot)
-    : _toolbar{_editorState},
+    : _sceneFileMenu{assetsRoot},
+      _toolbar{_editorState},
       _scene{framebuffers, textures, viewports.Scene, _editorState},
       _contentBrowser{assetsRoot},
       _debugFramebufferPanel{framebuffers, textures, viewports.CullingDebug} {}
@@ -95,6 +96,7 @@ void EditorLayer::OnRender(entt::dispatcher& dispatcher, entt::registry& registr
     _debugFramebufferPanel.Update(registry);
     renderPanel(_profiler);
 
+    _sceneFileMenu.Update(dispatcher, registry);
     _drawControlsWindow();
     _drawAboutPopup();
 }
@@ -108,6 +110,8 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
     }
 
     if (ImGui::BeginMenu("File")) {
+        _sceneFileMenu.DrawItems(dispatcher, registry);
+        ImGui::Separator();
         if (ImGui::MenuItem("Exit", "Alt+F4")) {
             dispatcher.enqueue<ApplicationEvents::ExitRequestedEvent>();
         }
@@ -239,6 +243,8 @@ void EditorLayer::_drawControlsWindow() {
             ControlRow("World / local space", "T");
             ControlRow("Snap while dragging", "Hold Ctrl");
             ControlRow("Delete selection", "Del");
+            ControlRow("Save the scene", "Ctrl + S");
+            ControlRow("Open a scene", "Double-click it in the Content Browser");
             ControlRow("Add a model to the scene", "Drag it from the Content Browser, or double-click it");
             ImGui::EndTable();
         }
