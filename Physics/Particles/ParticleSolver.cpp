@@ -1,6 +1,8 @@
 #include "ParticleSolver.h"
 
 #include "Core/ThreadUtils.h"
+#include "Physics/Constraints/ConstraintConstants.h"
+#include "Physics/Contacts/ContactSubstep.h"
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 
 #include <glm/common.hpp>
@@ -19,7 +21,8 @@ constexpr std::size_t ConstraintChunkSize{256};
 
 }
 
-ParticleSolver::ParticleSolver(const ParticleSolverSettings settings, ThreadPool* const threadPool) : _settings{settings}, _threadPool{threadPool}, _contactFinder{threadPool}, _contactSolver{threadPool} {}
+ParticleSolver::ParticleSolver(const ParticleSolverSettings settings, ThreadPool* const threadPool)
+    : _settings{settings}, _threadPool{threadPool}, _contactFinder{threadPool}, _contactSolver{threadPool} {}
 
 #pragma region Particles
 

@@ -86,7 +86,7 @@ void TransformSystem::Update(entt::registry& registry) {
 template<typename Function>
     requires std::invocable<const Function&, std::size_t, std::size_t, TransformSystem::ChunkOutput&>
 void TransformSystem::_forEachChunk(const std::size_t count, const Function& function) {
-    for (auto& [entities, changedMeshes] : VE::ThreadUtils::CollectFromChunks(_threadPool, count, ChunkSize, _chunkOutputs, function)) {
+    for (auto& [entities, _] : VE::ThreadUtils::CollectFromChunks(_threadPool, count, ChunkSize, _chunkOutputs, function)) {
         _updatedEntities.insert(_updatedEntities.end(), entities.begin(), entities.end());
         entities.clear();
     }

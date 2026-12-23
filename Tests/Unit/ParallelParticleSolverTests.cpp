@@ -7,6 +7,7 @@
 #include "Physics/Colliders/Solid.h"
 #include "Physics/Colliders/TriangleBvh.h"
 #include "Physics/Particles/ParticleSolver.h"
+#include "Physics/Particles/ParticleSolverSettings.h"
 
 #include <glm/geometric.hpp>
 #include <glm/vec2.hpp>

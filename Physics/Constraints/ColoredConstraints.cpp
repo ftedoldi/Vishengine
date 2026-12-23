@@ -18,8 +18,6 @@ std::span<const DistanceConstraint> ConstraintsByColor::GetColor(const uint32_t 
     return Constraints.subspan(ColorStarts[color], ColorStarts[color + 1] - ColorStarts[color]);
 }
 
-#pragma region Constraints
-
 ConstraintRange ColoredConstraints::Add(const std::span<const DistanceConstraint> constraints, const std::span<const float> inverseMasses) {
     if (constraints.empty()) {
         return {};
@@ -70,10 +68,6 @@ ConstraintsByColor ColoredConstraints::SortByColor() {
     return {.Constraints = _sorted, .ColorStarts = _colorStarts, .WasSortedNow = true};
 }
 
-#pragma endregion
-
-#pragma region Getters
-
 std::span<const DistanceConstraint> ColoredConstraints::Get() const {
     return _constraints;
 }
@@ -91,5 +85,3 @@ uint32_t ColoredConstraints::GetColorCount() const {
     }
     return count;
 }
-
-#pragma endregion

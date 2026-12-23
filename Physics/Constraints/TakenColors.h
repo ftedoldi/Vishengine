@@ -8,8 +8,8 @@
 #include <vector>
 
 /**
- * \brief The colors that are taken at each particle. What moves two particles takes one that is free at both, so two of a
- *  color do not move the same particle, but for the serial color. See Docs/Physics.md.
+ * \brief The colors that are taken at each particle. What moves two particles takes one that is free at both, so two of
+ *  a color do not move the same particle, but for the serial color. See Docs/Physics.md.
  */
 class TakenColors {
 public:

@@ -84,8 +84,8 @@ struct ContactBounce {
 
     /**
      * \brief Finds how fast the two sides of a contact have to go apart.
-     * \param speedBefore How fast they were going apart before the contact pushed them, in meters per second. Less than 0
-     *  when they were getting closer.
+     * \param speedBefore How fast they were going apart before the contact pushed them, in meters per second. Less than
+     *  0 when they were getting closer.
      * \return The speed along the normal of the contact, in meters per second.
      */
     [[nodiscard]] float FindSpeedAfter(float speedBefore) const;

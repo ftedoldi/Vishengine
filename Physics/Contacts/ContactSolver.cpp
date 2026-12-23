@@ -20,7 +20,7 @@ void ContactSolver::Solve(const ContactParticles particles, const MovingPlanes& 
 }
 
 void ContactSolver::SolveVelocities(const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses, const ParticleSolverSettings& settings,
-                                    const float substepSeconds) {
+                                    const float substepSeconds) const {
     const ContactBounce bounce{.Restitution = settings.Restitution, .RestingSpeed = VE::GravityLimits::FindRestingSpeed(settings.Gravity, substepSeconds)};
     _pairs.SolveVelocities(velocities, inverseMasses, bounce);
     _colliders.SolveVelocities(velocities, bounce);

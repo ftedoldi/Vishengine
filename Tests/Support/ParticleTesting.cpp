@@ -1,5 +1,7 @@
 #include "ParticleTesting.h"
 
+#include "Physics/Constraints/DistanceConstraint.h"
+
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
 

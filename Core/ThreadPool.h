@@ -32,8 +32,6 @@ public:
 
     ThreadPool& operator=(ThreadPool&&) = delete;
 
-#pragma region Getters
-
     /**
      * \brief Tells how many threads run a loop.
      * \return The number of threads, with the one that starts the loop.
@@ -45,8 +43,6 @@ public:
      * \return The number of threads, from 1 to 8.
      */
     [[nodiscard]] static std::size_t GetDefaultThreadCount();
-
-#pragma endregion
 
     /**
      * \brief Runs a loop in chunks, in any order and in several threads, and returns when they are all done. A loop

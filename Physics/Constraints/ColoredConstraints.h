@@ -41,8 +41,6 @@ struct ConstraintsByColor {
  */
 class ColoredConstraints {
 public:
-#pragma region Constraints
-
     /**
      * \brief Adds constraints, and gives each a color that it keeps.
      * \param constraints The constraints to add. Their particles exist.
@@ -70,10 +68,6 @@ public:
      */
     [[nodiscard]] ConstraintsByColor SortByColor();
 
-#pragma endregion
-
-#pragma region Getters
-
     /**
      * \brief Tells which constraints there are.
      * \return The constraint of each place. In a free place there is one of a particle with itself. Valid until
@@ -93,8 +87,6 @@ public:
      * \return One more than the largest color of a constraint, 0 when no constraint has one.
      */
     [[nodiscard]] uint32_t GetColorCount() const;
-
-#pragma endregion
 
 private:
     // A single array: all the fields of a constraint are always used together.

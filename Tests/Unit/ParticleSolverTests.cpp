@@ -3,21 +3,29 @@
 #include "Support/GlmTesting.h"
 #include "Support/ParticleTesting.h"
 
-#include "Physics/Constraints/ConstraintConstants.h"
-#include "Physics/Particles/ParticleSolver.h"
+#include "DataStructures/Plane.h"
+#include "Physics/Colliders/Solid.h"
 #include "Physics/Colliders/TriangleBvh.h"
+#include "Physics/Constraints/ConstraintConstants.h"
+#include "Physics/Constraints/DistanceConstraint.h"
 #include "Physics/Particles/ParticleCollision.h"
+#include "Physics/Particles/ParticleRange.h"
+#include "Physics/Particles/ParticleSolver.h"
+#include "Physics/Particles/ParticleSolverSettings.h"
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 
 #include <glm/ext/scalar_constants.hpp>
 #include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <random>
 #include <span>
+#include <utility>
 #include <vector>
 
 using ParticleTesting::AddBlock;

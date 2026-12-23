@@ -17,7 +17,8 @@ class StoppableParticles {
 public:
     /**
      * \brief Makes it, with no particles.
-     * \param threadPool The threads that share the particles, null to do everything in the calling thread. It outlives this.
+     * \param threadPool The threads that share the particles, null to do everything in the calling thread. It outlives
+     *  this.
      */
     explicit StoppableParticles(ThreadPool* threadPool = nullptr);
 

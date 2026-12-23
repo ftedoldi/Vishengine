@@ -22,8 +22,8 @@ class ContactSolver {
 public:
     /**
      * \brief Makes the solver.
-     * \param threadPool The threads that share the contacts, null to do everything in the calling thread. It outlives the
-     *  solver.
+     * \param threadPool The threads that share the contacts, null to do everything in the calling thread. It outlives
+     *  the solver.
      */
     explicit ContactSolver(ThreadPool* threadPool = nullptr);
 
@@ -54,7 +54,7 @@ public:
      * \param substepSeconds The time that passes in the substep, in seconds.
      */
     void SolveVelocities(std::span<glm::vec3> velocities, std::span<const float> inverseMasses, const ParticleSolverSettings& settings,
-                         float substepSeconds);
+                         float substepSeconds) const;
 
 private:
     PairContactSolver _pairs;
