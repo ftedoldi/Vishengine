@@ -95,6 +95,16 @@ TEST(Architecture, TheThreadsDoNotKnowWhatTheyRun) {
     }
 }
 
+TEST(Architecture, OnlyTheSceneFilesKnowTheirLibrary) {
+    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Core", "Debug", "Editor", "Platform", "Resources", "Systems"})};
+    ASSERT_FALSE(files.empty());
+    for (const auto& file : files) {
+        if (file.Path.parent_path().filename() != "Serialization") {
+            file.Forbid(R"(yyjson)", "A scene is written and read by Core/Serialization/: the rest does not know that it is JSON.");
+        }
+    }
+}
+
 TEST(Architecture, SystemsDoNotDispatchEvents) {
     for (const auto& file : ReadSystems()) {
         file.Forbid(R"(entt::dispatcher|\.trigger\s*[<(])", "A dispatched event is a hidden call: use components and resources.");

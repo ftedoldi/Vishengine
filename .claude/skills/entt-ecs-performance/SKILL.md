@@ -23,6 +23,7 @@ The engine is for a huge number of simple things. The architecture comes first a
 - **Many threads for the physics on the CPU**: by colors, inside one step, and not by groups of objects that do not touch each other: a pile is a single group. Loops that are too short stay in one thread, so a single small cloth gains nothing, and loses nothing.
 - **The physics on the GPU** costs about the same whatever it simulates, until there is a lot. One small cloth is faster on the CPU, a few are not.
 - **Particles that have nothing to touch must not search.** Every large win in the contacts came from leaving them out, not from a faster search.
+- **Saving and loading a scene as text by name** is a matter of milliseconds for thousands of entities, and a real scene waits for its models: a binary format is not worth it for speed.
 - **On hold, by the user's decision**: a list of the neighbors of each particle made once in a step on the GPU, and splitting the masses in the contacts. Both are described in the notes: do not propose them unasked.
 
 ## Loops and data

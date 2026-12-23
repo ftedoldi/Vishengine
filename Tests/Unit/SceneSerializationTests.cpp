@@ -197,6 +197,21 @@ TEST_F(SceneSerializationTest, DoesNotWriteWhatHasNothingToSave) {
     EXPECT_EQ(Loaded.view<entt::entity>().size(), 0u);
 }
 
+TEST_F(SceneSerializationTest, EveryFieldThatTheEngineRegistersCanBeWritten) {
+    // Only the ones of the engine: Hoard has one that cannot.
+    entt::meta_reset();
+    VE::Reflection::RegisterEngineComponents();
+    Scene.ctx().emplace<PhysicsSettings>();
+    std::size_t count{0};
+    for (auto&& [_, type] : entt::resolve()) {
+        // An entity for each: some cannot be together.
+        count += VE::Reflection::Add(Scene, Scene.create(), type) ? 1 : 0;
+    }
+    EXPECT_GT(count, 10u);
+    static_cast<void>(Write());
+    EXPECT_EQ(LogTesting::Messages(LogLevel::Warning), std::vector<std::string>{}) << "a field of a new type needs its place in FieldValues.cpp, or to be derived";
+}
+
 TEST_F(SceneSerializationTest, SaysWhichFieldCannotBeWrittenAndWritesTheOthers) {
     Scene.emplace<Hoard>(Scene.create(), Hoard{.Weight = 9.f});
     const auto text{Write()};

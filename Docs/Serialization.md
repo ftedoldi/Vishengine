@@ -74,6 +74,20 @@ The entity stays the owner of the rest: it can be moved, renamed, put under anot
 
 A mesh collider can be added to an entity that has a `ModelNode` and no meshes yet: in a file it comes before they are made.
 
+## The components of a game
+
+A game registers its components after it made its `Engine`, and before it loads a scene:
+
+    VE::Reflection::RegisterComponent<Creature>();
+
+From then on a scene has them as those of the engine, with no other line: the writer and the reader know no type of
+component. A field can be a `bool`, a `float`, a whole number of 32 bits, a vector of `glm`, a rotation, a text, an enum, an
+entity, or a struct registered with `RegisterFields` (`Core/Serialization/FieldValues.cpp`). A field of another type is not saved, and
+the log says it at every saving. A new type of value needs one function that writes it, one that reads it, and its name in one list.
+
+A program that does not have a component skips it with a warning: the editor of the engine can open the scene of a game, but
+what it saves is without the components of the game. The editor of a game registers them too.
+
 ## What is not saved: the state of the simulation
 
 The particles of a cloth or a rope are made again by the physics, at rest where their entity is, as "Make again" does.

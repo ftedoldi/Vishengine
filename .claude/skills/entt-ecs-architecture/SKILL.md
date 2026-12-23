@@ -106,6 +106,19 @@ Before adding a state, check whether it already exists.
 - An asset that changes shape keeps its place in the shared buffers, and who has a copy of its bounds notices.
 - In systems a resource is looked up, not assumed, unless it is guaranteed. Adding a resource may move the others: do it before taking pointers.
 
+## Saving a scene
+
+- **What is saved is what whoever made the scene decided**: descriptions, not what the systems compute from them. The world transforms, the particles, the meshes, the shadow maps are made again. The state of a simulation is a saved game, which is another thing, and was not needed yet.
+- **A type is saved because it is registered**, and the code that saves knows no type. The engine and the game register theirs in the same way.
+- **By name, in text**: a file outlives the changes of the components, can be corrected by hand, and shows its changes in version control. So the order of what is written never depends on the run of the program, and a scene that is opened and saved again gives the same file.
+- **Never the same thing twice**: of two values that can disagree, one is saved and the other is derived from it, and is marked so in the description. Of the hierarchy, only the parents.
+- **Loading a component is adding it as the editor adds it, then changing it.** The factories stay the only ones that know what else the entity needs, a missing field is what it would be in a new component, and no operation is needed only for loading.
+- **Entities are numbered in the file**, and every reference to an entity is translated. The identifiers of the registry mean nothing in another run.
+- **An asset is a path and a name inside its file**, never a copy, never a position in a list that a new export changes. What is not found leaves its entity in place, with what it was looking for.
+- **A mistake in a file skips the smallest thing, says it, and goes on; a file that is not a scene changes nothing.** The values are brought inside the limits that the editor keeps. The same when saving: one field that cannot be written does not cost the rest.
+- **What the application makes for itself is marked**, so that it is neither saved nor taken away when another scene is opened: the camera of the editor.
+- What a scene decides and is on no entity (the gravity) is a resource that is registered as saved. What belongs to the program (whether it is paused, the wait for the display) is not.
+
 ## Physics: the decisions
 
 The details, the measurements and the papers are in the physics document: read it before touching the solvers.

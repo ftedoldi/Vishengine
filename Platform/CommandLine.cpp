@@ -13,18 +13,18 @@
 
 #include "CommandLine.h"
 
-std::filesystem::path CommandLine::GetModelPath([[maybe_unused]] const int argc, [[maybe_unused]] const char* const* const argv) {
+std::filesystem::path CommandLine::GetScenePath([[maybe_unused]] const int argc, [[maybe_unused]] const char* const* const argv) {
 #if defined(_WIN32)
     // argv is in the ANSI code page, which cannot represent every file name.
-    std::filesystem::path modelPath{};
+    std::filesystem::path scenePath{};
     int argumentCount{0};
     if (auto* const arguments{CommandLineToArgvW(GetCommandLineW(), &argumentCount)}) {
         if (argumentCount > 1) {
-            modelPath = arguments[1];
+            scenePath = arguments[1];
         }
         LocalFree(arguments);
     }
-    return modelPath;
+    return scenePath;
 #else
     return argc > 1 ? argv[1] : "";
 #endif

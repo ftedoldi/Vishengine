@@ -36,6 +36,7 @@ struct FileComponent {
     yyjson_val* Fields{};
 };
 
+// By value: the library asks for a text that it could write in.
 std::expected<Document, std::string> Parse(std::string text) {
     yyjson_read_err error{};
     Document document{yyjson_read_opts(text.data(), text.size(), YYJSON_READ_ALLOW_INVALID_UNICODE | YYJSON_READ_ALLOW_BOM, nullptr, &error)};

@@ -158,8 +158,12 @@ axes are those of its entity.
 The inspector written by hand showed how many loose particles there are, which no field holds. It is registered as a field
 with a getter and no setter (`data<nullptr, &CountParticles>`), which EnTT marks as const (`is_const` of `meta_data`), and
 the inspector shows it without a widget to edit it. It is part of the description, and the inspector needs nothing of its
-own for it. A file that saves the components will have to skip it: it is computed from the others. The reflection does not
-see it, so it is registered by hand on the factory that `RegisterComponent` returns, after the fields.
+own for it. A scene file does not have it either: it is computed from the others. The reflection does not see it, so it is
+registered by hand on the factory that `RegisterComponent` returns, after the fields.
+
+A field that is there, and that the engine finds from something else, is of the same kind: the `Children` of `Relationship`
+are the other side of the parents. It is marked with `FieldInfo::IsDerived`, and `TypeReader::DescribeFields` registers it with a
+getter alone.
 
 ## A component says what it is for, the editor how that looks
 

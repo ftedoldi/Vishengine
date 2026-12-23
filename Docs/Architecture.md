@@ -45,12 +45,19 @@ declared fails, and so does a declaration that is no longer true.
 | a transform | `TransformUtils` (`SetRelativeTransforms` for many at once) | it sets `TransformDirtyFlag` |
 | `Mesh`, `Material` | `replace()` / `patch()` | the counts of the assets and `GpuScene` listen |
 | the description of an object made of particles | `PhysicsFactory`, `replace()` / `patch()` | the object is made again from it |
+| the parent of an entity | `TransformUtils::SetParent` | it writes the two sides of the hierarchy, and refuses a circle |
 | what an object of the scene is made of | the factories, which `ModelLoader` uses too | a model and a scene made from code cannot differ |
 
 Mistakes made before these existed: the direction of the light written in the world transform, which is derived; the orientation of the camera
 stored three times.
 
 The signals of the registry that keep something outside in step are listed in `Core/Reflection/RegistryBindings.cpp`.
+
+## Scenes
+
+A scene is saved as the registered components of its entities, by name, in a `.scene` file (`Core/Serialization/`, `Engine::SaveScene` and
+`Engine::OpenScene`). What the systems compute is not saved, the meshes of a model are read again from it, and what has a `NotSavedTag` is of
+the application, not of the scene. See [Serialization.md](Serialization.md), and [Reflection.md](Reflection.md) for the registration.
 
 ## Assets
 

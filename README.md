@@ -27,6 +27,8 @@ physics simulations with a very large number of entities.
 - **Integrated editor** built with [Dear ImGui](https://github.com/ocornut/imgui)
   and [ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) for in-viewport
   object manipulation
+- **Scene files**: a scene is saved and opened as readable JSON, by the names of the components and of their
+  fields, which the static reflection of C++26 reads from the code. See [Docs/Serialization.md](Docs/Serialization.md)
 - **Model loading** through [Assimp](https://github.com/assimp/assimp)
   — supports FBX, OBJ, glTF and many others
 - **Texture loading** with [stb_image](https://github.com/nothings/stb)
@@ -34,7 +36,7 @@ physics simulations with a very large number of entities.
 - **Windowing & input** through [GLFW](https://github.com/glfw/glfw)
 - **Component library** covering cameras, lights, transforms, meshes, materials,
   physics objects and colliders
-- **Benchmarks** for the frame with many moving objects and for the physics solver alone
+- **Benchmarks** for the frame with many moving objects, for the physics solver alone and for the scene files
 - **GLSL shader pipeline**: the shaders are compiled to SPIR-V by `glslc` when the engine is built
 
 ## Project layout
@@ -160,13 +162,15 @@ From the project root:
 ```
 
 With no arguments the bundled default scene (`Assets/Default/DefaultScene.gltf`)
-is loaded. Any format supported by Assimp can be opened by passing its path:
+is loaded. A scene saved by the editor, or a model in any format supported by Assimp, can be
+opened by passing its path:
 
 ```bash
+./build/Vishengine/Vishengine path/to/level.scene
 ./build/Vishengine/Vishengine path/to/model.glb
 ```
 
-If the model cannot be loaded the engine logs the reason and falls back to the
+If the file cannot be loaded the engine logs the reason and falls back to the
 default scene. More models can be added at runtime by dragging them from the
 Content Browser into the Scene panel, or by double-clicking them.
 
@@ -188,13 +192,18 @@ re-docked and restored with *View > Reset Layout*; the layout is saved in
 | Snap while dragging the gizmo  | Hold Ctrl                                    |
 | Delete the selection           | Del                                          |
 | Clear the selection            | Esc                                          |
+| Save the scene                 | Ctrl + S, or *File > Save Scene As...*       |
+| Open a scene                   | Double-click it in the Content Browser       |
 | Add a model to the scene       | Drag it from the Content Browser to the Scene |
 | Create an entity               | The **+** of the Hierarchy, or right click in it |
 
 The same list is available in *Help > Controls*. *Debug > Profiler* shows CPU and
 GPU timings, *Debug > Culling Debug View* shows the frustum culling results.
 
-The Hierarchy creates empty entities, lights, and physics objects: a rope, a cloth,
+The scenes are saved in `Assets/Scenes`, and the player shows them from their first camera. The
+entities whose meshes were made by code are saved without them.
+
+The Hierarchy creates empty entities, lights, cameras, and physics objects: a rope, a cloth,
 loose particles, and a floor, a sphere, a box or a capsule to collide with. The
 toolbar runs, pauses and steps the simulation; the *Physics* menu sets the gravity,
 the substeps, the friction and the restitution, and draws the constraints, the
