@@ -180,7 +180,7 @@ Content Browser into the Scene panel, or by double-clicking them.
 ## Using the editor
 
 The window is split into the **Hierarchy** (scene tree), the **Scene** viewport,
-the **Inspector** (components of the selected entity), the **Console** (engine
+the **Inspector** (components of the selected entity, with the **Scene Settings** behind it), the **Console** (engine
 log) and the **Content Browser** (the `Assets/` folder). Panels can be closed,
 re-docked and restored with *View > Reset Layout*; the layout is saved in
 `editor_layout.ini` next to the executable.
@@ -210,9 +210,9 @@ entities whose meshes were made by code are saved without them.
 The Hierarchy creates empty entities, lights, cameras, and physics objects: a rope, a cloth,
 loose particles, and a floor, a sphere, a box or a capsule to collide with. The
 toolbar runs, pauses and steps the simulation, and Stop puts the scene back as it was before; it
-cannot be saved in the meantime. The *Physics* menu sets the gravity,
-the substeps, the friction and the restitution, and draws the constraints, the
-contacts and the colliders as debug lines.
+cannot be saved in the meantime. The **Scene Settings**, behind the Inspector, are the gravity, the
+substeps, the friction and the restitution, and what a game registers of its own; they are saved with the
+scene. *Debug > Physics Lines* draws the constraints, the contacts and the colliders.
 
 ## Physics
 

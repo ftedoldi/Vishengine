@@ -153,6 +153,7 @@ TEST_F(InspectorPanelTest, RenamingIsNotified) {
 
 TEST_F(InspectorPanelTest, NamesAnEntityWithoutName) {
     Inspect(SceneTesting::MakeNode(Registry));
+    EXPECT_FALSE(Registry.all_of<Name>(Entity)) << "looking at it does not change it";
     Gui.EnterText(Path().Str("##Name"), "Name");
     EXPECT_EQ(Registry.get<Name>(Entity).Value, "Name");
 }

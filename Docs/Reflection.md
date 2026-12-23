@@ -1,6 +1,6 @@
 # Reflection
 
-The components are described at runtime with `entt::meta` (`Core/Reflection/Reflection.h`), so that the code that must work with all of
+The components are described at runtime with `entt::meta` (`Core/Reflection/`), so that the code that must work with all of
 them, the inspector and the scene files, does not know their types. The engine and the game each register their own: the
 engine never includes the game.
 
@@ -9,6 +9,14 @@ engine never includes the game.
 With a base class `Component` and virtual `Draw`, `Save` and `Load`, every component lists its fields once for each of them,
 and every new operation is one more function in every component. A description lists the fields once, and each operation is
 written once, in the engine. The components stay plain structs, without a pointer to a vtable.
+
+## Who registers knows the types, who uses the descriptions does not
+
+They are two headers. `Core/Reflection/Registration.h` has what registers a type (`RegisterComponent`, `RegisterFields`,
+`RegisterSettings`, the operations): it is included by the registrations of the engine and by a game, and it brings the reflection of
+the compiler with it. `Core/Reflection/Reflection.h` has what is asked of the registered types while the program runs: find them, find
+what the editor needs to know of them, add, replace and remove. The inspector and the scene files include only this one
+(`Architecture.WhoReadsTheDescriptionsDoesNotKnowTheTypes`), so a new component never asks for a change there.
 
 ## Why a change goes through a function registered with the type
 
@@ -170,9 +178,9 @@ axes are those of its entity.
 ## What can be saved can be edited
 
 The types of the fields that are one value are in one list, `VE::Reflection::PlainFieldTypes`. The scene files have a function that
-writes and one that reads each of them, the inspector has one that draws it (`Draw` in `Editor/Panels/Inspector.cpp`), and all of
-them go through that list: a type that is added to it without its three functions does not compile. The two lists were apart at
-first, and the inspector said "No widget for this type" of kinds of fields that a scene could save.
+writes and one that reads each of them, the inspector has one that draws it (`Draw` in `Editor/Panels/FieldWidgets.cpp`), and all of
+them go through that list with `VE::Reflection::VisitPlainValue`: a type that is added to it without its three functions does not
+compile. The two lists were apart at first, and the inspector said "No widget for this type" of kinds of fields that a scene could save.
 
 - A **rotation** is shown in degrees around the three axes. Many degrees describe the same rotation, and finding them again in
   every frame makes the numbers jump while they are dragged. So `EditorWidgets::RotationProperty` keeps the ones that were
@@ -182,12 +190,16 @@ first, and the inspector said "No widget for this type" of kinds of fields that 
   hierarchy selects a row when the button is released and not when it is pressed: otherwise the inspector would show the dragged
   entity, and the field to drop it on would be gone.
 - A **struct** that is registered with `RegisterFields` is shown with its fields under its name.
+- The **settings of the scene**, registered with `RegisterSettings`, are in the panel *Scene Settings*, with the sections and the
+  widgets of the components (`VE::Inspector::DrawSettings`). They were a menu written by hand, with limits of its own, that did not show
+  the origin of the physics, which is saved. Settings that the scene does not have, as the ones of a game in a new scene, are
+  shown with their default, and are added when the user changes them.
 
 ## A value computed from the fields is a field that can only be read
 
 The inspector written by hand showed how many loose particles there are, which no field holds. It is registered as a field
 with a getter and no setter (`data<nullptr, &CountParticles>`), which EnTT marks as const (`is_const` of `meta_data`), and
-the inspector shows it without a widget to edit it. It is part of the description, and the inspector needs nothing of its
+the inspector shows it with the widget of its type, disabled. It is part of the description, and the inspector needs nothing of its
 own for it. A scene file does not have it either: it is computed from the others. The reflection does not see it, so it is
 registered by hand on the factory that `RegisterComponent` returns, after the fields.
 

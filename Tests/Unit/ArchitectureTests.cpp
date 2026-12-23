@@ -105,6 +105,22 @@ TEST(Architecture, OnlyTheSceneFilesKnowTheirLibrary) {
     }
 }
 
+// See Docs/Reflection.md: a new component, of the engine or of a game, must ask for no change here.
+TEST(Architecture, WhoReadsTheDescriptionsDoesNotKnowTheTypes) {
+    auto files{ReadFolder("Core/Serialization")};
+    ASSERT_FALSE(files.empty());
+    for (const auto* const path : {"Editor/Panels/Inspector.cpp", "Editor/Panels/Inspector.h", "Editor/Panels/FieldWidgets.cpp", "Editor/Panels/FieldWidgets.h",
+                                   "Editor/Panels/SceneSettingsPanel.cpp", "Editor/Panels/SceneSettingsPanel.h"}) {
+        files.push_back(SourceFiles::ReadFile(path));
+        ASSERT_FALSE(files.back().Text.empty()) << path;
+    }
+    for (const auto& file : files) {
+        file.Forbid(R"(#include "Core/Reflection/(Registration|TypeReader|EngineReflection)\.h")", "Only who knows a type registers it.");
+        // The two that say what is in a scene, and in which order.
+        file.Forbid(R"(#include "(Resources|Components)/(?!NotSavedTag\.h|Relationship\.h)[^"]*")", "It works with every type that is registered: ask its description.");
+    }
+}
+
 // A game has the engine in it: see Docs/Game.md.
 TEST(Architecture, TheBuildMayBeAPartOfAnother) {
     for (const auto* const path : {"CMakeLists.txt", "CMake/PrepareApplication.cmake", "Tests/CMakeLists.txt", "Sandbox/Vulkan/CMakeLists.txt"}) {

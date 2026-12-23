@@ -33,13 +33,13 @@ using PlainFieldTypes = TypeList<bool, float, uint32_t, int32_t, glm::vec2, glm:
  * \param visitor What is called, once at most.
  * \return Whether the value is of one of the types.
  */
-template<typename Any, typename Visitor>
+template<typename Any, std::invocable<float&> Visitor>
     requires std::same_as<std::remove_const_t<Any>, entt::meta_any>
 bool VisitPlainValue(Any& value, Visitor visitor);
 
 }
 
-template<typename Any, typename Visitor>
+template<typename Any, std::invocable<float&> Visitor>
     requires std::same_as<std::remove_const_t<Any>, entt::meta_any>
 bool VE::Reflection::VisitPlainValue(Any& value, Visitor visitor) {
     const auto visitAs{[&](auto* const typed) {

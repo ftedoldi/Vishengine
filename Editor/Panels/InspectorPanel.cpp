@@ -25,16 +25,16 @@ namespace {
 using EditorWidgets::Icon;
 
 void DrawHeader(const entt::entity entity, entt::registry& registry) {
-    auto& name{registry.get_or_emplace<Name>(entity)};
-
+    // Looking at an entity without a name does not give it one.
     std::array<char, 256> buffer{};
-    const auto length{std::min(name.Value.size(), buffer.size() - 1)};
-    name.Value.copy(buffer.data(), length);
+    if (const auto* const name{registry.try_get<const Name>(entity)}) {
+        name->Value.copy(buffer.data(), buffer.size() - 1);
+    }
 
     const float idWidth{ImGui::CalcTextSize("#00000").x + ImGui::GetStyle().ItemSpacing.x};
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - idWidth);
     if (ImGui::InputTextWithHint("##Name", "Entity name", buffer.data(), buffer.size(), ImGuiInputTextFlags_AutoSelectAll)) {
-        registry.patch<Name>(entity, [&buffer](Name& editedName) { editedName.Value = buffer.data(); });
+        registry.emplace_or_replace<Name>(entity, buffer.data());
     }
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();

@@ -30,6 +30,9 @@ also adds the `WorldTransform` and the `Relationship` that the `TransformSystem`
 compute: the world transforms of what is loaded are computed in the next update, also when a scene is loaded while the
 program runs, after `TransformSystem::Init`.
 
+The scale has no limits in the file, though the inspector keeps it above 0: the nodes of a mirrored model have a negative one, and would
+come back different.
+
 ## The hierarchy: only the parents
 
 `Relationship` holds the two sides of the hierarchy. The file has only the `Parent`: the `Children` are the same thing said
@@ -50,8 +53,8 @@ of a kind, a resource in the context of the registry. Such a type is registered 
 describes its fields as those of a component, and with them two functions that find it and change it, for the same reason as
 the ones of the components: only code that knows `T` can ask the context for it. The file has them under `Settings`, by name.
 
-They are changed in their place, since a reference to a resource may be held. A field that the file does not have takes its
-default, and not the value that the scene before had. What belongs to the program and not to the scene is not registered: whether the simulation is
+They are changed in their place, since a reference to a resource may be held. What the file does not have, a field or all the
+settings, takes its default, and not the value that the scene before had: a scene is the same whatever was open before it. What belongs to the program and not to the scene is not registered: whether the simulation is
 paused, the wait for the display.
 
 ## The models: which node, not the triangles

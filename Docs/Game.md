@@ -54,6 +54,10 @@ A game is a project of its own, with the engine in a folder of it (a git submodu
 The one of the editor has `EditorApplication editor{...}` in place of `Game game{...}`, and nothing else changes. The components are registered first,
 because the application loads the first scene in its constructor (see [Serialization.md](Serialization.md)).
 
+What a game decides for each of its scenes, and is on no entity, is registered with `VE::Reflection::RegisterSettings`: it is in the panel
+*Scene Settings* of the editor, and in the file of the scene. A scene in which nobody changed it does not have it, so the start of the game
+takes it with `registry.ctx().emplace<T>()`, which leaves the one of the scene and otherwise gives the default.
+
 ## The logic: one function, called in every frame
 
 `GameStart` starts the game and gives its `GameLogic`, which the application calls in every frame (`Core/App/GameLogic.h`):
@@ -117,4 +121,3 @@ some code that no scene has needed yet.
 
 - In the editor a game is seen from the camera of the editor, never from its own.
 - A game cannot go from a scene to another: `Game` chooses the camera at the start only, and `Engine::OpenScene` takes away the cameras of the old one.
-- The settings of a game (`VE::Reflection::RegisterSettings`) are saved with the scene, but the editor has no panel for them.
