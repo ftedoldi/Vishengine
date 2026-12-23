@@ -172,7 +172,7 @@ what one found to the next.
    largest particle apart, up to 256. A stopped particle falls behind the others: seen by them, it goes back by what most
    do, so it also has points along that, up to 8 for each point of its path;
 6. the pairs that touch going straight, each found once, then the ones that touch only if one of the two is stopped
-   (found from the stoppable particles, which become more as they are found; never with a still one, which is where it
+   (found from the stoppable particles, which become more as they are found: see "Several threads"; never with a still one, which is where it
    was wherever the other stops);
 7. the pairs of the particles of an object that is kept out of itself, among themselves (below).
 
@@ -305,6 +305,30 @@ Lists that begin on their own cache line were tried, and give nothing here.
 **What a loop leaves behind.** With small chunks for the floor of the pile of 8,000 spheres, that loop was faster and the step slower
 (6.4 to 7.0 ms): the loops that stay in one thread took twice as long, because the particles were now in the caches of
 the other cores. A loop is worth sharing when the step gets faster, not when the loop does.
+
+**Finding the contacts** (`ContactFinder`): each chunk writes what it finds in lists of its own, and the lists are joined in the order of the
+chunks (`VE::ThreadUtils::CollectFromChunks`), so the pairs come out in the order they had with one thread. Nothing that a search
+reads is written while the threads search: that a particle may be stopped is written in the lists too, and noted when they are joined.
+
+- *The pairs that touch going straight*: a search from each particle, which reads the two `SpatialHash` and nothing else.
+- *The pairs that touch if one of the two is stopped*: each search may add particles to search from. In waves: the particles that a wave
+  finds are searched from in the next one, as the layers of a pile that lands, from the floor up. The pairs are sorted and taken once
+  at the end, so it does not matter which wave found them.
+- *The pairs of the same object*: first the `SpatialHash` of each object, then a search from each particle of all of them,
+  so that one large cloth is shared as well as many small ones.
+- *What the colliders may stop*: in chunks of 8,192 checks, as for their contacts (`VE::ColliderChecks`).
+
+A particle with several points is found several times: each chunk remembers the last search that found each particle. This is a number
+for each particle in each chunk, so there are at most 64 chunks. Milliseconds of `Find()` in a step, the slowest and the median one:
+
+| Scene, from when it falls | 1 thread | 2 | 4 | 8 |
+|---|---|---|---|---|
+| 8,000 spheres land in a pile | 17.5 / 4.0 | 9.0 / 2.5 | 4.4 / 1.5 | 3.0 / 0.95 |
+| 20 cloths land on 8,000 spheres | 92.9 / 13.9 | 52.9 / 7.5 | 29.1 / 3.5 | 16.1 / 3.2 |
+| 8,000 spheres on 20 solid spheres | 32.5 / 25.0 | 18.3 / 13.6 | 10.5 / 7.6 | 6.2 / 4.9 |
+
+**The slowest step is the search for what may be stopped**: 14 of the 19 ms of the step in which the spheres land, 77 of 105 with the
+cloths, and nothing once they are at rest.
 
 **Where Windows puts the threads.** A core of this computer runs two threads, which slow each other down. 8,000 spheres and
 20 solids take 1.8 ms with 8 threads when each has its own core (`SetProcessAffinityMask`), and from 1.8 to 2.8 when Windows

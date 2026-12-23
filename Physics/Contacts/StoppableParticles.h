@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/ThreadPool.h"
 #include "Physics/Colliders/MovingPlanes.h"
 #include "Physics/Colliders/MovingSolids.h"
 #include "Physics/Contacts/SearchedParticles.h"
@@ -14,6 +15,12 @@
  */
 class StoppableParticles {
 public:
+    /**
+     * \brief Makes it, with no particles.
+     * \param threadPool The threads that share the particles, null to do everything in the calling thread. It outlives this.
+     */
+    explicit StoppableParticles(ThreadPool* threadPool = nullptr);
+
     /**
      * \brief Finds the particles that a plane or a solid may stop. The ones of the step before are forgotten.
      * \param searched The particles.
@@ -59,6 +66,22 @@ private:
     // Stoppable: fast, but something on its way may stop it.
     enum class MotionKind : uint8_t { Still, Fast, Stoppable };
 
+    // What a chunk of particles counts.
+    struct Findings {
+        // The particles that a plane or a solid may stop.
+        std::vector<uint32_t> Stopped{};
+
+        uint32_t MovingLooseCount{0};
+
+        uint32_t MovingGroupedCount{0};
+    };
+
+    // Writes the motion kind of the particle, and counts it.
+    void _findMotion(const SearchedParticles& searched, uint32_t index, const MovingPlanes& planes, const MovingSolids& solids, Findings& findings);
+
+    // Null: everything runs in the calling thread.
+    ThreadPool* _threadPool{};
+
     std::vector<MotionKind> _motionKinds{};
 
     std::vector<uint32_t> _stoppables{};
@@ -66,4 +89,7 @@ private:
     uint32_t _movingLooseCount{0};
 
     uint32_t _movingGroupedCount{0};
+
+    // Scratch memory of Find().
+    std::vector<Findings> _findings{};
 };

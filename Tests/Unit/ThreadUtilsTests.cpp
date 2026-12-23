@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <mutex>
+#include <ranges>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -35,6 +36,29 @@ TEST(ThreadUtils, WithoutAPoolTheChunksAreDoneInOrder) {
 
 TEST(ThreadUtils, WithoutAPoolTheLoopStaysInTheCallingThread) {
     VE::ThreadUtils::ForEachChunk(nullptr, 100, 10, [id = std::this_thread::get_id()](std::size_t, std::size_t) { EXPECT_EQ(std::this_thread::get_id(), id); });
+}
+
+TEST(ThreadUtils, TheOutputsAreInTheOrderOfTheChunks) {
+    ThreadPool pool{8};
+    std::vector<std::vector<std::size_t>> outputs{};
+    // The last loop is shorter: it gives only its own outputs, and the others keep their memory.
+    for (const std::size_t count : {1000, 0, 25}) {
+        for (ThreadPool* const threadPool : {&pool, static_cast<ThreadPool*>(nullptr)}) {
+            std::vector<std::size_t> joined{};
+            const auto chunks{VE::ThreadUtils::CollectFromChunks(threadPool, count, 10, outputs, [](const std::size_t begin, const std::size_t end, std::vector<std::size_t>& output) {
+                output.clear();
+                for (auto i{begin}; i < end; ++i) {
+                    output.push_back(i);
+                }
+            })};
+            EXPECT_EQ(chunks.size(), (count + 9) / 10);
+            for (const auto& chunk : chunks) {
+                joined.insert(joined.end(), chunk.begin(), chunk.end());
+            }
+            EXPECT_EQ(joined, std::views::iota(0uz, count) | std::ranges::to<std::vector>());
+        }
+    }
+    EXPECT_EQ(outputs.size(), 100u);
 }
 
 TEST(ThreadUtils, TheChunksDoNotDependOnTheThreads) {

@@ -1,6 +1,7 @@
 #include "ColliderContactSolver.h"
 
 #include "Core/ThreadUtils.h"
+#include "Physics/Colliders/ColliderChecks.h"
 #include "Physics/Colliders/Solid.h"
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 
@@ -8,47 +9,27 @@
 
 #include <algorithm>
 
-namespace {
-
-// Checks of a particle with a plane that a single task does: enough to make up for the cost of starting it. See "Several threads" in
-// Docs/Physics.md.
-constexpr std::size_t ChecksPerChunk{8192};
-
-// How many checks with a plane last as one with a solid.
-constexpr std::size_t SolidCheckCost{4};
-
-// How many particles a single task takes. There is a collider.
-std::size_t FindChunkSize(const std::size_t planeCount, const std::size_t solidCount) {
-    return std::max(ChecksPerChunk / (planeCount + SolidCheckCost * solidCount), 1uz);
-}
-
-}
-
 ColliderContactSolver::ColliderContactSolver(ThreadPool* const threadPool) : _threadPool{threadPool} {}
 
 void ColliderContactSolver::Solve(const ContactSubstep& substep, const std::span<const uint32_t> particles, const MovingPlanes& planes, const MovingSolids& solids) {
-    _chunkCount = 0;
+    _contacts = {};
     if (planes.Get().empty() && solids.Get().empty()) {
         return;
     }
-    const auto chunkSize{FindChunkSize(planes.Get().size(), solids.Get().size())};
-    _chunkCount = (particles.size() + chunkSize - 1) / chunkSize;
-    if (_chunkContacts.size() < _chunkCount) {
-        _chunkContacts.resize(_chunkCount);
-    }
-    VE::ThreadUtils::ForEachChunk(_threadPool, particles.size(), chunkSize, [&](const std::size_t begin, const std::size_t end) {
+    const auto chunkSize{VE::ColliderChecks::FindChunkSize(planes.Get().size(), solids.Get().size())};
+    const auto solveChunk{[&](const std::size_t begin, const std::size_t end, std::vector<Contact>& contacts) {
         // For each particle the planes come before the solids: nothing else has an order.
-        auto& contacts{_chunkContacts[begin / chunkSize]};
         contacts.clear();
         _solvePlanes(substep, particles.subspan(begin, end - begin), planes, contacts);
         _solveSolids(substep, particles.subspan(begin, end - begin), solids, contacts);
-    });
+    }};
+    _contacts = VE::ThreadUtils::CollectFromChunks(_threadPool, particles.size(), chunkSize, _chunkContacts, solveChunk);
 }
 
 void ColliderContactSolver::SolveVelocities(const std::span<glm::vec3> velocities, const ContactBounce bounce) const {
     // A particle is in one chunk only.
-    VE::ThreadUtils::ForEachChunk(_threadPool, _chunkCount, 1, [&](const std::size_t chunk, std::size_t) {
-        for (const auto& [particle, normal, speedBefore, colliderSpeed] : _chunkContacts[chunk]) {
+    VE::ThreadUtils::ForEachChunk(_threadPool, _contacts.size(), 1, [&](const std::size_t chunk, std::size_t) {
+        for (const auto& [particle, normal, speedBefore, colliderSpeed] : _contacts[chunk]) {
             // Seen from the surface of the collider, when it moves. The particle takes all the change.
             const auto speed{glm::dot(normal, velocities[particle]) - colliderSpeed};
             velocities[particle] += (bounce.FindSpeedAfter(speedBefore) - speed) * normal;

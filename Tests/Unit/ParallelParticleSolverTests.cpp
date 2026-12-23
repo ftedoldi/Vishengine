@@ -78,6 +78,20 @@ void AddCarpetOverColliders(ParticleSolver& solver) {
     solver.MoveSolid(0, {.Shape = lift.Shape, .Position = lift.Position + glm::vec3{0.f, 0.3f, 0.f}});
 }
 
+// Spheres land at 8 m/s, with cloths that are kept out of themselves right above them: what is stopped stops what is behind it, and
+// the particles go through several cells in a step.
+void AddFastLanding(ParticleSolver& solver) {
+    solver.SetPlanes(std::vector{Plane{.Normal = glm::vec3{0.f, 1.f, 0.f}, .Distance = 0.f}});
+    solver.SetSolids(std::vector{Solid{.Shape = SolidSphere{.Radius = 0.3f}, .Position = {1.f, 0.f, 1.f}}});
+    const auto spheres{ParticleTesting::AddUnevenBlock(solver, {8, 8, 8})};
+    for (uint32_t cloth{0}; cloth < 3; ++cloth) {
+        ParticleTesting::AddClothGrid(solver, 15, {0.1f, 2.f + 0.05f * static_cast<float>(cloth), 0.1f}, {.Radius = 0.02f, .SelfDistance = 0.05f});
+    }
+    for (uint32_t i{0}; i < spheres.Count + 3 * 15 * 15; ++i) {
+        solver.SetVelocity(spheres.First + i, {0.f, -8.f, 0.f});
+    }
+}
+
 struct Scene {
     const char* Name{};
 
@@ -120,6 +134,6 @@ TEST_P(ParallelParticleSolver, MovesTheParticlesAsOneThreadDoes) {
 
 INSTANTIATE_TEST_SUITE_P(Scenes, ParallelParticleSolver,
                          testing::Combine(testing::Values(Scene{"FreeParticles", AddFreeParticles, 10}, Scene{"Constraints", AddConstraints, 20},
-                                                          Scene{"CarpetOverColliders", AddCarpetOverColliders, 20}),
+                                                          Scene{"CarpetOverColliders", AddCarpetOverColliders, 20}, Scene{"FastLanding", AddFastLanding, 15}),
                                           testing::Values<std::size_t>(1, 2, 3, 8)),
                          [](const auto& info) { return std::format("{}With{}Threads", std::get<0>(info.param).Name, std::get<1>(info.param)); });

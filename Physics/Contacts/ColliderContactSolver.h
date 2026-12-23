@@ -79,8 +79,9 @@ private:
     // Null: everything runs in the calling thread.
     ThreadPool* _threadPool{};
 
-    // What touched in the last substep, for each chunk of particles. The ones after _chunkCount are kept for their memory.
-    std::vector<std::vector<Contact>> _chunkContacts{};
+    // What touched in the last substep, for each chunk of particles.
+    std::span<const std::vector<Contact>> _contacts{};
 
-    std::size_t _chunkCount{0};
+    // Where _contacts is.
+    std::vector<std::vector<Contact>> _chunkContacts{};
 };

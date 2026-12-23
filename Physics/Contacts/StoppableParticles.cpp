@@ -1,7 +1,9 @@
 #include "StoppableParticles.h"
 
+#include "Core/ThreadUtils.h"
 #include "DataStructures/Plane.h"
 #include "Math/Geometry.h"
+#include "Physics/Colliders/ColliderChecks.h"
 #include "Physics/Colliders/Solid.h"
 
 #include <glm/geometric.hpp>
@@ -35,23 +37,25 @@ bool ReachesASolid(const MovingParticle& particle, const MovingSolids& solids, c
 
 }
 
+StoppableParticles::StoppableParticles(ThreadPool* const threadPool) : _threadPool{threadPool} {}
+
 void StoppableParticles::Find(const SearchedParticles& searched, const MovingPlanes& planes, const MovingSolids& solids) {
-    const auto count{searched.GetCount()};
-    const auto stillTravel{searched.GetStillTravel()};
-    _motionKinds.resize(count);
+    _motionKinds.resize(searched.GetCount());
     _stoppables.clear();
     _movingLooseCount = 0;
     _movingGroupedCount = 0;
-    for (uint32_t index{0}; index < count; ++index) {
-        const auto particle{searched.Get(index)};
-        if (glm::dot(particle.Motion, particle.Motion) <= stillTravel * stillTravel) {
-            _motionKinds[index] = MotionKind::Still;
-            continue;
+    const auto findInChunk{[&](const std::size_t begin, const std::size_t end, Findings& findings) {
+        findings.Stopped.clear();
+        findings.MovingLooseCount = findings.MovingGroupedCount = 0;
+        for (auto index{begin}; index < end; ++index) {
+            _findMotion(searched, static_cast<uint32_t>(index), planes, solids, findings);
         }
-        _motionKinds[index] = MotionKind::Fast;
-        ++(particle.Group != 0 ? _movingGroupedCount : _movingLooseCount);
-        if (ReachesAPlane(particle, planes.Get(), searched.Slack) || ReachesAPlane(particle, planes.GetTargets(), searched.Slack) ||
-            ReachesASolid(particle, solids, searched.Slack)) {
+    }};
+    const auto chunkSize{VE::ColliderChecks::FindChunkSize(planes.Get().size(), solids.Get().size())};
+    for (const auto& findings : VE::ThreadUtils::CollectFromChunks(_threadPool, searched.GetCount(), chunkSize, _findings, findInChunk)) {
+        _movingLooseCount += findings.MovingLooseCount;
+        _movingGroupedCount += findings.MovingGroupedCount;
+        for (const auto index : findings.Stopped) {
             Add(searched, index);
         }
     }
@@ -78,4 +82,20 @@ uint32_t StoppableParticles::GetMovingLooseCount() const {
 
 uint32_t StoppableParticles::GetMovingGroupedCount() const {
     return _movingGroupedCount;
+}
+
+void StoppableParticles::_findMotion(const SearchedParticles& searched, const uint32_t index, const MovingPlanes& planes, const MovingSolids& solids,
+                                     Findings& findings) {
+    const auto particle{searched.Get(index)};
+    const auto stillTravel{searched.GetStillTravel()};
+    if (glm::dot(particle.Motion, particle.Motion) <= stillTravel * stillTravel) {
+        _motionKinds[index] = MotionKind::Still;
+        return;
+    }
+    _motionKinds[index] = MotionKind::Fast;
+    ++(particle.Group != 0 ? findings.MovingGroupedCount : findings.MovingLooseCount);
+    if (ReachesAPlane(particle, planes.Get(), searched.Slack) || ReachesAPlane(particle, planes.GetTargets(), searched.Slack) ||
+        ReachesASolid(particle, solids, searched.Slack)) {
+        findings.Stopped.push_back(index);
+    }
 }

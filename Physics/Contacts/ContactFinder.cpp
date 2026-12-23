@@ -1,5 +1,6 @@
 #include "ContactFinder.h"
 
+#include "Core/ThreadUtils.h"
 #include "Math/Geometry.h"
 #include "Physics/Particles/GravityLimits.h"
 
@@ -10,6 +11,18 @@
 #include <utility>
 
 namespace {
+
+// Particles that a single task searches from: enough to make up for the cost of starting it. See "Several threads" in Docs/Physics.md.
+constexpr std::size_t StraightChunkSize{64};
+
+constexpr std::size_t StoppedChunkSize{16};
+
+// Each has its own list of the particles it found: not too many, however many particles there are.
+constexpr std::size_t MaxChunks{64};
+
+std::size_t FindChunkSize(const std::size_t count, const std::size_t smallest) {
+    return std::max(smallest, (count + MaxChunks - 1) / MaxChunks);
+}
 
 // The first particle is read once for all the others. Of these only what is needed is read, where it is: see Docs/Physics.md.
 
@@ -44,6 +57,8 @@ bool MayTouch(const SearchedParticles& searched, const MovingParticle& first, co
 
 }
 
+ContactFinder::ContactFinder(ThreadPool* const threadPool) : _threadPool{threadPool}, _stoppables{threadPool}, _selfPairFinder{threadPool} {}
+
 void ContactFinder::Find(const ParticleArrays& particles, const std::size_t usedEnd, const std::span<const FixedParticleMove> fixedParticleMoves,
                          const std::span<const ParticleRange> selfObjects, const MovingPlanes& planes, const MovingSolids& solids,
                          const ParticleSolverSettings& settings, const float deltaSeconds) {
@@ -67,78 +82,75 @@ std::size_t ContactFinder::GetSearchedParticleCount() const {
 }
 
 void ContactFinder::_findStraightPairs(const SearchedParticles& searched) {
+    const auto searchChunk{[&](const std::size_t begin, const std::size_t end, Findings& findings) {
+        findings.Pairs.clear();
+        findings.Stoppables.clear();
+        if (_paths.HasSeveralPoints()) {
+            findings.LastSearches.assign(searched.GetCount(), 0);
+        }
+        for (auto index{begin}; index < end; ++index) {
+            _searchStraight(searched, static_cast<uint32_t>(index), findings);
+        }
+    }};
     const auto count{searched.GetCount()};
+    _join(searched, VE::ThreadUtils::CollectFromChunks(_threadPool, count, FindChunkSize(count, StraightChunkSize), _findings, searchChunk), _pairs);
+}
+
+void ContactFinder::_searchStraight(const SearchedParticles& searched, const uint32_t firstIndex, Findings& findings) const {
     const auto isFoundAgain{_paths.HasSeveralPoints()};
     const auto reach{_paths.GetStraightReach()};
-    _lastSearches.assign(count, 0);
-    for (uint32_t firstIndex{0}; firstIndex < count; ++firstIndex) {
-        const auto search{firstIndex + 1};
-        const auto first{searched.Get(firstIndex)};
-        const auto check{[&](const uint32_t secondIndex) {
-            if (isFoundAgain && std::exchange(_lastSearches[secondIndex], search) == search) {
-                return;
+    const auto search{firstIndex + 1};
+    const auto first{searched.Get(firstIndex)};
+    const auto check{[&](const uint32_t secondIndex) {
+        if (isFoundAgain && std::exchange(findings.LastSearches[secondIndex], search) == search) {
+            return;
+        }
+        if (TouchGoingStraight(searched, first, secondIndex) && CanCollide(searched, first, secondIndex)) {
+            _addStraightPair(searched, firstIndex, secondIndex, findings);
+        }
+    }};
+    for (const auto point : _paths.GetPoints(firstIndex)) {
+        // Each pair once. Two without a group: from the first. One without and one of an object: from the latter.
+        _paths.ForEachLooseNear(point, first.Radius + reach, [&](const uint32_t secondIndex) {
+            if (first.Group != 0 || secondIndex > firstIndex) {
+                check(secondIndex);
             }
-            if (TouchGoingStraight(searched, first, secondIndex) && CanCollide(searched, first, secondIndex)) {
-                _addStraightPair(searched, firstIndex, secondIndex);
-            }
-        }};
-        for (const auto point : _paths.GetPoints(firstIndex)) {
-            // Each pair once. Two without a group: from the first. One without and one of an object: from the latter.
-            _paths.ForEachLooseNear(point, first.Radius + reach, [&](const uint32_t secondIndex) {
-                if (first.Group != 0 || secondIndex > firstIndex) {
+        });
+        // Among the objects: only from an object near another, from the first particle.
+        if (searched.NearObjects[firstIndex] != 0) {
+            _paths.ForEachGroupedNear(point, first.Radius + reach, [&](const uint32_t secondIndex) {
+                if (secondIndex > firstIndex && searched.Groups[searched.Places[secondIndex]] != first.Group) {
                     check(secondIndex);
                 }
             });
-            // Among the objects: only from an object near another, from the first particle.
-            if (searched.NearObjects[firstIndex] != 0) {
-                _paths.ForEachGroupedNear(point, first.Radius + reach, [&](const uint32_t secondIndex) {
-                    if (secondIndex > firstIndex && searched.Groups[searched.Places[secondIndex]] != first.Group) {
-                        check(secondIndex);
-                    }
-                });
-            }
         }
     }
 }
 
-void ContactFinder::_addStraightPair(const SearchedParticles& searched, const uint32_t firstIndex, const uint32_t secondIndex) {
-    _pairs.push_back({.First = searched.Places[firstIndex], .Second = searched.Places[secondIndex]});
+void ContactFinder::_addStraightPair(const SearchedParticles& searched, const uint32_t firstIndex, const uint32_t secondIndex, Findings& findings) const {
+    findings.Pairs.push_back({.First = searched.Places[firstIndex], .Second = searched.Places[secondIndex]});
     // What is nearly still stops what runs into it.
-    if (_stoppables.IsStill(secondIndex)) {
-        _stoppables.Add(searched, firstIndex);
-    }
-    if (_stoppables.IsStill(firstIndex)) {
-        _stoppables.Add(searched, secondIndex);
+    if (const auto isFirstStill{_stoppables.IsStill(firstIndex)}; isFirstStill != _stoppables.IsStill(secondIndex)) {
+        findings.Stoppables.push_back(isFirstStill ? secondIndex : firstIndex);
     }
 }
 
 void ContactFinder::_findStoppedPairs(const SearchedParticles& searched) {
     _stoppedPairs.clear();
-    // More are added while they are looked at. The searches go on from the ones of _findStraightPairs().
-    for (uint32_t next{0}; next < _stoppables.Get().size(); ++next) {
-        const auto firstIndex{_stoppables.Get()[next]};
-        const auto search{searched.GetCount() + 1 + next};
-        // Never with a still particle: is there another one that moves?
-        const auto isGrouped{searched.IsGrouped(firstIndex)};
-        const auto searchesLoose{_stoppables.GetMovingLooseCount() > (isGrouped ? 0u : 1u)};
-        const auto searchesGrouped{(!isGrouped || searched.NearObjects[firstIndex] != 0) && _stoppables.GetMovingGroupedCount() > (isGrouped ? 1u : 0u)};
-        if (!searchesLoose && !searchesGrouped) {
-            continue;
-        }
-        const auto check{[&](const uint32_t secondIndex) {
-            if (secondIndex != firstIndex && !_stoppables.IsStill(secondIndex) && std::exchange(_lastSearches[secondIndex], search) != search) {
-                _addStoppedPair(searched, firstIndex, secondIndex);
+    // In waves: the particles that a wave finds are the next one.
+    for (auto waveBegin{0uz}; waveBegin < _stoppables.Get().size();) {
+        const auto wave{_stoppables.Get().subspan(waveBegin)};
+        const auto searchChunk{[&](const std::size_t begin, const std::size_t end, Findings& findings) {
+            findings.Pairs.clear();
+            findings.Stoppables.clear();
+            findings.LastSearches.assign(searched.GetCount(), 0);
+            for (auto i{begin}; i < end; ++i) {
+                _searchStopped(searched, wave[i], static_cast<uint32_t>(i + 1), findings);
             }
         }};
-        const auto distance{searched.Get(firstIndex).Radius + _paths.GetStoppedReach()};
-        _paths.ForEachStoppedPlace(firstIndex, [&](const glm::vec3 place) {
-            if (searchesLoose) {
-                _paths.ForEachLooseNear(place, distance, check);
-            }
-            if (searchesGrouped) {
-                _paths.ForEachGroupedNear(place, distance, check);
-            }
-        });
+        const auto chunks{VE::ThreadUtils::CollectFromChunks(_threadPool, wave.size(), FindChunkSize(wave.size(), StoppedChunkSize), _findings, searchChunk)};
+        waveBegin += wave.size();
+        _join(searched, chunks, _stoppedPairs);
     }
     const auto byParticles{[](const ContactPair& pair) { return std::pair{pair.First, pair.Second}; }};
     std::ranges::sort(_stoppedPairs, {}, byParticles);
@@ -146,7 +158,31 @@ void ContactFinder::_findStoppedPairs(const SearchedParticles& searched) {
     _pairs.insert(_pairs.end(), _stoppedPairs.begin(), repeated.begin());
 }
 
-void ContactFinder::_addStoppedPair(const SearchedParticles& searched, const uint32_t firstIndex, const uint32_t secondIndex) {
+void ContactFinder::_searchStopped(const SearchedParticles& searched, const uint32_t firstIndex, const uint32_t search, Findings& findings) const {
+    // Never with a still particle: is there another one that moves?
+    const auto isGrouped{searched.IsGrouped(firstIndex)};
+    const auto searchesLoose{_stoppables.GetMovingLooseCount() > (isGrouped ? 0u : 1u)};
+    const auto searchesGrouped{(!isGrouped || searched.NearObjects[firstIndex] != 0) && _stoppables.GetMovingGroupedCount() > (isGrouped ? 1u : 0u)};
+    if (!searchesLoose && !searchesGrouped) {
+        return;
+    }
+    const auto check{[&](const uint32_t secondIndex) {
+        if (secondIndex != firstIndex && !_stoppables.IsStill(secondIndex) && std::exchange(findings.LastSearches[secondIndex], search) != search) {
+            _addStoppedPair(searched, firstIndex, secondIndex, findings);
+        }
+    }};
+    const auto distance{searched.Get(firstIndex).Radius + _paths.GetStoppedReach()};
+    _paths.ForEachStoppedPlace(firstIndex, [&](const glm::vec3 place) {
+        if (searchesLoose) {
+            _paths.ForEachLooseNear(place, distance, check);
+        }
+        if (searchesGrouped) {
+            _paths.ForEachGroupedNear(place, distance, check);
+        }
+    });
+}
+
+void ContactFinder::_addStoppedPair(const SearchedParticles& searched, const uint32_t firstIndex, const uint32_t secondIndex, Findings& findings) {
     const auto first{searched.Get(firstIndex)};
     if (!CanCollide(searched, first, secondIndex) || !MayTouch(searched, first, secondIndex)) {
         return;
@@ -154,8 +190,17 @@ void ContactFinder::_addStoppedPair(const SearchedParticles& searched, const uin
     // The other ones are already among the pairs.
     if (!TouchGoingStraight(searched, first, secondIndex)) {
         const auto [smaller, larger]{std::minmax(searched.Places[firstIndex], searched.Places[secondIndex])};
-        _stoppedPairs.push_back({.First = smaller, .Second = larger});
+        findings.Pairs.push_back({.First = smaller, .Second = larger});
     }
     // What runs into a particle that may be stopped may be stopped by it.
-    _stoppables.Add(searched, secondIndex);
+    findings.Stoppables.push_back(secondIndex);
+}
+
+void ContactFinder::_join(const SearchedParticles& searched, const std::span<const Findings> chunks, std::vector<ContactPair>& pairs) {
+    for (const auto& findings : chunks) {
+        pairs.insert(pairs.end(), findings.Pairs.begin(), findings.Pairs.end());
+        for (const auto index : findings.Stoppables) {
+            _stoppables.Add(searched, index);
+        }
+    }
 }

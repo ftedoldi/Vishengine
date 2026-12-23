@@ -336,7 +336,7 @@ private:
 
     MovingSolids _solids{};
 
-    ContactFinder _contactFinder{};
+    ContactFinder _contactFinder;
 
     ContactSolver _contactSolver;
 
