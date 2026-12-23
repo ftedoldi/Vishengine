@@ -88,7 +88,7 @@ enum class ComponentCategory : uint8_t {
 };
 
 /**
- * \brief How the editor shows a registered component.
+ * \brief How the editor shows a registered component, or the registered settings of the scene.
  */
 struct ComponentInfo {
     /**

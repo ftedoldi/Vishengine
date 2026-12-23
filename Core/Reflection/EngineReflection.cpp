@@ -17,7 +17,7 @@
 #include "Components/Physics/SphereCollider.h"
 #include "Core/Factories/LightFactory.h"
 #include "Core/Factories/PhysicsFactory.h"
-#include "Core/Reflection/Reflection.h"
+#include "Core/Reflection/Registration.h"
 #include "Core/Reflection/TransformReflection.h"
 #include "Resources/PhysicsSettings.h"
 

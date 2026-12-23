@@ -21,6 +21,7 @@
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/Reflection/EngineReflection.h"
 #include "Core/Reflection/Reflection.h"
+#include "Core/Reflection/Registration.h"
 #include "Core/Serialization/SceneFile.h"
 #include "Core/Serialization/SceneReader.h"
 #include "Core/Serialization/SceneWriter.h"
@@ -405,6 +406,14 @@ TEST_F(SceneSerializationTest, TwoFieldsThatCrossInTheFileAreSetApart) {
     EXPECT_EQ(LogTesting::Messages(LogLevel::Warning).size(), 1u);
 }
 
+// A model that is a mirrored one gives its nodes a negative scale: a smallest scale would change them.
+TEST_F(SceneSerializationTest, AMirroredObjectComesBackTheSame) {
+    MakeNamed("Left hand", Transform{glm::vec3{1.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, -0.01f});
+    Read(Write());
+    EXPECT_EQ(Loaded.get<const RelativeTransform>(Find("Left hand")).Value.Scale, -0.01f);
+    EXPECT_TRUE(LogTesting::Messages(LogLevel::Warning).empty());
+}
+
 TEST_F(SceneSerializationTest, ARotationIsNormalized) {
     ReadEntity(R"("RelativeTransform": {"Value": {"Rotation": [0, 2, 0, 2]}})");
     EXPECT_ROTATION_NEAR(TheLoaded<RelativeTransform>().Value.Rotation, glm::angleAxis(glm::radians(90.f), glm::vec3(0.f, 1.f, 0.f)), 1.e-6f);
@@ -488,12 +497,17 @@ TEST_F(SceneSerializationTest, TheSettingsOfTheSceneComeBack) {
     EXPECT_EQ(settings.Friction, 0.1f);
 }
 
-TEST_F(SceneSerializationTest, ASceneWithoutSettingsLeavesTheOnesThatAreThere) {
-    Loaded.ctx().emplace<PhysicsSettings>().Substeps = 7;
+TEST_F(SceneSerializationTest, ASceneWithoutSettingsHasTheDefaultOnes) {
+    const auto& settings{Loaded.ctx().emplace<PhysicsSettings>(PhysicsSettings{.Substeps = 7})};
     const auto text{Write()};
     EXPECT_FALSE(text.contains("Settings"));
     Read(text);
-    EXPECT_EQ(Loaded.ctx().get<PhysicsSettings>().Substeps, 7u);
+    EXPECT_EQ(settings.Substeps, PhysicsSettings{}.Substeps) << "not the ones of the scene that was open before";
+}
+
+TEST_F(SceneSerializationTest, SettingsThatNobodyHasAreNotAdded) {
+    Read(Write());
+    EXPECT_EQ(Loaded.ctx().find<PhysicsSettings>(), nullptr);
 }
 
 TEST_F(SceneSerializationTest, SettingsWrittenByHandStartFromTheDefaults) {

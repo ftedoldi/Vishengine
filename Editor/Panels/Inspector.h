@@ -3,20 +3,10 @@
 #include <entt/entt.hpp>
 
 /**
- * \brief Shows the components that are registered with VE::Reflection, whose types the editor does not know. See
- *  Docs/Reflection.md.
+ * \brief Shows the components and the settings that are registered with VE::Reflection, whose types the editor does not
+ *  know. See Docs/Reflection.md.
  */
 namespace VE::Inspector {
-
-/**
- * \brief Adds a field of a component to a table of properties, as its FieldInfo says. A field that is only computed, or
- *  of a type that a scene could not save, cannot be changed.
- * \param field The field.
- * \param component The component that has the field. It gets what the user chooses.
- * \param registry The registry of the scene, for the names of the entities that a field refers to.
- * \return Whether the user changed it.
- */
-bool DrawField(entt::meta_data field, entt::meta_any& component, const entt::registry& registry);
 
 /**
  * \brief Draws a section for each registered component of an entity that is not hidden in the inspector. One that the
@@ -34,5 +24,13 @@ void DrawComponents(entt::registry& registry, entt::entity entity);
  * \return Whether there is at least one item.
  */
 bool DrawAddMenuItems(entt::registry& registry, entt::entity entity);
+
+/**
+ * \brief Draws a section for each registered resource of the scene, as the settings of the physics. One that the scene
+ *  does not have is shown with its default, and added when the user changes it.
+ * \param registry The registry of the scene.
+ * \return Whether there is at least one.
+ */
+bool DrawSettings(entt::registry& registry);
 
 }

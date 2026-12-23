@@ -4,7 +4,7 @@
 #include "Components/Transforms/RelativeTransform.h"
 #include "Coordinates/Transform.h"
 #include "Core/Log.h"
-#include "Core/Reflection/Reflection.h"
+#include "Core/Reflection/Registration.h"
 #include "Core/TransformUtils.h"
 
 #include <entt/entt.hpp>

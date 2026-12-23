@@ -1,6 +1,7 @@
 #include "FieldLimits.h"
 
 #include "Core/Reflection/Annotations.h"
+#include "Core/Reflection/Reflection.h"
 
 #include <algorithm>
 #include <limits>
@@ -20,19 +21,16 @@ std::optional<float> ReadOther(const entt::meta_any& object, const char* const n
 namespace VE::Reflection {
 
 std::optional<FieldLimits> FindLimits(const entt::meta_data field, const entt::meta_any& object) {
-    const auto* const info{static_cast<const FieldInfo*>(field.custom())};
-    if (info == nullptr) {
-        return std::nullopt;
-    }
-    const auto upper{ReadOther(object, info->Below)};
-    const auto lower{ReadOther(object, info->Above)};
+    const FieldInfo& info{GetInfo(field)};
+    const auto upper{ReadOther(object, info.Below)};
+    const auto lower{ReadOther(object, info.Above)};
     // An exact 0 is what was assigned to mean "no limits".
-    const bool hasOwn{info->Min != 0.f || info->Max != 0.f};
+    const bool hasOwn{info.Min != 0.f || info.Max != 0.f};
     if (!hasOwn && !upper && !lower) {
         return std::nullopt;
     }
     constexpr FieldLimits all{.Min = std::numeric_limits<float>::lowest(), .Max = std::numeric_limits<float>::max()};
-    FieldLimits limits{hasOwn ? FieldLimits{.Min = info->Min, .Max = info->Max} : all};
+    FieldLimits limits{hasOwn ? FieldLimits{.Min = info.Min, .Max = info.Max} : all};
     if (lower) {
         limits.Min = std::max(limits.Min, *lower + LimitGap);
         limits.Max = std::max(limits.Max, limits.Min);

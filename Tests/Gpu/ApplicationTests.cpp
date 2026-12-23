@@ -16,7 +16,7 @@
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/WorldTransform.h"
-#include "Core/Reflection/Reflection.h"
+#include "Core/Reflection/Registration.h"
 #include "Core/TransformUtils.h"
 #include "Core/App/Game.h"
 #include "Core/App/GameLogic.h"

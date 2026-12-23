@@ -6,7 +6,6 @@
 #include "Events/ApplicationEvents.h"
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Editor/Resources/ScenePanelInputState.h"
-#include "Resources/PhysicsSettings.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -39,6 +38,7 @@ void BuildDefaultDockLayout(const ImGuiID dockId, const ImVec2 size) {
     ImGui::DockBuilderDockWindow("Hierarchy", dockHierarchy);
     ImGui::DockBuilderDockWindow("Scene", dockScene);
     ImGui::DockBuilderDockWindow("Inspector", dockInspector);
+    ImGui::DockBuilderDockWindow("Scene Settings", dockInspector);
     ImGui::DockBuilderDockWindow("Console", dockConsole);
     ImGui::DockBuilderDockWindow("Content Browser", dockContent);
 
@@ -90,6 +90,7 @@ void EditorLayer::OnRender(entt::dispatcher& dispatcher, entt::registry& registr
     renderPanel(_hierarchy);
     renderPanel(_scene);
     renderPanel(_inspector);
+    renderPanel(_sceneSettings);
     renderPanel(_console);
     renderPanel(_contentBrowser);
     renderPanel(_debugFramebufferPanel);
@@ -122,11 +123,12 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
         ImGui::MenuItem("Hierarchy", nullptr, &_hierarchy.IsVisible);
         ImGui::MenuItem("Scene", nullptr, &_scene.IsVisible);
         ImGui::MenuItem("Inspector", nullptr, &_inspector.IsVisible);
+        ImGui::MenuItem("Scene Settings", nullptr, &_sceneSettings.IsVisible);
         ImGui::MenuItem("Console", nullptr, &_console.IsVisible);
         ImGui::MenuItem("Content Browser", nullptr, &_contentBrowser.IsVisible);
         ImGui::Separator();
         if (ImGui::MenuItem("Reset Layout")) {
-            _hierarchy.IsVisible = _scene.IsVisible = _inspector.IsVisible = true;
+            _hierarchy.IsVisible = _scene.IsVisible = _inspector.IsVisible = _sceneSettings.IsVisible = true;
             _console.IsVisible = _contentBrowser.IsVisible = true;
             _editorState.ResetLayoutRequested = true;
         }
@@ -143,27 +145,6 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
         ImGui::MenuItem("Physics Lines", nullptr, &showFlags.PhysicsLines);
         ImGui::SetItemTooltip("A line along each constraint, a cross on each particle that collides, the colliders");
         ImGui::MenuItem("Picking Ray", nullptr, &showFlags.PickingRay);
-        ImGui::EndMenu();
-    }
-
-    // How the physics simulates: read by it at every frame.
-    if (auto* const physicsSettings{registry.ctx().find<PhysicsSettings>()}; physicsSettings && ImGui::BeginMenu("Physics")) {
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
-        ImGui::DragFloat3("Gravity", &physicsSettings->Gravity.x, 0.05f, -100.f, 100.f, "%.2f");
-        constexpr uint32_t fewestSubsteps{1};
-        constexpr uint32_t mostSubsteps{100};
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
-        ImGui::DragScalar("Substeps", ImGuiDataType_U32, &physicsSettings->Substeps, 0.1f, &fewestSubsteps, &mostSubsteps, "%u", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::SetItemTooltip("In how many parts a step is divided: more is stiffer and more accurate, and costs as much more");
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
-        ImGui::DragScalar("Max Substeps", ImGuiDataType_U32, &physicsSettings->MaxSubsteps, 0.1f, &fewestSubsteps, &mostSubsteps, "%u", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::SetItemTooltip("Up to how many in a step where a collider goes faster than a cloth that collides with itself can follow. No more than Substeps: never");
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
-        ImGui::SliderFloat("Friction", &physicsSettings->Friction, 0.f, 2.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::SetItemTooltip("How hard a contact holds what slides along it: 0 is ice, 0.5 wood on wood, 1 rubber");
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.f);
-        ImGui::SliderFloat("Restitution", &physicsSettings->Restitution, 0.f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::SetItemTooltip("How much of the speed of an impact a contact gives back: 0 does not bounce");
         ImGui::EndMenu();
     }
 

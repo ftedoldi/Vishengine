@@ -11,6 +11,7 @@
 #include "Editor/Panels/InspectorPanel.h"
 #include "Editor/Panels/Debug/ProfilerPanel.h"
 #include "Editor/Panels/ScenePanel.h"
+#include "Editor/Panels/SceneSettingsPanel.h"
 #include "Editor/Panels/ToolbarPanel.h"
 #include "Editor/UI/SceneFileMenu.h"
 
@@ -56,6 +57,7 @@ private:
     ToolbarPanel _toolbar;
     HierarchyPanel _hierarchy{};
     InspectorPanel _inspector{};
+    SceneSettingsPanel _sceneSettings{};
     ScenePanel _scene;
     ConsolePanel _console{};
     ContentBrowserPanel _contentBrowser;

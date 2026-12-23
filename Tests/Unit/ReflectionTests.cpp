@@ -3,6 +3,7 @@
 
 #include "Components/Physics/Cloth.h"
 #include "Core/Reflection/Reflection.h"
+#include "Core/Reflection/Registration.h"
 
 #include <entt/entt.hpp>
 #include <gtest/gtest.h>

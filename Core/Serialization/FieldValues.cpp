@@ -3,6 +3,7 @@
 #include "Core/Log.h"
 #include "Core/Reflection/FieldLimits.h"
 #include "Core/Reflection/FieldTypes.h"
+#include "Core/Reflection/Reflection.h"
 #include "Math/Math.h"
 
 #include <glm/glm.hpp>
@@ -24,12 +25,10 @@
 namespace {
 
 using VE::Reflection::FieldLimits;
-using VE::Reflection::PlainFieldTypes;
-using VE::Reflection::TypeList;
 using VE::Serialization::EntityNumbers;
 using VE::Serialization::NumberedEntities;
 
-// Each of the plain types has a ToJson() and a FromJson() below: one without does not compile.
+// Each of the VE::Reflection::PlainFieldTypes has a ToJson() and a FromJson() below: one without does not compile.
 
 template<typename T>
 concept Number = std::same_as<T, float> || std::same_as<T, uint32_t> || std::same_as<T, int32_t>;
@@ -83,23 +82,6 @@ yyjson_mut_val* ToJson(yyjson_mut_doc* const document, const glm::quat rotation)
     return ToJson(document, glm::vec4{rotation.x, rotation.y, rotation.z, rotation.w});
 }
 
-// False when the value is of another type.
-template<typename T>
-bool WriteAs(yyjson_mut_doc* const document, const entt::meta_any& value, yyjson_mut_val*& json) {
-    const auto* const typed{value.try_cast<T>()};
-    if (typed != nullptr) {
-        json = ToJson(document, *typed);
-    }
-    return typed != nullptr;
-}
-
-template<typename... Types>
-yyjson_mut_val* WritePlain(yyjson_mut_doc* const document, const entt::meta_any& value, TypeList<Types...>) {
-    yyjson_mut_val* json{};
-    static_cast<void>((WriteAs<Types>(document, value, json) || ...));
-    return json;
-}
-
 // The name of the constant, which outlives the document.
 yyjson_mut_val* WriteEnum(yyjson_mut_doc* const document, const entt::meta_any& value) {
     for (auto&& [_, constant] : value.type().data()) {
@@ -126,11 +108,11 @@ yyjson_mut_val* WriteValue(yyjson_mut_doc* const document, const entt::meta_any&
     if (value.type().is_enum()) {
         return WriteEnum(document, value);
     }
-    if (auto* const plain{WritePlain(document, value, PlainFieldTypes{})}) {
+    yyjson_mut_val* plain{};
+    if (VE::Reflection::VisitPlainValue(value, [&](const auto& typed) { plain = ToJson(document, typed); })) {
         return plain;
     }
-    const bool isDescribed{value.type().data().begin() != value.type().data().end()};
-    return isDescribed ? VE::Serialization::WriteFields(document, value, numbers) : nullptr;
+    return VE::Reflection::HasFields(value.type()) ? VE::Serialization::WriteFields(document, value, numbers) : nullptr;
 }
 
 #pragma endregion
@@ -191,23 +173,6 @@ bool FromJson(yyjson_val* const json, glm::quat& rotation) {
     return true;
 }
 
-// False when the value is of another type.
-template<typename T>
-bool ReadAs(yyjson_val* const json, entt::meta_any& value, bool& isRead) {
-    auto* const typed{value.try_cast<T>()};
-    if (typed != nullptr) {
-        isRead = FromJson(json, *typed);
-    }
-    return typed != nullptr;
-}
-
-template<typename... Types>
-bool ReadPlain(yyjson_val* const json, entt::meta_any& value, TypeList<Types...>) {
-    bool isRead{false};
-    static_cast<void>((ReadAs<Types>(json, value, isRead) || ...));
-    return isRead;
-}
-
 bool ReadEnum(yyjson_val* const json, entt::meta_any& value) {
     const entt::meta_data constant{yyjson_is_str(json) ? value.type().data(entt::hashed_string::value(yyjson_get_str(json), yyjson_get_len(json))) : entt::meta_data{}};
     if (!constant) {
@@ -239,11 +204,15 @@ bool ReadValue(yyjson_val* const json, entt::meta_any& value, const NumberedEnti
     if (value.type().is_enum()) {
         return ReadEnum(json, value);
     }
-    if (yyjson_is_obj(json) && value.type().data().begin() != value.type().data().end()) {
-        VE::Serialization::ReadFields(json, value, entities);
-        return true;
+    bool isRead{false};
+    if (VE::Reflection::VisitPlainValue(value, [&](auto& typed) { isRead = FromJson(json, typed); })) {
+        return isRead;
     }
-    return ReadPlain(json, value, PlainFieldTypes{});
+    if (!yyjson_is_obj(json) || !VE::Reflection::HasFields(value.type())) {
+        return false;
+    }
+    VE::Serialization::ReadFields(json, value, entities);
+    return true;
 }
 
 template<Number T>
@@ -262,10 +231,10 @@ bool Clamp(glm::vec<Size, T>& vector, const FieldLimits& limits) {
     return isChanged;
 }
 
-template<typename... Types>
-bool ClampAny(entt::meta_any& value, const FieldLimits& limits, TypeList<Types...>) {
-    const auto clampAs{[&]<typename T>(T* const typed) { return typed != nullptr && Clamp(*typed, limits); }};
-    return (clampAs(value.try_cast<Types>()) || ...);
+// What is not a number has no limits.
+template<typename T>
+bool Clamp(T&, const FieldLimits&) {
+    return false;
 }
 
 // The limits that the inspector keeps, so that a file written by hand cannot ask for a rope of no segments. Once all the fields
@@ -278,7 +247,9 @@ void KeepInsideLimits(entt::meta_any& object) {
             continue;
         }
         entt::meta_any value{field.get(object)};
-        if (ClampAny(value, *limits, TypeList<float, uint32_t, int32_t, glm::vec2, glm::vec3, glm::vec4, glm::uvec2, glm::uvec3>{})) {
+        bool isChanged{false};
+        VE::Reflection::VisitPlainValue(value, [&](auto& typed) { isChanged = Clamp(typed, *limits); });
+        if (isChanged) {
             Log::Warning("{}.{} was out of its limits in the file", type.name(), field.name());
             field.set(object, value);
         }

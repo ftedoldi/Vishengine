@@ -79,20 +79,35 @@ std::expected<std::vector<FileEntity>, std::string> ReadEntities(yyjson_val* con
     return entities;
 }
 
-void LoadSettings(entt::registry& registry, yyjson_val* const json, const NumberedEntities& entities) {
+// Null when there is none with that name.
+yyjson_val* FindFields(yyjson_val* const json, const entt::meta_type type) {
+    return yyjson_obj_getn(json, type.name().data(), type.name().size());
+}
+
+void WarnAboutUnknownSettings(yyjson_val* const json) {
     yyjson_obj_iter members{yyjson_obj_iter_with(json)};
     while (auto* const key{yyjson_obj_iter_next(&members)}) {
         const std::string_view name{yyjson_get_str(key), yyjson_get_len(key)};
         const entt::meta_type type{entt::resolve(entt::hashed_string::value(name.data(), name.size()))};
-        auto* const fields{yyjson_obj_iter_get_val(key)};
-        if (!type || !type.func(VE::Reflection::ChangeSettingsId) || !yyjson_is_obj(fields)) {
+        if (!type || !type.func(VE::Reflection::ChangeSettingsId) || !yyjson_is_obj(yyjson_obj_iter_get_val(key))) {
             Log::Warning("The settings {} are not loaded: this program does not have them", name);
+        }
+    }
+}
+
+// All the ones that the program has: what the file does not say takes its default, and not the value of the scene before.
+void LoadSettings(entt::registry& registry, yyjson_val* const json, const NumberedEntities& entities) {
+    WarnAboutUnknownSettings(json);
+    for (const auto& type : VE::Reflection::FindTypesWith(VE::Reflection::ChangeSettingsId)) {
+        auto* const fields{FindFields(json, type)};
+        if (fields == nullptr && !VE::Reflection::FindSettings(registry, type)) {
             continue;
         }
-        // From the defaults, and not from the ones of the scene before.
         entt::meta_any settings{type.construct()};
-        VE::Serialization::ReadFields(fields, settings, entities);
-        static_cast<void>(type.invoke(VE::Reflection::ChangeSettingsId, {}, entt::forward_as_meta(registry), settings));
+        if (yyjson_is_obj(fields)) {
+            VE::Serialization::ReadFields(fields, settings, entities);
+        }
+        VE::Reflection::ChangeSettings(registry, settings);
     }
 }
 
@@ -126,7 +141,7 @@ bool LoadComponent(entt::registry& registry, const entt::entity entity, const Fi
         pool = registry.storage(type.info().hash());
     }
     // A tag has nothing else to say.
-    if (type.data().begin() != type.data().end()) {
+    if (VE::Reflection::HasFields(type)) {
         const entt::meta_any original{type.from_void(pool->value(entity))};
         entt::meta_any loaded{original};
         VE::Serialization::ReadFields(fields, loaded, entities);

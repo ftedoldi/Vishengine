@@ -23,7 +23,7 @@
 #include "Components/RenderingComponents.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "Core/Log.h"
-#include "Core/Reflection/Reflection.h"
+#include "Core/Reflection/Registration.h"
 #include "Editor/Panels/ContentBrowserPanel.h"
 #include "Editor/Panels/Debug/DebugFramebufferPanel.h"
 #include "Editor/EditorLayer.h"
@@ -674,7 +674,7 @@ TEST_P(EditorViewMenu, HidesAndShowsThePanel) {
 }
 
 INSTANTIATE_TEST_SUITE_P(Panels, EditorViewMenu,
-                         testing::Values("Hierarchy", "Scene", "Inspector", "Console", "Content Browser"),
+                         testing::Values("Hierarchy", "Scene", "Inspector", "Scene Settings", "Console", "Content Browser"),
                          [](const auto& info) {
                              std::string name{info.param};
                              std::erase(name, ' ');
@@ -689,6 +689,15 @@ TEST_F(EditorLayerTest, ResetLayoutShowsEveryPanelAgain) {
     EXPECT_TRUE(IsShown("Hierarchy"));
     EXPECT_TRUE(IsShown("Console"));
     EXPECT_TRUE(ImGuiHarness::FindWindow("Hierarchy")->DockIsActive);
+}
+
+TEST_F(EditorLayerTest, TheSettingsOfTheSceneAreBehindTheInspector) {
+    const auto* const inspector{ImGuiHarness::FindWindow("Inspector")};
+    const auto* const settings{ImGuiHarness::FindWindow("Scene Settings")};
+    ASSERT_NE(settings, nullptr);
+    EXPECT_EQ(settings->DockNode, inspector->DockNode);
+    EXPECT_TRUE(inspector->DockTabIsVisible) << "what is selected is seen first";
+    EXPECT_FALSE(settings->DockTabIsVisible);
 }
 
 TEST_F(EditorLayerTest, ExitIsRequestedFromTheFileMenu) {

@@ -34,6 +34,7 @@
 #include "Core/Factories/LightFactory.h"
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/Reflection/Reflection.h"
+#include "Core/Reflection/Registration.h"
 #include "Core/Factories/RenderTargetFactory.h"
 #include "Editor/EditorSelection.h"
 #include "Editor/Panels/InspectorPanel.h"
@@ -546,11 +547,16 @@ void Rest(Worker& worker) {
 // Changes nothing: only replaces the worker.
 void CallTheRoll(Worker&) {}
 
+float StrengthOfTheCrew(const Worker& worker) {
+    return worker.Strength * static_cast<float>(worker.Crew);
+}
+
 class ReflectedComponentTest : public InspectorPanelTest {
 protected:
     ReflectedComponentTest() {
         VE::Reflection::RegisterFields<Tool>();
         VE::Reflection::RegisterComponent<Worker>()
+            .data<nullptr, &StrengthOfTheCrew>("Strength of the crew")
             .func<&Rest>("Rest")
             .custom<VE::Reflection::ActionInfo>(VE::Reflection::ActionInfo{.Label = "Rest", .Tooltip = "Takes the fatigue away"})
             .func<&CallTheRoll>("CallTheRoll")
@@ -602,6 +608,13 @@ TEST_F(ReflectedComponentTest, EditsEveryKindOfFieldItHasAWidgetFor) {
     EXPECT_TRUE(TheWorker().IsResting);
     EXPECT_EQ(TheWorker().Crew, 12u);
     EXPECT_VEC3_NEAR(TheWorker().Home, glm::vec3(0.f, 8.f, 0.f), 0.f);
+}
+
+TEST_F(ReflectedComponentTest, AComputedNumberOfAnyKindIsShownAndCannotBeChanged) {
+    Inspect(WorkerEntity);
+    ScrollToTheBottom();
+    EXPECT_TRUE(Gui.Hover(Field("Strength of the crew").Str("##value"), ImGuiHarness::FindWindow("Inspector"))) << "it has the widget of its type";
+    EXPECT_TRUE(ImGui::GetCurrentContext()->HoveredIdIsDisabled);
 }
 
 TEST_F(ReflectedComponentTest, EditsNumbersThatMayBeNegative) {

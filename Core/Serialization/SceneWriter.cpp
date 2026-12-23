@@ -34,21 +34,9 @@ struct Pool {
     const entt::registry::common_type* Components{};
 };
 
-// The types that were registered with a function, by name: EnTT keeps them in an order that changes as types are added.
-std::vector<entt::meta_type> CollectTypesWith(const entt::id_type function) {
-    std::vector<entt::meta_type> types{};
-    for (auto&& [_, type] : entt::resolve()) {
-        if (type.func(function)) {
-            types.push_back(type);
-        }
-    }
-    std::ranges::sort(types, {}, [](const entt::meta_type& type) { return type.name(); });
-    return types;
-}
-
 std::vector<Pool> CollectPools(const entt::registry& registry) {
     std::vector<Pool> pools{};
-    for (const auto& type : CollectTypesWith(VE::Reflection::ReplaceId)) {
+    for (const auto& type : VE::Reflection::FindTypesWith(VE::Reflection::ReplaceId)) {
         if (const auto* const components{registry.storage(type.info().hash())}) {
             pools.push_back({.Type = type, .Components = components});
         }
@@ -99,10 +87,8 @@ void AddFields(yyjson_mut_doc* const document, yyjson_mut_val* const json, const
 
 yyjson_mut_val* WriteSettings(yyjson_mut_doc* const document, const entt::registry& registry, const EntityNumbers& numbers) {
     auto* const json{yyjson_mut_obj(document)};
-    for (const auto& type : CollectTypesWith(VE::Reflection::FindSettingsId)) {
-        // A pointer to them, null when the scene has none.
-        const entt::meta_any found{type.invoke(VE::Reflection::FindSettingsId, {}, entt::forward_as_meta(registry))};
-        if (const entt::meta_any settings{*found}) {
+    for (const auto& type : VE::Reflection::FindTypesWith(VE::Reflection::FindSettingsId)) {
+        if (const auto settings{VE::Reflection::FindSettings(registry, type)}) {
             AddFields(document, json, settings, numbers);
         }
     }
