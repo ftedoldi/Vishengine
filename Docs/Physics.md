@@ -363,6 +363,17 @@ boxes filled with 648 to 24,000: as high, and as deep in each other, as before. 
 are numbered from the floor up or from the top down, which it was not. What was wrong is still wrong: a column of 50, or a box filled 36
 layers high, sinks into itself. It takes more substeps: the column, of 9.9 m, is 7.2 m high with 10, 8.5 with 20, 9.5 with 40, 9.8 with 80.
 
+The cloths kept out of themselves are as before too. A box moved by hand through a hanging cloth, 32 different walks for each speed (the scene of
+`ABoxMovedAroundInIt`): how many times a particle went through its cloth, on average, and in how many walks it never did. A single
+walk says nothing: the one of the test, at 3 m/s, went from 0 to 26 times.
+
+| A move takes | Before the colors | With them |
+|---|---|---|
+| 30 frames (up to 3 m/s) | 1.6, never in 25 | 2.0, never in 26 |
+| 12 frames | 4.5, never in 17 | 3.7, never in 22 |
+| 6 frames | 6.1, never in 11 | 6.9, never in 13 |
+| 3 frames | 22.3, never in 3 | 28.7, never in 1 |
+
 **What it all gave.** Milliseconds of the median step with 8 threads, as the loops were shared one after the other:
 
 | Scene | Before, 1 thread | Particles | + constraints | + colliders | + search | + pairs |
