@@ -156,7 +156,7 @@ cannot be added is tried again after the others, until nothing more can.
 What is not a scene is refused before anything is made: a mistake in the JSON, with its line, a later version, two entities with the
 same number. Inside a scene nothing is refused: a component or a field that this program does not have, a value of another
 type, a parent that is not there are skipped, each with a warning in the log. A number out of the limits that the inspector
-keeps (`FieldInfo::Min` and `Max`) is brought inside them: a rope of no segments stops the physics on an assertion. A
+keeps (`FieldInfo::Min` and `Max`) is brought inside them: of a rope of no segments the physics makes nothing, without a word. A
 rotation whose length is not 1 is normalized; one that is right is not touched, or its last bit would change at every opening.
 
 The same when writing: a field whose type has no form in a file is left out with a warning, and so is a number that is not one.
