@@ -21,18 +21,22 @@
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/Reflection/EngineReflection.h"
 #include "Core/Reflection/Reflection.h"
+#include "Core/Serialization/SceneFile.h"
 #include "Core/Serialization/SceneReader.h"
 #include "Core/Serialization/SceneWriter.h"
 #include "Core/TransformUtils.h"
 #include "Support/GlmTesting.h"
 #include "Support/LogTesting.h"
+#include "Support/TempDirectory.h"
 
 #include <entt/entt.hpp>
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <limits>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -409,6 +413,48 @@ TEST_F(SceneSerializationTest, AddsNothingOfATextThatIsNotAScene) {
     EXPECT_EQ(ErrorOf(R"({"Version": 1, "Entities": [{"Id": 0, "Components": {}}, {"Components": {}}]})"),
               "the entity in place 1 of the list has no number or no components");
     EXPECT_EQ(Loaded.view<entt::entity>().size(), 0u);
+}
+
+#pragma endregion
+
+#pragma region Files
+
+TEST_F(SceneSerializationTest, ASceneGoesThroughAFile) {
+    const TempDirectory directory{};
+    // In directories that are not there yet, and with a name that is not ASCII.
+    const auto path{directory.Path() / "Levels" / "First" / std::filesystem::path{u8"Citt\u00E0.scene"}};
+    MakeNamed("Crane");
+    EXPECT_TRUE(VE::Serialization::SaveScene(Scene, path).has_value());
+    EXPECT_TRUE(VE::Serialization::LoadScene(Loaded, path).has_value());
+    EXPECT_EQ(TheLoaded<Name>().Value, "Crane");
+}
+
+TEST_F(SceneSerializationTest, SavingAgainTakesThePlaceOfTheFile) {
+    const TempDirectory directory{};
+    const auto path{directory.Path() / "Level.scene"};
+    const auto crane{MakeNamed("Crane")};
+    ASSERT_TRUE(VE::Serialization::SaveScene(Scene, path).has_value());
+    Scene.get<Name>(crane).Value = "Bridge";
+    ASSERT_TRUE(VE::Serialization::SaveScene(Scene, path).has_value());
+    ASSERT_TRUE(VE::Serialization::LoadScene(Loaded, path).has_value());
+    EXPECT_EQ(TheLoaded<Name>().Value, "Bridge");
+    EXPECT_EQ(std::ranges::distance(std::filesystem::directory_iterator{directory.Path()}), 1) << "what it was written in first is gone";
+}
+
+TEST_F(SceneSerializationTest, SaysThatAFileCannotBeReadOrWritten) {
+    const TempDirectory directory{};
+    EXPECT_EQ(VE::Serialization::LoadScene(Loaded, directory.Path() / "Nothing.scene").error_or(""), "the file cannot be read");
+    // There is a directory in its place.
+    const auto taken{directory.MakeDirectory("Taken.scene")};
+    EXPECT_FALSE(VE::Serialization::SaveScene(Scene, taken).has_value());
+    EXPECT_TRUE(std::filesystem::is_directory(taken));
+    EXPECT_EQ(std::ranges::distance(std::filesystem::directory_iterator{directory.Path()}), 1);
+}
+
+TEST_F(SceneSerializationTest, ASceneIsKnownByTheNameOfItsFile) {
+    EXPECT_TRUE(VE::Serialization::IsSceneFile("Levels/First.scene"));
+    EXPECT_FALSE(VE::Serialization::IsSceneFile("Levels/First.gltf"));
+    EXPECT_FALSE(VE::Serialization::IsSceneFile(""));
 }
 
 #pragma endregion

@@ -2,18 +2,35 @@
 
 #include "Camera/CameraFactory.h"
 #include "Components/Camera/ActiveCameraTag.h"
+#include "Components/Camera/Camera.h"
+#include "Components/NotSavedTag.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Core/Factories/RenderTargetFactory.h"
 #include "Resources/ViewportSizes.h"
 
 #include <cassert>
 
-Game::Game(const std::filesystem::path& modelPath) {
+namespace {
+
+entt::entity FindOrMakeCamera(entt::registry& registry) {
+    // The first that was added: a view goes from the last.
+    if (const auto sceneCameras{registry.view<const Camera>()}; !sceneCameras.empty()) {
+        return sceneCameras.back();
+    }
+    const auto camera{CameraFactory::CreateGameCamera(registry, glm::vec3{0.f}, Camera{}, 1.f)};
+    registry.emplace<NotSavedTag>(camera);
+    return camera;
+}
+
+}
+
+Game::Game(const std::filesystem::path& scenePath) {
+    _engine.LoadScene(scenePath);
+
     auto& registry{_engine.GetRegistry()};
-    const auto camera{CameraFactory::CreateGameCamera(registry, glm::vec3{0.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
+    const auto camera{FindOrMakeCamera(registry)};
     registry.emplace<ActiveCameraTag>(camera);
     RenderTargetFactory::CreateView(registry, camera, _engine.GetMainFramebuffer());
-    _engine.LoadScene(modelPath);
 }
 
 void Game::Run() {

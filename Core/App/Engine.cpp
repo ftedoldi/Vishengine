@@ -3,11 +3,15 @@
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Name.h"
+#include "Components/RenderingComponents.h"
 #include "Coordinates/Transform.h"
 #include "Core/Reflection/EngineReflection.h"
+#include "Core/EntityUtils.h"
 #include "Core/Factories/LightFactory.h"
 #include "Core/Log.h"
 #include "Core/ModelLoader.h"
+#include "Core/Serialization/SceneFile.h"
+#include "Core/Serialization/SceneWriter.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Paths.h"
 #include "Core/Factories/RenderTargetFactory.h"
@@ -85,21 +89,46 @@ void Engine::Run(std::move_only_function<void()> frame) {
 
 #pragma region Scene
 
-void Engine::LoadScene(const std::filesystem::path& modelPath) {
-    const std::filesystem::path defaultScenePath{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf"};
-
-    bool isSceneLoaded{false};
-    if (!modelPath.empty()) {
-        isSceneLoaded = ImportModel(modelPath);
-        if (!isSceneLoaded) {
+void Engine::LoadScene(const std::filesystem::path& path) {
+    const bool isScene{VE::Serialization::IsSceneFile(path)};
+    const bool isLoaded{!path.empty() && (isScene ? OpenScene(path) : ImportModel(path))};
+    if (!isLoaded) {
+        const std::filesystem::path defaultScenePath{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf"};
+        if (!path.empty()) {
             Log::Warning("Falling back to the default scene: {}", Paths::ToUtf8(defaultScenePath));
         }
+        if (!ImportModel(defaultScenePath)) {
+            Log::Error("Could not load the default scene, starting with an empty scene.");
+        }
     }
-    if (!isSceneLoaded && !ImportModel(defaultScenePath)) {
-        Log::Error("Could not load the default scene, starting with an empty scene.");
+    // A scene file has its own lights, or none.
+    if (!isLoaded || !isScene) {
+        _addDefaultLights();
     }
     _transformSystem.Init(_registry);
-    _addDefaultLights();
+}
+
+bool Engine::OpenScene(const std::filesystem::path& scenePath) {
+    const auto oldEntities{VE::Serialization::CollectSceneEntities(_registry)};
+    if (const auto result{VE::Serialization::LoadScene(_registry, scenePath)}; !result) {
+        Log::Error("Could not open the scene '{}': {}", Paths::ToUtf8(scenePath), result.error());
+        return false;
+    }
+    // Only now: a file that is not a scene leaves the old one. Before the meshes: the memory of the old ones is free again.
+    for (const auto entity : oldEntities) {
+        EntityUtils::DestroyHierarchy(_registry, entity);
+    }
+    ModelLoader{_registry, _assets}.AddMissingMeshes();
+    _renewShadowMap();
+    return true;
+}
+
+bool Engine::SaveScene(const std::filesystem::path& scenePath) const {
+    if (const auto result{VE::Serialization::SaveScene(_registry, scenePath)}; !result) {
+        Log::Error("Could not save the scene '{}': {}", Paths::ToUtf8(scenePath), result.error());
+        return false;
+    }
+    return true;
 }
 
 bool Engine::ImportModel(const std::filesystem::path& modelPath) {
@@ -237,13 +266,29 @@ void Engine::_addDefaultLights() {
     dirLight.Diffuse = {0.5, 0.5, 0.5};
     dirLight.Specular = {1.f, 1.f, 1.f};
 
-    FramebufferSpec shadowSpec{};
-    shadowSpec.Width = 1024;
-    shadowSpec.Height = 1024;
-    shadowSpec.DepthFormat = VE::RenderFormats::Depth;
-    shadowSpec.ResizableWithViewport = false;
-    const auto shadowMap{_framebuffers.Add(std::make_unique<Framebuffer>(_device, std::move(shadowSpec)))};
-    RenderTargetFactory::CreateShadowMap(_registry, dirLightEntity, shadowMap);
+    _renewShadowMap();
+}
+
+void Engine::_renewShadowMap() {
+    for (const auto [entity, target] : _registry.view<const RenderTarget>().each()) {
+        if (_shadowMap && target.Output == _shadowMap) {
+            _registry.destroy(entity);
+        }
+    }
+    const auto lights{_registry.view<const DirectionalLight>()};
+    if (lights.empty()) {
+        return;
+    }
+    if (!_shadowMap) {
+        FramebufferSpec spec{};
+        spec.Width = 1024;
+        spec.Height = 1024;
+        spec.DepthFormat = VE::RenderFormats::Depth;
+        spec.ResizableWithViewport = false;
+        _shadowMap = _framebuffers.Add(std::make_unique<Framebuffer>(_device, std::move(spec)));
+    }
+    // The first that was added: a view goes from the last.
+    RenderTargetFactory::CreateShadowMap(_registry, lights.back(), _shadowMap);
 }
 
 void Engine::_onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent) {

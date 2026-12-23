@@ -47,11 +47,26 @@ public:
 #pragma region Scene
 
     /**
-     * \brief Loads a model as the scene, and adds the default lights. When it cannot be loaded, the default scene
-     *  takes its place.
-     * \param modelPath The file of the model, empty for the default scene.
+     * \brief Loads the first scene: a scene file, or a model with the default lights. When it cannot be loaded, the
+     *  default scene takes its place.
+     * \param path The file of the scene or of the model, empty for the default scene.
      */
-    void LoadScene(const std::filesystem::path& modelPath);
+    void LoadScene(const std::filesystem::path& path);
+
+    /**
+     * \brief Opens a scene file in place of the scene, which stays when the file cannot be read. Only between two
+     *  frames, or when an event is delivered.
+     * \param scenePath The file of the scene. The cameras of the old scene go with it.
+     * \return Whether it could be opened. If not, the reason is in the log.
+     */
+    bool OpenScene(const std::filesystem::path& scenePath);
+
+    /**
+     * \brief Saves the scene in a file. What has a NotSavedTag, and the state of the simulation, are not in it.
+     * \param scenePath The file, which can be there already.
+     * \return Whether it could be saved. If not, the reason is in the log.
+     */
+    bool SaveScene(const std::filesystem::path& scenePath) const;
 
     /**
      * \brief Adds a model to the scene. Only between two frames, or when an event is delivered.
@@ -158,6 +173,9 @@ private:
 
     void _addDefaultLights();
 
+    // Gives a shadow map to the first directional light of the scene, instead of the one of the scene before.
+    void _renewShadowMap();
+
     void _onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent);
 
     void _onMouseScrolled(const WindowsEvents::MouseScrolledEvent& mouseScrolledEvent);
@@ -191,6 +209,9 @@ private:
     FramebufferStore _framebuffers{};
 
     Handle<Framebuffer> _mainFramebuffer;
+
+    // Null until a scene has a directional light.
+    Handle<Framebuffer> _shadowMap{};
 
     RenderPipeline _renderPipeline;
 

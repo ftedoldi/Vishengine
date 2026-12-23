@@ -133,6 +133,20 @@ The same when writing: a field whose type has no form in a file is left out with
 A text that is not valid Unicode, which a name that was cut may be, is written as it is. Nothing of these keeps a scene from
 being saved: whoever presses Save must not lose the rest.
 
+## The file on the disk
+
+A scene is written in a file beside the one that is there, which then takes its place (`Core/Serialization/SceneFile.cpp`). A
+program that dies while it saves, or a disk that is full, leaves the scene of before, and not half of the new one.
+
+`Engine::OpenScene` reads the new scene before it takes the old one away: a file that is not a scene leaves the one that is
+open. The entities of the old one go before the meshes of the new one are made, so that the two are never on the GPU together. Its
+cameras go too, and an application that looks through one of them has to take one of the new scene.
+
+What the engine makes for a scene is made again and not saved: the shadow map goes to the first directional light. A scene
+file has its own lights, so the default ones are added only to a model.
+
+The game looks through the first camera of the scene, and through one of its own, at the origin, when there is none.
+
 ## What is not of the scene
 
 The camera of the editor has a transform, as everything else, and would end up in the file. `NotSavedTag` marks what the application

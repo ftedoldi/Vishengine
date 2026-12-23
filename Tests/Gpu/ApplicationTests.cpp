@@ -8,7 +8,13 @@
 #include "Support/TempDirectory.h"
 #include "Support/TestAssets.h"
 
+#include "Camera/CameraFactory.h"
+#include "Components/Camera/Camera.h"
+#include "Components/MeshNode.h"
+#include "Components/Name.h"
 #include "Components/OctreeLocation.h"
+#include "Components/RenderingComponents.h"
+#include "Core/TransformUtils.h"
 #include "Core/App/Game.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
@@ -27,6 +33,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -230,6 +237,101 @@ TEST_F(ApplicationTest, TheEngineAloneKeepsNoOctree) {
     const auto& registry{engine.GetRegistry()};
     EXPECT_EQ(registry.ctx().find<Octree>(), nullptr) << "only the editor queries it";
     EXPECT_TRUE(registry.view<OctreeLocation>().empty());
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Scene files. See Docs/Serialization.md.
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+std::multiset<std::string> NamesOf(const entt::registry& registry) {
+    std::multiset<std::string> names{};
+    for (const auto [entity, name] : registry.view<const Name>().each()) {
+        names.insert(name.Value);
+    }
+    return names;
+}
+
+}
+
+TEST_F(ApplicationTest, ASavedSceneIsOpenedInPlaceOfTheOther) {
+    const TempDirectory directory{};
+    const auto path{directory.Path() / "Level.scene"};
+    Engine engine{};
+    engine.LoadScene({});
+    auto& registry{engine.GetRegistry()};
+    const auto names{NamesOf(registry)};
+    const auto meshCount{engine.GetAssets().Meshes.GetCount()};
+    ASSERT_TRUE(engine.SaveScene(path));
+    registry.emplace<Name>(registry.create(), "Added after saving");
+    // Twice: what the first one made goes too.
+    for (int i{0}; i < 2; ++i) {
+        ASSERT_TRUE(engine.OpenScene(path));
+        EXPECT_EQ(NamesOf(registry), names);
+        EXPECT_EQ(registry.view<MeshNode>().size(), 5u);
+        EXPECT_EQ(engine.GetAssets().Meshes.GetCount(), meshCount);
+        EXPECT_EQ(registry.view<RenderTarget>().size(), 1u) << "the shadow map";
+        engine.BeginFrame();
+        engine.Simulate();
+        engine.Render();
+        engine.EndFrame();
+    }
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
+}
+
+TEST_F(ApplicationTest, AFileThatIsNotASceneLeavesTheOneThatIsOpen) {
+    const TempDirectory directory{};
+    Engine engine{};
+    engine.LoadScene({});
+    const auto names{NamesOf(engine.GetRegistry())};
+    EXPECT_FALSE(engine.OpenScene(directory.Write("Broken.scene", "{ not a scene")));
+    EXPECT_EQ(NamesOf(engine.GetRegistry()), names);
+    EXPECT_EQ(LogTesting::Messages(LogLevel::Error).size(), 1u);
+}
+
+TEST_F(ApplicationTest, TheEditorAndTheGameStartWithASceneFile) {
+    const TempDirectory directory{};
+    const auto path{directory.Path() / "Level.scene"};
+    {
+        Engine engine{};
+        engine.LoadScene({});
+        ASSERT_TRUE(engine.SaveScene(path));
+    }
+    {
+        EditorApplication editor{path};
+        Run(editor, std::chrono::milliseconds{400});
+        EXPECT_TRUE(IsDefaultSceneVisible(editor));
+        // The camera of the editor is not of the scene.
+        EXPECT_TRUE(editor.GetEngine().SaveScene(path));
+    }
+    {
+        Game game{path};
+        Run(game, std::chrono::milliseconds{400});
+        EXPECT_TRUE(IsDefaultSceneVisible(game));
+        EXPECT_EQ(game.GetEngine().GetRegistry().view<Camera>().size(), 1u) << "its own, since the scene has none";
+    }
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
+}
+
+TEST_F(ApplicationTest, TheGameIsSeenFromTheCameraOfTheScene) {
+    const TempDirectory directory{};
+    const auto path{directory.Path() / "Level.scene"};
+    {
+        Engine engine{};
+        engine.LoadScene({});
+        auto& registry{engine.GetRegistry()};
+        const auto camera{registry.create()};
+        TransformUtils::AddTransform(registry, camera, Transform{glm::vec3{0.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})});
+        CameraFactory::AddCamera(registry, camera);
+        ASSERT_TRUE(engine.SaveScene(path));
+    }
+    Game game{path};
+    Run(game, std::chrono::milliseconds{400});
+    EXPECT_FALSE(IsDefaultSceneVisible(game)) << "it looks the other way";
+    EXPECT_EQ(game.GetEngine().GetRegistry().view<Camera>().size(), 1u);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

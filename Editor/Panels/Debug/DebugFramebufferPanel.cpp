@@ -3,6 +3,7 @@
 #include "Camera/CameraFactory.h"
 #include "Components/Camera/Camera.h"
 #include "Components/DeadTag.h"
+#include "Components/NotSavedTag.h"
 #include "Components/RenderingComponents.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Coordinates/Transform.h"
@@ -153,6 +154,7 @@ void DebugFramebufferPanel::_createDebugCamera(entt::registry& registry) {
     const auto position{editorWorld.Position + glm::vec3{0.f, DebugCameraHeight, 0.f} - heading * DebugCameraBehind};
 
     _debugViewEntity = CameraFactory::CreateGameCamera(registry, position, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.5f, .FarPlaneZDistance = DebugCameraFarPlane}, 1.f);
+    registry.emplace<NotSavedTag>(_debugViewEntity);
     TransformUtils::SetRelativeTransform(registry, _debugViewEntity, Transform{position, CoordUtils::MakeRotation({.Pitch = DebugCameraPitchDegrees, .Yaw = yawDegrees})});
 
     // Rendering into its own framebuffer: the scene meshes first, then over them the colors of what the editor camera culls.

@@ -99,6 +99,10 @@ yyjson_mut_val* WriteComponents(yyjson_mut_doc* const document, const entt::enti
 
 namespace VE::Serialization {
 
+std::vector<entt::entity> CollectSceneEntities(const entt::registry& registry) {
+    return CollectEntities(registry, CollectPools(registry));
+}
+
 std::expected<std::string, std::string> WriteScene(const entt::registry& registry) {
     const auto pools{CollectPools(registry)};
     const auto entities{CollectEntities(registry, pools)};

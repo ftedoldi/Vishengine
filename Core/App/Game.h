@@ -10,10 +10,11 @@
 class Game {
 public:
     /**
-     * \brief Opens the window and loads the scene.
-     * \param modelPath The file of the model to show, empty for the default scene.
+     * \brief Opens the window and loads the scene, which is seen from its camera. One without a camera is seen from the
+     *  origin.
+     * \param scenePath The file of the scene, or of a model to show, empty for the default scene.
      */
-    explicit Game(const std::filesystem::path& modelPath = {});
+    explicit Game(const std::filesystem::path& scenePath = {});
 
     /**
      * \brief Runs the game until the window is closed.
