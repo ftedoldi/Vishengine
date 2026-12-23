@@ -100,7 +100,7 @@ TEST(Paths, ExecutableDirectoryDoesNotDependOnTheWorkingDirectory) {
     EXPECT_EQ(before, after);
 }
 
-TEST(Paths, FallsBackToTheSourceTree) {
+TEST(Paths, TheSourceTreeComesBeforeTheCopyOfTheBuild) {
     // The test executable has no Assets folder next to it.
     EXPECT_TRUE(std::filesystem::equivalent(Paths::GetResourceRoot(), PROJECT_SOURCE_DIR));
 }
