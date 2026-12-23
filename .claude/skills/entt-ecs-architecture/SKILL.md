@@ -84,6 +84,9 @@ The simplest that is enough, in this order:
 - Panels do not know systems: they write components and resources, used in the next frame.
 - When the renderer needs something of the editor, make the data general instead of importing the type of the editor.
 - What only the editor queries, only the editor keeps up to date: a game does not pay for it.
+- **The systems of a game run in the editor as in the game.** The game gives its pipeline to the application as one function, called in every frame before the simulation; the engine and the editor know nothing else of it.
+- **A play leaves nothing behind.** The game is made at Play and destroyed at Stop, with all it remembers, and the scene goes back to the copy taken at Play, made as a scene file is. Meanwhile the scene is not saved: it is no longer the one that was edited.
+- The game hears only the input that is meant for its viewport.
 - The inspector does not know the types of the components: it shows what each one says of itself. A change there replaces the component, so that who listens hears it; an action on a component gets only the component, never the registry.
 - **What can be saved can be edited**: the kinds of values that a component may have are in one list, and who saves them and who shows them both go through it, so that one without its widget does not compile. A limit that depends on another field is said in the description too, and is kept by the inspector and by who loads.
 - A section of the inspector is written by hand only when it shows something that no component says: the direction of a light from its rotation, the meshes of an object. A component that is only missing an icon or a limit gets it in its description.

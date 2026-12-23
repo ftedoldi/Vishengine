@@ -12,7 +12,7 @@ puts them in order and adds its own steps. Every dependency in that order is a c
 | Phase | Who | What |
 |---|---|---|
 | `BeginFrame` | engine | events, input, time (`FrameTime`): the one point where events are delivered |
-| logic of the application | `Game`, `EditorApplication` | its own systems: input of the editor, rules of a game, objects to add to the simulation |
+| logic of the application | `Game`, `EditorApplication` | its own systems: input of the editor, then the ones of the game (`GameLogic`), which are the same in both. See [Game.md](Game.md) |
 | `Simulate` | engine | the physics, `FixedSteps` times: the simulation, then the effects, which read its colliders; then what turns their result into what is drawn (`ClothMeshSystem`); then the world transforms, and what needs them (lights, projections) |
 | after `Simulate` | application | what reads the world transforms, as `SpatialSystem` in the editor |
 | `Render` | engine | `FramebufferSystem`, the scene on the GPU, the shadow pass, the scene pass, then the debug layers (`DebugPipeline`, see `Docs/Debug.md`) and the picking |

@@ -51,7 +51,7 @@ public:
 
     /**
      * \brief Loads the first scene: a scene file, or a model with the default lights. When it cannot be loaded, the
-     *  default scene takes its place.
+     *  default scene takes its place: the model Default/DefaultScene.gltf of the assets, or nothing if there is none.
      * \param path The file of the scene or of the model, empty for the default scene.
      * \return False when the file could not be loaded.
      */
@@ -181,6 +181,9 @@ public:
 private:
     // Creates the singletons of the scene, in the registry context, and the registry bindings.
     void _initResources();
+
+    // The model, without the lights.
+    void _loadDefaultScene();
 
     void _addDefaultLights();
 

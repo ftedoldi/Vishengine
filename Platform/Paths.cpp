@@ -56,7 +56,7 @@ std::filesystem::path GetExecutableDirectory() {
 
 const std::filesystem::path& GetResourceRoot() {
     static const std::filesystem::path resourceRoot{[] {
-        const std::filesystem::path sourceTree{PROJECT_SOURCE_DIR};
+        const std::filesystem::path sourceTree{VISHENGINE_RESOURCE_ROOT};
         std::error_code error{};
         return std::filesystem::is_directory(sourceTree / "Assets", error) ? sourceTree : GetExecutableDirectory();
     }()};

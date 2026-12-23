@@ -105,6 +105,17 @@ TEST(Architecture, OnlyTheSceneFilesKnowTheirLibrary) {
     }
 }
 
+// A game has the engine in it: see Docs/Game.md.
+TEST(Architecture, TheBuildMayBeAPartOfAnother) {
+    for (const auto* const path : {"CMakeLists.txt", "CMake/PrepareApplication.cmake", "Tests/CMakeLists.txt", "Sandbox/Vulkan/CMakeLists.txt"}) {
+        auto file{SourceFiles::ReadFile(path)};
+        ASSERT_FALSE(file.Text.empty()) << path;
+        // The assets are the ones of the project that is built, on purpose.
+        file.Text = std::regex_replace(file.Text, std::regex{R"(set\(VISHENGINE_RESOURCE_ROOT[^\n]*)"}, "");
+        file.Forbid(R"(CMAKE_(SOURCE|BINARY)_DIR)", "It is the folder of the game when a game has the engine in it: use PROJECT_SOURCE_DIR and PROJECT_BINARY_DIR.");
+    }
+}
+
 TEST(Architecture, SystemsDoNotDispatchEvents) {
     for (const auto& file : ReadSystems()) {
         file.Forbid(R"(entt::dispatcher|\.trigger\s*[<(])", "A dispatched event is a hidden call: use components and resources.");

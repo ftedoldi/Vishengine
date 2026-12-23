@@ -18,8 +18,8 @@ namespace Paths {
 [[nodiscard]] std::filesystem::path GetExecutableDirectory();
 
 /**
- * \brief Finds the directory that has Assets/ in it: the source tree on the computer that built the program, so that
- *  what the editor saves is there and not in a build folder. Elsewhere the one of the executable, which has a copy.
+ * \brief Finds the directory that has Assets/ in it: on the computer that built the program the sources of the project,
+ *  the engine or a game, so that the editor saves there. Elsewhere the one of the executable, which has a copy.
  * \return The directory. It stays the same while the program runs.
  */
 [[nodiscard]] const std::filesystem::path& GetResourceRoot();

@@ -30,6 +30,13 @@ struct SourceFile {
 #pragma region Reading
 
 /**
+ * \brief Reads one file.
+ * \param path The file, relative to the root of the project.
+ * \return The file, with no text when it cannot be read.
+ */
+SourceFile ReadFile(const std::filesystem::path& path);
+
+/**
  * \brief Reads the headers and the source files of a folder, and of the ones in it.
  * \param folder The folder, relative to the root of the project.
  * \return The files.

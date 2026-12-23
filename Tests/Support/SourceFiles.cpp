@@ -17,14 +17,20 @@ void SourceFile::Forbid(const std::string& pattern, const std::string& reason) c
 
 #pragma region Reading
 
+SourceFile ReadFile(const std::filesystem::path& path) {
+    const auto fullPath{std::filesystem::path{PROJECT_SOURCE_DIR} / path};
+    const std::ifstream stream{fullPath};
+    std::stringstream text{};
+    text << stream.rdbuf();
+    return {fullPath, text.str()};
+}
+
 std::vector<SourceFile> ReadFolder(const std::string& folder) {
     std::vector<SourceFile> files{};
     for (const auto& entry : std::filesystem::recursive_directory_iterator{std::filesystem::path{PROJECT_SOURCE_DIR} / folder}) {
         if (entry.path().extension() == ".h" || entry.path().extension() == ".cpp") {
-            const std::ifstream stream{entry.path()};
-            std::stringstream text{};
-            text << stream.rdbuf();
-            files.push_back({entry.path(), text.str()});
+            // An absolute path stays as it is.
+            files.push_back(ReadFile(entry.path()));
         }
     }
     return files;

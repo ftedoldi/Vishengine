@@ -16,6 +16,14 @@ set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "Build the Assimp tests")
 set(ASSIMP_WARNINGS_AS_ERRORS OFF CACHE BOOL "Treat the Assimp warnings as errors")
 
 option(VISHENGINE_BUILD_TESTS "Build the Vishengine automated tests (requires the Libs/googletest submodule)" ${PROJECT_IS_TOP_LEVEL})
+# A game that has the engine in it makes its own (see Docs/Game.md).
+option(VISHENGINE_BUILD_APPLICATIONS "Build the editor, the player and the benchmarks of the engine" ${PROJECT_IS_TOP_LEVEL})
+
+# The Assets/ that the programs open and save are the ones of the project that is built: of the engine, or of a game that has it.
+set(VISHENGINE_RESOURCE_ROOT "${CMAKE_SOURCE_DIR}" CACHE PATH "Folder that has the Assets/ of the programs")
+if(NOT IS_DIRECTORY "${VISHENGINE_RESOURCE_ROOT}/Assets")
+    message(FATAL_ERROR "There is no folder Assets in ${VISHENGINE_RESOURCE_ROOT}: make it, or set VISHENGINE_RESOURCE_ROOT")
+endif()
 
 # -----------------------------
 # Dependencies
@@ -33,7 +41,7 @@ find_package(Threads REQUIRED)
 # With neither, the folder build/toolchain/VulkanSDK (ignored by git, next to the compiler) is used if it exists.
 # glslc compiles the shaders to SPIR-V when the engine is built.
 set(VISHENGINE_VULKAN_SDK "" CACHE PATH "Folder of the Vulkan SDK, when the VULKAN_SDK environment variable does not name it")
-set(UNPACKED_VULKAN_SDK "${CMAKE_SOURCE_DIR}/build/toolchain/VulkanSDK")
+set(UNPACKED_VULKAN_SDK "${PROJECT_SOURCE_DIR}/build/toolchain/VulkanSDK")
 if(VISHENGINE_VULKAN_SDK)
     list(APPEND CMAKE_PREFIX_PATH "${VISHENGINE_VULKAN_SDK}")
 elseif(NOT DEFINED ENV{VULKAN_SDK} AND EXISTS "${UNPACKED_VULKAN_SDK}")
@@ -158,8 +166,8 @@ add_library(${PROJECT_NAME}Core STATIC
 # -----------------------------
 # Compiled to SPIR-V by glslc when the engine is built, into Spirv/ of the build folder; the build also copies them next to the executables
 # (see Platform/Paths.h). A shader is recompiled when a file that it includes changes (glslc writes the list of them).
-set(SHADER_DIRECTORY ${CMAKE_SOURCE_DIR}/Shaders/GlslShaders)
-set(SPIRV_DIRECTORY ${CMAKE_BINARY_DIR}/Spirv)
+set(SHADER_DIRECTORY ${PROJECT_SOURCE_DIR}/Shaders/GlslShaders)
+set(SPIRV_DIRECTORY ${PROJECT_BINARY_DIR}/Spirv)
 set(COMPUTE_SHADERS Particles/ParticleConstraints Particles/ParticleRegions Particles/ParticleGrid Particles/ParticleContacts
         Particles/ParticleContactVelocities Particles/ParticleCarry Particles/ParticleAnchors Particles/ParticleIntegrate Particles/ParticleVelocities
         Particles/ClothVertices Scene/CullInstances)
@@ -191,7 +199,7 @@ add_dependencies(${PROJECT_NAME}Core ${PROJECT_NAME}Shaders)
 # Include directories
 # -----------------------------
 target_include_directories(${PROJECT_NAME}Core PUBLIC
-        ${CMAKE_SOURCE_DIR}
+        ${PROJECT_SOURCE_DIR}
         Libs/glfw/include
         Libs/assimp/include
         Libs/stb
@@ -237,7 +245,8 @@ target_compile_definitions(${PROJECT_NAME}Core PUBLIC
         # Clip space depth from 0 to 1, as Vulkan has it.
         GLM_FORCE_DEPTH_ZERO_TO_ONE
         VULKAN_LAYER_DIRECTORY="${VULKAN_LAYER_DIRECTORY}"
-        VISHENGINE_SPIRV_DIRECTORY="${CMAKE_BINARY_DIR}/Spirv"
+        VISHENGINE_SPIRV_DIRECTORY="${SPIRV_DIRECTORY}"
+        VISHENGINE_RESOURCE_ROOT="${VISHENGINE_RESOURCE_ROOT}"
 )
 
 # -----------------------------
@@ -268,44 +277,6 @@ target_link_libraries(${PROJECT_NAME}Editor PUBLIC
 )
 
 # -----------------------------
-# Executables
-# -----------------------------
-# The editor, and the player: the engine without the editor. They share the output directory, and the resources in it.
-add_executable(${PROJECT_NAME}
-        main.cpp
-        ${PROJECT_SHADERS}
-        ${PROJECT_CONFIGS}
-)
-target_link_libraries(${PROJECT_NAME} PRIVATE ${PROJECT_NAME}Editor)
-
-add_executable(${PROJECT_NAME}Player PlayerMain.cpp)
-target_link_libraries(${PROJECT_NAME}Player PRIVATE ${PROJECT_NAME}Core)
-
-# Measures the engine with large scenes made from code; to be run in Release (see Benchmarks/).
-file(GLOB BENCHMARK_FILES CONFIGURE_DEPENDS Benchmarks/*.cpp)
-add_executable(${PROJECT_NAME}Benchmarks ${BENCHMARK_FILES})
-target_link_libraries(${PROJECT_NAME}Benchmarks PRIVATE ${PROJECT_NAME}Core)
-
-# Measures the ParticleSolver alone, with no window: to be run in Release (see Benchmarks/Physics/).
-file(GLOB PHYSICS_BENCHMARK_FILES CONFIGURE_DEPENDS Benchmarks/Physics/*.cpp)
-add_executable(${PROJECT_NAME}PhysicsBenchmarks ${PHYSICS_BENCHMARK_FILES})
-target_link_libraries(${PROJECT_NAME}PhysicsBenchmarks PRIVATE ${PROJECT_NAME}Core)
-
-# Measures the writing and the reading of the scene files, with no window: to be run in Release (see Benchmarks/Serialization/).
-file(GLOB SCENE_BENCHMARK_FILES CONFIGURE_DEPENDS Benchmarks/Serialization/*.cpp)
-add_executable(${PROJECT_NAME}SceneBenchmarks ${SCENE_BENCHMARK_FILES})
-target_link_libraries(${PROJECT_NAME}SceneBenchmarks PRIVATE ${PROJECT_NAME}Core)
-
-foreach(application ${PROJECT_NAME} ${PROJECT_NAME}Player ${PROJECT_NAME}Benchmarks ${PROJECT_NAME}PhysicsBenchmarks ${PROJECT_NAME}SceneBenchmarks)
-    if(MSVC)
-        target_link_options(${application} PRIVATE $<$<CONFIG:Debug>:/DEBUG:FASTLINK>)
-    endif()
-    set_target_properties(${application} PROPERTIES
-            RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${PROJECT_NAME}
-    )
-endforeach()
-
-# -----------------------------
 # Link-time optimization
 # -----------------------------
 # Every function is defined in a .cpp, also a one-line getter (see .claude/skills/cpp-modern-ecs): in Release the linker inlines
@@ -313,45 +284,46 @@ endforeach()
 include(CheckIPOSupported)
 check_ipo_supported(RESULT VISHENGINE_HAS_IPO OUTPUT VISHENGINE_IPO_ERROR LANGUAGES CXX)
 if(VISHENGINE_HAS_IPO)
-    set_property(TARGET ${PROJECT_NAME}Core ${PROJECT_NAME}Editor ${PROJECT_NAME} ${PROJECT_NAME}Player ${PROJECT_NAME}Benchmarks
-            ${PROJECT_NAME}PhysicsBenchmarks ${PROJECT_NAME}SceneBenchmarks PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+    set_property(TARGET ${PROJECT_NAME}Core ${PROJECT_NAME}Editor PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 else()
     message(STATUS "No link-time optimization: ${VISHENGINE_IPO_ERROR}")
 endif()
 
 # -----------------------------
-# Runtime resources
+# Executables
 # -----------------------------
-# Copy the compiled shaders and the assets next to the executable so the build output is self-contained (see Platform/Paths.h).
-# A custom target runs on every build, so editing a shader alone is enough to refresh the copy.
-add_custom_target(${PROJECT_NAME}Resources
-        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-                ${CMAKE_BINARY_DIR}/Spirv
-                $<TARGET_FILE_DIR:${PROJECT_NAME}>/Spirv
-        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-                ${CMAKE_SOURCE_DIR}/Assets
-                $<TARGET_FILE_DIR:${PROJECT_NAME}>/Assets
-        # Editor fonts (Apache 2.0, shipped with Dear ImGui).
-        COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${PROJECT_NAME}>/Fonts
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                ${CMAKE_SOURCE_DIR}/Libs/imgui/misc/fonts/Roboto-Medium.ttf
-                ${CMAKE_SOURCE_DIR}/Libs/imgui/misc/fonts/Cousine-Regular.ttf
-                $<TARGET_FILE_DIR:${PROJECT_NAME}>/Fonts
-        COMMENT "Copying the compiled shaders, assets and fonts next to ${PROJECT_NAME}"
-        VERBATIM
-)
-add_dependencies(${PROJECT_NAME}Resources ${PROJECT_NAME}Shaders)
-add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}Resources)
-add_dependencies(${PROJECT_NAME}Player ${PROJECT_NAME}Resources)
-add_dependencies(${PROJECT_NAME}Benchmarks ${PROJECT_NAME}Resources)
+# What a program needs beside its code: also for the ones of a game that has the engine in it.
+include(CMake/PrepareApplication.cmake)
 
-# On Windows, shared dependencies (e.g. assimp) must sit next to the executable to be found at startup.
-if(WIN32)
+if(VISHENGINE_BUILD_APPLICATIONS)
+    # The editor, and the player: the engine without the editor.
+    add_executable(${PROJECT_NAME}
+            main.cpp
+            ${PROJECT_SHADERS}
+            ${PROJECT_CONFIGS}
+    )
+    target_link_libraries(${PROJECT_NAME} PRIVATE ${PROJECT_NAME}Editor)
+
+    add_executable(${PROJECT_NAME}Player PlayerMain.cpp)
+    target_link_libraries(${PROJECT_NAME}Player PRIVATE ${PROJECT_NAME}Core)
+
+    # Measures the engine with large scenes made from code; to be run in Release (see Benchmarks/).
+    file(GLOB BENCHMARK_FILES CONFIGURE_DEPENDS Benchmarks/*.cpp)
+    add_executable(${PROJECT_NAME}Benchmarks ${BENCHMARK_FILES})
+    target_link_libraries(${PROJECT_NAME}Benchmarks PRIVATE ${PROJECT_NAME}Core)
+
+    # Measures the ParticleSolver alone, with no window: to be run in Release (see Benchmarks/Physics/).
+    file(GLOB PHYSICS_BENCHMARK_FILES CONFIGURE_DEPENDS Benchmarks/Physics/*.cpp)
+    add_executable(${PROJECT_NAME}PhysicsBenchmarks ${PHYSICS_BENCHMARK_FILES})
+    target_link_libraries(${PROJECT_NAME}PhysicsBenchmarks PRIVATE ${PROJECT_NAME}Core)
+
+    # Measures the writing and the reading of the scene files, with no window: to be run in Release (see Benchmarks/Serialization/).
+    file(GLOB SCENE_BENCHMARK_FILES CONFIGURE_DEPENDS Benchmarks/Serialization/*.cpp)
+    add_executable(${PROJECT_NAME}SceneBenchmarks ${SCENE_BENCHMARK_FILES})
+    target_link_libraries(${PROJECT_NAME}SceneBenchmarks PRIVATE ${PROJECT_NAME}Core)
+
     foreach(application ${PROJECT_NAME} ${PROJECT_NAME}Player ${PROJECT_NAME}Benchmarks ${PROJECT_NAME}PhysicsBenchmarks ${PROJECT_NAME}SceneBenchmarks)
-        add_custom_command(TARGET ${application} POST_BUILD
-                COMMAND "$<IF:$<BOOL:$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>>,${CMAKE_COMMAND};-E;copy_if_different;$<TARGET_RUNTIME_DLLS:${PROJECT_NAME}>;$<TARGET_FILE_DIR:${application}>,${CMAKE_COMMAND};-E;true>"
-                COMMAND_EXPAND_LISTS
-        )
+        vishengine_prepare_application(${application})
     endforeach()
 endif()
 
@@ -368,7 +340,7 @@ endif()
 # Tests
 # -----------------------------
 if(VISHENGINE_BUILD_TESTS)
-    if(EXISTS ${CMAKE_SOURCE_DIR}/Libs/googletest/CMakeLists.txt)
+    if(EXISTS ${PROJECT_SOURCE_DIR}/Libs/googletest/CMakeLists.txt)
         enable_testing()
         add_subdirectory(Tests)
     else()

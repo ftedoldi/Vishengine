@@ -7,7 +7,7 @@ set(INSTALL_GTEST OFF CACHE BOOL "Install GoogleTest")
 set(BUILD_GMOCK ON CACHE BOOL "Build GoogleMock")
 # Use the same C runtime as the engine on MSVC.
 set(gtest_force_shared_crt ON CACHE BOOL "Use the shared C runtime in GoogleTest")
-add_subdirectory(${CMAKE_SOURCE_DIR}/Libs/googletest ${CMAKE_BINARY_DIR}/Libs/googletest EXCLUDE_FROM_ALL)
+add_subdirectory(${PROJECT_SOURCE_DIR}/Libs/googletest ${PROJECT_BINARY_DIR}/Libs/googletest EXCLUDE_FROM_ALL)
 
 # Same standard as the tests: GoogleTest only provides the char8_t printers when it is built as C++20 or later.
 target_compile_features(gtest PUBLIC cxx_std_26)
@@ -26,7 +26,7 @@ function(vishengine_add_tests target)
     add_executable(${target} ${ARGN})
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(${target} PRIVATE VishengineEditor GTest::gmock)
-    set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/Tests)
+    set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/Tests)
     if(VISHENGINE_HAS_IPO)
         # With link-time optimization as the engine: MinGW's linker does not merge a template that both an LTO and a plain
         # object define (std::expected<Texture, std::string>), and fails with a multiple definition.
@@ -52,14 +52,14 @@ file(GLOB UNIT_TESTS CONFIGURE_DEPENDS Unit/*.cpp Editor/*.cpp)
 file(GLOB GPU_TESTS CONFIGURE_DEPENDS Gpu/*.cpp)
 
 # The shaders of the tests are compiled to SPIR-V by glslc when the tests are built, into the TestSpirv folder next to the executables.
-set(TEST_SHADER_DIRECTORY ${CMAKE_BINARY_DIR}/Tests/TestSpirv)
+set(TEST_SHADER_DIRECTORY ${PROJECT_BINARY_DIR}/Tests/TestSpirv)
 file(GLOB TEST_SHADER_SOURCES CONFIGURE_DEPENDS Shaders/*.comp Shaders/*.vert Shaders/*.frag)
 foreach(shader ${TEST_SHADER_SOURCES})
     get_filename_component(shaderName ${shader} NAME)
     add_custom_command(
             OUTPUT ${TEST_SHADER_DIRECTORY}/${shaderName}.spv
             COMMAND ${CMAKE_COMMAND} -E make_directory ${TEST_SHADER_DIRECTORY}
-            COMMAND Vulkan::glslc --target-env=vulkan1.3 -I ${CMAKE_CURRENT_SOURCE_DIR}/Shaders -I ${CMAKE_SOURCE_DIR}/Shaders/GlslShaders/Common -o ${TEST_SHADER_DIRECTORY}/${shaderName}.spv ${shader}
+            COMMAND Vulkan::glslc --target-env=vulkan1.3 -I ${CMAKE_CURRENT_SOURCE_DIR}/Shaders -I ${PROJECT_SOURCE_DIR}/Shaders/GlslShaders/Common -o ${TEST_SHADER_DIRECTORY}/${shaderName}.spv ${shader}
             DEPENDS ${shader}
             COMMENT "Compiling ${shaderName} to SPIR-V"
             VERBATIM
@@ -68,12 +68,12 @@ foreach(shader ${TEST_SHADER_SOURCES})
 endforeach()
 
 # The culling shader of the engine with the test of the planes that always passes: a test compares what is drawn with and without culling.
-set(CULLING_SHADER ${CMAKE_SOURCE_DIR}/Shaders/GlslShaders/Scene/CullInstances.glsl)
+set(CULLING_SHADER ${PROJECT_SOURCE_DIR}/Shaders/GlslShaders/Scene/CullInstances.glsl)
 add_custom_command(
         OUTPUT ${TEST_SHADER_DIRECTORY}/CullEverything.spv
         COMMAND ${CMAKE_COMMAND} -E make_directory ${TEST_SHADER_DIRECTORY}
         COMMAND ${CMAKE_COMMAND} -DINPUT=${CULLING_SHADER} -DOUTPUT=${TEST_SHADER_DIRECTORY}/CullEverything.glsl -P ${CMAKE_CURRENT_SOURCE_DIR}/MakeCullEverything.cmake
-        COMMAND Vulkan::glslc --target-env=vulkan1.3 -fshader-stage=compute -I ${CMAKE_SOURCE_DIR}/Shaders/GlslShaders/Scene
+        COMMAND Vulkan::glslc --target-env=vulkan1.3 -fshader-stage=compute -I ${PROJECT_SOURCE_DIR}/Shaders/GlslShaders/Scene
                 -o ${TEST_SHADER_DIRECTORY}/CullEverything.spv ${TEST_SHADER_DIRECTORY}/CullEverything.glsl
         DEPENDS ${CULLING_SHADER} ${CMAKE_CURRENT_SOURCE_DIR}/MakeCullEverything.cmake
         COMMENT "Compiling CullEverything to SPIR-V"

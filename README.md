@@ -47,6 +47,7 @@ physics simulations with a very large number of entities.
 ├── AssetStores/          # Owners of the meshes, materials and textures in use
 ├── Benchmarks/           # Measurements of the engine and of the physics (run in Release)
 ├── Camera/               # Camera factory
+├── CMake/                # What a program needs beside its code, also for a game that has the engine in it
 ├── Components/           # ECS components (Camera, Lights, Transforms, ...)
 ├── Coordinates/          # Transforms and conversions
 ├── Core/                 # Engine core (application loop, lifecycle)
@@ -83,6 +84,8 @@ application (`EditorApplication` or `Game`).
 - The engine (`VishengineCore`) does not know the editor (`VishengineEditor`), which has its own
   components, resources and systems. `Vishengine` is the editor, `VishenginePlayer` shows a scene
   without it.
+- A game is a library of its own, in a project that has the engine as a submodule. The same systems run
+  in its program and in its editor. See [Docs/Game.md](Docs/Game.md).
 - The dispatcher is only for what is outside of the systems (window, editor). Events are
   always enqueued, and delivered at the sync point at the beginning of the frame.
 - Transforms are created and changed only with `Core/TransformUtils.h`, so that no change goes
@@ -206,7 +209,8 @@ entities whose meshes were made by code are saved without them.
 
 The Hierarchy creates empty entities, lights, cameras, and physics objects: a rope, a cloth,
 loose particles, and a floor, a sphere, a box or a capsule to collide with. The
-toolbar runs, pauses and steps the simulation; the *Physics* menu sets the gravity,
+toolbar runs, pauses and steps the simulation, and Stop puts the scene back as it was before; it
+cannot be saved in the meantime. The *Physics* menu sets the gravity,
 the substeps, the friction and the restitution, and draws the constraints, the
 contacts and the colliders as debug lines.
 

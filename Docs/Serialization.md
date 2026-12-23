@@ -80,8 +80,10 @@ A game registers its components before a scene that has them is loaded. `EditorA
 constructor, so it is the first thing that `main` does:
 
     VE::Reflection::RegisterComponent<Creature>();
-    EditorApplication editor{CommandLine::GetScenePath(argc, argv)};
+    EditorApplication editor{CommandLine::GetScenePath(argc, argv), StartGame};
     editor.Run();
+
+The second argument starts the systems of the game: see [Game.md](Game.md).
 
 The descriptions belong to the program and not to an `Engine`, which adds its own to them.
 

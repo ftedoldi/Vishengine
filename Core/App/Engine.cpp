@@ -38,7 +38,9 @@
 #include "Systems/DirectionalLightSystem.h"
 #include "Core/TransformUtils.h"
 
+#include <filesystem>
 #include <memory>
+#include <system_error>
 #include <utility>
 
 Engine::Engine()
@@ -94,13 +96,10 @@ bool Engine::LoadScene(const std::filesystem::path& path) {
     const bool isScene{VE::Serialization::IsSceneFile(path)};
     const bool isLoaded{!path.empty() && (isScene ? OpenScene(path) : ImportModel(path))};
     if (!isLoaded) {
-        const std::filesystem::path defaultScenePath{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf"};
         if (!path.empty()) {
-            Log::Warning("Falling back to the default scene: {}", Paths::ToUtf8(defaultScenePath));
+            Log::Warning("Falling back to the default scene");
         }
-        if (!ImportModel(defaultScenePath)) {
-            Log::Error("Could not load the default scene, starting with an empty scene.");
-        }
+        _loadDefaultScene();
     }
     // A scene file has its own lights, or none.
     if (!isLoaded || !isScene) {
@@ -257,6 +256,16 @@ void Engine::_initResources() {
     context.emplace<PhysicsEffectsState>();
     context.emplace<ClothShapes>();
     context.emplace<MeshPicking>();
+}
+
+void Engine::_loadDefaultScene() {
+    const auto path{Paths::GetAssetsDirectory() / "Default" / "DefaultScene.gltf"};
+    // A game may have none.
+    if (std::error_code error{}; !std::filesystem::exists(path, error)) {
+        Log::Info("There is no default scene: starting with an empty one");
+    } else if (!ImportModel(path)) {
+        Log::Error("Could not load the default scene, starting with an empty scene.");
+    }
 }
 
 void Engine::_addDefaultLights() {
