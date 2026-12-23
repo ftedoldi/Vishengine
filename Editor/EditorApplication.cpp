@@ -21,7 +21,9 @@
 #include "Resources/SimulationSettings.h"
 #include "ScopedTimer.h"
 
-EditorApplication::EditorApplication(const std::filesystem::path& scenePath) {
+#include <utility>
+
+EditorApplication::EditorApplication(const std::filesystem::path& scenePath, GameStart startGame) : _playSession{_engine, std::move(startGame)} {
     auto& registry{_engine.GetRegistry()};
     registry.ctx().emplace<ScenePanelInputState>();
     registry.ctx().emplace<PendingSelection>();
@@ -79,8 +81,12 @@ void EditorApplication::_tick() {
     // writes: FlySpeed, RelativeTransform, TransformDirtyFlag
     { PROFILE_SCOPE("EditorCam");    _editorCameraMoveSystem.Update(registry); }
 
+    // ---- The game.
+    // After Pick Request and EditorCam: they read the input, of which the game gets only its part.
+    { PROFILE_SCOPE("Game"); _playSession.Update(); }
+
     // ---- Simulation and rendering.
-    // After EditorCam: TransformDirtyFlag.
+    // After EditorCam: TransformDirtyFlag. After Game: what it moved.
     _engine.Simulate();
     // After Simulate: TransformChanges, WorldTransform. writes: OctreeLocation, Octree
     { PROFILE_SCOPE("Spatial"); _spatialSystem.Update(registry); }
@@ -109,6 +115,7 @@ void EditorApplication::_onImportModelRequested(const EditorEvents::ImportModelR
 void EditorApplication::_onOpenSceneRequested(const EditorEvents::OpenSceneRequestedEvent& openSceneRequestedEvent) {
     const auto& path{openSceneRequestedEvent.ScenePath};
     if (_engine.OpenScene(path)) {
+        _playSession.End();
         auto& context{_engine.GetRegistry().ctx()};
         context.get<OpenScene>().Path = path;
         // As at the start: it is edited first.

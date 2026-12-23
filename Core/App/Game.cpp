@@ -7,6 +7,7 @@
 #include "Platform/Gpu/Framebuffer.h"
 #include "Core/Factories/RenderTargetFactory.h"
 #include "Resources/ViewportSizes.h"
+#include "ScopedTimer.h"
 
 #include <cassert>
 
@@ -24,13 +25,17 @@ entt::entity FindOrMakeCamera(entt::registry& registry) {
 
 }
 
-Game::Game(const std::filesystem::path& scenePath) {
+Game::Game(const std::filesystem::path& scenePath, GameStart startGame) {
     _engine.LoadScene(scenePath);
 
     auto& registry{_engine.GetRegistry()};
     const auto camera{FindOrMakeCamera(registry)};
     registry.emplace<ActiveCameraTag>(camera);
     RenderTargetFactory::CreateView(registry, camera, _engine.GetMainFramebuffer());
+
+    if (startGame) {
+        _logic = startGame(_engine);
+    }
 }
 
 void Game::Run() {
@@ -46,9 +51,15 @@ void Game::_tick() {
 
     // The view fills the window.
     const auto& window{_engine.GetWindow()};
-    _engine.GetRegistry().ctx().get<ViewportSizes>().Sizes[_engine.GetMainFramebuffer()] = {window.GetWidth(), window.GetHeight()};
+    auto& registry{_engine.GetRegistry()};
+    registry.ctx().get<ViewportSizes>().Sizes[_engine.GetMainFramebuffer()] = {window.GetWidth(), window.GetHeight()};
 
-    // After BeginFrame: the input.
+    // After BeginFrame: the input, the time. Also while the simulation is paused: the game may be what paused it.
+    if (_logic) {
+        PROFILE_SCOPE("Game");
+        _logic(registry);
+    }
+    // After Game: what it moved.
     _engine.Simulate();
     // After Simulate: transforms, projections.
     _engine.Render();

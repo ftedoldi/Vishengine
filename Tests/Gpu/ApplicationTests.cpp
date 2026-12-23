@@ -14,9 +14,12 @@
 #include "Components/Name.h"
 #include "Components/OctreeLocation.h"
 #include "Components/RenderingComponents.h"
+#include "Components/Transforms/RelativeTransform.h"
+#include "Components/Transforms/WorldTransform.h"
 #include "Core/Reflection/Reflection.h"
 #include "Core/TransformUtils.h"
 #include "Core/App/Game.h"
+#include "Core/App/GameLogic.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Editor/EditorApplication.h"
@@ -362,6 +365,60 @@ TEST_F(ApplicationTest, AGameHasItsComponentsInTheScenesOfTheEditor) {
     {
         Game game{path};
         check(game.GetEngine().GetRegistry());
+    }
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
+    EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
+    entt::meta_reset<Creature>();
+}
+
+namespace {
+
+// A system of that game: the creatures climb, one unit in a step of the simulation.
+void UpdateCreatures(entt::registry& registry) {
+    const auto steps{static_cast<float>(registry.ctx().get<const FrameTime>().FixedSteps)};
+    for (const auto creature : registry.view<const Creature, const RelativeTransform>()) {
+        auto transform{registry.get<const RelativeTransform>(creature).Value};
+        transform.Position.y += steps;
+        TransformUtils::SetRelativeTransform(registry, creature, transform);
+    }
+}
+
+GameLogic StartCreatures(Engine&) {
+    return UpdateCreatures;
+}
+
+// How high the creatures of the scene are, in the world: it is computed in the frame in which they move.
+float GetHeight(const entt::registry& registry) {
+    const auto creatures{registry.view<const Creature, const WorldTransform>()};
+    return creatures.get<const WorldTransform>(creatures.front()).Value.Position.y;
+}
+
+}
+
+TEST_F(ApplicationTest, AGameRunsItsSystemsInTheEditorAsInTheGame) {
+    const TempDirectory directory{};
+    const auto path{directory.Path() / "Level.scene"};
+    VE::Reflection::RegisterComponent<Creature>();
+    {
+        EditorApplication editor{{}, StartCreatures};
+        auto& registry{editor.GetEngine().GetRegistry()};
+        const auto creature{registry.create()};
+        registry.emplace<Creature>(creature);
+        TransformUtils::AddTransform(registry, creature, Transform{});
+        ASSERT_TRUE(editor.GetEngine().SaveScene(path));
+
+        Run(editor, std::chrono::milliseconds{200});
+        EXPECT_FLOAT_EQ(GetHeight(registry), 0.f) << "the scene is edited first";
+
+        registry.ctx().get<SimulationSettings>().IsPaused = false;
+        glfwSetWindowShouldClose(editor.GetEngine().GetWindow().GetGLFWWindow(), GLFW_FALSE);
+        Run(editor, std::chrono::milliseconds{300});
+        EXPECT_GE(GetHeight(registry), 3.f);
+    }
+    {
+        Game game{path, StartCreatures};
+        Run(game, std::chrono::milliseconds{300});
+        EXPECT_GE(GetHeight(game.GetEngine().GetRegistry()), 3.f);
     }
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());

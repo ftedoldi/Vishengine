@@ -1,8 +1,10 @@
 #pragma once
 
 #include "Core/App/Engine.h"
+#include "Core/App/GameLogic.h"
 #include "Editor/EditorEvents.h"
 #include "Editor/GUIDrawer.h"
+#include "Editor/PlaySession.h"
 #include "Editor/Systems/EditorCameraMoveSystem.h"
 #include "Systems/SpatialSystem.h"
 
@@ -17,8 +19,10 @@ public:
     /**
      * \brief Opens the window and loads the scene. The simulation is paused until the user starts it.
      * \param scenePath The file of the scene, or of a model to begin one with, empty for the default scene.
+     * \param startGame Starts the game that the scenes are of, when the user starts the simulation. Empty for none. The
+     *  components of the game are registered before: the scene may have them.
      */
-    explicit EditorApplication(const std::filesystem::path& scenePath = {});
+    explicit EditorApplication(const std::filesystem::path& scenePath = {}, GameStart startGame = {});
 
     EditorApplication(const EditorApplication&) = delete;
 
@@ -52,6 +56,9 @@ private:
 
     // After the engine: it uses its threads.
     SpatialSystem _spatialSystem{&_engine.GetThreadPool()};
+
+    // After the engine: the game uses it.
+    PlaySession _playSession;
 
     std::unique_ptr<GUIDrawer> _guiDrawer{};
 };
