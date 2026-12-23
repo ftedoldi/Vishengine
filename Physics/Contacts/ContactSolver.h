@@ -4,9 +4,9 @@
 #include "Physics/Colliders/MovingSolids.h"
 #include "Physics/Contacts/ColliderContactSolver.h"
 #include "Physics/Contacts/ContactPair.h"
-#include "Physics/Contacts/ContactSubstep.h"
 #include "Physics/Contacts/PairContactSolver.h"
 #include "Physics/Particles/ParticleSolverSettings.h"
+#include "Physics/Particles/SubstepParticles.h"
 #include "Threading/ThreadPool.h"
 
 #include <glm/vec3.hpp>
@@ -43,7 +43,7 @@ public:
      * \param settings How the particles are simulated.
      * \param substepSeconds The time that passes in the substep, in seconds.
      */
-    void Solve(ContactParticles particles, const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, float substepSeconds);
+    void Solve(SubstepParticles particles, const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, float substepSeconds);
 
     /**
      * \brief Makes the particles that touched bounce, as the restitution says. It ends a substep, after Solve().

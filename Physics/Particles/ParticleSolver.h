@@ -5,8 +5,8 @@
 #include "Physics/Colliders/MovingPlanes.h"
 #include "Physics/Colliders/MovingSolids.h"
 #include "Physics/Colliders/Solid.h"
-#include "Physics/Constraints/ColoredConstraints.h"
 #include "Physics/Constraints/DistanceConstraint.h"
+#include "Physics/Constraints/DistanceConstraintSolver.h"
 #include "Physics/Contacts/ContactFinder.h"
 #include "Physics/Contacts/ContactSolver.h"
 #include "Physics/Particles/ParticleArrays.h"
@@ -310,14 +310,6 @@ private:
     // The particles from begin to end, excluded.
     void _integrateChunk(std::size_t begin, std::size_t end, float substepSeconds);
 
-    void _solveDistanceConstraints(float substepSeconds);
-
-    // One after the other.
-    void _solveInOrder(std::span<const DistanceConstraint> constraints, float substepSeconds);
-
-    // direction: from the second to the first.
-    void _push(uint32_t first, uint32_t second, glm::vec3 direction, float deltaLambda);
-
     void _updateVelocities(float substepSeconds);
 
     ParticleSolverSettings _settings{};
@@ -338,11 +330,11 @@ private:
 
     MovingSolids _solids{};
 
+    DistanceConstraintSolver _constraintSolver;
+
     ContactFinder _contactFinder;
 
     ContactSolver _contactSolver;
-
-    ColoredConstraints _constraints{};
 
     // The used places of _particles.
     RangeAllocator _particleRanges{};

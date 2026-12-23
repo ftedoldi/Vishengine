@@ -1,7 +1,6 @@
 #include "ParticleSolver.h"
 
-#include "Physics/Constraints/ConstraintConstants.h"
-#include "Physics/Contacts/ContactSubstep.h"
+#include "Physics/Particles/SubstepParticles.h"
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 #include "Threading/ThreadUtils.h"
 
@@ -16,13 +15,10 @@ namespace {
 // Particles moved by a single task: enough to make up for the cost of starting it. See "Several threads" in Docs/Physics.md.
 constexpr std::size_t ParticleChunkSize{1024};
 
-// The same for the constraints of a color.
-constexpr std::size_t ConstraintChunkSize{256};
-
 }
 
 ParticleSolver::ParticleSolver(const ParticleSolverSettings settings, ThreadPool* const threadPool)
-    : _settings{settings}, _threadPool{threadPool}, _contactFinder{threadPool}, _contactSolver{threadPool} {}
+    : _settings{settings}, _threadPool{threadPool}, _constraintSolver{threadPool}, _contactFinder{threadPool}, _contactSolver{threadPool} {}
 
 #pragma region Particles
 
@@ -45,7 +41,7 @@ ParticleRange ParticleSolver::AddParticles(const std::span<const glm::vec3> posi
     if (collision.SelfDistance > 0.f) {
         _selfObjects.push_back(range);
     }
-    _constraints.FreeParticleColors(range);
+    _constraintSolver.FreeParticleColors(range);
     return range;
 }
 
@@ -60,7 +56,7 @@ void ParticleSolver::RemoveParticles(const ParticleRange particles) {
     std::erase_if(_selfObjects, [&](const ParticleRange object) { return object.First == particles.First; });
     // Or they would move what takes their places.
     std::erase_if(_fixedParticleMoves, [&](const FixedParticleMove& move) { return particles.Contains(move.Particle); });
-    _constraints.FreeParticleColors(particles);
+    _constraintSolver.FreeParticleColors(particles);
     _particleRanges.Free(particles.First, particles.Count);
 }
 
@@ -80,11 +76,11 @@ uint32_t ParticleSolver::AddFixedParticle(const glm::vec3 position, const float 
 #pragma region Constraints
 
 ConstraintRange ParticleSolver::AddDistanceConstraints(const std::span<const DistanceConstraint> constraints) {
-    return _constraints.Add(constraints, _particles.InverseMasses);
+    return _constraintSolver.Add(constraints, _particles.InverseMasses);
 }
 
 void ParticleSolver::RemoveDistanceConstraints(const ConstraintRange constraints) {
-    _constraints.Remove(constraints);
+    _constraintSolver.Remove(constraints);
 }
 
 uint32_t ParticleSolver::AddDistanceConstraint(const DistanceConstraint constraint) {
@@ -129,8 +125,8 @@ void ParticleSolver::Step(const float deltaSeconds) {
     _solids.BeginStep(deltaSeconds);
 
     const auto substepSeconds{deltaSeconds / static_cast<float>(_settings.Substeps)};
-    const ContactParticles contactParticles{.Positions = _particles.Positions, .Corrections = _particles.Corrections, .Velocities = _particles.Velocities,
-                                            .InverseMasses = _particles.InverseMasses, .Radii = _particles.Radii, .SelfDistances = _particles.SelfDistances};
+    const SubstepParticles particles{.Positions = _particles.Positions, .Corrections = _particles.Corrections, .Velocities = _particles.Velocities,
+                                     .InverseMasses = _particles.InverseMasses, .Radii = _particles.Radii, .SelfDistances = _particles.SelfDistances};
     for (uint32_t substep{0}; substep < _settings.Substeps; ++substep) {
         const auto progress{static_cast<float>(substep + 1) / static_cast<float>(_settings.Substeps)};
         for (const auto& [particle, start, target] : _fixedParticleMoves) {
@@ -139,8 +135,8 @@ void ParticleSolver::Step(const float deltaSeconds) {
         _planes.Advance(progress);
         _solids.Advance(progress);
         _integrate(substepSeconds);
-        _solveDistanceConstraints(substepSeconds);
-        _contactSolver.Solve(contactParticles, _planes, _solids, _settings, substepSeconds);
+        _constraintSolver.Solve(particles, substepSeconds);
+        _contactSolver.Solve(particles, _planes, _solids, _settings, substepSeconds);
         _updateVelocities(substepSeconds);
         _contactSolver.SolveVelocities(_particles.Velocities, _particles.InverseMasses, _settings, substepSeconds);
     }
@@ -223,15 +219,15 @@ std::size_t ParticleSolver::GetSearchedParticleCount() const {
 }
 
 std::span<const DistanceConstraint> ParticleSolver::GetDistanceConstraints() const {
-    return _constraints.Get();
+    return _constraintSolver.GetConstraints().Get();
 }
 
 std::span<const uint8_t> ParticleSolver::GetConstraintColors() const {
-    return _constraints.GetColors();
+    return _constraintSolver.GetConstraints().GetColors();
 }
 
 uint32_t ParticleSolver::GetConstraintColorCount() const {
-    return _constraints.GetColorCount();
+    return _constraintSolver.GetConstraints().GetColorCount();
 }
 
 std::span<const float> ParticleSolver::GetInverseMasses() const {
@@ -284,49 +280,6 @@ void ParticleSolver::_integrateChunk(const std::size_t begin, const std::size_t 
             }
             _particles.Positions[i] += _particles.Velocities[i] * substepSeconds;
         }
-    }
-}
-
-void ParticleSolver::_solveDistanceConstraints(const float substepSeconds) {
-    // Gauss-Seidel, color after color: two constraints of a color move no particle in common, so threads can share them.
-    const auto sorted{_constraints.SortByColor()};
-    for (uint32_t color{0}; color < VE::Constraint::SerialColor; ++color) {
-        const auto constraints{sorted.GetColor(color)};
-        VE::ThreadUtils::ForEachChunk(_threadPool, constraints.size(), ConstraintChunkSize, [&](const std::size_t begin, const std::size_t end) {
-            _solveInOrder(constraints.subspan(begin, end - begin), substepSeconds);
-        });
-    }
-    _solveInOrder(sorted.GetColor(VE::Constraint::SerialColor), substepSeconds);
-}
-
-void ParticleSolver::_solveInOrder(const std::span<const DistanceConstraint> constraints, const float substepSeconds) {
-    const auto substepSquared{substepSeconds * substepSeconds};
-    for (const auto& [first, second, restLength, compliance] : constraints) {
-        // More than 0: two fixed particles have no color.
-        const auto weightSum{_particles.InverseMasses[first] + _particles.InverseMasses[second]};
-        const auto difference{_particles.Positions[first] - _particles.Positions[second]};
-        const auto length{glm::length(difference)};
-        if (length < VE::Particle::SamePlaceDistance) {
-            continue;
-        }
-        const auto error{length - restLength};
-        const auto direction{difference / length};
-        // XPBD delta lambda, one correction per substep: lambda starts from 0.
-        _push(first, second, direction, -error / (weightSum + compliance / substepSquared));
-    }
-}
-
-void ParticleSolver::_push(const uint32_t first, const uint32_t second, const glm::vec3 direction, const float deltaLambda) {
-    // A fixed particle is not written: another constraint of the color may hold onto it, in another thread.
-    if (_particles.InverseMasses[first] > 0.f) {
-        const auto correction{_particles.InverseMasses[first] * deltaLambda * direction};
-        _particles.Positions[first] += correction;
-        _particles.Corrections[first] += correction;
-    }
-    if (_particles.InverseMasses[second] > 0.f) {
-        const auto correction{-_particles.InverseMasses[second] * deltaLambda * direction};
-        _particles.Positions[second] += correction;
-        _particles.Corrections[second] += correction;
     }
 }
 

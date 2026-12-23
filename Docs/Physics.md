@@ -95,8 +95,9 @@ are given to the next ones: the others never move.
 
 The parts: `ParticleArrays` holds the particles; `ContactFinder` finds the pairs of a step, and `ContactSolver` solves the contacts in its
 substeps: the pairs (`PairContactSolver`), then the planes (`MovingPlanes`) and the solids (`MovingSolids`) with
-`ColliderContactSolver`; `ColoredConstraints` keeps the distance constraints. `ParticleSolver` adds and removes, and runs the substeps.
-`ContactFinder` is made of parts too, one for each job (see below).
+`ColliderContactSolver`; `DistanceConstraintSolver` solves the distance constraints, which `ColoredConstraints` keeps with their colors.
+`ParticleSolver` adds and removes, and runs the substeps. What solves is given the particles as a view, `SubstepParticles`: its `Move()` is the
+one place that moves a particle and leaves a fixed one alone. `ContactFinder` is made of parts too, one for each job (see below).
 
 The positions are floats, relative to the origin of the solver: keep the particles within a few hundred meters of it. Far
 from it, a slow particle moves less than the smallest step of a float in a substep, and stops (see `ParticleSolverTests`).
@@ -281,7 +282,7 @@ ones of the colliders (below):
 While the contacts between particles were still solved in one thread, 8,192 was the best: see "What a loop leaves behind". So the sizes are
 to be measured again when a loop begins or stops being shared.
 
-**The constraints**: the ones of a color are a loop, the colors go one after the other, and the serial color stays in one thread. Two
+**The constraints** (`DistanceConstraintSolver`): the ones of a color are a loop, the colors go one after the other, and the serial color stays in one thread. Two
 constraints of a color may hold onto the same *fixed* particle: it is not written, not even with a correction of 0, which would be
 two threads that write the same place. Milliseconds for all the substeps of a step, in chunks of 256 constraints:
 

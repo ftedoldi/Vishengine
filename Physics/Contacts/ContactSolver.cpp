@@ -1,5 +1,6 @@
 #include "ContactSolver.h"
 
+#include "Physics/Contacts/ContactSubstep.h"
 #include "Physics/Particles/GravityLimits.h"
 
 ContactSolver::ContactSolver(ThreadPool* const threadPool) : _pairs{threadPool}, _colliders{threadPool} {}
@@ -9,7 +10,7 @@ void ContactSolver::BeginStep(const FoundContacts& found, const std::span<const 
     _collidingParticles = found.CollidingParticles;
 }
 
-void ContactSolver::Solve(const ContactParticles particles, const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings,
+void ContactSolver::Solve(const SubstepParticles particles, const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings,
                           const float substepSeconds) {
     const ContactSubstep substep{.Particles = particles,
                                  .Seconds = substepSeconds,

@@ -40,7 +40,7 @@ void PushOut(const ContactSubstep& substep, const uint32_t particle, const Overl
 
     // What it slid along the surface in this substep is taken back.
     const auto slide{substep.MotionOf(particle) - velocity * substep.Seconds};
-    substep.Move(particle, -substep.FindSlideTakenBack(slide - glm::dot(slide, normal) * normal, -separation));
+    substep.Particles.Move(particle, -substep.FindSlideTakenBack(slide - glm::dot(slide, normal) * normal, -separation));
 }
 
 void SolvePlanes(const ContactSubstep& substep, const std::span<const uint32_t> particles, const MovingPlanes& planes, std::vector<ColliderContact>& contacts) {

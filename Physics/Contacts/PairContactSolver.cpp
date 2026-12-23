@@ -31,14 +31,14 @@ void PushApart(const ContactSubstep& substep, const ContactPair& pair, const glm
     const auto push{depth / (firstWeight + secondWeight) * normal};
     // The overlap made in this substep is stopped. The rest was already there.
     const auto stopped{std::clamp((substep.LeavingTravel - glm::dot(normal, substep.MotionOf(first) - substep.MotionOf(second))) / depth, 0.f, 1.f)};
-    substep.Move(first, firstWeight * push, stopped);
-    substep.Move(second, -secondWeight * push, stopped);
+    substep.Particles.Move(first, firstWeight * push, stopped);
+    substep.Particles.Move(second, -secondWeight * push, stopped);
 
     // Friction, shared as the push is.
     const auto slide{substep.MotionOf(first) - substep.MotionOf(second)};
     const auto back{substep.FindSlideTakenBack(slide - glm::dot(slide, normal) * normal, depth) / (firstWeight + secondWeight)};
-    substep.Move(first, -firstWeight * back);
-    substep.Move(second, secondWeight * back);
+    substep.Particles.Move(first, -firstWeight * back);
+    substep.Particles.Move(second, secondWeight * back);
 }
 
 void SolvePairs(const ContactSubstep& substep, const std::span<const ContactPair> pairs, std::vector<PairContact>& contacts) {
@@ -60,7 +60,7 @@ void Bounce(const std::span<const PairContact> contacts, const std::span<glm::ve
         const auto speed{glm::dot(normal, velocities[first] - velocities[second])};
         // Shared as the corrections are, by the inverse masses: the momentum does not change.
         const auto change{(bounce.FindSpeedAfter(speedBefore) - speed) / (inverseMasses[first] + inverseMasses[second]) * normal};
-        // A fixed particle is not written, as in ContactSubstep::Move().
+        // A fixed particle is not written, as in SubstepParticles::Move().
         if (inverseMasses[first] > 0.f) {
             velocities[first] += inverseMasses[first] * change;
         }
