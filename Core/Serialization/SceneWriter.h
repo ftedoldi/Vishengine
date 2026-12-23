@@ -17,8 +17,8 @@ namespace VE::Serialization {
 [[nodiscard]] std::vector<entt::entity> CollectSceneEntities(const entt::registry& registry);
 
 /**
- * \brief Writes a scene as a text that ReadScene() can read: the registered components of CollectSceneEntities(). What
- *  cannot be written is left out, and the log says it.
+ * \brief Writes a scene as a text that ReadScene() can read: its registered resources, and the registered components of
+ *  CollectSceneEntities(). What cannot be written is left out, and the log says it.
  * \param registry The registry of the scene.
  * \return The text, in JSON, or why it could not be written.
  */

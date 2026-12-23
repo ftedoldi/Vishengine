@@ -25,6 +25,7 @@
 #include "Core/Serialization/SceneReader.h"
 #include "Core/Serialization/SceneWriter.h"
 #include "Core/TransformUtils.h"
+#include "Resources/PhysicsSettings.h"
 #include "Support/GlmTesting.h"
 #include "Support/LogTesting.h"
 #include "Support/TempDirectory.h"
@@ -413,6 +414,35 @@ TEST_F(SceneSerializationTest, AddsNothingOfATextThatIsNotAScene) {
     EXPECT_EQ(ErrorOf(R"({"Version": 1, "Entities": [{"Id": 0, "Components": {}}, {"Components": {}}]})"),
               "the entity in place 1 of the list has no number or no components");
     EXPECT_EQ(Loaded.view<entt::entity>().size(), 0u);
+}
+
+#pragma endregion
+
+#pragma region Settings
+
+TEST_F(SceneSerializationTest, TheSettingsOfTheSceneComeBack) {
+    Scene.ctx().emplace<PhysicsSettings>(PhysicsSettings{.Gravity = {0.f, -1.62f, 0.f}, .Substeps = 25, .Friction = 0.1f});
+    auto& settings{Loaded.ctx().emplace<PhysicsSettings>()};
+    Read(Write());
+    EXPECT_EQ(settings.Gravity, glm::vec3(0.f, -1.62f, 0.f)) << "in the same place: who has a reference to them sees the change";
+    EXPECT_EQ(settings.Substeps, 25u);
+    EXPECT_EQ(settings.Friction, 0.1f);
+}
+
+TEST_F(SceneSerializationTest, ASceneWithoutSettingsLeavesTheOnesThatAreThere) {
+    Loaded.ctx().emplace<PhysicsSettings>().Substeps = 7;
+    const auto text{Write()};
+    EXPECT_FALSE(text.contains("Settings"));
+    Read(text);
+    EXPECT_EQ(Loaded.ctx().get<PhysicsSettings>().Substeps, 7u);
+}
+
+TEST_F(SceneSerializationTest, SettingsWrittenByHandStartFromTheDefaults) {
+    Loaded.ctx().emplace<PhysicsSettings>().Substeps = 7;
+    Read(R"({"Version": 1, "Settings": {"PhysicsSettings": {"Restitution": 9}, "Weather": {}, "Name": {}}, "Entities": []})");
+    EXPECT_EQ(Loaded.ctx().get<PhysicsSettings>().Substeps, PhysicsSettings{}.Substeps);
+    EXPECT_EQ(Loaded.ctx().get<PhysicsSettings>().Restitution, 1.f) << "inside its limits";
+    EXPECT_EQ(LogTesting::Messages(LogLevel::Warning).size(), 3u) << "the limits, a type that nobody registered, a component";
 }
 
 #pragma endregion

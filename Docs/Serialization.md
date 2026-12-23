@@ -43,6 +43,17 @@ The order of the children is not said by the parents. So the entities are writte
 followed by its children, and the children are attached in the order of the file. The file then reads as the hierarchy of the
 editor, and one that is read and written again stays the same, byte by byte.
 
+## The settings of the scene
+
+The gravity, the friction and the substeps are decided by whoever makes the scene, and are on no entity: `PhysicsSettings` is one
+of a kind, a resource in the context of the registry. Such a type is registered with `VE::Reflection::RegisterSettings`, which
+describes its fields as those of a component, and with them two functions that find it and change it, for the same reason as
+the ones of the components: only code that knows `T` can ask the context for it. The file has them under `Settings`, by name.
+
+They are changed in their place, since a reference to a resource may be held. A field that the file does not have takes its
+default, and not the value that the scene before had. What belongs to the program and not to the scene is not registered: whether the simulation is
+paused, the wait for the display.
+
 ## The models: which node, not the triangles
 
 What draws an entity are its meshes and their materials, which are in the file of the model and must not be copied in the scene:
@@ -81,6 +92,11 @@ smaller and faster, and can be made from the text one, when a finished game need
 
     {
         "Version": 1,
+        "Settings": {
+            "PhysicsSettings": {
+                "Gravity": [0.0, -9.81, 0.0],
+                ...
+        },
         "Entities": [
             {
                 "Id": 0,

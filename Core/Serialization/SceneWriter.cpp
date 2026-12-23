@@ -34,16 +34,25 @@ struct Pool {
     const entt::registry::common_type* Components{};
 };
 
-// By name: the registry keeps them in an order that changes with what was used first.
+// The types that were registered with a function, by name: EnTT keeps them in an order that changes as types are added.
+std::vector<entt::meta_type> CollectTypesWith(const entt::id_type function) {
+    std::vector<entt::meta_type> types{};
+    for (auto&& [_, type] : entt::resolve()) {
+        if (type.func(function)) {
+            types.push_back(type);
+        }
+    }
+    std::ranges::sort(types, {}, [](const entt::meta_type& type) { return type.name(); });
+    return types;
+}
+
 std::vector<Pool> CollectPools(const entt::registry& registry) {
     std::vector<Pool> pools{};
-    for (auto&& [_, type] : entt::resolve()) {
-        const auto* const components{type.func(VE::Reflection::ReplaceId) ? registry.storage(type.info().hash()) : nullptr};
-        if (components != nullptr) {
+    for (const auto& type : CollectTypesWith(VE::Reflection::ReplaceId)) {
+        if (const auto* const components{registry.storage(type.info().hash())}) {
             pools.push_back({.Type = type, .Components = components});
         }
     }
-    std::ranges::sort(pools, {}, [](const Pool& pool) { return pool.Type.name(); });
     return pools;
 }
 
@@ -83,13 +92,28 @@ std::vector<entt::entity> CollectEntities(const entt::registry& registry, const 
     return entities;
 }
 
+void AddFields(yyjson_mut_doc* const document, yyjson_mut_val* const json, const entt::meta_any& object, const EntityNumbers& numbers) {
+    const auto name{object.type().name()};
+    yyjson_mut_obj_add(json, yyjson_mut_strn(document, name.data(), name.size()), VE::Serialization::WriteFields(document, object, numbers));
+}
+
+yyjson_mut_val* WriteSettings(yyjson_mut_doc* const document, const entt::registry& registry, const EntityNumbers& numbers) {
+    auto* const json{yyjson_mut_obj(document)};
+    for (const auto& type : CollectTypesWith(VE::Reflection::FindSettingsId)) {
+        // A pointer to them, null when the scene has none.
+        const entt::meta_any found{type.invoke(VE::Reflection::FindSettingsId, {}, entt::forward_as_meta(registry))};
+        if (const entt::meta_any settings{*found}) {
+            AddFields(document, json, settings, numbers);
+        }
+    }
+    return json;
+}
+
 yyjson_mut_val* WriteComponents(yyjson_mut_doc* const document, const entt::entity entity, const std::span<const Pool> pools, const EntityNumbers& numbers) {
     auto* const json{yyjson_mut_obj(document)};
     for (const auto& [type, components] : pools) {
         if (components->contains(entity)) {
-            const auto name{type.name()};
-            yyjson_mut_obj_add(json, yyjson_mut_strn(document, name.data(), name.size()),
-                               VE::Serialization::WriteFields(document, type.from_void(components->value(entity)), numbers));
+            AddFields(document, json, type.from_void(components->value(entity)), numbers);
         }
     }
     return json;
@@ -116,6 +140,9 @@ std::expected<std::string, std::string> WriteScene(const entt::registry& registr
     auto* const root{yyjson_mut_obj(document.get())};
     yyjson_mut_doc_set_root(document.get(), root);
     yyjson_mut_obj_add_uint(document.get(), root, SceneFormat::VersionKey, SceneFormat::Version);
+    if (auto* const settings{WriteSettings(document.get(), registry, numbers)}; yyjson_mut_obj_size(settings) > 0) {
+        yyjson_mut_obj_add_val(document.get(), root, SceneFormat::SettingsKey, settings);
+    }
     auto* const list{yyjson_mut_obj_add_arr(document.get(), root, SceneFormat::EntitiesKey)};
     for (const auto entity : entities) {
         auto* const json{yyjson_mut_arr_add_obj(document.get(), list)};

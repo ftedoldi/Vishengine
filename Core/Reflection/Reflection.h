@@ -34,6 +34,16 @@ inline constexpr entt::id_type AddId{entt::hashed_string::value("Add")};
 inline constexpr entt::id_type CanAddId{entt::hashed_string::value("CanAdd")};
 
 /**
+ * \brief The identifier of the function that finds a registered resource of the scene.
+ */
+inline constexpr entt::id_type FindSettingsId{entt::hashed_string::value("FindSettings")};
+
+/**
+ * \brief The identifier of the function that changes a registered resource of the scene.
+ */
+inline constexpr entt::id_type ChangeSettingsId{entt::hashed_string::value("ChangeSettings")};
+
+/**
  * \brief Something that the editor can do to a registered component, as a button. It is attached to a function that
  *  takes only a reference to the component, right after the function is registered. The texts are string literals.
  */
@@ -125,6 +135,37 @@ template<std::copyable T, ComponentOperationsOf<T> Operations = ComponentOperati
 entt::meta_factory<T> RegisterComponent();
 
 /**
+ * \brief How a registered resource of the scene is found and changed, in the context of the registry.
+ * \tparam T The type of the resource.
+ */
+template<std::copyable T>
+struct SettingsOperations {
+    /**
+     * \brief Finds the resource.
+     * \param registry The registry of the scene.
+     * \return The resource, null when the scene has none.
+     */
+    [[nodiscard]] static const T* Find(const entt::registry& registry);
+
+    /**
+     * \brief Changes the resource, which stays where it is in memory. A scene that has none gets it.
+     * \param registry The registry of the scene.
+     * \param settings What the resource becomes.
+     */
+    static void Change(entt::registry& registry, const T& settings);
+};
+
+/**
+ * \brief Registers a resource that is decided by who makes the scene, as the gravity, so that it is saved with it. Its
+ *  fields are described as RegisterFields does.
+ * \tparam T The type of the resource.
+ * \return What more is added to.
+ */
+template<std::copyable T>
+    requires std::default_initializable<T>
+entt::meta_factory<T> RegisterSettings();
+
+/**
  * \brief Replaces the component of an entity with a value whose type is known only at run time. Who listens to its
  *  changes is told.
  * \param registry The registry of the entity.
@@ -185,6 +226,20 @@ void VE::Reflection::ComponentOperations<T>::Remove(entt::registry& registry, co
     registry.remove<T>(entity);
 }
 
+template<std::copyable T>
+const T* VE::Reflection::SettingsOperations<T>::Find(const entt::registry& registry) {
+    return registry.ctx().template find<const T>();
+}
+
+template<std::copyable T>
+void VE::Reflection::SettingsOperations<T>::Change(entt::registry& registry, const T& settings) {
+    if (auto* const found{registry.ctx().template find<T>()}) {
+        *found = settings;
+    } else {
+        registry.ctx().template emplace<T>(settings);
+    }
+}
+
 #if defined(__cpp_impl_reflection)
 
 template<std::copyable T>
@@ -210,6 +265,14 @@ entt::meta_factory<T> VE::Reflection::RegisterComponent() {
     TypeReader::DescribeFields(factory);
     // A new factory, so that what is added belongs to the type and not to the last field.
     return entt::meta_factory<T>{};
+}
+
+template<std::copyable T>
+    requires std::default_initializable<T>
+entt::meta_factory<T> VE::Reflection::RegisterSettings() {
+    return RegisterFields<T>()
+        .template func<&SettingsOperations<T>::Find>(FindSettingsId)
+        .template func<&SettingsOperations<T>::Change>(ChangeSettingsId);
 }
 
 #endif

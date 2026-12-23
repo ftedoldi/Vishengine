@@ -1,11 +1,13 @@
 #pragma once
 
+#include "Core/Reflection/Annotations.h"
+
 #include <glm/vec3.hpp>
 
 #include <cstdint>
 
 /**
- * \brief How the physics simulates. It is read in every frame.
+ * \brief How the physics simulates. It is read in every frame, and saved with the scene.
  */
 struct PhysicsSettings {
     /**
@@ -17,12 +19,14 @@ struct PhysicsSettings {
      * \brief In how many substeps a step is divided, at least. With more the constraints are stiffer and the motion
      *  more accurate, and a step costs more.
      */
+    VE_FIELD(.Min = 1.f, .Max = 100.f)
     uint32_t Substeps{10};
 
     /**
      * \brief The most substeps that a step is divided in, when a collider is too fast for an object that is kept out
      *  of itself: the step costs as much more. With no more than Substeps, every step has those.
      */
+    VE_FIELD(.Min = 1.f, .Max = 100.f)
     uint32_t MaxSubsteps{30};
 
     /**
@@ -35,10 +39,12 @@ struct PhysicsSettings {
      * \brief How much of the speed of an impact a contact gives back: 0 does not bounce, 1 bounces back as fast as it
      *  came.
      */
+    VE_FIELD(.Min = 0.f, .Max = 1.f)
     float Restitution{0.f};
 
     /**
      * \brief How hard a contact holds what slides along it: 0 is ice, 0.5 wood on wood, 1 rubber.
      */
+    VE_FIELD(.Min = 0.f, .Max = 2.f)
     float Friction{0.5f};
 };

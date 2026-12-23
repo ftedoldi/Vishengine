@@ -77,6 +77,23 @@ std::expected<std::vector<FileEntity>, std::string> ReadEntities(yyjson_val* con
     return entities;
 }
 
+void LoadSettings(entt::registry& registry, yyjson_val* const json, const NumberedEntities& entities) {
+    yyjson_obj_iter members{yyjson_obj_iter_with(json)};
+    while (auto* const key{yyjson_obj_iter_next(&members)}) {
+        const std::string_view name{yyjson_get_str(key), yyjson_get_len(key)};
+        const entt::meta_type type{entt::resolve(entt::hashed_string::value(name.data(), name.size()))};
+        auto* const fields{yyjson_obj_iter_get_val(key)};
+        if (!type || !type.func(VE::Reflection::ChangeSettingsId) || !yyjson_is_obj(fields)) {
+            Log::Warning("The settings {} are not loaded: this program does not have them", name);
+            continue;
+        }
+        // From the defaults, and not from the ones of the scene before.
+        entt::meta_any settings{type.construct()};
+        VE::Serialization::ReadFields(fields, settings, entities);
+        static_cast<void>(type.invoke(VE::Reflection::ChangeSettingsId, {}, entt::forward_as_meta(registry), settings));
+    }
+}
+
 std::vector<FileComponent> FindTypes(const FileEntity& entity) {
     std::vector<FileComponent> components{};
     yyjson_obj_iter members{yyjson_obj_iter_with(entity.Components)};
@@ -145,6 +162,7 @@ std::expected<void, std::string> ReadScene(entt::registry& registry, std::string
     for (const auto& entity : *fileEntities) {
         entities.emplace(entity.Number, registry.create());
     }
+    LoadSettings(registry, yyjson_obj_get(yyjson_doc_get_root(document->get()), SceneFormat::SettingsKey), entities);
     for (const auto& entity : *fileEntities) {
         LoadComponents(registry, entity, entities);
     }

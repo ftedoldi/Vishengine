@@ -19,6 +19,7 @@
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/Reflection/Reflection.h"
 #include "Core/Reflection/TransformReflection.h"
+#include "Resources/PhysicsSettings.h"
 
 #include <entt/entt.hpp>
 
@@ -147,6 +148,7 @@ void RegisterColliders() {
 namespace VE::Reflection {
 
 void RegisterEngineComponents() {
+    RegisterSettings<PhysicsSettings>();
     RegisterComponent<Name>();
     RegisterTransform();
     RegisterComponent<ModelNode>();

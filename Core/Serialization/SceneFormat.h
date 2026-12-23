@@ -17,6 +17,11 @@ inline constexpr const char* VersionKey{"Version"};
 inline constexpr const char* EntitiesKey{"Entities"};
 
 /**
+ * \brief The registered resources of the scene. A file may have none.
+ */
+inline constexpr const char* SettingsKey{"Settings"};
+
+/**
  * \brief The number of an entity, which the others refer to it by. It says nothing out of its file.
  */
 inline constexpr const char* NumberKey{"Id"};
