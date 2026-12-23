@@ -10,6 +10,7 @@
 
 #include "Camera/CameraFactory.h"
 #include "Components/Camera/Camera.h"
+#include "Components/Lights/DirectionalLight.h"
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
 #include "Components/OctreeLocation.h"
@@ -19,6 +20,7 @@
 #include "Core/Reflection/Registration.h"
 #include "Core/TransformUtils.h"
 #include "Core/App/Game.h"
+#include "Core/Factories/LightFactory.h"
 #include "Core/App/GameLogic.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
@@ -43,6 +45,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <vector>
 
 using testing::IsEmpty;
 
@@ -252,6 +255,17 @@ TEST_F(ApplicationTest, TheEngineAloneKeepsNoOctree) {
 
 namespace {
 
+// Whose view the shadow maps are drawn from: also a light that is not there any more.
+std::vector<entt::entity> LightsWithShadows(const entt::registry& registry) {
+    std::vector<entt::entity> lights{};
+    for (const auto [entity, target] : registry.view<const RenderTarget>().each()) {
+        if (target.Layers.Contains(RenderLayer::ShadowCasters)) {
+            lights.push_back(target.Viewpoint);
+        }
+    }
+    return lights;
+}
+
 std::multiset<std::string> NamesOf(const entt::registry& registry) {
     std::multiset<std::string> names{};
     for (const auto [entity, name] : registry.view<const Name>().each()) {
@@ -278,14 +292,64 @@ TEST_F(ApplicationTest, ASavedSceneIsOpenedInPlaceOfTheOther) {
         EXPECT_EQ(NamesOf(registry), names);
         EXPECT_EQ(registry.view<MeshNode>().size(), 5u);
         EXPECT_EQ(engine.GetAssets().Meshes.GetCount(), meshCount);
-        EXPECT_EQ(registry.view<RenderTarget>().size(), 1u) << "the shadow map";
         engine.BeginFrame();
         engine.Simulate();
         engine.Render();
         engine.EndFrame();
+        EXPECT_EQ(LightsWithShadows(registry), std::vector{registry.view<const DirectionalLight>().front()});
     }
     EXPECT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
     EXPECT_THAT(LogTesting::Messages(LogLevel::Warning), IsEmpty());
+}
+
+TEST_F(ApplicationTest, AnotherSunHasTheShadowsOfTheOneThatWasTakenAway) {
+    Game game{};
+    auto& registry{game.GetEngine().GetRegistry()};
+    const auto run{[&game] {
+        glfwSetWindowShouldClose(game.GetEngine().GetWindow().GetGLFWWindow(), GLFW_FALSE);
+        Run(game, std::chrono::milliseconds{200});
+    }};
+    run();
+    const auto before{ReadView(game)};
+    const auto sun{registry.view<const DirectionalLight>().front()};
+    const auto light{registry.get<const DirectionalLight>(sun)};
+    const auto transform{registry.get<const RelativeTransform>(sun).Value};
+    ASSERT_EQ(LightsWithShadows(registry), std::vector{sun});
+
+    // As from the inspector: the entity stays, without its light.
+    registry.remove<DirectionalLight>(sun);
+    run();
+    EXPECT_THAT(LightsWithShadows(registry), IsEmpty()) << "nothing is drawn for a light that is not there";
+
+    const auto other{registry.create()};
+    LightFactory::AddDirectionalLight(registry, other);
+    registry.replace<DirectionalLight>(other, light);
+    TransformUtils::SetRelativeTransform(registry, other, transform);
+    run();
+    EXPECT_EQ(LightsWithShadows(registry), std::vector{other});
+    EXPECT_EQ(ReadView(game).Pixels, before.Pixels) << "the same sun gives the same image, shadows included";
+}
+
+TEST_F(ApplicationTest, TheShadowsPassToTheSunThatIsLeft) {
+    Engine engine{};
+    engine.LoadScene({});
+    auto& registry{engine.GetRegistry()};
+    const auto frame{[&engine] {
+        engine.BeginFrame();
+        engine.Simulate();
+        engine.Render();
+        engine.EndFrame();
+    }};
+    const auto first{registry.view<const DirectionalLight>().front()};
+    const auto second{registry.create()};
+    LightFactory::AddDirectionalLight(registry, second);
+    frame();
+    EXPECT_EQ(LightsWithShadows(registry), std::vector{first});
+    frame();
+    EXPECT_EQ(LightsWithShadows(registry), std::vector{first}) << "it does not jump from one to the other";
+    registry.destroy(first);
+    frame();
+    EXPECT_EQ(LightsWithShadows(registry), std::vector{second});
 }
 
 TEST_F(ApplicationTest, AFileThatIsNotASceneLeavesTheOneThatIsOpen) {

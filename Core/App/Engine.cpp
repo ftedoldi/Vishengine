@@ -186,6 +186,8 @@ void Engine::Simulate() {
 }
 
 void Engine::Render() {
+    // Before the passes: one of them draws the shadow map, another reads it.
+    _updateShadowMap();
     { PROFILE_SCOPE("Renderer"); _renderPipeline.Update(_registry); }
 }
 
@@ -282,8 +284,6 @@ void Engine::_addDefaultLights() {
     dirLight.Ambient = {.6f, .6f, .6f};
     dirLight.Diffuse = {0.5, 0.5, 0.5};
     dirLight.Specular = {1.f, 1.f, 1.f};
-
-    _renewShadowMap();
 }
 
 void Engine::_finishScene(const std::span<const entt::entity> oldEntities) {
@@ -292,16 +292,20 @@ void Engine::_finishScene(const std::span<const entt::entity> oldEntities) {
         EntityUtils::DestroyHierarchy(_registry, entity);
     }
     ModelLoader{_registry, _assets}.AddMissingMeshes();
-    _renewShadowMap();
 }
 
-void Engine::_renewShadowMap() {
-    for (const auto [entity, target] : _registry.view<const RenderTarget>().each()) {
-        if (_shadowMap && target.Output == _shadowMap) {
-            _registry.destroy(entity);
-        }
-    }
+void Engine::_updateShadowMap() {
     const auto lights{_registry.view<const DirectionalLight>()};
+    for (const auto [entity, target] : _registry.view<const RenderTarget>().each()) {
+        if (!_shadowMap || target.Output != _shadowMap) {
+            continue;
+        }
+        if (lights.contains(target.Viewpoint)) {
+            return;
+        }
+        // Its light was taken away, or went with its scene.
+        _registry.destroy(entity);
+    }
     if (lights.empty()) {
         return;
     }

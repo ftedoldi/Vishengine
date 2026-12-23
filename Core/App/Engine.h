@@ -190,8 +190,8 @@ private:
     // After the entities of another scene were added: destroys the old ones, and makes what a scene does not have in itself.
     void _finishScene(std::span<const entt::entity> oldEntities);
 
-    // Gives a shadow map to the first directional light of the scene, instead of the one of the scene before.
-    void _renewShadowMap();
+    // Keeps the shadow map with a directional light of the scene: the first one, until it goes, and then another.
+    void _updateShadowMap();
 
     void _onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent);
 

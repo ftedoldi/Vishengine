@@ -183,7 +183,8 @@ program that dies while it saves, or a disk that is full, leaves the scene of be
 open. The entities of the old one go before the meshes of the new one are made, so that the two are never on the GPU together. Its
 cameras go too, and an application that looks through one of them has to take one of the new scene.
 
-What the engine makes for a scene is made again and not saved: the shadow map goes to the first directional light. A scene
+What the engine makes for a scene is made again and not saved: the shadow map goes to the first directional light.
+`Engine::Render` looks at it in every frame, so it also passes to another light when the one that has it is taken away. A scene
 file has its own lights, so the default ones are added only to a model.
 
 The game looks through the first camera of the scene, and through one of its own, at the origin, when there is none.
