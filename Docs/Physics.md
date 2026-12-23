@@ -264,7 +264,8 @@ a loop, and to leave it, through the mutex of the pool, one at a time, and who s
 | Asleep: the next loop comes after 1 ms | 25.7 µs | 19.1 µs |
 
 Now a worker counts itself, then reads the job; who started the loop takes the job away, then waits until nobody is counted.
-Either the worker finds no job, or it is waited for. The mutex is left for sleeping and waking.
+Either the worker finds no job, or it is waited for. The mutex is left for sleeping and waking. A pointer that threads read without a lock is
+an exception to the rules of the project, kept for these numbers.
 
 **The loops over the particles** (`_integrate`, `_updateVelocities`): each particle is written by itself, in chunks of 1,024.
 Ryzen 7 7745HX, Release, 10 substeps, 8 threads, milliseconds of the whole step (2026-12-23), by the size of these chunks and of the

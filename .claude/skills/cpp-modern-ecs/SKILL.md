@@ -135,6 +135,7 @@ The base is the C++ Core Guidelines, without the parts written for object-orient
 - Parallel loops go through the pool of the engine: no thread is started for a piece of work.
 - Locks have a scope and a name, waits have a condition, and unknown code is not called while a lock is held. The mutex is declared next to what it protects.
 - Atomics only for a counter or a flag. No lock-free structures. Threads join by themselves.
+- One exception, inside the pool: the running job is given to the threads through an atomic pointer, with a counter of who may be reading it. Entering and leaving a loop through a mutex took up to three times as long, and a step has more than a hundred short loops. It stays because it was measured, is in one place, and is a few lines that can be reasoned about at once. A second one needs the same reasons: ask first.
 
 ## Reviewing with this skill
 
