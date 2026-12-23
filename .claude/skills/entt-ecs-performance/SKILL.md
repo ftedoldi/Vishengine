@@ -20,7 +20,7 @@ The engine is for a huge number of simple things. The architecture comes first a
 - **Writing many poses at once** is clearly cheaper than one by one: there is a bulk way, use it.
 - **One entity instead of two for simple objects**: no difference in the frame. Not done, because it would add a second shape of object everywhere.
 - **Keeping the spatial structure of the editor up to date in a game**: a large share of the cost of a moving object. So only the editor does it.
-- **Many threads for the physics on the CPU**: not for the constraints of one object, which is worth it only when it is very large. By groups of objects that do not touch each other, the day a measurement asks for it. Not done.
+- **Many threads for the physics on the CPU**: by colors, inside one step, and not by groups of objects that do not touch each other: a pile is a single group. Loops that are too short stay in one thread, so a single small cloth gains nothing, and loses nothing.
 - **The physics on the GPU** costs about the same whatever it simulates, until there is a lot. One small cloth is faster on the CPU, a few are not.
 - **Particles that have nothing to touch must not search.** Every large win in the contacts came from leaving them out, not from a faster search.
 - **On hold, by the user's decision**: a list of the neighbors of each particle made once in a step on the GPU, and splitting the masses in the contacts. Both are described in the notes: do not propose them unasked.
@@ -38,7 +38,9 @@ The engine is for a huge number of simple things. The architecture comes first a
 
 - The registry is not safe for structural changes: get the storages before the parallel part, and touch only the current entity in it.
 - Outputs go in a buffer for each chunk, joined afterwards in an order that does not depend on the threads.
-- Two tasks run together only if neither writes what the other reads.
+- Two tasks run together only if neither writes what the other reads. Writing back the same value is still writing.
+- The result is the same to the last bit with any number of threads, and a test says so. Where the chunks begin never depends on the threads.
+- The size of a chunk is measured, on a scene that is too small for it as well: what matters is how long a chunk takes against waking a thread.
 
 ## Measuring
 

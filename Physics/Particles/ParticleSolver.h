@@ -310,6 +310,9 @@ private:
 
     void _solveDistanceConstraints(float substepSeconds);
 
+    // One after the other.
+    void _solveInOrder(std::span<const DistanceConstraint> constraints, float substepSeconds);
+
     // direction: from the second to the first.
     void _push(uint32_t first, uint32_t second, glm::vec3 direction, float deltaLambda);
 

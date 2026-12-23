@@ -75,7 +75,7 @@ void AddBlock(ParticleSolver& solver, const uint32_t side, const glm::vec3 corne
     static_cast<void>(solver.AddParticles(positions, std::vector(positions.size(), SphereInverseMass), collision));
 }
 
-// A flat square cloth of side x side particles, linked as the one of the tests (AddClothGrid in ParticleSolverTests): along its sides,
+// A flat square cloth of side x side particles, linked as the one of the tests (AddClothGrid in ParticleTesting): along its sides,
 // along the two diagonals of each square, and each with the second next one along the sides. Nothing holds it.
 void AddCloth(ParticleSolver& solver, const uint32_t side, const glm::vec3 corner) {
     std::vector<glm::vec3> positions{};

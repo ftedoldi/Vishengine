@@ -3,8 +3,6 @@
 #include "Support/ParticleTesting.h"
 
 #include "Core/ThreadPool.h"
-#include "DataStructures/Plane.h"
-#include "Physics/Particles/ParticleCollision.h"
 #include "Physics/Particles/ParticleSolver.h"
 
 #include <glm/vec3.hpp>
@@ -12,17 +10,18 @@
 
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <random>
 #include <span>
+#include <tuple>
 #include <vector>
 
 namespace {
 
 constexpr float Step{1.f / 60.f};
-
-constexpr int StepCount{10};
 
 // Much more than what a thread takes at once, so that the loops are shared.
 constexpr uint32_t FreeParticleCount{40'000};
@@ -43,16 +42,29 @@ void AddFreeParticles(ParticleSolver& solver) {
     }
 }
 
-// Every stage of a step has something to do: free particles, spheres in a heap, an object that is kept out of itself.
-void AddScene(ParticleSolver& solver) {
-    solver.SetPlanes(std::vector{Plane{.Normal = glm::vec3{0.f, 1.f, 0.f}, .Distance = 0.f}});
-    AddFreeParticles(solver);
-    static_cast<void>(ParticleTesting::AddUnevenBlock(solver, {4, 4, 4}));
-    const auto layers{ParticleTesting::AddTwoLayers(solver, 3.f, 3.1f, 10, {.Radius = 0.02f, .SelfDistance = 0.05f})};
-    for (uint32_t i{1}; i < layers.Count; ++i) {
-        solver.AddDistanceConstraint(layers.First + i - 1, layers.First + i);
+// A particle with a rod to each of many others.
+void AddStar(ParticleSolver& solver, const uint32_t hub, const glm::vec3 position, const uint32_t rodCount) {
+    for (uint32_t i{0}; i < rodCount; ++i) {
+        const auto angle{0.1f * static_cast<float>(i)};
+        solver.AddDistanceConstraint(hub, solver.AddParticle(position + glm::vec3{std::cos(angle), 0.01f * static_cast<float>(i), std::sin(angle)}, 0.1f));
     }
 }
+
+// Each color has more constraints than a thread takes at once: some of the same color hold onto one fixed particle, and others are
+// beyond the colors.
+void AddConstraints(ParticleSolver& solver) {
+    ParticleTesting::AddClothGrid(solver, 45);
+    AddStar(solver, solver.AddFixedParticle({20.f, 0.f, 0.f}), {20.f, 0.f, 0.f}, 1000);
+    AddStar(solver, solver.AddParticle({40.f, 0.f, 0.f}, 1.f), {40.f, 0.f, 0.f}, 200);
+}
+
+struct Scene {
+    const char* Name{};
+
+    void (*Add)(ParticleSolver&){};
+
+    int StepCount{};
+};
 
 std::array<uint32_t, 3> GetBits(const glm::vec3 value) {
     return std::bit_cast<std::array<uint32_t, 3>>(value);
@@ -67,16 +79,17 @@ void ExpectTheSameBits(const std::span<const glm::vec3> actual, const std::span<
 
 }
 
-class ParallelParticleSolver : public testing::TestWithParam<std::size_t> {};
+class ParallelParticleSolver : public testing::TestWithParam<std::tuple<Scene, std::size_t>> {};
 
 TEST_P(ParallelParticleSolver, MovesTheParticlesAsOneThreadDoes) {
     const ParticleSolverSettings settings{.Restitution = 0.3f, .Friction = 0.5f};
-    ThreadPool pool{GetParam()};
+    const auto& [scene, threadCount]{GetParam()};
+    ThreadPool pool{threadCount};
     ParticleSolver serial{settings};
     ParticleSolver parallel{settings, &pool};
-    AddScene(serial);
-    AddScene(parallel);
-    for (int step{0}; step < StepCount; ++step) {
+    scene.Add(serial);
+    scene.Add(parallel);
+    for (int step{0}; step < scene.StepCount; ++step) {
         serial.Step(Step);
         parallel.Step(Step);
         SCOPED_TRACE(step);
@@ -85,4 +98,7 @@ TEST_P(ParallelParticleSolver, MovesTheParticlesAsOneThreadDoes) {
     }
 }
 
-INSTANTIATE_TEST_SUITE_P(Threads, ParallelParticleSolver, testing::Values<std::size_t>(1, 2, 3, 8));
+INSTANTIATE_TEST_SUITE_P(Scenes, ParallelParticleSolver,
+                         testing::Combine(testing::Values(Scene{"FreeParticles", AddFreeParticles, 10}, Scene{"Constraints", AddConstraints, 20}),
+                                          testing::Values<std::size_t>(1, 2, 3, 8)),
+                         [](const auto& info) { return std::format("{}With{}Threads", std::get<0>(info.param).Name, std::get<1>(info.param)); });

@@ -74,9 +74,7 @@ Measured, one thread, 10 substeps, against solving them in the order they were a
 constraints) 27.5 to 18.7 ms, 100 cloths of 441 the same. 2000 ropes of 20 segments: 8.0 ms before, and 4.3, 5.9 or 7.3 after, the same
 within a build and different from one to the next: not understood, do not compare ropes across builds.
 
-Each color on several threads (an experiment of 2026-12-03, not in the code): 240,000 constraints 18.5 ms with 1 thread, 12.4 with 2, 6.7 with 4,
-4.0 with 8, in chunks of 256; one cloth of 441 particles 0.18 to 0.17, nothing. The constraints are 93% of the step of a cloth. Not
-done: what is that large belongs on the GPU.
+Each color is solved by several threads: see "Several threads".
 
 ### How much a rigid constraint stretches
 
@@ -253,7 +251,18 @@ contacts undoing what the constraints did, and a step cost twice as much.
 shared loop no chunk writes what another one reads or writes, and where the chunks begin does not depend on the threads.
 
 A thread that sleeps takes tens of microseconds to wake up, and a loop on 8,000 particles lasts 12. So a chunk is large, and a
-loop of a single chunk stays in the thread that calls it.
+loop of a single chunk stays in the thread that calls it. A thread that has just finished a loop waits awake for the next one for 30 µs.
+
+**What starting a loop costs** (2026-12-23, 8 threads, a chunk of 2 µs for each, so 2 µs would be perfect). Threads used to join
+a loop, and to leave it, through the mutex of the pool, one at a time, and who started it slept until the last one left:
+
+| The threads are | Through the mutex | Now |
+|---|---|---|
+| Awake: the next loop comes at once | 8.0 µs | 2.7 µs |
+| Asleep: the next loop comes after 1 ms | 25.7 µs | 19.1 µs |
+
+Now a worker counts itself, then reads the job; who started the loop takes the job away, then waits until nobody is counted.
+Either the worker finds no job, or it is waited for. The mutex is left for sleeping and waking.
 
 **The loops over the particles** (`_integrate`, `_updateVelocities`): each particle is written by itself. Measured on 2026-12-23,
 Ryzen 7 7745HX, Release, 10 substeps, milliseconds for all the substeps of a step, 1 thread and then 8, by the size of the chunk:
@@ -266,6 +275,19 @@ Ryzen 7 7745HX, Release, 10 substeps, milliseconds for all the substeps of a ste
 | | `_updateVelocities` | 0.31 | 0.16 | 0.11 | 0.13 | 0.15 |
 
 8,192: it costs nothing to what is small.
+
+**The constraints**: the ones of a color are a loop, the colors go one after the other, and the serial color stays in one thread. Two
+constraints of a color may hold onto the same *fixed* particle: it is not written, not even with a correction of 0, which would be
+two threads that write the same place. Milliseconds for all the substeps of a step, in chunks of 256 constraints:
+
+| Hanging cloths of 441 particles | 1 thread | 2 | 4 | 8 | 8, through the mutex |
+|---|---|---|---|---|---|
+| 1 (2,440 constraints, less than a chunk for each color) | 0.15 | 0.15 | 0.15 | 0.15 | 0.16 |
+| 4 | 0.60 | 0.41 | 0.32 | 0.33 | |
+| 10 | 1.52 | 0.95 | 0.57 | 0.41 | 1.22 |
+| 100 (244,000 constraints) | 15.1 | 8.7 | 4.7 | 2.6 | 4.0 |
+
+Chunks of 128 and of 512 are within a few percent for 100 cloths; 128 makes a single cloth slower, 512 makes 10 cloths slower.
 
 ## GpuParticleSolver
 

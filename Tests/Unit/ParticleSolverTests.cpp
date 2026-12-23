@@ -21,6 +21,7 @@
 #include <vector>
 
 using ParticleTesting::AddBlock;
+using ParticleTesting::AddClothGrid;
 using ParticleTesting::AddTwoLayers;
 using ParticleTesting::AddUnevenBlock;
 using ParticleTesting::BlockMass;
@@ -1040,40 +1041,6 @@ std::vector<uint32_t> AddChain(ParticleSolver& solver, const glm::vec3 position,
         particles.push_back(solver.AddParticle(position - glm::vec3{0.f, 0.1f * static_cast<float>(i), 0.f}, 1.f / static_cast<float>(segments)));
         solver.AddDistanceConstraint(particles[i - 1], particles[i]);
     }
-    return particles;
-}
-
-// A square grid of particles linked as the ones of a cloth: along its sides, along the two diagonals of each square, and each with
-// the second next one along the sides. Its first row is fixed.
-ParticleRange AddClothGrid(ParticleSolver& solver, const uint32_t side) {
-    std::vector<glm::vec3> positions{};
-    std::vector<float> inverseMasses{};
-    for (uint32_t row{0}; row < side; ++row) {
-        for (uint32_t column{0}; column < side; ++column) {
-            positions.emplace_back(0.1f * static_cast<float>(column), 0.f, 0.1f * static_cast<float>(row));
-            inverseMasses.push_back(row == 0 ? 0.f : 100.f);
-        }
-    }
-    const auto particles{solver.AddParticles(positions, inverseMasses)};
-    std::vector<DistanceConstraint> constraints{};
-    const auto link{[&](const uint32_t row, const uint32_t column, const uint32_t otherRow, const uint32_t otherColumn) {
-        if (otherRow < side && otherColumn < side) {
-            const auto first{particles.First + row * side + column};
-            const auto second{particles.First + otherRow * side + otherColumn};
-            constraints.push_back({.First = first, .Second = second, .RestLength = glm::distance(positions[first - particles.First], positions[second - particles.First])});
-        }
-    }};
-    for (uint32_t row{0}; row < side; ++row) {
-        for (uint32_t column{0}; column < side; ++column) {
-            link(row, column, row, column + 1);
-            link(row, column, row + 1, column);
-            link(row, column, row + 1, column + 1);
-            link(row, column + 1, row + 1, column);
-            link(row, column, row, column + 2);
-            link(row, column, row + 2, column);
-        }
-    }
-    static_cast<void>(solver.AddDistanceConstraints(constraints));
     return particles;
 }
 

@@ -5,6 +5,7 @@
 #include "Physics/Particles/ParticleArrays.h"
 #include "Physics/Particles/ParticleCollision.h"
 #include "Physics/Particles/ParticleRange.h"
+#include "Physics/Particles/ParticleSolver.h"
 
 #include <glm/vec3.hpp>
 
@@ -124,6 +125,17 @@ template<SolvesParticles Solver>
  */
 template<SolvesParticles Solver>
 [[nodiscard]] ParticleRange AddUnevenBlock(Solver& solver, glm::uvec3 counts);
+
+/**
+ * \brief Adds a flat square cloth, 10 cm from a particle to the next: they are linked along the sides, along the two
+ *  diagonals of each square, and each with the second next one along the sides.
+ * \param solver Where the cloth is added.
+ * \param side How many particles there are along a side. The ones of the first row are fixed.
+ * \param corner Where the first particle is. The cloth goes from there towards +X and +Z.
+ * \param collision How the particles collide.
+ * \return Their places, row after row.
+ */
+ParticleRange AddClothGrid(ParticleSolver& solver, uint32_t side, glm::vec3 corner = glm::vec3{0.f}, ParticleCollision collision = {});
 
 /**
  * \brief Makes a plane through the origin that goes down towards +X.

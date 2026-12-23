@@ -14,6 +14,9 @@ namespace {
 // Particles moved by a single task: enough to make up for the cost of starting it. See "Several threads" in Docs/Physics.md.
 constexpr std::size_t ParticleChunkSize{8192};
 
+// The same for the constraints of a color.
+constexpr std::size_t ConstraintChunkSize{256};
+
 }
 
 ParticleSolver::ParticleSolver(const ParticleSolverSettings settings, ThreadPool* const threadPool) : _settings{settings}, _threadPool{threadPool} {}
@@ -281,9 +284,20 @@ void ParticleSolver::_integrateChunk(const std::size_t begin, const std::size_t 
 }
 
 void ParticleSolver::_solveDistanceConstraints(const float substepSeconds) {
+    // Gauss-Seidel, color after color: two constraints of a color move no particle in common, so threads can share them.
+    const auto sorted{_constraints.SortByColor()};
+    for (uint32_t color{0}; color < VE::Constraint::SerialColor; ++color) {
+        const auto constraints{sorted.GetColor(color)};
+        VE::ThreadUtils::ForEachChunk(_threadPool, constraints.size(), ConstraintChunkSize, [&](const std::size_t begin, const std::size_t end) {
+            _solveInOrder(constraints.subspan(begin, end - begin), substepSeconds);
+        });
+    }
+    _solveInOrder(sorted.GetColor(VE::Constraint::SerialColor), substepSeconds);
+}
+
+void ParticleSolver::_solveInOrder(const std::span<const DistanceConstraint> constraints, const float substepSeconds) {
     const auto substepSquared{substepSeconds * substepSeconds};
-    // Gauss-Seidel, color after color.
-    for (const auto& [first, second, restLength, compliance] : _constraints.SortByColor().Constraints) {
+    for (const auto& [first, second, restLength, compliance] : constraints) {
         // More than 0: two fixed particles have no color.
         const auto weightSum{_particles.InverseMasses[first] + _particles.InverseMasses[second]};
         const auto difference{_particles.Positions[first] - _particles.Positions[second]};
@@ -299,12 +313,17 @@ void ParticleSolver::_solveDistanceConstraints(const float substepSeconds) {
 }
 
 void ParticleSolver::_push(const uint32_t first, const uint32_t second, const glm::vec3 direction, const float deltaLambda) {
-    const auto correctionFirst{_particles.InverseMasses[first] * deltaLambda * direction};
-    const auto correctionSecond{-_particles.InverseMasses[second] * deltaLambda * direction};
-    _particles.Positions[first] += correctionFirst;
-    _particles.Positions[second] += correctionSecond;
-    _particles.Corrections[first] += correctionFirst;
-    _particles.Corrections[second] += correctionSecond;
+    // A fixed particle is not written: another constraint of the color may hold onto it, in another thread.
+    if (_particles.InverseMasses[first] > 0.f) {
+        const auto correction{_particles.InverseMasses[first] * deltaLambda * direction};
+        _particles.Positions[first] += correction;
+        _particles.Corrections[first] += correction;
+    }
+    if (_particles.InverseMasses[second] > 0.f) {
+        const auto correction{-_particles.InverseMasses[second] * deltaLambda * direction};
+        _particles.Positions[second] += correction;
+        _particles.Corrections[second] += correction;
+    }
 }
 
 void ParticleSolver::_updateVelocities(const float substepSeconds) {

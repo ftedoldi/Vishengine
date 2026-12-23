@@ -65,6 +65,39 @@ PlacedParticles PlaceUnevenBlock(const glm::uvec3 counts) {
     return placed;
 }
 
+ParticleRange AddClothGrid(ParticleSolver& solver, const uint32_t side, const glm::vec3 corner, const ParticleCollision collision) {
+    std::vector<glm::vec3> positions{};
+    std::vector<float> inverseMasses{};
+    for (uint32_t row{0}; row < side; ++row) {
+        for (uint32_t column{0}; column < side; ++column) {
+            positions.push_back(corner + 0.1f * glm::vec3{static_cast<float>(column), 0.f, static_cast<float>(row)});
+            inverseMasses.push_back(row == 0 ? 0.f : 100.f);
+        }
+    }
+    const auto particles{solver.AddParticles(positions, inverseMasses, collision)};
+    std::vector<DistanceConstraint> constraints{};
+    const auto link{[&](const uint32_t row, const uint32_t column, const uint32_t otherRow, const uint32_t otherColumn) {
+        if (otherRow < side && otherColumn < side) {
+            const auto first{row * side + column};
+            const auto second{otherRow * side + otherColumn};
+            constraints.push_back({.First = particles.First + first, .Second = particles.First + second,
+                                   .RestLength = glm::distance(positions[first], positions[second])});
+        }
+    }};
+    for (uint32_t row{0}; row < side; ++row) {
+        for (uint32_t column{0}; column < side; ++column) {
+            link(row, column, row, column + 1);
+            link(row, column, row + 1, column);
+            link(row, column, row + 1, column + 1);
+            link(row, column + 1, row + 1, column);
+            link(row, column, row, column + 2);
+            link(row, column, row + 2, column);
+        }
+    }
+    static_cast<void>(solver.AddDistanceConstraints(constraints));
+    return particles;
+}
+
 Plane Slope(const float degrees) {
     return {.Normal = {std::sin(glm::radians(degrees)), std::cos(glm::radians(degrees)), 0.f}, .Distance = 0.f};
 }

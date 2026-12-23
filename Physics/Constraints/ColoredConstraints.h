@@ -26,6 +26,13 @@ struct ConstraintsByColor {
      * \brief Whether this is a new order, because constraints were added or removed.
      */
     bool WasSortedNow{};
+
+    /**
+     * \brief Gives the constraints of a color.
+     * \param color The color, less than VE::Constraint::ColorCount.
+     * \return The constraints, none when no one has the color.
+     */
+    [[nodiscard]] std::span<const DistanceConstraint> GetColor(uint32_t color) const;
 };
 
 /**

@@ -19,6 +19,10 @@ constexpr DistanceConstraint FreeConstraint{};
 
 }
 
+std::span<const DistanceConstraint> ConstraintsByColor::GetColor(const uint32_t color) const {
+    return Constraints.subspan(ColorStarts[color], ColorStarts[color + 1] - ColorStarts[color]);
+}
+
 #pragma region Constraints
 
 ConstraintRange ColoredConstraints::Add(const std::span<const DistanceConstraint> constraints, const std::span<const float> inverseMasses) {
