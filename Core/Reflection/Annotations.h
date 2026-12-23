@@ -58,6 +58,11 @@ struct FieldInfo {
      * \brief Whether three numbers are a color, red, green and blue from 0 to 1.
      */
     bool IsColor{};
+
+    /**
+     * \brief Whether the engine finds the value from something else. It can be read, not changed, and is not saved.
+     */
+    bool IsDerived{};
 };
 
 /**

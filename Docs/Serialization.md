@@ -30,9 +30,18 @@ also adds the `WorldTransform` and the `Relationship` that the `TransformSystem`
 compute: the world transforms of what is loaded are computed in the next update, also when a scene is loaded while the
 program runs, after `TransformSystem::Init`.
 
-`Relationship` is not registered yet. Its `Parent` is an entity, whose number is not the same in the file and in the
-registry that loads it, and its `Children` are the other side of the parents, which is not saved twice. Both come with the
-loading.
+## The hierarchy: only the parents
+
+`Relationship` holds the two sides of the hierarchy. The file has only the `Parent`: the `Children` are the same thing said
+from the other side, and a file corrected by hand could make the two disagree. A field of that kind is marked as derived
+(`FieldInfo::IsDerived`): it can be read, not changed, and is not saved, as a field registered with a getter alone.
+
+The parent is given back by `TransformUtils::SetParent`, which writes both sides. It refuses an entity that would be under
+itself: a file written by hand can ask for it, and who walks up the hierarchy would never stop.
+
+The order of the children is not said by the parents. So the entities are written in the order of the hierarchy, each
+followed by its children, and the children are attached in the order of the file. The file then reads as the hierarchy of the
+editor, and one that is read and written again stays the same, byte by byte.
 
 ## What is not saved: the state of the simulation
 
@@ -47,6 +56,67 @@ fields, as they are registered (`"Length": 2.0`), and not their order in the str
 takes its default in a file written before it, and a field that was removed is skipped, so a file outlives the changes of
 the components of a game being made. It can be read and corrected by hand, and git shows what changed. A binary file is
 smaller and faster, and can be made from the text one, when a finished game needs it.
+
+## The form of a file
+
+    {
+        "Version": 1,
+        "Entities": [
+            {
+                "Id": 0,
+                "Components": {
+                    "Name": {
+                        "Value": "Crane"
+                    },
+                    ...
+
+- **An entity has a number, and the others refer to it by that.** The identifiers of EnTT cannot be used: they say which slot
+  an entity took in one run of the program. The reader makes all the entities first, keeps which one stands for each number, and
+  translates every field that is an `entt::entity` (`Core/Serialization/FieldValues.cpp`). It is what the `continuous_loader`
+  of EnTT does (`entt/entity/snapshot.hpp`, and "Continuous loader" in its `docs/md/entity.md`), which needs to know the types of the
+  components while compiling, and reads them in the order in which they were written, not by name.
+- **The number is written, and is not the place in the list**: taking an entity out by hand does not move the others.
+- **The components are in the order of their names.** The registry keeps them in the order in which they were first used, which
+  changes from one run to the next, and git would show changes that are not there.
+- **A vector is on one line.** The library writes each number of a list on a line of its own, and a transform took fifteen: the
+  text of a vector is made here, with the numbers written by the library.
+- **The numbers are the shortest that give back the same `float`**, so a scene is the same to the last bit after it was saved.
+- `Version` is the version of this form, not of the components: a program does not read a file of a later one.
+
+## Reading: a component is added, then changed
+
+A component of a file is added as the inspector adds it (`Reflection::Add`), then its fields are changed with what the file
+has, then it is replaced (`Reflection::Replace`). Three things come from it, with no operation of its own for the loading:
+
+- the entity gets what else the component needs, because the functions of the factories do it: a sphere comes with the box to
+  pick it with, as large as the sphere of the file;
+- a field that the file does not have is what it would be in a component just added, and not the default of its struct: a point
+  light is white, while `PointLight{}` is black;
+- a component that another one brought (the transform, which a rope adds) is only changed.
+
+The price is that who listens hears of a component twice. It is cheap where it matters: the physics looks at what changed once
+in a frame.
+
+The rules of `CanAdd` hold for a file too: a rope and a cloth cannot be on one entity. A component may need another one of
+the same entity (the mark of the effects needs something made of particles), and the order in the file says nothing: what
+cannot be added is tried again after the others, until nothing more can.
+
+## A file written by hand, or by another version
+
+What is not a scene is refused before anything is made: a mistake in the JSON, with its line, a later version, two entities with the
+same number. Inside a scene nothing is refused: a component or a field that this program does not have, a value of another
+type, a parent that is not there are skipped, each with a warning in the log. A number out of the limits that the inspector
+keeps (`FieldInfo::Min` and `Max`) is brought inside them: a rope of no segments stops the physics on an assertion. A
+rotation is normalized.
+
+The same when writing: a field whose type has no form in a file is left out with a warning, and so is a number that is not one.
+A text that is not valid Unicode, which a name that was cut may be, is written as it is. Nothing of these keeps a scene from
+being saved: whoever presses Save must not lose the rest.
+
+## What is not of the scene
+
+The camera of the editor has a transform, as everything else, and would end up in the file. `NotSavedTag` marks what the application
+makes for itself. The entities that draw a mesh, the views and the shadow maps need no mark: they have no registered component.
 
 ## The library: yyjson
 

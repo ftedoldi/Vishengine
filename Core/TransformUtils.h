@@ -24,6 +24,16 @@ namespace TransformUtils {
  */
 void AddTransform(entt::registry& registry, entt::entity entity, const Transform& relativeTransform = Transform{}, entt::entity parent = entt::null);
 
+/**
+ * \brief Puts an entity under another one in the hierarchy. Its transform is then relative to the new parent, and so it
+ *  moves in the world.
+ * \param registry The registry of the scene.
+ * \param entity The entity to put there. One without a transform gets one at the origin.
+ * \param parent The new parent, null for none. One without a transform gets one at the origin.
+ * \return False when the parent is the entity itself, or is under it: nothing changes.
+ */
+[[nodiscard]] bool SetParent(entt::registry& registry, entt::entity entity, entt::entity parent);
+
 #pragma region Relative transforms
 
 /**

@@ -62,6 +62,53 @@ TEST_F(TransformUtilsTest, AddTransformKeepsTheExistingOne) {
     EXPECT_THAT(Registry.get<Relationship>(parent).Children, ElementsAre(entity));
 }
 
+TEST_F(TransformUtilsTest, SetParentMovesAnEntityBetweenTwoParents) {
+    const auto oldParent{MakeNode(Registry, Transform{{10.f, 0.f, 0.f}})};
+    const auto newParent{MakeNode(Registry, Transform{{0.f, 20.f, 0.f}})};
+    const auto child{MakeNode(Registry, Transform{{1.f, 0.f, 0.f}}, oldParent)};
+    Update();
+    EXPECT_TRUE(TransformUtils::SetParent(Registry, child, newParent));
+    EXPECT_TRUE(Registry.get<Relationship>(oldParent).Children.empty());
+    EXPECT_THAT(Registry.get<Relationship>(newParent).Children, ElementsAre(child));
+    EXPECT_TRUE(Registry.get<Relationship>(child).Parent == newParent);
+    Update();
+    EXPECT_VEC3_NEAR(World(child).Position, glm::vec3(1.f, 20.f, 0.f), 1e-6f) << "its transform is relative to the new parent";
+}
+
+TEST_F(TransformUtilsTest, SetParentToNoneMakesARoot) {
+    const auto parent{MakeNode(Registry)};
+    const auto child{MakeNode(Registry, Transform{}, parent)};
+    EXPECT_TRUE(TransformUtils::SetParent(Registry, child, entt::null));
+    EXPECT_TRUE(Registry.get<Relationship>(parent).Children.empty());
+    EXPECT_TRUE(Registry.get<Relationship>(child).Parent == entt::null);
+}
+
+TEST_F(TransformUtilsTest, SetParentToTheSameKeepsTheOrderOfTheChildren) {
+    const auto parent{MakeNode(Registry)};
+    const auto first{MakeNode(Registry, Transform{}, parent)};
+    const auto second{MakeNode(Registry, Transform{}, parent)};
+    EXPECT_TRUE(TransformUtils::SetParent(Registry, first, parent));
+    EXPECT_THAT(Registry.get<Relationship>(parent).Children, ElementsAre(first, second));
+}
+
+TEST_F(TransformUtilsTest, SetParentGivesATransformToWhatHasNone) {
+    const auto parent{Registry.create()};
+    const auto child{Registry.create()};
+    EXPECT_TRUE(TransformUtils::SetParent(Registry, child, parent));
+    EXPECT_TRUE((Registry.all_of<RelativeTransform, WorldTransform, Relationship>(parent)));
+    EXPECT_TRUE((Registry.all_of<RelativeTransform, WorldTransform, Relationship>(child)));
+}
+
+TEST_F(TransformUtilsTest, SetParentDoesNotMakeACircle) {
+    const auto grandparent{MakeNode(Registry)};
+    const auto parent{MakeNode(Registry, Transform{}, grandparent)};
+    const auto child{MakeNode(Registry, Transform{}, parent)};
+    EXPECT_FALSE(TransformUtils::SetParent(Registry, grandparent, child));
+    EXPECT_FALSE(TransformUtils::SetParent(Registry, child, child));
+    EXPECT_TRUE(Registry.get<Relationship>(grandparent).Parent == entt::null);
+    EXPECT_TRUE(Registry.get<Relationship>(child).Parent == parent);
+}
+
 TEST_F(TransformUtilsTest, SetRelativeTransformIsNoticed) {
     const auto entity{MakeNode(Registry)};
     Update();

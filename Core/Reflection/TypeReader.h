@@ -77,6 +77,16 @@ template<typename Enum>
 void DescribeEnum();
 
 /**
+ * \brief Reads a field of an object, for a description that can only be read.
+ * \tparam T The type of the object.
+ * \tparam Field The field.
+ * \param object The object.
+ * \return The field, valid as long as the object.
+ */
+template<typename T, std::meta::info Field>
+[[nodiscard]] const auto& ReadField(const T& object);
+
+/**
  * \brief Describes the public fields of a type, in the order they are declared, and the enums that they are of.
  * \tparam T The type.
  * \param factory What the fields are added to.
@@ -140,12 +150,23 @@ void VE::Reflection::TypeReader::DescribeEnum() {
     }
 }
 
+template<typename T, std::meta::info Field>
+const auto& VE::Reflection::TypeReader::ReadField(const T& object) {
+    return object.[:Field:];
+}
+
 template<typename T>
 void VE::Reflection::TypeReader::DescribeFields(entt::meta_factory<T>& factory) {
     constexpr auto access{std::meta::access_context::unprivileged()};
     template for (constexpr std::meta::info field : std::define_static_array(std::meta::nonstatic_data_members_of(^^T, access))) {
         constexpr FieldInfo info{ReadFieldInfo(field)};
-        factory.template data<&[:field:]>(std::define_static_string(std::meta::identifier_of(field))).template custom<FieldInfo>(info);
+        constexpr const char* name{std::define_static_string(std::meta::identifier_of(field))};
+        if constexpr (info.IsDerived) {
+            factory.template data<nullptr, &ReadField<T, field>>(name);
+        } else {
+            factory.template data<&[:field:]>(name);
+        }
+        factory.template custom<FieldInfo>(info);
         using Field = [:std::meta::type_of(field):];
         if constexpr (std::is_enum_v<Field>) {
             DescribeEnum<Field>();

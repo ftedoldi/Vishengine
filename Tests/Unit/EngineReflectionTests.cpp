@@ -76,3 +76,26 @@ TEST_F(EngineReflectionTest, DoesNotRemoveATransform) {
     EXPECT_FALSE(VE::Reflection::Remove(registry, entity, entt::resolve<RelativeTransform>()));
     EXPECT_TRUE(registry.all_of<RelativeTransform>(entity));
 }
+
+TEST_F(EngineReflectionTest, TheChildrenOfAnEntityCanOnlyBeRead) {
+    entt::registry registry{};
+    const auto parent{registry.create()};
+    const auto child{registry.create()};
+    TransformUtils::AddTransform(registry, parent);
+    TransformUtils::AddTransform(registry, child, Transform{}, parent);
+    const entt::meta_data children{entt::resolve<Relationship>().data(entt::hashed_string::value("Children"))};
+    ASSERT_TRUE(children);
+    EXPECT_TRUE(children.is_const()) << "they are the other side of the parents, which is what is saved";
+    entt::meta_any relationship{registry.get<Relationship>(parent)};
+    EXPECT_EQ(children.get(relationship).cast<const std::vector<entt::entity>&>(), std::vector{child});
+}
+
+TEST_F(EngineReflectionTest, ReplacesTheParentOnBothSides) {
+    entt::registry registry{};
+    const auto parent{registry.create()};
+    const auto child{registry.create()};
+    TransformUtils::AddTransform(registry, child);
+    EXPECT_TRUE(VE::Reflection::Replace(registry, child, entt::meta_any{Relationship{.Parent = parent}}));
+    EXPECT_EQ(registry.get<Relationship>(child).Parent, parent);
+    EXPECT_EQ(registry.get<Relationship>(parent).Children, std::vector{child});
+}
