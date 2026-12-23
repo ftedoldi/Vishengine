@@ -52,11 +52,12 @@ struct ContactSubstep {
     [[nodiscard]] glm::vec3 MotionOf(uint32_t particle) const;
 
     /**
-     * \brief Moves a particle, as a part of its motion.
+     * \brief Moves a particle, unless it is fixed.
      * \param particle The index of the particle.
      * \param offset How far it goes, in meters.
+     * \param motionShare How much of it is a part of its motion, from 0 to 1. The rest takes it out of an overlap.
      */
-    void Move(uint32_t particle, glm::vec3 offset) const;
+    void Move(uint32_t particle, glm::vec3 offset, float motionShare = 1.f) const;
 
     /**
      * \brief Finds how much of the slide of a contact the friction undoes.

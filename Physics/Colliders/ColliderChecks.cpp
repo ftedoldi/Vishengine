@@ -5,7 +5,7 @@
 namespace {
 
 // Of a particle with a plane.
-constexpr std::size_t ChecksPerChunk{8192};
+constexpr std::size_t ChecksPerChunk{1024};
 
 // How many checks with a plane last as one with a solid.
 constexpr std::size_t SolidCheckCost{4};

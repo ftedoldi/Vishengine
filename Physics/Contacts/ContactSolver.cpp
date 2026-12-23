@@ -2,16 +2,21 @@
 
 #include "Physics/Particles/GravityLimits.h"
 
-ContactSolver::ContactSolver(ThreadPool* const threadPool) : _colliders{threadPool} {}
+ContactSolver::ContactSolver(ThreadPool* const threadPool) : _pairs{threadPool}, _colliders{threadPool} {}
 
-void ContactSolver::Solve(const ContactParticles particles, const FoundContacts found, const MovingPlanes& planes, const MovingSolids& solids,
-                          const ParticleSolverSettings& settings, const float substepSeconds) {
+void ContactSolver::BeginStep(const FoundContacts& found, const std::span<const float> inverseMasses) {
+    _pairs.SetPairs(found.Pairs, inverseMasses);
+    _collidingParticles = found.CollidingParticles;
+}
+
+void ContactSolver::Solve(const ContactParticles particles, const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings,
+                          const float substepSeconds) {
     const ContactSubstep substep{.Particles = particles,
                                  .Seconds = substepSeconds,
                                  .Friction = settings.Friction,
                                  .LeavingTravel = VE::GravityLimits::FindLeavingTravel(settings.Gravity, substepSeconds)};
-    _pairs.Solve(substep, found.Pairs);
-    _colliders.Solve(substep, found.CollidingParticles, planes, solids);
+    _pairs.Solve(substep);
+    _colliders.Solve(substep, _collidingParticles, planes, solids);
 }
 
 void ContactSolver::SolveVelocities(const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses, const ParticleSolverSettings& settings,

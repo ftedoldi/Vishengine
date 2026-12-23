@@ -41,6 +41,7 @@ The engine is for a huge number of simple things. The architecture comes first a
 - Two tasks run together only if neither writes what the other reads. Writing back the same value is still writing.
 - The result is the same to the last bit with any number of threads, and a test says so. Where the chunks begin never depends on the threads.
 - The size of a chunk is measured, on a scene that is too small for it as well: what matters is how long a chunk takes against waking a thread.
+- What is measured is the whole step, not the loop that was shared: the loops around it that stay in one thread get slower, because their data is now in the caches of the other cores. So the sizes are measured again when another loop is shared.
 
 ## Measuring
 

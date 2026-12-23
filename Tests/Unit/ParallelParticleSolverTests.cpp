@@ -8,6 +8,8 @@
 #include "Physics/Colliders/TriangleBvh.h"
 #include "Physics/Particles/ParticleSolver.h"
 
+#include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <gtest/gtest.h>
 
@@ -92,6 +94,21 @@ void AddFastLanding(ParticleSolver& solver) {
     }
 }
 
+// Small spheres fall on a large one that falls too, and on a fixed one: each of the two touches many at once. The first has more
+// pairs than there are colors, the second is in many pairs of the same color.
+void AddCrowdedSpheres(ParticleSolver& solver) {
+    constexpr uint32_t side{40};
+    for (const auto isFixed : {false, true}) {
+        const glm::vec3 center{isFixed ? 10.f : 0.f, 0.f, 0.f};
+        static_cast<void>(isFixed ? solver.AddFixedParticle(center, 3.f) : solver.AddParticle(center, 1000.f, 3.f));
+        for (uint32_t i{0}; i < side * side; ++i) {
+            const glm::vec2 offset{0.11f * (glm::vec2{i / side, i % side} - 0.5f * static_cast<float>(side))};
+            const auto height{std::sqrt(3.1f * 3.1f - glm::dot(offset, offset))};
+            solver.SetVelocity(solver.AddParticle(center + glm::vec3{offset.x, height, offset.y}, 0.1f, 0.05f), {0.f, -3.f, 0.f});
+        }
+    }
+}
+
 struct Scene {
     const char* Name{};
 
@@ -134,6 +151,7 @@ TEST_P(ParallelParticleSolver, MovesTheParticlesAsOneThreadDoes) {
 
 INSTANTIATE_TEST_SUITE_P(Scenes, ParallelParticleSolver,
                          testing::Combine(testing::Values(Scene{"FreeParticles", AddFreeParticles, 10}, Scene{"Constraints", AddConstraints, 20},
-                                                          Scene{"CarpetOverColliders", AddCarpetOverColliders, 20}, Scene{"FastLanding", AddFastLanding, 15}),
+                                                          Scene{"CarpetOverColliders", AddCarpetOverColliders, 20}, Scene{"FastLanding", AddFastLanding, 15},
+                                                          Scene{"CrowdedSpheres", AddCrowdedSpheres, 15}),
                                           testing::Values<std::size_t>(1, 2, 3, 8)),
                          [](const auto& info) { return std::format("{}With{}Threads", std::get<0>(info.param).Name, std::get<1>(info.param)); });

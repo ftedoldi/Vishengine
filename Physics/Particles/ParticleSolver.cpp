@@ -12,7 +12,7 @@
 namespace {
 
 // Particles moved by a single task: enough to make up for the cost of starting it. See "Several threads" in Docs/Physics.md.
-constexpr std::size_t ParticleChunkSize{8192};
+constexpr std::size_t ParticleChunkSize{1024};
 
 // The same for the constraints of a color.
 constexpr std::size_t ConstraintChunkSize{256};
@@ -121,6 +121,7 @@ void ParticleSolver::Step(const float deltaSeconds) {
         return;
     }
     _contactFinder.Find(_particles, GetUsedParticleEnd(), _fixedParticleMoves, _selfObjects, _planes, _solids, _settings, deltaSeconds);
+    _contactSolver.BeginStep(_contactFinder.GetFound(), _particles.InverseMasses);
     _planes.BeginStep(deltaSeconds);
     _solids.BeginStep(deltaSeconds);
 
@@ -136,7 +137,7 @@ void ParticleSolver::Step(const float deltaSeconds) {
         _solids.Advance(progress);
         _integrate(substepSeconds);
         _solveDistanceConstraints(substepSeconds);
-        _contactSolver.Solve(contactParticles, _contactFinder.GetFound(), _planes, _solids, _settings, substepSeconds);
+        _contactSolver.Solve(contactParticles, _planes, _solids, _settings, substepSeconds);
         _updateVelocities(substepSeconds);
         _contactSolver.SolveVelocities(_particles.Velocities, _particles.InverseMasses, _settings, substepSeconds);
     }

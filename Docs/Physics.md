@@ -74,6 +74,8 @@ Measured, one thread, 10 substeps, against solving them in the order they were a
 constraints) 27.5 to 18.7 ms, 100 cloths of 441 the same. 2000 ropes of 20 segments: 8.0 ms before, and 4.3, 5.9 or 7.3 after, the same
 within a build and different from one to the next: not understood, do not compare ropes across builds.
 
+The pairs of particles that may touch have colors in the same way (`ColoredPairs`), new ones in each step, since each step finds other pairs.
+
 Each color is solved by several threads: see "Several threads".
 
 ### How much a rigid constraint stretches
@@ -91,10 +93,10 @@ for each property, addressed by their index. The loops then read contiguous memo
 are, and the objects of the scene that are made of particles keep the ranges of theirs. The ranges of the removed objects
 are given to the next ones: the others never move.
 
-The parts: `ParticleArrays` holds the particles; `ContactFinder` finds the pairs of a step, and `ContactSolver` pushes them
-apart in its substeps, with the planes (`MovingPlanes`) and the solids (`MovingSolids`); `ColoredConstraints` keeps the
-distance constraints. `ParticleSolver` adds and removes, and runs the substeps. `ContactFinder` is made of parts too, one for each job
-(see below).
+The parts: `ParticleArrays` holds the particles; `ContactFinder` finds the pairs of a step, and `ContactSolver` solves the contacts in its
+substeps: the pairs (`PairContactSolver`), then the planes (`MovingPlanes`) and the solids (`MovingSolids`) with
+`ColliderContactSolver`; `ColoredConstraints` keeps the distance constraints. `ParticleSolver` adds and removes, and runs the substeps.
+`ContactFinder` is made of parts too, one for each job (see below).
 
 The positions are floats, relative to the origin of the solver: keep the particles within a few hundred meters of it. Far
 from it, a slow particle moves less than the smallest step of a float in a substep, and stops (see `ParticleSolverTests`).
@@ -264,17 +266,19 @@ a loop, and to leave it, through the mutex of the pool, one at a time, and who s
 Now a worker counts itself, then reads the job; who started the loop takes the job away, then waits until nobody is counted.
 Either the worker finds no job, or it is waited for. The mutex is left for sleeping and waking.
 
-**The loops over the particles** (`_integrate`, `_updateVelocities`): each particle is written by itself. Measured on 2026-12-23,
-Ryzen 7 7745HX, Release, 10 substeps, milliseconds for all the substeps of a step, 1 thread and then 8, by the size of the chunk:
+**The loops over the particles** (`_integrate`, `_updateVelocities`): each particle is written by itself, in chunks of 1,024.
+Ryzen 7 7745HX, Release, 10 substeps, 8 threads, milliseconds of the whole step (2026-12-23), by the size of these chunks and of the
+ones of the colliders (below):
 
-| Scene | Loop | 1 thread | 1,024 | 4,096 | 8,192 | 16,384 |
-|---|---|---|---|---|---|---|
-| 8,000 spheres in a pile | `_integrate` | 0.12 | 0.23 | 0.13 | 0.12 | 0.11 |
-| | `_updateVelocities` | 0.04 | 0.19 | 0.07 | 0.04 | 0.04 |
-| 64,000 free particles | `_integrate` | 0.97 | 0.28 | 0.29 | 0.32 | 0.45 |
-| | `_updateVelocities` | 0.31 | 0.16 | 0.11 | 0.13 | 0.15 |
+| Scene | 8,192 | 4,096 | 2,048 | 1,024 |
+|---|---|---|---|---|
+| 8,000 free particles | 0.17 | 0.12 | 0.09 | 0.06 |
+| 8,000 spheres in a pile | 2.23 | 2.03 | 1.98 | 1.86 |
+| 10 hanging cloths | 0.66 | 0.67 | 0.61 | 0.54 |
+| 100 hanging cloths | 3.99 | 3.92 | 3.86 | 3.89 |
 
-8,192: it costs nothing to what is small.
+While the contacts between particles were still solved in one thread, 8,192 was the best: see "What a loop leaves behind". So the sizes are
+to be measured again when a loop begins or stops being shared.
 
 **The constraints**: the ones of a color are a loop, the colors go one after the other, and the serial color stays in one thread. Two
 constraints of a color may hold onto the same *fixed* particle: it is not written, not even with a correction of 0, which would be
@@ -291,20 +295,20 @@ Chunks of 128 and of 512 are within a few percent for 100 cloths; 128 makes a si
 
 **The planes and the solids** (`ColliderContactSolver`): each particle is pushed by itself. What touched is written in a list for
 each chunk, not in a single one, and `SolveVelocities()` gives each list to a thread: a particle is in one chunk only, so its
-contacts are in one list, in order. A chunk is 8,192 *checks* and not a number of particles: a particle is checked against
+contacts are in one list, in order. A chunk is 1,024 *checks* and not a number of particles: a particle is checked against
 every plane (1.6 ns) and every solid (about 7 ns for a sphere, counted as 4 planes). Milliseconds of `Solve()` in a step:
 
 | Scene | 1 thread | 2 | 4 | 8 |
 |---|---|---|---|---|
-| 8,000 spheres in a pile, a floor (one chunk) | 0.19 | 0.22 | 0.22 | 0.23 |
-| 1,000 spheres, a floor and 20 solid spheres | 1.41 | 0.83 | 0.54 | 0.37 |
-| 100 hanging cloths, a floor below them | 0.68 | 0.48 | 0.32 | 0.26 |
+| 8,000 spheres in a pile, a floor | 0.22 | 0.12 | 0.08 | 0.05 |
+| 8,000 spheres, a floor and 20 solid spheres | 10.5 | 5.6 | 2.9 | 1.7 |
+| 100 hanging cloths, a floor below them | 0.82 | 0.46 | 0.24 | 0.14 |
 
 Lists that begin on their own cache line were tried, and give nothing here.
 
-**What a loop leaves behind.** With small chunks for the floor of the pile of 8,000 spheres, that loop was faster and the step slower
-(6.4 to 7.0 ms): the loops that stay in one thread took twice as long, because the particles were now in the caches of
-the other cores. A loop is worth sharing when the step gets faster, not when the loop does.
+**What a loop leaves behind.** Before the pairs were shared, small chunks for the floor made that loop faster and the step of the pile
+of 8,000 spheres slower (6.4 to 7.0 ms): the loops that stayed in one thread took twice as long, because the particles were now in the
+caches of the other cores. A loop is worth sharing when the step gets faster, not when the loop does.
 
 **Finding the contacts** (`ContactFinder`): each chunk writes what it finds in lists of its own, and the lists are joined in the order of the
 chunks (`VE::ThreadUtils::CollectFromChunks`), so the pairs come out in the order they had with one thread. Nothing that a search
@@ -316,7 +320,7 @@ reads is written while the threads search: that a particle may be stopped is wri
   at the end, so it does not matter which wave found them.
 - *The pairs of the same object*: first the `SpatialHash` of each object, then a search from each particle of all of them,
   so that one large cloth is shared as well as many small ones.
-- *What the colliders may stop*: in chunks of 8,192 checks, as for their contacts (`VE::ColliderChecks`).
+- *What the colliders may stop*: in chunks of 1,024 checks, as for their contacts (`VE::ColliderChecks`).
 
 A particle with several points is found several times: each chunk remembers the last search that found each particle. This is a number
 for each particle in each chunk, so there are at most 64 chunks. Milliseconds of `Find()` in a step, the slowest and the median one:
@@ -329,6 +333,33 @@ for each particle in each chunk, so there are at most 64 chunks. Milliseconds of
 
 **The slowest step is the search for what may be stopped**: 14 of the 19 ms of the step in which the spheres land, 77 of 105 with the
 cloths, and nothing once they are at rest.
+
+**The contacts between particles** (`PairContactSolver`): a pile is a single group in which everything touches something, so the pairs
+have colors, as the constraints. When the step begins each pair takes the first color that is free at both its particles; a fixed
+particle takes none and is not written; the pairs beyond 63 colors are solved in one thread. Then color after color, in
+chunks of 256 pairs, each with its own list of what touched, which `SolveVelocities()` goes through in the same way. The colors are always
+used, also without threads: otherwise the order of the pairs, and so the motion, would depend on them.
+
+Box2D v3 (E. Catto, "SIMD Matters", 2024) and Jolt (`LargeIslandSplitter`, after Chen et al., "High-Performance Physical Simulations on
+Next-Generation Architecture with Many Cores") do the same: the first free color, a bit for each color or body, fixed bodies left out. Box2D
+keeps the colors from a step to the next. Here they are given again: all the pairs of a step are new, and it takes 0.07 ms for 22,800 pairs
+and 0.5 for 164,000, in one thread.
+
+Milliseconds of the pushes, for all the substeps of a step, and of the whole step:
+
+| Scene | | 1 thread | 2 | 4 | 8 |
+|---|---|---|---|---|---|
+| 1,000 spheres in a pile (2,700 pairs) | pushes | 0.25 | 0.20 | 0.20 | 0.20 |
+| | step | 0.84 | 0.60 | 0.49 | 0.44 |
+| 8,000 spheres in a pile (22,800) | pushes | 2.26 | 1.35 | 0.85 | 0.56 |
+| | step | 7.34 | 4.26 | 2.72 | 1.80 |
+| 100 cloths kept out of themselves (164,000) | pushes | 2.31 | 1.42 | 0.78 | 0.46 |
+| | step | 34.4 | 19.8 | 11.3 | 7.3 |
+
+The order of the contacts changed, so the motion did, in its details. Compared on columns of 8, 20 and 50 spheres, heaps of 216 to 8,000 and
+boxes filled with 648 to 24,000: as high, and as deep in each other, as before. A column is now the same to the last bit whether its spheres
+are numbered from the floor up or from the top down, which it was not. What was wrong is still wrong: a column of 50, or a box filled 36
+layers high, sinks into itself.
 
 **Where Windows puts the threads.** A core of this computer runs two threads, which slow each other down. 8,000 spheres and
 20 solids take 1.8 ms with 8 threads when each has its own core (`SetProcessAffinityMask`), and from 1.8 to 2.8 when Windows
@@ -394,7 +425,7 @@ when all of their particles look, and 3.4 when the cloths do not collide at all.
 
 ### Jacobi contacts
 
-The contacts are not solved as on the CPU, one after the other, each from what the ones before it left (Gauss-Seidel):
+The contacts are not solved as on the CPU, color after color, each from what the ones before it left (Gauss-Seidel):
 every particle is pushed at once, from where the others were before any was (Jacobi), which is what many invocations can
 do without waiting for each other. A particle between several others would then be pushed by each as if it was the only
 one, and go too far: so a contact pushes by 1 / the most contacts that either of its two particles had in the substep
@@ -408,7 +439,7 @@ the step. Two particles that go through each other in a substep (faster than the
 
 Leaving an overlap that was already there counts as a motion for the sum of the pushes on a particle, up to a limit (`LeavingLimit`),
 not for each push as on the CPU. With the limit on each push a column of 20 spheres sank to 2.16 m of 3.9; now it stands at 3.885 (3.894 on
-the CPU), and a column of 50, which on the CPU sinks to 7.5 m of 9.9, stands too, going up and down by a few centimeters for some
+the CPU), and a column of 50, which on the CPU sinks to 7.2 m of 9.9, stands too, going up and down by a few centimeters for some
 seconds.
 
 What is worse than on the CPU, measured: a cloth that folds on the floor gets to 0.65 of the distance it is kept out of itself at while it falls,

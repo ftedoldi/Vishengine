@@ -1,11 +1,11 @@
 #pragma once
 
 #include "DataStructures/RangeAllocator.h"
-#include "Physics/Constraints/ConstraintConstants.h"
+#include "Physics/Constraints/ColorSort.h"
 #include "Physics/Constraints/DistanceConstraint.h"
+#include "Physics/Constraints/TakenColors.h"
 #include "Physics/Particles/ParticleRange.h"
 
-#include <array>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -97,21 +97,18 @@ public:
 #pragma endregion
 
 private:
-    [[nodiscard]] uint8_t _takeColor(const DistanceConstraint& constraint, std::span<const float> inverseMasses);
-
     // A single array: all the fields of a constraint are always used together.
     std::vector<DistanceConstraint> _constraints{};
 
     std::vector<uint8_t> _colors{};
 
-    // The colors already taken at each particle, a bit each.
-    std::vector<uint64_t> _takenColors{};
+    TakenColors _takenColors{};
 
     RangeAllocator _ranges{};
 
     std::vector<DistanceConstraint> _sorted{};
 
-    std::array<uint32_t, VE::Constraint::ColorCount + 1> _colorStarts{};
+    VE::ColorSort::ColorStarts _colorStarts{};
 
     bool _isSortedStale{false};
 };

@@ -11,6 +11,7 @@
 
 #include <glm/vec3.hpp>
 
+#include <cstdint>
 #include <span>
 
 /**
@@ -27,17 +28,22 @@ public:
     explicit ContactSolver(ThreadPool* threadPool = nullptr);
 
     /**
+     * \brief Tells what may touch in the next substeps.
+     * \param found What was found for the step. It stays valid until the last substep.
+     * \param inverseMasses 1 / the mass of each particle, in 1/kg, 0 for a fixed one.
+     */
+    void BeginStep(const FoundContacts& found, std::span<const float> inverseMasses);
+
+    /**
      * \brief Takes the particles out of each other and of the colliders, with friction. What touched is kept for
      *  SolveVelocities().
      * \param particles The particles, after they and the constraints moved them in the substep.
-     * \param found What may touch during the step.
      * \param planes The planes, where they are in the substep.
      * \param solids The solids, where they are in the substep.
      * \param settings How the particles are simulated.
      * \param substepSeconds The time that passes in the substep, in seconds.
      */
-    void Solve(ContactParticles particles, FoundContacts found, const MovingPlanes& planes, const MovingSolids& solids,
-               const ParticleSolverSettings& settings, float substepSeconds);
+    void Solve(ContactParticles particles, const MovingPlanes& planes, const MovingSolids& solids, const ParticleSolverSettings& settings, float substepSeconds);
 
     /**
      * \brief Makes the particles that touched bounce, as the restitution says. It ends a substep, after Solve().
@@ -51,7 +57,10 @@ public:
                          float substepSeconds);
 
 private:
-    PairContactSolver _pairs{};
+    PairContactSolver _pairs;
 
-    ColliderContactSolver _colliders{};
+    ColliderContactSolver _colliders;
+
+    // The ones that may touch the colliders.
+    std::span<const uint32_t> _collidingParticles{};
 };
