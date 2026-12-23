@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Core/Reflection/Annotations.h"
+
 #include <glm/glm.hpp>
 
 /**
@@ -20,15 +22,20 @@ enum class CameraType {
 /**
  * \brief The settings of a camera. Where it is and where it looks, along its -Z, is in its transform.
  */
-struct Camera {
+struct VE_COMPONENT(.IsHiddenInInspector = true) Camera {
     CameraType Type{CameraType::Perspective};
 
     /**
      * \brief The vertical field of view of a perspective camera, in degrees, from 1 to 179.
      */
-    float FovDegrees{};
-    float NearPlaneZDistance{};
-    float FarPlaneZDistance{};
+    VE_FIELD(.Min = 1.f, .Max = 179.f)
+    float FovDegrees{45.f};
+
+    VE_FIELD(.Min = 0.001f, .Max = 100000.f)
+    float NearPlaneZDistance{0.1f};
+
+    VE_FIELD(.Min = 0.001f, .Max = 100000.f)
+    float FarPlaneZDistance{300.f};
 
     /**
      * \brief Finds how the camera projects what it sees.

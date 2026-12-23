@@ -1,15 +1,20 @@
 // What a scene file has, and what comes back from it. See Docs/Serialization.md.
 
+#include "Camera/CameraFactory.h"
 #include "Components/BoundingBox.h"
+#include "Components/Camera/Camera.h"
+#include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Name.h"
 #include "Components/NotSavedTag.h"
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/PhysicsEffectTag.h"
 #include "Components/Physics/Rope.h"
+#include "Components/Projections.h"
 #include "Components/Relationship.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
+#include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/Transform.h"
 #include "Core/Factories/LightFactory.h"
@@ -280,6 +285,27 @@ TEST_F(SceneSerializationTest, AnObjectComesBackWithWhatItsFactoryGives) {
     const auto ball{Find("Ball")};
     ASSERT_TRUE((Loaded.all_of<BoundingBox, WorldTransform, TransformDirtyFlag>(ball)));
     EXPECT_VEC3_NEAR(Loaded.get<BoundingBox>(ball).Box.Max, glm::vec3{2.f}, 0.f) << "as large as the sphere of the file";
+}
+
+TEST_F(SceneSerializationTest, ACameraComesBackWithWhatItNeedsToBeSeenThrough) {
+    CameraFactory::AddCamera(Scene, MakeNamed("Balcony", Transform{glm::vec3{0.f, 3.f, 0.f}}), {.Type = CameraType::Orthographic, .FovDegrees = 60.f});
+    Read(Write());
+    const auto camera{Find("Balcony")};
+    ASSERT_TRUE((Loaded.all_of<Camera, ViewTransform, Projection>(camera)));
+    EXPECT_EQ(Loaded.get<Camera>(camera).Type, CameraType::Orthographic);
+    EXPECT_EQ(Loaded.get<Camera>(camera).FovDegrees, 60.f);
+    EXPECT_EQ(Loaded.get<RelativeTransform>(camera).Value.Position, glm::vec3(0.f, 3.f, 0.f));
+}
+
+TEST_F(SceneSerializationTest, ADirectionalLightComesBackWithItsDirection) {
+    const auto sun{MakeNamed("Sun", Transform{glm::vec3{0.f}, glm::angleAxis(0.7f, glm::vec3{1.f, 0.f, 0.f})})};
+    LightFactory::AddDirectionalLight(Scene, sun);
+    Scene.get<DirectionalLight>(sun).Diffuse = {1.f, 0.9f, 0.8f};
+    Read(Write());
+    const auto loadedSun{Find("Sun")};
+    ASSERT_TRUE((Loaded.all_of<DirectionalLight, ViewTransform, Projection>(loadedSun)));
+    EXPECT_EQ(Loaded.get<DirectionalLight>(loadedSun).Diffuse, glm::vec3(1.f, 0.9f, 0.8f));
+    EXPECT_ROTATION_NEAR(Loaded.get<RelativeTransform>(loadedSun).Value.Rotation, glm::angleAxis(0.7f, glm::vec3(1.f, 0.f, 0.f)), 1.e-6f);
 }
 
 TEST_F(SceneSerializationTest, AddsToWhatTheRegistryHas) {

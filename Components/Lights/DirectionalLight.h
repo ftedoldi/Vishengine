@@ -1,12 +1,14 @@
 #pragma once
 
+#include "Core/Reflection/Annotations.h"
+
 #include <glm/glm.hpp>
 
 /**
  * \brief A light that shines the same way everywhere, as the sun: along the -Z of its entity, whose position does not
  *  matter.
  */
-struct DirectionalLight {
+struct VE_COMPONENT(.IsHiddenInInspector = true) DirectionalLight {
     glm::vec3 Diffuse{};
     glm::vec3 Specular{};
     glm::vec3 Ambient{};
@@ -21,6 +23,7 @@ struct DirectionalLight {
      * \brief Half the width and the height of the area that has shadows, in world units. The active camera is in the
      *  middle.
      */
+    VE_FIELD(.Min = 1.f, .Max = 1000.f)
     float ShadowHalfExtent{50.f};
 
     /**

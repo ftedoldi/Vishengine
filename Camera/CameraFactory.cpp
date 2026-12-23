@@ -8,6 +8,14 @@
 
 #pragma region Cameras
 
+void CameraFactory::AddCamera(entt::registry& registry, const entt::entity entity, const Camera& camera, const float aspectRatio) {
+    registry.emplace_or_replace<Camera>(entity, camera);
+    static_cast<void>(registry.get_or_emplace<ViewTransform>(entity));
+    // Kept up to date by CameraProjectionSystem.
+    registry.emplace_or_replace<Projection>(entity, camera.GetProjectionMatrix(aspectRatio));
+    TransformUtils::AddTransform(registry, entity);
+}
+
 entt::entity CameraFactory::CreateGameCamera(entt::registry& registry, const glm::vec3 worldPosition, const Camera& camera, const float aspectRatio) {
     const auto gameCamera{CreateCamera(registry, worldPosition, camera, aspectRatio)};
     registry.emplace<GameCameraTag>(gameCamera);
@@ -18,11 +26,7 @@ entt::entity CameraFactory::CreateCamera(entt::registry& registry, const glm::ve
     const auto cameraEntity{registry.create()};
 
     TransformUtils::AddTransform(registry, cameraEntity, Transform{worldPosition});
-    registry.emplace<Camera>(cameraEntity, camera);
-    registry.emplace<ViewTransform>(cameraEntity);
-
-    // Kept up to date by CameraProjectionSystem.
-    registry.emplace<Projection>(cameraEntity, camera.GetProjectionMatrix(aspectRatio));
+    AddCamera(registry, cameraEntity, camera, aspectRatio);
 
     return cameraEntity;
 }

@@ -1,5 +1,8 @@
 #include "EngineReflection.h"
 
+#include "Camera/CameraFactory.h"
+#include "Components/Camera/Camera.h"
+#include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Name.h"
 #include "Components/Physics/BoxCollider.h"
@@ -90,13 +93,22 @@ struct PhysicsEffectOperations : ComponentOperations<PhysicsEffectTag> {
     }
 };
 
-struct PointLightOperations : ComponentOperations<PointLight> {
+// Added by a function of LightFactory, one for each entity.
+template<std::copyable Light, auto AddWithFactory>
+    requires std::invocable<decltype(AddWithFactory), entt::registry&, entt::entity>
+struct LightOperations : ComponentOperations<Light> {
     static void Add(entt::registry& registry, const entt::entity entity) {
-        LightFactory::AddPointLight(registry, entity);
+        AddWithFactory(registry, entity);
     }
 
     [[nodiscard]] static bool CanAdd(const entt::registry& registry, const entt::entity entity) {
         return LightFactory::CanAddLight(registry, entity);
+    }
+};
+
+struct CameraOperations : ComponentOperations<Camera> {
+    static void Add(entt::registry& registry, const entt::entity entity) {
+        CameraFactory::AddCamera(registry, entity);
     }
 };
 
@@ -138,7 +150,9 @@ void RegisterEngineComponents() {
     RegisterTransform();
     RegisterParticleObjects();
     RegisterColliders();
-    RegisterComponent<PointLight, PointLightOperations>();
+    RegisterComponent<PointLight, LightOperations<PointLight, &LightFactory::AddPointLight>>();
+    RegisterComponent<DirectionalLight, LightOperations<DirectionalLight, &LightFactory::AddDirectionalLight>>();
+    RegisterComponent<Camera, CameraOperations>();
 }
 
 }
