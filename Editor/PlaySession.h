@@ -22,7 +22,7 @@ public:
 
     /**
      * \brief Runs the game for a frame, if the simulation goes on in it. After what else reads the input: the game hears
-     *  it only while the cursor is over the viewport, and does not move the camera of the editor.
+     *  only what is for the viewport, and does not move the camera of the editor.
      */
     void Update();
 

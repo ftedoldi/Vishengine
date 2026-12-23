@@ -58,6 +58,12 @@ void ControlRow(const char* const action, const char* const keys) {
     ImGui::TextUnformatted(keys);
 }
 
+// With it the arrows go from a button to another, and the space bar presses one.
+void SetKeyboardNavigation(const bool isOn) {
+    auto& flags{ImGui::GetIO().ConfigFlags};
+    flags = isOn ? flags | ImGuiConfigFlags_NavEnableKeyboard : flags & ~ImGuiConfigFlags_NavEnableKeyboard;
+}
+
 }
 
 EditorLayer::EditorLayer(const FramebufferStore* const framebuffers, ImageTextures* const textures, const EditorViewports& viewports,
@@ -72,6 +78,7 @@ void EditorLayer::OnRender(entt::dispatcher& dispatcher, entt::registry& registr
     // The scene panel sets them again if it is visible.
     auto& scenePanelState{registry.ctx().emplace<ScenePanelInputState>()};
     scenePanelState.IsHovered = false;
+    scenePanelState.HasKeyboard = false;
     scenePanelState.IsGizmoActive = false;
 
     _drawMenuBar(dispatcher, registry);
@@ -100,6 +107,9 @@ void EditorLayer::OnRender(entt::dispatcher& dispatcher, entt::registry& registr
     _sceneFileMenu.Update(dispatcher, registry);
     _drawControlsWindow();
     _drawAboutPopup();
+
+    // Over the viewport the keys are of the camera and of the game. Found again: a panel may have moved the resources.
+    SetKeyboardNavigation(!registry.ctx().get<const ScenePanelInputState>().HasKeyboard);
 }
 
 void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& registry) {

@@ -43,6 +43,7 @@
 #include "Debug/Draw/DebugShowFlags.h"
 #include "RenderingComponents/RenderFormats.h"
 #include "Platform/Gpu/VulkanTypes.h"
+#include "Resources/SimulationSettings.h"
 #include "Resources/ViewportSizes.h"
 #include "Systems/DestroyDeadSystem.h"
 #include "Systems/TransformSystem.h"
@@ -745,6 +746,45 @@ TEST_F(EditorLayerTest, TheKeyboardSavesTheScene) {
     Gui.Frame(2);
     Dispatcher.update();
     EXPECT_THAT(SaveRequests, testing::ElementsAre("Level.scene"));
+}
+
+// The game hears the keyboard while the viewport is hovered: see PlaySession.
+TEST_F(EditorLayerTest, TheKeysOfAGameDoNotReachTheButtonsOfTheEditor) {
+    auto& simulation{Registry.ctx().emplace<SimulationSettings>(SimulationSettings{.IsPaused = true})};
+    const auto hasKeyboard{[this] { return Registry.ctx().get<const ScenePanelInputState>().HasKeyboard; }};
+    const auto* const host{ImGuiHarness::FindWindow("##EditorHost")};
+    ASSERT_TRUE(Gui.Hover(ImGuiPath{host}.Str("##Play"), host));
+    Gui.Click();
+    ASSERT_FALSE(simulation.IsPaused);
+
+    Gui.MoveMouse(ImGuiHarness::FindWindow("Scene")->Rect().GetCenter());
+    ASSERT_TRUE(hasKeyboard());
+    for (const auto key : {ImGuiKey_RightArrow, ImGuiKey_RightArrow, ImGuiKey_LeftArrow, ImGuiKey_DownArrow}) {
+        Gui.PressKey(key);
+        EXPECT_TRUE(hasKeyboard()) << "after " << ImGui::GetKeyName(key);
+    }
+    Gui.PressKey(ImGuiKey_RightArrow);
+    Gui.PressKey(ImGuiKey_Space);
+    Gui.Frame(2);
+    EXPECT_FALSE(simulation.IsPaused) << "the button beside Play was pressed";
+
+    Gui.MoveMouse(ImGuiHarness::FindWindow("Hierarchy")->Rect().GetCenter());
+    EXPECT_FALSE(hasKeyboard());
+    EXPECT_TRUE(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard) << "out of the viewport the keyboard moves in the panels, as before";
+}
+
+TEST_F(EditorLayerTest, TheViewportIsNotHoveredWhileATextIsWritten) {
+    const auto entity{SceneTesting::MakeNode(Registry)};
+    Registry.emplace<Name>(entity, "Old name");
+    EditorSelection::Select(Registry, entity);
+    Gui.Frame(2);
+    const auto* const inspector{ImGuiHarness::FindWindow("Inspector")};
+    ASSERT_TRUE(Gui.Hover(ImGuiPath{inspector}.Int(static_cast<int>(entt::to_integral(entity))).Str("##Name"), inspector));
+    Gui.Click();
+    ASSERT_TRUE(ImGui::GetIO().WantTextInput);
+    Gui.MoveMouse(ImGuiHarness::FindWindow("Scene")->Rect().GetCenter());
+    EXPECT_FALSE(Registry.ctx().get<const ScenePanelInputState>().HasKeyboard) << "the letters are of the name, not of the game";
+    EXPECT_TRUE(Registry.ctx().get<const ScenePanelInputState>().IsHovered);
 }
 
 TEST_F(EditorLayerTest, ASceneIsNotSavedWhileItIsPlayed) {

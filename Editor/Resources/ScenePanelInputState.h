@@ -12,6 +12,11 @@ struct ScenePanelInputState {
     bool IsHovered{false};
 
     /**
+     * \brief Whether the keys are for the viewport: the mouse is over it, and no text is being written somewhere else.
+     */
+    bool HasKeyboard{false};
+
+    /**
      * \brief Whether the gizmo is under the cursor or being dragged: it takes the clicks.
      */
     bool IsGizmoActive{false};

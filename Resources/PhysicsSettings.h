@@ -28,8 +28,8 @@ struct PhysicsSettings {
      * \brief The most substeps that a step is divided in, when a collider is too fast for an object that is kept out
      *  of itself: the step costs as much more. With no more than Substeps, every step has those.
      */
-    VE_FIELD(.Label = "Max substeps", .Tooltip = "Up to how many in a step where a collider goes faster than a cloth that collides with "
-                                                 "itself can follow. No more than Substeps: never",
+    VE_FIELD(.Tooltip = "Up to how many in a step where a collider goes faster than a cloth that collides with itself can follow. No more "
+                        "than Substeps: never",
              .Min = 1.f, .Max = 100.f)
     uint32_t MaxSubsteps{30};
 

@@ -55,7 +55,9 @@ void ScenePanel::OnRender(entt::dispatcher& dispatcher, entt::registry& registry
     ImGui::Image(_textures->Get(framebuffer->GetColorImage()), contentSize, ImVec2{0.f, 0.f}, ImVec2{1.f, 1.f});
 
     auto& inputState{registry.ctx().emplace<ScenePanelInputState>()};
-    inputState.IsHovered = ImGui::IsItemHovered();
+    // Of the mouse alone: otherwise it is not hovered any more when an arrow key moves the keyboard focus of ImGui.
+    inputState.IsHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_NoNavOverride);
+    inputState.HasKeyboard = inputState.IsHovered && !ImGui::GetIO().WantTextInput;
     inputState.Position = {contentPosition.x, contentPosition.y};
     inputState.Size = {contentSize.x, contentSize.y};
 

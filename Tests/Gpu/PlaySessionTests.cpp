@@ -72,7 +72,7 @@ protected:
         }
         App = std::make_unique<Engine>();
         auto& context{App->GetRegistry().ctx()};
-        context.emplace<ScenePanelInputState>(ScenePanelInputState{.IsHovered = true, .Position = {100.f, 50.f}, .Size = {400.f, 300.f}});
+        context.emplace<ScenePanelInputState>(ScenePanelInputState{.IsHovered = true, .HasKeyboard = true, .Position = {100.f, 50.f}, .Size = {400.f, 300.f}});
         context.emplace<SceneBeforePlay>();
         context.get<SimulationSettings>().IsPaused = true;
         glfwSetTime(100.0);
@@ -267,6 +267,17 @@ TEST_F(PlaySessionTest, TheGameDoesNotHearWhatIsForThePanels) {
     EXPECT_FALSE(Diary.LastInput.IsKeyPressed(GLFW_KEY_W)) << "e.g. a name that is written in the inspector";
     EXPECT_FALSE(Diary.LastInput.IsMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT));
     EXPECT_THAT(Diary.LastInput.MouseButtonEvents, IsEmpty());
+}
+
+TEST_F(PlaySessionTest, TheGameDoesNotHearTheLettersOfAText) {
+    PlaySession session{*App, KeepDiary(Diary)};
+    Settings().IsPaused = false;
+    App->GetRegistry().ctx().get<ScenePanelInputState>().HasKeyboard = false;
+    GlfwInput::Press(Window(), GLFW_KEY_W);
+    GlfwInput::PressMouse(Window(), GLFW_MOUSE_BUTTON_LEFT);
+    Frame(session);
+    EXPECT_FALSE(Diary.LastInput.IsKeyPressed(GLFW_KEY_W));
+    EXPECT_TRUE(Diary.LastInput.IsMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT)) << "the mouse is still over the viewport";
 }
 
 TEST_F(PlaySessionTest, TheGameDoesNotHearTheKeysThatMoveTheCameraOfTheEditor) {

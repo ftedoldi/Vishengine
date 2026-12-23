@@ -102,7 +102,9 @@ It is the pipeline of the game: the only place that knows its systems and their 
 - **A scene is not saved while it is played.** Once the game has run, the scene is no longer the one that was edited, and Ctrl+S would write it over the
   level. What is changed during the play goes at Stop.
 - **The game hears its part of the input.** Only while the cursor is over the viewport, and not while the right or the middle button move
-  the camera of the editor: a name written in the inspector must not make the character walk. The clicks are measured from the
+  the camera of the editor. A name written in the inspector must not make the character walk, so while a text is written the game has the
+  mouse but not the keys (`ScenePanelInputState::HasKeyboard`). The other way round, over the viewport ImGui does not have the arrows and
+  the space bar, with which it goes from a button to another and presses it. The clicks are measured from the
   corner of the viewport, as from the one of the window when the game is alone.
 - In the program of the game the logic runs also while the simulation is paused, since a menu of the game may be what paused it. In the editor it
   does not: there the pause is of who edits, and Play goes on.
