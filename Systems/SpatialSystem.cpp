@@ -4,10 +4,10 @@
 #include "Components/OctreeLocation.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/CoordinateUtils.h"
-#include "Core/ThreadUtils.h"
 #include "DataStructures/Octree.h"
 #include "Resources/SpatialCandidates.h"
 #include "Resources/TransformChanges.h"
+#include "Threading/ThreadUtils.h"
 
 #include <algorithm>
 #include <cstddef>

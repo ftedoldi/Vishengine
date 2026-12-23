@@ -17,7 +17,7 @@
 #include "Systems/PhysicsEffectsSystem.h"
 #include "Systems/PhysicsSystem.h"
 #include "Systems/TransformSystem.h"
-#include "Core/ThreadPool.h"
+#include "Threading/ThreadPool.h"
 #include "Window.h"
 
 #include <entt/entt.hpp>

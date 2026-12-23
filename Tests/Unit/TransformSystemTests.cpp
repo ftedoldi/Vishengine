@@ -16,10 +16,10 @@
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Core/Factories/LightFactory.h"
-#include "Core/ThreadPool.h"
 #include "Resources/TransformChanges.h"
 #include "Systems/DirectionalLightSystem.h"
 #include "Systems/TransformSystem.h"
+#include "Threading/ThreadPool.h"
 
 #include <entt/entt.hpp>
 #include <gmock/gmock.h>

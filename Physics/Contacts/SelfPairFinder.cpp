@@ -1,7 +1,7 @@
 #include "SelfPairFinder.h"
 
-#include "Core/ThreadUtils.h"
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
+#include "Threading/ThreadUtils.h"
 
 #include <glm/geometric.hpp>
 

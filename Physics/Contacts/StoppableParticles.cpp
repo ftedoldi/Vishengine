@@ -1,10 +1,10 @@
 #include "StoppableParticles.h"
 
-#include "Core/ThreadUtils.h"
 #include "DataStructures/Plane.h"
 #include "Math/Geometry.h"
 #include "Physics/Colliders/ColliderChecks.h"
 #include "Physics/Colliders/Solid.h"
+#include "Threading/ThreadUtils.h"
 
 #include <glm/geometric.hpp>
 

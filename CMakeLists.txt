@@ -96,6 +96,7 @@ file(GLOB_RECURSE PROJECT_HEADERS CONFIGURE_DEPENDS
         Resources/*.h
         Shaders/*.h
         Systems/*.h
+        Threading/*.h
 )
 file(GLOB ROOT_PROJECT_HEADERS CONFIGURE_DEPENDS ./*.h)
 list(APPEND PROJECT_HEADERS ${ROOT_PROJECT_HEADERS})
@@ -116,6 +117,7 @@ file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS
         Resources/*.cpp
         Shaders/*.cpp
         Systems/*.cpp
+        Threading/*.cpp
 )
 file(GLOB ROOT_PROJECT_SOURCES CONFIGURE_DEPENDS ./*.cpp)
 list(APPEND PROJECT_SOURCES ${ROOT_PROJECT_SOURCES})

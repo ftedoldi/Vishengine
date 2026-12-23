@@ -35,7 +35,7 @@ TEST(Architecture, SystemsDoNotKnowTheUserInterfaceNorThePipeline) {
 
 TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
     const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Debug", "Events", "Math", "Physics", "Platform",
-                                  "RenderingComponents", "Resources", "Shaders", "Systems"})};
+                                  "RenderingComponents", "Resources", "Shaders", "Systems", "Threading"})};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
         file.Forbid(R"(#include "Editor/[^"]*")", "An application can do without the editor.");
@@ -46,7 +46,7 @@ TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
 // The debug code reads what the game publishes; the game does not know it, and can do without it. See Docs/Debug.md.
 TEST(Architecture, TheGameDoesNotKnowTheDebugCode) {
     const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "Platform",
-                                  "RenderingComponents", "Resources", "Shaders", "Systems"})};
+                                  "RenderingComponents", "Resources", "Shaders", "Systems", "Threading"})};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
         // What runs the pipeline puts the debug part in it.
@@ -60,7 +60,7 @@ TEST(Architecture, TheGameDoesNotKnowTheDebugCode) {
 TEST(Architecture, OnlyThePlatformSpeaksVulkan) {
     const std::string vulkanName{R"(\b(Vk[A-Z]\w*|VK_[A-Z0-9_]+|vk[A-Z]\w*)\b|#include [<"]vulkan/)"};
     const auto engine{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "RenderingComponents",
-                                   "Resources", "Shaders", "Systems"})};
+                                   "Resources", "Shaders", "Systems", "Threading"})};
     ASSERT_FALSE(engine.empty());
     for (const auto& file : engine) {
         file.Forbid(vulkanName, "Above Platform/Gpu/ the GPU is asked with the types of the engine.");
@@ -84,6 +84,14 @@ TEST(Architecture, ThePlatformDoesNotKnowTheEngine) {
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
         file.Forbid(R"(#include "(?!Platform/|Shaders/|Core/Log\.h")[^"/]+/[^"]*")", "It is what the rest stands on: only the log, and what the shaders and C++ share.");
+    }
+}
+
+TEST(Architecture, TheThreadsDoNotKnowWhatTheyRun) {
+    const auto files{ReadFolder("Threading")};
+    ASSERT_FALSE(files.empty());
+    for (const auto& file : files) {
+        file.Forbid(R"(#include "(?!Threading/|ThreadPool\.h")[^"]*")", "Everything may share its loops: the threads stand below all the rest.");
     }
 }
 
@@ -139,7 +147,7 @@ TEST(Architecture, TheSolverDoesNotKnowTheScene) {
     const auto files{ReadFolder("Physics")};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
-        file.Forbid(R"(#include [<"](entt/|Components/|Resources/|Systems/|Core/(?!Thread(Pool|Utils)\.h)))",
+        file.Forbid(R"(#include [<"](entt/|Components/|Resources/|Systems/|Core/))",
                     "The particles are not entities: the solver only knows its arrays, and the threads that share its loops.");
     }
 }

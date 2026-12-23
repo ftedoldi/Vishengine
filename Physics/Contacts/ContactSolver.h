@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Core/ThreadPool.h"
 #include "Physics/Colliders/MovingPlanes.h"
 #include "Physics/Colliders/MovingSolids.h"
 #include "Physics/Contacts/ColliderContactSolver.h"
@@ -8,6 +7,7 @@
 #include "Physics/Contacts/ContactSubstep.h"
 #include "Physics/Contacts/PairContactSolver.h"
 #include "Physics/Particles/ParticleSolverSettings.h"
+#include "Threading/ThreadPool.h"
 
 #include <glm/vec3.hpp>
 

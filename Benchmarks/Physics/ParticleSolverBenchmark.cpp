@@ -7,11 +7,11 @@
 // For each scene, with one thread and with the ones that the engine uses: the median and the slowest step, in milliseconds. Then the
 // contact pairs of the last step.
 
-#include "Core/ThreadPool.h"
 #include "DataStructures/Plane.h"
 #include "Physics/Constraints/DistanceConstraint.h"
 #include "Physics/Particles/ParticleCollision.h"
 #include "Physics/Particles/ParticleSolver.h"
+#include "Threading/ThreadPool.h"
 
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>

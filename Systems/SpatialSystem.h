@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Core/ThreadPool.h"
 #include "DataStructures/Box.h"
+#include "Threading/ThreadPool.h"
 
 #include <entt/entt.hpp>
 

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Core/ThreadPool.h"
 #include "DataStructures/Plane.h"
 #include "DataStructures/RangeAllocator.h"
 #include "Physics/Colliders/MovingPlanes.h"
@@ -14,6 +13,7 @@
 #include "Physics/Particles/ParticleCollision.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Physics/Particles/ParticleSolverSettings.h"
+#include "Threading/ThreadPool.h"
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>

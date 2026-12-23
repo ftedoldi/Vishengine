@@ -7,9 +7,9 @@
 #include "Core/Physics/ParticleShapes.h"
 #include "Core/Physics/SceneColliders.h"
 #include "Core/Physics/StaleBodies.h"
-#include "Core/ThreadPool.h"
 #include "Physics/Particles/ParticleSolver.h"
 #include "Resources/PhysicsState.h"
+#include "Threading/ThreadPool.h"
 
 #include <entt/entt.hpp>
 #include <glm/vec3.hpp>

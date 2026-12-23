@@ -1,5 +1,5 @@
-#include "Core/ThreadPool.h"
-#include "Core/ThreadUtils.h"
+#include "Threading/ThreadPool.h"
+#include "Threading/ThreadUtils.h"
 
 #include <gtest/gtest.h>
 

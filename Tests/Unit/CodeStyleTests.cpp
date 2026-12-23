@@ -20,7 +20,7 @@ namespace {
 
 std::vector<SourceFile> ReadEngineAndEditor() {
     return ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Debug", "Editor", "Events", "Math", "Physics", "Platform", "RenderingComponents",
-                        "Resources", "Shaders", "Systems"});
+                        "Resources", "Shaders", "Systems", "Threading"});
 }
 
 std::vector<SourceFile> ReadHeaders() {

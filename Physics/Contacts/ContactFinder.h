@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Core/ThreadPool.h"
 #include "Physics/Colliders/MovingPlanes.h"
 #include "Physics/Colliders/MovingSolids.h"
 #include "Physics/Contacts/ContactCandidates.h"
@@ -12,6 +11,7 @@
 #include "Physics/Particles/ParticleArrays.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Physics/Particles/ParticleSolverSettings.h"
+#include "Threading/ThreadPool.h"
 
 #include <cstddef>
 #include <cstdint>

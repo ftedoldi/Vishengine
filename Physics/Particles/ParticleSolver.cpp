@@ -1,9 +1,9 @@
 #include "ParticleSolver.h"
 
-#include "Core/ThreadUtils.h"
 #include "Physics/Constraints/ConstraintConstants.h"
 #include "Physics/Contacts/ContactSubstep.h"
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
+#include "Threading/ThreadUtils.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
