@@ -61,6 +61,14 @@ consteval FieldInfo ReadFieldInfo(std::meta::info field);
 consteval ComponentInfo ReadComponentInfo(std::meta::info type);
 
 /**
+ * \brief Tells whether a name that an annotation gives is the one of a field.
+ * \param type The type that has the fields.
+ * \param name The name, empty for none.
+ * \return True for no name, and for the name of a public field that is a float.
+ */
+consteval bool IsNoneOrAFloat(std::meta::info type, std::string_view name);
+
+/**
  * \brief Gives the name of a type, for the descriptions, which keep the pointer.
  * \tparam T The type.
  * \return The name, which lives as long as the program and ends with a zero.
@@ -135,6 +143,13 @@ consteval VE::Reflection::ComponentInfo VE::Reflection::TypeReader::ReadComponen
     return info;
 }
 
+consteval bool VE::Reflection::TypeReader::IsNoneOrAFloat(const std::meta::info type, const std::string_view name) {
+    const auto fields{std::meta::nonstatic_data_members_of(type, std::meta::access_context::unprivileged())};
+    return name.empty() || std::ranges::any_of(fields, [name](const std::meta::info field) {
+        return std::meta::identifier_of(field) == name && std::meta::type_of(field) == ^^float;
+    });
+}
+
 template<typename T>
 consteval const char* VE::Reflection::TypeReader::NameOf() {
     return std::define_static_string(std::meta::identifier_of(^^T));
@@ -160,6 +175,7 @@ void VE::Reflection::TypeReader::DescribeFields(entt::meta_factory<T>& factory) 
     constexpr auto access{std::meta::access_context::unprivileged()};
     template for (constexpr std::meta::info field : std::define_static_array(std::meta::nonstatic_data_members_of(^^T, access))) {
         constexpr FieldInfo info{ReadFieldInfo(field)};
+        static_assert(IsNoneOrAFloat(^^T, info.Below) && IsNoneOrAFloat(^^T, info.Above), "Below and Above name a field that is not there, or is not a float");
         constexpr const char* name{std::define_static_string(std::meta::identifier_of(field))};
         if constexpr (info.IsDerived) {
             factory.template data<nullptr, &ReadField<T, field>>(name);

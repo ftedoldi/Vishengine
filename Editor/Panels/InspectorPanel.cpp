@@ -1,7 +1,5 @@
 #include "InspectorPanel.h"
 
-#include "Components/Camera/Camera.h"
-#include "Editor/Components/FlySpeed.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
@@ -10,7 +8,7 @@
 #include "Components/Relationship.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Coordinates/CoordinateUtils.h"
-#include "Core/Factories/LightFactory.h"
+#include "Coordinates/Transform.h"
 #include "Core/TransformUtils.h"
 #include "Math/Math.h"
 #include "Editor/EditorSelection.h"
@@ -90,70 +88,16 @@ void DrawMeshComponent(const entt::entity entity, entt::registry& registry) {
     EditorWidgets::EndComponent();
 }
 
-void DrawDirectionalLightComponent(const entt::entity entity, entt::registry& registry) {
-    if (!registry.all_of<DirectionalLight>(entity)) {
-        return;
+// The direction of a light, which the rotation around the three axes does not tell at a glance.
+bool DrawLightDirection(Transform& transform) {
+    auto [pitch, yaw]{CoordUtils::GetPitchYaw(transform.Rotation)};
+    bool changed{EditorWidgets::FloatProperty("Pitch", pitch, 0.5f, -89.9f, 89.9f, "%.1f°")};
+    ImGui::SetItemTooltip("Elevation of the light direction: -90° points straight down");
+    changed |= EditorWidgets::FloatProperty("Yaw", yaw, 0.5f, -180.f, 180.f, "%.1f°");
+    if (changed) {
+        transform.Rotation = CoordUtils::MakeRotation({pitch, yaw});
     }
-    bool removeRequested{false};
-    if (EditorWidgets::BeginComponent("Directional Light", Icon::DirectionalLight, EditorTheme::Colors::Light, &removeRequested)) {
-        auto& light{registry.get<DirectionalLight>(entity)};
-        if (EditorWidgets::BeginPropertyTable("DirectionalLightProperties")) {
-            // The direction is the one of the local forward. As the rest of the transform, it is relative to the parent.
-            if (const auto* const relativeTransform{registry.try_get<const RelativeTransform>(entity)}) {
-                auto [pitch, yaw]{CoordUtils::GetPitchYaw(relativeTransform->Value.Rotation)};
-                bool directionChanged{EditorWidgets::FloatProperty("Pitch", pitch, 0.5f, -89.9f, 89.9f, "%.1f°")};
-                ImGui::SetItemTooltip("Elevation of the light direction: -90° points straight down");
-                directionChanged |= EditorWidgets::FloatProperty("Yaw", yaw, 0.5f, -180.f, 180.f, "%.1f°");
-                if (directionChanged) {
-                    auto transform{relativeTransform->Value};
-                    transform.Rotation = CoordUtils::MakeRotation({pitch, yaw});
-                    TransformUtils::SetRelativeTransform(registry, entity, transform);
-                }
-            }
-
-            EditorWidgets::ColorProperty("Diffuse", light.Diffuse);
-            EditorWidgets::ColorProperty("Specular", light.Specular);
-            EditorWidgets::ColorProperty("Ambient", light.Ambient);
-            EditorWidgets::EndPropertyTable();
-        }
-
-        ImGui::SeparatorText("Shadows");
-        if (EditorWidgets::BeginPropertyTable("DirectionalLightShadows")) {
-            EditorWidgets::FloatProperty("Distance", light.ShadowDistance, 0.5f, 0.f, 1000.f, "%.1f");
-            ImGui::SetItemTooltip("How far behind the camera the shadow viewpoint is placed");
-            EditorWidgets::FloatProperty("Half extent", light.ShadowHalfExtent, 0.5f, 1.f, 1000.f, "%.1f");
-            ImGui::SetItemTooltip("Half the size of the area covered by the shadow map");
-            EditorWidgets::FloatProperty("Near plane", light.ShadowNearPlane, 0.1f, 0.01f, light.ShadowFarPlane - 0.01f, "%.2f");
-            EditorWidgets::FloatProperty("Far plane", light.ShadowFarPlane, 0.5f, light.ShadowNearPlane + 0.01f, 5000.f, "%.1f");
-            EditorWidgets::EndPropertyTable();
-        }
-        EditorWidgets::EndComponent();
-    }
-    if (removeRequested) {
-        registry.remove<DirectionalLight>(entity);
-    }
-}
-
-void DrawCameraComponent(const entt::entity entity, entt::registry& registry) {
-    if (!registry.all_of<Camera>(entity)) {
-        return;
-    }
-    if (!EditorWidgets::BeginComponent("Camera", Icon::Camera, EditorTheme::Colors::Camera)) {
-        return;
-    }
-
-    auto& camera{registry.get<Camera>(entity)};
-    if (EditorWidgets::BeginPropertyTable("CameraProperties")) {
-        // The projection follows, see CameraProjectionSystem.
-        EditorWidgets::FloatProperty("Field of view", camera.FovDegrees, 0.2f, 5.f, 170.f, "%.1f°");
-        EditorWidgets::FloatProperty("Near plane", camera.NearPlaneZDistance, 0.01f, 0.001f, camera.FarPlaneZDistance - 0.01f, "%.3f");
-        EditorWidgets::FloatProperty("Far plane", camera.FarPlaneZDistance, 1.f, camera.NearPlaneZDistance + 0.01f, 100000.f, "%.1f");
-        if (auto* const flySpeed{registry.try_get<FlySpeed>(entity)}) {
-            EditorWidgets::FloatProperty("Move speed", flySpeed->Value, 0.1f, 0.01f, 1000.f, "%.2f");
-        }
-        EditorWidgets::EndPropertyTable();
-    }
-    EditorWidgets::EndComponent();
+    return changed;
 }
 
 void DrawAddComponentButton(const entt::entity entity, entt::registry& registry) {
@@ -169,12 +113,6 @@ void DrawAddComponentButton(const entt::entity entity, entt::registry& registry)
             hasEntries = true;
             if (ImGui::MenuItem("Transform")) {
                 TransformUtils::AddTransform(registry, entity);
-            }
-        }
-        if (LightFactory::CanAddLight(registry, entity)) {
-            hasEntries = true;
-            if (ImGui::MenuItem("Directional Light")) {
-                LightFactory::AddDirectionalLight(registry, entity);
             }
         }
         hasEntries |= VE::Inspector::DrawAddMenuItems(registry, entity);
@@ -206,8 +144,6 @@ void InspectorPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
 
     _drawTransformComponent(entity, registry);
     DrawMeshComponent(entity, registry);
-    DrawDirectionalLightComponent(entity, registry);
-    DrawCameraComponent(entity, registry);
     VE::Inspector::DrawComponents(registry, entity);
 
     ImGui::Spacing();
@@ -239,6 +175,9 @@ void InspectorPanel::_drawTransformComponent(const entt::entity entity, entt::re
             transform.Rotation = glm::normalize(glm::quat{glm::radians(_eulerDegrees)});
             _eulerRotation = transform.Rotation;
             changed = true;
+        }
+        if (registry.all_of<DirectionalLight>(entity)) {
+            changed |= DrawLightDirection(transform);
         }
 
         // Transforms only support uniform scale.

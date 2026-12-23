@@ -128,6 +128,20 @@ which clamps only when it is given some. The unit is in the format (`"%.3f kg"`)
 The letter of an axis resets its coordinate to 0, moved inside the limits: the half size of a box goes to a millimeter, its
 smallest, and the size of a cloth to a centimeter.
 
+## A limit that is another field
+
+The near plane of a camera must stay before the far one. The inspector written by hand passed one as the limit of the other. The
+annotation says it with the name of the field: `.Below = "FarPlaneZDistance"`, and `.Above` on the other side. A name is a text,
+which nobody checks when it is misspelled, so `TypeReader::DescribeFields` asks the type whether it has such a field, and the
+program does not compile when it has not.
+
+`VE::Reflection::FindLimits` is the only one that knows what the limits of a field are, for the inspector and for the scene
+files. The reader of a scene applies them after it has read all the fields of an object: the near plane comes first in the file,
+and would be compared with the default far plane instead of the one of the file.
+
+The other way was an operation of the component that sets the two apart when it is replaced. It would have been code in each
+component with such a pair, and the inspector would have found out only after the user let the value go too far.
+
 ## An enum is the list of its values
 
 The values of an enum are registered as constants of the enum's meta type, as the documentation of EnTT does
@@ -171,9 +185,8 @@ getter alone.
 of the section and a `ComponentCategory`, not an icon and a color: `ComponentInfo` is in `Core`, which does not know the
 icons and the colors of the editor, and the game registers its components without depending on the editor. The inspector
 turns the category into an icon and a color (`LookOf` in `Editor/Panels/Inspector.cpp`), those that the inspector written by hand
-gives to the physics. Only the categories of what is registered exist. `Light` has the icon of the point light, the only light
-registered: the directional light, drawn by hand, has another, and will need a category of its own or an icon in
-`ComponentInfo` when it is registered. The mesh collider had the icon of the meshes in the inspector written by hand, and now
+gives to the physics. Only the categories of what is registered exist. The two lights have a category each, because they have
+an icon each, and so has the camera. The mesh collider had the icon of the meshes in the inspector written by hand, and now
 has the one of the physics.
 
 A color is a `glm::vec3` with `FieldInfo::IsColor`: the type does not say it, and a position is a `glm::vec3` too.

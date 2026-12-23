@@ -39,6 +39,17 @@ struct FieldInfo {
     float Max{};
 
     /**
+     * \brief The name of a field of the same type that this one stays less than, both of them a float. Empty: none. The
+     *  other says the same with Above.
+     */
+    char Below[32]{};
+
+    /**
+     * \brief The name of a field of the same type that this one stays more than. Empty: none.
+     */
+    char Above[32]{};
+
+    /**
      * \brief How a number is written, as for printf, with its unit: "%.3f kg".
      */
     char Format[24]{"%.3f"};
@@ -72,6 +83,8 @@ enum class ComponentCategory : uint8_t {
     General,
     Physics,
     Light,
+    DirectionalLight,
+    Camera,
 };
 
 /**

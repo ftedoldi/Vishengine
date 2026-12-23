@@ -1,7 +1,7 @@
 #include "FieldValues.h"
 
 #include "Core/Log.h"
-#include "Core/Reflection/Annotations.h"
+#include "Core/Reflection/FieldLimits.h"
 #include "Math/Math.h"
 
 #include <glm/glm.hpp>
@@ -14,6 +14,7 @@
 #include <concepts>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -21,7 +22,7 @@
 
 namespace {
 
-using VE::Reflection::FieldInfo;
+using VE::Reflection::FieldLimits;
 using VE::Serialization::EntityNumbers;
 using VE::Serialization::NumberedEntities;
 
@@ -248,35 +249,42 @@ bool ReadValue(yyjson_val* const json, entt::meta_any& value, const NumberedEnti
 }
 
 template<Number T>
-bool Clamp(T& number, const FieldInfo& info) {
-    const T clamped{std::clamp(number, static_cast<T>(info.Min), static_cast<T>(info.Max))};
+bool Clamp(T& number, const FieldLimits& limits) {
+    const T clamped{std::clamp(number, static_cast<T>(limits.Min), static_cast<T>(limits.Max))};
     // Exact: a number inside the limits is not computed again.
     return std::exchange(number, clamped) != clamped;
 }
 
 template<glm::length_t Size, Number T>
-bool Clamp(glm::vec<Size, T>& vector, const FieldInfo& info) {
+bool Clamp(glm::vec<Size, T>& vector, const FieldLimits& limits) {
     bool isChanged{false};
     for (glm::length_t i{0}; i < Size; ++i) {
-        isChanged |= Clamp(vector[i], info);
+        isChanged |= Clamp(vector[i], limits);
     }
     return isChanged;
 }
 
 template<typename... Types>
-bool ClampAny(entt::meta_any& value, const FieldInfo& info, TypeList<Types...>) {
-    const auto clampAs{[&]<typename T>(T* const typed) { return typed != nullptr && Clamp(*typed, info); }};
+bool ClampAny(entt::meta_any& value, const FieldLimits& limits, TypeList<Types...>) {
+    const auto clampAs{[&]<typename T>(T* const typed) { return typed != nullptr && Clamp(*typed, limits); }};
     return (clampAs(value.try_cast<Types>()) || ...);
 }
 
-// The ones that the inspector keeps the value inside, so that a file written by hand cannot ask for a rope of no segments.
-bool KeepInsideLimits(entt::meta_any& value, const entt::meta_data field) {
-    const auto* const info{static_cast<const FieldInfo*>(field.custom())};
-    // An exact 0 is what was assigned to mean "no limits".
-    if (info == nullptr || (info->Min == 0.f && info->Max == 0.f)) {
-        return false;
+// The limits that the inspector keeps, so that a file written by hand cannot ask for a rope of no segments. Once all the fields
+// are there: a limit may be the value of another one.
+void KeepInsideLimits(entt::meta_any& object) {
+    const entt::meta_type type{object.type()};
+    for (auto&& [_, field] : type.data()) {
+        const auto limits{field.is_const() ? std::nullopt : VE::Reflection::FindLimits(field, object)};
+        if (!limits) {
+            continue;
+        }
+        entt::meta_any value{field.get(object)};
+        if (ClampAny(value, *limits, TypeList<float, uint32_t, glm::vec2, glm::vec3, glm::uvec2, glm::uvec3>{})) {
+            Log::Warning("{}.{} was out of its limits in the file", type.name(), field.name());
+            field.set(object, value);
+        }
     }
-    return ClampAny(value, *info, TypeList<float, uint32_t, glm::vec2, glm::vec3, glm::uvec2, glm::uvec3>{});
 }
 
 #pragma endregion
@@ -316,11 +324,9 @@ void ReadFields(yyjson_val* const json, entt::meta_any& object, const NumberedEn
             Log::Warning("{}.{} is not loaded: the file does not have a value of its type", type.name(), name);
             continue;
         }
-        if (KeepInsideLimits(value, field)) {
-            Log::Warning("{}.{} was out of its limits in the file", type.name(), name);
-        }
         field.set(object, value);
     }
+    KeepInsideLimits(object);
 }
 
 }

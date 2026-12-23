@@ -377,6 +377,21 @@ TEST_F(SceneSerializationTest, KeepsTheFieldsInsideTheLimitsOfTheInspector) {
     EXPECT_EQ(TheLoaded<Cloth>().Mass, 0.001f);
 }
 
+TEST_F(SceneSerializationTest, AFieldStaysBelowTheOtherThatTheFileGives) {
+    // The near plane comes first, and is far beyond the default far plane: what counts is the one of the file.
+    ReadEntity(R"("Camera": {"NearPlaneZDistance": 500, "FarPlaneZDistance": 1000})");
+    EXPECT_EQ(TheLoaded<Camera>().NearPlaneZDistance, 500.f);
+    EXPECT_EQ(TheLoaded<Camera>().FarPlaneZDistance, 1000.f);
+    EXPECT_TRUE(LogTesting::Messages(LogLevel::Warning).empty());
+}
+
+TEST_F(SceneSerializationTest, TwoFieldsThatCrossInTheFileAreSetApart) {
+    ReadEntity(R"("Camera": {"NearPlaneZDistance": 50, "FarPlaneZDistance": 20})");
+    EXPECT_LT(TheLoaded<Camera>().NearPlaneZDistance, TheLoaded<Camera>().FarPlaneZDistance);
+    EXPECT_EQ(TheLoaded<Camera>().FarPlaneZDistance, 20.f);
+    EXPECT_EQ(LogTesting::Messages(LogLevel::Warning).size(), 1u);
+}
+
 TEST_F(SceneSerializationTest, ARotationIsNormalized) {
     ReadEntity(R"("RelativeTransform": {"Value": {"Rotation": [0, 2, 0, 2]}})");
     EXPECT_ROTATION_NEAR(TheLoaded<RelativeTransform>().Value.Rotation, glm::angleAxis(glm::radians(90.f), glm::vec3(0.f, 1.f, 0.f)), 1.e-6f);

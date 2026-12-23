@@ -333,9 +333,7 @@ protected:
         Inspect(light);
     }
 
-    ImGuiPath LightProperty(const char* const property) const { return Property("Directional Light", "DirectionalLightProperties", property); }
-
-    ImGuiPath ShadowProperty(const char* const property) const { return Property("Directional Light", "DirectionalLightShadows", property); }
+    ImGuiPath ShadowProperty(const char* const property) const { return Property("Directional Light", "Shadows", property); }
 
     DirectionalLight& Light() { return Registry.get<DirectionalLight>(Entity); }
 
@@ -349,38 +347,38 @@ protected:
 }
 
 TEST_F(DirectionalLightInspectorTest, EditsThePitch) {
-    Gui.EnterText(LightProperty("Pitch").Str("##value"), "-30");
+    Gui.EnterText(TransformProperty("Pitch").Str("##value"), "-30");
     EXPECT_VEC3_NEAR(Direction(), glm::vec3(0.f, -0.5f, -std::cos(glm::radians(30.f))), 1e-4f);
 }
 
 TEST_F(DirectionalLightInspectorTest, EditsTheYaw) {
-    Gui.EnterText(LightProperty("Yaw").Str("##value"), "90");
+    Gui.EnterText(TransformProperty("Yaw").Str("##value"), "90");
     // It keeps the default pitch of -60 degrees.
     EXPECT_VEC3_NEAR(Direction(), glm::vec3(0.5f, -std::sin(glm::radians(60.f)), 0.f), 1e-4f);
 }
 
 TEST_F(DirectionalLightInspectorTest, EditingTheDirectionKeepsTheRotationNormalized) {
     for (const auto* const pitch : {"0", "45", "-89", "89"}) {
-        Gui.EnterText(LightProperty("Pitch").Str("##value"), pitch);
+        Gui.EnterText(TransformProperty("Pitch").Str("##value"), pitch);
         EXPECT_NEAR(glm::length(Registry.get<RelativeTransform>(Entity).Value.Rotation), 1.f, 1e-3f) << "pitch " << pitch;
     }
 }
 
 TEST_F(DirectionalLightInspectorTest, TheLightCanPointStraightDown) {
-    Gui.EnterText(LightProperty("Pitch").Str("##value"), "-90");
+    Gui.EnterText(TransformProperty("Pitch").Str("##value"), "-90");
     EXPECT_NEAR(glm::length(Registry.get<RelativeTransform>(Entity).Value.Rotation), 1.f, 1e-3f);
     EXPECT_NEAR(Direction().y, -1.f, 1e-3f);
 }
 
 TEST_F(DirectionalLightInspectorTest, TheYawSurvivesAVerticalDirection) {
-    Gui.EnterText(LightProperty("Yaw").Str("##value"), "90");
-    Gui.EnterText(LightProperty("Pitch").Str("##value"), "-90");
-    Gui.EnterText(LightProperty("Pitch").Str("##value"), "0");
+    Gui.EnterText(TransformProperty("Yaw").Str("##value"), "90");
+    Gui.EnterText(TransformProperty("Pitch").Str("##value"), "-90");
+    Gui.EnterText(TransformProperty("Pitch").Str("##value"), "0");
     EXPECT_VEC3_NEAR(Direction(), glm::vec3(1.f, 0.f, 0.f), 2e-2f);
 }
 
 TEST_F(DirectionalLightInspectorTest, TheDirectionIsNotLostWhenTheTransformIsUpdated) {
-    Gui.EnterText(LightProperty("Pitch").Str("##value"), "-30");
+    Gui.EnterText(TransformProperty("Pitch").Str("##value"), "-30");
     Registry.emplace_or_replace<TransformDirtyFlag>(Entity);
     EXPECT_VEC3_NEAR(Direction(), glm::vec3(0.f, -0.5f, -std::cos(glm::radians(30.f))), 1e-4f);
 }
@@ -389,8 +387,13 @@ TEST_F(DirectionalLightInspectorTest, TheDirectionFollowsTheParent) {
     const auto parent{SceneTesting::MakeNode(Registry, Transform{glm::vec3{0.f}, CoordUtils::MakeRotation({0.f, 90.f})})};
     Registry.get<Relationship>(parent).Children.push_back(Entity);
     Registry.get<Relationship>(Entity).Parent = parent;
-    Gui.EnterText(LightProperty("Pitch").Str("##value"), "0");
+    Gui.EnterText(TransformProperty("Pitch").Str("##value"), "0");
     EXPECT_VEC3_NEAR(Direction(), glm::vec3(1.f, 0.f, 0.f), 1e-4f);
+}
+
+TEST_F(DirectionalLightInspectorTest, EditsTheColors) {
+    Gui.EnterText(Property("Directional Light", "Fields", "Diffuse").Str("##value").Str("##Y"), "0.25");
+    EXPECT_FLOAT_EQ(Light().Diffuse.g, 0.25f);
 }
 
 TEST_F(DirectionalLightInspectorTest, EditsTheShadowSettings) {
@@ -428,7 +431,7 @@ TEST_F(InspectorPanelTest, AddsADirectionalLight) {
 TEST_F(InspectorPanelTest, EditsACameraAndItsProjection) {
     const auto camera{SceneTesting::MakeActiveEditorCamera(Registry)};
     Inspect(camera);
-    Gui.EnterText(Property("Camera", "CameraProperties", "Field of view").Str("##value"), "60");
+    Gui.EnterText(Property("Camera", "Fields", "Field of view").Str("##value"), "60");
     EXPECT_FLOAT_EQ(Registry.get<Camera>(camera).FovDegrees, 60.f);
     constexpr Handle<Framebuffer> viewport{0, 1};
     RenderTargetFactory::CreateView(Registry, camera, viewport);
@@ -437,13 +440,29 @@ TEST_F(InspectorPanelTest, EditsACameraAndItsProjection) {
     EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, Registry.get<Camera>(camera).GetProjectionMatrix(1.f), 1e-6f);
 }
 
+TEST_F(InspectorPanelTest, ChoosesTheTypeOfACamera) {
+    const auto entity{SceneTesting::MakeActiveEditorCamera(Registry)};
+    Inspect(entity);
+    Gui.Activate(Property("Camera", "Fields", "Type").Str("##value"));
+    Gui.Activate(ImGuiPath{ImGuiHarness::TopPopup()}.Int(1).Str("Orthographic"));
+    EXPECT_EQ(Registry.get<Camera>(entity).Type, CameraType::Orthographic);
+}
+
+TEST_F(InspectorPanelTest, AddsACameraWithWhatItNeeds) {
+    const auto entity{Registry.create()};
+    Registry.emplace<Name>(entity, "Entity");
+    Inspect(entity);
+    AddComponent("Camera");
+    EXPECT_TRUE((Registry.all_of<Camera, RelativeTransform, ViewTransform, Projection>(entity)));
+}
+
 TEST_F(InspectorPanelTest, CameraPlanesCannotCross) {
     const auto entity{SceneTesting::MakeActiveEditorCamera(Registry)};
     Inspect(entity);
     const auto& camera{Registry.get<Camera>(entity)};
-    Gui.EnterText(Property("Camera", "CameraProperties", "Near plane").Str("##value"), "9999");
+    Gui.EnterText(Property("Camera", "Fields", "Near plane").Str("##value"), "9999");
     EXPECT_LT(camera.NearPlaneZDistance, camera.FarPlaneZDistance);
-    Gui.EnterText(Property("Camera", "CameraProperties", "Far plane").Str("##value"), "0");
+    Gui.EnterText(Property("Camera", "Fields", "Far plane").Str("##value"), "0");
     EXPECT_LT(camera.NearPlaneZDistance, camera.FarPlaneZDistance);
 }
 

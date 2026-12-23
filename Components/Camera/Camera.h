@@ -22,19 +22,20 @@ enum class CameraType {
 /**
  * \brief The settings of a camera. Where it is and where it looks, along its -Z, is in its transform.
  */
-struct VE_COMPONENT(.IsHiddenInInspector = true) Camera {
+struct VE_COMPONENT(.Category = VE::Reflection::ComponentCategory::Camera) Camera {
     CameraType Type{CameraType::Perspective};
 
     /**
      * \brief The vertical field of view of a perspective camera, in degrees, from 1 to 179.
      */
-    VE_FIELD(.Min = 1.f, .Max = 179.f)
+    VE_FIELD(.Label = "Field of view", .Tooltip = "How much it sees from top to bottom, when it is a perspective", .Speed = 0.2f, .Min = 1.f,
+             .Max = 179.f, .Format = "%.1f°")
     float FovDegrees{45.f};
 
-    VE_FIELD(.Min = 0.001f, .Max = 100000.f)
+    VE_FIELD(.Label = "Near plane", .Speed = 0.01f, .Min = 0.001f, .Max = 100000.f, .Below = "FarPlaneZDistance")
     float NearPlaneZDistance{0.1f};
 
-    VE_FIELD(.Min = 0.001f, .Max = 100000.f)
+    VE_FIELD(.Label = "Far plane", .Speed = 1.f, .Min = 0.001f, .Max = 100000.f, .Above = "NearPlaneZDistance", .Format = "%.1f")
     float FarPlaneZDistance{300.f};
 
     /**

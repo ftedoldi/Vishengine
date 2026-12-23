@@ -1,5 +1,6 @@
 #include "Inspector.h"
 
+#include "Core/Reflection/FieldLimits.h"
 #include "Core/Reflection/Reflection.h"
 #include "Editor/UI/EditorTheme.h"
 #include "Editor/UI/EditorWidgets.h"
@@ -12,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -67,6 +69,8 @@ Look LookOf(const VE::Reflection::ComponentCategory category) {
         case VE::Reflection::ComponentCategory::General: return Look{.Icon = EditorWidgets::Icon::Entity, .Color = EditorTheme::Colors::Accent};
         case VE::Reflection::ComponentCategory::Physics: return Look{.Icon = EditorWidgets::Icon::Entity, .Color = EditorTheme::Colors::Physics};
         case VE::Reflection::ComponentCategory::Light: return Look{.Icon = EditorWidgets::Icon::PointLight, .Color = EditorTheme::Colors::Light};
+        case VE::Reflection::ComponentCategory::DirectionalLight: return Look{.Icon = EditorWidgets::Icon::DirectionalLight, .Color = EditorTheme::Colors::Light};
+        case VE::Reflection::ComponentCategory::Camera: return Look{.Icon = EditorWidgets::Icon::Camera, .Color = EditorTheme::Colors::Camera};
     }
     std::unreachable();
 }
@@ -141,13 +145,12 @@ struct UintLimits {
     uint32_t Max{};
 };
 
-// The limits of the info, for a field of whole numbers.
-UintLimits ToUintLimits(const VE::Reflection::FieldInfo& info) {
-    // An exact 0 is what was assigned to mean "no limits".
-    if (info.Min == 0.f && info.Max == 0.f) {
+// For a field of whole numbers.
+UintLimits ToUintLimits(const std::optional<VE::Reflection::FieldLimits>& limits) {
+    if (!limits) {
         return UintLimits{.Min = 0, .Max = std::numeric_limits<uint32_t>::max()};
     }
-    return UintLimits{.Min = static_cast<uint32_t>(info.Min), .Max = static_cast<uint32_t>(info.Max)};
+    return UintLimits{.Min = static_cast<uint32_t>(limits->Min), .Max = static_cast<uint32_t>(limits->Max)};
 }
 
 void DrawReadOnlyField(const char* const label, const entt::meta_any& value) {
@@ -193,29 +196,32 @@ namespace VE::Inspector {
 bool DrawField(const entt::meta_data field, entt::meta_any& component) {
     const Reflection::FieldInfo& info{InfoOf(field)};
     const char* const label{IsEmpty(info.Label) ? ToLabel(field.name()) : info.Label};
+    const auto limits{Reflection::FindLimits(field, component)};
+    // The widgets take 0 and 0 for no limits.
+    const auto [min, max]{limits.value_or(Reflection::FieldLimits{})};
     entt::meta_any value{field.get(component)};
     bool changed{false};
     if (field.is_const()) {
         DrawReadOnlyField(label, value);
     } else if (auto* const number{value.try_cast<float>()}) {
-        changed = EditorWidgets::FloatProperty(label, *number, info.Speed, info.Min, info.Max, info.Format);
+        changed = EditorWidgets::FloatProperty(label, *number, info.Speed, min, max, info.Format);
     } else if (auto* const flag{value.try_cast<bool>()}) {
         changed = EditorWidgets::BoolProperty(label, *flag);
     } else if (auto* const count{value.try_cast<uint32_t>()}) {
-        const auto [min, max]{ToUintLimits(info)};
-        changed = EditorWidgets::UintProperty(label, *count, min, max);
+        const auto [fewest, most]{ToUintLimits(limits)};
+        changed = EditorWidgets::UintProperty(label, *count, fewest, most);
     } else if (auto* const pair{value.try_cast<glm::vec2>()}) {
-        changed = EditorWidgets::Vec2Property(label, *pair, info.Axes, 0.f, info.Speed, info.Min, info.Max, info.Format);
+        changed = EditorWidgets::Vec2Property(label, *pair, info.Axes, 0.f, info.Speed, min, max, info.Format);
     } else if (auto* const counts{value.try_cast<glm::uvec2>()}) {
-        const auto [min, max]{ToUintLimits(info)};
-        changed = EditorWidgets::Uvec2Property(label, *counts, min, max, info.Axes);
+        const auto [fewest, most]{ToUintLimits(limits)};
+        changed = EditorWidgets::Uvec2Property(label, *counts, fewest, most, info.Axes);
     } else if (auto* const threeCounts{value.try_cast<glm::uvec3>()}) {
-        const auto [min, max]{ToUintLimits(info)};
-        changed = EditorWidgets::Uvec3Property(label, *threeCounts, min, max);
+        const auto [fewest, most]{ToUintLimits(limits)};
+        changed = EditorWidgets::Uvec3Property(label, *threeCounts, fewest, most);
     } else if (auto* const color{info.IsColor ? value.try_cast<glm::vec3>() : nullptr}) {
         changed = EditorWidgets::ColorProperty(label, *color);
     } else if (auto* const vector{value.try_cast<glm::vec3>()}) {
-        changed = EditorWidgets::Vec3Property(label, *vector, 0.f, info.Speed, info.Min, info.Max, info.Format);
+        changed = EditorWidgets::Vec3Property(label, *vector, 0.f, info.Speed, min, max, info.Format);
     } else if (value.type().is_enum()) {
         changed = DrawEnumField(label, value);
     } else {
