@@ -26,14 +26,15 @@ An entity is drawn when it has a `Mesh`, a `Material` and a `WorldTransform`. A 
 
 ### The scene on the GPU
 
-`GpuScene` follows the registry through its signals. It is made of four parts:
+`GpuScene` follows the registry through its signals. It is made of five parts:
 
 - `SceneInstances`: a buffer with the transform of each entity that is drawn. Only the changed parts are sent;
 - `SceneCopies`: the copies of a mesh that are no entities, in the same buffer after the others. The resource `MeshCopies`
   lists them in every frame; their places can be on the GPU, where a shader (`CopyInstances.glsl`) turns them into
   instances. From there on a copy is culled, drawn and picked as anything else;
 - `SceneDrawables`: the different pairs of a mesh and a material. Entities with the same pair are drawn together;
-- `SceneDrawList`: a draw command for each pair, grouped in a *batch* for each material.
+- `SceneDrawList`: a draw command for each pair, grouped in a *batch* for each material;
+- `SceneViews`: what the culling found for each view.
 
 The vertices of all the meshes are in the same few buffers (`MeshStore`), so a batch is one call that draws many
 different meshes.

@@ -38,27 +38,19 @@ public:
 #pragma region Changes
 
     /**
-     * \brief Makes the commands and the batches again. Needed when the drawables change, or how many instances they
-     *  have.
+     * \brief Says that the drawables changed, or how many instances they have: the next Update() makes everything again.
+     */
+    void MarkStale();
+
+    /**
+     * \brief Brings the list up to date, at the least cost: with the drawables when MarkStale() was called, and with the
+     *  shapes of the meshes and the materials that changed since the last time.
      * \param drawables The drawables, by ID. The ones without instances, or whose mesh or material is gone, are not
-     *  drawn.
+     *  drawn. The same as the last time, but after MarkStale().
      * \param meshes The store of the meshes.
      * \param materials The store of the materials.
      */
-    void Rebuild(std::span<const Drawable> drawables, const MeshStore& meshes, const MaterialStore& materials);
-
-    /**
-     * \brief Takes only the bounds of the meshes again. Needed when a mesh changes shape.
-     * \param drawables The drawables of the last Rebuild(), by ID.
-     * \param meshes The store of the meshes.
-     */
-    void UpdateBounds(std::span<const Drawable> drawables, const MeshStore& meshes);
-
-    /**
-     * \brief Takes only the materials of the batches again. Needed when a material changes.
-     * \param materials The store of the materials, which still has the ones of the last Rebuild().
-     */
-    void UpdateMaterials(const MaterialStore& materials);
+    void Update(std::span<const Drawable> drawables, const MeshStore& meshes, const MaterialStore& materials);
 
 #pragma endregion
 
@@ -66,8 +58,8 @@ public:
 
     /**
      * \brief Gives the batches, one for each material.
-     * \return The batches, in the order of SurfaceKind, and in each kind the two-sided ones after the others, as they were at
-     *  the last Rebuild().
+     * \return The batches, in the order of SurfaceKind, and in each kind the two-sided ones after the others, as they were
+     *  when the drawables last changed.
      */
     [[nodiscard]] const std::vector<DrawBatch>& GetBatches() const;
 
@@ -79,8 +71,8 @@ public:
 
     /**
      * \brief Finds the command that draws a drawable.
-     * \param drawableID The ID of the drawable, as it was at the last Rebuild().
-     * \return The command, with no instances, or null when the drawable is not drawn. Valid until the next Rebuild().
+     * \param drawableID The ID of the drawable, as it was when the drawables last changed.
+     * \return The command, with no instances, or null when the drawable is not drawn. Valid until the next Update().
      */
     [[nodiscard]] const VE::Scene::DrawCommand* FindCommand(uint32_t drawableID) const;
 
@@ -106,6 +98,22 @@ public:
 #pragma endregion
 
 private:
+    // The commands and the batches again.
+    void _rebuild(std::span<const Drawable> drawables, const MeshStore& meshes, const MaterialStore& materials);
+
+    // Only the bounds of the meshes.
+    void _updateBounds(std::span<const Drawable> drawables, const MeshStore& meshes);
+
+    // Only the materials of the batches, which the store still has.
+    void _updateMaterials(const MaterialStore& materials);
+
+    bool _isStale{true};
+
+    // MeshStore::GetBoundsVersion() and MaterialStore::GetVersion() of what the list has.
+    uint32_t _meshBoundsVersion{0};
+
+    uint32_t _materialVersion{0};
+
     // Copies of what the buffers hold.
     std::vector<VE::Scene::DrawCommand> _commands{};
 

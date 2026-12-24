@@ -5,7 +5,6 @@
 #include "AssetStores/MeshStore.h"
 #include "Components/RenderingComponents.h"
 #include "DataStructures/Frustum.h"
-#include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
 #include "RenderingComponents/CullingCounts.h"
@@ -13,13 +12,13 @@
 #include "RenderingComponents/SceneDrawables.h"
 #include "RenderingComponents/SceneDrawList.h"
 #include "RenderingComponents/SceneInstances.h"
+#include "RenderingComponents/SceneViews.h"
 
 #include <entt/entt.hpp>
 
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <vector>
 
 /**
@@ -161,15 +160,6 @@ public:
     [[nodiscard]] CullingCounts ReadCullingCounts(std::size_t view) const;
 
 private:
-    // What the culling writes for a view.
-    struct View {
-        GpuBuffer Commands;
-        // The indices of the visible instances, grouped by drawable.
-        GpuBuffer VisibleInstances;
-        // The bit of the layer of the last culling.
-        uint32_t LayerBit{0};
-    };
-
 #pragma region Registry signals
 
     void _onComponentConstructed(entt::registry& registry, entt::entity entity);
@@ -218,20 +208,7 @@ private:
 
     SceneDrawList _drawList;
 
-    // The drawables, or their instance counts, changed since the draw list was made.
-    bool _isDrawListStale{true};
-
-    // MeshStore::GetBoundsVersion() and MaterialStore::GetVersion() of what the draw list has.
-    uint32_t _meshBoundsVersion{0};
-
-    uint32_t _materialVersion{0};
-
-    std::vector<View> _views{};
-
-    // None after a Cull(), which binds buffers of its own.
-    std::optional<std::size_t> _boundView{};
-
-    std::size_t _acquiredViewCount{0};
+    SceneViews _views;
 };
 
 template<std::invocable<const MaterialAsset&> BindTextures>

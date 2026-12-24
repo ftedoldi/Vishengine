@@ -7,6 +7,7 @@
 #include <iterator>
 #include <map>
 #include <tuple>
+#include <utility>
 
 namespace {
 
@@ -51,60 +52,23 @@ SceneDrawList::SceneDrawList(GpuDevice& device)
 
 #pragma region Changes
 
-void SceneDrawList::Rebuild(const std::span<const Drawable> drawables, const MeshStore& meshes, const MaterialStore& materials) {
-    _commands.clear();
-    _batches.clear();
-    _drawableInfos.assign(drawables.size(), {});
-    uint32_t baseInstance{0};
-    for (const auto& group : GroupByMaterial(drawables, meshes, materials)) {
-        const auto batch{static_cast<uint32_t>(_batches.size())};
-        _batches.push_back({.Material = drawables[group.front()].Key.Material, .FirstCommand = GetCommandCount(), .CommandCount = static_cast<uint32_t>(group.size())});
-        for (const uint32_t drawableID : group) {
-            const auto& [key, instanceCount]{drawables[drawableID]};
-            const MeshAsset& mesh{*meshes.Get(key.Mesh)};
-            _drawableInfos[drawableID] = {.CommandIndex = GetCommandCount(), .BaseInstance = baseInstance, .MaterialIndex = batch};
-            SetBounds(_drawableInfos[drawableID], mesh);
-            _commands.push_back({.IndexCount = mesh.IndexCount,
-                                 .FirstIndex = mesh.FirstIndex,
-                                 .BaseVertex = static_cast<int32_t>(mesh.BaseVertex),
-                                 .BaseInstance = baseInstance});
-            baseInstance += instanceCount;
-        }
-    }
-    if (!_commands.empty()) {
-        _drawableInfoBuffer.SetData(_drawableInfos);
-        _commandTemplateBuffer.SetData(_commands);
-    }
-    UpdateMaterials(materials);
+void SceneDrawList::MarkStale() {
+    _isStale = true;
 }
 
-void SceneDrawList::UpdateBounds(const std::span<const Drawable> drawables, const MeshStore& meshes) {
-    for (auto drawableID{0uz}; drawableID < _drawableInfos.size(); ++drawableID) {
-        const MeshAsset* const mesh{meshes.Get(drawables[drawableID].Key.Mesh)};
-        if (_drawableInfos[drawableID].CommandIndex != VE::Scene::NoCommand && mesh) {
-            SetBounds(_drawableInfos[drawableID], *mesh);
-        }
+void SceneDrawList::Update(const std::span<const Drawable> drawables, const MeshStore& meshes, const MaterialStore& materials) {
+    const auto meshBoundsVersion{std::exchange(_meshBoundsVersion, meshes.GetBoundsVersion())};
+    const auto materialVersion{std::exchange(_materialVersion, materials.GetVersion())};
+    if (std::exchange(_isStale, false)) {
+        _rebuild(drawables, meshes, materials);
+        return;
     }
-    if (!_commands.empty()) {
-        _drawableInfoBuffer.SetData(_drawableInfos);
+    // A cloth changes shape at every frame.
+    if (meshBoundsVersion != _meshBoundsVersion) {
+        _updateBounds(drawables, meshes);
     }
-}
-
-void SceneDrawList::UpdateMaterials(const MaterialStore& materials) {
-    std::vector<MaterialData> data{};
-    data.reserve(_batches.size());
-    std::ranges::transform(_batches, std::back_inserter(data), [&materials](const DrawBatch& batch) {
-        // Not null: a batch is made only for a material that is there. Its textures are there while it is (MaterialStore).
-        const MaterialAsset& material{*materials.Get(batch.Material)};
-        return MaterialData{.DiffuseColor = material.ColorDiffuse,
-                            .SpecularColor = material.ColorSpecular,
-                            .HasTextureDiffuse = material.TextureDiffuse ? 1u : 0u,
-                            .HasTextureSpecular = material.TextureSpecular ? 1u : 0u,
-                            .Opacity = material.Opacity,
-                            .HasHoles = material.HasHoles ? 1u : 0u};
-    });
-    if (!data.empty()) {
-        _materialBuffer.SetData(data);
+    if (materialVersion != _materialVersion) {
+        _updateMaterials(materials);
     }
 }
 
@@ -138,3 +102,60 @@ const GpuBuffer& SceneDrawList::GetMaterialBuffer() const {
 }
 
 #pragma endregion
+
+void SceneDrawList::_rebuild(const std::span<const Drawable> drawables, const MeshStore& meshes, const MaterialStore& materials) {
+    _commands.clear();
+    _batches.clear();
+    _drawableInfos.assign(drawables.size(), {});
+    uint32_t baseInstance{0};
+    for (const auto& group : GroupByMaterial(drawables, meshes, materials)) {
+        const auto batch{static_cast<uint32_t>(_batches.size())};
+        _batches.push_back({.Material = drawables[group.front()].Key.Material, .FirstCommand = GetCommandCount(), .CommandCount = static_cast<uint32_t>(group.size())});
+        for (const uint32_t drawableID : group) {
+            const auto& [key, instanceCount]{drawables[drawableID]};
+            const MeshAsset& mesh{*meshes.Get(key.Mesh)};
+            _drawableInfos[drawableID] = {.CommandIndex = GetCommandCount(), .BaseInstance = baseInstance, .MaterialIndex = batch};
+            SetBounds(_drawableInfos[drawableID], mesh);
+            _commands.push_back({.IndexCount = mesh.IndexCount,
+                                 .FirstIndex = mesh.FirstIndex,
+                                 .BaseVertex = static_cast<int32_t>(mesh.BaseVertex),
+                                 .BaseInstance = baseInstance});
+            baseInstance += instanceCount;
+        }
+    }
+    if (!_commands.empty()) {
+        _drawableInfoBuffer.SetData(_drawableInfos);
+        _commandTemplateBuffer.SetData(_commands);
+    }
+    _updateMaterials(materials);
+}
+
+void SceneDrawList::_updateBounds(const std::span<const Drawable> drawables, const MeshStore& meshes) {
+    for (auto drawableID{0uz}; drawableID < _drawableInfos.size(); ++drawableID) {
+        const MeshAsset* const mesh{meshes.Get(drawables[drawableID].Key.Mesh)};
+        if (_drawableInfos[drawableID].CommandIndex != VE::Scene::NoCommand && mesh) {
+            SetBounds(_drawableInfos[drawableID], *mesh);
+        }
+    }
+    if (!_commands.empty()) {
+        _drawableInfoBuffer.SetData(_drawableInfos);
+    }
+}
+
+void SceneDrawList::_updateMaterials(const MaterialStore& materials) {
+    std::vector<MaterialData> data{};
+    data.reserve(_batches.size());
+    std::ranges::transform(_batches, std::back_inserter(data), [&materials](const DrawBatch& batch) {
+        // Not null: a batch is made only for a material that is there. Its textures are there while it is (MaterialStore).
+        const MaterialAsset& material{*materials.Get(batch.Material)};
+        return MaterialData{.DiffuseColor = material.ColorDiffuse,
+                            .SpecularColor = material.ColorSpecular,
+                            .HasTextureDiffuse = material.TextureDiffuse ? 1u : 0u,
+                            .HasTextureSpecular = material.TextureSpecular ? 1u : 0u,
+                            .Opacity = material.Opacity,
+                            .HasHoles = material.HasHoles ? 1u : 0u};
+    });
+    if (!data.empty()) {
+        _materialBuffer.SetData(data);
+    }
+}

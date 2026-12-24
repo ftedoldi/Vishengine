@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
-#include <utility>
+#include <cstddef>
 
 namespace {
 
@@ -33,7 +33,7 @@ static_assert(sizeof(CullConstants) == 104 && offsetof(CullConstants, InstanceCo
 }
 
 GpuScene::GpuScene(entt::registry& registry, GpuDevice& device, const MeshStore& meshes, const MaterialStore& materials)
-    : _registry{registry}, _device{device}, _meshes{meshes}, _materials{materials}, _instances{device}, _copies{device}, _drawList{device} {
+    : _registry{registry}, _device{device}, _meshes{meshes}, _materials{materials}, _instances{device}, _copies{device}, _drawList{device}, _views{device} {
     _registry.on_construct<Mesh>().connect<&GpuScene::_onComponentConstructed>(this);
     _registry.on_construct<Material>().connect<&GpuScene::_onComponentConstructed>(this);
     _registry.on_construct<WorldTransform>().connect<&GpuScene::_onComponentConstructed>(this);
@@ -70,45 +70,27 @@ GpuScene::~GpuScene() {
 #pragma region Frame
 
 void GpuScene::Update(const GpuPipeline& copyingShader) {
-    _acquiredViewCount = 0;
+    _views.FreeAll();
     const auto* const foundCopies{_registry.ctx().find<const MeshCopies>()};
     const MeshCopies noCopies{};
     const auto& copies{foundCopies ? *foundCopies : noCopies};
-    const auto areOtherCopies{_copies.Take(copies, _registry, _drawables)};
-    _isDrawListStale = _isDrawListStale || areOtherCopies;
+    if (_copies.Take(copies, _registry, _drawables)) {
+        _drawList.MarkStale();
+    }
     _instances.Upload(_registry, _copies.GetCount());
     _copies.Write(copies, _instances.GetBuffer(), _instances.GetCount(), copyingShader);
-
-    const uint32_t meshBoundsVersion{std::exchange(_meshBoundsVersion, _meshes.GetBoundsVersion())};
-    const uint32_t materialVersion{std::exchange(_materialVersion, _materials.GetVersion())};
-    if (std::exchange(_isDrawListStale, false)) {
-        _drawList.Rebuild(_drawables.GetAll(), _meshes, _materials);
-        return;
-    }
-    // A cloth changes shape at every frame.
-    if (meshBoundsVersion != _meshBoundsVersion) {
-        _drawList.UpdateBounds(_drawables.GetAll(), _meshes);
-    }
-    if (materialVersion != _materialVersion) {
-        _drawList.UpdateMaterials(_materials);
-    }
+    _drawList.Update(_drawables.GetAll(), _meshes, _materials);
 }
 
 std::size_t GpuScene::AcquireView() {
-    return _acquiredViewCount++;
+    return _views.Acquire();
 }
 
 void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const RenderLayer layer, const GpuPipeline& cullingShader) {
-    while (_views.size() <= view) {
-        _views.push_back({.Commands = GpuBuffer{_device, GpuBufferUsage::Storage | GpuBufferUsage::Indirect},
-                          .VisibleInstances = GpuBuffer{_device, GpuBufferUsage::Storage}});
-    }
-    _boundView.reset();
+    auto& [viewCommands, visibleInstances, layerBit]{_views.BeginCulling(view, layer)};
     if (GetCommandCount() == 0) {
         return;
     }
-    auto& [viewCommands, visibleInstances, layerBit]{_views[view]};
-    layerBit = uint32_t{1} << std::to_underlying(layer);
     const std::size_t commandBytes{GetCommandCount() * sizeof(DrawCommand)};
     viewCommands.Reserve(commandBytes);
     visibleInstances.Reserve(GetInstanceCount() * sizeof(uint32_t));
@@ -130,8 +112,7 @@ void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Render
 }
 
 void GpuScene::BindForDrawing(const std::size_t view) {
-    assert(view < _views.size());
-    _boundView = view;
+    const auto& drawn{_views.BeginDrawing(view)};
     auto& commands{_device.GetCommands()};
     // The order of VE::Mesh::VertexFormats.
     commands.BindVertexBuffer(0, _meshes.GetPositionBuffer());
@@ -139,7 +120,7 @@ void GpuScene::BindForDrawing(const std::size_t view) {
     commands.BindVertexBuffer(2, _meshes.GetNormalBuffer());
     commands.BindIndexBuffer(_meshes.GetIndexBuffer());
     commands.BindStorageBuffer(VE::Bindings::SceneInstanceBinding, _instances.GetBuffer());
-    commands.BindStorageBuffer(VE::Bindings::SceneVisibleInstanceBinding, _views[view].VisibleInstances);
+    commands.BindStorageBuffer(VE::Bindings::SceneVisibleInstanceBinding, drawn.VisibleInstances);
     commands.BindStorageBuffer(VE::Bindings::SceneDrawableInfoBinding, _drawList.GetDrawableInfoBuffer());
     commands.BindStorageBuffer(VE::Bindings::SceneMaterialBinding, _drawList.GetMaterialBuffer());
 }
@@ -197,13 +178,14 @@ uint32_t GpuScene::GetUploadedInstanceCount() const {
 #pragma endregion
 
 std::vector<entt::entity> GpuScene::ReadVisibleEntities(const std::size_t view) const {
-    if (view >= _views.size() || GetCommandCount() == 0) {
+    const auto* const culled{_views.Find(view)};
+    if (!culled || GetCommandCount() == 0) {
         return {};
     }
     std::vector<DrawCommand> commands(GetCommandCount());
     std::vector<uint32_t> visibleInstances(GetInstanceCount());
-    _views[view].Commands.Read(0, commands);
-    _views[view].VisibleInstances.Read(0, visibleInstances);
+    culled->Commands.Read(0, commands);
+    culled->VisibleInstances.Read(0, visibleInstances);
 
     std::vector<entt::entity> entities{};
     for (const DrawCommand& command : commands) {
@@ -216,7 +198,8 @@ std::vector<entt::entity> GpuScene::ReadVisibleEntities(const std::size_t view) 
 
 CullingCounts GpuScene::ReadCullingCounts(const std::size_t view) const {
     CullingCounts counts{};
-    const uint32_t layerBit{view < _views.size() ? _views[view].LayerBit : 0};
+    const auto* const culled{_views.Find(view)};
+    const uint32_t layerBit{culled ? culled->LayerBit : 0};
     const auto count{[&](const uint32_t drawableID, const uint32_t hiddenLayers, const uint32_t instanceCount) {
         const DrawCommand* const command{_drawList.FindCommand(drawableID)};
         if (command && (hiddenLayers & layerBit) == 0) {
@@ -230,11 +213,11 @@ CullingCounts GpuScene::ReadCullingCounts(const std::size_t view) const {
     for (const auto& drawn : _copies.GetAll()) {
         count(drawn.DrawableID, drawn.HiddenLayers, drawn.Count);
     }
-    if (view >= _views.size() || GetCommandCount() == 0) {
+    if (!culled || GetCommandCount() == 0) {
         return counts;
     }
     std::vector<DrawCommand> commands(GetCommandCount());
-    _views[view].Commands.Read(0, commands);
+    culled->Commands.Read(0, commands);
     for (const DrawCommand& command : commands) {
         counts.KeptInstances += command.InstanceCount;
         counts.KeptTriangles += uint64_t{command.IndexCount / 3} * command.InstanceCount;
@@ -283,12 +266,12 @@ void GpuScene::_onHiddenLayersDestroyed(entt::registry&, const entt::entity enti
 void GpuScene::_add(const entt::entity entity) {
     _instances.Add(entity, _drawables.AddInstances({.Mesh = _registry.get<const Mesh>(entity).Value, .Material = _registry.get<const Material>(entity).Value}, 1),
                    FindHiddenLayers(_registry, entity));
-    _isDrawListStale = true;
+    _drawList.MarkStale();
 }
 
 void GpuScene::_remove(const entt::entity entity) {
     _drawables.RemoveInstances(_instances.Remove(entity), 1);
-    _isDrawListStale = true;
+    _drawList.MarkStale();
 }
 
 void GpuScene::_updateHiddenLayers(const entt::entity entity, const entt::entity leavingOut) {
@@ -314,13 +297,12 @@ void GpuScene::_drawCommands(const uint32_t firstCommand, const uint32_t command
     if (commandCount == 0) {
         return;
     }
-    assert(_boundView && "BindForDrawing() comes after the last Cull()");
     auto& commands{_device.GetCommands()};
     // The back faces are culled everywhere else.
     if (areTwoSided) {
         commands.SetCullBackFaces(false);
     }
-    commands.DrawIndexedIndirect(_views[*_boundView].Commands, firstCommand * sizeof(DrawCommand), commandCount);
+    commands.DrawIndexedIndirect(_views.GetDrawn().Commands, firstCommand * sizeof(DrawCommand), commandCount);
     if (areTwoSided) {
         commands.SetCullBackFaces(true);
     }
