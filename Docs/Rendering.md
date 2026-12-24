@@ -44,11 +44,27 @@ model file sets it in the `extras` of a glTF node: `{"HiddenInLayers": "ShadowCa
 
 ### Materials and lights
 
-- A material has a diffuse and a specular color, or a texture for each. A texel that is nearly transparent is not drawn,
-  so leaves and fences can be cut out of a texture. A two-sided material shows the back of its triangles too.
+- A material has a diffuse and a specular color, or a texture for each. When a material has holes
+  (`MaterialAsset::HasHoles`), a texel that is nearly transparent is not drawn: so leaves and fences are cut out of a
+  texture. A two-sided material shows the back of its triangles too.
 - The lighting is Blinn-Phong, with up to 4 directional lights and 16 point lights (`SceneConstants.h`). The others do
   not shine.
 - One directional light casts shadows: the first of the scene, or another one when that goes.
+
+### Transparency
+
+A material that is *blended* (`MaterialAsset::IsBlended`) lets what is behind be seen, as much as its alpha says. Drawn as they
+come, two such surfaces would have the right color only if the farther came first, and nobody orders the instances: the GPU
+finds them. So `ScenePassSystem` draws them after the rest, and in a way that has no order:
+
+- each surface adds its light to an image, times its alpha and a *weight* that is larger the nearer it is, and the weights
+  add up in another (`SceneBlendedFragment.glsl`);
+- the sum divided by the weights is the color of all of them together, which is put over the rest
+  (`BlendedLayersFragment.glsl`). How much of what is behind is left is the product of what each leaves, and is exact. The
+  color is not: it is a mean where the nearer ones count more.
+
+They cast no shadow. Many models ask to blend whatever has a texture with an alpha: the loader does it only if a good part of
+the texture is translucent (`Texture::GetAlpha`). The others are cut out, which hides better and costs less.
 
 ### Shadows
 
@@ -186,13 +202,16 @@ give its resources a number in `Bindings.h`, and make its pipeline (`RenderShade
 - The edge of a shadow is as soft near what casts it as far from it.
 - The near shadow maps are slow where many layers stand between the camera and the sun, as inside a tall building: each
   layer covers the whole map. Halving `VE::Scene::ShadowMapSize` makes them about three times as fast, and coarser.
-- Transparency is all or nothing: there is no blending of the surfaces.
+- The color of several blended surfaces in the same pixel is a mean, not what each would let through: it is wrong the most
+  for surfaces of different colors that are solid, or close to each other. Nothing refracts.
 - There is one queue: compute work does not run beside the drawing, and the commands are recorded in one thread.
 
 ## Sources
 
 - T. Akenine-Möller and others, *Real-Time Rendering*, 4th edition, 2018: display encoding (5.6), tone mapping (8.2.2),
   shadow maps and cascades (7.4), filtering them (7.5).
+- M. McGuire and L. Bavoil, [*Weighted Blended Order-Independent Transparency*](https://jcgt.org/published/0002/02/09/), 2013:
+  the transparency, and its weight (equation 8).
 - M. Pettineo, [*A Sampling of Shadow Techniques*](https://therealmjp.github.io/posts/shadow-maps/), 2013, and its sample:
   cascades that do not tremble, moving the point along the normal.
 - I. Castaño, [*Shadow Mapping Summary*](https://www.ludicon.com/castano/blog/articles/shadow-mapping-summary-part-1/), 2013:

@@ -512,6 +512,24 @@ TEST_F(GpuSceneTest, TheBatchesOfTwoSidedMaterialsAreLast) {
     EXPECT_EQ(sides, (std::vector{false, false, false, true, true}));
 }
 
+TEST_F(GpuSceneTest, TheBatchesOfBlendedMaterialsAreAfterTheOnesWithHoles) {
+    const auto shape{MakeShape()};
+    AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.1f}, .IsBlended = true})}});
+    AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.2f}, .HasHoles = true})}});
+    Scene->Update(*CopyingShader);
+    EXPECT_TRUE(Scene->HasBlended());
+    const auto solid{AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.3f}})}})};
+    Scene->Update(*CopyingShader);
+    ASSERT_EQ(Scene->GetBatches().size(), 3u);
+    EXPECT_EQ(Scene->GetBatches()[0].Material, Registry.get<Material>(solid).Value);
+    EXPECT_TRUE(Assets->Materials.Get(Scene->GetBatches()[1].Material)->HasHoles);
+    EXPECT_TRUE(Assets->Materials.Get(Scene->GetBatches()[2].Material)->IsBlended);
+    Registry.clear<Material>();
+    AddInstance(MakeMesh());
+    Scene->Update(*CopyingShader);
+    EXPECT_FALSE(Scene->HasBlended());
+}
+
 TEST_F(GpuSceneTest, InstancesOfAMeshShareACommand) {
     const auto mesh{MakeMesh()};
     for (int i{0}; i < 100; ++i) {

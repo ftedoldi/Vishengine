@@ -76,6 +76,30 @@ constexpr VkPipelineColorBlendAttachmentState AlphaBlending{
     .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
 };
 
+// What is drawn adds up, and the alpha becomes the product of what each leaves: 1 - alpha.
+constexpr VkPipelineColorBlendAttachmentState Accumulation{
+    .blendEnable = VK_TRUE,
+    .srcColorBlendFactor = VK_BLEND_FACTOR_ONE,
+    .dstColorBlendFactor = VK_BLEND_FACTOR_ONE,
+    .colorBlendOp = VK_BLEND_OP_ADD,
+    .srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
+    .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+    .alphaBlendOp = VK_BLEND_OP_ADD,
+    .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+};
+
+const VkPipelineColorBlendAttachmentState& Describe(const GpuBlending blending) {
+    switch (blending) {
+        case GpuBlending::None:
+            return NoBlending;
+        case GpuBlending::Alpha:
+            return AlphaBlending;
+        case GpuBlending::Accumulate:
+            return Accumulation;
+    }
+    std::unreachable();
+}
+
 #pragma endregion
 
 std::vector<uint32_t> ReadSpirv(const std::filesystem::path& path) {
@@ -130,11 +154,11 @@ VertexInput DescribeVertices(const std::vector<GpuVertexFormat>& formats) {
     return input;
 }
 
-VkPipelineDepthStencilStateCreateInfo DescribeDepth(const bool hasDepth) {
+VkPipelineDepthStencilStateCreateInfo DescribeDepth(const bool hasDepth, const bool writesDepth) {
     return {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
         .depthTestEnable = hasDepth ? VK_TRUE : VK_FALSE,
-        .depthWriteEnable = hasDepth ? VK_TRUE : VK_FALSE,
+        .depthWriteEnable = hasDepth && writesDepth ? VK_TRUE : VK_FALSE,
         .depthCompareOp = VK_COMPARE_OP_LESS,
     };
 }
@@ -175,8 +199,8 @@ GpuPipeline GpuPipeline::Graphics(GpuDevice& device, const std::filesystem::path
         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
         .topology = ToVulkan(state.Topology),
     };
-    const VkPipelineDepthStencilStateCreateInfo depthStencil{DescribeDepth(state.DepthFormat.has_value())};
-    const std::vector blendAttachments(state.ColorFormats.size(), state.IsBlended ? AlphaBlending : NoBlending);
+    const VkPipelineDepthStencilStateCreateInfo depthStencil{DescribeDepth(state.DepthFormat.has_value(), state.WritesDepth)};
+    const std::vector blendAttachments(state.ColorFormats.size(), Describe(state.Blending));
     const VkPipelineColorBlendStateCreateInfo blend{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
         .attachmentCount = static_cast<uint32_t>(blendAttachments.size()),

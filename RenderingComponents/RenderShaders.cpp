@@ -12,6 +12,7 @@ using VE::RenderFormats::Color;
 using VE::RenderFormats::Depth;
 using VE::RenderFormats::Identifier;
 using VE::RenderFormats::Light;
+using VE::RenderFormats::Weight;
 
 // The first buffers of the meshes, for a shader that reads only them: the positions, then the texture coordinates, then the normals.
 std::vector<GpuVertexFormat> MeshBuffers(const std::size_t count) {
@@ -31,6 +32,11 @@ RenderShaders::RenderShaders(GpuDevice& device, const std::filesystem::path& spi
                                     {.VertexBuffers = MeshBuffers(2), .ColorFormats = {Identifier}, .DepthFormat = Depth})},
       // Three vertices that cover the image, without buffers of vertices.
       ToneMapping{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "ToneMappingFragment.spv", {.ColorFormats = {Color}})},
+      SceneBlended{GpuPipeline::Graphics(device, spirvDirectory / "SceneVertex.spv", spirvDirectory / "SceneBlendedFragment.spv",
+                                         {.VertexBuffers = MeshBuffers(3), .ColorFormats = {Light, Weight}, .DepthFormat = Depth, .Blending = GpuBlending::Accumulate,
+                                          .WritesDepth = false})},
+      BlendedLayers{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "BlendedLayersFragment.spv",
+                                          {.ColorFormats = {Light}, .Blending = GpuBlending::Alpha})},
       Culling{GpuPipeline::Compute(device, cullingShader.empty() ? spirvDirectory / "CullInstances.spv" : cullingShader)},
       Copying{GpuPipeline::Compute(device, spirvDirectory / "CopyInstances.spv")},
       Lines{GpuPipeline::Graphics(device, spirvDirectory / "LineVertex.spv", spirvDirectory / "LineFragment.spv",
@@ -42,4 +48,4 @@ RenderShaders::RenderShaders(GpuDevice& device, const std::filesystem::path& spi
                                         {.VertexBuffers = MeshBuffers(2), .ColorFormats = {Color}, .DepthFormat = Depth})},
       GaussianBlur{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "GaussianBlurFragment.spv", {.ColorFormats = {Color}})},
       CullingOverlay{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "CullingOverlayFragment.spv",
-                                           {.ColorFormats = {Color}, .IsBlended = true})} {}
+                                           {.ColorFormats = {Color}, .Blending = GpuBlending::Alpha})} {}

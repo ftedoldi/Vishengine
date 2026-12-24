@@ -18,6 +18,11 @@ constexpr GpuFormat Color{GpuFormat::RGBA8};
  */
 constexpr GpuFormat Light{GpuFormat::RGBA16Float};
 
+/**
+ * \brief The format of how much the blended surfaces of a pixel count, all together.
+ */
+constexpr GpuFormat Weight{GpuFormat::R16Float};
+
 constexpr GpuFormat Depth{GpuFormat::Depth32};
 
 /**

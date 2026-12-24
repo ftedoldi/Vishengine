@@ -152,14 +152,15 @@ void GpuScene::DrawWithoutHoles() const {
     bool areTwoSided{false};
     for (const DrawBatch& batch : GetBatches()) {
         const MaterialAsset& material{_getMaterial(batch)};
-        const bool goesOn{!material.HasHoles && material.IsTwoSided == areTwoSided && batch.FirstCommand == firstCommand + commandCount};
+        const bool isDrawn{!material.HasHoles && !material.IsBlended};
+        const bool goesOn{isDrawn && material.IsTwoSided == areTwoSided && batch.FirstCommand == firstCommand + commandCount};
         if (!goesOn) {
             _drawCommands(firstCommand, commandCount, areTwoSided);
             firstCommand = batch.FirstCommand;
             commandCount = 0;
             areTwoSided = material.IsTwoSided;
         }
-        commandCount += material.HasHoles ? 0 : batch.CommandCount;
+        commandCount += isDrawn ? batch.CommandCount : 0;
     }
     _drawCommands(firstCommand, commandCount, areTwoSided);
 }
@@ -170,6 +171,10 @@ void GpuScene::DrawWithoutHoles() const {
 
 const std::vector<DrawBatch>& GpuScene::GetBatches() const {
     return _drawList.GetBatches();
+}
+
+bool GpuScene::HasBlended() const {
+    return std::ranges::any_of(GetBatches(), [this](const DrawBatch& batch) { return _getMaterial(batch).IsBlended; });
 }
 
 uint32_t GpuScene::GetCommandCount() const {

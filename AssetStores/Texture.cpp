@@ -39,9 +39,24 @@ std::vector<uint8_t> ExpandToFourChannels(const Texels& texels) {
     return expanded;
 }
 
+// The alpha from which a texel hides what is behind it.
+constexpr float SolidAlpha{0.9f};
+
+// The share of the texels in between from which a texture is translucent. Only the edges of what was cut out are in between: less than a
+// quarter, also for small leaves.
+constexpr float TranslucentShare{0.25f};
+
 // The texels have four channels.
-bool HasHoles(const std::span<const uint8_t> texels) {
-    return std::ranges::any_of(texels | std::views::drop(3) | std::views::stride(4), [](const uint8_t alpha) { return static_cast<float>(alpha) < VE::Scene::HoleAlpha * 255.f; });
+TextureAlpha FindAlpha(const std::span<const uint8_t> texels) {
+    const auto count{texels.size() / 4};
+    std::size_t holes{0};
+    std::size_t inBetween{0};
+    for (const auto byte : texels | std::views::drop(3) | std::views::stride(4)) {
+        const auto alpha{static_cast<float>(byte) / 255.f};
+        holes += alpha < VE::Scene::HoleAlpha ? 1 : 0;
+        inBetween += alpha >= VE::Scene::HoleAlpha && alpha < SolidAlpha ? 1 : 0;
+    }
+    return {.HasHoles = holes > 0, .IsTranslucent = static_cast<float>(inBetween) > TranslucentShare * static_cast<float>(count)};
 }
 
 GpuFormat FindFormat(const TextureContent content, const std::size_t channelCount) {
@@ -76,12 +91,12 @@ std::expected<Texture, std::string> MakeFromTexels(GpuDevice& device, const int 
     auto& commands{device.GetCommands()};
     commands.Update(image, 0, std::as_bytes(data));
     commands.GenerateMipmaps(image);
-    return Texture{std::move(image), sampler, content == TextureContent::Color && HasHoles(data)};
+    return Texture{std::move(image), sampler, content == TextureContent::Color ? FindAlpha(data) : TextureAlpha{}};
 }
 
 }
 
-Texture::Texture(GpuImage image, const GpuSampler sampler, const bool hasHoles) : _image{std::move(image)}, _sampler{sampler}, _hasHoles{hasHoles} {}
+Texture::Texture(GpuImage image, const GpuSampler sampler, const TextureAlpha alpha) : _image{std::move(image)}, _sampler{sampler}, _alpha{alpha} {}
 
 #pragma region Loading
 
@@ -157,8 +172,8 @@ bool Texture::IsEmpty() const {
     return _image.IsEmpty();
 }
 
-bool Texture::HasHoles() const {
-    return _hasHoles;
+TextureAlpha Texture::GetAlpha() const {
+    return _alpha;
 }
 
 #pragma endregion

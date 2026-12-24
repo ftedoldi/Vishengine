@@ -87,7 +87,23 @@ public:
     void DrawBatches(const BindTextures& bindTextures) const;
 
     /**
-     * \brief Draws what of the view that is bound has holes in its textures, with the pipeline in use, a batch after the
+     * \brief Draws what of the view that is bound is not blended, with the pipeline in use, a batch after the other.
+     * \tparam BindTextures A callable that takes a material.
+     * \param bindTextures Called before each batch with its material, to bind the textures.
+     */
+    template<std::invocable<const MaterialAsset&> BindTextures>
+    void DrawSolid(const BindTextures& bindTextures) const;
+
+    /**
+     * \brief Draws what of the view that is bound is blended, with the pipeline in use, a batch after the other.
+     * \tparam BindTextures A callable that takes a material.
+     * \param bindTextures Called before each batch with its material, to bind the textures.
+     */
+    template<std::invocable<const MaterialAsset&> BindTextures>
+    void DrawBlended(const BindTextures& bindTextures) const;
+
+    /**
+     * \brief Draws what of the view that is bound casts shadows with holes, with the pipeline in use, a batch after the
      *  other.
      * \tparam BindTextures A callable that takes a material.
      * \param bindTextures Called before each batch with its material, to bind the textures.
@@ -96,7 +112,8 @@ public:
     void DrawHoles(const BindTextures& bindTextures) const;
 
     /**
-     * \brief Draws the rest of the view that is bound, with the pipeline in use, for a pass that needs no textures.
+     * \brief Draws what of the view that is bound casts shadows without holes, with the pipeline in use, which needs no
+     *  textures.
      */
     void DrawWithoutHoles() const;
 
@@ -106,10 +123,16 @@ public:
 
     /**
      * \brief Gives what the scene is drawn in: a batch for each material.
-     * \return The batches. The ones with holes are last, and among them and the others the two-sided ones, as they were
-     *  when the batches were made. Valid until the next Update().
+     * \return The batches. The blended ones are last, before them the ones with holes, and in each the two-sided ones
+     *  after the others, as they were when the batches were made. Valid until the next Update().
      */
     [[nodiscard]] const std::vector<DrawBatch>& GetBatches() const;
+
+    /**
+     * \brief Tells whether something in the scene is blended.
+     * \return Whether a batch has a blended material.
+     */
+    [[nodiscard]] bool HasBlended() const;
 
     /**
      * \brief Tells how many different pairs of a mesh and a material the scene draws.
@@ -188,6 +211,10 @@ private:
 
     [[nodiscard]] const MaterialAsset& _getMaterial(const DrawBatch& batch) const;
 
+    // Draws the batches whose material is one of the chosen ones.
+    template<std::predicate<const MaterialAsset&> IsDrawn, std::invocable<const MaterialAsset&> BindTextures>
+    void _drawBatches(const IsDrawn& isDrawn, const BindTextures& bindTextures) const;
+
     // Draws commands of the view that is bound: the front of their triangles, or both sides.
     void _drawCommands(uint32_t firstCommand, uint32_t commandCount, bool areTwoSided) const;
 
@@ -225,18 +252,29 @@ private:
 
 template<std::invocable<const MaterialAsset&> BindTextures>
 void GpuScene::DrawBatches(const BindTextures& bindTextures) const {
-    for (const DrawBatch& batch : GetBatches()) {
-        const MaterialAsset& material{_getMaterial(batch)};
-        bindTextures(material);
-        _drawCommands(batch.FirstCommand, batch.CommandCount, material.IsTwoSided);
-    }
+    _drawBatches([](const MaterialAsset&) { return true; }, bindTextures);
+}
+
+template<std::invocable<const MaterialAsset&> BindTextures>
+void GpuScene::DrawSolid(const BindTextures& bindTextures) const {
+    _drawBatches([](const MaterialAsset& material) { return !material.IsBlended; }, bindTextures);
+}
+
+template<std::invocable<const MaterialAsset&> BindTextures>
+void GpuScene::DrawBlended(const BindTextures& bindTextures) const {
+    _drawBatches([](const MaterialAsset& material) { return material.IsBlended; }, bindTextures);
 }
 
 template<std::invocable<const MaterialAsset&> BindTextures>
 void GpuScene::DrawHoles(const BindTextures& bindTextures) const {
+    _drawBatches([](const MaterialAsset& material) { return material.HasHoles && !material.IsBlended; }, bindTextures);
+}
+
+template<std::predicate<const MaterialAsset&> IsDrawn, std::invocable<const MaterialAsset&> BindTextures>
+void GpuScene::_drawBatches(const IsDrawn& isDrawn, const BindTextures& bindTextures) const {
     for (const DrawBatch& batch : GetBatches()) {
         const MaterialAsset& material{_getMaterial(batch)};
-        if (material.HasHoles) {
+        if (isDrawn(material)) {
             bindTextures(material);
             _drawCommands(batch.FirstCommand, batch.CommandCount, material.IsTwoSided);
         }

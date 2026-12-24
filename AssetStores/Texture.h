@@ -29,6 +29,22 @@ enum class TextureContent : uint8_t {
 };
 
 /**
+ * \brief What can be seen through a texture of colors, as its alpha says.
+ */
+struct TextureAlpha {
+    /**
+     * \brief Whether some texels are holes, as around the leaves of a branch: see VE::Scene::HoleAlpha.
+     */
+    bool HasHoles{false};
+
+    /**
+     * \brief Whether a good part of the texels neither hides what is behind nor lets it all through, as in a dirty glass.
+     *  At the edges of what was cut out there are always some.
+     */
+    bool IsTranslucent{false};
+};
+
+/**
  * \brief An image on the GPU and how the shaders sample it. One made by default is empty.
  */
 class Texture {
@@ -39,9 +55,9 @@ public:
      * \brief Makes a texture of an image that is already on the GPU.
      * \param image The image. It is of the texture from now on.
      * \param sampler How the shaders sample the image.
-     * \param hasHoles Whether some of its texels are holes: see VE::Scene::HoleAlpha.
+     * \param alpha What can be seen through it.
      */
-    Texture(GpuImage image, GpuSampler sampler, bool hasHoles = false);
+    Texture(GpuImage image, GpuSampler sampler, TextureAlpha alpha = {});
 
 #pragma region Loading
 
@@ -95,10 +111,10 @@ public:
     [[nodiscard]] bool IsEmpty() const;
 
     /**
-     * \brief Tells whether something can be seen through some texels, as around the leaves of a branch.
-     * \return Whether some texels are holes: see VE::Scene::HoleAlpha.
+     * \brief Tells what can be seen through the texture.
+     * \return What its alpha says. Nothing for a texture that has no colors.
      */
-    [[nodiscard]] bool HasHoles() const;
+    [[nodiscard]] TextureAlpha GetAlpha() const;
 
 #pragma endregion
 
@@ -107,5 +123,5 @@ private:
 
     GpuSampler _sampler{};
 
-    bool _hasHoles{false};
+    TextureAlpha _alpha{};
 };

@@ -13,6 +13,7 @@
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "RenderingComponents/RenderPasses.h"
+#include "RenderingComponents/ViewImages.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 
@@ -167,6 +168,29 @@ void SetupLighting(const GpuBuffer& lightBuffer, const Transform& viewTransform,
     }
 }
 
+// What is blended, over the rest that is drawn already: see "Transparency" in Docs/Rendering.md.
+void DrawBlended(const RenderContext& context, const Framebuffer& framebuffer, const GpuSampler sampler) {
+    auto& commands{context.Device.GetCommands()};
+    const auto& light{framebuffer.GetColorImage(VE::ViewImages::BlendedLight)};
+    const auto& weight{framebuffer.GetColorImage(VE::ViewImages::BlendedWeight)};
+    // Behind what is solid it is not seen. With no surface, all of what is behind is.
+    const std::array layers{&light, &weight};
+    commands.SetRenderTarget(layers, &framebuffer.GetDepthImage());
+    commands.ClearRenderTarget({.Color = glm::vec4{0.f, 0.f, 0.f, 1.f}});
+    commands.Use(context.Shaders.SceneBlended);
+    context.Scene.DrawBlended([&](const MaterialAsset& material) { BindTextures(commands, material, context.Assets.Textures); });
+
+    const std::array result{&framebuffer.GetColorImage(VE::ViewImages::Light)};
+    commands.SetRenderTarget(result, nullptr);
+    commands.BindTexture(VE::Bindings::BlendedLightBinding, light, sampler);
+    commands.BindTexture(VE::Bindings::BlendedWeightBinding, weight, sampler);
+    commands.Use(context.Shaders.BlendedLayers);
+    commands.Draw(RenderPasses::FullScreenVertices);
+    // The next view is drawn on them: they cannot be bound then.
+    commands.UnbindTexture(VE::Bindings::BlendedLightBinding);
+    commands.UnbindTexture(VE::Bindings::BlendedWeightBinding);
+}
+
 }
 
 ScenePassSystem::ScenePassSystem(GpuDevice& device)
@@ -178,6 +202,7 @@ ScenePassSystem::ScenePassSystem(GpuDevice& device)
                                            .WrapV = TextureWrap::ClampToBorder,
                                            .Border = TextureBorder::OpaqueWhite,
                                            .Compare = true})},
+      _layerSampler{device.GetSampler({.MinFilter = TextureFilter::Nearest, .MagFilter = TextureFilter::Nearest})},
       _lightBuffer{device, GpuBufferUsage::Uniform} {
     // No lights, until a lit pass finds them.
     constexpr LightsData noLights{};
@@ -195,6 +220,10 @@ void ScenePassSystem::Update(const entt::registry& registry, RenderContext& cont
         }
         commands.BindUniformBuffer(VE::Bindings::LightsBinding, _lightBuffer);
 
-        context.Scene.DrawBatches([&](const MaterialAsset& material) { BindTextures(commands, material, context.Assets.Textures); });
+        context.Scene.DrawSolid([&](const MaterialAsset& material) { BindTextures(commands, material, context.Assets.Textures); });
+        // Not null: the pass is made only for a target that has it.
+        if (const auto& framebuffer{*context.Framebuffers.Get(target.Output)}; context.Scene.HasBlended() && VE::ViewImages::AreIn(framebuffer)) {
+            DrawBlended(context, framebuffer, _layerSampler);
+        }
     });
 }

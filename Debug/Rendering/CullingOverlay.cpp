@@ -3,6 +3,7 @@
 #include "AssetStores/MaterialAsset.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "RenderingComponents/RenderFormats.h"
+#include "RenderingComponents/RenderPasses.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 
 #include <array>
@@ -16,8 +17,6 @@ constexpr float HaloSpreadPixels{2.f};
 
 constexpr float FillOpacity{0.45f};
 constexpr float HaloOpacity{0.85f};
-
-constexpr uint32_t FullScreenTriangleVertices{3};
 
 // The blocks PushConstants of CullingMaskFragment.glsl, GaussianBlurFragment.glsl and CullingOverlayFragment.glsl (std140).
 struct MaskConstants {
@@ -84,7 +83,7 @@ void CullingOverlay::Draw(const Framebuffer& target) const {
     commands.BindTexture(VE::Bindings::CullingHaloBinding, _halo.GetColorImage(), _sampler);
     commands.Use(_shaders.CullingOverlay);
     commands.SetPushConstants(OverlayConstants{.FillOpacity = FillOpacity, .HaloOpacity = HaloOpacity});
-    commands.Draw(FullScreenTriangleVertices);
+    commands.Draw(RenderPasses::FullScreenVertices);
     // The next mask is drawn on them: they cannot be bound then.
     commands.UnbindTexture(VE::Bindings::CullingMaskBinding);
     commands.UnbindTexture(VE::Bindings::CullingHaloBinding);
@@ -98,5 +97,5 @@ void CullingOverlay::_blur(const Framebuffer& source, const Framebuffer& target,
     commands.BindTexture(VE::Bindings::BlurImageBinding, source.GetColorImage(), _sampler);
     commands.Use(_shaders.GaussianBlur);
     commands.SetPushConstants(BlurConstants{.Step = step});
-    commands.Draw(FullScreenTriangleVertices);
+    commands.Draw(RenderPasses::FullScreenVertices);
 }

@@ -33,6 +33,16 @@ struct RenderShaders {
     GpuPipeline ToneMapping;
 
     /**
+     * \brief Adds up the light of the blended surfaces, in any order: see "Transparency" in Docs/Rendering.md.
+     */
+    GpuPipeline SceneBlended;
+
+    /**
+     * \brief Covers the light of a view with the one of its blended surfaces.
+     */
+    GpuPipeline BlendedLayers;
+
+    /**
      * \brief For GpuScene::Cull(). The only one that computes instead of drawing.
      */
     GpuPipeline Culling;

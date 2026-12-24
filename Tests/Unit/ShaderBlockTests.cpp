@@ -139,6 +139,10 @@ INSTANTIATE_TEST_SUITE_P(
         BlockMember{"CullInstances", "DrawCommand", "BaseInstance", 16}, BlockMember{"CullInstances", "PushConstants", "Planes", 0},
         BlockMember{"CullInstances", "PushConstants", "InstanceCount", 96}, BlockMember{"CullInstances", "PushConstants", "LayerBit", 100},
         BlockMember{"CullInstances", "InstanceData", "HiddenLayers", 36},
+        // MaterialData (SceneData.h).
+        BlockMember{"SceneBlendedFragment", "Material", "DiffuseColor", 0}, BlockMember{"SceneBlendedFragment", "Material", "SpecularColor", 16},
+        BlockMember{"SceneBlendedFragment", "Material", "HasTextureDiffuse", 28}, BlockMember{"SceneBlendedFragment", "Material", "HasTextureSpecular", 32},
+        BlockMember{"SceneBlendedFragment", "Material", "Opacity", 36}, BlockMember{"SceneBlendedFragment", "Material", "HasHoles", 40},
         // CopyConstants (SceneCopies.cpp).
         BlockMember{"CopyInstances", "PushConstants", "Origin", 0}, BlockMember{"CopyInstances", "PushConstants", "Alpha", 12},
         BlockMember{"CopyInstances", "PushConstants", "Scale", 16}, BlockMember{"CopyInstances", "PushConstants", "FirstPlace", 20},

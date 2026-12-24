@@ -224,6 +224,16 @@ const int BlurImageBinding = TextureDiffuseBinding;
 const int ViewLightBinding = TextureDiffuseBinding;
 
 /**
+ * \brief The light of the blended surfaces of a view, added up. It shares its number with the colors of a material.
+ */
+const int BlendedLightBinding = TextureDiffuseBinding;
+
+/**
+ * \brief What that light is divided by. It shares its number with the specular colors of a material.
+ */
+const int BlendedWeightBinding = TextureSpecularBinding;
+
+/**
  * \brief The colors of the meshes that the culling view shows. It shares its number with the colors of a material.
  */
 const int CullingMaskBinding = TextureDiffuseBinding;

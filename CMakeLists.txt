@@ -172,8 +172,9 @@ set(COMPUTE_SHADERS Particles/ParticleConstraints Particles/ParticleRegions Part
         Particles/ParticleContactVelocities Particles/ParticleCarry Particles/ParticleAnchors Particles/ParticleIntegrate Particles/ParticleVelocities
         Particles/ClothVertices Particles/RopeVertices Scene/CullInstances Scene/CopyInstances)
 set(VERTEX_SHADERS Scene/SceneVertex Scene/ShadowVertex Scene/ShadowHolesVertex Scene/PickingVertex Debug/LineVertex Debug/ParticleLinesVertex Screen/FullScreenVertex)
-set(FRAGMENT_SHADERS Scene/SceneFragment Scene/EmptyFragment Scene/ShadowHolesFragment Scene/PickingFragment Debug/LineFragment Debug/CullingMaskFragment
-        Debug/CullingOverlayFragment Screen/GaussianBlurFragment Screen/ToneMappingFragment)
+set(FRAGMENT_SHADERS Scene/SceneFragment Scene/SceneBlendedFragment Scene/EmptyFragment Scene/ShadowHolesFragment Scene/PickingFragment Debug/LineFragment Debug/CullingMaskFragment
+        Debug/CullingOverlayFragment Screen/GaussianBlurFragment Screen/ToneMappingFragment
+        Screen/BlendedLayersFragment)
 foreach(stageName compute vertex fragment)
     string(TOUPPER ${stageName} stageUpper)
     foreach(shaderFile ${${stageUpper}_SHADERS})

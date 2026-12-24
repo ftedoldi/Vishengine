@@ -472,6 +472,48 @@ TEST_F(ModelLoaderTest, MaterialsWithoutTexturesUseTheirColor) {
     EXPECT_FALSE(material.TextureNormal);
 }
 
+TEST_F(ModelLoaderTest, AMaterialIsBlendedWhenTheModelSaysSo) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Glass", "mesh": 0}, {"name": "Wall", "mesh": 1}, {"name": "Solid", "mesh": 2})",
+                        .RootNodes = "0, 1, 2",
+                        .Meshes = {{0}, {1}, {2}},
+                        .Materials = R"({"pbrMetallicRoughness": {"baseColorFactor": [0.25, 0.5, 0.75, 0.4]}, "alphaMode": "BLEND"},
+                                         {"pbrMetallicRoughness": {"baseColorFactor": [0.25, 0.5, 0.75, 0.5]}},
+                                         {"pbrMetallicRoughness": {"baseColorFactor": [1, 0.5, 0.75, 1]}, "alphaMode": "BLEND"})"}));
+    EXPECT_TRUE(MaterialOf("Glass").IsBlended);
+    EXPECT_FLOAT_EQ(MaterialOf("Glass").ColorDiffuse.a, 0.4f);
+    EXPECT_FLOAT_EQ(MaterialOf("Glass").Opacity, 1.f) << "it is in the color already";
+    EXPECT_FALSE(MaterialOf("Wall").IsBlended) << "its alpha does not count, when the model says nothing";
+    EXPECT_FALSE(MaterialOf("Solid").IsBlended) << "nothing is seen through it";
+}
+
+TEST_F(ModelLoaderTest, ATextureIsBlendedOnlyIfMuchOfItIsTranslucent) {
+    constexpr const char* blended{R"({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}, "alphaMode": "BLEND"})"};
+    const auto import{[&](const std::vector<Color>& texels, const char* const material) -> MaterialAsset {
+        Registry.clear();
+        Directory.Write("image.bmp", TestAssets::MakeBmp(4, 4, texels, true));
+        EXPECT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})", .Materials = material, .ImageUri = "image.bmp"}));
+        return MaterialOf("Quad");
+    }};
+    // A leaf: half of it is a hole, and its edge is in between.
+    std::vector<Color> leaf(16, Color{0, 255, 0, 255});
+    std::fill_n(leaf.begin(), 8, Color{0, 0, 0, 0});
+    leaf[8].a = leaf[9].a = 128;
+    EXPECT_FALSE(import(leaf, blended).IsBlended);
+    EXPECT_TRUE(import(leaf, blended).HasHoles);
+
+    EXPECT_FALSE(import(leaf, TexturedMaterial).HasHoles) << "an opaque material: its alpha is not one";
+    EXPECT_TRUE(import(leaf, R"({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}, "alphaMode": "MASK"})").HasHoles);
+
+    const std::vector glass(16, Color{0, 0, 255, 100});
+    EXPECT_TRUE(import(glass, blended).IsBlended);
+    EXPECT_FLOAT_EQ(import(glass, blended).Opacity, 1.f);
+    EXPECT_FALSE(import(glass, TexturedMaterial).IsBlended) << "the model does not ask for it";
+    const auto faint{import(std::vector(16, Color{0, 0, 255, 255}),
+                            R"({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "baseColorFactor": [1, 1, 1, 0.5]}, "alphaMode": "BLEND"})")};
+    EXPECT_TRUE(faint.IsBlended);
+    EXPECT_FLOAT_EQ(faint.Opacity, 0.5f);
+}
+
 TEST_F(ModelLoaderTest, AMaterialIsSeenFromBothSidesWhenTheModelSaysSo) {
     ASSERT_TRUE(Import({.Nodes = R"({"name": "Sheet", "mesh": 0}, {"name": "Wall", "mesh": 1})",
                         .RootNodes = "0, 1",

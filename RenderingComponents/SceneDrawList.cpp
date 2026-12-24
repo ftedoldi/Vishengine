@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <iterator>
 #include <map>
-#include <utility>
+#include <tuple>
 
 namespace {
 
@@ -19,8 +19,8 @@ void SetBounds(DrawableInfo& info, const MeshAsset& mesh) {
     info.BoundsExtent = glm::vec4{mesh.Bounds.GetExtent(), 0.f};
 }
 
-// The IDs of the drawables that can be drawn, grouped by material: the ones with holes last, and in both the two-sided ones after the
-// others, so that what draws without textures changes the face culling only once.
+// The IDs of the drawables that can be drawn, grouped by material: the ones that are blended last, before them the ones with holes, and in each the
+// two-sided ones after the others, so that what draws without textures changes the face culling only once.
 std::vector<std::vector<uint32_t>> GroupByMaterial(const std::span<const Drawable> drawables, const MeshStore& meshes, const MaterialStore& materials) {
     std::map<Handle<MaterialAsset>, std::size_t> groupIndices{};
     std::vector<std::vector<uint32_t>> groups{};
@@ -37,7 +37,7 @@ std::vector<std::vector<uint32_t>> GroupByMaterial(const std::span<const Drawabl
     }
     std::ranges::stable_sort(groups, {}, [&](const std::vector<uint32_t>& group) {
         const MaterialAsset& material{*materials.Get(drawables[group.front()].Key.Material)};
-        return std::pair{material.HasHoles, material.IsTwoSided};
+        return std::tuple{material.IsBlended, material.HasHoles, material.IsTwoSided};
     });
     return groups;
 }
@@ -99,7 +99,9 @@ void SceneDrawList::UpdateMaterials(const MaterialStore& materials) {
         return MaterialData{.DiffuseColor = material.ColorDiffuse,
                             .SpecularColor = material.ColorSpecular,
                             .HasTextureDiffuse = material.TextureDiffuse ? 1u : 0u,
-                            .HasTextureSpecular = material.TextureSpecular ? 1u : 0u};
+                            .HasTextureSpecular = material.TextureSpecular ? 1u : 0u,
+                            .Opacity = material.Opacity,
+                            .HasHoles = material.HasHoles ? 1u : 0u};
     });
     if (!data.empty()) {
         _materialBuffer.SetData(data);

@@ -484,9 +484,13 @@ TEST_F(RenderPipelineTest, DestroyedMeshesDisappear) {
 // Materials
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(RenderPipelineTest, TransparentFragmentsAreDiscarded) {
+TEST_F(RenderPipelineTest, NothingIsDrawnInTheHolesOfAMaterial) {
     AddAmbientLight();
-    AddQuad(glm::vec4{1.f, 0.f, 0.f, 0.05f}, {0.f, 0.f, -2.f});
+    constexpr glm::vec4 color{1.f, 0.f, 0.f, 0.05f};
+    const auto quad{MakeQuadMesh(color)};
+    AddInstance(quad, Transform{{0.f, 0.f, -2.f}});
+    EXPECT_EQ(Render().Center().R, 255) << "the alpha of a material without holes does not count";
+    Assets->Materials.Update(quad.Look.Value, {.ColorDiffuse = color, .HasHoles = true});
     EXPECT_TRUE(IsBackground(Render().Center()));
 }
 
@@ -954,7 +958,7 @@ TEST_F(ShadowTest, LightPassesThroughTheHolesOfATexture) {
     std::ranges::fill(texels | std::views::drop(16), TestAssets::Color{255, 255, 255, 255});
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("leaf.bmp", TestAssets::MakeBmp(32, 1, texels, true)))};
-    ASSERT_TRUE(Assets->Textures.Get(texture)->HasHoles());
+    ASSERT_TRUE(Assets->Textures.Get(texture)->GetAlpha().HasHoles);
     const auto occluder{MakeQuadMesh(White)};
     AddInstance(occluder, Transform{{-5.f, 0.f, -5.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 3.f});
     const auto countShadow{[this] { return Render().Count([](const Pixel& pixel) { return pixel.R < 10; }); }};
@@ -962,6 +966,14 @@ TEST_F(ShadowTest, LightPassesThroughTheHolesOfATexture) {
     Assets->Materials.Update(occluder.Look.Value, {.TextureDiffuse = texture, .HasHoles = true});
     const auto half{countShadow()};
     EXPECT_NEAR(half, 0.5 * whole, 0.1 * whole);
+}
+
+TEST_F(ShadowTest, WhatIsBlendedCastsNoShadow) {
+    const auto occluder{MakeQuadMesh(White)};
+    AddInstance(occluder, Transform{{-5.f, 0.f, -5.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 1.5f});
+    ASSERT_LT(Render().Center().R, 10);
+    Assets->Materials.Update(occluder.Look.Value, {.ColorDiffuse = White, .IsBlended = true});
+    EXPECT_NEAR(Render().Center().R, Lit, 4);
 }
 
 TEST_F(ShadowTest, TheShadowOfAThingBeginsWhereItTouches) {
@@ -1395,10 +1407,10 @@ TEST_F(RenderPipelineTest, TransparentPartsAreNotPicked) {
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(4, 1, {{255, 0, 0, 255}, {255, 0, 0, 255}, {255, 0, 0, 0}, {255, 0, 0, 0}}, true)))};
     const auto mesh{MakeQuadMesh(White)};
-    Assets->Materials.Update(mesh.Look.Value, MaterialAsset{.TextureDiffuse = texture});
+    Assets->Materials.Update(mesh.Look.Value, MaterialAsset{.TextureDiffuse = texture, .HasHoles = true});
     const auto leaf{AddInstance(mesh, Transform{{0.f, 0.f, -1.f}})};
     const auto behind{AddQuad(Green, {0.f, 0.f, -2.f}, 2.f)};
-    AddQuad({1.f, 1.f, 1.f, 0.f}, {0.f, 0.f, -0.5f});
+    AddInstance({mesh.Shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{1.f, 1.f, 1.f, 0.f}, .HasHoles = true})}}, Transform{{0.f, 0.f, -0.5f}});
     RenderFrame();
     EXPECT_EQ(PickEntity(16, 32), leaf);
     EXPECT_EQ(PickEntity(48, 32), behind);
@@ -1451,7 +1463,7 @@ TEST_F(RenderPipelineTest, PickingSeesTheSameMipmapsAsTheImage) {
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(128, 128, texels, true)))};
     const auto mesh{MakeQuadMesh(White)};
-    Assets->Materials.Update(mesh.Look.Value, MaterialAsset{.TextureDiffuse = texture});
+    Assets->Materials.Update(mesh.Look.Value, MaterialAsset{.TextureDiffuse = texture, .HasHoles = true});
     // 32 x 32 pixels.
     AddInstance(mesh, Transform{{0.f, 0.f, -2.f}});
     const auto image{Render()};
@@ -1492,6 +1504,110 @@ TEST_F(RenderPipelineTest, PickingMatchesTheImageInEveryPixel) {
     }
     // Only the pixels whose center is almost exactly on an edge can differ.
     EXPECT_LE(different, 4);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Blended surfaces
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class BlendingTest : public RenderPipelineTest {
+protected:
+    void SetUp() override {
+        RenderPipelineTest::SetUp();
+        if (!IsSkipped()) {
+            // The light of a surface is its color.
+            Sun = AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f}, glm::vec3{0.f});
+        }
+    }
+
+    entt::entity AddBlended(const glm::vec3 color, const float alpha, const glm::vec3 position, const float scale = 1.f) {
+        const TestDrawable drawable{MakeQuadMesh(White).Shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{color, alpha}, .IsBlended = true})}};
+        return AddInstance(drawable, Transform{position, glm::quat{0.f, 0.f, 0.f, 1.f}, scale});
+    }
+
+    entt::entity Sun{};
+};
+
+}
+
+TEST_F(BlendingTest, ASurfaceHidesAsMuchAsItsAlpha) {
+    AddBlended({1.f, 0.f, 0.f}, 0.25f, {0.f, 0.f, -4.f});
+    const auto image{Render()};
+    EXPECT_NEAR(image.Center().R, PixelOf(0.25f), 2);
+    EXPECT_EQ(image.Center().G, 0);
+    EXPECT_NEAR(image.Center().B, PixelOf(0.75f), 2) << "the background";
+    EXPECT_TRUE(IsBackground(image.At(4, 4)));
+}
+
+TEST_F(BlendingTest, WhatIsSolidIsSeenBehindAndHidesInFront) {
+    AddBlended({1.f, 0.f, 0.f}, 0.5f, {0.f, 0.f, -4.f});
+    const auto solid{AddQuad(Green, {0.f, 0.f, -8.f})};
+    const auto behind{Render().Center()};
+    EXPECT_NEAR(behind.R, PixelOf(0.5f), 2);
+    EXPECT_NEAR(behind.G, PixelOf(0.5f), 2);
+    EXPECT_EQ(behind.B, 0);
+    Registry.patch<WorldTransform>(solid, [](WorldTransform& transform) { transform.Value.Position.z = -2.f; });
+    EXPECT_EQ(Render().Center(), (Pixel{0, 255, 0, 255}));
+}
+
+TEST_F(BlendingTest, TheOrderOfTheSurfacesDoesNotMatter) {
+    const auto render{[&](const bool isNearFirst) {
+        std::array surfaces{std::pair{glm::vec3{1.f, 0.f, 0.f}, -3.f}, std::pair{glm::vec3{0.f, 1.f, 0.f}, -9.f}};
+        std::vector<entt::entity> entities{};
+        for (auto i{0uz}; i < surfaces.size(); ++i) {
+            const auto& [color, z]{surfaces[isNearFirst ? i : surfaces.size() - 1 - i]};
+            entities.push_back(AddBlended(color, 0.5f, {0.f, 0.f, z}, 2.f));
+        }
+        const auto pixel{Render().Center()};
+        Registry.destroy(entities.begin(), entities.end());
+        return pixel;
+    }};
+    const auto nearFirst{render(true)};
+    const auto farFirst{render(false)};
+    EXPECT_NEAR(nearFirst.R, farFirst.R, 1);
+    EXPECT_NEAR(nearFirst.G, farFirst.G, 1);
+    // A quarter of the background is left, exactly; of the rest, the nearer surface has more.
+    EXPECT_NEAR(nearFirst.B, PixelOf(0.25f), 2);
+    EXPECT_GT(nearFirst.R, nearFirst.G + 50);
+    // Drawn one over the other they would be a half and a quarter.
+    EXPECT_NEAR(LightOf(static_cast<float>(nearFirst.R) / 255.f) + LightOf(static_cast<float>(nearFirst.G) / 255.f), 0.75f, 0.02f);
+}
+
+TEST_F(BlendingTest, FaintAndFarSurfacesKeepTheirColor) {
+    // Where the numbers of 16 bits are the smallest.
+    AddBlended({1.f, 1.f, 0.f}, 0.05f, {0.f, 0.f, -90.f}, 50.f);
+    const auto pixel{Render().Center()};
+    EXPECT_NEAR(pixel.R, PixelOf(0.05f), 3);
+    EXPECT_NEAR(pixel.B, PixelOf(0.95f), 2);
+}
+
+TEST_F(BlendingTest, SurfacesAsBrightAsAnythingStayInTheImage) {
+    Registry.get<DirectionalLight>(Sun).Intensity = 1000.f;
+    for (int i{0}; i < 30; ++i) {
+        AddBlended({1.f, 1.f, 1.f}, 0.9f, {0.f, 0.f, -0.5f - 0.01f * static_cast<float>(i)});
+    }
+    EXPECT_EQ(Render().Center(), (Pixel{255, 255, 255, 255})) << "not black: a number that is none";
+}
+
+TEST_F(BlendingTest, TheOpacityCountsWithTheAlphaOfTheTexture) {
+    const TempDirectory directory{};
+    // Of 60% everywhere: 153 of 255.
+    const auto texture{Assets->Textures.Load(directory.Write("glass.bmp", TestAssets::MakeBmp(4, 4, std::vector(16, TestAssets::Color{255, 0, 0, 153}), true)))};
+    ASSERT_TRUE(Assets->Textures.Get(texture)->GetAlpha().IsTranslucent);
+    const TestDrawable drawable{MakeQuadMesh(White).Shape, {Assets->Materials.Add({.TextureDiffuse = texture, .IsBlended = true, .Opacity = 0.5f})}};
+    AddInstance(drawable, Transform{{0.f, 0.f, -4.f}});
+    const auto pixel{Render().Center()};
+    EXPECT_NEAR(pixel.R, PixelOf(0.3f), 2);
+    EXPECT_NEAR(pixel.B, PixelOf(0.7f), 2);
+}
+
+TEST_F(BlendingTest, WithTheLastBlendedSurfaceItsLayerGoes) {
+    const auto surface{AddBlended({1.f, 0.f, 0.f}, 0.5f, {0.f, 0.f, -4.f})};
+    ASSERT_FALSE(IsBackground(Render().Center()));
+    Registry.destroy(surface);
+    EXPECT_EQ(Render().Count(IsBackground), ViewSize * ViewSize);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -28,6 +28,27 @@ enum class GpuTopology : uint8_t {
 };
 
 /**
+ * \brief How what is drawn goes with the colors that are there already.
+ */
+enum class GpuBlending : uint8_t {
+    /**
+     * \brief It replaces them.
+     */
+    None,
+
+    /**
+     * \brief It covers them as much as its alpha says.
+     */
+    Alpha,
+
+    /**
+     * \brief The colors add up, and the alpha that is there is multiplied by what the new one leaves: the order does not
+     *  matter.
+     */
+    Accumulate,
+};
+
+/**
  * \brief What a pipeline is run by: a draw, or a dispatch.
  */
 enum class GpuPipelineKind : uint8_t {
@@ -59,10 +80,14 @@ struct GpuGraphicsState {
     std::optional<GpuFormat> DepthFormat{};
 
     /**
-     * \brief Whether what is drawn is mixed with the colors that are there, as much as its alpha says, instead of
-     *  replacing them.
+     * \brief What becomes of the colors that are there already, in every image of colors.
      */
-    bool IsBlended{false};
+    GpuBlending Blending{GpuBlending::None};
+
+    /**
+     * \brief Whether what is drawn hides what is drawn later behind it. Otherwise it is only hidden by what is there.
+     */
+    bool WritesDepth{true};
 };
 
 /**

@@ -31,6 +31,9 @@ public:
 private:
     GpuSampler _shadowMapSampler{};
 
+    // Of the images of the blended surfaces: texel by texel.
+    GpuSampler _layerSampler{};
+
     // See Lights.glsl.
     GpuBuffer _lightBuffer;
 };

@@ -12,11 +12,17 @@
 #include <glm/glm.hpp>
 
 #include <concepts>
+#include <cstdint>
 
 /**
  * \brief What the systems that draw a layer have in common. It reads RenderTarget, ViewTransform and Projection.
  */
 namespace RenderPasses {
+
+/**
+ * \brief How many vertices the triangle of FullScreenVertex.glsl has, which covers the whole image.
+ */
+constexpr uint32_t FullScreenVertices{3};
 
 #pragma region Targets
 

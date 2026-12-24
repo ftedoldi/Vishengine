@@ -3,7 +3,6 @@
 
 // The meshes in a flat color, for the culling overlay: drawn after PickingVertex.glsl. See Docs/Rendering.md.
 
-#include "../Common/SceneConstants.h"
 #include "../Common/SceneMaterials.glsl"
 
 layout (location = 0) in vec2 TexCoord;
@@ -22,7 +21,7 @@ layout (std140, push_constant) uniform PushConstants {
 void main() {
     const Material material = materials[MaterialIndex];
     float alpha = material.HasTextureDiffuse != 0u ? texture(TextureDiffuse0, TexCoord).a : material.DiffuseColor.a;
-    if (alpha < HoleAlpha) {
+    if (IsHole(material, alpha)) {
         discard;
     }
     FragColor = vec4(Color, 1.0);

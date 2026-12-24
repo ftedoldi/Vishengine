@@ -10,6 +10,7 @@
 #include "Core/TransformUtils.h"
 #include "Platform/Paths.h"
 
+#include "assimp/GltfMaterial.h"
 #include "assimp/postprocess.h"
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
@@ -21,6 +22,7 @@
 #include <map>
 #include <optional>
 #include <ranges>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -54,6 +56,23 @@ RenderLayers ReadHiddenLayers(const aiNode* const node) {
         }
     }
     return layers;
+}
+
+// What a glTF file says of the alpha of a material: "OPAQUE", "MASK" or "BLEND". The other formats do not say it.
+std::optional<std::string> ReadAlphaMode(const aiMaterial* const material) {
+    aiString mode{};
+    return material->Get(AI_MATKEY_GLTF_ALPHAMODE, mode) == AI_SUCCESS ? std::optional<std::string>{mode.C_Str()} : std::nullopt;
+}
+
+// Whether the alpha of its texture is something else, or nothing.
+bool IsOpaque(const aiMaterial* const material) { return ReadAlphaMode(material) == "OPAQUE"; }
+
+// How much a material hides of what is behind, from 0 to 1. Nothing when the model does not ask to blend it.
+std::optional<float> ReadOpacity(const aiMaterial* const material) {
+    auto opacity{1.f};
+    material->Get(AI_MATKEY_OPACITY, opacity);
+    const auto mode{ReadAlphaMode(material)};
+    return mode == "BLEND" || (!mode && opacity < 1.f) ? std::optional{opacity} : std::nullopt;
 }
 
 // A node of a model that has meshes: the ones that have none are folded into it.
@@ -305,9 +324,14 @@ Handle<MaterialAsset> ModelLoader::_loadMaterial(const aiScene* const scene, con
     const auto isTwoSided{aiMaterial->Get(AI_MATKEY_TWOSIDED, twoSided) == AI_SUCCESS && twoSided != 0};
 
     const auto* const diffuse{_assets.Textures.Get(textureDiffuse)};
-    const auto hasHoles{diffuse && diffuse->HasHoles()};
+    const auto alpha{diffuse && !IsOpaque(aiMaterial) ? diffuse->GetAlpha() : TextureAlpha{}};
+    const auto opacity{ReadOpacity(aiMaterial)};
+    // Many models ask to blend whatever has an alpha: what is solid but for its holes hides what is behind better, and costs less.
+    const auto isBlended{opacity.has_value() && (*opacity < 1.f || alpha.IsTranslucent)};
 
-    const auto material{_assets.Materials.FindOrAdd({textureDiffuse, textureSpecular, textureNormal, diffuseColor, specularColor, isTwoSided, hasHoles})};
+    // The opacity is the alpha of the color too, which is read when there is no texture.
+    const auto material{_assets.Materials.FindOrAdd({textureDiffuse, textureSpecular, textureNormal, diffuseColor, specularColor, isTwoSided, alpha.HasHoles, isBlended,
+                                                     isBlended && textureDiffuse ? *opacity : 1.f})};
     _loadedMaterials.emplace(assimpMaterialIndex, material);
     return material;
 }

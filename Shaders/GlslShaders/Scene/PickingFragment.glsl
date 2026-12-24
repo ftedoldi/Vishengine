@@ -1,7 +1,6 @@
 #version 460 core
 #include "../Common/Bindings.h"
 
-#include "../Common/SceneConstants.h"
 #include "../Common/SceneMaterials.glsl"
 
 layout (location = 0) in vec2 TexCoord;
@@ -17,7 +16,7 @@ void main() {
     const Material material = materials[MaterialIndex];
     // The view is a pixel of the image at its real size, so the derivatives, and the mipmap level, are the same as in the image.
     float alpha = material.HasTextureDiffuse != 0u ? texture(TextureDiffuse0, TexCoord).a : material.DiffuseColor.a;
-    if (alpha < HoleAlpha) {
+    if (IsHole(material, alpha)) {
         discard;
     }
     Identifier = InstanceIndex + 1u;

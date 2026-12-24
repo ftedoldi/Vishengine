@@ -38,9 +38,21 @@ struct MaterialAsset {
     bool IsTwoSided{false};
 
     /**
-     * \brief Whether TextureDiffuse has holes, so that also the shadows have to read it: see Texture::HasHoles().
+     * \brief Whether nothing is drawn where the alpha is nearly 0, as around the leaves of a branch: see
+     *  Texture::GetAlpha(). The shadows have to read the texture too.
      */
     bool HasHoles{false};
+
+    /**
+     * \brief Whether what is behind is seen through it, as much as the alpha of its color says. It is drawn after the rest,
+     *  casts no shadow, and costs more.
+     */
+    bool IsBlended{false};
+
+    /**
+     * \brief What the alpha is multiplied by when it is blended, from 0 to 1.
+     */
+    float Opacity{1.f};
 
     bool operator==(const MaterialAsset&) const = default;
 };

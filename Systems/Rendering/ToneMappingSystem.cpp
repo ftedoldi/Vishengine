@@ -15,8 +15,6 @@
 
 namespace {
 
-constexpr uint32_t FullScreenTriangleVertices{3};
-
 // The block PushConstants of ToneMappingFragment.glsl (std140).
 struct ToneMappingConstants {
     float Exposure{};
@@ -50,7 +48,7 @@ void ToneMappingSystem::Update(const entt::registry& registry, const RenderConte
         commands.BindTexture(VE::Bindings::ViewLightBinding, framebuffer->GetColorImage(VE::ViewImages::Light), _sampler);
         commands.Use(context.Shaders.ToneMapping);
         commands.SetPushConstants(constants);
-        commands.Draw(FullScreenTriangleVertices);
+        commands.Draw(RenderPasses::FullScreenVertices);
     });
     // The next frame draws on the light: it cannot be bound then.
     commands.UnbindTexture(VE::Bindings::ViewLightBinding);

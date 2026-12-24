@@ -82,7 +82,17 @@ struct MaterialData {
      * \brief 1 when the texture is read instead of the color, 0 when there is none.
      */
     uint32_t HasTextureSpecular{};
-    std::array<uint32_t, 3> Padding{};
+
+    /**
+     * \brief What the alpha of the color is multiplied by.
+     */
+    float Opacity{1.f};
+
+    /**
+     * \brief 1 when nothing is drawn where the alpha is less than HoleAlpha, 0 when its alpha does not count.
+     */
+    uint32_t HasHoles{};
+    uint32_t Padding{};
 };
 
 /**
