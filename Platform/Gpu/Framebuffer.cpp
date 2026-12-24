@@ -14,7 +14,8 @@ namespace {
 
 GpuImage MakeImage(GpuDevice& device, const GpuFormat format, const FramebufferSpec& spec) {
     const GpuImageUsage drawnOn{VE::Formats::IsDepth(format) ? GpuImageUsage::DepthAttachment : GpuImageUsage::ColorAttachment};
-    return GpuImage{device, {.Width = static_cast<uint32_t>(spec.Width), .Height = static_cast<uint32_t>(spec.Height), .Format = format, .Usage = GpuImageUsage::Sampled | drawnOn}};
+    return GpuImage{device, {.Width = static_cast<uint32_t>(spec.Width), .Height = static_cast<uint32_t>(spec.Height), .Format = format, .Usage = GpuImageUsage::Sampled | drawnOn,
+                             .Samples = spec.Samples}};
 }
 
 }
@@ -45,11 +46,6 @@ void Framebuffer::BindWithoutClearing() const {
     _device.GetCommands().SetRenderTarget(std::span{colors}.first(_colorImages.size()), _spec.DepthFormat ? &_depthImage : nullptr);
 }
 
-void Framebuffer::BindImage(const std::size_t index) const {
-    const std::array colors{&GetColorImage(index)};
-    _device.GetCommands().SetRenderTarget(colors, _spec.DepthFormat ? &_depthImage : nullptr);
-}
-
 #pragma endregion
 
 #pragma region Getters
@@ -70,6 +66,10 @@ const GpuImage& Framebuffer::GetDepthImage() const {
 
 glm::ivec2 Framebuffer::GetSize() const {
     return {_spec.Width, _spec.Height};
+}
+
+glm::vec4 Framebuffer::GetClearColor() const {
+    return _spec.ClearColor;
 }
 
 #pragma endregion

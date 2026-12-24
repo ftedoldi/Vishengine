@@ -44,11 +44,6 @@ constexpr VkPipelineRasterizationStateCreateInfo FilledTriangles{
     .lineWidth = 1.f,
 };
 
-constexpr VkPipelineMultisampleStateCreateInfo OneSample{
-    .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-    .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
-};
-
 // What is set by the commands, so that a pipeline does for every size, and for materials of one side and of two.
 constexpr std::array DynamicStates{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE};
 
@@ -199,6 +194,11 @@ GpuPipeline GpuPipeline::Graphics(GpuDevice& device, const std::filesystem::path
         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
         .topology = ToVulkan(state.Topology),
     };
+    const VkPipelineMultisampleStateCreateInfo samples{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+        .rasterizationSamples = static_cast<VkSampleCountFlagBits>(state.Samples),
+        .alphaToCoverageEnable = state.AlphaIsCoverage ? VK_TRUE : VK_FALSE,
+    };
     const VkPipelineDepthStencilStateCreateInfo depthStencil{DescribeDepth(state.DepthFormat.has_value(), state.WritesDepth)};
     const std::vector blendAttachments(state.ColorFormats.size(), Describe(state.Blending));
     const VkPipelineColorBlendStateCreateInfo blend{
@@ -223,7 +223,7 @@ GpuPipeline GpuPipeline::Graphics(GpuDevice& device, const std::filesystem::path
         .pInputAssemblyState = &inputAssembly,
         .pViewportState = &OneViewport,
         .pRasterizationState = &FilledTriangles,
-        .pMultisampleState = &OneSample,
+        .pMultisampleState = &samples,
         .pDepthStencilState = &depthStencil,
         .pColorBlendState = &blend,
         .pDynamicState = &SetByTheCommands,

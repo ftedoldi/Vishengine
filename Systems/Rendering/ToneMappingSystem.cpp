@@ -4,7 +4,6 @@
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "RenderingComponents/RenderPasses.h"
-#include "RenderingComponents/ViewImages.h"
 #include "Resources/ImageSettings.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 
@@ -39,17 +38,24 @@ void ToneMappingSystem::Update(const entt::registry& registry, const RenderConte
     auto& commands{context.Device.GetCommands()};
     registry.view<const RenderTarget>().each([&](const RenderTarget& target) {
         const auto* const framebuffer{context.Framebuffers.Get(target.Output)};
-        if (!framebuffer || !VE::ViewImages::AreIn(*framebuffer) || !RenderPasses::IsViewpoint(registry, target.Viewpoint)) {
+        const auto* const scene{context.Targets.Find(target.Output)};
+        if (!framebuffer || !scene || !target.Layers.Contains(RenderLayer::SceneMeshes) || !RenderPasses::IsViewpoint(registry, target.Viewpoint)) {
             return;
         }
         // Without the depths: the pipeline has none.
-        const std::array shown{&framebuffer->GetColorImage(VE::ViewImages::Shown)};
+        const std::array shown{&framebuffer->GetColorImage()};
         commands.SetRenderTarget(shown, nullptr);
-        commands.BindTexture(VE::Bindings::ViewLightBinding, framebuffer->GetColorImage(VE::ViewImages::Light), _sampler);
+        commands.BindTexture(VE::Bindings::ViewLightBinding, scene->GetLight(), _sampler);
         commands.Use(context.Shaders.ToneMapping);
         commands.SetPushConstants(constants);
         commands.Draw(RenderPasses::FullScreenVertices);
+
+        // Only the depths, which were cleared to the farthest.
+        commands.SetRenderTarget({}, &framebuffer->GetDepthImage());
+        commands.BindTexture(VE::Bindings::ViewDepthBinding, scene->GetDepth(), _sampler);
+        commands.Use(context.Shaders.ViewDepth);
+        commands.Draw(RenderPasses::FullScreenVertices);
     });
-    // The next frame draws on the light: it cannot be bound then.
+    // The next frame draws on them: they cannot be bound then.
     commands.UnbindTexture(VE::Bindings::ViewLightBinding);
 }

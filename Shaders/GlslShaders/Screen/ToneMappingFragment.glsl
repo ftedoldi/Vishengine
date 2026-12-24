@@ -1,13 +1,12 @@
 #version 460 core
 #include "../Common/Bindings.h"
+#include "../Common/SceneConstants.h"
 
 // The light of a view as the image that is shown: exposed, brought to what a display can show, and encoded for it (sRGB).
 
-layout (location = 0) in vec2 TexCoords;
-
 layout (location = 0) out vec4 FragColor;
 
-layout (binding = ViewLightBinding) uniform sampler2D ViewLight;
+layout (binding = ViewLightBinding) uniform sampler2DMS ViewLight;
 
 // As ToneMappingConstants of ToneMappingSystem.cpp.
 layout (std140, push_constant) uniform PushConstants {
@@ -41,7 +40,18 @@ vec3 Encode(const vec3 color) {
     return mix(1.055 * pow(color, vec3(1.0 / 2.4)) - 0.055, 12.92 * color, lessThanEqual(color, vec3(0.0031308)));
 }
 
+// What a display can show of an amount of light.
+vec3 Show(const vec3 light) {
+    const vec3 exposed = max(light * Exposure, vec3(0.0));
+    return min(RollsOff != 0u ? RollOff(exposed) : exposed, vec3(1.0));
+}
+
 void main() {
-    const vec3 light = max(texture(ViewLight, TexCoords).rgb * Exposure, vec3(0.0));
-    FragColor = vec4(Encode(min(RollsOff != 0u ? RollOff(light) : light, vec3(1.0))), 1.0);
+    // The mean of the samples of the pixel, of what is shown and not of the light: next to a very bright one the others would not count, and
+    // the edge would have a step again.
+    vec3 shown = vec3(0.0);
+    for (int i = 0; i < int(SampleCount); ++i) {
+        shown += Show(texelFetch(ViewLight, ivec2(gl_FragCoord.xy), i).rgb);
+    }
+    FragColor = vec4(Encode(shown / float(SampleCount)), 1.0);
 }

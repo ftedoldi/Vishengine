@@ -19,6 +19,11 @@ struct RenderShaders {
     RenderShaders(GpuDevice& device, const std::filesystem::path& spirvDirectory, const std::filesystem::path& cullingShader = {});
 
     GpuPipeline Scene;
+
+    /**
+     * \brief Draws what has holes in its textures: see MaterialAsset::HasHoles.
+     */
+    GpuPipeline SceneHoles;
     GpuPipeline Shadow;
 
     /**
@@ -31,6 +36,11 @@ struct RenderShaders {
      * \brief For ToneMappingSystem: the light of a view as the image that is shown.
      */
     GpuPipeline ToneMapping;
+
+    /**
+     * \brief Gives a view the depths of its scene, for what is drawn over it.
+     */
+    GpuPipeline ViewDepth;
 
     /**
      * \brief Adds up the light of the blended surfaces, in any order: see "Transparency" in Docs/Rendering.md.

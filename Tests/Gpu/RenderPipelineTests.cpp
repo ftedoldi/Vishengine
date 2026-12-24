@@ -36,6 +36,7 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
+#include "RenderingComponents/SceneTarget.h"
 #include "RenderingComponents/ViewImages.h"
 #include "Core/EntityUtils.h"
 #include "Core/Factories/LightFactory.h"
@@ -1295,6 +1296,19 @@ TEST_F(DebugLineTest, IsDrawn) {
     EXPECT_NEAR(Render().Count(IsLine), 32, 2);
 }
 
+TEST_F(DebugLineTest, IsHiddenByWhatIsInFrontOfIt) {
+    AddAmbientLight();
+    // The line is at z = -10, across half of the view. A quad covers the middle quarter of it, tilted so that its edges are in the pixels.
+    const auto quad{AddInstance(MakeQuadMesh(Red), Transform{{0.f, 0.f, -8.f}, glm::angleAxis(glm::radians(10.f), glm::vec3{0.f, 0.f, 1.f}), 2.f})};
+    AddLine(1000.f);
+    const auto image{Render()};
+    EXPECT_EQ(image.Center(), (Pixel{255, 0, 0, 255}));
+    // Where some of the quad is in a pixel, there is no line.
+    EXPECT_NEAR(image.Count(IsLine), 16, 2);
+    Registry.patch<WorldTransform>(quad, [](WorldTransform& transform) { transform.Value.Position.z = -12.f; });
+    EXPECT_NEAR(Render().Count(IsLine), 32, 2) << "in front of it";
+}
+
 TEST_F(DebugLineTest, IsNotExposedAsTheScene) {
     Registry.ctx().get<ImageSettings>() = {.Exposure = -8.f, .Curve = ToneMapping::Neutral};
     AddLine();
@@ -1523,12 +1537,17 @@ TEST_F(RenderPipelineTest, PickingSeesTheSameMipmapsAsTheImage) {
     int different{0};
     for (int y{0}; y < ViewSize; ++y) {
         for (int x{0}; x < ViewSize; ++x) {
-            const bool isDrawn{!IsBackground(image.At(x, y))};
+            const auto pixel{image.At(x, y)};
+            // At the edges of the holes only some samples of a pixel are drawn: whether it is picked can go either way.
+            if (pixel.R > 0 && pixel.B > 0) {
+                continue;
+            }
+            const bool isDrawn{!IsBackground(pixel)};
             opaque += isDrawn ? 1 : 0;
             different += Pick(x, y).has_value() != isDrawn ? 1 : 0;
         }
     }
-    EXPECT_GT(opaque, 200);
+    EXPECT_GT(opaque, 100);
     EXPECT_LT(opaque, 824);
     EXPECT_LE(different, 10);
 }
@@ -1546,16 +1565,102 @@ TEST_F(RenderPipelineTest, PickingMatchesTheImageInEveryPixel) {
         quads.push_back(AddInstance(mesh, Transform{{offset(random) * distance, offset(random) * distance, -distance}, rotation, 1.f + distance * 0.1f}));
     }
     const auto image{Render()};
-    int different{0};
+    // At an edge the colors of the two sides are mixed: only where the pixels around are the same does the color tell the quad.
+    const auto isInside{[&](const int x, const int y) {
+        for (int near{0}; near < 9; ++near) {
+            const auto nearX{std::clamp(x + near % 3 - 1, 0, ViewSize - 1)};
+            const auto nearY{std::clamp(y + near / 3 - 1, 0, ViewSize - 1)};
+            if (image.At(nearX, nearY) != image.At(x, y)) {
+                return false;
+            }
+        }
+        return true;
+    }};
+    int compared{0};
     for (int y{0}; y < ViewSize; ++y) {
         for (int x{0}; x < ViewSize; ++x) {
-            const auto& pixel{image.At(x, y)};
-            const auto expected{IsBackground(pixel) ? entt::entity{entt::null} : quads.at(static_cast<std::size_t>((pixel.R + 3) / 6 - 1))};
-            different += PickEntity(x, y) != expected ? 1 : 0;
+            if (isInside(x, y)) {
+                const auto& pixel{image.At(x, y)};
+                const auto expected{IsBackground(pixel) ? entt::entity{entt::null} : quads.at(static_cast<std::size_t>((pixel.R + 3) / 6 - 1))};
+                EXPECT_EQ(PickEntity(x, y), expected) << x << ", " << y;
+                ++compared;
+            }
         }
     }
-    // Only the pixels whose center is almost exactly on an edge can differ.
-    EXPECT_LE(different, 4);
+    EXPECT_GT(compared, ViewSize * ViewSize / 3);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Smooth edges
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// How much of a pixel is red and not blue, as the light that is shown.
+float RedShareOf(const Pixel& pixel) { return LightOf(static_cast<float>(pixel.R) / 255.f); }
+
+// How many pixels are in each step between the background, blue, and what is red: 0 for none of the samples, 4 for all.
+std::array<int, 5> CountSteps(const PixelImage& image) {
+    std::array<int, 5> steps{};
+    for (const auto& pixel : image.Pixels) {
+        const auto step{4.f * RedShareOf(pixel)};
+        EXPECT_NEAR(step, std::round(step), 0.1f);
+        EXPECT_NEAR(RedShareOf(pixel) + LightOf(static_cast<float>(pixel.B) / 255.f), 1.f, 0.02f) << "nothing is lost";
+        ++steps[static_cast<std::size_t>(std::round(step))];
+    }
+    return steps;
+}
+
+}
+
+TEST_F(RenderPipelineTest, TheEdgesOfAMeshAreSmooth) {
+    AddAmbientLight();
+    // Tilted by 10 degrees: its edges cross the pixels at every height.
+    AddInstance(MakeQuadMesh(Red), Transform{{0.f, 0.f, -2.f}, glm::angleAxis(glm::radians(10.f), glm::vec3{0.f, 0.f, 1.f})});
+    const auto steps{CountSteps(Render())};
+    for (const auto step : {1, 2, 3}) {
+        EXPECT_GT(steps[static_cast<std::size_t>(step)], 10) << step;
+    }
+    EXPECT_GT(steps[4], 800) << "inside it is what it was";
+}
+
+TEST_F(RenderPipelineTest, TheEdgesOfWhatIsVeryBrightAreSmoothToo) {
+    // A hundred times as bright as white. A mean of the light would be white with a single sample.
+    Registry.get<DirectionalLight>(AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f}, glm::vec3{0.f})).Intensity = 100.f;
+    AddInstance(MakeQuadMesh(Red), Transform{{0.f, 0.f, -2.f}, glm::angleAxis(glm::radians(10.f), glm::vec3{0.f, 0.f, 1.f})});
+    const auto steps{CountSteps(Render())};
+    for (const auto step : {1, 2, 3}) {
+        EXPECT_GT(steps[static_cast<std::size_t>(step)], 10) << step;
+    }
+}
+
+TEST_F(RenderPipelineTest, TheEdgesOfTheHolesOfATextureAreSmooth) {
+    AddAmbientLight();
+    // Half of it is a hole, whose edge is tilted with the mesh.
+    std::vector<TestAssets::Color> texels(16, TestAssets::Color{255, 0, 0, 0});
+    std::ranges::fill(texels | std::views::drop(8), TestAssets::Color{255, 0, 0, 255});
+    const TempDirectory directory{};
+    const auto texture{Assets->Textures.Load(directory.Write("leaf.bmp", TestAssets::MakeBmp(16, 1, texels, true)))};
+    const TestDrawable leaf{MakeQuadMesh(White).Shape, {Assets->Materials.Add({.TextureDiffuse = texture, .HasHoles = true})}};
+    // Larger than the view: the only edge in it is the one of the hole.
+    AddInstance(leaf, Transform{{0.f, 0.f, -2.f}, glm::angleAxis(glm::radians(10.f), glm::vec3{0.f, 0.f, 1.f}), 4.f});
+    const auto steps{CountSteps(Render())};
+    EXPECT_GT(steps[1] + steps[2] + steps[3], 20);
+    EXPECT_LT(steps[1] + steps[2] + steps[3], 300) << "only at the edge";
+    EXPECT_GT(steps[0], 1000);
+    EXPECT_GT(steps[4], 1000);
+}
+
+TEST_F(RenderPipelineTest, TheImagesOfTheBlendedSurfacesAreMadeWhenTheyAreNeeded) {
+    SceneTarget target{Device(), {ViewSize, ViewSize}, glm::vec4{0.f}};
+    EXPECT_EQ(target.GetLight().GetWidth(), static_cast<uint32_t>(ViewSize));
+    EXPECT_EQ(target.GetBlendedLight().GetWidth(), 1u);
+    target.BindBlended();
+    EXPECT_EQ(target.GetBlendedLight().GetWidth(), static_cast<uint32_t>(ViewSize));
+    target.Resize({2 * ViewSize, ViewSize});
+    target.BindBlended();
+    EXPECT_EQ(target.GetBlendedWeight().GetWidth(), 2u * static_cast<uint32_t>(ViewSize));
+    EXPECT_EQ(target.GetDepth().GetWidth(), 2u * static_cast<uint32_t>(ViewSize));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

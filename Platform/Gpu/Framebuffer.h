@@ -45,6 +45,11 @@ struct FramebufferSpec {
      * \brief Whether the framebuffer can be resized. False for a size that stays, such as the one of a shadow map.
      */
     bool ResizableWithViewport{true};
+
+    /**
+     * \brief How many samples each texel of the images has: 1 or 4, as GpuImageSpec::Samples.
+     */
+    uint32_t Samples{1};
 };
 
 /**
@@ -80,12 +85,6 @@ public:
      */
     void BindWithoutClearing() const;
 
-    /**
-     * \brief Makes the next draws go on one of the images of colors, over what is already there, with the depths.
-     * \param index The place of the image among the formats of colors of the spec.
-     */
-    void BindImage(std::size_t index) const;
-
 #pragma endregion
 
 #pragma region Getters
@@ -114,6 +113,12 @@ public:
      * \return The width and the height, in texels.
      */
     [[nodiscard]] glm::ivec2 GetSize() const;
+
+    /**
+     * \brief Tells what the images of colors are cleared to.
+     * \return The color, as the description says.
+     */
+    [[nodiscard]] glm::vec4 GetClearColor() const;
 
 #pragma endregion
 

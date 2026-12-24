@@ -1,0 +1,76 @@
+#pragma once
+
+#include "Platform/Gpu/Framebuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuImage.h"
+
+#include <glm/vec2.hpp>
+#include <glm/vec4.hpp>
+
+/**
+ * \brief What the scene of a view is drawn on before it becomes an image: light, linear and as bright as it is, with
+ *  VE::Scene::SampleCount samples for each texel so that the edges are smooth.
+ */
+class SceneTarget {
+public:
+    /**
+     * \brief Makes the images of a view.
+     * \param device The GPU device. It outlives the target.
+     * \param size The width and the height of the view, in texels.
+     * \param background The light where nothing is drawn.
+     */
+    SceneTarget(GpuDevice& device, glm::ivec2 size, glm::vec4 background);
+
+    /**
+     * \brief Makes the images as large as the view. Nothing happens when they are.
+     * \param size The width and the height of the view, in texels.
+     */
+    void Resize(glm::ivec2 size);
+
+    /**
+     * \brief Makes the next draws be on the light of the scene, cleared to the background.
+     */
+    void Bind() const;
+
+    /**
+     * \brief Makes the next draws be where the blended surfaces add up, with nothing there, behind what is drawn already.
+     *  The images are made the first time: see "Transparency" in Docs/Rendering.md.
+     */
+    void BindBlended();
+
+#pragma region Getters
+
+    /**
+     * \brief Gives the light of the scene.
+     * \return The image, whose texels have several samples.
+     */
+    [[nodiscard]] const GpuImage& GetLight() const;
+
+    /**
+     * \brief Gives the depths of the scene.
+     * \return The image, whose texels have several samples.
+     */
+    [[nodiscard]] const GpuImage& GetDepth() const;
+
+    /**
+     * \brief Gives the light of the blended surfaces, added up. Its alpha is how much of what is behind them is seen.
+     * \return The image, whose texels have several samples. It means something only after BindBlended().
+     */
+    [[nodiscard]] const GpuImage& GetBlendedLight() const;
+
+    /**
+     * \brief Gives what the light of the blended surfaces is to be divided by.
+     * \return The image, whose texels have several samples. It means something only after BindBlended().
+     */
+    [[nodiscard]] const GpuImage& GetBlendedWeight() const;
+
+#pragma endregion
+
+private:
+    GpuDevice& _device;
+
+    Framebuffer _lit;
+
+    // Of a texel until something is blended. Its depths are the ones of the other.
+    Framebuffer _blended;
+};

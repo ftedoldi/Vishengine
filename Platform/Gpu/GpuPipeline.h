@@ -88,6 +88,17 @@ struct GpuGraphicsState {
      * \brief Whether what is drawn hides what is drawn later behind it. Otherwise it is only hidden by what is there.
      */
     bool WritesDepth{true};
+
+    /**
+     * \brief How many samples each texel of the images has, as GpuImageSpec::Samples.
+     */
+    uint32_t Samples{1};
+
+    /**
+     * \brief Whether the alpha says how many samples of a texel are drawn, so that what a texture cuts out has smooth edges
+     *  too.
+     */
+    bool AlphaIsCoverage{false};
 };
 
 /**

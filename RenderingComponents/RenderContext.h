@@ -6,6 +6,7 @@
 #include "FramebufferStore.h"
 #include "GpuScene.h"
 #include "RenderShaders.h"
+#include "SceneTargets.h"
 
 /**
  * \brief What the rendering systems share on the GPU. What it knows of the scene comes from the registry.
@@ -19,4 +20,6 @@ struct RenderContext {
     GpuScene Scene;
 
     CameraBuffer Camera;
+
+    SceneTargets Targets;
 };

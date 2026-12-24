@@ -87,7 +87,8 @@ public:
     void DrawBatches(const BindTextures& bindTextures) const;
 
     /**
-     * \brief Draws what of the view that is bound is not blended, with the pipeline in use, a batch after the other.
+     * \brief Draws what of the view that is bound hides all that is behind it, neither blended nor with holes, with the
+     *  pipeline in use, a batch after the other.
      * \tparam BindTextures A callable that takes a material.
      * \param bindTextures Called before each batch with its material, to bind the textures.
      */
@@ -103,7 +104,7 @@ public:
     void DrawBlended(const BindTextures& bindTextures) const;
 
     /**
-     * \brief Draws what of the view that is bound casts shadows with holes, with the pipeline in use, a batch after the
+     * \brief Draws what of the view that is bound has holes and is not blended, with the pipeline in use, a batch after the
      *  other.
      * \tparam BindTextures A callable that takes a material.
      * \param bindTextures Called before each batch with its material, to bind the textures.
@@ -112,8 +113,7 @@ public:
     void DrawHoles(const BindTextures& bindTextures) const;
 
     /**
-     * \brief Draws what of the view that is bound casts shadows without holes, with the pipeline in use, which needs no
-     *  textures.
+     * \brief Draws the same as DrawSolid(), with a pipeline that needs no textures: with fewer calls.
      */
     void DrawWithoutHoles() const;
 
@@ -257,7 +257,7 @@ void GpuScene::DrawBatches(const BindTextures& bindTextures) const {
 
 template<std::invocable<const MaterialAsset&> BindTextures>
 void GpuScene::DrawSolid(const BindTextures& bindTextures) const {
-    _drawBatches([](const MaterialAsset& material) { return !material.IsBlended; }, bindTextures);
+    _drawBatches([](const MaterialAsset& material) { return !material.IsBlended && !material.HasHoles; }, bindTextures);
 }
 
 template<std::invocable<const MaterialAsset&> BindTextures>

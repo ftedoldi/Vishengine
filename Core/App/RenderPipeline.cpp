@@ -2,6 +2,7 @@
 
 #include "Platform/Profiler.h"
 #include "RenderingComponents/CameraBuffer.h"
+#include "RenderingComponents/SceneTargets.h"
 #include "ScopedTimer.h"
 #include "Systems/Rendering/FramebufferSystem.h"
 #include "Systems/Rendering/ShadowPassSystem.h"
@@ -11,7 +12,7 @@ RenderPipeline::RenderPipeline(entt::registry& registry,
                                const AssetLibrary& assets,
                                const RenderShaders& shaders,
                                FramebufferStore& framebuffers)
-    : _context{device, assets, shaders, framebuffers, {registry, device, assets.Meshes, assets.Materials}, CameraBuffer{device}},
+    : _context{device, assets, shaders, framebuffers, {registry, device, assets.Meshes, assets.Materials}, CameraBuffer{device}, SceneTargets{device}},
       _scenePassSystem{device},
       _toneMappingSystem{device},
       _debugPipeline{device, shaders},

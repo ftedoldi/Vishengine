@@ -41,6 +41,12 @@ struct GpuImageSpec {
     uint32_t MipLevels{1};
 
     GpuImageUsage Usage{GpuImageUsage::Sampled};
+
+    /**
+     * \brief How many samples each texel has: 1, or 4 for an image that is drawn on and whose edges are to be smooth. Then it
+     *  has one level.
+     */
+    uint32_t Samples{1};
 };
 
 /**

@@ -92,7 +92,7 @@ UniqueImage MakeImage(const VmaAllocator allocator, const GpuImageSpec& spec) {
         .extent = {spec.Width, spec.Height, 1},
         .mipLevels = spec.MipLevels,
         .arrayLayers = 1,
-        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .samples = static_cast<VkSampleCountFlagBits>(spec.Samples),
         .tiling = VK_IMAGE_TILING_OPTIMAL,
         .usage = ToVulkan(spec.Usage),
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,

@@ -14,7 +14,7 @@
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "RenderingComponents/RenderPasses.h"
-#include "RenderingComponents/ViewImages.h"
+#include "RenderingComponents/SceneTarget.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 
@@ -188,21 +188,17 @@ void SetupLighting(const GpuBuffer& lightBuffer, const Transform& viewTransform,
 }
 
 // What is blended, over the rest that is drawn already: see "Transparency" in Docs/Rendering.md.
-void DrawBlended(const RenderContext& context, const Framebuffer& framebuffer, const GpuSampler sampler) {
+void DrawBlended(const RenderContext& context, SceneTarget& target, const GpuSampler sampler) {
     auto& commands{context.Device.GetCommands()};
-    const auto& light{framebuffer.GetColorImage(VE::ViewImages::BlendedLight)};
-    const auto& weight{framebuffer.GetColorImage(VE::ViewImages::BlendedWeight)};
-    // Behind what is solid it is not seen. With no surface, all of what is behind is.
-    const std::array layers{&light, &weight};
-    commands.SetRenderTarget(layers, &framebuffer.GetDepthImage());
-    commands.ClearRenderTarget({.Color = glm::vec4{0.f, 0.f, 0.f, 1.f}});
+    target.BindBlended();
     commands.Use(context.Shaders.SceneBlended);
     context.Scene.DrawBlended([&](const MaterialAsset& material) { BindTextures(commands, material, context.Assets.Textures); });
 
-    const std::array result{&framebuffer.GetColorImage(VE::ViewImages::Light)};
+    // Without the depths: the pipeline has none.
+    const std::array result{&target.GetLight()};
     commands.SetRenderTarget(result, nullptr);
-    commands.BindTexture(VE::Bindings::BlendedLightBinding, light, sampler);
-    commands.BindTexture(VE::Bindings::BlendedWeightBinding, weight, sampler);
+    commands.BindTexture(VE::Bindings::BlendedLightBinding, target.GetBlendedLight(), sampler);
+    commands.BindTexture(VE::Bindings::BlendedWeightBinding, target.GetBlendedWeight(), sampler);
     commands.Use(context.Shaders.BlendedLayers);
     commands.Draw(RenderPasses::FullScreenVertices);
     // The next view is drawn on them: they cannot be bound then.
@@ -232,17 +228,22 @@ void ScenePassSystem::Update(const entt::registry& registry, RenderContext& cont
     auto& commands{context.Device.GetCommands()};
     RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const entt::entity entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
         RenderPasses::CullAndBind(registry, context, target, RenderLayer::SceneMeshes);
-        commands.Use(context.Shaders.Scene);
+        // Not null: the pass is made only for a target that has it.
+        auto& sceneTarget{context.Targets.Prepare(target.Output, *context.Framebuffers.Get(target.Output))};
+        sceneTarget.Bind();
         context.Camera.Set(viewTransform, projectionMatrix);
         if (registry.all_of<LitPassTag>(entity)) {
             SetupLighting(_lightBuffer, viewTransform, _shadowMapSampler, context, registry);
         }
         commands.BindUniformBuffer(VE::Bindings::LightsBinding, _lightBuffer);
 
-        context.Scene.DrawSolid([&](const MaterialAsset& material) { BindTextures(commands, material, context.Assets.Textures); });
-        // Not null: the pass is made only for a target that has it.
-        if (const auto& framebuffer{*context.Framebuffers.Get(target.Output)}; context.Scene.HasBlended() && VE::ViewImages::AreIn(framebuffer)) {
-            DrawBlended(context, framebuffer, _layerSampler);
+        const auto bindTextures{[&](const MaterialAsset& material) { BindTextures(commands, material, context.Assets.Textures); }};
+        commands.Use(context.Shaders.Scene);
+        context.Scene.DrawSolid(bindTextures);
+        commands.Use(context.Shaders.SceneHoles);
+        context.Scene.DrawHoles(bindTextures);
+        if (context.Scene.HasBlended()) {
+            DrawBlended(context, sceneTarget, _layerSampler);
         }
     });
 }

@@ -7,8 +7,8 @@
 #include <entt/entt.hpp>
 
 /**
- * \brief Makes the image that is shown from the light of each view, as ImageSettings says. It runs after the light is
- *  drawn, and before what is drawn over the image.
+ * \brief Makes the image that is shown from the light of each view, as ImageSettings says, and gives it the depths of the
+ *  scene. It runs after the light is drawn, and before what is drawn over the image.
  */
 // reads: RenderTarget, ViewTransform, Projection, ImageSettings (resource)
 // writes: Framebuffer (GPU)

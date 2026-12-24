@@ -29,7 +29,9 @@ constexpr std::array PresentationExtensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 #pragma region Features
 
 // The features that the engine needs, by the struct that has them: what a GPU must have, and what its device is asked for.
-constexpr std::array CoreFeatures{&VkPhysicalDeviceFeatures::multiDrawIndirect, &VkPhysicalDeviceFeatures::drawIndirectFirstInstance};
+// sampleRateShading: a shader that runs for each sample of a texel.
+constexpr std::array CoreFeatures{&VkPhysicalDeviceFeatures::multiDrawIndirect, &VkPhysicalDeviceFeatures::drawIndirectFirstInstance,
+                                  &VkPhysicalDeviceFeatures::sampleRateShading};
 
 constexpr std::array Vulkan12Features{&VkPhysicalDeviceVulkan12Features::timelineSemaphore};
 

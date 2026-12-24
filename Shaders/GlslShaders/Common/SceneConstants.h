@@ -44,6 +44,12 @@ constexpr uint32_t ShadowMapSize = 2048;
 constexpr float ShadowFade = 0.1f;
 
 /**
+ * \brief How many samples each texel has where the scene is drawn: the edges have as many steps between one side and the
+ *  other.
+ */
+constexpr uint32_t SampleCount = 4;
+
+/**
  * \brief The texels of a material with less alpha than this are holes: nothing is drawn there.
  */
 constexpr float HoleAlpha = 0.1f;

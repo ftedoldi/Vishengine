@@ -18,7 +18,7 @@ An entity is drawn when it has a `Mesh`, a `Material` and a `WorldTransform`. A 
 | 2 | `GpuScene::Update` | What changed in the registry goes to the GPU |
 | 3 | `ShadowPassSystem` | Draws the depth of the scene as the light that casts shadows sees it |
 | 4 | `ScenePassSystem` | Draws the scene with its materials and its lights: the result is light, not colors yet |
-| 5 | `ToneMappingSystem` | Makes the image that is shown from the light |
+| 5 | `ToneMappingSystem` | Makes the image that is shown from the light, with smooth edges |
 | 6 | `DebugPipeline` | Draws the debug layers over the image |
 | 7 | `MeshPickSystem` | Finds the mesh in a pixel, when somebody asked |
 
@@ -103,7 +103,19 @@ numbers for the dark ones. Light can only be added and multiplied when it is not
 colors as they are up to 80% of white, and rolls off the brighter ones without changing their hue. `ToneMapping::None`
 cuts them. The debug layers are drawn after it, so their colors never change.
 
-The framebuffer of a view has both images: `VE::ViewImages` says which is which.
+### Smooth edges
+
+A pixel with one color is all inside a shape or all outside, so an edge is a row of steps, which crawl when the camera
+moves. So the scene is drawn with four **samples** in each pixel (multisampling): each keeps what covers it, while the
+light is still computed once for each surface in a pixel.
+
+- The renderer keeps a `SceneTarget` for each view: the light and the depths of the scene, with four samples. The
+  framebuffer of the view only has what is shown.
+- `ToneMappingSystem` makes one pixel of the four samples. It finds what each sample *shows* and then takes the mean: a mean
+  of the light would be as bright as the brightest sample, and beside a lamp the steps would be back.
+- What a texture cuts out has no edge that the GPU knows. Its alpha says how many of the samples are drawn
+  (`SceneHolesFragment.glsl`).
+- The debug layers are drawn over the image, with one sample.
 
 ### Picking
 
@@ -204,12 +216,14 @@ give its resources a number in `Bindings.h`, and make its pipeline (`RenderShade
   layer covers the whole map. Halving `VE::Scene::ShadowMapSize` makes them about three times as fast, and coarser.
 - The color of several blended surfaces in the same pixel is a mean, not what each would let through: it is wrong the most
   for surfaces of different colors that are solid, or close to each other. Nothing refracts.
+- Four samples cost little in a scene of large shapes, and much where many small triangles lie one behind the other: a dense
+  view of a city went from 14 to 21 ms.
 - There is one queue: compute work does not run beside the drawing, and the commands are recorded in one thread.
 
 ## Sources
 
-- T. Akenine-Möller and others, *Real-Time Rendering*, 4th edition, 2018: display encoding (5.6), tone mapping (8.2.2),
-  shadow maps and cascades (7.4), filtering them (7.5).
+- T. Akenine-Möller and others, *Real-Time Rendering*, 4th edition, 2018: multisampling (5.4.2), display encoding
+  (5.6), alpha to coverage (6.6), shadow maps and cascades (7.4), filtering them (7.5), tone mapping (8.2.2).
 - M. McGuire and L. Bavoil, [*Weighted Blended Order-Independent Transparency*](https://jcgt.org/published/0002/02/09/), 2013:
   the transparency, and its weight (equation 8).
 - M. Pettineo, [*A Sampling of Shadow Techniques*](https://therealmjp.github.io/posts/shadow-maps/), 2013, and its sample:

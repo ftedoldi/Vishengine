@@ -224,6 +224,11 @@ const int BlurImageBinding = TextureDiffuseBinding;
 const int ViewLightBinding = TextureDiffuseBinding;
 
 /**
+ * \brief The depths of the scene of a view. It shares its number with the colors of a material.
+ */
+const int ViewDepthBinding = TextureDiffuseBinding;
+
+/**
  * \brief The light of the blended surfaces of a view, added up. It shares its number with the colors of a material.
  */
 const int BlendedLightBinding = TextureDiffuseBinding;
