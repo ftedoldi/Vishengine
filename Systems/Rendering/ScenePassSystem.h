@@ -10,7 +10,7 @@
 /**
  * \brief Draws the scene with its materials and its lights.
  */
-// reads: RenderTarget, LitPassTag, ViewTransform, Projection, WorldTransform, PointLight, LightCone, DirectionalLight,
+// reads: RenderTarget, ViewTransform, Projection, WorldTransform, PointLight, LightCone, DirectionalLight,
 //        ShadowCascade, GpuScene (GPU)
 // writes: Framebuffer (GPU)
 class ScenePassSystem {

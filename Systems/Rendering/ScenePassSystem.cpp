@@ -226,23 +226,17 @@ ScenePassSystem::ScenePassSystem(GpuDevice& device)
                                            .Border = TextureBorder::OpaqueWhite,
                                            .Compare = true})},
       _layerSampler{device.GetSampler({.MinFilter = TextureFilter::Nearest, .MagFilter = TextureFilter::Nearest})},
-      _lightBuffer{device, GpuBufferUsage::Uniform} {
-    // No lights, until a lit pass finds them.
-    constexpr LightsData noLights{};
-    _lightBuffer.SetData(std::span{&noLights, 1});
-}
+      _lightBuffer{device, GpuBufferUsage::Uniform, sizeof(LightsData)} {}
 
 void ScenePassSystem::Update(const entt::registry& registry, RenderContext& context) const {
     auto& commands{context.Device.GetCommands()};
-    RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const entt::entity entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
+    RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](entt::entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
         RenderPasses::CullAndBind(registry, context, target, RenderLayer::SceneMeshes);
         // Not null: the pass is made only for a target that has it.
         auto& sceneTarget{context.Targets.Prepare(target.Output, *context.Framebuffers.Get(target.Output))};
         sceneTarget.Bind();
         context.Camera.Set(viewTransform, projectionMatrix);
-        if (registry.all_of<LitPassTag>(entity)) {
-            SetupLighting(_lightBuffer, viewTransform, _shadowMapSampler, context, registry);
-        }
+        SetupLighting(_lightBuffer, viewTransform, _shadowMapSampler, context, registry);
         commands.BindUniformBuffer(VE::Bindings::LightsBinding, _lightBuffer);
 
         const auto bindTextures{[&](const MaterialAsset& material) { BindTextures(commands, material, context.Assets.Textures); }};

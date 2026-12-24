@@ -127,7 +127,6 @@ protected:
 
         CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
         TargetEntity = AddRenderTarget(CameraEntity, MainView, RenderLayer::SceneMeshes);
-        Registry.emplace<LitPassTag>(TargetEntity);
     }
 
     void TearDown() override {
@@ -1086,7 +1085,6 @@ TEST_F(ShadowTest, TheShadowMapIsDrawnBeforeItIsUsed) {
     Registry.destroy(TargetEntity);
     AddShadows(Light);
     TargetEntity = AddRenderTarget(camera, MainView, RenderLayer::SceneMeshes);
-    Registry.emplace<LitPassTag>(TargetEntity);
     AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
     EXPECT_LT(Render().Center().R, 10) << "correct since the very first frame";
 }
@@ -1100,8 +1098,7 @@ TEST_F(RenderPipelineTest, EachRenderTargetUsesItsOwnCamera) {
     AddQuad(Red, {0.f, 0.f, -2.f});
     AddQuad(Green, {100.f, 0.f, -2.f});
     const auto otherCamera{CameraFactory::CreateGameCamera(Registry, {100.f, 0.f, 0.f}, {.FovDegrees = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
-    const auto otherTarget{AddRenderTarget(otherCamera, DebugOutput, RenderLayer::SceneMeshes)};
-    Registry.emplace<LitPassTag>(otherTarget);
+    AddRenderTarget(otherCamera, DebugOutput, RenderLayer::SceneMeshes);
     EXPECT_EQ(Render(MainView).Center(), (Pixel{255, 0, 0, 255}));
     EXPECT_EQ(Render(DebugOutput).Center(), (Pixel{0, 255, 0, 255}));
 }
@@ -1236,7 +1233,6 @@ TEST_F(CullingDebugViewTest, ACulledMeshIsStillDrawnUnderItsColor) {
     AddQuad(Green, {0.f, 0.f, 10.f}, 3.f);
     const auto debugCamera{AddDebugCamera({0.f, 0.f, 30.f})};
     Registry.get<RenderTarget>(debugCamera).Layers.Add(RenderLayer::SceneMeshes);
-    Registry.emplace<LitPassTag>(debugCamera);
     const auto center{Render(DebugOutput).Center()};
     EXPECT_GT(center.G, 100) << "the green of the quad";
     EXPECT_GT(center.R, 60) << "the red over it";

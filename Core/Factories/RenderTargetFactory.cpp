@@ -12,7 +12,6 @@ entt::entity RenderTargetFactory::CreateView(entt::registry& registry, const ent
 
     const auto entity{registry.create()};
     registry.emplace<RenderTarget>(entity, RenderTarget{.Output = output, .Viewpoint = viewpoint, .Layers = layers});
-    registry.emplace<LitPassTag>(entity);
     return entity;
 }
 

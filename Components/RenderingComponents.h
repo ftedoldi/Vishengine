@@ -82,8 +82,3 @@ struct RenderTarget {
 struct HiddenInLayers {
     RenderLayers Layers{};
 };
-
-/**
- * \brief Marks a target whose scene is lit.
- */
-struct LitPassTag {};
