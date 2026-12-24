@@ -18,7 +18,7 @@ namespace VE::Scene {
 constexpr uint32_t NoCommand = 0xFFFFFFFFu;
 
 /**
- * \brief How many directional lights a lit pass has at the most. The others do not shine.
+ * \brief How many directional lights shine at the most: the one that casts the shadows, and the last that were added.
  */
 constexpr uint32_t MaxDirectionalLights = 4;
 

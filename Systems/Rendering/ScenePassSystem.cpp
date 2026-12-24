@@ -151,19 +151,27 @@ LightsData FindLights(const entt::registry& registry, const Transform& viewTrans
             LimitToCone(pointLight, *cone, FindDirection(viewTransform, worldTransform.Value));
         }
     }
+    const auto directionalLights{registry.view<const DirectionalLight, const WorldTransform>()};
     std::size_t directionalCount{0};
-    for (const auto [entity, light, worldTransform] : registry.view<const DirectionalLight, const WorldTransform>().each()) {
+    const auto addDirectional{[&](const entt::entity entity) {
+        const auto [light, worldTransform]{directionalLights.get(entity)};
+        lights.DirectionalLights[directionalCount++] = {.Direction = FindDirection(viewTransform, worldTransform.Value),
+                                                        .Ambient = ToLight(light.Ambient, light.Intensity),
+                                                        .Diffuse = ToLight(light.Diffuse, light.Intensity),
+                                                        .Specular = ToLight(light.Specular, light.Intensity)};
+    }};
+    // The one that casts the shadows first: when they are too many, it is not one of those that are left out.
+    if (shadowMaps.AreComplete() && directionalLights.contains(shadowMaps.Light)) {
+        lights.ShadowLightIndex = 0;
+        addDirectional(shadowMaps.Light);
+    }
+    for (const auto entity : directionalLights) {
         if (directionalCount == MaxDirectionalLights) {
             break;
         }
-        lights.DirectionalLights[directionalCount] = {.Direction = FindDirection(viewTransform, worldTransform.Value),
-                                                     .Ambient = ToLight(light.Ambient, light.Intensity),
-                                                     .Diffuse = ToLight(light.Diffuse, light.Intensity),
-                                                     .Specular = ToLight(light.Specular, light.Intensity)};
-        if (entity == shadowMaps.Light && shadowMaps.AreComplete()) {
-            lights.ShadowLightIndex = static_cast<int32_t>(directionalCount);
+        if (lights.ShadowLightIndex < 0 || entity != shadowMaps.Light) {
+            addDirectional(entity);
         }
-        ++directionalCount;
     }
     lights.PointLightCount = static_cast<int32_t>(pointCount);
     lights.DirectionalLightCount = static_cast<int32_t>(directionalCount);

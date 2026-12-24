@@ -876,6 +876,17 @@ TEST_F(ShadowTest, AnOccluderCastsItsShadow) {
     EXPECT_NEAR(image.At(32, 56).R, Lit, 4);
 }
 
+TEST_F(ShadowTest, AmongTooManyLightsTheOneWithTheShadowsStays) {
+    // Black, and added after it.
+    for (uint32_t i{0}; i < VE::Scene::MaxDirectionalLights; ++i) {
+        AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{0.f});
+    }
+    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
+    const auto image{Render()};
+    EXPECT_NEAR(image.At(56, 32).R, Lit, 4) << "it still shines";
+    EXPECT_LT(image.Center().R, 10) << "with its shadows";
+}
+
 TEST_F(ShadowTest, ATwoSidedOccluderCastsItsShadowFromItsBack) {
     // It shows its back to the light.
     const auto occluder{MakeQuadMesh(White)};

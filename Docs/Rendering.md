@@ -49,7 +49,8 @@ model file sets it in the `extras` of a glTF node: `{"HiddenInLayers": "ShadowCa
   texture. A two-sided material shows the back of its triangles too.
 - The lighting is Blinn-Phong, with up to 4 directional lights and 16 point lights (`SceneConstants.h`). The others do
   not shine. A point light with a `LightCone` is a spot light: it shines only around the -Z of its entity.
-- One directional light casts shadows: the first of the scene, or another one when that goes.
+- One directional light casts shadows: the first of the scene, or another one when that goes. It shines also when there are
+  too many lights.
 
 ### Transparency
 
