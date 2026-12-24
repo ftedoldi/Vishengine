@@ -1,0 +1,101 @@
+#pragma once
+
+#include "Platform/Gpu/GpuBuffer.h"
+#include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuPipeline.h"
+#include "RenderingComponents/SceneData.h"
+#include "RenderingComponents/SceneDrawables.h"
+#include "Resources/MeshCopies.h"
+
+#include <entt/entt.hpp>
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+/**
+ * \brief The instances of a scene that are copies of the same drawable.
+ */
+struct DrawnCopies {
+    DrawableKey Key{};
+
+    /**
+     * \brief The ID of the drawable.
+     */
+    uint32_t DrawableID{};
+    uint32_t Count{};
+    entt::entity Owner{entt::null};
+
+    /**
+     * \brief A bit for each RenderLayer that does not draw them.
+     */
+    uint32_t HiddenLayers{};
+};
+
+/**
+ * \brief The instances of a scene that are no entities: the copies of MeshCopies. They come after the ones of the
+ *  entities, and are written anew in every frame.
+ */
+class SceneCopies {
+public:
+    /**
+     * \brief Makes the copies of an empty scene.
+     * \param device The GPU device. It outlives the copies.
+     */
+    explicit SceneCopies(GpuDevice& device);
+
+    /**
+     * \brief Takes the copies of a frame, in place of the ones before.
+     * \param copies What is drawn many times.
+     * \param registry The registry of the scene, for the layers that do not draw the copies.
+     * \param drawables The drawables of the scene, which count the copies too.
+     * \return Whether the drawables, or how many instances they have, changed.
+     */
+    [[nodiscard]] bool Take(const MeshCopies& copies, const entt::registry& registry, SceneDrawables& drawables);
+
+    /**
+     * \brief Writes the copies that were taken as instances.
+     * \param copies The same copies.
+     * \param instances A VE::Scene::InstanceData for each instance of the scene, with room for the copies.
+     * \param firstInstance The index of the first copy.
+     * \param shader The pipeline that writes the ones whose places are on the GPU: RenderShaders::Copying.
+     */
+    void Write(const MeshCopies& copies, const GpuBuffer& instances, uint32_t firstInstance, const GpuPipeline& shader);
+
+    /**
+     * \brief Gives the copies, in the order of their instances.
+     * \return The copies, together the ones of a group. Valid until the next Take().
+     */
+    [[nodiscard]] std::span<const DrawnCopies> GetAll() const;
+
+    /**
+     * \brief Tells how many copies there are.
+     * \return The number of instances that are copies.
+     */
+    [[nodiscard]] uint32_t GetCount() const;
+
+    /**
+     * \brief Finds the entity that a copy belongs to.
+     * \param index The index of the copy, less than GetCount().
+     * \return The entity.
+     */
+    [[nodiscard]] entt::entity FindOwner(uint32_t index) const;
+
+private:
+    // The ones whose places are here.
+    void _writeInstances(const MeshCopies& copies, const GpuBuffer& instances, uint32_t firstInstance);
+
+    // The ones whose places are on the GPU: from the drawn copies of that place on.
+    void _dispatch(const MeshCopies& copies, const GpuBuffer& instances, uint32_t firstInstance, const GpuPipeline& shader) const;
+
+    GpuDevice& _device;
+
+    std::vector<DrawnCopies> _drawn{};
+
+    uint32_t _count{0};
+
+    // Scratch memory, kept from frame to frame.
+    std::vector<DrawnCopies> _taken{};
+
+    std::vector<VE::Scene::InstanceData> _instances{};
+};

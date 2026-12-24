@@ -6,7 +6,9 @@
 #include "Components/Transforms/WorldTransform.h"
 #include "DataStructures/Plane.h"
 #include "Platform/Gpu/GpuCommands.h"
+#include "RenderingComponents/HiddenLayers.h"
 #include "RenderingComponents/SceneData.h"
+#include "Resources/MeshCopies.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 
 #include <algorithm>
@@ -17,6 +19,7 @@
 namespace {
 
 using VE::Scene::DrawCommand;
+using VE::Scene::FindHiddenLayers;
 
 // The block PushConstants of CullInstances.glsl (std140): a vec4 for each plane of the frustum, and the numbers after the six.
 struct CullConstants {
@@ -27,22 +30,10 @@ struct CullConstants {
 
 static_assert(sizeof(CullConstants) == 104 && offsetof(CullConstants, InstanceCount) == 96 && offsetof(CullConstants, LayerBit) == 100);
 
-uint32_t HiddenLayersOf(const entt::registry& registry, const entt::entity entity) {
-    const auto* const hidden{registry.valid(entity) ? registry.try_get<const HiddenInLayers>(entity) : nullptr};
-    return hidden ? static_cast<uint32_t>(hidden->Layers.Bits.to_ulong()) : 0;
-}
-
-// The layers that do not draw a mesh entity: its own and the ones of its node, but for the ones of leavingOut.
-uint32_t FindHiddenLayers(const entt::registry& registry, const entt::entity meshEntity, const entt::entity leavingOut = entt::null) {
-    const auto* const owner{registry.try_get<const MeshOwner>(meshEntity)};
-    const uint32_t own{meshEntity == leavingOut ? 0 : HiddenLayersOf(registry, meshEntity)};
-    return owner && owner->Node != leavingOut ? own | HiddenLayersOf(registry, owner->Node) : own;
-}
-
 }
 
 GpuScene::GpuScene(entt::registry& registry, GpuDevice& device, const MeshStore& meshes, const MaterialStore& materials)
-    : _registry{registry}, _device{device}, _meshes{meshes}, _materials{materials}, _instances{device}, _drawList{device} {
+    : _registry{registry}, _device{device}, _meshes{meshes}, _materials{materials}, _instances{device}, _copies{device}, _drawList{device} {
     _registry.on_construct<Mesh>().connect<&GpuScene::_onComponentConstructed>(this);
     _registry.on_construct<Material>().connect<&GpuScene::_onComponentConstructed>(this);
     _registry.on_construct<WorldTransform>().connect<&GpuScene::_onComponentConstructed>(this);
@@ -78,9 +69,16 @@ GpuScene::~GpuScene() {
 
 #pragma region Frame
 
-void GpuScene::Update() {
+void GpuScene::Update(const GpuPipeline& copyingShader) {
     _acquiredViewCount = 0;
-    _instances.Upload(_registry);
+    const auto* const foundCopies{_registry.ctx().find<const MeshCopies>()};
+    const MeshCopies noCopies{};
+    const auto& copies{foundCopies ? *foundCopies : noCopies};
+    const auto areOtherCopies{_copies.Take(copies, _registry, _drawables)};
+    _isDrawListStale = _isDrawListStale || areOtherCopies;
+    _instances.Upload(_registry, _copies.GetCount());
+    _copies.Write(copies, _instances.GetBuffer(), _instances.GetCount(), copyingShader);
+
     const uint32_t meshBoundsVersion{std::exchange(_meshBoundsVersion, _meshes.GetBoundsVersion())};
     const uint32_t materialVersion{std::exchange(_materialVersion, _materials.GetVersion())};
     if (std::exchange(_isDrawListStale, false)) {
@@ -179,11 +177,12 @@ uint32_t GpuScene::GetCommandCount() const {
 }
 
 uint32_t GpuScene::GetInstanceCount() const {
-    return _instances.GetCount();
+    return _instances.GetCount() + _copies.GetCount();
 }
 
 entt::entity GpuScene::GetInstanceEntity(const uint32_t index) const {
-    return _instances.GetEntity(index);
+    const auto entityCount{_instances.GetCount()};
+    return index < entityCount ? _instances.GetEntity(index) : _copies.FindOwner(index - entityCount);
 }
 
 uint32_t GpuScene::GetUploadedInstanceCount() const {
@@ -213,12 +212,18 @@ std::vector<entt::entity> GpuScene::ReadVisibleEntities(const std::size_t view) 
 CullingCounts GpuScene::ReadCullingCounts(const std::size_t view) const {
     CullingCounts counts{};
     const uint32_t layerBit{view < _views.size() ? _views[view].LayerBit : 0};
-    for (const auto& instance : _instances.GetAll()) {
-        const DrawCommand* const command{_drawList.FindCommand(instance.DrawableID)};
-        if (command && (instance.HiddenLayers & layerBit) == 0) {
-            ++counts.Instances;
-            counts.Triangles += command->IndexCount / 3;
+    const auto count{[&](const uint32_t drawableID, const uint32_t hiddenLayers, const uint32_t instanceCount) {
+        const DrawCommand* const command{_drawList.FindCommand(drawableID)};
+        if (command && (hiddenLayers & layerBit) == 0) {
+            counts.Instances += instanceCount;
+            counts.Triangles += uint64_t{command->IndexCount / 3} * instanceCount;
         }
+    }};
+    for (const auto& instance : _instances.GetAll()) {
+        count(instance.DrawableID, instance.HiddenLayers, 1);
+    }
+    for (const auto& drawn : _copies.GetAll()) {
+        count(drawn.DrawableID, drawn.HiddenLayers, drawn.Count);
     }
     if (view >= _views.size() || GetCommandCount() == 0) {
         return counts;
@@ -271,13 +276,13 @@ void GpuScene::_onHiddenLayersDestroyed(entt::registry&, const entt::entity enti
 #pragma endregion
 
 void GpuScene::_add(const entt::entity entity) {
-    _instances.Add(entity, _drawables.AddInstance({.Mesh = _registry.get<const Mesh>(entity).Value, .Material = _registry.get<const Material>(entity).Value}),
+    _instances.Add(entity, _drawables.AddInstances({.Mesh = _registry.get<const Mesh>(entity).Value, .Material = _registry.get<const Material>(entity).Value}, 1),
                    FindHiddenLayers(_registry, entity));
     _isDrawListStale = true;
 }
 
 void GpuScene::_remove(const entt::entity entity) {
-    _drawables.RemoveInstance(_instances.Remove(entity));
+    _drawables.RemoveInstances(_instances.Remove(entity), 1);
     _isDrawListStale = true;
 }
 

@@ -23,9 +23,11 @@
 #include "Components/RenderingComponents.h"
 #include "Core/Factories/MeshNodeFactory.h"
 #include "DataStructures/Frustum.h"
+#include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuPipeline.h"
 #include "Platform/Paths.h"
 #include "RenderingComponents/GpuScene.h"
+#include "Resources/MeshCopies.h"
 #include "Systems/TransformSystem.h"
 
 #include <entt/entt.hpp>
@@ -53,6 +55,7 @@ protected:
         }
         Log::Clear();
         Assets = std::make_unique<AssetLibrary>(Registry, Device());
+        CopyingShader = std::make_unique<GpuPipeline>(GpuPipeline::Compute(Device(), Paths::GetSpirvDirectory() / "CopyInstances.spv"));
         CullingShader = std::make_unique<GpuPipeline>(GpuPipeline::Compute(Device(), Paths::GetSpirvDirectory() / "CullInstances.spv"));
         ASSERT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
         Scene = std::make_unique<GpuScene>(Registry, Device(), Assets->Meshes, Assets->Materials);
@@ -87,7 +90,7 @@ protected:
     }
 
     std::vector<entt::entity> Visible(const Frustum& frustum, const std::size_t view = 0, const RenderLayer layer = RenderLayer::SceneMeshes) {
-        Scene->Update();
+        Scene->Update(*CopyingShader);
         Scene->Cull(view, frustum, layer, *CullingShader);
         return Scene->ReadVisibleEntities(view);
     }
@@ -100,6 +103,7 @@ protected:
     entt::registry Registry{};
     std::unique_ptr<AssetLibrary> Assets{};
     std::unique_ptr<GpuPipeline> CullingShader{};
+    std::unique_ptr<GpuPipeline> CopyingShader{};
     std::unique_ptr<GpuScene> Scene{};
 };
 
@@ -205,17 +209,17 @@ TEST_F(GpuSceneTest, OnlyTheChangesAreSentToTheGpu) {
     for (int i{0}; i < 1000; ++i) {
         entities.push_back(AddInstance(mesh));
     }
-    Scene->Update();
+    Scene->Update(*CopyingShader);
     EXPECT_EQ(Scene->GetUploadedInstanceCount(), 1000u);
-    Scene->Update();
+    Scene->Update(*CopyingShader);
     EXPECT_EQ(Scene->GetUploadedInstanceCount(), 0u) << "nothing changed";
     Move(entities[500], Transform{{1.f, 0.f, 0.f}});
     Move(entities[500], Transform{{2.f, 0.f, 0.f}});
-    Scene->Update();
+    Scene->Update(*CopyingShader);
     EXPECT_EQ(Scene->GetUploadedInstanceCount(), 1u);
     Move(entities[0], Transform{});
     Move(entities[999], Transform{});
-    Scene->Update();
+    Scene->Update(*CopyingShader);
     EXPECT_EQ(Scene->GetUploadedInstanceCount(), 2u) << "not the whole range in between";
 }
 
@@ -397,7 +401,7 @@ TEST_F(GpuSceneTest, EveryViewHasItsOwnResult) {
     const auto mesh{MakeMesh()};
     const auto left{AddInstance(mesh, Transform{{-50.f, 0.f, 0.f}})};
     const auto right{AddInstance(mesh, Transform{{50.f, 0.f, 0.f}})};
-    Scene->Update();
+    Scene->Update(*CopyingShader);
     Scene->Cull(0, MakeFrustum(Box{{-60.f, -5.f, -5.f}, {-40.f, 5.f, 5.f}}), RenderLayer::SceneMeshes, *CullingShader);
     Scene->Cull(1, MakeFrustum(Box{{40.f, -5.f, -5.f}, {60.f, 5.f, 5.f}}), RenderLayer::SceneMeshes, *CullingShader);
     EXPECT_THAT(Scene->ReadVisibleEntities(0), UnorderedElementsAre(left));
@@ -481,7 +485,7 @@ TEST_F(GpuSceneTest, MeshesWithTheSameMaterialShareABatch) {
     for (const auto& color : {red, green, red, red}) {
         AddInstance(MakeMesh(glm::vec3{-1.f}, glm::vec3{1.f}, color));
     }
-    Scene->Update();
+    Scene->Update(*CopyingShader);
     ASSERT_EQ(Scene->GetBatches().size(), 2u);
     EXPECT_EQ(Scene->GetBatches()[0].CommandCount, 3u);
     EXPECT_EQ(Scene->GetBatches()[1].CommandCount, 1u);
@@ -499,7 +503,7 @@ TEST_F(GpuSceneTest, TheBatchesOfTwoSidedMaterialsAreLast) {
     for (const auto green : {0.2f, 0.4f, 0.6f}) {
         AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.f, green, 0.f, 1.f}})}});
     }
-    Scene->Update();
+    Scene->Update(*CopyingShader);
     ASSERT_EQ(Scene->GetBatches().size(), 5u);
     std::vector<bool> sides{};
     for (const auto& batch : Scene->GetBatches()) {
@@ -513,7 +517,7 @@ TEST_F(GpuSceneTest, InstancesOfAMeshShareACommand) {
     for (int i{0}; i < 100; ++i) {
         AddInstance(mesh);
     }
-    Scene->Update();
+    Scene->Update(*CopyingShader);
     EXPECT_EQ(Scene->GetCommandCount(), 1u);
 }
 
@@ -521,7 +525,7 @@ TEST_F(GpuSceneTest, FollowsChangesOfMaterial) {
     const auto drawable{MakeMesh()};
     const auto entity{AddInstance(drawable)};
     AddInstance(drawable);
-    Scene->Update();
+    Scene->Update(*CopyingShader);
     ASSERT_EQ(Scene->GetBatches().size(), 1u);
     Registry.replace<Material>(entity, Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.5f}}));
     EXPECT_EQ(Everything().size(), 2u);
@@ -564,9 +568,173 @@ TEST_F(GpuSceneTest, MeshesWithoutInstancesHaveNoCommand) {
     const auto a{AddInstance(MakeMesh())};
     AddInstance(MakeMesh());
     MakeMesh();
-    Scene->Update();
+    Scene->Update(*CopyingShader);
     EXPECT_EQ(Scene->GetCommandCount(), 2u);
     Registry.destroy(a);
-    Scene->Update();
+    Scene->Update(*CopyingShader);
     EXPECT_EQ(Scene->GetCommandCount(), 1u);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Copies: instances without an entity
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+class GpuSceneCopiesTest : public GpuSceneTest {
+protected:
+    // Copies of a mesh of which the scene is told where they are.
+    entt::entity AddCopies(const TestDrawable& drawable, const std::vector<glm::vec3>& places, const float scale = 1.f) {
+        const auto owner{Registry.create()};
+        Copies.Groups.push_back({.Owner = owner, .Shape = drawable.Shape.Value, .Look = drawable.Look.Value, .Scale = scale,
+                                 .First = static_cast<uint32_t>(Places.size()), .Count = static_cast<uint32_t>(places.size())});
+        Places.append_range(places);
+        Copies.Places = Places;
+        return owner;
+    }
+
+    // The same, but the places are in buffers of the GPU.
+    entt::entity AddGpuCopies(const TestDrawable& drawable, const uint32_t first, const uint32_t count, const float scale = 1.f) {
+        const auto owner{Registry.create()};
+        Copies.GroupsOnGpu.push_back({.Owner = owner, .Shape = drawable.Shape.Value, .Look = drawable.Look.Value, .Scale = scale, .First = first, .Count = count});
+        return owner;
+    }
+
+    void SetGpuPlaces(const std::vector<glm::vec3>& places, const std::vector<glm::vec3>& previousPlaces) {
+        const auto fill{[](GpuBuffer& buffer, const std::vector<glm::vec3>& positions) {
+            std::vector<glm::vec4> elements{};
+            elements.reserve(positions.size());
+            for (const auto position : positions) {
+                elements.emplace_back(position, 7.f);
+            }
+            buffer.SetData(elements);
+        }};
+        fill(PlaceBuffer, places);
+        fill(PreviousPlaceBuffer, previousPlaces);
+        Copies.PlacesOnGpu.Positions = &PlaceBuffer;
+        Copies.PlacesOnGpu.PreviousPositions = &PreviousPlaceBuffer;
+    }
+
+    MeshCopies& Copies{Registry.ctx().emplace<MeshCopies>()};
+
+    // What Copies names.
+    std::vector<glm::vec3> Places{};
+    GpuBuffer PlaceBuffer{Device(), GpuBufferUsage::Storage};
+    GpuBuffer PreviousPlaceBuffer{Device(), GpuBufferUsage::Storage};
+};
+
+}
+
+TEST_F(GpuSceneCopiesTest, TheCopiesInTheViewAreSeen) {
+    const auto mesh{MakeMesh()};
+    const auto entity{AddInstance(mesh)};
+    const auto owner{AddCopies(mesh, {{0.f, 0.f, 0.f}, {3.f, 0.f, 0.f}, {20.f, 0.f, 0.f}, {0.f, 50.f, 0.f}})};
+    const auto other{AddCopies(MakeMesh(), {{0.f, 0.f, -20.f}, {0.f, 0.f, 1.f}})};
+    EXPECT_THAT(VisibleInBox(5.f), UnorderedElementsAre(entity, owner, owner, other));
+    EXPECT_THAT(Everything(), UnorderedElementsAre(entity, owner, owner, owner, owner, other, other));
+    EXPECT_EQ(Scene->GetInstanceCount(), 7u);
+    EXPECT_EQ(Scene->GetCommandCount(), 2u) << "the copies and the entity share a command";
+}
+
+TEST_F(GpuSceneCopiesTest, TheScaleOfTheCopiesCounts) {
+    const auto mesh{MakeMesh()};
+    const auto small{AddCopies(mesh, {{6.f, 0.f, 0.f}}, 0.5f)};
+    const auto large{AddCopies(mesh, {{6.f, 0.f, 0.f}}, 2.f)};
+    EXPECT_THAT(VisibleInBox(5.f), UnorderedElementsAre(large));
+    EXPECT_THAT(VisibleInBox(5.6f), UnorderedElementsAre(small, large));
+}
+
+TEST_F(GpuSceneCopiesTest, TheCopiesAreTheOnesOfTheFrame) {
+    const auto mesh{MakeMesh()};
+    const auto entity{AddInstance(mesh)};
+    std::ignore = AddCopies(mesh, std::vector(3, glm::vec3{0.f}));
+    EXPECT_EQ(Everything().size(), 4u);
+
+    // As many, elsewhere.
+    Places.assign(3, glm::vec3{100.f, 0.f, 0.f});
+    Copies.Places = Places;
+    EXPECT_THAT(VisibleInBox(5.f), UnorderedElementsAre(entity));
+
+    // More than the buffer had room for, with another entity before them.
+    Places.clear();
+    Copies = {};
+    const auto many{AddCopies(mesh, std::vector(5000, glm::vec3{1.f}))};
+    const auto second{AddInstance(mesh)};
+    const auto seen{VisibleInBox(5.f)};
+    EXPECT_EQ(seen.size(), 5002u);
+    EXPECT_EQ(std::ranges::count(seen, many), 5000);
+    EXPECT_EQ(std::ranges::count(seen, second), 1);
+
+    // None: their drawable goes, if nothing else uses it.
+    Copies = {};
+    EXPECT_THAT(Everything(), UnorderedElementsAre(entity, second));
+    Registry.ctx().erase<MeshCopies>();
+    EXPECT_THAT(Everything(), UnorderedElementsAre(entity, second));
+}
+
+TEST_F(GpuSceneCopiesTest, ACopyCanBeTheOnlyThingInTheScene) {
+    const auto mesh{MakeMesh()};
+    const auto owner{AddCopies(mesh, {{0.f, 0.f, 0.f}})};
+    EXPECT_THAT(Everything(), UnorderedElementsAre(owner));
+    Copies = {};
+    EXPECT_THAT(Everything(), IsEmpty());
+    EXPECT_EQ(Scene->GetCommandCount(), 0u);
+}
+
+TEST_F(GpuSceneCopiesTest, ThePlacesOnTheGpuAreBetweenTheLastTwo) {
+    const auto mesh{MakeMesh()};
+    // The first two are of nobody.
+    SetGpuPlaces({{0.f, 0.f, 0.f}, {0.f, 0.f, 0.f}, {40.f, 0.f, 0.f}, {0.f, 40.f, 0.f}}, {{0.f, 0.f, 0.f}, {0.f, 0.f, 0.f}, {0.f, 0.f, 0.f}, {0.f, 40.f, 0.f}});
+    const auto owner{AddGpuCopies(mesh, 2, 2)};
+    Copies.PlacesOnGpu.Alpha = 0.25f;
+    Copies.PlacesOnGpu.Origin = {100.f, 0.f, 0.f};
+    const auto countAround{[&](const glm::vec3 center) { return Visible(MakeFrustum(Box{center - 0.1f, center + 0.1f})).size(); }};
+    // One is a quarter of the way from the origin to 40, the other has not moved.
+    EXPECT_EQ(countAround({110.f, 0.f, 0.f}), 1u);
+    EXPECT_EQ(countAround({100.f, 40.f, 0.f}), 1u);
+    EXPECT_EQ(countAround({140.f, 0.f, 0.f}), 0u);
+    EXPECT_EQ(countAround({100.f, 0.f, 0.f}), 0u);
+    EXPECT_THAT(Everything(), UnorderedElementsAre(owner, owner));
+}
+
+TEST_F(GpuSceneCopiesTest, CopiesOfAllKindsStandTogether) {
+    const auto mesh{MakeMesh()};
+    const auto entity{AddInstance(mesh)};
+    // Around the size of a group of the shader, so that none of them writes on the ones of another.
+    const auto onCpu{AddCopies(mesh, std::vector(65, glm::vec3{0.f}))};
+    SetGpuPlaces(std::vector(500, glm::vec3{0.f}), std::vector(500, glm::vec3{0.f}));
+    const auto first{AddGpuCopies(mesh, 0, 63)};
+    const auto second{AddGpuCopies(MakeMesh(), 63, 1)};
+    const auto third{AddGpuCopies(mesh, 100, 400)};
+    const auto seen{Everything()};
+    EXPECT_EQ(seen.size(), 1u + 65u + 63u + 1u + 400u);
+    for (const auto& [owner, count] : {std::pair{entity, 1}, std::pair{onCpu, 65}, std::pair{first, 63}, std::pair{second, 1}, std::pair{third, 400}}) {
+        EXPECT_EQ(std::ranges::count(seen, owner), count);
+    }
+}
+
+TEST_F(GpuSceneCopiesTest, TheLayersOfTheOwnerHideItsCopies) {
+    const auto mesh{MakeMesh()};
+    const auto hidden{AddCopies(mesh, {{0.f, 0.f, 0.f}, {1.f, 0.f, 0.f}})};
+    const auto shown{AddCopies(mesh, {{0.f, 0.f, 0.f}})};
+    SetGpuPlaces({{0.f, 0.f, 0.f}}, {{0.f, 0.f, 0.f}});
+    const auto hiddenOnGpu{AddGpuCopies(mesh, 0, 1)};
+    for (const auto owner : {hidden, hiddenOnGpu}) {
+        Registry.emplace<HiddenInLayers>(owner, RenderLayers::Of({RenderLayer::ShadowCasters}));
+    }
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::ShadowCasters), UnorderedElementsAre(shown));
+    const auto counts{Scene->ReadCullingCounts(0)};
+    EXPECT_EQ(counts.Instances, 1u);
+    EXPECT_EQ(counts.KeptInstances, 1u);
+    EXPECT_EQ(Everything().size(), 4u);
+    EXPECT_EQ(Scene->ReadCullingCounts(0).Triangles, 8u) << "two triangles each";
+}
+
+TEST_F(GpuSceneCopiesTest, CopiesWhoseOwnerOrMeshIsGoneDoNoHarm) {
+    const auto mesh{MakeMesh()};
+    const auto entity{AddInstance(mesh)};
+    const auto owner{AddCopies(mesh, {{0.f, 0.f, 0.f}})};
+    Registry.destroy(owner);
+    Copies.Groups.push_back({.Owner = owner, .Shape = {}, .Look = mesh.Look.Value, .First = 0, .Count = 1});
+    EXPECT_THAT(Everything(), UnorderedElementsAre(entity, owner));
 }

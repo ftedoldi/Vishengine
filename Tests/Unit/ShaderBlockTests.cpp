@@ -139,6 +139,12 @@ INSTANTIATE_TEST_SUITE_P(
         BlockMember{"CullInstances", "DrawCommand", "BaseInstance", 16}, BlockMember{"CullInstances", "PushConstants", "Planes", 0},
         BlockMember{"CullInstances", "PushConstants", "InstanceCount", 96}, BlockMember{"CullInstances", "PushConstants", "LayerBit", 100},
         BlockMember{"CullInstances", "InstanceData", "HiddenLayers", 36},
+        // CopyConstants (SceneCopies.cpp).
+        BlockMember{"CopyInstances", "PushConstants", "Origin", 0}, BlockMember{"CopyInstances", "PushConstants", "Alpha", 12},
+        BlockMember{"CopyInstances", "PushConstants", "Scale", 16}, BlockMember{"CopyInstances", "PushConstants", "FirstPlace", 20},
+        BlockMember{"CopyInstances", "PushConstants", "FirstInstance", 24}, BlockMember{"CopyInstances", "PushConstants", "Count", 28},
+        BlockMember{"CopyInstances", "PushConstants", "DrawableID", 32}, BlockMember{"CopyInstances", "PushConstants", "HiddenLayers", 36},
+        BlockMember{"CopyInstances", "InstanceData", "HiddenLayers", 36},
         // GpuStepUniforms, the moves of GpuFixedMoves, and CarryConstants (GpuParticleSolver.cpp).
         BlockMember{"ParticleAnchors", "Step", "Gravity", 0}, BlockMember{"ParticleAnchors", "Step", "SubstepSeconds", 12},
         BlockMember{"ParticleAnchors", "Step", "ParticleCount", 16}, BlockMember{"ParticleAnchors", "Step", "MoveCount", 20},

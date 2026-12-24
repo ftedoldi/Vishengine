@@ -26,6 +26,7 @@
 #include "Resources/FrameTime.h"
 #include "Resources/ImageSettings.h"
 #include "Resources/InputState.h"
+#include "Resources/MeshCopies.h"
 #include "Resources/MeshPicking.h"
 #include "Debug/Draw/ParticleLines.h"
 #include "Resources/PhysicsColliders.h"
@@ -59,7 +60,8 @@ Engine::Engine()
       _physicsSystem{_registry, &_assets.Meshes, &_threadPool},
       _gpuParticleSolver{_device, Paths::GetSpirvDirectory()},
       _physicsEffectsSystem{_registry, _gpuParticleSolver},
-      _particleMeshSystem{_device, _assets.Meshes, _assets.Materials, Paths::GetSpirvDirectory()} {
+      _particleMeshSystem{_device, _assets.Meshes, _assets.Materials, Paths::GetSpirvDirectory()},
+      _looseParticleSystem{_assets.Meshes, _assets.Materials} {
     VE::Reflection::RegisterEngineComponents();
     _dispatcher.sink<WindowsEvents::MousePressedEvent>().connect<&Engine::_onMousePressed>(this);
     _dispatcher.sink<WindowsEvents::MouseScrolledEvent>().connect<&Engine::_onMouseScrolled>(this);
@@ -176,6 +178,8 @@ void Engine::Simulate() {
     // After the two: where the particles are. Before Transform: a mesh made now is placed with its node in this frame.
     // reads: DrawnParticles, PhysicsEffectsState. writes: ParticleMesh, the mesh nodes of the cloths and of the ropes, BoundingBox
     { PROFILE_SCOPE("Particle meshes");   _particleMeshSystem.Update(_registry); }
+    // After the two as well. reads: DrawnParticles, PhysicsEffectsState. writes: MeshCopies, BoundingBox
+    { PROFILE_SCOPE("Loose particles");   _looseParticleSystem.Update(_registry); }
     // writes: WorldTransform, ViewTransform, TransformChanges
     { PROFILE_SCOPE("Transform");         _transformSystem.Update(_registry); }
     // writes: Projection of the cameras
@@ -258,6 +262,7 @@ void Engine::_initResources() {
     context.emplace<PhysicsColliders>();
     context.emplace<PhysicsEffectsState>();
     context.emplace<DrawnParticles>();
+    context.emplace<MeshCopies>();
     context.emplace<MeshPicking>();
 }
 

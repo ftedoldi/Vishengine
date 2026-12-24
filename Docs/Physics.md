@@ -179,8 +179,10 @@ The physics draws nothing. It says where the particles are, and others draw:
   compute shader (`ParticleVertexWriter`) for the effects. A rope is drawn as a tube around its particles
   (`ParticleSurfaces`), whose rings each begin as near as they can to where the one before does: otherwise its sides would
   turn around it;
+- `LooseParticleSystem` lists a copy of a sphere for each loose particle in `MeshCopies`, which the renderer draws without an
+  entity for each. The more particles an object has, the fewer triangles its spheres have;
 - the constraints, the particles that collide and the colliders are shown with debug lines, from what `PhysicsState`,
-  `PhysicsColliders` and `PhysicsEffectsState` publish. Loose particles are only drawn this way for now.
+  `PhysicsColliders` and `PhysicsEffectsState` publish.
 
 ## Limits
 

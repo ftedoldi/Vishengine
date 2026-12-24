@@ -38,6 +38,11 @@ struct RenderShaders {
     GpuPipeline Culling;
 
     /**
+     * \brief Writes the copies of a mesh whose places are on the GPU as instances of the scene.
+     */
+    GpuPipeline Copying;
+
+    /**
      * \brief For LineDrawer.
      */
     GpuPipeline Lines;

@@ -52,6 +52,7 @@
 #include "Debug/Draw/DebugLines.h"
 #include "Resources/FrameTime.h"
 #include "Resources/ImageSettings.h"
+#include "Resources/MeshCopies.h"
 #include "Resources/MeshPicking.h"
 #include "Resources/PhysicsEffectsState.h"
 #include "Resources/PhysicsSettings.h"
@@ -395,6 +396,26 @@ TEST_F(RenderPipelineTest, EveryMeshUsesItsOwnMaterialAndInstances) {
     EXPECT_EQ(image.At(48, 16), (Pixel{0, 255, 0, 255}));
     EXPECT_EQ(image.At(48, 48), (Pixel{255, 0, 0, 255}));
     EXPECT_EQ(image.At(16, 48), (Pixel{0, 255, 0, 255}));
+}
+
+TEST_F(RenderPipelineTest, ACopyIsDrawnAndIsPickedAsItsOwner) {
+    AddAmbientLight();
+    const auto red{MakeQuadMesh(Red)};
+    const auto entity{AddInstance(red, Transform{{0.f, 0.f, -8.f}})};
+    const auto owner{Registry.create()};
+    const std::vector<glm::vec3> places{{-2.f, 0.f, -4.f}, {2.f, 2.f, -4.f}};
+    auto& copies{Registry.ctx().emplace<MeshCopies>()};
+    copies.Places = places;
+    copies.Groups.push_back({.Owner = owner, .Shape = red.Shape.Value, .Look = MakeQuadMesh(Green).Look.Value, .Count = 2});
+
+    const auto image{Render()};
+    EXPECT_EQ(image.At(16, 32), (Pixel{0, 255, 0, 255}));
+    EXPECT_EQ(image.At(48, 48), (Pixel{0, 255, 0, 255}));
+    EXPECT_EQ(image.Center(), (Pixel{255, 0, 0, 255}));
+    EXPECT_TRUE(IsBackground(image.At(48, 16)));
+    EXPECT_EQ(PickEntity(16, 32), owner);
+    EXPECT_EQ(PickEntity(48, 48), owner);
+    EXPECT_EQ(PickEntity(ViewSize / 2, ViewSize / 2), entity);
 }
 
 TEST_F(RenderPipelineTest, TheInstanceBufferGrows) {

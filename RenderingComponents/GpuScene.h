@@ -9,6 +9,7 @@
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
 #include "RenderingComponents/CullingCounts.h"
+#include "RenderingComponents/SceneCopies.h"
 #include "RenderingComponents/SceneDrawables.h"
 #include "RenderingComponents/SceneDrawList.h"
 #include "RenderingComponents/SceneInstances.h"
@@ -22,8 +23,8 @@
 #include <vector>
 
 /**
- * \brief The entities with a Mesh, a Material and a WorldTransform, on the GPU, which decides for each view what to
- *  draw. These, and HiddenInLayers, must be changed with registry.patch() or registry.replace().
+ * \brief The entities with a Mesh, a Material and a WorldTransform, and the MeshCopies, on the GPU, which decides what each
+ *  view draws. The components, and HiddenInLayers, are changed only with registry.patch() or registry.replace().
  */
 class GpuScene {
 public:
@@ -49,9 +50,11 @@ public:
 #pragma region Frame
 
     /**
-     * \brief Takes what changed since the last call. To be called once in a frame, before anything is culled.
+     * \brief Takes what changed since the last call, and the copies of this frame. To be called once in a frame, before
+     *  anything is culled.
+     * \param copyingShader The pipeline that writes the copies whose places are on the GPU: RenderShaders::Copying.
      */
-    void Update();
+    void Update(const GpuPipeline& copyingShader);
 
     /**
      * \brief Gives a view that has not been used yet since the last Update().
@@ -115,21 +118,21 @@ public:
     [[nodiscard]] uint32_t GetCommandCount() const;
 
     /**
-     * \brief Tells how many entities the scene draws.
-     * \return The number of entities.
+     * \brief Tells how many instances the scene draws: the entities, and the copies.
+     * \return The number of instances.
      */
     [[nodiscard]] uint32_t GetInstanceCount() const;
 
     /**
      * \brief Finds the entity of an instance, as the shaders number them.
      * \param index The index of the instance, less than GetInstanceCount().
-     * \return The entity. The index is its own until the scene changes.
+     * \return The entity, or the one that the copy belongs to. The index is its own until the scene changes.
      */
     [[nodiscard]] entt::entity GetInstanceEntity(uint32_t index) const;
 
     /**
-     * \brief Tells how many instances the last Update() sent to the GPU.
-     * \return The number of instances, also of the ones that were sent without a change.
+     * \brief Tells how many entities the last Update() sent to the GPU.
+     * \return The number of entities, also of the ones that were sent without a change.
      */
     [[nodiscard]] uint32_t GetUploadedInstanceCount() const;
 
@@ -138,7 +141,7 @@ public:
     /**
      * \brief Reads which entities passed the last culling of a view: for tests and debugging. It waits for the GPU.
      * \param view The number of the view.
-     * \return The entities. None if the view has never been culled.
+     * \return The entities, an owner of copies once for each. None if the view has never been culled.
      */
     [[nodiscard]] std::vector<entt::entity> ReadVisibleEntities(std::size_t view) const;
 
@@ -197,6 +200,8 @@ private:
     const MaterialStore& _materials;
 
     SceneInstances _instances;
+
+    SceneCopies _copies;
 
     SceneDrawables _drawables{};
 

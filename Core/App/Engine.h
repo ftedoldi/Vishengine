@@ -14,6 +14,7 @@
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
+#include "Systems/LooseParticleSystem.h"
 #include "Systems/ParticleMeshSystem.h"
 #include "Systems/PhysicsEffectsSystem.h"
 #include "Systems/PhysicsSystem.h"
@@ -246,4 +247,6 @@ private:
     PhysicsEffectsSystem _physicsEffectsSystem;
 
     ParticleMeshSystem _particleMeshSystem;
+
+    LooseParticleSystem _looseParticleSystem;
 };

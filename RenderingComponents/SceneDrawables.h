@@ -40,18 +40,19 @@ struct Drawable {
 class SceneDrawables {
 public:
     /**
-     * \brief Counts one more instance of a drawable.
-     * \param key The mesh and the material of the instance.
+     * \brief Counts more instances of a drawable.
+     * \param key The mesh and the material of the instances.
+     * \param count How many they are, at least 1.
      * \return The ID of the drawable, a new one if it had no instances.
      */
-    [[nodiscard]] uint32_t AddInstance(const DrawableKey& key);
+    [[nodiscard]] uint32_t AddInstances(const DrawableKey& key, uint32_t count);
 
     /**
-     * \brief Counts one less instance of a drawable. Without instances its ID is free, and another drawable may get
-     *  it.
-     * \param drawableID The ID of the drawable, which has an instance.
+     * \brief Counts less instances of a drawable. Without instances its ID is free, and another drawable may get it.
+     * \param drawableID The ID of the drawable.
+     * \param count How many they are, no more than it has.
      */
-    void RemoveInstance(uint32_t drawableID);
+    void RemoveInstances(uint32_t drawableID, uint32_t count);
 
     /**
      * \brief Gives all the drawables.

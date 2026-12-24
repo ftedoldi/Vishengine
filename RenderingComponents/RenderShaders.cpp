@@ -32,6 +32,7 @@ RenderShaders::RenderShaders(GpuDevice& device, const std::filesystem::path& spi
       // Three vertices that cover the image, without buffers of vertices.
       ToneMapping{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "ToneMappingFragment.spv", {.ColorFormats = {Color}})},
       Culling{GpuPipeline::Compute(device, cullingShader.empty() ? spirvDirectory / "CullInstances.spv" : cullingShader)},
+      Copying{GpuPipeline::Compute(device, spirvDirectory / "CopyInstances.spv")},
       Lines{GpuPipeline::Graphics(device, spirvDirectory / "LineVertex.spv", spirvDirectory / "LineFragment.spv",
                                   {.VertexBuffers = {GpuVertexFormat::Float3}, .Topology = GpuTopology::Lines, .ColorFormats = {Color}, .DepthFormat = Depth})},
       // Without buffers of vertices: the shader finds the ends of a line from the number of the vertex.

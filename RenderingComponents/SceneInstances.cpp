@@ -67,7 +67,7 @@ void SceneInstances::SetHiddenLayers(const entt::entity entity, const uint32_t h
     _markSlotDirty(slot);
 }
 
-void SceneInstances::Upload(const entt::registry& registry) {
+void SceneInstances::Upload(const entt::registry& registry, const uint32_t extraCount) {
     _uploadedCount = 0;
     // Instances may have been removed after being marked.
     std::erase_if(_dirtySlots, [this](const uint32_t slot) { return slot >= _instances.size() || !_isSlotDirty[slot]; });
@@ -79,10 +79,12 @@ void SceneInstances::Upload(const entt::registry& registry) {
         _isSlotDirty[slot] = false;
     }
 
-    const std::size_t neededBytes{_instances.size() * sizeof(InstanceData)};
+    const std::size_t neededBytes{(_instances.size() + extraCount) * sizeof(InstanceData)};
     const bool hasRoom{neededBytes <= _buffer.GetBytes()};
     _buffer.Reserve(neededBytes);
-    if (!hasRoom || _dirtySlots.size() > _instances.size() / 4) {
+    if (_instances.empty()) {
+        // Only the others are there.
+    } else if (!hasRoom || _dirtySlots.size() > _instances.size() / 4) {
         // The buffer is another one, or so many changed that a single large upload is faster.
         _uploadSlots(0, _instances.size());
     } else if (!_dirtySlots.empty()) {

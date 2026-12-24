@@ -56,8 +56,9 @@ public:
     /**
      * \brief Sends the instances that changed since the last call, where their WorldTransform is now.
      * \param registry The registry of the scene.
+     * \param extraCount How many more instances the buffer has room for, after these. They are not kept.
      */
-    void Upload(const entt::registry& registry);
+    void Upload(const entt::registry& registry, uint32_t extraCount = 0);
 
 #pragma endregion
 
