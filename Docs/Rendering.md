@@ -95,7 +95,7 @@ numbers for the dark ones. Light can only be added and multiplied when it is not
 
 - **What comes in is decoded.** The GPU does it when a shader reads a texture of colors. A texture that has no colors, as
   a normal map, is loaded as `TextureContent::Data`, and read as it is. The colors of a light in the inspector are as they
-  look, and `ScenePassSystem` decodes them. The colors of a material are linear already, as in a glTF file.
+  look, and `VE::Scene::FindLights` decodes them. The colors of a material are linear already, as in a glTF file.
 - **The scene is drawn as light**, in an image of 16-bit floats that has no upper limit: a light with an `Intensity` of 10
   is ten times as bright.
 - **`ToneMappingSystem` makes the image.** It multiplies the light by the exposure, brings what is too bright into what a

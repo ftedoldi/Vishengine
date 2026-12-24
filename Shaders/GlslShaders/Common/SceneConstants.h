@@ -18,12 +18,13 @@ namespace VE::Scene {
 constexpr uint32_t NoCommand = 0xFFFFFFFFu;
 
 /**
- * \brief How many directional lights shine at the most: the one that casts the shadows, and the last that were added.
+ * \brief How many directional lights shine at the most. The one that casts the shadows always does; which of the others
+ *  are left out is not said.
  */
 constexpr uint32_t MaxDirectionalLights = 4;
 
 /**
- * \brief How many point lights shine at the most: the last that were added.
+ * \brief How many point lights shine at the most. Which ones are left out is not said.
  */
 constexpr uint32_t MaxPointLights = 16;
 
