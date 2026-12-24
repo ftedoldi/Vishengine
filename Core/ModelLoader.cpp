@@ -112,12 +112,6 @@ std::vector<PlacedNode> FindNodes(const aiScene* const scene) {
     return nodes;
 }
 
-bool AreNear(const glm::mat3& first, const glm::mat3& second) {
-    constexpr float rounding{1e-4f};
-    const auto difference{first - second};
-    return glm::length(difference[0]) < rounding && glm::length(difference[1]) < rounding && glm::length(difference[2]) < rounding;
-}
-
 void Stretch(RawMeshData& mesh, const glm::mat3& stretch) {
     for (auto& vertex : mesh.Vertices) {
         vertex = stretch * vertex;
@@ -225,7 +219,7 @@ void ModelLoader::_addMeshes(const aiNode* const node, const aiScene* const scen
 
 Handle<MeshAsset> ModelLoader::_loadMesh(const aiMesh* const sourceMesh, const uint32_t sourceMeshIndex, const glm::mat3& stretch) {
     auto& loaded{_loadedMeshes[sourceMeshIndex]};
-    if (const auto found{std::ranges::find_if(loaded, [&](const StretchedMesh& mesh) { return AreNear(mesh.Stretch, stretch); })}; found != loaded.end()) {
+    if (const auto found{std::ranges::find_if(loaded, [&](const StretchedMesh& mesh) { return AreSameStretch(mesh.Stretch, stretch); })}; found != loaded.end()) {
         return found->Mesh;
     }
 
@@ -329,9 +323,16 @@ Handle<MaterialAsset> ModelLoader::_loadMaterial(const aiScene* const scene, con
     // Many models ask to blend whatever has an alpha: what is solid but for its holes hides what is behind better, and costs less.
     const auto isBlended{opacity.has_value() && (*opacity < 1.f || alpha.IsTranslucent)};
 
-    // The opacity is the alpha of the color too, which is read when there is no texture.
-    const auto material{_assets.Materials.FindOrAdd({textureDiffuse, textureSpecular, textureNormal, diffuseColor, specularColor, isTwoSided, alpha.HasHoles, isBlended,
-                                                     isBlended && textureDiffuse ? *opacity : 1.f})};
+    const auto material{_assets.Materials.FindOrAdd({.TextureDiffuse = textureDiffuse,
+                                                     .TextureSpecular = textureSpecular,
+                                                     .TextureNormal = textureNormal,
+                                                     .ColorDiffuse = diffuseColor,
+                                                     .ColorSpecular = specularColor,
+                                                     .IsTwoSided = isTwoSided,
+                                                     .HasHoles = alpha.HasHoles,
+                                                     .IsBlended = isBlended,
+                                                     // It is the alpha of the color too, which is read when there is no texture.
+                                                     .Opacity = isBlended && textureDiffuse ? *opacity : 1.f})};
     _loadedMaterials.emplace(assimpMaterialIndex, material);
     return material;
 }

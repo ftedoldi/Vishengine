@@ -28,7 +28,7 @@ void RenderPipeline::Update(entt::registry& registry) {
     // MeshCopies.
     { PROFILE_SCOPE("GPU scene update");  _context.Scene.Update(_context.Shaders.Copying); }
     { PROFILE_SCOPE("Shadow pass (CPU)"); ShadowPassSystem::Update(registry, _context); }
-    // After Shadow: the shadow map.
+    // After Shadow: the shadow maps.
     { PROFILE_SCOPE("Scene pass (CPU)");  _scenePassSystem.Update(registry, _context); }
     // After Scene: the light of the views. Before Debug: its colors are not exposed.
     { PROFILE_SCOPE("Tone mapping (CPU)"); _toneMappingSystem.Update(registry, _context); }

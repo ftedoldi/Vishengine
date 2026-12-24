@@ -23,3 +23,11 @@ struct StretchedTransform {
      */
     [[nodiscard]] static StretchedTransform FromMatrix(const glm::mat4& matrix);
 };
+
+/**
+ * \brief Tells whether two stretches do the same to a mesh, but for rounding.
+ * \param first The Stretch of a StretchedTransform.
+ * \param second The other one.
+ * \return Whether they are the same.
+ */
+[[nodiscard]] bool AreSameStretch(const glm::mat3& first, const glm::mat3& second);

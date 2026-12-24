@@ -9,7 +9,7 @@
 
 namespace {
 
-// The largest difference from the identity that is only rounding.
+// The largest difference between two stretches that is only rounding.
 constexpr float Rounding{1e-4f};
 
 // The direction of the first vector that has one. The last always does.
@@ -33,12 +33,6 @@ glm::mat3 FindRotation(const glm::mat3& axes) {
     return {x, y, glm::cross(x, y)};
 }
 
-bool IsNearIdentity(const glm::mat3& matrix) {
-    const auto difference{matrix - glm::mat3{1.f}};
-    return std::ranges::all_of(std::initializer_list{difference[0], difference[1], difference[2]},
-                               [](const glm::vec3 column) { return glm::length(column) < Rounding; });
-}
-
 }
 
 StretchedTransform StretchedTransform::FromMatrix(const glm::mat4& matrix) {
@@ -59,5 +53,11 @@ StretchedTransform StretchedTransform::FromMatrix(const glm::mat4& matrix) {
             stretch[column][row] = scale[row] > 0.f ? stretch[column][row] / scale[row] : glm::mat3{1.f}[column][row];
         }
     }
-    return {.Place = Transform{glm::vec3{matrix[3]}, glm::quat_cast(rotation), scale}, .Stretch = IsNearIdentity(stretch) ? glm::mat3{1.f} : stretch};
+    return {.Place = Transform{glm::vec3{matrix[3]}, glm::quat_cast(rotation), scale}, .Stretch = AreSameStretch(stretch, glm::mat3{1.f}) ? glm::mat3{1.f} : stretch};
+}
+
+bool AreSameStretch(const glm::mat3& first, const glm::mat3& second) {
+    const auto difference{first - second};
+    return std::ranges::all_of(std::initializer_list{difference[0], difference[1], difference[2]},
+                               [](const glm::vec3 column) { return glm::length(column) < Rounding; });
 }

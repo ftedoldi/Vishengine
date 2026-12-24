@@ -50,10 +50,6 @@ void Framebuffer::BindWithoutClearing() const {
 
 #pragma region Getters
 
-std::size_t Framebuffer::GetColorImageCount() const {
-    return _colorImages.size();
-}
-
 const GpuImage& Framebuffer::GetColorImage(const std::size_t index) const {
     assert(index < _colorImages.size());
     return _colorImages[index];

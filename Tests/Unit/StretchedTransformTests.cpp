@@ -62,6 +62,14 @@ TEST(StretchedTransform, APointIsATransformWithoutSize) {
     ExpectSame(divided, matrix);
 }
 
+TEST(StretchedTransform, TwoStretchesAreTheSameButForRounding) {
+    auto other{glm::mat3{1.f}};
+    other[1][0] = 1e-5f;
+    EXPECT_TRUE(AreSameStretch(glm::mat3{1.f}, other));
+    other[1][0] = 1e-3f;
+    EXPECT_FALSE(AreSameStretch(glm::mat3{1.f}, other));
+}
+
 TEST(StretchedTransform, TheSizeOfTheModelDoesNotMatter) {
     for (const auto size : {1e-4f, 1e4f}) {
         const auto matrix{glm::scale(glm::mat4{1.f}, glm::vec3{size, 2.f * size, size})};

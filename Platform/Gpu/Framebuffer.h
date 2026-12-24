@@ -90,12 +90,6 @@ public:
 #pragma region Getters
 
     /**
-     * \brief Tells how many images of colors there are.
-     * \return The number of formats of colors of the spec.
-     */
-    [[nodiscard]] std::size_t GetColorImageCount() const;
-
-    /**
      * \brief Gives an image of colors.
      * \param index The place of the image among the formats of colors of the spec.
      * \return The image, valid until the framebuffer is resized.
