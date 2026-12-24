@@ -127,7 +127,7 @@ Before adding a state, check whether it already exists.
 
 ## Physics: the decisions
 
-The details, the measurements and the papers are in the physics document: read it before touching the solvers.
+How it works, its limits and its papers are in the physics document: read it before touching the solvers.
 
 - **Position based (XPBD) with substeps, written by us.** Never propose a physics library.
 - **The physics is divided by what it promises, not by the hardware.** The *simulation* is on the CPU: the game reads it at once, it is precise, and it works on a server without a GPU. The *effects* are on the GPU: many particles that are only seen, that undergo the colliders and push nothing, and that are not there without a GPU. A flag that said "on the GPU" was tried and removed: it spoke of the machine, and what changed for the game was what it could do with the object.

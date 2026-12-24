@@ -1,7 +1,7 @@
 #version 460 core
 #include "../Common/Bindings.h"
 
-// One direction of a separable Gaussian blur, 9 taps (LearnOpenGL, Bloom). See Docs/FrustumCullingView.md.
+// One direction of a separable Gaussian blur, 9 taps (LearnOpenGL, Bloom).
 
 layout (location = 0) in vec2 TexCoords;
 

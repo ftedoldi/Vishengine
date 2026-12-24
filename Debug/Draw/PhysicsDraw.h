@@ -11,7 +11,7 @@
 #include <glm/vec3.hpp>
 
 /**
- * \brief Makes the debug lines of the physics. See Docs/Debug.md.
+ * \brief Makes the debug lines of the physics. See Docs/Rendering.md.
  */
 namespace VE::PhysicsDraw {
 

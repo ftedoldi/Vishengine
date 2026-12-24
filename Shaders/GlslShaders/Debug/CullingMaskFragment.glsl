@@ -1,7 +1,7 @@
 #version 460 core
 #include "../Common/Bindings.h"
 
-// The meshes in a flat color, for the culling overlay: drawn after PickingVertex.glsl. See Docs/FrustumCullingView.md.
+// The meshes in a flat color, for the culling overlay: drawn after PickingVertex.glsl. See Docs/Rendering.md.
 
 #include "../Common/SceneMaterials.glsl"
 

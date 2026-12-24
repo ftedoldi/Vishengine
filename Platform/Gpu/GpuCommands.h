@@ -51,7 +51,7 @@ struct GpuCommandStatistics {
 
 /**
  * \brief What is asked of the GPU, done in the order it is asked. What is bound stays bound, and what a command writes
- *  the next ones read. See "Phase 1" and "Phase 2" in Docs/Vulkan.md.
+ *  the next ones read. See Docs/Rendering.md.
  */
 class GpuCommands {
 public:

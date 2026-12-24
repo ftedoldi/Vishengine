@@ -5,7 +5,7 @@ description: The GPU decisions of Vishengine and their reasons. Load it when wri
 
 # GPU and shaders in Vishengine: what was decided
 
-This is a record of decisions and of their reasons. It names nothing of our code on purpose. How each part works, what was measured and what was tried is in the Vulkan document of the docs folder, and step by step in the study beside it: when the GPU layer changes, those are updated too.
+This is a record of decisions and of their reasons. It names nothing of our code on purpose. How the GPU layer is made and used is in the rendering document of the docs folder: when the layer changes, it is updated too.
 
 ## The shape
 

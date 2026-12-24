@@ -16,7 +16,7 @@ constexpr std::size_t SelfChunkSize{256};
 void BuildSearch(const ParticleArrays& particles, const ParticleRange object, const uint32_t substeps, SelfObjectSearch& search) {
     search.Particles.resize(object.Count);
     std::ranges::iota(search.Particles, object.First);
-    // See Docs/Physics.md.
+    // How far they are kept, and how far the limit on their speed lets them go in the step.
     search.SelfDistance = particles.SelfDistances[object.First];
     search.Reach = search.SelfDistance * (1.f + VE::Particle::SelfTravelShare * static_cast<float>(substeps));
     search.Hash.Build(particles.Positions, search.Particles, search.Reach);

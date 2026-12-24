@@ -5,7 +5,7 @@ description: The C++ decisions of Vishengine and their reasons. Load it whenever
 
 # C++ in Vishengine: what was decided
 
-This is a record of decisions and of their reasons. It names nothing of our code on purpose: names change, decisions stay. For how something is done today, read the code; for measurements, papers and the alternatives that were tried, read the documents in the docs folder.
+This is a record of decisions and of their reasons. It names nothing of our code on purpose: names change, decisions stay. For how something is done today, read the code; for what the big parts do, and why they are made so, read the documents in the docs folder.
 
 When a discussion changes a decision, change it here. If a rule costs more than it gives in a specific case, say so before applying it.
 
@@ -65,7 +65,7 @@ The base is the C++ Core Guidelines, without the parts written for object-orient
 - Types, functions, public fields, enumerators and constants are PascalCase; locals and parameters camelCase; private members and private functions camelCase with a leading underscore. The Core Guidelines prefer another style: being consistent counts more.
 - A suffix says what a thing is: a system, a factory, a store, a tag, settings, utilities.
 - A comment is one or two lines: what a thing is for, a unit, a precondition. Not what the next line does, not a name said again.
-- Long reasons, measurements, alternatives and papers go in a document of the docs folder, by subject.
+- A longer reason, and the papers behind a part, go in the document of that part: see "Documents".
 - **Every public type and function of a header is documented with Doxygen**, in the one style that the user chose; fields and enumerators when their name does not say it all. The private part, the source files and the shaders keep plain comments.
 
       /**
@@ -76,6 +76,15 @@ The base is the C++ Core Guidelines, without the parts written for object-orient
        */
 
   Only these tags, and the one for a template parameter; every parameter and every result has its own; one or two lines each, 120 columns. It says what the thing does, what it asks, and what it costs who calls it. **Never how it works**, who calls it, what was there before, a measurement or a paper: that is in the bodies or in the docs folder. Overrides, copies, moves and what is deleted have none. Tests check the format.
+
+## Documents
+
+- **The docs folder explains the project to somebody who sees it for the first time**: what each big part does, how the parts work together, how to use them, their limits. One page for each part, that is read in some minutes. The readme says what the project is, how to build it, and which page to read for what.
+- **It describes the code as it is, not how it came to be.** No experiments, tables of measurements, dates, attempts that were discarded, plans to study by, or pages about one scene: the pages had become a diary of the work, and nobody could find in them what a part does. The history of git has all that.
+- A decision that came from a measurement is told by what follows from it, as a limit or as what to measure again, and not by its numbers.
+- What a class or a function does is in its header, and is not said again. A page names the main ones, so that they can be searched for.
+- Explaining how something works and telling how to do something are kept apart, each under its own title.
+- A page changes in the same commit as what it describes. A test checks that the pages and the sections that the code names are there.
 
 ## Values, const and types
 

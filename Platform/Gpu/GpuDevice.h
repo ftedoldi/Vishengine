@@ -21,7 +21,7 @@ class GpuStagingMemory;
 
 /**
  * \brief The GPU as the engine uses it: where its commands are recorded and sent, and what is done of them. It
- *  outlives all that is made with it. See "Phase 1" in Docs/Vulkan.md.
+ *  outlives all that is made with it. See Docs/Rendering.md.
  */
 class GpuDevice {
 public:

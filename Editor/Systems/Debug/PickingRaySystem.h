@@ -4,7 +4,7 @@
 
 /**
  * \brief Shows the ray of each click in the viewport for some seconds, when DebugShowFlags asks for it. It runs after
- *  PickRequestSystem, which says where the ray is. See Docs/Debug.md.
+ *  PickRequestSystem, which says where the ray is.
  */
 // reads: ViewportClick (resource), DebugShowFlags (resource)
 // writes: DebugLines (resource)

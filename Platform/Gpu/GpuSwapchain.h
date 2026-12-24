@@ -22,8 +22,7 @@ enum class GpuVSync : uint8_t {
 };
 
 /**
- * \brief The images that are shown in a window. Every frame gets one of them, and shows it when it ends. See "Phase 2"
- *  in Docs/Vulkan.md.
+ * \brief The images that are shown in a window. Every frame gets one of them, and shows it when it ends.
  */
 class GpuSwapchain {
 public:

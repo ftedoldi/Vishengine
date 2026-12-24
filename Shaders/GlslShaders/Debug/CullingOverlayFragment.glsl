@@ -1,7 +1,7 @@
 #version 460 core
 #include "../Common/Bindings.h"
 
-// The colors of the culling mask over the scene: see-through on the meshes, a halo around them. See Docs/FrustumCullingView.md.
+// The colors of the culling mask over the scene: see-through on the meshes, a halo around them. See Docs/Rendering.md.
 
 layout (location = 0) in vec2 TexCoords;
 

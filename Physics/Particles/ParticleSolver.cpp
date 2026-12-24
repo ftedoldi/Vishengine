@@ -261,7 +261,7 @@ uint32_t ParticleSolver::_allocateParticles(const uint32_t count) {
 }
 
 void ParticleSolver::_integrate(const float substepSeconds) {
-    // Not the free places after the last particle: see "Lifetime of an object" in Docs/Physics.md.
+    // Not the free places after the last particle: a large object that was removed leaves many.
     VE::ThreadUtils::ForEachChunk(_threadPool, GetUsedParticleEnd(), ParticleChunkSize,
                                   [this, substepSeconds](const std::size_t begin, const std::size_t end) { _integrateChunk(begin, end, substepSeconds); });
 }

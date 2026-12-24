@@ -58,7 +58,7 @@ float ParticlePaths::GetStoppedReach() const {
 }
 
 void ParticlePaths::_findCommonMotion(const SearchedParticles& searched) {
-    // The median of each coordinate, of the particles without a group when there are any. See Docs/Physics.md.
+    // The median of each coordinate, of the particles without a group when there are any: they are the ones that look for each other.
     _sortedMotions.clear();
     for (uint32_t index{0}; index < searched.GetCount(); ++index) {
         if (!searched.IsGrouped(index)) {

@@ -5,7 +5,7 @@
 
 /**
  * \brief The number of each buffer and texture that a shader reads: the same constants for the shaders and for C++.
- *  See Docs/Vulkan.md.
+ *  See Docs/Rendering.md.
  */
 namespace VE::Bindings {
 #endif

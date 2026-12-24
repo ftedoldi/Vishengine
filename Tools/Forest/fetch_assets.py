@@ -1,5 +1,5 @@
 """Downloads the CC0 sources of the forest scene from Poly Haven: the trees in glTF with 1k textures, the masks of their leaves,
-and a texture for the ground. See Docs/ForestScene.md.
+and a texture for the ground.
 
 Usage: python fetch_assets.py <folder>
 """

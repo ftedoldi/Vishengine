@@ -25,7 +25,7 @@ void RecordLayoutChange(VkCommandBuffer commandBuffer, const GpuImageRef& image,
 
 /**
  * \brief The layout of every image as the commands recorded so far leave it: how its texels are arranged for what is
- *  done with them. See "Phase 2" in Docs/Vulkan.md.
+ *  done with them.
  */
 class GpuImageLayouts {
 public:

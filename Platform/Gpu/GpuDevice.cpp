@@ -61,7 +61,7 @@ void GpuDevice::WaitIdle() noexcept {
         // Nothing more can be done with the device: what is destroyed next is destroyed all the same.
         Log::Error("The GPU could not be waited for: {}", exception.what());
     }
-    // The timeline counts the submissions, and presenting an image is not one. See "Second review" in Docs/Vulkan.md.
+    // The timeline counts the submissions, and presenting an image is not one.
     vkDeviceWaitIdle(_device.get());
 }
 

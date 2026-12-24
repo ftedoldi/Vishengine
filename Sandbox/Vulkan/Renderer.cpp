@@ -256,7 +256,7 @@ void Renderer::_record(const Swapchain& swapchain, const uint32_t imageIndex, co
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, _graphicsPipeline.GetHandle());
     _pushCorners(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, _graphicsPipeline.GetLayout());
 
-    // A negative height flips y: clip space has y up as in OpenGL, not down (Docs/Vulkan.md, Phase 0.2).
+    // A negative height flips y: clip space has y up for the triangle, and down for Vulkan.
     const VkViewport viewport{
         .x = 0.0f,
         .y = static_cast<float>(extent.height),

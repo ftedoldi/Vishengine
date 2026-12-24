@@ -7,8 +7,7 @@
 #include <cstdint>
 
 /**
- * \brief What Vulkan needs before anything is drawn: the instance, the surface, the GPU, the device and its queue. See
- *  Docs/Vulkan.md.
+ * \brief What Vulkan needs before anything is drawn: the instance, the surface, the GPU, the device and its queue.
  */
 class Context {
 public:

@@ -131,7 +131,7 @@ void SetupLighting(const GpuBuffer& lightBuffer, const Transform& viewTransform,
 
 ScenePassSystem::ScenePassSystem(GpuDevice& device)
     // The depth is compared when it is sampled, and the result filtered over 2x2 texels (free PCF). Outside the shadow map everything is
-    // lit: the border is the far plane. See "Review" in Docs/Vulkan.md.
+    // lit: the border is the far plane.
     : _shadowMapSampler{device.GetSampler({.MinFilter = TextureFilter::Linear,
                                            .MagFilter = TextureFilter::Linear,
                                            .WrapU = TextureWrap::ClampToBorder,

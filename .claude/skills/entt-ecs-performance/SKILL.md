@@ -5,7 +5,7 @@ description: What was measured and decided about speed in Vishengine. Load it wh
 
 # Performance in Vishengine: what was decided
 
-This is a record of decisions and of their reasons. It names nothing of our code on purpose. The numbers, with the scene and the computer they were measured on, are in the architecture and physics documents of the docs folder.
+This is a record of decisions and of their reasons. It names nothing of our code on purpose. The numbers behind them are in the history of the architecture and physics documents of the docs folder, up to 2026-12-24.
 
 The engine is for a huge number of simple things. The architecture comes first all the same: an optimization that makes systems depend on each other, or changes the structure of the registry in the middle of a loop, is not acceptable.
 
@@ -50,4 +50,4 @@ The engine is for a huge number of simple things. The architecture comes first a
 - Measure the application on a large scene too (idle, moving camera, everything moving), not only a small benchmark, and check that a benchmark measures the engine and not itself.
 - **Turn off the wait for the display.** It hides in whichever call first waits for the GPU: a scope that costs about a frame is suspect.
 - Write down the scene of a benchmark: one of ours could not be made again, and its number was worthless.
-- Do not compare small differences across builds. Give the number before and after, and put it in the docs folder, not in a comment.
+- Do not compare small differences across builds. Give the number before and after to who asked for the work. What stays in the project is the decision that it led to, here, and neither a comment nor a page of the docs folder.

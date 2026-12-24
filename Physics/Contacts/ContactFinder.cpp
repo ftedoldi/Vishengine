@@ -24,7 +24,7 @@ std::size_t FindChunkSize(const std::size_t count, const std::size_t smallest) {
     return std::max(smallest, (count + MaxChunks - 1) / MaxChunks);
 }
 
-// The first particle is read once for all the others. Of these only what is needed is read, where it is: see Docs/Physics.md.
+// The first particle is read once for all the others. Of these only what is needed is read, where it is: copying one first is slower.
 
 // Between the centers of two particles that touch.
 float FindTouchingDistance(const SearchedParticles& searched, const MovingParticle& first, const uint32_t secondIndex) {

@@ -1,4 +1,4 @@
-# A program outside the engine to learn Vulkan from scratch (see "Phase 0b" in Docs/Vulkan.md).
+# A program outside the engine to learn Vulkan from scratch.
 # The Vulkan SDK, and the folder of its validation layer, are found by the CMakeLists.txt of the root.
 
 # The shaders are compiled to SPIR-V by glslc when the sandbox is built, into the Shaders folder next to the executable.

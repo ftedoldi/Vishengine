@@ -1,100 +1,172 @@
 # Architecture
 
-How the ECS of the engine is put together today: the frame, who does what in it, the conventions that the tests check, and what was measured
-of EnTT here. The decisions behind it, without names, are in `.claude/skills/entt-ecs-architecture`; the physics is in `Docs/Physics.md`, the
-GPU in `Docs/Vulkan.md`.
+The map of the project: what the big parts are, what each one does, and the rules that keep them apart. Start here. The
+parts that need more have a page of their own:
 
-## The frame
+| Page | Subject |
+|---|---|
+| [Rendering.md](Rendering.md) | from the scene to the image, and the layer over Vulkan |
+| [Physics.md](Physics.md) | ropes, cloths and particles, on the CPU and on the GPU |
+| [Reflection.md](Reflection.md) | how a component is described, for the editor and for the scene files |
+| [Serialization.md](Serialization.md) | the scene files |
+| [Editor.md](Editor.md) | the editor: how to use it, and how it is made |
+| [Game.md](Game.md) | how to write a game on the engine |
 
-The phases are in `Engine` (`BeginFrame`, `Simulate`, `Render`, `EndFrame`) and in `RenderPipeline`. The application (`EditorApplication`, `Game`)
-puts them in order and adds its own steps. Every dependency in that order is a comment beside the call, and nowhere else.
+## Overview
 
-| Phase | Who | What |
+Vishengine is made for scenes with a very large number of simple things. It is built around an
+**entity-component-system** (ECS), with [EnTT](https://github.com/skypjack/entt):
+
+- an **entity** is a number that stands for a thing of the scene;
+- a **component** is a plain struct with some data of an entity: its transform, its mesh, its rope;
+- a **resource** is a plain struct of which the scene has only one: the time of the frame, the settings of the physics;
+- a **system** does one job in every frame, on all the entities that have the components it needs.
+
+The *registry* of EnTT holds the entities, the components and the resources: it is the scene. In each frame the systems
+read and write it one after the other: first the ones of the game, then the simulation, then the ones that draw.
+
+The code is in two libraries, and every program is a few lines over them:
+
+| Target | What it is |
+|---|---|
+| `VishengineCore` | The engine: the scene, the simulation, the renderer. It knows neither the editor nor any game |
+| `VishengineEditor` | The editor, over the engine |
+| `Vishengine` | The program of the editor |
+| `VishenginePlayer` | The engine without the editor: it shows and simulates a scene |
+| a game | A library over `VishengineCore`, in a project of its own, with a program for the game and one for its editor |
+
+## Where things are
+
+From what stands on nothing to what stands on everything. A folder uses the ones above it, and the ones of its own
+group.
+
+**Foundations.** They know nothing of the scene.
+
+| Folder | What it does |
+|---|---|
+| `Platform/` | Paths of the files, command line, environment, profiler |
+| `Platform/Gpu/` | The GPU: device, commands, buffers, images, pipelines, window images. The only code that calls Vulkan |
+| `Threading/` | The threads of the engine, and the loops that they share |
+| `Math/`, `Coordinates/`, `DataStructures/` | Comparing floats, transforms, boxes, frustums, octree, spatial hash |
+| `Shaders/` | The GLSL shaders, and the constants that they share with C++ |
+
+**The scene.** Only data.
+
+| Folder | What it does |
+|---|---|
+| `Components/` | The components |
+| `Resources/` | The resources |
+| `Events/` | What the window and the user ask of the application |
+| `AssetStores/` | The meshes, the materials and the textures, which components refer to with handles |
+
+**What works on the scene.**
+
+| Folder | What it does |
+|---|---|
+| `Systems/` | The systems: transforms, physics, drawing |
+| `Physics/` | The solvers of the particles, on the CPU and on the GPU. They do not know what an entity is |
+| `RenderingComponents/` | The scene as the GPU has it, and what the systems that draw have in common |
+| `Core/` | What makes and changes the scene: `Factories/`, `TransformUtils`, `ModelLoader`; `Physics/`, which ties the solvers to the entities; `Reflection/` and `Serialization/` |
+| `Camera/` | Makes the cameras |
+| `Debug/` | What only helps to look inside the engine: debug lines, culling view |
+
+**The applications.**
+
+| Folder | What it does |
+|---|---|
+| `Core/App/` | `Engine`, which has everything that any application needs; `Game`, which runs a scene or a game; `RenderPipeline`, the order of what is drawn |
+| `Editor/` | The editor, with components, resources and systems of its own |
+| `Tests/`, `Benchmarks/` | The tests, and the measurements to run in Release |
+
+`Sandbox/Vulkan` and `Tools/` are not part of the engine: a small program to learn Vulkan with, and scripts that make
+assets.
+
+## A frame
+
+`Engine` has the phases of a frame, and the application (`Game` or `EditorApplication`) calls them in order, with its
+own systems between them:
+
+| Phase | What happens |
+|---|---|
+| `Engine::BeginFrame` | The events are delivered; the input (`InputState`) and the time (`FrameTime`) of the frame are written |
+| the systems of the application | The camera of the editor, then the systems of the game |
+| `Engine::Simulate` | The physics moves what it simulates, the transforms in the world are computed, then what depends on them: lights, projections |
+| `Engine::Render` | The views of the scene are drawn: see [Rendering.md](Rendering.md) |
+| the interface | Only in the editor: the panels, over the images just drawn. What they change is used in the next frame |
+| `Engine::EndFrame` | The entities marked with a `DeadTag` are destroyed, and the image is shown |
+
+**The time.** The simulation makes steps that all have the same length, so that it goes the same at any frame rate:
+`FrameTime::FixedSteps` says how many in this frame, which can be none. What is drawn is between the last two steps, so
+the motion is smooth. `FrameTime::DeltaSeconds`, the real time, is for what is not simulated: the camera of the editor,
+the interface. The pause and the speed are in `SimulationSettings`.
+
+## How the parts work together
+
+**Systems do not know each other.** A system never calls, includes or names another one. It writes a component or a
+resource, and whoever needs it reads it later in the frame. So each can be read, tested and removed alone. The order is
+in one place, the pipeline (`Engine::Simulate`, `RenderPipeline::Update`, `_tick` of the application), where a comment
+beside each call says what it needs from the ones before.
+
+**A system declares what it touches.** Its header has the lines `// reads:` and `// writes:` with the types, and a test
+compares them with the code.
+
+**A question is a resource too.** Who wants to know which mesh is under the cursor writes the request in `MeshPicking`,
+and finds the answer there after the drawing.
+
+**Events are for what is outside of the systems**: the window and the panels of the editor. They are always queued, and
+delivered at the beginning of the next frame, never in the middle of one.
+
+**The signals of the registry only keep things in step.** Some objects must know at once that a component came, changed
+or went: the counts of the assets in use, the copy of the scene on the GPU, the octree. They take note, and work in
+their turn.
+
+## Where each change is made
+
+Some changes need something else to be done with them. Each of these is made in one place only:
+
+| To change | Use | What it also does |
 |---|---|---|
-| `BeginFrame` | engine | events, input, time (`FrameTime`): the one point where events are delivered |
-| logic of the application | `Game`, `EditorApplication` | its own systems: input of the editor, then the ones of the game (`GameLogic`), which are the same in both. See [Game.md](Game.md) |
-| `Simulate` | engine | the physics, `FixedSteps` times: the simulation, then the effects, which read its colliders; then what turns their result into what is drawn (`ClothMeshSystem`); then the world transforms, and what needs them (lights, projections) |
-| after `Simulate` | application | what reads the world transforms, as `SpatialSystem` in the editor |
-| `Render` | engine | `FramebufferSystem`, the scene on the GPU, the shadow pass, the scene pass, then the debug layers (`DebugPipeline`, see `Docs/Debug.md`) and the picking |
-| `EndFrame` | engine | destroys the dead entities, shows the frame |
+| a transform, or the parent of an entity | `TransformUtils` | marks the transform to compute, keeps parent and children in agreement |
+| `Mesh`, `Material` | `registry.replace()` or `patch()` | the counts of the assets and the scene on the GPU are told |
+| a rope, a cloth, loose particles, a collider | `PhysicsFactory`, `registry.replace()` | the physics makes the object again |
+| a new light, camera, visible or simulated object | the factories (`Core/Factories/`, `CameraFactory`) | gives the entity every component that it needs |
+| an entity to destroy during the frame | give it a `DeadTag` | it goes at the end of the frame, with its children |
 
-- **Time.** What simulates makes `FrameTime::FixedSteps` steps of `FixedStepSeconds`: the same simulated time is the same steps at any frame rate.
-  `DeltaSeconds` (real, at most 0.25 s) is for the camera, the interface and how long a debug line lasts. What is drawn is between the last two
-  steps (`FixedStepAlpha`). Pause and speed are in `SimulationSettings`. `FrameClock` is given the time instead of reading a clock, so that the
-  tests drive it.
-- **The physics runs before `TransformSystem`**, so the `WorldTransform` it could read is a frame old: it finds where the entities are with
-  `TransformUtils::ComputeWorldTransform()`, which walks up the relative transforms.
-- **The panels of the editor run after the systems**: what they change is used in the next frame.
-- The octree and the world boxes, for picking, are kept up to date by `EditorApplication` only: a game with 100,000 moving objects saved 3 ms
-  per frame.
-
-## The contract of a system
-
-A system says in its header what it reads and writes, and `Tests/Unit/SystemContractTests.cpp` compares it with the code: an access that is not
-declared fails, and so does a declaration that is no longer true.
-
-- `// reads:` and `// writes:` lines, types separated by commas, notes in parentheses that are not nested, continued with `//         `.
-- A type that is read and written may be listed only among the `writes`.
-- A function that receives the registry is described in `KnownHelpers`, in the test.
-- Destroyed entities are not checked: the description says it.
-
-## The single places for delicate changes
-
-| Change | Only through | Because |
-|---|---|---|
-| a transform | `TransformUtils` (`SetRelativeTransforms` for many at once) | it sets `TransformDirtyFlag` |
-| `Mesh`, `Material` | `replace()` / `patch()` | the counts of the assets and `GpuScene` listen |
-| the description of an object made of particles | `PhysicsFactory`, `replace()` / `patch()` | the object is made again from it |
-| the parent of an entity | `TransformUtils::SetParent` | it writes the two sides of the hierarchy, and refuses a circle |
-| what an object of the scene is made of | the factories, which `ModelLoader` uses too | a model and a scene made from code cannot differ |
-
-Mistakes made before these existed: the direction of the light written in the world transform, which is derived; the orientation of the camera
-stored three times.
-
-The signals of the registry that keep something outside in step are listed in `Core/Reflection/RegistryBindings.cpp`.
-
-## Scenes
-
-A scene is saved as the registered components of its entities, by name, in a `.scene` file (`Core/Serialization/`, `Engine::SaveScene` and
-`Engine::OpenScene`). What the systems compute is not saved, the meshes of a model are read again from it, and what has a `NotSavedTag` is of
-the application, not of the scene. See [Serialization.md](Serialization.md), and [Reflection.md](Reflection.md) for the registration.
+Writing into a `Mesh` or a `Rope` in place changes nothing on the screen: nobody is told.
 
 ## Assets
 
-- Components hold a `Handle<T>`: an index and a generation. The generation recognizes the handle of what was removed; the index stays small, and
-  the GPU needs it.
-- An asset is released with the last component that refers to it (`ComponentReferences`). What a game makes from time to time is held with
-  `HeldMesh` / `HeldMaterial`, members declared after the `Engine`, so that they go before the stores.
-- The stores are not in the registry context: the registry outlives the device.
-- A mesh that changes shape keeps its place in the shared buffers (`MeshStore::Update`: new positions, normals and bounds). `GpuScene` has a copy
-  of the bounds for the culling, compares `MeshStore::GetBoundsVersion()` at every update, and sends them again when it changed.
-- A surface seen from both sides has `MaterialAsset::IsTwoSided`, as `doubleSided` in glTF: its back faces are drawn, and the fragment shader
-  turns their normal. `GpuScene` puts those batches last, so that the culling changes once in a pass. The inspector does not show it.
-- `registry.ctx().emplace` may move the small resources: call it before taking pointers to others.
+A component refers to a mesh, a material or a texture with a `Handle`, an index with a generation: a handle to something
+that was removed is recognized. The store that owns the asset counts the components that refer to it, and releases it
+with the last one. A game that makes objects from time to time keeps their asset alive between one and the next with
+`HeldMesh` or `HeldMaterial`.
 
-## Measured
+Models are read by `ModelLoader`, through Assimp: each node with meshes becomes an entity, and a mesh that is used many
+times is loaded once.
 
-Release, GCC, 50,000 moving entities unless noted, all before 2026-12-10, with OpenGL and on another computer (RX 9070 XT). Nothing was measured
-again since the engine draws with Vulkan: do it before deciding on one of these.
+## The rules that are tested
 
-| Test | Result |
-|---|---|
-| Owning group of the transforms and the hierarchy in `TransformSystem` | no gain, up to 15% worse in scattered order: views stay |
-| Reactive storage on every movement | 0.26 ms, against 0.02 of a list |
-| Scattered access instead of the order of the storage | about 65% more |
-| `patch()` of the meshes, on one thread | about 25% of `TransformSystem` with 8 threads |
-| Validating with `storage.contains()` in the hot loop | 0.01 to 0.04 ms |
-| EnTT, from a snapshot before 3.14 to 4.0 | no difference |
-| Writing 100,000 poses: one by one, `SetRelativeTransforms`, only the pose without the flag | 1.50, 0.93, 0.59 ms. `storage.insert()` of the flags is not faster than one by one |
-| Telling `GpuScene` what moved with a list instead of `patch()` on each mesh | 0.06 to 0.1 ms less at 100,000: the work only moves. Not done |
-| One entity for the objects with one mesh, without the mesh entity | no difference in the frame at 100,000. Not done: a second shape of object for every system and panel |
-| `VishengineBenchmarks`, 100,000 cubes that all move, for each object and frame | about 50 ns, linear from 10,000: the pose 15 (mostly inserting the flag), `TransformSystem` 12, the octree 13 (22 when they change cell), `GpuScene` 5 |
+Tests that read the sources (`Tests/Unit/ArchitectureTests.cpp`, `SystemContractTests.cpp`, `CodeStyleTests.cpp`) fail
+when one of these is broken:
 
-Notes on measuring:
+- systems do not know each other, nor the interface, nor the pipeline; they do not send events and have no hidden state;
+- the engine does not know the editor, and only what puts the frame in order (`Core/App/`) knows the debug code;
+- only `Platform/Gpu/` calls Vulkan, and `Platform/` does not know the engine;
+- components and resources are only data;
+- the solvers do not know the scene, and the simulation does not know the effects;
+- the panels do not know the systems.
 
-- `VishengineBenchmarks` makes a large scene from code and runs the frame of `Game`: run it in Release before and after a change on the path of
-  the objects that move. A `std::sin` of a large argument for each object once cost more than writing its pose: check that a benchmark
-  measures the engine.
-- The wait for the display shows up in whatever first waits for the GPU. Measured on 2026-12-04 with OpenGL, one cloth and the debug lines on: `Physics`, which
-  then read the particles back, showed 9 to 12 ms with VSync and 0.1 without; with a wait put before it, the time was all in the wait. VSync is in
-  `DisplaySettings`, and the editor starts with it off.
+The style of the code, with the reason of each choice, is in `.claude/skills/cpp-modern-ecs/SKILL.md`; what was decided
+about the ECS is in `.claude/skills/entt-ecs-architecture/SKILL.md`.
+
+## Adding something
+
+- **A component**: a struct in `Components/`. To have it in the inspector and in the scene files, register it: see
+  [Reflection.md](Reflection.md).
+- **A system**: a header in `Systems/` with its `reads` and `writes`, and one call in the pipeline, with the reason of
+  its place. A free function in a namespace is enough when it keeps nothing from a frame to the next.
+- **A shader**: see [Rendering.md](Rendering.md).
+- **A panel**: see [Editor.md](Editor.md).
+
+Before adding a system or a component, check that a function or a resource is not enough: what exists once is a
+resource, and what one system alone needs is a private member of it.

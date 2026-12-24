@@ -9,7 +9,7 @@
 
 /**
  * \brief Draws what helps to debug: the only one that knows the debug systems, and in which order they run. See
- *  Docs/Debug.md.
+ *  Docs/Rendering.md.
  */
 class DebugPipeline {
 public:

@@ -37,7 +37,7 @@ struct GpuStagedBytes {
 
 /**
  * \brief Memory that the CPU writes, where what is sent to a buffer or an image waits for the commands that copy it.
- *  See "Review" in Docs/Vulkan.md.
+ *  See Docs/Rendering.md.
  */
 class GpuStagingMemory {
 public:

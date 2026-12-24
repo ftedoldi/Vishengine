@@ -8,7 +8,7 @@
 
 /**
  * \brief What the physics simulates, as its last update left it, for who wants to show it. The spans are valid until
- *  its next update. See Docs/Debug.md.
+ *  its next update. See Docs/Physics.md.
  */
 struct PhysicsState {
     /**

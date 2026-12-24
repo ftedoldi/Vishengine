@@ -12,7 +12,7 @@
 
 /**
  * \brief Shows the scene from a camera of its own, with the meshes colored by whether the camera of the editor draws
- *  them, and how many it leaves out. Hidden until the user asks for it. See Docs/FrustumCullingView.md.
+ *  them, and how many it leaves out. Hidden until the user asks for it. See Docs/Rendering.md.
  */
 class DebugFramebufferPanel final : public IPanel {
 public:

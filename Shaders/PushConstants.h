@@ -5,7 +5,7 @@
 
 /**
  * \brief The few numbers that a shader reads and that change from one dispatch or draw to the next: a struct for each
- *  shader. See Docs/Vulkan.md.
+ *  shader. See Docs/Rendering.md.
  */
 namespace VE::PushConstants {
 

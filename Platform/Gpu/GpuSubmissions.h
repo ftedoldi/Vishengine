@@ -9,7 +9,7 @@
 
 /**
  * \brief The queue of a device: the command buffers that are sent to it, and the count of them (the serials) that says
- *  what is done. See "Phase 1" in Docs/Vulkan.md.
+ *  what is done. See Docs/Rendering.md.
  */
 class GpuSubmissions {
 public:

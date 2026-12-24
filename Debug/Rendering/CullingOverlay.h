@@ -11,7 +11,7 @@
 
 /**
  * \brief Colors the meshes of a view over the image already drawn: see-through on them, with a soft halo around. In
- *  each frame: BeginMask(), AddToMask() for each color, Draw(). See Docs/FrustumCullingView.md.
+ *  each frame: BeginMask(), AddToMask() for each color, Draw(). See Docs/Rendering.md.
  */
 class CullingOverlay {
 public:

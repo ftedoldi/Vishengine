@@ -6,7 +6,7 @@
 
 /**
  * \brief The barriers between the commands that write buffers and the ones that read them. It does not tell a buffer
- *  from another. See "Phase 1" and "Review" in Docs/Vulkan.md.
+ *  from another. See Docs/Rendering.md.
  */
 class GpuBufferHazards {
 public:

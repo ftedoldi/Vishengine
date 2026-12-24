@@ -1,6 +1,6 @@
 #version 460 core
 
-// A triangle that covers the whole view, drawn with 3 vertices and no vertex buffer. See Docs/FrustumCullingView.md.
+// A triangle that covers the whole view, drawn with 3 vertices and no vertex buffer.
 
 layout (location = 0) out vec2 TexCoords;
 

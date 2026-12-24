@@ -1,4 +1,4 @@
-"""Makes the forest scene: the Poly Haven trees reduced for real time, scattered on a ground around a path. See Docs/ForestScene.md.
+"""Makes the forest scene: the Poly Haven trees reduced for real time, scattered on a ground around a path.
 
 Run it with Blender, on the folder written by fetch_assets.py:
     blender -b --factory-startup --python make_forest.py -- <sources folder> <output .glb> [tree count]

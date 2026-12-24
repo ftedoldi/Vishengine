@@ -43,7 +43,7 @@ TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
     }
 }
 
-// The debug code reads what the game publishes; the game does not know it, and can do without it. See Docs/Debug.md.
+// The debug code reads what the game publishes; the game does not know it, and can do without it. See Docs/Rendering.md.
 TEST(Architecture, TheGameDoesNotKnowTheDebugCode) {
     const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "Platform",
                                   "RenderingComponents", "Resources", "Shaders", "Systems", "Threading"})};
@@ -129,6 +129,21 @@ TEST(Architecture, TheBuildMayBeAPartOfAnother) {
         // The assets are the ones of the project that is built, on purpose.
         file.Text = std::regex_replace(file.Text, std::regex{R"(set\(VISHENGINE_RESOURCE_ROOT[^\n]*)"}, "");
         file.Forbid(R"(CMAKE_(SOURCE|BINARY)_DIR)", "It is the folder of the game when a game has the engine in it: use PROJECT_SOURCE_DIR and PROJECT_BINARY_DIR.");
+    }
+}
+
+TEST(Architecture, TheDocumentsThatTheCodeNamesAreThere) {
+    const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Debug", "Editor", "Events", "Math", "Physics",
+                                  "Platform", "RenderingComponents", "Resources", "Shaders", "Systems", "Tests", "Threading"})};
+    ASSERT_FALSE(files.empty());
+    // A comment may name a section too, before the document: "Several threads" in Docs/Physics.md.
+    const std::regex reference{R"re((?:"([^"\n]+)"\s+in[\s*]+)?(Docs/\w+\.md))re"};
+    for (const auto& file : files) {
+        for (std::sregex_iterator it{file.Text.begin(), file.Text.end(), reference}; it != std::sregex_iterator{}; ++it) {
+            const auto document{SourceFiles::ReadFile(it->str(2))};
+            EXPECT_FALSE(document.Text.empty()) << file.Path.string() << ": there is no " << it->str(2);
+            EXPECT_TRUE(document.Text.contains("# " + it->str(1))) << file.Path.string() << ": " << it->str(2) << " has no section " << it->str(1);
+        }
     }
 }
 

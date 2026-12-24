@@ -1,5 +1,5 @@
 // The numbers of what the shaders read from buffers and images, which Bindings.h gives them. Every pipeline of the engine has the same layout,
-// which gives a number to a kind of resource (see "Phase 0.4" in Docs/Vulkan.md): a shader must not use a number twice, nor give a resource
+// which gives a number to a kind of resource (see Docs/Rendering.md): a shader must not use a number twice, nor give a resource
 // a number that is of another kind. The shaders are read as text: they are compiled when the engine is built, and run by the GPU tests.
 
 #include "Platform/Gpu/GpuBindings.h"

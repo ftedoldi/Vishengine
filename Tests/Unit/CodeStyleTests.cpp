@@ -175,7 +175,7 @@ TEST(CodeStyle, ThePublicPartOfAHeaderIsDocumentedWithDoxygen) {
         for (const std::size_t line : FindInPublic(header, IsUndocumentedFunction)) {
             ADD_FAILURE() << header.Path.string() << ":" << line << ": say what it does, what it takes and what it returns.";
         }
-        header.Forbid(R"(OpenGL|\bgl(?!TF)[A-Z]\w+)", "How it was done before is in Docs/Vulkan.md.");
+        header.Forbid(R"(OpenGL|\bgl(?!TF)[A-Z]\w+)", "The engine draws with Vulkan: how it was done before is in the history of git.");
     }
 }
 

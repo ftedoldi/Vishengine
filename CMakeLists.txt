@@ -330,7 +330,7 @@ endif()
 # -----------------------------
 # Vulkan sandbox
 # -----------------------------
-# A program outside the engine to learn Vulkan (see Docs/Vulkan.md).
+# A program outside the engine to learn Vulkan.
 option(VISHENGINE_BUILD_SANDBOX "Build the Vulkan sandbox (requires the Vulkan SDK)" ${PROJECT_IS_TOP_LEVEL})
 if(VISHENGINE_BUILD_SANDBOX)
     add_subdirectory(Sandbox/Vulkan)

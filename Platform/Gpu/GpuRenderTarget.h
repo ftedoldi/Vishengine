@@ -29,8 +29,7 @@ struct GpuClear {
 };
 
 /**
- * \brief The images that are drawn on, and the scope that the draws are recorded in. See "Phase 2" and "Review" in
- *  Docs/Vulkan.md.
+ * \brief The images that are drawn on, and the scope that the draws are recorded in.
  */
 class GpuRenderTarget {
 public:
