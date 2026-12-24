@@ -170,6 +170,7 @@ TEST_F(LooseParticleSystemTest, TheListIsWrittenFromScratch) {
     System->Update(Registry);
     EXPECT_TRUE(Copies.Groups.empty());
     EXPECT_TRUE(Copies.GroupsOnGpu.empty());
+    EXPECT_GT(Copies.Groups.capacity(), 0u) << "no memory is asked for at every frame";
 
     Registry.ctx().erase<MeshCopies>();
     Frame();

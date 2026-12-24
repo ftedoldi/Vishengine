@@ -36,7 +36,11 @@ void LooseParticleSystem::Update(entt::registry& registry) {
     if (!copies) {
         return;
     }
-    *copies = {};
+    // Written from scratch, in the same memory.
+    copies->Groups.clear();
+    copies->GroupsOnGpu.clear();
+    copies->Places = {};
+    copies->PlacesOnGpu = {};
     if (const auto* const drawn{registry.ctx().find<const DrawnParticles>()}) {
         copies->Places = drawn->Positions;
         for (const auto& [entity, first, count] : drawn->Objects) {
