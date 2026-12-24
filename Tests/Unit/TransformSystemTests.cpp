@@ -17,7 +17,6 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Core/Factories/LightFactory.h"
 #include "Resources/TransformChanges.h"
-#include "Systems/DirectionalLightSystem.h"
 #include "Systems/TransformSystem.h"
 #include "Threading/ThreadPool.h"
 
@@ -270,104 +269,6 @@ TEST_F(TransformSystemTest, ADeepHierarchyIsPropagated) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Directional lights
-// ---------------------------------------------------------------------------------------------------------------------
-
-namespace {
-
-// The transform system and the directional light system, as in a frame.
-class DirectionalLightSystemTest : public TransformSystemTest {
-protected:
-    void Update() {
-        TransformSystemTest::Update();
-        DirectionalLightSystem::Update(Registry);
-    }
-};
-
-}
-
-TEST_F(DirectionalLightSystemTest, WorksWithoutLightsAndCameras) {
-    EXPECT_NO_FATAL_FAILURE(DirectionalLightSystem::Update(Registry));
-}
-
-TEST_F(DirectionalLightSystemTest, TheShadowViewpointStaysBehindTheActiveCamera) {
-    SceneTesting::MakeActiveEditorCamera(Registry, {10.f, 20.f, 30.f});
-    const auto light{Registry.create()};
-    LightFactory::AddDirectionalLight(Registry, light);
-    Registry.get<DirectionalLight>(light).ShadowDistance = 50.f;
-
-    Update();
-
-    const auto viewpoint{Registry.get<ViewTransform>(light).Value.Invert()};
-    const auto direction{World(light).Rotation * glm::vec3{0.f, 0.f, -1.f}};
-    EXPECT_VEC3_NEAR(viewpoint.Position, glm::vec3(10.f, 20.f, 30.f) - direction * 50.f, 1e-3f);
-    EXPECT_ROTATION_NEAR(viewpoint.Rotation, World(light).Rotation, 1e-5f);
-    // The camera sits on the axis of the light, ShadowDistance in front of it.
-    EXPECT_VEC3_NEAR(Registry.get<ViewTransform>(light).Value.TransformPosition({10.f, 20.f, 30.f}), glm::vec3(0.f, 0.f, -50.f), 1e-3f);
-}
-
-TEST_F(DirectionalLightSystemTest, TheShadowViewpointFollowsTheCameraEvenIfTheLightIsNotDirty) {
-    const auto camera{SceneTesting::MakeActiveEditorCamera(Registry)};
-    const auto light{Registry.create()};
-    LightFactory::AddDirectionalLight(Registry, light);
-    Update();
-    const auto before{Registry.get<ViewTransform>(light).Value.Invert().Position};
-
-    MoveTo(camera, {100.f, 0.f, 0.f});
-    Update();
-
-    EXPECT_VEC3_NEAR(Registry.get<ViewTransform>(light).Value.Invert().Position - before, glm::vec3(100.f, 0.f, 0.f), 1e-3f);
-}
-
-TEST_F(DirectionalLightSystemTest, TheTransformOfTheLightIsOnlyTheOneOfTheUser) {
-    SceneTesting::MakeActiveEditorCamera(Registry, {10.f, 20.f, 30.f});
-    const auto light{MakeNode(Registry, Transform{{1.f, 2.f, 3.f}, glm::angleAxis(0.5f, AxisY)})};
-    LightFactory::AddDirectionalLight(Registry, light);
-    Update();
-    Update();
-    EXPECT_TRANSFORM_NEAR(World(light), Registry.get<RelativeTransform>(light).Value, 1e-6f);
-    EXPECT_ROTATION_NEAR(World(light).Rotation, glm::angleAxis(0.5f, AxisY), 1e-6f);
-}
-
-TEST_F(DirectionalLightSystemTest, TheScaleOfTheLightDoesNotAffectItsShadows) {
-    SceneTesting::MakeActiveEditorCamera(Registry);
-    const auto light{MakeNode(Registry, Transform{glm::vec3{0.f}, glm::angleAxis(0.5f, AxisY), 7.f})};
-    LightFactory::AddDirectionalLight(Registry, light);
-    Update();
-    EXPECT_FLOAT_EQ(Registry.get<ViewTransform>(light).Value.Scale, 1.f);
-}
-
-TEST_F(DirectionalLightSystemTest, ADirtyLightKeepsItsShadowViewpoint) {
-    SceneTesting::MakeActiveEditorCamera(Registry, {10.f, 20.f, 30.f});
-    const auto light{Registry.create()};
-    LightFactory::AddDirectionalLight(Registry, light);
-    Update();
-    const auto view{Registry.get<ViewTransform>(light).Value};
-    Registry.emplace_or_replace<TransformDirtyFlag>(light);
-    TransformSystemTest::Update();
-    EXPECT_TRANSFORM_NEAR(Registry.get<ViewTransform>(light).Value, view, 0.f);
-}
-
-TEST_F(DirectionalLightSystemTest, DirectionalLightProjectionFollowsItsSettings) {
-    const auto light{Registry.create()};
-    LightFactory::AddDirectionalLight(Registry, light);
-    auto& settings{Registry.get<DirectionalLight>(light)};
-    settings.ShadowHalfExtent = 25.f;
-    settings.ShadowNearPlane = 2.f;
-    settings.ShadowFarPlane = 80.f;
-    Update();
-    EXPECT_MAT4_NEAR(Registry.get<Projection>(light).Matrix, glm::ortho(-25.f, 25.f, -25.f, 25.f, 2.f, 80.f), 1e-6f);
-}
-
-TEST_F(DirectionalLightSystemTest, TheShadowViewpointDoesNotMoveWithoutAnActiveCamera) {
-    EditorCameraFactory::CreateEditorCamera(Registry, {10.f, 0.f, 0.f}, {.FovDegrees = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f);
-    const auto light{Registry.create()};
-    LightFactory::AddDirectionalLight(Registry, light);
-    Update();
-    EXPECT_VEC3_NEAR(Registry.get<ViewTransform>(light).Value.Position, glm::vec3{0.f}, 0.f);
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
 // LightFactory
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -375,7 +276,7 @@ TEST(LightFactory, AddsEverythingTheRendererNeeds) {
     entt::registry registry{};
     const auto light{registry.create()};
     LightFactory::AddDirectionalLight(registry, light);
-    EXPECT_TRUE((registry.all_of<DirectionalLight, RelativeTransform, WorldTransform, TransformDirtyFlag, Relationship, ViewTransform, Projection>(light)));
+    EXPECT_TRUE((registry.all_of<DirectionalLight, RelativeTransform, WorldTransform, TransformDirtyFlag, Relationship>(light)));
 }
 
 TEST(LightFactory, APointLightIsACompleteEntity) {
@@ -405,16 +306,9 @@ TEST(LightFactory, CanBeAppliedTwice) {
     entt::registry registry{};
     const auto light{registry.create()};
     LightFactory::AddDirectionalLight(registry, light);
-    registry.get<DirectionalLight>(light).ShadowDistance = 5.f;
+    registry.get<DirectionalLight>(light).ShadowRange = 5.f;
     LightFactory::AddDirectionalLight(registry, light);
-    EXPECT_FLOAT_EQ(registry.get<DirectionalLight>(light).ShadowDistance, DirectionalLight{}.ShadowDistance);
-}
-
-TEST(LightFactory, DefaultShadowRangeCoversBothSidesOfTheCamera) {
-    constexpr DirectionalLight light{};
-    EXPECT_GE(light.ShadowFarPlane, 2.f * light.ShadowDistance);
-    EXPECT_GT(light.ShadowNearPlane, 0.f);
-    EXPECT_LT(light.ShadowNearPlane, light.ShadowFarPlane);
+    EXPECT_FLOAT_EQ(registry.get<DirectionalLight>(light).ShadowRange, DirectionalLight{}.ShadowRange);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

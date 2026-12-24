@@ -266,7 +266,10 @@ Handle<MaterialAsset> ModelLoader::_loadMaterial(const aiScene* const scene, con
     auto twoSided{0};
     const auto isTwoSided{aiMaterial->Get(AI_MATKEY_TWOSIDED, twoSided) == AI_SUCCESS && twoSided != 0};
 
-    const auto material{_assets.Materials.FindOrAdd({textureDiffuse, textureSpecular, textureNormal, diffuseColor, specularColor, isTwoSided})};
+    const auto* const diffuse{_assets.Textures.Get(textureDiffuse)};
+    const auto hasHoles{diffuse && diffuse->HasHoles()};
+
+    const auto material{_assets.Materials.FindOrAdd({textureDiffuse, textureSpecular, textureNormal, diffuseColor, specularColor, isTwoSided, hasHoles})};
     _loadedMaterials.emplace(assimpMaterialIndex, material);
     return material;
 }

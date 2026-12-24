@@ -340,7 +340,7 @@ TEST_F(SceneSerializationTest, ADirectionalLightComesBackWithItsDirection) {
     Scene.get<DirectionalLight>(sun).Diffuse = {1.f, 0.9f, 0.8f};
     Read(Write());
     const auto loadedSun{Find("Sun")};
-    ASSERT_TRUE((Loaded.all_of<DirectionalLight, ViewTransform, Projection>(loadedSun)));
+    ASSERT_TRUE((Loaded.all_of<DirectionalLight, WorldTransform>(loadedSun)));
     EXPECT_EQ(Loaded.get<DirectionalLight>(loadedSun).Diffuse, glm::vec3(1.f, 0.9f, 0.8f));
     EXPECT_ROTATION_NEAR(Loaded.get<RelativeTransform>(loadedSun).Value.Rotation, glm::angleAxis(0.7f, glm::vec3(1.f, 0.f, 0.f)), 1.e-6f);
 }

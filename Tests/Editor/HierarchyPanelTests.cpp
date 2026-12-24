@@ -230,7 +230,7 @@ TEST_F(HierarchyPanelTest, CreatesADirectionalLight) {
     Create("Directional Light");
     const auto entity{Selected()};
     ASSERT_TRUE(Registry.valid(entity));
-    EXPECT_TRUE((Registry.all_of<DirectionalLight, RelativeTransform, WorldTransform, TransformDirtyFlag, Relationship, ViewTransform, Projection>(entity)));
+    EXPECT_TRUE((Registry.all_of<DirectionalLight, RelativeTransform, WorldTransform, TransformDirtyFlag, Relationship>(entity)));
     EXPECT_GT(Registry.get<DirectionalLight>(entity).Diffuse.r, 0.f);
 }
 

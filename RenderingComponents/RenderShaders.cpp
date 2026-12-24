@@ -25,6 +25,8 @@ RenderShaders::RenderShaders(GpuDevice& device, const std::filesystem::path& spi
                                   {.VertexBuffers = MeshBuffers(3), .ColorFormats = {Light}, .DepthFormat = Depth})},
       Shadow{GpuPipeline::Graphics(device, spirvDirectory / "ShadowVertex.spv", spirvDirectory / "EmptyFragment.spv",
                                    {.VertexBuffers = MeshBuffers(1), .DepthFormat = Depth})},
+      ShadowHoles{GpuPipeline::Graphics(device, spirvDirectory / "ShadowHolesVertex.spv", spirvDirectory / "ShadowHolesFragment.spv",
+                                        {.VertexBuffers = MeshBuffers(2), .DepthFormat = Depth})},
       Picking{GpuPipeline::Graphics(device, spirvDirectory / "PickingVertex.spv", spirvDirectory / "PickingFragment.spv",
                                     {.VertexBuffers = MeshBuffers(2), .ColorFormats = {Identifier}, .DepthFormat = Depth})},
       // Three vertices that cover the image, without buffers of vertices.

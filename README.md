@@ -10,7 +10,7 @@ renderer, its own physics of ropes, cloths and particles, and an editor.
 - **Entity-component-system** architecture, on [EnTT](https://github.com/skypjack/entt): the systems do not know each
   other, and tests check it.
 - **GPU-driven renderer** on Vulkan 1.3: a compute shader decides what is seen, and objects that look the same are drawn
-  together. Directional and point lights, one shadow map.
+  together. Directional and point lights, cascaded shadows, light in linear colors with exposure and tone mapping.
 - **Particle physics** (XPBD) written in the engine: ropes, cloths and loose particles that collide with each other,
   with themselves and with solids and meshes. On several threads for what matters to a game, on the GPU for large
   effects.

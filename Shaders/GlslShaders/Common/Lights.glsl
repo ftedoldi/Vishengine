@@ -27,12 +27,14 @@ struct PointLight {
 };
 
 layout (std140, binding = LightsBinding) uniform Lights {
-    // From the world to the shadow map.
-    mat4 LightSpaceMatrix;
+    // From the world to each shadow map: where it is read, from 0 to 1, and the depth to compare.
+    mat4 ShadowMatrices[ShadowCascadeCount];
     DirectionalLight DirLights[MaxDirectionalLights];
     PointLight PointLights[MaxPointLights];
+    // How large a texel of each shadow map is in the world.
+    vec4 ShadowTexelSizes;
     int DirLightCount;
     int PointLightCount;
-    // Index in DirLights of the light rendered into ShadowMap, or -1 when there is none.
+    // Index in DirLights of the light that casts the shadows, or -1 when there is none.
     int ShadowLightIndex;
 };

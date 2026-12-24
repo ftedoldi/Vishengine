@@ -2,6 +2,7 @@
 
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
+#include "Components/Lights/ShadowCascade.h"
 #include "Components/Name.h"
 #include "Components/RenderingComponents.h"
 #include "Coordinates/Transform.h"
@@ -37,9 +38,10 @@
 #include "ScopedTimer.h"
 #include "Systems/CameraProjectionSystem.h"
 #include "Systems/DestroyDeadSystem.h"
-#include "Systems/DirectionalLightSystem.h"
+#include "Systems/ShadowCascadeSystem.h"
 #include "Core/TransformUtils.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <system_error>
@@ -176,15 +178,16 @@ void Engine::Simulate() {
     { PROFILE_SCOPE("Cloth meshes");      _clothMeshSystem.Update(_registry); }
     // writes: WorldTransform, ViewTransform, TransformChanges
     { PROFILE_SCOPE("Transform");         _transformSystem.Update(_registry); }
-    // After Transform: WorldTransform of the camera and of the lights. writes: ViewTransform and Projection of the lights
-    { PROFILE_SCOPE("Directional Light"); DirectionalLightSystem::Update(_registry); }
     // writes: Projection of the cameras
     { PROFILE_SCOPE("Projection");        CameraProjectionSystem::Update(_registry); }
+    // Before the system that fits them: the ones of a new light have to be fitted in this frame.
+    _updateShadowMaps();
+    // After Transform and Projection: where the light and the camera are, and what the camera sees.
+    // writes: ViewTransform and Projection of the shadow maps
+    { PROFILE_SCOPE("Shadow cascades");   ShadowCascadeSystem::Update(_registry); }
 }
 
 void Engine::Render() {
-    // Before the passes: one of them draws the shadow map, another reads it.
-    _updateShadowMap();
     { PROFILE_SCOPE("Renderer"); _renderPipeline.Update(_registry); }
 }
 
@@ -292,31 +295,30 @@ void Engine::_finishScene(const std::span<const entt::entity> oldEntities) {
     ModelLoader{_registry, _assets}.AddMissingMeshes();
 }
 
-void Engine::_updateShadowMap() {
+void Engine::_updateShadowMaps() {
     const auto lights{_registry.view<const DirectionalLight>()};
-    for (const auto [entity, target] : _registry.view<const RenderTarget>().each()) {
-        if (!_shadowMap || target.Output != _shadowMap) {
-            continue;
-        }
-        if (lights.contains(target.Viewpoint)) {
+    const auto cascades{_registry.view<const ShadowCascade>()};
+    if (!cascades.empty()) {
+        // They are all of the same light.
+        if (lights.contains(cascades.get<const ShadowCascade>(cascades.front()).Light)) {
             return;
         }
         // Its light was taken away, or went with its scene.
-        _registry.destroy(entity);
+        _registry.destroy(cascades.begin(), cascades.end());
     }
     if (lights.empty()) {
         return;
     }
-    if (!_shadowMap) {
-        FramebufferSpec spec{};
-        spec.Width = 1024;
-        spec.Height = 1024;
-        spec.DepthFormat = VE::RenderFormats::Depth;
-        spec.ResizableWithViewport = false;
-        _shadowMap = _framebuffers.Add(std::make_unique<Framebuffer>(_device, std::move(spec)));
+    for (uint32_t index{0}; index < _shadowMaps.size(); ++index) {
+        auto& shadowMap{_shadowMaps[index]};
+        if (!shadowMap) {
+            constexpr auto size{static_cast<int32_t>(VE::Scene::ShadowMapSize)};
+            FramebufferSpec spec{.Width = size, .Height = size, .DepthFormat = VE::RenderFormats::Depth, .ResizableWithViewport = false};
+            shadowMap = _framebuffers.Add(std::make_unique<Framebuffer>(_device, std::move(spec)));
+        }
+        // The first light that was added: a view goes from the last.
+        RenderTargetFactory::CreateShadowMap(_registry, {.Light = lights.back(), .Index = index}, shadowMap);
     }
-    // The first that was added: a view goes from the last.
-    RenderTargetFactory::CreateShadowMap(_registry, lights.back(), _shadowMap);
 }
 
 void Engine::_onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent) {

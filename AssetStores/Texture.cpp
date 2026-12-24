@@ -2,6 +2,7 @@
 
 #include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Paths.h"
+#include "Shaders/GlslShaders/Common/SceneConstants.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 // File names are UTF-8 on Windows too.
@@ -38,6 +39,11 @@ std::vector<uint8_t> ExpandToFourChannels(const Texels& texels) {
     return expanded;
 }
 
+// The texels have four channels.
+bool HasHoles(const std::span<const uint8_t> texels) {
+    return std::ranges::any_of(texels | std::views::drop(3) | std::views::stride(4), [](const uint8_t alpha) { return static_cast<float>(alpha) < VE::Scene::HoleAlpha * 255.f; });
+}
+
 GpuFormat FindFormat(const TextureContent content, const std::size_t channelCount) {
     if (content == TextureContent::Color) {
         return GpuFormat::RGBA8Srgb;
@@ -70,12 +76,12 @@ std::expected<Texture, std::string> MakeFromTexels(GpuDevice& device, const int 
     auto& commands{device.GetCommands()};
     commands.Update(image, 0, std::as_bytes(data));
     commands.GenerateMipmaps(image);
-    return Texture{std::move(image), sampler};
+    return Texture{std::move(image), sampler, content == TextureContent::Color && HasHoles(data)};
 }
 
 }
 
-Texture::Texture(GpuImage image, const GpuSampler sampler) : _image{std::move(image)}, _sampler{sampler} {}
+Texture::Texture(GpuImage image, const GpuSampler sampler, const bool hasHoles) : _image{std::move(image)}, _sampler{sampler}, _hasHoles{hasHoles} {}
 
 #pragma region Loading
 
@@ -149,6 +155,10 @@ GpuSampler Texture::GetSampler() const {
 
 bool Texture::IsEmpty() const {
     return _image.IsEmpty();
+}
+
+bool Texture::HasHoles() const {
+    return _hasHoles;
 }
 
 #pragma endregion

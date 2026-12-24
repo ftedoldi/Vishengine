@@ -13,6 +13,7 @@
 #include "RenderPipeline.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
+#include "Shaders/GlslShaders/Common/SceneConstants.h"
 #include "Systems/ClothMeshSystem.h"
 #include "Systems/PhysicsEffectsSystem.h"
 #include "Systems/PhysicsSystem.h"
@@ -22,6 +23,7 @@
 
 #include <entt/entt.hpp>
 
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <span>
@@ -190,8 +192,8 @@ private:
     // After the entities of another scene were added: destroys the old ones, and makes what a scene does not have in itself.
     void _finishScene(std::span<const entt::entity> oldEntities);
 
-    // Keeps the shadow map with a directional light of the scene: the first one, until it goes, and then another.
-    void _updateShadowMap();
+    // Keeps the shadow maps with a directional light of the scene: the first one, until it goes, and then another.
+    void _updateShadowMaps();
 
     void _onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent);
 
@@ -228,7 +230,7 @@ private:
     Handle<Framebuffer> _mainFramebuffer;
 
     // Null until a scene has a directional light.
-    Handle<Framebuffer> _shadowMap{};
+    std::array<Handle<Framebuffer>, VE::Scene::ShadowCascadeCount> _shadowMaps{};
 
     RenderPipeline _renderPipeline;
 

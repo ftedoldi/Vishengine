@@ -37,5 +37,10 @@ struct MaterialAsset {
      */
     bool IsTwoSided{false};
 
+    /**
+     * \brief Whether TextureDiffuse has holes, so that also the shadows have to read it: see Texture::HasHoles().
+     */
+    bool HasHoles{false};
+
     bool operator==(const MaterialAsset&) const = default;
 };

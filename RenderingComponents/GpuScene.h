@@ -15,7 +15,6 @@
 
 #include <entt/entt.hpp>
 
-#include <cassert>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -85,9 +84,18 @@ public:
     void DrawBatches(const BindTextures& bindTextures) const;
 
     /**
-     * \brief Draws the view that is bound, with the pipeline in use, for a pass that needs no textures.
+     * \brief Draws what of the view that is bound has holes in its textures, with the pipeline in use, a batch after the
+     *  other.
+     * \tparam BindTextures A callable that takes a material.
+     * \param bindTextures Called before each batch with its material, to bind the textures.
      */
-    void DrawWithoutTextures() const;
+    template<std::invocable<const MaterialAsset&> BindTextures>
+    void DrawHoles(const BindTextures& bindTextures) const;
+
+    /**
+     * \brief Draws the rest of the view that is bound, with the pipeline in use, for a pass that needs no textures.
+     */
+    void DrawWithoutHoles() const;
 
 #pragma endregion
 
@@ -95,8 +103,8 @@ public:
 
     /**
      * \brief Gives what the scene is drawn in: a batch for each material.
-     * \return The batches. The ones with a two-sided material are last, as they were when the batches were made. Valid
-     *  until the next Update().
+     * \return The batches. The ones with holes are last, and among them and the others the two-sided ones, as they were
+     *  when the batches were made. Valid until the next Update().
      */
     [[nodiscard]] const std::vector<DrawBatch>& GetBatches() const;
 
@@ -175,6 +183,8 @@ private:
     // For an entity of the scene, or for the meshes of a mesh node. leavingOut: the entity whose HiddenInLayers is being destroyed.
     void _updateHiddenLayers(entt::entity entity, entt::entity leavingOut);
 
+    [[nodiscard]] const MaterialAsset& _getMaterial(const DrawBatch& batch) const;
+
     // Draws commands of the view that is bound: the front of their triangles, or both sides.
     void _drawCommands(uint32_t firstCommand, uint32_t commandCount, bool areTwoSided) const;
 
@@ -211,10 +221,19 @@ private:
 template<std::invocable<const MaterialAsset&> BindTextures>
 void GpuScene::DrawBatches(const BindTextures& bindTextures) const {
     for (const DrawBatch& batch : GetBatches()) {
-        // Not null: there is no batch for a material that has been released.
-        const MaterialAsset* const material{_materials.Get(batch.Material)};
-        assert(material);
-        bindTextures(*material);
-        _drawCommands(batch.FirstCommand, batch.CommandCount, material->IsTwoSided);
+        const MaterialAsset& material{_getMaterial(batch)};
+        bindTextures(material);
+        _drawCommands(batch.FirstCommand, batch.CommandCount, material.IsTwoSided);
+    }
+}
+
+template<std::invocable<const MaterialAsset&> BindTextures>
+void GpuScene::DrawHoles(const BindTextures& bindTextures) const {
+    for (const DrawBatch& batch : GetBatches()) {
+        const MaterialAsset& material{_getMaterial(batch)};
+        if (material.HasHoles) {
+            bindTextures(material);
+            _drawCommands(batch.FirstCommand, batch.CommandCount, material.IsTwoSided);
+        }
     }
 }

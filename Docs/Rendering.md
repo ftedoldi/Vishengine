@@ -39,14 +39,33 @@ For each view, `Cull` runs `CullInstances.glsl`: it tests the box of each instan
 writes how many instances each command draws. An entity with `HiddenInLayers` is left out of the layers that it names; a
 model file sets it in the `extras` of a glTF node: `{"HiddenInLayers": "ShadowCasters"}`.
 
-### Materials, lights and shadows
+### Materials and lights
 
 - A material has a diffuse and a specular color, or a texture for each. A texel that is nearly transparent is not drawn,
   so leaves and fences can be cut out of a texture. A two-sided material shows the back of its triangles too.
 - The lighting is Blinn-Phong, with up to 4 directional lights and 16 point lights (`SceneConstants.h`). The others do
   not shine.
-- One directional light casts shadows: the first of the scene, or another one when that goes. Its shadow map covers the
-  space around the active camera, as far as the light says (`DirectionalLight::ShadowHalfExtent`).
+- One directional light casts shadows: the first of the scene, or another one when that goes.
+
+### Shadows
+
+A **shadow map** is the scene seen from the light, of which only the depths are kept. A point is in the shadow when the map
+has something nearer to the light on the same line.
+
+One map for everything would be too coarse near the camera, where a texel of it covers many pixels. So what the camera
+sees, up to `DirectionalLight::ShadowRange`, is divided in four parts from near to far, the **cascades**, and each has a map
+of its own of the same size: the first covers a few meters with texels of some millimeters, the last one everything.
+
+- `ShadowCascadeSystem` fits the maps to the active camera in every frame. Each covers the sphere around its part of the
+  view, so its size does not change when the camera turns, and moves by whole texels: otherwise the edges of the shadows
+  would tremble at every movement.
+- `ShadowPassSystem` draws them. What has holes in its texture, as leaves, is drawn with the texture, so that the light
+  passes through the holes. What stands between the sun and the view casts its shadow also when the camera does not see it.
+- `Scene/Shadows.glsl` reads them. It takes the finest map that has the point, and passes to the next one little by little
+  near its border. It averages 5 x 5 texels, which gives a soft edge, and moves the point a little out of its surface first:
+  otherwise, where a texel is larger than a pixel, a surface would cast a shadow on itself.
+
+The less the range is, the finer all the shadows are.
 
 ### From light to image
 
@@ -160,13 +179,20 @@ give its resources a number in `Bindings.h`, and make its pipeline (`RenderShade
 
 ## Limits
 
-- One light casts shadows, in one map of 1024 x 1024 texels.
-- The shadows do not read the textures: what is cut out of a texture casts the shadow of its whole triangles.
+- One light casts shadows, and only a directional one. Point lights cast none.
+- The edge of a shadow is as soft near what casts it as far from it.
+- The near shadow maps are slow where many layers stand between the camera and the sun, as inside a tall building: each
+  layer covers the whole map. Halving `VE::Scene::ShadowMapSize` makes them about three times as fast, and coarser.
 - Transparency is all or nothing: there is no blending of the surfaces.
 - There is one queue: compute work does not run beside the drawing, and the commands are recorded in one thread.
 
 ## Sources
 
-- T. Akenine-Möller and others, *Real-Time Rendering*, 4th edition, 2018: display encoding (5.6), tone mapping (8.2.2).
+- T. Akenine-Möller and others, *Real-Time Rendering*, 4th edition, 2018: display encoding (5.6), tone mapping (8.2.2),
+  shadow maps and cascades (7.4), filtering them (7.5).
+- M. Pettineo, [*A Sampling of Shadow Techniques*](https://therealmjp.github.io/posts/shadow-maps/), 2013, and its sample:
+  cascades that do not tremble, moving the point along the normal.
+- I. Castaño, [*Shadow Mapping Summary*](https://www.ludicon.com/castano/blog/articles/shadow-mapping-summary-part-1/), 2013:
+  the filter.
 - Khronos Group, [*PBR Neutral Tone Mapper*](https://github.com/KhronosGroup/ToneMapping), 2024: the curve. Its offset in
   the dark colors is left out: it is for the reflections of physically based materials, which are not here.

@@ -117,9 +117,10 @@ INSTANTIATE_TEST_SUITE_P(
         // CameraData (CameraBuffer.cpp).
         BlockMember{"SceneVertex", "Camera", "Projection", 0}, BlockMember{"SceneVertex", "Camera", "View", 64},
         // LightsData and its lights (ScenePassSystem.cpp).
-        BlockMember{"SceneFragment", "Lights", "LightSpaceMatrix", 0}, BlockMember{"SceneFragment", "Lights", "DirLights", 64},
-        BlockMember{"SceneFragment", "Lights", "PointLights", 320}, BlockMember{"SceneFragment", "Lights", "DirLightCount", 1344},
-        BlockMember{"SceneFragment", "Lights", "PointLightCount", 1348}, BlockMember{"SceneFragment", "Lights", "ShadowLightIndex", 1352},
+        BlockMember{"SceneFragment", "Lights", "ShadowMatrices", 0}, BlockMember{"SceneFragment", "Lights", "DirLights", 256},
+        BlockMember{"SceneFragment", "Lights", "PointLights", 512}, BlockMember{"SceneFragment", "Lights", "ShadowTexelSizes", 1536},
+        BlockMember{"SceneFragment", "Lights", "DirLightCount", 1552}, BlockMember{"SceneFragment", "Lights", "PointLightCount", 1556},
+        BlockMember{"SceneFragment", "Lights", "ShadowLightIndex", 1560},
         BlockMember{"SceneFragment", "DirectionalLight", "Direction", 0}, BlockMember{"SceneFragment", "DirectionalLight", "Ambient", 16},
         BlockMember{"SceneFragment", "DirectionalLight", "Diffuse", 32}, BlockMember{"SceneFragment", "DirectionalLight", "Specular", 48},
         BlockMember{"SceneFragment", "PointLight", "Position", 0}, BlockMember{"SceneFragment", "PointLight", "Constant", 12},

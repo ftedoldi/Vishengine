@@ -3,8 +3,6 @@
 #include "Components/BoundingBox.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
-#include "Components/Projections.h"
-#include "Components/Transforms/ViewTransform.h"
 #include "Coordinates/CoordinateUtils.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Box.h"
@@ -34,10 +32,6 @@ void AddDirectionalLight(entt::registry& registry, const entt::entity entity) {
 
     // Tilted mostly downwards, so shadows have a visible length.
     TransformUtils::AddTransform(registry, entity, Transform{glm::vec3{0.f}, CoordUtils::MakeRotation({.Pitch = -60.f})});
-
-    // Both are recomputed every frame by DirectionalLightSystem from the light's direction and shadow settings.
-    static_cast<void>(registry.get_or_emplace<ViewTransform>(entity));
-    static_cast<void>(registry.get_or_emplace<Projection>(entity));
 }
 
 #pragma endregion

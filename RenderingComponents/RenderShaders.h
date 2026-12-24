@@ -20,6 +20,11 @@ struct RenderShaders {
 
     GpuPipeline Scene;
     GpuPipeline Shadow;
+
+    /**
+     * \brief For the shadow maps too: what has holes in its textures.
+     */
+    GpuPipeline ShadowHoles;
     GpuPipeline Picking;
 
     /**

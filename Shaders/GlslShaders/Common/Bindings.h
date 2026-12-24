@@ -28,7 +28,7 @@ const int FirstDepthSamplerBinding = 16;
 /**
  * \brief How many numbers there are. The samplers of depths have the last ones.
  */
-const int BindingCount = 17;
+const int BindingCount = 20;
 
 /**
  * \brief The position and the inverse mass of each particle. From here on, the storage buffers of the shaders that
@@ -222,9 +222,25 @@ const int CullingMaskBinding = TextureDiffuseBinding;
 const int CullingHaloBinding = TextureSpecularBinding;
 
 /**
- * \brief The depths of the scene as the light that casts the shadows sees them.
+ * \brief The depths of the scene as the light that casts the shadows sees them, around what is near the camera. The
+ *  maps of what is further have the next numbers.
  */
 const int ShadowMapBinding = 16;
+
+/**
+ * \brief The shadow map of the second part of the view.
+ */
+const int SecondShadowMapBinding = 17;
+
+/**
+ * \brief The shadow map of the third part of the view.
+ */
+const int ThirdShadowMapBinding = 18;
+
+/**
+ * \brief The shadow map of the last part of the view.
+ */
+const int FourthShadowMapBinding = 19;
 
 #ifdef __cplusplus
 }

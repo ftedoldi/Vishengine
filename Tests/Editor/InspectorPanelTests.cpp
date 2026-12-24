@@ -399,17 +399,8 @@ TEST_F(DirectionalLightInspectorTest, EditsTheColors) {
 }
 
 TEST_F(DirectionalLightInspectorTest, EditsTheShadowSettings) {
-    Gui.EnterText(ShadowProperty("Distance").Str("##value"), "42");
-    Gui.EnterText(ShadowProperty("Half extent").Str("##value"), "12");
-    EXPECT_FLOAT_EQ(Light().ShadowDistance, 42.f);
-    EXPECT_FLOAT_EQ(Light().ShadowHalfExtent, 12.f);
-}
-
-TEST_F(DirectionalLightInspectorTest, TheShadowPlanesCannotCross) {
-    Gui.EnterText(ShadowProperty("Near plane").Str("##value"), "9999");
-    EXPECT_LT(Light().ShadowNearPlane, Light().ShadowFarPlane);
-    Gui.EnterText(ShadowProperty("Far plane").Str("##value"), "0");
-    EXPECT_LT(Light().ShadowNearPlane, Light().ShadowFarPlane);
+    Gui.EnterText(ShadowProperty("Range").Str("##value"), "42");
+    EXPECT_FLOAT_EQ(Light().ShadowRange, 42.f);
 }
 
 TEST_F(DirectionalLightInspectorTest, CanBeRemoved) {
@@ -423,7 +414,7 @@ TEST_F(InspectorPanelTest, AddsADirectionalLight) {
     Registry.emplace<Name>(entity, "Entity");
     Inspect(entity);
     AddComponent("Directional Light");
-    EXPECT_TRUE((Registry.all_of<DirectionalLight, RelativeTransform, WorldTransform, Relationship, ViewTransform, Projection>(entity)));
+    EXPECT_TRUE((Registry.all_of<DirectionalLight, RelativeTransform, WorldTransform, Relationship>(entity)));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

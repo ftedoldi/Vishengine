@@ -4,6 +4,7 @@
 #include "AssetStores/TextureStore.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
+#include "Components/Lights/ShadowCascade.h"
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/ViewTransform.h"
@@ -16,7 +17,9 @@
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 
 #include <glm/gtc/color_space.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -26,6 +29,7 @@ namespace {
 
 using VE::Scene::MaxDirectionalLights;
 using VE::Scene::MaxPointLights;
+using VE::Scene::ShadowCascadeCount;
 
 // The structures below have the layout of Lights.glsl (std140), in the same order.
 struct DirectionalLightData {
@@ -51,9 +55,10 @@ struct PointLightData {
 };
 
 struct LightsData {
-    glm::mat4 LightSpaceMatrix{1.f};
+    std::array<glm::mat4, ShadowCascadeCount> ShadowMatrices{};
     std::array<DirectionalLightData, MaxDirectionalLights> DirectionalLights{};
     std::array<PointLightData, MaxPointLights> PointLights{};
+    glm::vec4 ShadowTexelSizes{};
     int32_t DirectionalLightCount{};
     int32_t PointLightCount{};
     int32_t ShadowLightIndex{-1};
@@ -61,8 +66,41 @@ struct LightsData {
 };
 
 static_assert(sizeof(DirectionalLightData) == 64 && sizeof(PointLightData) == 64, "A light must match its std140 layout in Lights.glsl");
-static_assert(offsetof(LightsData, DirectionalLights) == 64 && offsetof(LightsData, PointLights) == 320 && offsetof(LightsData, DirectionalLightCount) == 1344,
+static_assert(offsetof(LightsData, DirectionalLights) == 256 && offsetof(LightsData, PointLights) == 512 &&
+                  offsetof(LightsData, ShadowTexelSizes) == 1536 && offsetof(LightsData, DirectionalLightCount) == 1552,
               "LightsData must match its std140 layout in Lights.glsl");
+
+// The shadow maps of the light that casts the shadows.
+struct ShadowMaps {
+    entt::entity Light{entt::null};
+    // Null for the ones that are not there.
+    std::array<const GpuImage*, ShadowCascadeCount> Images{};
+    std::array<glm::mat4, ShadowCascadeCount> Matrices{};
+    glm::vec4 TexelSizes{};
+
+    // A light without one of them casts no shadows.
+    [[nodiscard]] bool AreComplete() const { return !std::ranges::contains(Images, nullptr); }
+};
+
+// From the clip space of a shadow map to where it is read: from 0 to 1, and its rows go down.
+glm::mat4 FromClipToMap() {
+    return glm::translate(glm::mat4{1.f}, glm::vec3{0.5f, 0.5f, 0.f}) * glm::scale(glm::mat4{1.f}, glm::vec3{0.5f, -0.5f, 1.f});
+}
+
+ShadowMaps FindShadowMaps(const entt::registry& registry, const RenderContext& context) {
+    ShadowMaps maps{};
+    for (const auto [entity, cascade, target, viewTransform, projection] :
+         registry.view<const ShadowCascade, const RenderTarget, const ViewTransform, const Projection>().each()) {
+        if (const auto* const framebuffer{context.Framebuffers.Get(target.Output)}) {
+            maps.Light = cascade.Light;
+            maps.Images[cascade.Index] = &framebuffer->GetDepthImage();
+            maps.Matrices[cascade.Index] = FromClipToMap() * projection.Matrix * viewTransform.Value.ToMatrix();
+            // The map is two units wide in clip space.
+            maps.TexelSizes[static_cast<glm::length_t>(cascade.Index)] = 2.f / (projection.Matrix[0][0] * static_cast<float>(framebuffer->GetSize().x));
+        }
+    }
+    return maps;
+}
 
 void BindTextures(GpuCommands& commands, const MaterialAsset& material, const TextureStore& textures) {
     if (const auto* const textureDiffuse{textures.Get(material.TextureDiffuse)}) {
@@ -78,9 +116,9 @@ glm::vec3 ToLight(const glm::vec3 color, const float intensity) {
     return glm::convertSRGBToLinear(color) * intensity;
 }
 
-// The lights, as the view sees them. shadowLight: the directional light that fills the shadow map, or null.
-LightsData FindLights(const entt::registry& registry, const Transform& viewTransform, const entt::entity shadowLight) {
-    LightsData lights{};
+// The lights, as the view sees them.
+LightsData FindLights(const entt::registry& registry, const Transform& viewTransform, const ShadowMaps& shadowMaps) {
+    LightsData lights{.ShadowMatrices = shadowMaps.Matrices, .ShadowTexelSizes = shadowMaps.TexelSizes};
     std::size_t pointCount{0};
     for (const auto [entity, light, worldTransform] : registry.view<const PointLight, const WorldTransform>().each()) {
         if (pointCount == MaxPointLights) {
@@ -92,8 +130,7 @@ LightsData FindLights(const entt::registry& registry, const Transform& viewTrans
                                             .Specular = ToLight(light.Specular, light.Intensity)};
     }
     std::size_t directionalCount{0};
-    for (const auto [entity, light, worldTransform, lightViewTransform, projection] :
-         registry.view<const DirectionalLight, const WorldTransform, const ViewTransform, const Projection>().each()) {
+    for (const auto [entity, light, worldTransform] : registry.view<const DirectionalLight, const WorldTransform>().each()) {
         if (directionalCount == MaxDirectionalLights) {
             break;
         }
@@ -103,8 +140,7 @@ LightsData FindLights(const entt::registry& registry, const Transform& viewTrans
                                                      .Ambient = ToLight(light.Ambient, light.Intensity),
                                                      .Diffuse = ToLight(light.Diffuse, light.Intensity),
                                                      .Specular = ToLight(light.Specular, light.Intensity)};
-        if (entity == shadowLight) {
-            lights.LightSpaceMatrix = projection.Matrix * lightViewTransform.Value.ToMatrix();
+        if (entity == shadowMaps.Light && shadowMaps.AreComplete()) {
             lights.ShadowLightIndex = static_cast<int32_t>(directionalCount);
         }
         ++directionalCount;
@@ -116,24 +152,18 @@ LightsData FindLights(const entt::registry& registry, const Transform& viewTrans
 
 void SetupLighting(const GpuBuffer& lightBuffer, const Transform& viewTransform, const GpuSampler shadowMapSampler, const RenderContext& context,
                    const entt::registry& registry) {
-    // The shadow-casting light is the viewpoint of the target that fills the shadow map.
-    entt::entity shadowLight{entt::null};
-    const Framebuffer* shadowFramebuffer{};
-    for (const auto [entity, renderTarget] : registry.view<const RenderTarget>().each()) {
-        if (renderTarget.Layers.Contains(RenderLayer::ShadowCasters)) {
-            shadowFramebuffer = context.Framebuffers.Get(renderTarget.Output);
-            shadowLight = shadowFramebuffer ? renderTarget.Viewpoint : entt::null;
-            break;
-        }
-    }
-    const auto lights{FindLights(registry, viewTransform, shadowLight)};
+    const auto shadowMaps{FindShadowMaps(registry, context)};
+    const auto lights{FindLights(registry, viewTransform, shadowMaps)};
     lightBuffer.Update(0, std::span{&lights, 1});
 
     auto& commands{context.Device.GetCommands()};
-    if (shadowFramebuffer) {
-        commands.BindTexture(VE::Bindings::ShadowMapBinding, shadowFramebuffer->GetDepthImage(), shadowMapSampler);
-    } else {
-        commands.UnbindTexture(VE::Bindings::ShadowMapBinding);
+    for (uint32_t cascade{0}; cascade < ShadowCascadeCount; ++cascade) {
+        const auto binding{static_cast<uint32_t>(VE::Bindings::ShadowMapBinding) + cascade};
+        if (const auto* const image{shadowMaps.Images[cascade]}) {
+            commands.BindTexture(binding, *image, shadowMapSampler);
+        } else {
+            commands.UnbindTexture(binding);
+        }
     }
 }
 

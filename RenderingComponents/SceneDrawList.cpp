@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <iterator>
 #include <map>
+#include <utility>
 
 namespace {
 
@@ -18,8 +19,8 @@ void SetBounds(DrawableInfo& info, const MeshAsset& mesh) {
     info.BoundsExtent = glm::vec4{mesh.Bounds.GetExtent(), 0.f};
 }
 
-// The IDs of the drawables that can be drawn, grouped by material: the two-sided materials last, so that what draws everything at once
-// changes the face culling only once.
+// The IDs of the drawables that can be drawn, grouped by material: the ones with holes last, and in both the two-sided ones after the
+// others, so that what draws without textures changes the face culling only once.
 std::vector<std::vector<uint32_t>> GroupByMaterial(const std::span<const Drawable> drawables, const MeshStore& meshes, const MaterialStore& materials) {
     std::map<Handle<MaterialAsset>, std::size_t> groupIndices{};
     std::vector<std::vector<uint32_t>> groups{};
@@ -34,7 +35,10 @@ std::vector<std::vector<uint32_t>> GroupByMaterial(const std::span<const Drawabl
         }
         groups[it->second].push_back(drawableID);
     }
-    std::ranges::stable_partition(groups, [&](const std::vector<uint32_t>& group) { return !materials.Get(drawables[group.front()].Key.Material)->IsTwoSided; });
+    std::ranges::stable_sort(groups, {}, [&](const std::vector<uint32_t>& group) {
+        const MaterialAsset& material{*materials.Get(drawables[group.front()].Key.Material)};
+        return std::pair{material.HasHoles, material.IsTwoSided};
+    });
     return groups;
 }
 

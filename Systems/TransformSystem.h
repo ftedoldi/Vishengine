@@ -13,8 +13,8 @@
  * \brief Computes where the entities are in the world, and how the viewpoints see it, from the transforms relative to
  *  the parents.
  */
-// reads: RelativeTransform, Relationship, MeshNode, DirectionalLight
-// writes: WorldTransform (patched, for the mesh entities), ViewTransform (not of the directional lights), TransformChanges (resource),
+// reads: RelativeTransform, Relationship, MeshNode
+// writes: WorldTransform (patched, for the mesh entities), ViewTransform, TransformChanges (resource),
 //         TransformDirtyFlag (cleared)
 class TransformSystem {
 public:

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <utility>
 
 namespace {
@@ -145,22 +146,22 @@ void GpuScene::BindForDrawing(const std::size_t view) {
     commands.BindStorageBuffer(VE::Bindings::SceneMaterialBinding, _drawList.GetMaterialBuffer());
 }
 
-void GpuScene::DrawWithoutTextures() const {
-    // The batches that follow each other and show the same sides are drawn together. A material may have changed sides since the
-    // batches were put in order: then there are more draw calls, not wrong ones.
+void GpuScene::DrawWithoutHoles() const {
+    // The batches that follow each other and show the same sides are drawn together. A material may have changed since the batches were
+    // put in order: then there are more draw calls, not wrong ones.
     uint32_t firstCommand{0};
     uint32_t commandCount{0};
     bool areTwoSided{false};
     for (const DrawBatch& batch : GetBatches()) {
-        const MaterialAsset* const material{_materials.Get(batch.Material)};
-        const bool isTwoSided{material && material->IsTwoSided};
-        if (isTwoSided != areTwoSided) {
+        const MaterialAsset& material{_getMaterial(batch)};
+        const bool goesOn{!material.HasHoles && material.IsTwoSided == areTwoSided && batch.FirstCommand == firstCommand + commandCount};
+        if (!goesOn) {
             _drawCommands(firstCommand, commandCount, areTwoSided);
             firstCommand = batch.FirstCommand;
             commandCount = 0;
-            areTwoSided = isTwoSided;
+            areTwoSided = material.IsTwoSided;
         }
-        commandCount += batch.CommandCount;
+        commandCount += material.HasHoles ? 0 : batch.CommandCount;
     }
     _drawCommands(firstCommand, commandCount, areTwoSided);
 }
@@ -290,6 +291,13 @@ void GpuScene::_updateHiddenLayers(const entt::entity entity, const entt::entity
     if (const auto* const node{_registry.try_get<const MeshNode>(entity)}) {
         std::ranges::for_each(node->Meshes, update);
     }
+}
+
+const MaterialAsset& GpuScene::_getMaterial(const DrawBatch& batch) const {
+    // Not null: there is no batch for a material that has been released.
+    const MaterialAsset* const material{_materials.Get(batch.Material)};
+    assert(material);
+    return *material;
 }
 
 void GpuScene::_drawCommands(const uint32_t firstCommand, const uint32_t commandCount, const bool areTwoSided) const {

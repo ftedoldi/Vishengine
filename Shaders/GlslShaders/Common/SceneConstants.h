@@ -27,6 +27,27 @@ constexpr uint32_t MaxDirectionalLights = 4;
  */
 constexpr uint32_t MaxPointLights = 16;
 
+/**
+ * \brief In how many parts the view of the camera is divided for the shadows, from near to far. Each has its own map.
+ */
+constexpr uint32_t ShadowCascadeCount = 4;
+
+/**
+ * \brief The width and the height of the shadow map of each part, in texels.
+ */
+constexpr uint32_t ShadowMapSize = 2048;
+
+/**
+ * \brief The part of a shadow map, from its border, where its shadows pass to the ones of the next map: from 0 to 1,
+ *  of half its size.
+ */
+constexpr float ShadowFade = 0.1f;
+
+/**
+ * \brief The texels of a material with less alpha than this are holes: nothing is drawn there.
+ */
+constexpr float HoleAlpha = 0.1f;
+
 #ifdef __cplusplus
 }
 #endif

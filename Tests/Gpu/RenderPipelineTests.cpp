@@ -25,6 +25,7 @@
 #include "AssetStores/MeshShapes.h"
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/PointLight.h"
+#include "Components/Lights/ShadowCascade.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
 #include "Components/Physics/Cloth.h"
@@ -40,6 +41,7 @@
 #include "Core/Factories/MeshNodeFactory.h"
 #include "Core/ModelLoader.h"
 #include "Core/Factories/PhysicsFactory.h"
+#include "Core/Factories/RenderTargetFactory.h"
 #include "Core/TransformUtils.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
 #include "Platform/Paths.h"
@@ -54,8 +56,9 @@
 #include "Resources/PhysicsEffectsState.h"
 #include "Resources/PhysicsSettings.h"
 #include "Resources/ViewportSizes.h"
+#include "Shaders/GlslShaders/Common/SceneConstants.h"
 #include "Systems/ClothMeshSystem.h"
-#include "Systems/DirectionalLightSystem.h"
+#include "Systems/ShadowCascadeSystem.h"
 #include "Systems/PhysicsEffectsSystem.h"
 #include "Core/App/RenderPipeline.h"
 #include "Systems/TransformSystem.h"
@@ -65,12 +68,15 @@
 #include <gmock/gmock.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <numbers>
 #include <optional>
 #include <random>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -103,10 +109,11 @@ protected:
             spec.ClearColor = glm::vec4{0.f, 0.f, 1.f, 1.f};
             EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(Device(), spec)), id);
         }
-        FramebufferSpec shadowSpec{.Width = 1024, .Height = 1024};
-        shadowSpec.DepthFormat = GpuFormat::Depth32;
-        shadowSpec.ResizableWithViewport = false;
-        EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(Device(), shadowSpec)), ShadowMap);
+        for (const auto id : ShadowMaps) {
+            constexpr auto size{static_cast<int32_t>(VE::Scene::ShadowMapSize)};
+            const FramebufferSpec spec{.Width = size, .Height = size, .DepthFormat = GpuFormat::Depth32, .ResizableWithViewport = false};
+            EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(Device(), spec)), id);
+        }
 
         // The colors as they are computed: the curve has tests of its own.
         Registry.ctx().emplace<ImageSettings>().Curve = ToneMapping::None;
@@ -167,6 +174,18 @@ protected:
         return entity;
     }
 
+    // Gives a light its shadow maps, as the engine does.
+    void AddShadows(const entt::entity light) {
+        for (uint32_t index{0}; index < ShadowMaps.size(); ++index) {
+            RenderTargetFactory::CreateShadowMap(Registry, {.Light = light, .Index = index}, ShadowMaps[index]);
+        }
+    }
+
+    void RemoveShadows() {
+        const auto cascades{Registry.view<ShadowCascade>()};
+        Registry.destroy(cascades.begin(), cascades.end());
+    }
+
     // Shows the materials with their plain color.
     void AddAmbientLight() { AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f}, glm::vec3{0.f}); }
 
@@ -179,7 +198,7 @@ protected:
 
     void RenderFrame() {
         TransformSystem{}.Update(Registry);
-        DirectionalLightSystem::Update(Registry);
+        ShadowCascadeSystem::Update(Registry);
         Renderer->Update(Registry);
     }
 
@@ -216,7 +235,7 @@ protected:
     // In the order they are added.
     static constexpr Handle<Framebuffer> MainView{0, 1};
     static constexpr Handle<Framebuffer> DebugOutput{1, 1};
-    static constexpr Handle<Framebuffer> ShadowMap{2, 1};
+    static constexpr std::array<Handle<Framebuffer>, VE::Scene::ShadowCascadeCount> ShadowMaps{{{2, 1}, {3, 1}, {4, 1}, {5, 1}}};
 
     entt::registry Registry{};
     FramebufferStore Framebuffers{};
@@ -397,7 +416,7 @@ TEST_F(RenderPipelineTest, TheInstanceBufferGrows) {
 TEST_F(RenderPipelineTest, TheInstanceBufferCanGrowBetweenTwoPasses) {
     AddAmbientLight();
     const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{0.f})};
-    AddRenderTarget(light, ShadowMap, RenderLayer::ShadowCasters);
+    AddShadows(light);
     const auto mesh{MakeQuadMesh(Red)};
     AddInstance(mesh, Transform{{0.f, 0.f, -2.f}});
     // Each pass fits in the initial buffer, both together do not.
@@ -754,7 +773,7 @@ protected:
             return;
         }
         Light = AddDirectionalLight({1.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
-        ShadowTarget = AddRenderTarget(Light, ShadowMap, RenderLayer::ShadowCasters);
+        AddShadows(Light);
         AddQuad(White, {0.f, 0.f, -10.f}, 10.f);
     }
 
@@ -762,7 +781,6 @@ protected:
     static constexpr int Lit{219};
 
     entt::entity Light{};
-    entt::entity ShadowTarget{};
 };
 
 }
@@ -805,9 +823,9 @@ TEST_F(ShadowTest, ObjectsOutsideTheViewCastShadows) {
     // Behind the camera, on the line from the center of the wall to the light.
     const auto occluder{AddQuad(White, {-12.f, 0.f, 2.f}, 1.5f)};
     EXPECT_LT(Render().Center().R, 10);
-    // Views are numbered in the order they are drawn: the shadow map first.
-    EXPECT_THAT(Renderer->GetGpuScene().ReadVisibleEntities(0), testing::Contains(occluder));
-    EXPECT_THAT(Renderer->GetGpuScene().ReadVisibleEntities(1), testing::Not(testing::Contains(occluder)));
+    // Views are numbered in the order they are drawn: the shadow maps first. The last one has all of the view.
+    EXPECT_THAT(Renderer->GetGpuScene().ReadVisibleEntities(ShadowMaps.size() - 1), testing::Contains(occluder));
+    EXPECT_THAT(Renderer->GetGpuScene().ReadVisibleEntities(ShadowMaps.size()), testing::Not(testing::Contains(occluder)));
 }
 
 // Culling is only an optimization: neither the image nor the shadow map may change.
@@ -819,8 +837,7 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
     std::uniform_real_distribution<float> unit{-1.f, 1.f};
     auto& settings{Registry.get<DirectionalLight>(Light)};
     settings.Ambient = glm::vec3{0.3f};
-    settings.ShadowHalfExtent = 20.f + 20.f * std::abs(unit(random));
-    settings.ShadowFarPlane = 120.f + 80.f * std::abs(unit(random));
+    settings.ShadowRange = 40.f + 40.f * std::abs(unit(random));
     const auto randomRotation{[&] {
         return glm::normalize(glm::angleAxis(glm::radians(180.f * unit(random)), glm::vec3{0.f, 1.f, 0.f}) *
                               glm::angleAxis(glm::radians(80.f * unit(random)), glm::vec3{1.f, 0.f, 0.f}));
@@ -849,14 +866,16 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
     const RenderShaders everythingShaders{Device(), Paths::GetSpirvDirectory(), ShaderFile("CullEverything.spv")};
     RenderPipeline everythingRenderer{Registry, Device(), *Assets, everythingShaders, Framebuffers};
 
-    const auto readShadowMap{[this] { return ReadDepths(Framebuffers.Get(ShadowMap)->GetDepthImage()); }};
+    // The largest one, which has the most of the scene.
+    constexpr auto lastMap{ShadowMaps.size() - 1};
+    const auto readShadowMap{[this] { return ReadDepths(Framebuffers.Get(ShadowMaps[lastMap])->GetDepthImage()); }};
 
     const auto culledImage{Render()};
     const auto culledShadowMap{readShadowMap()};
     const auto& scene{Renderer->GetGpuScene()};
-    EXPECT_LT(scene.ReadVisibleEntities(0).size(), 1500u) << "most of the scene is outside the volume of the light";
-    EXPECT_LT(scene.ReadVisibleEntities(1).size(), 1500u) << "most of the scene is outside the view";
-    EXPECT_GT(scene.ReadVisibleEntities(0).size(), 0u);
+    EXPECT_LT(scene.ReadVisibleEntities(lastMap).size(), 1500u) << "most of the scene is outside the volume of the light";
+    EXPECT_LT(scene.ReadVisibleEntities(lastMap + 1).size(), 1500u) << "most of the scene is outside the view";
+    EXPECT_GT(scene.ReadVisibleEntities(lastMap).size(), 0u);
 
     everythingRenderer.Update(Registry);
     EXPECT_EQ(everythingRenderer.GetGpuScene().ReadVisibleEntities(0).size(), 3000u);
@@ -901,19 +920,47 @@ TEST_F(ShadowTest, ShadowsMoveWithTheOccluder) {
     EXPECT_LT(image.At(32, 48).R, 10);
 }
 
-TEST_F(ShadowTest, OutsideTheShadowMapEverythingIsLit) {
-    // The map only covers a narrow beam through the camera, which hits the wall around (10, 0, -10), and is entirely
-    // covered by an occluder behind the camera.
-    Registry.get<DirectionalLight>(Light).ShadowHalfExtent = 1.f;
-    AddQuad(White, {-5.f, 0.f, 5.f}, 1.5f);
+TEST_F(ShadowTest, BeyondTheRangeEverythingIsLit) {
+    AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
+    Registry.get<DirectionalLight>(Light).ShadowRange = 3.f;
     const auto image{Render()};
-    EXPECT_LT(image.At(62, 32).R, 30) << "inside the beam";
-    // If the map was repeated, the shadow would continue along the row and the column.
-    for (int i{2}; i < 50; ++i) {
-        ASSERT_NEAR(image.At(i, 32).R, Lit, 4) << "x " << i;
-    }
-    EXPECT_NEAR(image.At(62, 60).R, Lit, 4);
-    EXPECT_NEAR(image.At(62, 4).R, Lit, 4);
+    EXPECT_GT(image.Count([](const Pixel& pixel) { return std::abs(pixel.R - Lit) <= 4; }), ViewSize * ViewSize * 85 / 100) << "all but the occluder itself";
+}
+
+TEST_F(ShadowTest, LightPassesThroughTheHolesOfATexture) {
+    // A texture whose left half is a hole. Of many texels: at the ends of a hole they are mixed.
+    std::vector<TestAssets::Color> texels(32, TestAssets::Color{255, 255, 255, 0});
+    std::ranges::fill(texels | std::views::drop(16), TestAssets::Color{255, 255, 255, 255});
+    const TempDirectory directory{};
+    const auto texture{Assets->Textures.Load(directory.Write("leaf.bmp", TestAssets::MakeBmp(32, 1, texels, true)))};
+    ASSERT_TRUE(Assets->Textures.Get(texture)->HasHoles());
+    const auto occluder{MakeQuadMesh(White)};
+    AddInstance(occluder, Transform{{-5.f, 0.f, -5.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 3.f});
+    const auto countShadow{[this] { return Render().Count([](const Pixel& pixel) { return pixel.R < 10; }); }};
+    const auto whole{countShadow()};
+    Assets->Materials.Update(occluder.Look.Value, {.TextureDiffuse = texture, .HasHoles = true});
+    const auto half{countShadow()};
+    EXPECT_NEAR(half, whole / 2, whole / 10);
+}
+
+TEST_F(ShadowTest, TheShadowOfAThingBeginsWhereItTouches) {
+    // A box on a floor, lit from the left and from above: the floor on its right is in the shadow from the edge of the box on.
+    RemoveShadows();
+    Registry.destroy(Light);
+    const auto sun{AddDirectionalLight({1.f, -1.f, 0.f}, glm::vec3{0.f}, glm::vec3{1.f})};
+    AddShadows(sun);
+    const auto down{glm::angleAxis(glm::radians(-90.f), glm::vec3{1.f, 0.f, 0.f})};
+    AddInstance(MakeQuadMesh(White), Transform{{0.f, -2.f, -6.f}, down, 6.f});
+    AddInstance(MakeDrawable(MeshShapes::MakeBox(glm::vec3{1.f}), Red), Transform{{0.f, -1.f, -6.f}});
+    // The floor under the view, two meters away: 32 texels of the image for each of its halves.
+    const auto image{Render()};
+    // On the ray to a point of the floor in front of the face of the box, which is at a depth of 5.
+    const auto floorAt{[&image](const float x, const float z) {
+        const auto toPixel{[](const float slope) { return static_cast<int>((slope * 0.5f + 0.5f) * static_cast<float>(ViewSize)); }};
+        return image.At(toPixel(x / z), toPixel(-2.f / z));
+    }};
+    EXPECT_LT(floorAt(1.15f, 5.5f).R, 60) << "next to the box, in its shadow";
+    EXPECT_GT(floorAt(-1.6f, 5.5f).R, 180) << "on the side of the light";
 }
 
 TEST_F(ShadowTest, DeletingTheLightIsSafe) {
@@ -929,18 +976,18 @@ TEST_F(ShadowTest, RemovingTheLightComponentIsSafe) {
     EXPECT_EQ(Render().Center(), (Pixel{0, 0, 0, 255}));
 }
 
-TEST_F(ShadowTest, WithoutShadowTargetEverythingIsLit) {
+TEST_F(ShadowTest, WithoutShadowMapsEverythingIsLit) {
     AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
-    Registry.destroy(ShadowTarget);
+    RemoveShadows();
     EXPECT_NEAR(Render().Center().R, Lit, 4);
 }
 
 TEST_F(ShadowTest, TheShadowMapIsDrawnBeforeItIsUsed) {
     // Whatever the order of the render targets: here the one of the shadow map is the last one.
     const auto camera{CameraEntity};
-    Registry.destroy(ShadowTarget);
+    RemoveShadows();
     Registry.destroy(TargetEntity);
-    AddRenderTarget(Light, ShadowMap, RenderLayer::ShadowCasters);
+    AddShadows(Light);
     TargetEntity = AddRenderTarget(camera, MainView, RenderLayer::SceneMeshes);
     Registry.emplace<LitPassTag>(TargetEntity);
     AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
@@ -997,9 +1044,9 @@ TEST_F(RenderPipelineTest, InvalidSizesAreIgnored) {
 }
 
 TEST_F(RenderPipelineTest, TheShadowMapIsNeverResized) {
-    ResizeViewport(ShadowMap, {100, 40});
+    ResizeViewport(ShadowMaps.front(), {100, 40});
     RenderFrame();
-    EXPECT_EQ(Framebuffers.Get(ShadowMap)->GetDepthImage().GetWidth(), 1024u);
+    EXPECT_EQ(Framebuffers.Get(ShadowMaps.front())->GetDepthImage().GetWidth(), VE::Scene::ShadowMapSize);
 }
 
 TEST_F(RenderPipelineTest, ATargetWithoutAFramebufferIsSkipped) {

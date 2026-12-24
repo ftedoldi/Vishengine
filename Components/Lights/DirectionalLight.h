@@ -28,31 +28,9 @@ struct VE_COMPONENT(.Category = VE::Reflection::ComponentCategory::DirectionalLi
     float Intensity{1.f};
 
     /**
-     * \brief How far behind the active camera, against the direction of the light, the shadows are seen from, in world
-     *  units.
+     * \brief How far from the active camera there are shadows, in world units. The less it is, the finer they are.
      */
-    VE_FIELD(.Label = "Distance", .Tooltip = "How far behind the camera the shadows are seen from", .Speed = 0.5f, .Min = 0.f, .Max = 1000.f,
-             .Format = "%.1f", .Group = "Shadows")
-    float ShadowDistance{100.f};
-
-    /**
-     * \brief Half the width and the height of the area that has shadows, in world units. The active camera is in the
-     *  middle.
-     */
-    VE_FIELD(.Label = "Half extent", .Tooltip = "Half the size of the area that has shadows", .Speed = 0.5f, .Min = 1.f, .Max = 1000.f,
-             .Format = "%.1f", .Group = "Shadows")
-    float ShadowHalfExtent{50.f};
-
-    /**
-     * \brief How far from where the shadows are seen from they begin, along the direction of the light, in world
-     *  units.
-     */
-    VE_FIELD(.Label = "Near plane", .Speed = 0.1f, .Min = 0.01f, .Max = 5000.f, .Below = "ShadowFarPlane", .Format = "%.2f", .Group = "Shadows")
-    float ShadowNearPlane{1.f};
-
-    /**
-     * \brief How far they end. At least twice ShadowDistance, to cover as much beyond the camera as before it.
-     */
-    VE_FIELD(.Label = "Far plane", .Speed = 0.5f, .Min = 0.01f, .Max = 5000.f, .Above = "ShadowNearPlane", .Format = "%.1f", .Group = "Shadows")
-    float ShadowFarPlane{200.f};
+    VE_FIELD(.Label = "Range", .Tooltip = "How far from the camera there are shadows: the less, the finer they are", .Speed = 0.5f, .Min = 1.f,
+             .Max = 5000.f, .Format = "%.1f", .Group = "Shadows")
+    float ShadowRange{100.f};
 };

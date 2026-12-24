@@ -39,8 +39,9 @@ public:
      * \brief Makes a texture of an image that is already on the GPU.
      * \param image The image. It is of the texture from now on.
      * \param sampler How the shaders sample the image.
+     * \param hasHoles Whether some of its texels are holes: see VE::Scene::HoleAlpha.
      */
-    Texture(GpuImage image, GpuSampler sampler);
+    Texture(GpuImage image, GpuSampler sampler, bool hasHoles = false);
 
 #pragma region Loading
 
@@ -93,10 +94,18 @@ public:
      */
     [[nodiscard]] bool IsEmpty() const;
 
+    /**
+     * \brief Tells whether something can be seen through some texels, as around the leaves of a branch.
+     * \return Whether some texels are holes: see VE::Scene::HoleAlpha.
+     */
+    [[nodiscard]] bool HasHoles() const;
+
 #pragma endregion
 
 private:
     GpuImage _image{};
 
     GpuSampler _sampler{};
+
+    bool _hasHoles{false};
 };

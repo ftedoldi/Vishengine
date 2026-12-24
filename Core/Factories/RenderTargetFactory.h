@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AssetStores/Handle.h"
+#include "Components/Lights/ShadowCascade.h"
 #include "Components/RenderingComponents.h"
 #include "Platform/Gpu/Framebuffer.h"
 
@@ -23,13 +24,14 @@ namespace RenderTargetFactory {
 entt::entity CreateView(entt::registry& registry, entt::entity viewpoint, Handle<Framebuffer> output, std::initializer_list<RenderLayer> otherLayers = {});
 
 /**
- * \brief Makes the shadow map of a light, which is drawn in every frame. Only one light at a time can have shadows.
+ * \brief Makes the shadow map of a light for a part of the view, which is drawn in every frame. A light casts shadows
+ *  when it has the ones of all the parts, and only one light at a time can.
  * \param registry The registry of the scene.
- * \param light The light, made by LightFactory::AddDirectionalLight().
- * \param output The framebuffer to draw on, which has a depth image.
+ * \param cascade The light, made by LightFactory::AddDirectionalLight(), and the part of the view.
+ * \param output The framebuffer to draw on: a depth image of VE::Scene::ShadowMapSize.
  * \return The entity of the shadow map: destroying it ends the shadows of the light.
  */
-entt::entity CreateShadowMap(entt::registry& registry, entt::entity light, Handle<Framebuffer> output);
+entt::entity CreateShadowMap(entt::registry& registry, const ShadowCascade& cascade, Handle<Framebuffer> output);
 
 #pragma endregion
 
