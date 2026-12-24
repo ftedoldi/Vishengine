@@ -10,7 +10,7 @@
  * \brief Makes the image that is shown from the light of each view, as ImageSettings says, and gives it the depths of the
  *  scene. It runs after the light is drawn, and before what is drawn over the image.
  */
-// reads: RenderTarget, ViewTransform, Projection, ImageSettings (resource)
+// reads: RenderTarget, ViewTransform, Projection, SceneTarget (GPU), ImageSettings (resource)
 // writes: Framebuffer (GPU)
 class ToneMappingSystem {
 public:

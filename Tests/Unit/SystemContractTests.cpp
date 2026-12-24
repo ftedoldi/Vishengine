@@ -44,13 +44,14 @@ const std::map<std::string, Access>& KnownHelpers() {
         {"EditorSelection::Select", {{}, {"SelectedTag"}}},
         {"EditorSelection::Clear", {{}, {"SelectedTag"}}},
         {"EntityUtils::DestroyHierarchy", {{"MeshNode"}, {"Relationship"}}},
-        {"RenderPasses::ForEach", {{"RenderTarget", "ViewTransform", "Projection"}, {"Framebuffer"}}},
+        {"RenderPasses::ForEach", {{"RenderTarget", "ViewTransform", "Projection"}, {}}},
         {"RenderPasses::GetCullingFrustum", {{"RenderTarget", "ViewTransform", "Projection"}, {}}},
         {"VE::DebugPasses::GetShownCullingFrustum", {{"DebugView", "ViewTransform", "Projection"}, {}}},
         {"RenderPasses::CullAndBind", {{"RenderTarget", "ViewTransform", "Projection", "GpuScene"}, {}}},
         {"RenderPasses::IsViewpoint", {{"ViewTransform", "Projection"}, {}}},
         {"Set",
-         {{"PointLight", "LightCone", "DirectionalLight", "WorldTransform", "ShadowCascade", "RenderTarget", "ViewTransform", "Projection"}, {}}},
+         {{"PointLight", "LightCone", "DirectionalLight", "WorldTransform", "ShadowCascade", "RenderTarget", "ViewTransform", "Projection", "Framebuffer"},
+          {}}},
         {"Gather",
          {{"PlaneCollider", "SphereCollider", "BoxCollider", "CapsuleCollider", "MeshCollider", "MeshNode", "Mesh", "RelativeTransform", "Relationship"}, {}}},
         {"VE::SolverUtils::ForEachNewObject", {{"Rope", "Cloth", "LooseParticles", "RelativeTransform", "Relationship"}, {}}},
@@ -108,8 +109,15 @@ Access FindAccesses(std::string code, Names& unknownCalls) {
     if (code.contains("_meshPicker.Pick(context")) {
         access.Reads.insert("GpuScene");
     }
-    if (code.contains("context.Framebuffers")) {
+    // Whoever only passes them on is a helper's business. Output: of the target that RenderPasses::ForEach() gives.
+    if (code.contains("context.Framebuffers.") || code.contains("drawn.Output.")) {
         access.Writes.insert("Framebuffer");
+    }
+    if (code.contains("context.Targets.Find(")) {
+        access.Reads.insert("SceneTarget");
+    }
+    if (code.contains("context.Targets.Prepare(")) {
+        access.Writes.insert("SceneTarget");
     }
 
     // The registry passed to somebody else.
@@ -227,6 +235,12 @@ TEST(SystemContracts, StoragesAreReadOnlyWhenTheyAreConst) {
                              "const auto& a{registry.storage<A>()}; auto& b{registry.storage<B>()}; auto& c{registry.storage<entt::reactive>(Named)};"),
                 IsEmpty());
     EXPECT_THAT(FindProblems("// reads: A\n", "auto& a{registry.storage<A>()};"), UnorderedElementsAre("A is written but not declared"));
+}
+
+TEST(SystemContracts, WhatAViewIsDrawnOnCounts) {
+    EXPECT_THAT(FindProblems("", "context.Targets.Prepare(drawn.Target.Output, drawn.Output).Bind();"), UnorderedElementsAre("SceneTarget is written but not declared"));
+    EXPECT_THAT(FindProblems("", "context.Targets.Find(drawn.Target.Output);"), UnorderedElementsAre("SceneTarget is read but not declared"));
+    EXPECT_THAT(FindProblems("", "drawn.Output.BindWithoutClearing();"), UnorderedElementsAre("Framebuffer is written but not declared"));
 }
 
 TEST(SystemContracts, NotesAndSeveralLinesAreAllowed) {
