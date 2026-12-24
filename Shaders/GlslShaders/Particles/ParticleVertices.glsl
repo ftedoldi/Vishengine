@@ -59,9 +59,10 @@ void WriteVertex(const uint object, const uint vertex, const vec3 positionInMete
     // As Math::DivideOrZero(): the entity can be flat.
     const bvec3 isFlat = equal(scale, vec3(0.0));
     const vec3 position = mix(positionInMeters / mix(scale, vec3(1.0), isFlat), vec3(0.0), isFlat);
-    const vec3 scaled = normalInMeters * scale;
-    const float scaledLength = length(scaled);
-    const vec3 normal = scaledLength > 0.0 ? scaled / scaledLength : normalInMeters;
+    // What is flat faces the axis without size, on the side where the surface does: as UndoScale() of ParticleMeshSystem.cpp.
+    const vec3 alongAxis = normalInMeters * vec3(isFlat);
+    const vec3 flatNormal = length(alongAxis) > 0.0 ? alongAxis : vec3(isFlat);
+    const vec3 normal = normalize(any(isFlat) ? flatNormal : normalInMeters * scale);
     const uint written = 3u * (objects[object].BaseVertex + vertex);
     for (uint axis = 0u; axis < 3u; ++axis) {
         vertices[written + axis] = position[axis];

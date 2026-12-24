@@ -18,6 +18,7 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/vector_relational.hpp>
 
 #include <algorithm>
 #include <array>
@@ -32,16 +33,24 @@ void RemoveMesh(entt::registry& registry, const entt::entity entity) {
     registry.remove<ParticleMesh>(entity);
 }
 
+// The normal that a surface with this one has before the scale that it is drawn with.
+glm::vec3 UndoScale(const glm::vec3 normal, const glm::vec3 scale) {
+    const auto isFlat{glm::equal(scale, glm::vec3{0.f})};
+    if (!glm::any(isFlat)) {
+        return glm::normalize(normal * scale);
+    }
+    // It is drawn flat: it faces the axis without size, on the side where the surface does.
+    const auto alongAxis{normal * glm::vec3{isFlat}};
+    return glm::normalize(glm::length(alongAxis) > 0.f ? alongAxis : glm::vec3{isFlat});
+}
+
 // The particles are in meters, whatever the scale of the entity, which its mesh is drawn with: what it does is undone in the vertices.
 void UndoScale(const glm::vec3 scale, const std::span<glm::vec3> vertices, const std::span<glm::vec3> normals) {
     for (auto& vertex : vertices) {
         vertex = Math::DivideOrZero(vertex, scale);
     }
     for (auto& normal : normals) {
-        const auto scaled{normal * scale};
-        const auto length{glm::length(scaled)};
-        // On a flat entity some have no direction left.
-        normal = length > 0.f ? scaled / length : normal;
+        normal = UndoScale(normal, scale);
     }
 }
 

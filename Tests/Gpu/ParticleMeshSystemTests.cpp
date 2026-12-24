@@ -821,7 +821,8 @@ TEST_F(ParticleMeshSystemTest, AnEntityWithoutSizeAlongAnAxisHasAFlatMesh) {
     const auto cloth{MakeCloth(flat)};
     const auto rope{MakeRope(flat, {.Segments = 2, .Radius = 0.1f})};
     const auto effect{MakeRope(flat, {.Segments = 2, .Radius = 0.1f})};
-    AddObject(cloth, MakeParticles({0.f, 1.f, 0.f}, {1.f, 0.f, 0.f}, {0.f, 0.f, 1.f}));
+    // A slope, which is seen from above as if it lay down.
+    AddObject(cloth, MakeParticles({0.f, 1.f, 0.f}, {1.f, 0.5f, 0.f}, {0.f, 0.f, 1.f}));
     const std::vector<glm::vec3> particles{{0.f, 1.f, 0.f}, {1.f, 1.f, 0.f}, {2.f, 1.f, 0.f}};
     AddObject(rope, particles);
     AddEffect(effect, particles, particles);
@@ -831,7 +832,8 @@ TEST_F(ParticleMeshSystemTest, AnEntityWithoutSizeAlongAnAxisHasAFlatMesh) {
         for (auto vertex{0uz}; vertex < geometry.Vertices.size(); ++vertex) {
             // Exactly: whatever is written there, the scale of the entity makes it 0.
             ASSERT_EQ(geometry.Vertices[vertex].y, 0.f);
-            ASSERT_NEAR(glm::length(geometry.Normals[vertex]), 1.f, 1e-5f);
+            // What is flat faces the axis that it is flat along, or it would have no light: see ToWorldNormal() in SceneInstances.glsl.
+            ASSERT_NEAR(std::abs(geometry.Normals[vertex].y), 1.f, 1e-5f);
         }
     }
 }

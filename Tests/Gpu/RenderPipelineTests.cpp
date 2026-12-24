@@ -44,6 +44,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -99,6 +100,23 @@ TEST_F(RenderPipelineTest, TheNormalsOfAStretchedMeshAreTheOnesOfItsSurface) {
     EXPECT_NEAR(Render().Center().R, PixelOf(1.f / std::sqrt(2.f)), 2);
     Registry.patch<WorldTransform>(entity, [](WorldTransform& transform) { transform.Value.Scale = {1.f, 2.f, 1.f}; });
     EXPECT_NEAR(Render().Center().R, PixelOf(2.f / std::sqrt(5.f)), 2);
+}
+
+TEST_F(RenderPipelineTest, AMeshWithoutSizeAlongAnAxisIsLitAsAFlatOne) {
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
+    // A disc that faces the camera: around its border the normals of the sphere have nothing along the axis that is gone. Exactly, as in the
+    // file of a model: a little less than nothing would face the other way.
+    auto sphere{MeshShapes::MakeSphere(1.f, 16, 8)};
+    for (auto& normal : sphere.Normals) {
+        normal.y = std::abs(normal.y) < 1e-6f ? 0.f : normal.y;
+    }
+    AddInstance(MakeDrawable(std::move(sphere), White),
+                Transform{{0.f, 0.f, -4.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{1.f, 0.f, 0.f}), {3.f, 0.f, 3.f}});
+    const auto image{Render()};
+    EXPECT_EQ(image.Center(), (Pixel{255, 255, 255, 255}));
+    EXPECT_EQ(image.At(32, 13), (Pixel{255, 255, 255, 255})) << "near its border";
+    // Nothing is darker than the mean of the light and of the background, at the edges.
+    EXPECT_EQ(image.Count([](const Pixel& pixel) { return pixel.B < 250; }), 0);
 }
 
 TEST_F(RenderPipelineTest, BackFacesAreNotDrawn) {
