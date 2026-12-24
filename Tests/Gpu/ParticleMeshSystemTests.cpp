@@ -1,5 +1,5 @@
-// The meshes of the cloths: made once, with a vertex for each particle, and moved at every frame where the physics says the particles
-// are, in ClothShapes, or in PhysicsEffectsState for the ones that are effects.
+// The meshes of the cloths and of the ropes: made once, and moved at every frame where the physics says the particles are, in
+// DrawnParticles, or in PhysicsEffectsState for the ones that are effects. The shapes are tested in ParticleSurfacesTests.
 
 #include "AssetStores/MeshStore.h"
 #include "Coordinates/Transform.h"
@@ -10,14 +10,15 @@
 #include "AssetStores/AssetLibrary.h"
 #include "AssetStores/MeshShapes.h"
 #include "Components/BoundingBox.h"
-#include "Components/ClothMesh.h"
 #include "Components/Material.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
+#include "Components/ParticleMesh.h"
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/EffectBody.h"
 #include "Components/Physics/ParticleBody.h"
 #include "Components/Physics/PhysicsEffectTag.h"
+#include "Components/Physics/Rope.h"
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Core/EntityUtils.h"
@@ -29,11 +30,12 @@
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Paths.h"
-#include "Resources/ClothShapes.h"
+#include "RenderingComponents/ParticleSurfaces.h"
+#include "Resources/DrawnParticles.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsEffectsState.h"
 #include "Resources/PhysicsSettings.h"
-#include "Systems/ClothMeshSystem.h"
+#include "Systems/ParticleMeshSystem.h"
 #include "Systems/PhysicsEffectsSystem.h"
 #include "Systems/PhysicsSystem.h"
 #include "Systems/TransformSystem.h"
@@ -56,7 +58,7 @@ constexpr uint32_t SmallClothColumns{5};
 
 constexpr uint32_t SmallClothRows{3};
 
-class ClothMeshSystemTest : public GpuTest {
+class ParticleMeshSystemTest : public GpuTest {
 protected:
     void SetUp() override {
         GpuTest::SetUp();
@@ -64,7 +66,7 @@ protected:
             return;
         }
         Assets = std::make_unique<AssetLibrary>(Registry, Device());
-        System = std::make_unique<ClothMeshSystem>(Device(), Assets->Meshes, Assets->Materials, Paths::GetSpirvDirectory());
+        System = std::make_unique<ParticleMeshSystem>(Device(), Assets->Meshes, Assets->Materials, Paths::GetSpirvDirectory());
         Transforms.Init(Registry);
     }
 
@@ -75,11 +77,17 @@ protected:
         return entity;
     }
 
-    // What the physics would write for a cloth whose particles are at positions, after the ones already there.
-    void AddShape(const entt::entity entity, const std::vector<glm::vec3>& positions) {
-        auto& shapes{Registry.ctx().get<ClothShapes>()};
-        shapes.Shapes.push_back({.Entity = entity, .First = static_cast<uint32_t>(shapes.Positions.size()), .Count = static_cast<uint32_t>(positions.size())});
-        shapes.Positions.append_range(positions);
+    entt::entity MakeRope(const Transform& transform, const Rope& rope) {
+        const auto entity{Registry.create()};
+        TransformUtils::AddTransform(Registry, entity, transform);
+        PhysicsFactory::AddRope(Registry, entity, rope);
+        return entity;
+    }
+
+    // What the physics would write for an object whose particles are at positions, after the ones already there.
+    void AddObject(const entt::entity entity, const std::vector<glm::vec3>& positions) {
+        Drawn.Objects.push_back({.Entity = entity, .First = static_cast<uint32_t>(Drawn.Positions.size()), .Count = static_cast<uint32_t>(positions.size())});
+        Drawn.Positions.append_range(positions);
     }
 
     // A grid of particles, row after row: particle (column, row) is at origin + column * alongColumns + row * alongRows.
@@ -94,12 +102,12 @@ protected:
         return positions;
     }
 
-    // The only mesh entity of a cloth.
-    entt::entity MeshEntityOf(const entt::entity cloth) { return Registry.get<MeshNode>(cloth).Meshes.front(); }
+    // The only mesh entity of an object.
+    entt::entity MeshEntityOf(const entt::entity object) { return Registry.get<MeshNode>(object).Meshes.front(); }
 
-    RawMeshData GeometryOf(const entt::entity cloth) { return Assets->Meshes.Read(Registry.get<ClothMesh>(cloth).Shape); }
+    RawMeshData GeometryOf(const entt::entity object) { return Assets->Meshes.Read(Registry.get<ParticleMesh>(object).Shape); }
 
-    // What the physics would write for a cloth that is an effect, whose particles come after the ones already there: where they are
+    // What the physics would write for an object that is an effect, whose particles come after the ones already there: where they are
     // and where they were before the last step, relative to Effects.Origin.
     void AddEffect(const entt::entity entity, const std::vector<glm::vec3>& positions, const std::vector<glm::vec3>& previousPositions) {
         if (ParticleBuffers.empty()) {
@@ -128,13 +136,13 @@ protected:
         GpuParticles = {};
     }
 
-    const Box& BoundsOf(const entt::entity cloth) { return Assets->Meshes.Get(Registry.get<ClothMesh>(cloth).Shape)->Bounds; }
+    const Box& BoundsOf(const entt::entity object) { return Assets->Meshes.Get(Registry.get<ParticleMesh>(object).Shape)->Bounds; }
 
     entt::registry Registry{};
-    ClothShapes& Shapes{Registry.ctx().emplace<ClothShapes>()};
+    DrawnParticles& Drawn{Registry.ctx().emplace<DrawnParticles>()};
     PhysicsEffectsState& Effects{Registry.ctx().emplace<PhysicsEffectsState>()};
     std::unique_ptr<AssetLibrary> Assets{};
-    std::unique_ptr<ClothMeshSystem> System{};
+    std::unique_ptr<ParticleMeshSystem> System{};
     TransformSystem Transforms{};
 
     // The buffers of AddEffect(), and what they hold: where the particles are, and where they were.
@@ -144,18 +152,18 @@ protected:
 
 }
 
-TEST_F(ClothMeshSystemTest, AClothGetsAMeshNodeWithAVertexForEachParticle) {
+TEST_F(ParticleMeshSystemTest, AClothGetsAMeshNodeWithAVertexForEachParticle) {
     const auto cloth{MakeCloth()};
-    AddShape(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
+    AddObject(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
     System->Update(Registry);
 
-    ASSERT_TRUE((Registry.all_of<MeshNode, ClothMesh, BoundingBox>(cloth)));
+    ASSERT_TRUE((Registry.all_of<MeshNode, ParticleMesh, BoundingBox>(cloth)));
     ASSERT_EQ(Registry.get<MeshNode>(cloth).Meshes.size(), 1u);
     const auto meshEntity{MeshEntityOf(cloth)};
     EXPECT_EQ(Registry.get<MeshOwner>(meshEntity).Node, cloth);
-    EXPECT_EQ(Registry.get<Mesh>(meshEntity).Value, Registry.get<ClothMesh>(cloth).Shape);
+    EXPECT_EQ(Registry.get<Mesh>(meshEntity).Value, Registry.get<ParticleMesh>(cloth).Shape);
 
-    const auto* const mesh{Assets->Meshes.Get(Registry.get<ClothMesh>(cloth).Shape)};
+    const auto* const mesh{Assets->Meshes.Get(Registry.get<ParticleMesh>(cloth).Shape)};
     ASSERT_NE(mesh, nullptr);
     EXPECT_EQ(mesh->VertexCount, SmallClothColumns * SmallClothRows);
     EXPECT_EQ(mesh->IndexCount, SmallCloth.Segments.x * SmallCloth.Segments.y * 6u);
@@ -165,35 +173,35 @@ TEST_F(ClothMeshSystemTest, AClothGetsAMeshNodeWithAVertexForEachParticle) {
     EXPECT_EQ(GeometryOf(cloth).TextureCoords, grid.TextureCoords);
 }
 
-TEST_F(ClothMeshSystemTest, AClothIsSeenFromBothSides) {
+TEST_F(ParticleMeshSystemTest, AClothIsSeenFromBothSides) {
     const auto cloth{MakeCloth()};
-    AddShape(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
+    AddObject(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
     System->Update(Registry);
     const auto* const material{Assets->Materials.Get(Registry.get<Material>(MeshEntityOf(cloth)).Value)};
     ASSERT_NE(material, nullptr);
     EXPECT_TRUE(material->IsTwoSided);
 }
 
-TEST_F(ClothMeshSystemTest, TheClothsShareTheirMaterialButNotTheirMesh) {
+TEST_F(ParticleMeshSystemTest, TheClothsShareTheirMaterialButNotTheirMesh) {
     const auto a{MakeCloth()};
     const auto b{MakeCloth()};
-    AddShape(a, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
-    AddShape(b, MakeParticles(glm::vec3{5.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
+    AddObject(a, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
+    AddObject(b, MakeParticles(glm::vec3{5.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
     System->Update(Registry);
     EXPECT_EQ(Registry.get<Material>(MeshEntityOf(a)).Value, Registry.get<Material>(MeshEntityOf(b)).Value);
-    EXPECT_NE(Registry.get<ClothMesh>(a).Shape, Registry.get<ClothMesh>(b).Shape);
+    EXPECT_NE(Registry.get<ParticleMesh>(a).Shape, Registry.get<ParticleMesh>(b).Shape);
     EXPECT_EQ(Assets->Materials.GetCount(), 1u);
 }
 
-TEST_F(ClothMeshSystemTest, TheVerticesAreDrawnWhereTheParticlesAre) {
+TEST_F(ParticleMeshSystemTest, TheVerticesAreDrawnWhereTheParticlesAre) {
     // Moved, turned and scaled; with another cloth before it in the resource.
     const Transform transform{{1.f, 2.f, 3.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f}), 2.f};
     const auto other{MakeCloth()};
     const auto cloth{MakeCloth(transform)};
     auto particles{MakeParticles({4.f, 5.f, 6.f}, {0.3f, 0.1f, 0.f}, {0.f, -0.2f, 0.4f})};
     particles[7] += glm::vec3{0.1f, 0.2f, 0.3f};
-    AddShape(other, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
-    AddShape(cloth, particles);
+    AddObject(other, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
+    AddObject(cloth, particles);
     System->Update(Registry);
     Transforms.Update(Registry);
 
@@ -208,34 +216,34 @@ TEST_F(ClothMeshSystemTest, TheVerticesAreDrawnWhereTheParticlesAre) {
     }
 }
 
-TEST_F(ClothMeshSystemTest, TheVerticesFollowTheParticlesAtEveryUpdate) {
+TEST_F(ParticleMeshSystemTest, TheVerticesFollowTheParticlesAtEveryUpdate) {
     const auto cloth{MakeCloth()};
-    AddShape(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
+    AddObject(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
     System->Update(Registry);
-    const auto shape{Registry.get<ClothMesh>(cloth).Shape};
+    const auto shape{Registry.get<ParticleMesh>(cloth).Shape};
     const auto meshEntity{MeshEntityOf(cloth)};
 
     const auto moved{MakeParticles({0.f, -1.f, 0.f}, {0.4f, 0.f, 0.1f}, {0.f, -0.5f, 0.f})};
-    Shapes = {};
-    AddShape(cloth, moved);
+    Drawn = {};
+    AddObject(cloth, moved);
     System->Update(Registry);
     EXPECT_EQ(GeometryOf(cloth).Vertices, moved);
     // The same mesh, moved: nothing is made again.
-    EXPECT_EQ(Registry.get<ClothMesh>(cloth).Shape, shape);
+    EXPECT_EQ(Registry.get<ParticleMesh>(cloth).Shape, shape);
     EXPECT_EQ(MeshEntityOf(cloth), meshEntity);
     EXPECT_EQ(Assets->Meshes.GetCount(), 1u);
 }
 
-TEST_F(ClothMeshSystemTest, TheNormalsAreTheOnesOfTheSurface) {
+TEST_F(ParticleMeshSystemTest, TheNormalsAreTheOnesOfTheSurface) {
     // Flat as it is made: up.
     const auto flat{MakeCloth()};
     // Hanging from its edge: rows towards -Y. Turned around X by -90 degrees, up becomes +Z.
     const auto hanging{MakeCloth()};
     // Scaled and turned: the normals are in the space of the entity, and of length 1.
     const auto turned{MakeCloth(Transform{{0.f, 0.f, 0.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{1.f, 0.f, 0.f}), 3.f})};
-    AddShape(flat, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
-    AddShape(hanging, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, -0.5f, 0.f}));
-    AddShape(turned, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, -0.5f, 0.f}));
+    AddObject(flat, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
+    AddObject(hanging, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, -0.5f, 0.f}));
+    AddObject(turned, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, -0.5f, 0.f}));
     System->Update(Registry);
 
     for (const auto normal : GeometryOf(flat).Normals) {
@@ -251,14 +259,14 @@ TEST_F(ClothMeshSystemTest, TheNormalsAreTheOnesOfTheSurface) {
     }
 }
 
-TEST_F(ClothMeshSystemTest, TheNormalsOfABentClothTurnWithIt) {
+TEST_F(ParticleMeshSystemTest, TheNormalsOfABentClothTurnWithIt) {
     // Flat for the first two rows, then straight down: a fold along X.
     const auto cloth{MakeCloth()};
     auto particles{MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f})};
     for (uint32_t column{0}; column < SmallClothColumns; ++column) {
         particles[2 * SmallClothColumns + column] = particles[SmallClothColumns + column] + glm::vec3{0.f, -0.5f, 0.f};
     }
-    AddShape(cloth, particles);
+    AddObject(cloth, particles);
     System->Update(Registry);
 
     const auto normals{GeometryOf(cloth).Normals};
@@ -270,43 +278,43 @@ TEST_F(ClothMeshSystemTest, TheNormalsOfABentClothTurnWithIt) {
     }
 }
 
-TEST_F(ClothMeshSystemTest, AClothFoldedOntoItselfStillHasNormals) {
+TEST_F(ParticleMeshSystemTest, AClothFoldedOntoItselfStillHasNormals) {
     const auto cloth{MakeCloth()};
-    AddShape(cloth, std::vector(SmallClothColumns * SmallClothRows, glm::vec3{1.f, 2.f, 3.f}));
+    AddObject(cloth, std::vector(SmallClothColumns * SmallClothRows, glm::vec3{1.f, 2.f, 3.f}));
     System->Update(Registry);
     for (const auto normal : GeometryOf(cloth).Normals) {
         EXPECT_VEC3_NEAR(normal, glm::vec3(0.f, 1.f, 0.f), 0.f);
     }
 }
 
-TEST_F(ClothMeshSystemTest, TheBoxOfTheEntityFollowsTheCloth) {
+TEST_F(ParticleMeshSystemTest, TheBoxOfTheEntityFollowsTheCloth) {
     const auto cloth{MakeCloth(Transform{{1.f, 0.f, 0.f}})};
-    AddShape(cloth, MakeParticles({1.f, 0.f, 0.f}, {0.5f, 0.f, 0.f}, {0.f, -0.5f, 0.25f}));
+    AddObject(cloth, MakeParticles({1.f, 0.f, 0.f}, {0.5f, 0.f, 0.f}, {0.f, -0.5f, 0.25f}));
     System->Update(Registry);
 
     // In the space of the entity, as the box of every mesh node.
     const auto& box{Registry.get<BoundingBox>(cloth).Box};
     EXPECT_VEC3_NEAR(box.Min, glm::vec3(0.f, -1.f, 0.f), 1e-6f);
     EXPECT_VEC3_NEAR(box.Max, glm::vec3(2.f, 0.f, 0.5f), 1e-6f);
-    const auto& bounds{Assets->Meshes.Get(Registry.get<ClothMesh>(cloth).Shape)->Bounds};
+    const auto& bounds{Assets->Meshes.Get(Registry.get<ParticleMesh>(cloth).Shape)->Bounds};
     EXPECT_VEC3_NEAR(bounds.Min, box.Min, 0.f);
     EXPECT_VEC3_NEAR(bounds.Max, box.Max, 0.f);
 }
 
-TEST_F(ClothMeshSystemTest, AClothOnAnEntityThatHasMeshesIsNotDrawn) {
+TEST_F(ParticleMeshSystemTest, AClothOnAnEntityThatHasMeshesIsNotDrawn) {
     const auto cloth{MakeCloth()};
     const auto cube{Assets->Meshes.Add(MeshShapes::MakeBox(glm::vec3{1.f}))};
     MeshNodeFactory::AddMeshes(Registry, cloth, Assets->Meshes, std::array{MeshNodeFactory::MeshPart{.Shape = cube, .Look = Assets->Materials.Add({})}});
-    AddShape(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
+    AddObject(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
     System->Update(Registry);
 
-    EXPECT_FALSE(Registry.all_of<ClothMesh>(cloth));
+    EXPECT_FALSE(Registry.all_of<ParticleMesh>(cloth));
     EXPECT_EQ(Registry.get<MeshNode>(cloth).Meshes.size(), 1u);
     EXPECT_EQ(Assets->Meshes.GetCount(), 1u);
     EXPECT_EQ(Assets->Meshes.Read(cube).Vertices, MeshShapes::MakeBox(glm::vec3{1.f}).Vertices);
 }
 
-TEST_F(ClothMeshSystemTest, ShapesThatAreNotOfAClothAreSkipped) {
+TEST_F(ParticleMeshSystemTest, ShapesThatAreNotOfAClothAreSkipped) {
     const auto destroyed{MakeCloth()};
     Registry.destroy(destroyed);
     const auto notACloth{Registry.create()};
@@ -314,9 +322,9 @@ TEST_F(ClothMeshSystemTest, ShapesThatAreNotOfAClothAreSkipped) {
     // Its description says 5 by 3 particles.
     const auto otherSize{MakeCloth()};
     const auto particles{MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f})};
-    AddShape(destroyed, particles);
-    AddShape(notACloth, particles);
-    AddShape(otherSize, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}, 4, 4));
+    AddObject(destroyed, particles);
+    AddObject(notACloth, particles);
+    AddObject(otherSize, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}, 4, 4));
     System->Update(Registry);
 
     EXPECT_FALSE(Registry.all_of<MeshNode>(notACloth));
@@ -324,24 +332,24 @@ TEST_F(ClothMeshSystemTest, ShapesThatAreNotOfAClothAreSkipped) {
     EXPECT_EQ(Assets->Meshes.GetCount(), 0u);
 }
 
-TEST_F(ClothMeshSystemTest, AClothWhoseDescriptionChangesKeepsItsMeshAsItWas) {
+TEST_F(ParticleMeshSystemTest, AClothWhoseDescriptionChangesKeepsItsMeshAsItWas) {
     const auto cloth{MakeCloth()};
     const auto particles{MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f})};
-    AddShape(cloth, particles);
+    AddObject(cloth, particles);
     System->Update(Registry);
 
     // The physics still simulates the particles it made: they are not the vertices of the grid that the description asks for now.
     Registry.get<Cloth>(cloth).Segments = {2, 2};
-    Shapes = {};
-    AddShape(cloth, MakeParticles(glm::vec3{9.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
+    Drawn = {};
+    AddObject(cloth, MakeParticles(glm::vec3{9.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
     System->Update(Registry);
     EXPECT_EQ(GeometryOf(cloth).Vertices, particles);
     EXPECT_EQ(Assets->Meshes.GetCount(), 1u);
 }
 
-TEST_F(ClothMeshSystemTest, AClothThatIsMadeAgainWithOtherSquaresGetsAnotherMesh) {
+TEST_F(ParticleMeshSystemTest, AClothThatIsMadeAgainWithOtherSquaresGetsAnotherMesh) {
     const auto cloth{MakeCloth()};
-    AddShape(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
+    AddObject(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
     System->Update(Registry);
     ASSERT_EQ(GeometryOf(cloth).Vertices.size(), 15u);
     const auto meshBefore{MeshEntityOf(cloth)};
@@ -349,8 +357,8 @@ TEST_F(ClothMeshSystemTest, AClothThatIsMadeAgainWithOtherSquaresGetsAnotherMesh
     // Another description, and the particles that the physics makes from it: 3 by 3.
     PhysicsFactory::AddCloth(Registry, cloth, {.Size = {1.f, 1.f}, .Segments = {2, 2}});
     const auto particles{MakeParticles(glm::vec3{9.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}, 3, 3)};
-    Shapes = {};
-    AddShape(cloth, particles);
+    Drawn = {};
+    AddObject(cloth, particles);
     System->Update(Registry);
     EXPECT_EQ(GeometryOf(cloth).Vertices, particles);
     EXPECT_FALSE(Registry.valid(meshBefore));
@@ -364,41 +372,41 @@ TEST_F(ClothMeshSystemTest, AClothThatIsMadeAgainWithOtherSquaresGetsAnotherMesh
     EXPECT_EQ(MeshEntityOf(cloth), mesh);
 }
 
-TEST_F(ClothMeshSystemTest, TheMeshOfAClothGoesWithItsDescription) {
+TEST_F(ParticleMeshSystemTest, TheMeshOfAClothGoesWithItsDescription) {
     const auto cloth{MakeCloth()};
     const auto other{MakeCloth()};
     const auto particles{MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f})};
-    AddShape(cloth, particles);
-    AddShape(other, particles);
+    AddObject(cloth, particles);
+    AddObject(other, particles);
     System->Update(Registry);
     ASSERT_EQ(Assets->Meshes.GetCount(), 2u);
     const auto mesh{MeshEntityOf(cloth)};
 
     Registry.remove<Cloth>(cloth);
     System->Update(Registry);
-    EXPECT_FALSE((Registry.any_of<MeshNode, ClothMesh>(cloth)));
+    EXPECT_FALSE((Registry.any_of<MeshNode, ParticleMesh>(cloth)));
     EXPECT_FALSE(Registry.valid(mesh));
     EXPECT_TRUE(Registry.valid(cloth)) << "its entity stays";
     EXPECT_EQ(Assets->Meshes.GetCount(), 1u);
     EXPECT_EQ(GeometryOf(other).Vertices, particles);
 }
 
-TEST_F(ClothMeshSystemTest, WithoutShapesNothingHappens) {
+TEST_F(ParticleMeshSystemTest, WithoutShapesNothingHappens) {
     const auto cloth{MakeCloth()};
     System->Update(Registry);
     EXPECT_FALSE(Registry.all_of<MeshNode>(cloth));
 
-    Registry.ctx().erase<ClothShapes>();
+    Registry.ctx().erase<DrawnParticles>();
     System->Update(Registry);
     EXPECT_FALSE(Registry.all_of<MeshNode>(cloth));
 }
 
-TEST_F(ClothMeshSystemTest, TheMeshIsReleasedWithTheCloth) {
+TEST_F(ParticleMeshSystemTest, TheMeshIsReleasedWithTheCloth) {
     const auto cloth{MakeCloth()};
     const auto other{MakeCloth()};
     const auto particles{MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f})};
-    AddShape(cloth, particles);
-    AddShape(other, particles);
+    AddObject(cloth, particles);
+    AddObject(other, particles);
     System->Update(Registry);
     ASSERT_EQ(Assets->Meshes.GetCount(), 2u);
 
@@ -411,7 +419,7 @@ TEST_F(ClothMeshSystemTest, TheMeshIsReleasedWithTheCloth) {
 }
 
 // With the physics: what it writes is what is drawn.
-TEST_F(ClothMeshSystemTest, DrawsTheClothThatThePhysicsSimulates) {
+TEST_F(ParticleMeshSystemTest, DrawsTheClothThatThePhysicsSimulates) {
     Registry.ctx().emplace<PhysicsSettings>();
     PhysicsSystem physics{Registry};
     const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f})};
@@ -440,7 +448,7 @@ TEST_F(ClothMeshSystemTest, DrawsTheClothThatThePhysicsSimulates) {
 }
 
 // The same when the cloth is an effect: what is read back from the GPU is what is drawn.
-TEST_F(ClothMeshSystemTest, DrawsTheClothThatIsAnEffect) {
+TEST_F(ParticleMeshSystemTest, DrawsTheClothThatIsAnEffect) {
     Registry.ctx().emplace<PhysicsSettings>();
     GpuParticleSolver solver{Device(), Paths::GetSpirvDirectory()};
     PhysicsEffectsSystem effects{Registry, solver};
@@ -489,7 +497,7 @@ std::vector<glm::vec3> MakeWavyParticles(const float time, const uint32_t column
 
 }
 
-TEST_F(ClothMeshSystemTest, TheVerticesOfAClothOnTheGpuAreTheOnesOfTheSameClothOnTheCpu) {
+TEST_F(ParticleMeshSystemTest, TheVerticesOfAClothOnTheGpuAreTheOnesOfTheSameClothOnTheCpu) {
     // Turned, moved and twice as large: the vertices are in the space of the entity.
     const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f}), 2.f};
     const auto onCpu{MakeCloth(transform)};
@@ -506,7 +514,7 @@ TEST_F(ClothMeshSystemTest, TheVerticesOfAClothOnTheGpuAreTheOnesOfTheSameClothO
         relativeBefore.push_back(before[i] - origin);
         relativeAfter.push_back(after[i] - origin);
     }
-    AddShape(onCpu, drawn);
+    AddObject(onCpu, drawn);
     AddEffect(onGpu, relativeAfter, relativeBefore);
     Effects.Alpha = 0.25f;
     Effects.Origin = origin;
@@ -523,7 +531,7 @@ TEST_F(ClothMeshSystemTest, TheVerticesOfAClothOnTheGpuAreTheOnesOfTheSameClothO
     EXPECT_GT(std::abs(expected.Normals[0].x), 0.05f) << "not the flat grid";
 }
 
-TEST_F(ClothMeshSystemTest, ClothsOfAnySizeOnTheGpuAndOnTheCpuAreEachWhereItsParticlesAre) {
+TEST_F(ParticleMeshSystemTest, ClothsOfAnySizeOnTheGpuAndOnTheCpuAreEachWhereItsParticlesAre) {
     const auto small{MakeCloth()};
     const auto onCpu{MakeCloth()};
     // 130 particles: more than the 64 that a group of the shader moves.
@@ -532,7 +540,7 @@ TEST_F(ClothMeshSystemTest, ClothsOfAnySizeOnTheGpuAndOnTheCpuAreEachWhereItsPar
     const auto cpuParticles{MakeWavyParticles(3.f)};
     const auto largeParticles{MakeWavyParticles(5.f, 13, 10)};
     AddEffect(small, smallParticles, smallParticles);
-    AddShape(onCpu, cpuParticles);
+    AddObject(onCpu, cpuParticles);
     AddEffect(large, largeParticles, largeParticles);
     System->Update(Registry);
 
@@ -549,7 +557,7 @@ TEST_F(ClothMeshSystemTest, ClothsOfAnySizeOnTheGpuAndOnTheCpuAreEachWhereItsPar
     isWhereItsParticlesAre(large, largeParticles);
 }
 
-TEST_F(ClothMeshSystemTest, AClothOnTheGpuFoldedOntoItselfStillHasNormals) {
+TEST_F(ParticleMeshSystemTest, AClothOnTheGpuFoldedOntoItselfStillHasNormals) {
     const auto cloth{MakeCloth()};
     const std::vector<glm::vec3> particles(SmallClothColumns * SmallClothRows, glm::vec3{1.f, 2.f, 3.f});
     AddEffect(cloth, particles, particles);
@@ -559,7 +567,7 @@ TEST_F(ClothMeshSystemTest, AClothOnTheGpuFoldedOntoItselfStillHasNormals) {
     }
 }
 
-TEST_F(ClothMeshSystemTest, EffectsThatAreNotOfAClothAreSkipped) {
+TEST_F(ParticleMeshSystemTest, EffectsThatAreNotOfAClothAreSkipped) {
     // A rope, or loose particles.
     const auto other{Registry.create()};
     // Its description is no longer the one its particles were made from.
@@ -571,15 +579,15 @@ TEST_F(ClothMeshSystemTest, EffectsThatAreNotOfAClothAreSkipped) {
     AddEffect(cloth, particles, particles);
     System->Update(Registry);
 
-    EXPECT_FALSE(Registry.all_of<ClothMesh>(other));
-    EXPECT_FALSE(Registry.all_of<ClothMesh>(changed));
+    EXPECT_FALSE(Registry.all_of<ParticleMesh>(other));
+    EXPECT_FALSE(Registry.all_of<ParticleMesh>(changed));
     const auto geometry{GeometryOf(cloth)};
     for (auto i{0uz}; i < particles.size(); ++i) {
         EXPECT_VEC3_NEAR(geometry.Vertices[i], particles[i], 1e-6f) << i;
     }
 }
 
-TEST_F(ClothMeshSystemTest, TheBoxOfAClothOnTheGpuIsReadWhenTheGpuHasMadeIt) {
+TEST_F(ParticleMeshSystemTest, TheBoxOfAClothOnTheGpuIsReadWhenTheGpuHasMadeIt) {
     const auto cloth{MakeCloth()};
     auto particles{MakeWavyParticles(0.f)};
     // A frame, at the end of which the GPU has done all it was asked.
@@ -625,14 +633,14 @@ TEST_F(ClothMeshSystemTest, TheBoxOfAClothOnTheGpuIsReadWhenTheGpuHasMadeIt) {
     EXPECT_VEC3_NEAR(BoundsOf(cloth).Max, expected.Max + glm::vec3(0.1f, 0.f, -0.2f), 1e-5f);
 }
 
-TEST_F(ClothMeshSystemTest, TheBoxOfAClothOnTheGpuComesWithoutWaitingForIt) {
+TEST_F(ParticleMeshSystemTest, TheBoxOfAClothOnTheGpuComesWithoutWaitingForIt) {
     const auto cloth{MakeCloth()};
     const auto particles{MakeWavyParticles(0.f)};
     const Box expected{particles};
     // Nobody waits for the GPU here: the box comes in the frame after the GPU has made it, whichever it is.
     auto frames{0};
     const auto isThere{[&] {
-        return Registry.all_of<ClothMesh>(cloth) && glm::distance(BoundsOf(cloth).Min, expected.Min) < 1e-6f &&
+        return Registry.all_of<ParticleMesh>(cloth) && glm::distance(BoundsOf(cloth).Min, expected.Min) < 1e-6f &&
                glm::distance(BoundsOf(cloth).Max, expected.Max) < 1e-6f;
     }};
     for (; frames < 10000 && !isThere(); ++frames) {
@@ -650,7 +658,7 @@ TEST_F(ClothMeshSystemTest, TheBoxOfAClothOnTheGpuComesWithoutWaitingForIt) {
     }
 }
 
-TEST_F(ClothMeshSystemTest, TheBoxOfAClothThatIsGoneIsNotGivenToAnother) {
+TEST_F(ParticleMeshSystemTest, TheBoxOfAClothThatIsGoneIsNotGivenToAnother) {
     const auto gone{MakeCloth()};
     const auto cloth{MakeCloth()};
     const auto goneParticles{MakeWavyParticles(0.f)};
@@ -671,4 +679,138 @@ TEST_F(ClothMeshSystemTest, TheBoxOfAClothThatIsGoneIsNotGivenToAnother) {
     const Box expected{particles};
     EXPECT_VEC3_NEAR(BoundsOf(cloth).Min, expected.Min, 1e-6f);
     EXPECT_VEC3_NEAR(BoundsOf(cloth).Max, expected.Max, 1e-6f);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The ropes
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// The particles of a rope that is not straight, and that moves with the time.
+std::vector<glm::vec3> MakeWavyRope(const float time, const uint32_t count) {
+    std::vector<glm::vec3> positions{};
+    for (uint32_t i{0}; i < count; ++i) {
+        const auto along{0.1f * static_cast<float>(i)};
+        positions.emplace_back(std::sin(3.f * along + time), -along, 0.5f * std::cos(2.f * along) + 0.1f * time);
+    }
+    return positions;
+}
+
+}
+
+TEST_F(ParticleMeshSystemTest, ARopeGetsATubeAroundItsParticles) {
+    constexpr Rope description{.Length = 1.f, .Segments = 9, .Radius = 0.05f};
+    const Transform transform{{1.f, 2.f, 3.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f}), 2.f};
+    const auto rope{MakeRope(transform, description)};
+    const auto particles{MakeWavyRope(0.f, 10)};
+    AddObject(rope, particles);
+    System->Update(Registry);
+    Transforms.Update(Registry);
+
+    ASSERT_TRUE((Registry.all_of<MeshNode, ParticleMesh, BoundingBox>(rope)));
+    const auto& world{Registry.get<WorldTransform>(MeshEntityOf(rope)).Value};
+    const auto geometry{GeometryOf(rope)};
+    ASSERT_EQ(geometry.Vertices.size(), VE::ParticleSurfaces::CountVertices(description));
+    for (const auto vertex : geometry.Vertices) {
+        // Half its thickness is in meters, whatever the scale of its entity.
+        const auto position{world.TransformPosition(vertex)};
+        const auto nearest{std::ranges::min(particles, {}, [&](const glm::vec3 particle) { return glm::distance(particle, position); })};
+        EXPECT_NEAR(glm::distance(nearest, position), description.Radius, 1e-5f);
+    }
+    const auto* const material{Assets->Materials.Get(Registry.get<Material>(MeshEntityOf(rope)).Value)};
+    ASSERT_NE(material, nullptr);
+    EXPECT_FALSE(material->IsTwoSided) << "it is closed: its inside is never seen";
+}
+
+TEST_F(ParticleMeshSystemTest, TheTubeOfARopeOnTheGpuIsTheOneOfTheSameRopeOnTheCpu) {
+    const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f}), 2.f};
+    constexpr glm::vec3 origin{10.f, -5.f, 3.f};
+    // Of different lengths, written by the same call.
+    const std::array descriptions{Rope{.Segments = 40, .Radius = 0.03f}, Rope{.Segments = 1, .Radius = 0.f}, Rope{.Segments = 150, .Radius = 0.01f}};
+    std::array<entt::entity, 3> onCpu{};
+    std::array<entt::entity, 3> onGpu{};
+    for (auto i{0uz}; i < descriptions.size(); ++i) {
+        onCpu[i] = MakeRope(transform, descriptions[i]);
+        onGpu[i] = MakeRope(transform, descriptions[i]);
+        auto before{MakeWavyRope(static_cast<float>(i), descriptions[i].Segments + 1)};
+        auto after{MakeWavyRope(static_cast<float>(i) + 0.2f, descriptions[i].Segments + 1)};
+        std::vector<glm::vec3> drawn{};
+        for (auto particle{0uz}; particle < before.size(); ++particle) {
+            drawn.push_back(glm::mix(before[particle], after[particle], 0.25f));
+            before[particle] -= origin;
+            after[particle] -= origin;
+        }
+        AddObject(onCpu[i], drawn);
+        AddEffect(onGpu[i], after, before);
+    }
+    Effects.Alpha = 0.25f;
+    Effects.Origin = origin;
+    System->Update(Registry);
+
+    for (auto rope{0uz}; rope < descriptions.size(); ++rope) {
+        const auto expected{GeometryOf(onCpu[rope])};
+        const auto geometry{GeometryOf(onGpu[rope])};
+        ASSERT_EQ(geometry.Vertices.size(), expected.Vertices.size());
+        EXPECT_EQ(geometry.Indices, expected.Indices);
+        for (auto i{0uz}; i < expected.Vertices.size(); ++i) {
+            ASSERT_VEC3_NEAR(geometry.Vertices[i], expected.Vertices[i], 1e-5f) << "rope " << rope << ", vertex " << i;
+            ASSERT_VEC3_NEAR(geometry.Normals[i], expected.Normals[i], 1e-3f) << "rope " << rope << ", vertex " << i;
+        }
+    }
+}
+
+TEST_F(ParticleMeshSystemTest, ARopeThatBecomesAClothGetsItsMesh) {
+    const auto entity{MakeRope(Transform{}, {.Segments = 14})};
+    AddObject(entity, MakeWavyRope(0.f, 15));
+    System->Update(Registry);
+    ASSERT_EQ(GeometryOf(entity).Vertices.size(), VE::ParticleSurfaces::CountVertices(Rope{.Segments = 14}));
+
+    // As many particles, on another surface.
+    Registry.remove<Rope>(entity);
+    PhysicsFactory::AddCloth(Registry, entity, SmallCloth);
+    const auto particles{MakeWavyParticles(0.f)};
+    Drawn = {};
+    AddObject(entity, particles);
+    System->Update(Registry);
+    EXPECT_EQ(GeometryOf(entity).Vertices, particles);
+    EXPECT_EQ(Assets->Meshes.GetCount(), 1u);
+
+    Registry.remove<Cloth>(entity);
+    System->Update(Registry);
+    EXPECT_FALSE((Registry.any_of<MeshNode, ParticleMesh>(entity)));
+    EXPECT_EQ(Assets->Meshes.GetCount(), 0u);
+}
+
+TEST_F(ParticleMeshSystemTest, TheBoxOfARopeHasItsThickness) {
+    const auto onCpu{MakeRope(Transform{}, {.Segments = 3, .Radius = 0.1f})};
+    const auto onGpu{MakeRope(Transform{}, {.Segments = 3, .Radius = 0.1f})};
+    const std::vector<glm::vec3> particles{{0.f, 0.f, 0.f}, {0.f, -1.f, 0.f}, {0.f, -2.f, 0.f}, {0.f, -3.f, 0.f}};
+    AddObject(onCpu, particles);
+    for (int frame{0}; frame < 3; ++frame) {
+        ClearEffects();
+        AddEffect(onGpu, particles, particles);
+        System->Update(Registry);
+        Device().FlushAndWait();
+    }
+    for (const auto rope : {onCpu, onGpu}) {
+        const auto& box{Registry.get<BoundingBox>(rope).Box};
+        EXPECT_VEC3_NEAR(box.Min, glm::vec3(-0.1f, -3.1f, -0.1f), 1e-5f);
+        EXPECT_VEC3_NEAR(box.Max, glm::vec3(0.1f, 0.1f, 0.1f), 1e-5f);
+    }
+}
+
+TEST_F(ParticleMeshSystemTest, DrawsTheRopeThatThePhysicsSimulates) {
+    Registry.ctx().emplace<PhysicsSettings>();
+    PhysicsSystem physics{Registry};
+    const auto rope{MakeRope(Transform{{0.f, 5.f, 0.f}}, {.Length = 2.f, .Segments = 20})};
+    for (int frame{0}; frame < 30; ++frame) {
+        Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = 1.f / 60.f, .FixedSteps = 1, .FixedStepSeconds = 1.f / 60.f, .FixedStepAlpha = 1.f});
+        physics.Update(Registry);
+        System->Update(Registry);
+    }
+    // Straight as it was made, then it swings down.
+    const auto& box{Registry.get<BoundingBox>(rope).Box};
+    EXPECT_LT(box.Min.y, -0.5f);
+    EXPECT_GT(box.Min.y, -2.1f);
 }

@@ -14,7 +14,7 @@
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
-#include "Systems/ClothMeshSystem.h"
+#include "Systems/ParticleMeshSystem.h"
 #include "Systems/PhysicsEffectsSystem.h"
 #include "Systems/PhysicsSystem.h"
 #include "Systems/TransformSystem.h"
@@ -245,5 +245,5 @@ private:
 
     PhysicsEffectsSystem _physicsEffectsSystem;
 
-    ClothMeshSystem _clothMeshSystem;
+    ParticleMeshSystem _particleMeshSystem;
 };

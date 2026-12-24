@@ -12,7 +12,7 @@
 #include "Debug/Draw/DebugLines.h"
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Debug/Systems/PhysicsDebugSystem.h"
-#include "Resources/ClothShapes.h"
+#include "Resources/DrawnParticles.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsColliders.h"
 #include "Resources/PhysicsSettings.h"
@@ -1433,36 +1433,37 @@ TEST_F(PhysicsSystemTest, TheDebugLinesShowTheParticlesAndTheFloors) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The shapes of the cloths, for who draws them
+// The particles of the objects, for who draws them
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(PhysicsSystemTest, TheShapesOfTheClothsAreWhereTheirParticlesAre) {
-    auto& shapes{Registry.ctx().emplace<ClothShapes>()};
-    MakeRope(glm::vec3{0.f});
-    const auto small{MakeCloth(Transform{{0.f, 3.f, 0.f}}, {.Size = {2.f, 1.f}, .Segments = {4, 2}, .Radius = 0.f})};
-    const auto large{MakeCloth(Transform{{5.f, 3.f, 0.f}}, SmallCloth)};
+TEST_F(PhysicsSystemTest, TheDrawnParticlesAreWhereTheOnesOfEachObjectAre) {
+    auto& drawn{Registry.ctx().emplace<DrawnParticles>()};
+    const auto rope{MakeRope(glm::vec3{0.f})};
+    const auto cloth{MakeCloth(Transform{{0.f, 3.f, 0.f}}, {.Size = {2.f, 1.f}, .Segments = {4, 2}, .Radius = 0.f})};
+    const auto loose{MakeLooseParticles({5.f, 3.f, 0.f}, {.Counts = {2, 3, 4}})};
     // At the end of the step: where the particles are now.
     static_cast<void>(Frame(1, 1.f));
 
-    // Only the cloths, one after the other.
-    ASSERT_EQ(shapes.Shapes.size(), 2u);
+    // One after the other.
+    ASSERT_EQ(drawn.Objects.size(), 3u);
+    for (const auto entity : {rope, cloth, loose}) {
+        EXPECT_EQ(std::ranges::count(drawn.Objects, entity, &DrawnParticles::Object::Entity), 1);
+    }
     uint32_t next{0};
-    for (const auto& [entity, first, count] : shapes.Shapes) {
-        ASSERT_TRUE(entity == small || entity == large);
+    for (const auto& [entity, first, count] : drawn.Objects) {
         const auto particles{ParticlesOf(entity)};
         EXPECT_EQ(first, next);
         ASSERT_EQ(count, particles.size());
         for (uint32_t i{0}; i < count; ++i) {
-            EXPECT_EQ(shapes.Positions[first + i], particles[i]);
+            EXPECT_EQ(drawn.Positions[first + i], particles[i]);
         }
         next += count;
     }
-    EXPECT_NE(shapes.Shapes[0].Entity, shapes.Shapes[1].Entity);
-    EXPECT_EQ(shapes.Positions.size(), 5u * 3u + SmallClothColumns * SmallClothColumns);
+    EXPECT_EQ(drawn.Positions.size(), ParticlesOf(rope).size() + 5u * 3u + 2u * 3u * 4u);
 }
 
-TEST_F(PhysicsSystemTest, TheShapesOfTheClothsAreBetweenTheLastTwoSteps) {
-    auto& shapes{Registry.ctx().emplace<ClothShapes>()};
+TEST_F(PhysicsSystemTest, TheDrawnParticlesAreBetweenTheLastTwoSteps) {
+    auto& drawn{Registry.ctx().emplace<DrawnParticles>()};
     auto loose{SmallCloth};
     loose.Pins = ClothPins::None;
     const auto cloth{MakeCloth(Transform{{0.f, 3.f, 0.f}}, loose)};
@@ -1471,27 +1472,27 @@ TEST_F(PhysicsSystemTest, TheShapesOfTheClothsAreBetweenTheLastTwoSteps) {
     static_cast<void>(Frame(1, 0.25f));
     const auto after{ParticlesOf(cloth).front()};
     ASSERT_LT(after.y, before.y);
-    EXPECT_VEC3_NEAR(shapes.Positions.front(), glm::mix(before, after, 0.25f), 1e-6f);
+    EXPECT_VEC3_NEAR(drawn.Positions.front(), glm::mix(before, after, 0.25f), 1e-6f);
 }
 
-TEST_F(PhysicsSystemTest, TheShapesOfTheClothsAreWrittenFromScratch) {
-    auto& shapes{Registry.ctx().emplace<ClothShapes>()};
+TEST_F(PhysicsSystemTest, TheDrawnParticlesAreWrittenFromScratch) {
+    auto& drawn{Registry.ctx().emplace<DrawnParticles>()};
     const auto cloth{MakeCloth(Transform{}, SmallCloth)};
     static_cast<void>(Frame(1));
     static_cast<void>(Frame(1));
-    EXPECT_EQ(shapes.Shapes.size(), 1u);
-    EXPECT_EQ(shapes.Positions.size(), SmallClothColumns * SmallClothColumns);
+    EXPECT_EQ(drawn.Objects.size(), 1u);
+    EXPECT_EQ(drawn.Positions.size(), SmallClothColumns * SmallClothColumns);
     // Also in a frame without steps.
     static_cast<void>(Frame(0));
-    EXPECT_EQ(shapes.Shapes.size(), 1u);
+    EXPECT_EQ(drawn.Objects.size(), 1u);
 
     Registry.destroy(cloth);
     static_cast<void>(Frame(0));
-    EXPECT_TRUE(shapes.Shapes.empty());
-    EXPECT_TRUE(shapes.Positions.empty());
+    EXPECT_TRUE(drawn.Objects.empty());
+    EXPECT_TRUE(drawn.Positions.empty());
 }
 
-TEST_F(PhysicsSystemTest, WithoutTheResourceTheClothsAreSimulatedAnyway) {
+TEST_F(PhysicsSystemTest, WithoutTheResourceTheObjectsAreSimulatedAnyway) {
     const auto cloth{MakeCloth(Transform{}, SmallCloth)};
     Run(3);
     EXPECT_TRUE(Registry.all_of<ParticleBody>(cloth));

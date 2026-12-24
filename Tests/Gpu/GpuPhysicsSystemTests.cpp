@@ -20,7 +20,7 @@
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Paths.h"
-#include "Resources/ClothShapes.h"
+#include "Resources/DrawnParticles.h"
 #include "Debug/Draw/DebugLines.h"
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Resources/FrameTime.h"
@@ -70,7 +70,7 @@ struct World {
     DebugShowFlags& ShowFlags{Registry.ctx().emplace<DebugShowFlags>(DebugShowFlags{.PhysicsLines = true})};
     DebugLines& Debug{Registry.ctx().emplace<DebugLines>()};
     ParticleLines& Lines{Registry.ctx().emplace<ParticleLines>()};
-    ClothShapes& Shapes{Registry.ctx().emplace<ClothShapes>()};
+    DrawnParticles& Drawn{Registry.ctx().emplace<DrawnParticles>()};
     PhysicsState& State{Registry.ctx().emplace<PhysicsState>()};
     PhysicsColliders& Colliders{Registry.ctx().emplace<PhysicsColliders>()};
     PhysicsEffectsState& EffectsState{Registry.ctx().emplace<PhysicsEffectsState>()};
@@ -262,10 +262,24 @@ protected:
     }
 
     // The cloths of the scene on the GPU, and which particles of its buffers are theirs.
-    std::vector<ClothShapes::Shape> EffectCloths() {
-        std::vector<ClothShapes::Shape> cloths{};
-        for (const auto [entity, _, body] : Gpu.Registry.view<const Cloth, const EffectBody>().each()) {
-            cloths.push_back({.Entity = entity, .First = body.Particles.First, .Count = body.Particles.Count});
+    std::vector<DrawnParticles::Object> EffectCloths() {
+        std::vector<DrawnParticles::Object> cloths{};
+        for (const auto [entity, body] : Gpu.Registry.view<const EffectBody>().each()) {
+            if (Gpu.Registry.all_of<Cloth>(entity)) {
+                cloths.push_back({.Entity = entity, .First = body.Particles.First, .Count = body.Particles.Count});
+            }
+        }
+        return cloths;
+    }
+
+    // The cloths of the scene on the CPU as they are drawn, without what else it has.
+    DrawnParticles CpuCloths() {
+        DrawnParticles cloths{};
+        for (const auto& [entity, first, count] : Cpu.Drawn.Objects) {
+            if (Cpu.Registry.all_of<Cloth>(entity)) {
+                cloths.Objects.push_back({.Entity = entity, .First = static_cast<uint32_t>(cloths.Positions.size()), .Count = count});
+                cloths.Positions.append_range(std::span{Cpu.Drawn.Positions}.subspan(first, count));
+            }
         }
         return cloths;
     }
@@ -291,14 +305,14 @@ protected:
     float LargestShapeDifference() {
         const auto positions{DrawnClothParticles()};
         const auto cloths{EffectCloths()};
-        const auto& expected{Cpu.Shapes};
+        const auto expected{CpuCloths()};
         EXPECT_FALSE(expected.Positions.empty());
         // The same cloths in the same order: all on the GPU in a scene, all on the CPU in the other.
-        EXPECT_TRUE(Gpu.Shapes.Shapes.empty());
-        EXPECT_EQ(cloths.size(), expected.Shapes.size());
-        for (auto i{0uz}; i < std::min(cloths.size(), expected.Shapes.size()); ++i) {
-            EXPECT_EQ(cloths[i].Entity, expected.Shapes[i].Entity);
-            EXPECT_EQ(cloths[i].Count, expected.Shapes[i].Count);
+        EXPECT_TRUE(Gpu.Drawn.Objects.empty());
+        EXPECT_EQ(cloths.size(), expected.Objects.size());
+        for (auto i{0uz}; i < std::min(cloths.size(), expected.Objects.size()); ++i) {
+            EXPECT_EQ(cloths[i].Entity, expected.Objects[i].Entity);
+            EXPECT_EQ(cloths[i].Count, expected.Objects[i].Count);
         }
         EXPECT_EQ(positions.size(), expected.Positions.size());
         auto largest{0.f};
@@ -391,8 +405,8 @@ TEST_F(GpuPhysicsSystemTest, WhatIsNotAnEffectIsOnTheCpuNextToTheEffects) {
     EXPECT_EQ(Gpu.System->GetSolver().GetParticleCount(), 81u);
     EXPECT_EQ(GpuSolver->GetParticleCount(), 81u);
     // Both are drawn: the one on the CPU from its positions, the one on the GPU from its buffers.
-    ASSERT_EQ(Gpu.Shapes.Shapes.size(), 1u);
-    EXPECT_EQ(Gpu.Shapes.Shapes[0].Entity, onCpu);
+    ASSERT_EQ(Gpu.Drawn.Objects.size(), 1u);
+    EXPECT_EQ(Gpu.Drawn.Objects[0].Entity, onCpu);
     ASSERT_EQ(EffectCloths().size(), 1u);
     EXPECT_EQ(EffectCloths()[0].Entity, onGpu);
 }
@@ -753,7 +767,7 @@ TEST_F(GpuPhysicsSystemTest, AClothCarriedUnderAFloorComesOutOfItWithoutFallingI
     for (int frame{0}; frame < 90; ++frame) {
         Frame();
         least = std::min(least, closest(GpuParticlesOf(cloth)));
-        leastOnTheCpu = std::min(leastOnTheCpu, closest(std::span{Cpu.Shapes.Positions}.first(21 * 21)));
+        leastOnTheCpu = std::min(leastOnTheCpu, closest(std::span{Cpu.Drawn.Positions}.first(21 * 21)));
         if (frame == 0) {
             lowest = std::ranges::min(GpuParticlesOf(cloth), {}, &glm::vec3::y).y;
         }
@@ -1013,8 +1027,8 @@ TEST_F(GpuPhysicsSystemTest, TheStateSaysWhereTheParticlesOfTheEffectsAre) {
     ChangeSettings([](PhysicsSettings& settings) { settings.Origin = {1.f, 2.f, 3.f}; });
     Frame(1, 0.25f);
 
-    EXPECT_TRUE(Gpu.Shapes.Shapes.empty());
-    EXPECT_TRUE(Gpu.Shapes.Positions.empty());
+    EXPECT_TRUE(Gpu.Drawn.Objects.empty());
+    EXPECT_TRUE(Gpu.Drawn.Positions.empty());
     EXPECT_EQ(GpuRangeOf(cloth).First, 5u) << "after the rope";
     EXPECT_EQ(GpuRangeOf(cloth).Count, 81u);
     EXPECT_EQ(Gpu.EffectsState.PositionBuffer, &GpuSolver->GetPositionBuffer());
@@ -1251,7 +1265,7 @@ protected:
             Frame();
             const auto gpuParticles{GpuParticlesOf(cloth)};
             const std::vector<glm::vec3> gpuNow(gpuParticles.begin(), gpuParticles.end());
-            const std::vector<glm::vec3> cpuNow(Cpu.Shapes.Positions.begin(), Cpu.Shapes.Positions.begin() + ClothSide * ClothSide);
+            const std::vector<glm::vec3> cpuNow(Cpu.Drawn.Positions.begin(), Cpu.Drawn.Positions.begin() + ClothSide * ClothSide);
             if (frame > 0) {
                 Measure(gpu, gpuBefore, gpuNow, frame + 1 == frames);
                 Measure(cpu, cpuBefore, cpuNow, frame + 1 == frames);

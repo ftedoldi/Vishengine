@@ -97,6 +97,8 @@ testing::AssertionResult Mat4Near(const char* aText, const char* bText, const ch
  */
 #define EXPECT_VEC3_NEAR(a, b, tolerance) EXPECT_PRED_FORMAT3(GlmTesting::Vec3Near, a, b, tolerance)
 
+#define ASSERT_VEC3_NEAR(a, b, tolerance) ASSERT_PRED_FORMAT3(GlmTesting::Vec3Near, a, b, tolerance)
+
 /**
  * \brief Expects two quaternions to be nearly the same rotation.
  */

@@ -175,10 +175,12 @@ The parts of the solver own a buffer or a few each: `GpuParticleBuffers`, `GpuCo
 
 The physics draws nothing. It says where the particles are, and others draw:
 
-- `ClothMeshSystem` gives each cloth a mesh and moves its vertices: on the CPU for the simulation, with a compute shader
-  (`ClothVertexWriter`) for the effects;
+- `ParticleMeshSystem` gives each cloth and each rope a mesh and moves its vertices: on the CPU for the simulation, with a
+  compute shader (`ParticleVertexWriter`) for the effects. A rope is drawn as a tube around its particles
+  (`ParticleSurfaces`), whose rings each begin as near as they can to where the one before does: otherwise its sides would
+  turn around it;
 - the constraints, the particles that collide and the colliders are shown with debug lines, from what `PhysicsState`,
-  `PhysicsColliders` and `PhysicsEffectsState` publish. Ropes and loose particles are only drawn this way for now.
+  `PhysicsColliders` and `PhysicsEffectsState` publish. Loose particles are only drawn this way for now.
 
 ## Limits
 

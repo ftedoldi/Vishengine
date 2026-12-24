@@ -120,35 +120,35 @@ const int ParticleLineRadiusBinding = 2;
 const int ParticleLineConstraintBinding = 3;
 
 /**
- * \brief Where each particle is. From here on, the storage buffers of the shader that writes the vertices of the
- *  cloths.
+ * \brief Where each particle is. From here on, the storage buffers of the shaders that write the vertices of the
+ *  cloths and of the ropes.
  */
-const int ClothWriterPositionBinding = 0;
+const int VertexWriterPositionBinding = 0;
 
 /**
  * \brief Where each particle was before the last step.
  */
-const int ClothWriterPreviousPositionBinding = 1;
+const int VertexWriterPreviousPositionBinding = 1;
 
 /**
- * \brief Which particles and which vertices each cloth has.
+ * \brief Which particles and which vertices each object has.
  */
-const int ClothWriterClothBinding = 2;
+const int VertexWriterObjectBinding = 2;
 
 /**
  * \brief The positions of the vertices of all the meshes, three numbers for each vertex.
  */
-const int ClothWriterVertexBinding = 3;
+const int VertexWriterVertexBinding = 3;
 
 /**
  * \brief The normals of the vertices of all the meshes, three numbers for each vertex.
  */
-const int ClothWriterNormalBinding = 4;
+const int VertexWriterNormalBinding = 4;
 
 /**
- * \brief The box that holds the vertices of each cloth.
+ * \brief The box that holds the vertices of each object.
  */
-const int ClothWriterBoundsBinding = 5;
+const int VertexWriterBoundsBinding = 5;
 
 /**
  * \brief The instances of the drawables. From here on, the storage buffers of the scene.

@@ -22,7 +22,7 @@
  */
 // reads: Rope, Cloth, LooseParticles, PhysicsEffectTag, PlaneCollider, SphereCollider, BoxCollider, CapsuleCollider, MeshCollider, MeshNode, Mesh,
 //        RelativeTransform, Relationship, FrameTime (resource), PhysicsSettings (resource)
-// writes: ParticleBody, ClothShapes (resource), PhysicsState (resource), PhysicsColliders (resource)
+// writes: ParticleBody, DrawnParticles (resource), PhysicsState (resource), PhysicsColliders (resource)
 class PhysicsSystem {
 public:
     /**

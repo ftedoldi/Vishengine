@@ -19,7 +19,7 @@
 #include "Core/Factories/RenderTargetFactory.h"
 #include "RenderingComponents/RenderFormats.h"
 #include "RenderingComponents/ViewImages.h"
-#include "Resources/ClothShapes.h"
+#include "Resources/DrawnParticles.h"
 #include "Debug/Draw/DebugLines.h"
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Resources/DisplaySettings.h"
@@ -59,7 +59,7 @@ Engine::Engine()
       _physicsSystem{_registry, &_assets.Meshes, &_threadPool},
       _gpuParticleSolver{_device, Paths::GetSpirvDirectory()},
       _physicsEffectsSystem{_registry, _gpuParticleSolver},
-      _clothMeshSystem{_device, _assets.Meshes, _assets.Materials, Paths::GetSpirvDirectory()} {
+      _particleMeshSystem{_device, _assets.Meshes, _assets.Materials, Paths::GetSpirvDirectory()} {
     VE::Reflection::RegisterEngineComponents();
     _dispatcher.sink<WindowsEvents::MousePressedEvent>().connect<&Engine::_onMousePressed>(this);
     _dispatcher.sink<WindowsEvents::MouseScrolledEvent>().connect<&Engine::_onMouseScrolled>(this);
@@ -168,14 +168,14 @@ void Engine::BeginFrame() {
 
 void Engine::Simulate() {
     // First: the simulated objects move, then the transforms follow them. reads: FrameTime, PhysicsSettings.
-    // writes: ParticleBody, ClothShapes, PhysicsState, PhysicsColliders
+    // writes: ParticleBody, DrawnParticles, PhysicsState, PhysicsColliders
     { PROFILE_SCOPE("Physics");           _physicsSystem.Update(_registry); }
     // After Physics: the colliders that stop the effects. reads: FrameTime, PhysicsSettings, PhysicsColliders.
     // writes: EffectBody, PhysicsEffectsState
     { PROFILE_SCOPE("Physics effects");   _physicsEffectsSystem.Update(_registry); }
-    // After the two: where the particles of the cloths are. Before Transform: a mesh made now is placed with its node in this frame.
-    // reads: ClothShapes, PhysicsEffectsState. writes: ClothMesh, the mesh nodes of the cloths, BoundingBox
-    { PROFILE_SCOPE("Cloth meshes");      _clothMeshSystem.Update(_registry); }
+    // After the two: where the particles are. Before Transform: a mesh made now is placed with its node in this frame.
+    // reads: DrawnParticles, PhysicsEffectsState. writes: ParticleMesh, the mesh nodes of the cloths and of the ropes, BoundingBox
+    { PROFILE_SCOPE("Particle meshes");   _particleMeshSystem.Update(_registry); }
     // writes: WorldTransform, ViewTransform, TransformChanges
     { PROFILE_SCOPE("Transform");         _transformSystem.Update(_registry); }
     // writes: Projection of the cameras
@@ -257,7 +257,7 @@ void Engine::_initResources() {
     context.emplace<PhysicsState>();
     context.emplace<PhysicsColliders>();
     context.emplace<PhysicsEffectsState>();
-    context.emplace<ClothShapes>();
+    context.emplace<DrawnParticles>();
     context.emplace<MeshPicking>();
 }
 

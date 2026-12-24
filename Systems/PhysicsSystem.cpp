@@ -1,9 +1,8 @@
 #include "PhysicsSystem.h"
 
-#include "Components/Physics/Cloth.h"
 #include "Components/Physics/PhysicsEffectTag.h"
 #include "Core/Physics/SolverUtils.h"
-#include "Resources/ClothShapes.h"
+#include "Resources/DrawnParticles.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsColliders.h"
 #include "Resources/PhysicsSettings.h"
@@ -15,18 +14,18 @@
 
 namespace {
 
-void WriteClothShapes(entt::registry& registry, const PhysicsState& state) {
-    auto* const shapes{registry.ctx().find<ClothShapes>()};
-    if (!shapes) {
+void WriteDrawnParticles(entt::registry& registry, const PhysicsState& state) {
+    auto* const drawn{registry.ctx().find<DrawnParticles>()};
+    if (!drawn) {
         return;
     }
-    shapes->Shapes.clear();
-    shapes->Positions.clear();
-    registry.view<const Cloth, const ParticleBody>().each([&](const entt::entity entity, const Cloth&, const ParticleBody& body) {
+    drawn->Objects.clear();
+    drawn->Positions.clear();
+    registry.view<const ParticleBody>().each([&](const entt::entity entity, const ParticleBody& body) {
         const auto [first, count]{body.Particles};
-        shapes->Shapes.push_back({.Entity = entity, .First = static_cast<uint32_t>(shapes->Positions.size()), .Count = count});
+        drawn->Objects.push_back({.Entity = entity, .First = static_cast<uint32_t>(drawn->Positions.size()), .Count = count});
         for (auto i{first}; i < first + count; ++i) {
-            shapes->Positions.push_back(glm::mix(state.PreviousPositions[i], state.Positions[i], state.Alpha) + state.Origin);
+            drawn->Positions.push_back(glm::mix(state.PreviousPositions[i], state.Positions[i], state.Alpha) + state.Origin);
         }
     });
 }
@@ -78,7 +77,7 @@ void PhysicsSystem::Update(entt::registry& registry) {
                              .Constraints = _solver.GetDistanceConstraints(),
                              .Alpha = frameTime ? frameTime->FixedStepAlpha : 1.f,
                              .Origin = _origin};
-    WriteClothShapes(registry, state);
+    WriteDrawnParticles(registry, state);
     if (auto* const published{registry.ctx().find<PhysicsState>()}) {
         *published = state;
     }

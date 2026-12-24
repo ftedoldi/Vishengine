@@ -46,7 +46,7 @@
 #include "Physics/Gpu/GpuParticleSolver.h"
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
-#include "Resources/ClothShapes.h"
+#include "Resources/DrawnParticles.h"
 #include "RenderingComponents/CullingCounts.h"
 #include "Debug/Components/DebugView.h"
 #include "Debug/Draw/DebugLines.h"
@@ -57,7 +57,7 @@
 #include "Resources/PhysicsSettings.h"
 #include "Resources/ViewportSizes.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
-#include "Systems/ClothMeshSystem.h"
+#include "Systems/ParticleMeshSystem.h"
 #include "Systems/ShadowCascadeSystem.h"
 #include "Systems/PhysicsEffectsSystem.h"
 #include "Core/App/RenderPipeline.h"
@@ -940,7 +940,7 @@ TEST_F(ShadowTest, LightPassesThroughTheHolesOfATexture) {
     const auto whole{countShadow()};
     Assets->Materials.Update(occluder.Look.Value, {.TextureDiffuse = texture, .HasHoles = true});
     const auto half{countShadow()};
-    EXPECT_NEAR(half, whole / 2, whole / 10);
+    EXPECT_NEAR(half, 0.5 * whole, 0.1 * whole);
 }
 
 TEST_F(ShadowTest, TheShadowOfAThingBeginsWhereItTouches) {
@@ -1480,11 +1480,11 @@ TEST_F(RenderPipelineTest, PickingMatchesTheImageInEveryPixel) {
 TEST_F(RenderPipelineTest, AClothThatFallsOnTheGpuIsDrawnWhenItComesIntoView) {
     AddAmbientLight();
     Registry.ctx().emplace<PhysicsSettings>();
-    Registry.ctx().emplace<ClothShapes>();
+    Registry.ctx().emplace<DrawnParticles>();
     Registry.ctx().emplace<PhysicsEffectsState>();
     GpuParticleSolver solver{Device(), Paths::GetSpirvDirectory()};
     PhysicsEffectsSystem effects{Registry, solver};
-    ClothMeshSystem clothMeshes{Device(), Assets->Meshes, Assets->Materials, Paths::GetSpirvDirectory()};
+    ParticleMeshSystem particleMeshes{Device(), Assets->Meshes, Assets->Materials, Paths::GetSpirvDirectory()};
 
     // 2 m wide and tall, upright 2 m in front of the camera, which sees 2 m above and below itself there: the cloth is from 19 to 21 m
     // above it, and nothing holds it.
@@ -1499,7 +1499,7 @@ TEST_F(RenderPipelineTest, AClothThatFallsOnTheGpuIsDrawnWhenItComesIntoView) {
     for (int frame{1}; frame <= 180; ++frame) {
         Registry.ctx().insert_or_assign(FrameTime{.DeltaSeconds = 1.f / 60.f, .FixedSteps = 1, .FixedStepSeconds = 1.f / 60.f, .FixedStepAlpha = 1.f});
         effects.Update(Registry);
-        clothMeshes.Update(Registry);
+        particleMeshes.Update(Registry);
         const auto image{Render()};
         if (!IsBackground(image.Center())) {
             ++framesInTheMiddle;

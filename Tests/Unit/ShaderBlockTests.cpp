@@ -159,11 +159,11 @@ INSTANTIATE_TEST_SUITE_P(
         BlockMember{"ParticleConstraints", "DistanceConstraint", "Compliance", 12},
         BlockMember{"ParticleConstraints", "PushConstants", "FirstConstraint", 0},
         BlockMember{"ParticleConstraints", "PushConstants", "ConstraintCount", 4},
-        // ClothToWrite and its constants (ClothVertexWriter.cpp).
-        BlockMember{"ClothVertices", "Cloth", "particleToVertex", 0}, BlockMember{"ClothVertices", "Cloth", "firstParticle", 64},
-        BlockMember{"ClothVertices", "Cloth", "vertexCount", 68}, BlockMember{"ClothVertices", "Cloth", "columns", 72},
-        BlockMember{"ClothVertices", "Cloth", "baseVertex", 76}, BlockMember{"ClothVertices", "PushConstants", "Alpha", 0},
-        BlockMember{"ClothVertices", "PushConstants", "FirstCloth", 4},
+        // WrittenObject and its constants (ParticleVertexWriter.cpp).
+        BlockMember{"RopeVertices", "WrittenObject", "ParticleToVertex", 0}, BlockMember{"RopeVertices", "WrittenObject", "FirstParticle", 64},
+        BlockMember{"RopeVertices", "WrittenObject", "ParticleCount", 68}, BlockMember{"RopeVertices", "WrittenObject", "Columns", 72},
+        BlockMember{"RopeVertices", "WrittenObject", "BaseVertex", 76}, BlockMember{"RopeVertices", "WrittenObject", "Radius", 80},
+        BlockMember{"RopeVertices", "PushConstants", "Alpha", 0}, BlockMember{"RopeVertices", "PushConstants", "FirstObject", 4},
         // LineConstants (LineDrawer.cpp) and ParticleLineConstants (ParticleLineDrawer.cpp).
         BlockMember{"LineVertex", "PushConstants", "Projection", 0}, BlockMember{"LineVertex", "PushConstants", "Color", 64},
         BlockMember{"ParticleLinesVertex", "PushConstants", "ViewProjection", 0}, BlockMember{"ParticleLinesVertex", "PushConstants", "Origin", 64},

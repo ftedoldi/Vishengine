@@ -1,5 +1,5 @@
-// Who writes the vertices of the cloths on the GPU, alone: with buffers made here in place of the ones of the physics and of the
-// meshes. What it writes for a cloth is tested where it is used (ClothMeshSystemTests).
+// Who writes the vertices of the cloths and of the ropes on the GPU, alone: with buffers made here in place of the ones of the physics and of the
+// meshes. What it writes for a cloth is tested where it is used (ParticleMeshSystemTests).
 
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
@@ -8,7 +8,7 @@
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Paths.h"
-#include "RenderingComponents/ClothVertexWriter.h"
+#include "RenderingComponents/ParticleVertexWriter.h"
 
 #include <entt/entt.hpp>
 
@@ -20,14 +20,14 @@ namespace {
 
 constexpr std::size_t BufferCount{4};
 
-class ClothVertexWriterTest : public GpuTest {
+class ParticleVertexWriterTest : public GpuTest {
 protected:
     void SetUp() override {
         GpuTest::SetUp();
         if (IsSkipped()) {
             return;
         }
-        Writer = std::make_unique<ClothVertexWriter>(Device(), Paths::GetSpirvDirectory());
+        Writer = std::make_unique<ParticleVertexWriter>(Device(), Paths::GetSpirvDirectory() / "ClothVertices.spv");
         for (auto buffer{0uz}; buffer < BufferCount; ++buffer) {
             Buffers.emplace_back(Device(), GpuBufferUsage::Storage);
         }
@@ -49,8 +49,8 @@ protected:
         }
     }
 
-    void Write(const std::vector<ClothToWrite>& cloths, const std::vector<entt::entity>& owners) {
-        Writer->Write(cloths, owners, {.Positions = Buffers[0], .PreviousPositions = Buffers[1], .Alpha = 1.f}, {.Positions = Buffers[2], .Normals = Buffers[3]});
+    void Write(const std::vector<WrittenObject>& cloths, const std::vector<entt::entity>& owners) {
+        Writer->Write(cloths, owners, 4, {.Positions = Buffers[0], .PreviousPositions = Buffers[1], .Alpha = 1.f}, {.Positions = Buffers[2], .Normals = Buffers[3]});
     }
 
     std::vector<glm::vec3> ReadVertices(const std::size_t count) {
@@ -59,7 +59,7 @@ protected:
         return vertices;
     }
 
-    std::unique_ptr<ClothVertexWriter> Writer{};
+    std::unique_ptr<ParticleVertexWriter> Writer{};
 
     // Where the particles are, where they were, the positions and the normals of the vertices.
     std::vector<GpuBuffer> Buffers{};
@@ -72,16 +72,16 @@ std::vector<glm::vec3> MakeSquare(const glm::vec3 corner) {
 
 }
 
-TEST_F(ClothVertexWriterTest, MoreClothsThanADispatchHasRowsAreAllWritten) {
+TEST_F(ParticleVertexWriterTest, MoreClothsThanADispatchHasRowsAreAllWritten) {
     // 70,000 cloths of a single particle: a dispatch has at most 65,535 rows of invocations.
     constexpr uint32_t count{70000};
     std::vector<glm::vec3> particles{};
-    std::vector<ClothToWrite> cloths{};
+    std::vector<WrittenObject> cloths{};
     std::vector<entt::entity> owners{};
     for (uint32_t i{0}; i < count; ++i) {
         particles.emplace_back(static_cast<float>(i), -0.5f * static_cast<float>(i), 3.f);
         // The vertices in the opposite order: each cloth has its own place.
-        cloths.push_back({.FirstParticle = i, .VertexCount = 1, .Columns = 1, .BaseVertex = count - 1 - i});
+        cloths.push_back({.FirstParticle = i, .ParticleCount = 1, .Columns = 1, .BaseVertex = count - 1 - i});
         owners.push_back(entt::entity{i});
     }
     SetParticles(particles);
@@ -99,14 +99,14 @@ TEST_F(ClothVertexWriterTest, MoreClothsThanADispatchHasRowsAreAllWritten) {
     }
 }
 
-TEST_F(ClothVertexWriterTest, TheBoxesThatComeAreTheOnesOfTheCallThatAskedForThem) {
+TEST_F(ParticleVertexWriterTest, TheBoxesThatComeAreTheOnesOfTheCallThatAskedForThem) {
     auto particles{MakeSquare({0.f, 0.f, 0.f})};
     particles.append_range(MakeSquare({10.f, 1.f, -5.f}));
     particles.append_range(MakeSquare({-20.f, -2.f, 7.f}));
     SetParticles(particles);
-    const std::vector<ClothToWrite> two{{.FirstParticle = 0, .VertexCount = 4, .Columns = 2, .BaseVertex = 0},
-                                                    {.FirstParticle = 4, .VertexCount = 4, .Columns = 2, .BaseVertex = 4}};
-    const std::vector<ClothToWrite> another{{.FirstParticle = 8, .VertexCount = 4, .Columns = 2, .BaseVertex = 8}};
+    const std::vector<WrittenObject> two{{.FirstParticle = 0, .ParticleCount = 4, .Columns = 2, .BaseVertex = 0},
+                                                    {.FirstParticle = 4, .ParticleCount = 4, .Columns = 2, .BaseVertex = 4}};
+    const std::vector<WrittenObject> another{{.FirstParticle = 8, .ParticleCount = 4, .Columns = 2, .BaseVertex = 8}};
     const std::vector owners{entt::entity{7}, entt::entity{3}};
     const std::vector otherOwners{entt::entity{5}};
 
@@ -137,7 +137,7 @@ TEST_F(ClothVertexWriterTest, TheBoxesThatComeAreTheOnesOfTheCallThatAskedForThe
     EXPECT_EQ(bounds[0].Bounds.Max, glm::vec3(-19.f, -2.f, 8.f));
 }
 
-TEST_F(ClothVertexWriterTest, WithoutClothsNothingIsAskedOfTheGpu) {
+TEST_F(ParticleVertexWriterTest, WithoutClothsNothingIsAskedOfTheGpu) {
     Write({}, {});
     Device().FlushAndWait();
     EXPECT_TRUE(Writer->TakeBounds().empty());
