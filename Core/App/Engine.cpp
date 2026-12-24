@@ -178,7 +178,7 @@ void Engine::Simulate() {
     // After the two: where the particles are. Before Transform: a mesh made now is placed with its node in this frame.
     // reads: DrawnParticles, PhysicsEffectsState. writes: ParticleMesh, the mesh nodes of the cloths and of the ropes, BoundingBox
     { PROFILE_SCOPE("Particle meshes");   _particleMeshSystem.Update(_registry); }
-    // After the two as well. reads: DrawnParticles, PhysicsEffectsState. writes: MeshCopies, BoundingBox
+    // After the two as well. reads: DrawnParticles, PhysicsEffectsState. writes: MeshCopies
     { PROFILE_SCOPE("Loose particles");   _looseParticleSystem.Update(_registry); }
     // writes: WorldTransform, ViewTransform, TransformChanges
     { PROFILE_SCOPE("Transform");         _transformSystem.Update(_registry); }

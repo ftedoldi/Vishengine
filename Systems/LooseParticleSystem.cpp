@@ -2,18 +2,14 @@
 
 #include "AssetStores/MaterialAsset.h"
 #include "AssetStores/MeshShapes.h"
-#include "Components/BoundingBox.h"
 #include "Components/Physics/EffectBody.h"
 #include "Components/Physics/LooseParticles.h"
-#include "Core/TransformUtils.h"
-#include "DataStructures/Box.h"
 #include "Resources/DrawnParticles.h"
 #include "Resources/MeshCopies.h"
 #include "Resources/PhysicsEffectsState.h"
 
 #include <algorithm>
 #include <limits>
-#include <span>
 
 namespace {
 
@@ -30,19 +26,6 @@ struct SphereDetail {
 constexpr std::array SphereDetails{SphereDetail{.Segments = 32, .Rings = 16, .MostParticles = 1000},
                                    SphereDetail{.Segments = 16, .Rings = 8, .MostParticles = 10000},
                                    SphereDetail{.Segments = 8, .Rings = 6, .MostParticles = std::numeric_limits<uint32_t>::max()}};
-
-// The box around the particles of an object, in the space of its entity: what the editor selects and frames it by.
-Box FindBounds(const entt::registry& registry, const entt::entity entity, const std::span<const glm::vec3> particles, const float radius) {
-    const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
-    const auto toEntity{world.InvertWithoutScale()};
-    auto bounds{Box::Empty()};
-    for (const auto particle : particles) {
-        const auto position{toEntity.TransformPosition(particle)};
-        bounds.Grow(Box{position - radius, position + radius});
-    }
-    // The particles are in meters, whatever the scale of the entity: what it does to the box is undone.
-    return Box{bounds.Min / world.Scale, bounds.Max / world.Scale};
-}
 
 }
 
@@ -62,7 +45,6 @@ void LooseParticleSystem::Update(entt::registry& registry) {
                 continue;
             }
             copies->Groups.push_back({.Owner = entity, .Shape = _findSphere(count), .Look = _look.Get(), .Scale = particles->Radius, .First = first, .Count = count});
-            registry.emplace_or_replace<BoundingBox>(entity, FindBounds(registry, entity, copies->Places.subspan(first, count), particles->Radius));
         }
     }
     const auto* const effects{registry.ctx().find<const PhysicsEffectsState>()};

@@ -103,16 +103,14 @@ TEST_F(LooseParticleSystemTest, EachParticleIsACopyAsLargeAsIt) {
     EXPECT_NE(Assets->Materials.Get(group.Look), nullptr);
 }
 
-TEST_F(LooseParticleSystemTest, TheBoxOfTheEntityHoldsTheParticles) {
-    // Its scale changes nothing of the particles, which are in meters; the box is in its space.
-    const auto particles{Make({.Counts = {3, 1, 1}, .Radius = 0.1f}, Transform{{1.f, 5.f, 0.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, {2.f, 1.f, 4.f}})};
-    Registry.ctx().insert_or_assign(FrameTime{});
-    Physics->Update(Registry);
-    System->Update(Registry);
-    const auto& box{Registry.get<BoundingBox>(particles).Box};
-    // The centers are 2.2 times the radius apart.
-    EXPECT_VEC3_NEAR(box.Max, glm::vec3(0.16f, 0.1f, 0.025f), 1e-5f);
-    EXPECT_VEC3_NEAR(box.Min, glm::vec3(-0.16f, -0.1f, -0.025f), 1e-5f);
+TEST_F(LooseParticleSystemTest, TheBoxOfTheEntityDoesNotGrowWithTheParticles) {
+    // A block of 9 meters. What is among its particles can be clicked: see PickSelectionSystem, which takes what is nearer.
+    const auto particles{Make({.Counts = {5, 5, 5}, .Radius = 1.f})};
+    const auto before{Registry.get<BoundingBox>(particles).Box};
+    Frame();
+    ASSERT_EQ(Copies.Groups.size(), 1u);
+    EXPECT_EQ(Registry.get<BoundingBox>(particles).Box.Min, before.Min);
+    EXPECT_EQ(Registry.get<BoundingBox>(particles).Box.Max, before.Max);
 }
 
 TEST_F(LooseParticleSystemTest, TheCopiesOfAnEffectAreFoundOnTheGpu) {

@@ -13,8 +13,8 @@
  * \brief Draws the loose particles: lists a copy of a sphere for each. It runs after PhysicsSystem and
  *  PhysicsEffectsSystem, and before who draws the copies.
  */
-// reads: LooseParticles, EffectBody, DrawnParticles (resource), PhysicsEffectsState (resource), RelativeTransform, Relationship
-// writes: MeshCopies (resource), BoundingBox
+// reads: LooseParticles, EffectBody, DrawnParticles (resource), PhysicsEffectsState (resource)
+// writes: MeshCopies (resource)
 class LooseParticleSystem {
 public:
     /**
@@ -25,8 +25,8 @@ public:
     LooseParticleSystem(MeshStore& meshes, MaterialStore& materials);
 
     /**
-     * \brief Lists where the particles are drawn in this frame. The box of an entity whose particles are effects stays
-     *  as it is: only the GPU knows where they are.
+     * \brief Lists where the particles are drawn in this frame. The box of their entity stays as it is, around the entity:
+     *  each particle can be clicked, and a box around them all would hide what is among them from a click.
      * \param registry The registry of the scene.
      */
     void Update(entt::registry& registry);
