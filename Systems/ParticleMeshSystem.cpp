@@ -11,6 +11,7 @@
 #include "Core/Factories/MeshNodeFactory.h"
 #include "Core/TransformUtils.h"
 #include "DataStructures/Box.h"
+#include "Math/Geometry.h"
 #include "RenderingComponents/ParticleSurfaces.h"
 #include "Shaders/GlslShaders/Particles/RopeConstants.h"
 
@@ -34,10 +35,13 @@ void RemoveMesh(entt::registry& registry, const entt::entity entity) {
 // The particles are in meters, whatever the scale of the entity, which its mesh is drawn with: what it does is undone in the vertices.
 void UndoScale(const glm::vec3 scale, const std::span<glm::vec3> vertices, const std::span<glm::vec3> normals) {
     for (auto& vertex : vertices) {
-        vertex /= scale;
+        vertex = Math::DivideOrZero(vertex, scale);
     }
     for (auto& normal : normals) {
-        normal = glm::normalize(normal * scale);
+        const auto scaled{normal * scale};
+        const auto length{glm::length(scaled)};
+        // On a flat entity some have no direction left.
+        normal = length > 0.f ? scaled / length : normal;
     }
 }
 

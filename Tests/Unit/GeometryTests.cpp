@@ -137,6 +137,11 @@ TEST(Geometry, PointBeyondACornerOfABoxIsAsFarAsThatCorner) {
     EXPECT_NEAR(Math::FindSquaredDistanceToBox({2.f, 3.f, -1.f}, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}), 1.f + 4.f + 1.f, Tolerance);
 }
 
+TEST(Geometry, WhatIsDividedByZeroIsZeroAlongThatAxis) {
+    EXPECT_EQ(Math::DivideOrZero({6.f, 5.f, -8.f}, {2.f, 0.f, 4.f}), glm::vec3(3.f, 0.f, -2.f));
+    EXPECT_EQ(Math::DivideOrZero({0.f, 1.f, 2.f}, glm::vec3{0.f}), glm::vec3{0.f});
+}
+
 TEST(Geometry, TheLargestComponentIsFoundWhereverItIs) {
     EXPECT_EQ(Math::FindLargestComponent({3.f, 1.f, 2.f}), 0);
     EXPECT_EQ(Math::FindLargestComponent({1.f, 3.f, 2.f}), 1);

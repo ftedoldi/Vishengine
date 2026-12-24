@@ -814,3 +814,24 @@ TEST_F(ParticleMeshSystemTest, DrawsTheRopeThatThePhysicsSimulates) {
     EXPECT_LT(box.Min.y, -0.5f);
     EXPECT_GT(box.Min.y, -2.1f);
 }
+
+TEST_F(ParticleMeshSystemTest, AnEntityWithoutSizeAlongAnAxisHasAFlatMesh) {
+    // As a flat node of a model.
+    const Transform flat{{0.f, 0.f, 0.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, {2.f, 0.f, 1.f}};
+    const auto cloth{MakeCloth(flat)};
+    const auto rope{MakeRope(flat, {.Segments = 2, .Radius = 0.1f})};
+    const auto effect{MakeRope(flat, {.Segments = 2, .Radius = 0.1f})};
+    AddObject(cloth, MakeParticles({0.f, 1.f, 0.f}, {1.f, 0.f, 0.f}, {0.f, 0.f, 1.f}));
+    const std::vector<glm::vec3> particles{{0.f, 1.f, 0.f}, {1.f, 1.f, 0.f}, {2.f, 1.f, 0.f}};
+    AddObject(rope, particles);
+    AddEffect(effect, particles, particles);
+    System->Update(Registry);
+    for (const auto entity : {cloth, rope, effect}) {
+        const auto geometry{GeometryOf(entity)};
+        for (auto vertex{0uz}; vertex < geometry.Vertices.size(); ++vertex) {
+            // Exactly: whatever is written there, the scale of the entity makes it 0.
+            ASSERT_EQ(geometry.Vertices[vertex].y, 0.f);
+            ASSERT_NEAR(glm::length(geometry.Normals[vertex]), 1.f, 1e-5f);
+        }
+    }
+}

@@ -55,8 +55,13 @@ vec3 FindDrawn(const uint object, const uint index) {
 
 // The position and the normal are in meters: what the scale of the entity does to them is undone.
 void WriteVertex(const uint object, const uint vertex, const vec3 positionInMeters, const vec3 normalInMeters) {
-    const vec3 position = positionInMeters / objects[object].Scale;
-    const vec3 normal = normalize(normalInMeters * objects[object].Scale);
+    const vec3 scale = objects[object].Scale;
+    // As Math::DivideOrZero(): the entity can be flat.
+    const bvec3 isFlat = equal(scale, vec3(0.0));
+    const vec3 position = mix(positionInMeters / mix(scale, vec3(1.0), isFlat), vec3(0.0), isFlat);
+    const vec3 scaled = normalInMeters * scale;
+    const float scaledLength = length(scaled);
+    const vec3 normal = scaledLength > 0.0 ? scaled / scaledLength : normalInMeters;
     const uint written = 3u * (objects[object].BaseVertex + vertex);
     for (uint axis = 0u; axis < 3u; ++axis) {
         vertices[written + axis] = position[axis];

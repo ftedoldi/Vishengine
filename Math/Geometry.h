@@ -68,4 +68,12 @@ namespace Math {
  */
 [[nodiscard]] glm::length_t FindLargestComponent(glm::vec3 vector);
 
+/**
+ * \brief Divides a vector by another, component by component, such as to undo a scale.
+ * \param vector The vector.
+ * \param divisor What to divide it by.
+ * \return The result, 0 where the divisor is: something without size along an axis has nothing there.
+ */
+[[nodiscard]] glm::vec3 DivideOrZero(glm::vec3 vector, glm::vec3 divisor);
+
 }

@@ -2,6 +2,7 @@
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <glm/vector_relational.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -124,6 +125,11 @@ glm::length_t FindLargestComponent(const glm::vec3 vector) {
         return vector.x > vector.z ? 0 : 2;
     }
     return vector.y > vector.z ? 1 : 2;
+}
+
+glm::vec3 DivideOrZero(const glm::vec3 vector, const glm::vec3 divisor) {
+    const auto isZero{glm::equal(divisor, glm::vec3{0.f})};
+    return glm::mix(vector / glm::mix(divisor, glm::vec3{1.f}, isZero), glm::vec3{0.f}, isZero);
 }
 
 }

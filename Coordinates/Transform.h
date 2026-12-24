@@ -72,7 +72,7 @@ struct Transform {
     glm::quat Rotation{};
 
     /**
-     * \brief More than 0. What is mirrored has it in its mesh: see StretchedTransform.
+     * \brief Never negative: what is mirrored has it in its mesh, see StretchedTransform. 0 along an axis makes it flat.
      */
     glm::vec3 Scale{1.f};
 };
