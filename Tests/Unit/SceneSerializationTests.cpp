@@ -26,6 +26,7 @@
 #include "Core/Serialization/SceneReader.h"
 #include "Core/Serialization/SceneWriter.h"
 #include "Core/TransformUtils.h"
+#include "Resources/ImageSettings.h"
 #include "Resources/PhysicsSettings.h"
 #include "Support/GlmTesting.h"
 #include "Support/LogTesting.h"
@@ -495,6 +496,14 @@ TEST_F(SceneSerializationTest, TheSettingsOfTheSceneComeBack) {
     EXPECT_EQ(settings.Gravity, glm::vec3(0.f, -1.62f, 0.f)) << "in the same place: who has a reference to them sees the change";
     EXPECT_EQ(settings.Substeps, 25u);
     EXPECT_EQ(settings.Friction, 0.1f);
+}
+
+TEST_F(SceneSerializationTest, HowTheLightBecomesAnImageComesBack) {
+    Scene.ctx().emplace<ImageSettings>(ImageSettings{.Exposure = -1.5f, .Curve = ToneMapping::None});
+    const auto& settings{Loaded.ctx().emplace<ImageSettings>()};
+    Read(Write());
+    EXPECT_EQ(settings.Exposure, -1.5f);
+    EXPECT_EQ(settings.Curve, ToneMapping::None);
 }
 
 TEST_F(SceneSerializationTest, ASceneWithoutSettingsHasTheDefaultOnes) {

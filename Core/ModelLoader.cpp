@@ -1,5 +1,6 @@
 #include "ModelLoader.h"
 
+#include "AssetStores/Texture.h"
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
 #include "Components/RenderingComponents.h"
@@ -217,10 +218,11 @@ Handle<Texture> ModelLoader::_loadTexture(const aiScene* const scene, const aiMa
         // Looking for an embedded texture with an empty name would return the first unnamed one.
         return {};
     }
+    const auto content{type == aiTextureType_NORMALS ? TextureContent::Data : TextureContent::Color};
     if (const auto* const embeddedTexture{scene->GetEmbeddedTexture(textureName.C_Str())}) {
-        return _assets.Textures.LoadEmbedded(_modelPath, textureName.C_Str(), embeddedTexture);
+        return _assets.Textures.LoadEmbedded(_modelPath, textureName.C_Str(), embeddedTexture, content);
     }
-    return _assets.Textures.Load(_modelPath.parent_path() / Paths::FromUtf8(textureName.C_Str()));
+    return _assets.Textures.Load(_modelPath.parent_path() / Paths::FromUtf8(textureName.C_Str()), content);
 }
 
 Handle<MaterialAsset> ModelLoader::_loadMaterial(const aiScene* const scene, const uint32_t assimpMaterialIndex) {

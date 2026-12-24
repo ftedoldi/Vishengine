@@ -45,9 +45,18 @@ void Framebuffer::BindWithoutClearing() const {
     _device.GetCommands().SetRenderTarget(std::span{colors}.first(_colorImages.size()), _spec.DepthFormat ? &_depthImage : nullptr);
 }
 
+void Framebuffer::BindImage(const std::size_t index) const {
+    const std::array colors{&GetColorImage(index)};
+    _device.GetCommands().SetRenderTarget(colors, _spec.DepthFormat ? &_depthImage : nullptr);
+}
+
 #pragma endregion
 
 #pragma region Getters
+
+std::size_t Framebuffer::GetColorImageCount() const {
+    return _colorImages.size();
+}
 
 const GpuImage& Framebuffer::GetColorImage(const std::size_t index) const {
     assert(index < _colorImages.size());

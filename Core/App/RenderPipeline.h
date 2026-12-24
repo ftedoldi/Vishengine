@@ -10,6 +10,7 @@
 #include "RenderingComponents/RenderShaders.h"
 #include "Systems/Rendering/MeshPickSystem.h"
 #include "Systems/Rendering/ScenePassSystem.h"
+#include "Systems/Rendering/ToneMappingSystem.h"
 
 #include <entt/entt.hpp>
 
@@ -45,6 +46,8 @@ private:
     RenderContext _context;
 
     ScenePassSystem _scenePassSystem;
+
+    ToneMappingSystem _toneMappingSystem;
 
     DebugPipeline _debugPipeline;
 

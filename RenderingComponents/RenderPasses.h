@@ -5,6 +5,7 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
+#include "Platform/Gpu/Framebuffer.h"
 #include "RenderingComponents/RenderContext.h"
 
 #include <entt/entt.hpp>
@@ -29,12 +30,20 @@ namespace RenderPasses {
 [[nodiscard]] bool IsViewpoint(const entt::registry& registry, entt::entity entity);
 
 /**
+ * \brief Makes the next draws go where a layer is drawn, over what is already there: the scene in the light of the view,
+ *  what helps to debug in the image that is shown.
+ * \param framebuffer The framebuffer of a target that shows the layer: see VE::ViewImages.
+ * \param layer The layer to draw.
+ */
+void BindFor(const Framebuffer& framebuffer, RenderLayer layer);
+
+/**
  * \brief Draws in each target that shows a layer. The ones without a framebuffer or a viewpoint are left out.
  * \tparam Draw A callable that takes the entity of a target, the target, its view transform and its projection matrix.
  * \param registry The registry of the scene.
  * \param context What the rendering systems share.
  * \param layer The layer to draw.
- * \param draw Called for each target. Its framebuffer is bound, with what was drawn on it already.
+ * \param draw Called for each target. Its framebuffer is bound for the layer: see BindFor().
  */
 template<typename Draw>
     requires std::invocable<const Draw&, entt::entity, const RenderTarget&, const Transform&, const glm::mat4&>
@@ -67,7 +76,7 @@ void RenderPasses::ForEach(const entt::registry& registry, const RenderContext& 
     for (const auto [entity, target] : registry.view<const RenderTarget>().each()) {
         const auto* const framebuffer{context.Framebuffers.Get(target.Output)};
         if (framebuffer && target.Layers.Contains(layer) && IsViewpoint(registry, target.Viewpoint)) {
-            framebuffer->BindWithoutClearing();
+            BindFor(*framebuffer, layer);
             draw(entity, target, registry.get<const ViewTransform>(target.Viewpoint).Value, registry.get<const Projection>(target.Viewpoint).Matrix);
         }
     }

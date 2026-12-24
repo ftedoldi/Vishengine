@@ -13,6 +13,22 @@
 #include <string>
 
 /**
+ * \brief What the texels of an image file hold, which the file does not say.
+ */
+enum class TextureContent : uint8_t {
+    /**
+     * \brief Colors, encoded for a display as in nearly every file: the shaders read them as linear numbers. An image of
+     *  one channel is a gray.
+     */
+    Color,
+
+    /**
+     * \brief Numbers that are no colors, as the normals of a surface: the shaders read them as they are.
+     */
+    Data,
+};
+
+/**
  * \brief An image on the GPU and how the shaders sample it. One made by default is empty.
  */
 class Texture {
@@ -32,17 +48,21 @@ public:
      * \brief Makes the texture of an image file. Its first row is the top of the image.
      * \param device The GPU device. It outlives the texture.
      * \param path The path to the file.
+     * \param content What the texels hold.
      * \return The texture, or why it could not be loaded.
      */
-    [[nodiscard]] static std::expected<Texture, std::string> FromFile(GpuDevice& device, const std::filesystem::path& path);
+    [[nodiscard]] static std::expected<Texture, std::string> FromFile(GpuDevice& device, const std::filesystem::path& path,
+                                                                     TextureContent content = TextureContent::Color);
 
     /**
      * \brief Makes the texture of an image that is inside the file of a model. Its first row is the top of the image.
      * \param device The GPU device. It outlives the texture.
      * \param texture The image, as Assimp gives it. It is not needed after the call.
+     * \param content What the texels hold.
      * \return The texture, or why it could not be loaded.
      */
-    [[nodiscard]] static std::expected<Texture, std::string> FromEmbedded(GpuDevice& device, const aiTexture* texture);
+    [[nodiscard]] static std::expected<Texture, std::string> FromEmbedded(GpuDevice& device, const aiTexture* texture,
+                                                                         TextureContent content = TextureContent::Color);
 
 #pragma endregion
 

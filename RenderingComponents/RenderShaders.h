@@ -23,6 +23,11 @@ struct RenderShaders {
     GpuPipeline Picking;
 
     /**
+     * \brief For ToneMappingSystem: the light of a view as the image that is shown.
+     */
+    GpuPipeline ToneMapping;
+
+    /**
      * \brief For GpuScene::Cull(). The only one that computes instead of drawing.
      */
     GpuPipeline Culling;

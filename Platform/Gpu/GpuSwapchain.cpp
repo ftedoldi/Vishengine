@@ -23,8 +23,8 @@ constexpr uint64_t NoTimeout{std::numeric_limits<uint64_t>::max()};
 // The images are drawn on and copied to. Not copied from: a window may not allow it.
 constexpr VkImageUsageFlags ImageUsage{VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT};
 
-// The formats that a window is drawn in, the first that it has. UNORM: the engine does no gamma work, and an _SRGB format would
-// convert on every write.
+// The formats that a window is drawn in, the first that it has. UNORM: what is shown is encoded already, by the tone mapping and by the
+// interface, and an _SRGB format would encode it again.
 constexpr std::array WindowFormats{GpuFormat::BGRA8, GpuFormat::RGBA8};
 
 constexpr VkColorSpaceKHR WindowColorSpace{VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};

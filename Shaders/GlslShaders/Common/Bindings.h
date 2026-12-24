@@ -207,6 +207,11 @@ const int TextureSpecularBinding = 15;
 const int BlurImageBinding = TextureDiffuseBinding;
 
 /**
+ * \brief The light of a view, which the tone mapping reads. It shares its number with the colors of a material.
+ */
+const int ViewLightBinding = TextureDiffuseBinding;
+
+/**
  * \brief The colors of the meshes that the culling view shows. It shares its number with the colors of a material.
  */
 const int CullingMaskBinding = TextureDiffuseBinding;

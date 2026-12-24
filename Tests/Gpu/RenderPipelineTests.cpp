@@ -34,6 +34,7 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "RenderingComponents/FramebufferStore.h"
 #include "RenderingComponents/RenderShaders.h"
+#include "RenderingComponents/ViewImages.h"
 #include "Core/EntityUtils.h"
 #include "Core/Factories/LightFactory.h"
 #include "Core/Factories/MeshNodeFactory.h"
@@ -48,6 +49,7 @@
 #include "Debug/Components/DebugView.h"
 #include "Debug/Draw/DebugLines.h"
 #include "Resources/FrameTime.h"
+#include "Resources/ImageSettings.h"
 #include "Resources/MeshPicking.h"
 #include "Resources/PhysicsEffectsState.h"
 #include "Resources/PhysicsSettings.h"
@@ -59,12 +61,14 @@
 #include "Systems/TransformSystem.h"
 
 #include <entt/entt.hpp>
+#include <glm/gtc/color_space.hpp>
 #include <gmock/gmock.h>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <random>
 #include <string>
@@ -78,6 +82,12 @@ constexpr glm::vec4 Red{1.f, 0.f, 0.f, 1.f};
 constexpr glm::vec4 Green{0.f, 1.f, 0.f, 1.f};
 constexpr glm::vec4 White{1.f};
 
+// The light of a color that a display shows, from 0 to 1.
+float LightOf(const float shown) { return glm::convertSRGBToLinear(glm::vec3{shown}).x; }
+
+// What a pixel is for an amount of light, from 0 to 255.
+float PixelOf(const float light) { return 255.f * glm::convertLinearToSRGB(glm::vec3{light}).x; }
+
 // The main camera is at the origin, looks down -Z and has a 90 degrees FOV: at distance d it sees [-d, d] on both axes.
 class RenderPipelineTest : public GpuTest {
 protected:
@@ -89,9 +99,7 @@ protected:
         Log::Clear();
 
         for (const auto id : {MainView, DebugOutput}) {
-            FramebufferSpec spec{.Width = ViewSize, .Height = ViewSize};
-            spec.ColorFormats.push_back(GpuFormat::RGBA8);
-            spec.DepthFormat = GpuFormat::Depth32;
+            auto spec{VE::ViewImages::MakeSpec({ViewSize, ViewSize})};
             spec.ClearColor = glm::vec4{0.f, 0.f, 1.f, 1.f};
             EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(Device(), spec)), id);
         }
@@ -99,6 +107,9 @@ protected:
         shadowSpec.DepthFormat = GpuFormat::Depth32;
         shadowSpec.ResizableWithViewport = false;
         EXPECT_EQ(Framebuffers.Add(std::make_unique<Framebuffer>(Device(), shadowSpec)), ShadowMap);
+
+        // The colors as they are computed: the curve has tests of its own.
+        Registry.ctx().emplace<ImageSettings>().Curve = ToneMapping::None;
 
         Shaders = std::make_unique<RenderShaders>(Device(), Paths::GetSpirvDirectory());
         Assets = std::make_unique<AssetLibrary>(Registry, Device());
@@ -580,7 +591,7 @@ TEST_F(RenderPipelineTest, DirectionalLightDependsOnTheAngle) {
     EXPECT_NEAR(Render().Center().R, 255, 2) << "perpendicular";
 
     Point(light, {1.f, 0.f, -1.f});
-    EXPECT_NEAR(Render().Center().R, 180, 3) << "at 45 degrees";
+    EXPECT_NEAR(Render().Center().R, PixelOf(std::numbers::sqrt2_v<float> / 2.f), 2) << "at 45 degrees";
 
     Point(light, {0.f, 0.f, 1.f});
     EXPECT_EQ(Render().Center().R, 0) << "from behind";
@@ -594,14 +605,14 @@ TEST_F(RenderPipelineTest, DirectionalLightDoesNotDependOnTheCamera) {
     camera.Position = {1.f, 0.f, -1.f};
     camera.Rotation = glm::quatLookAt(glm::normalize(glm::vec3{-1.f, 0.f, -1.f}), glm::vec3{0.f, 1.f, 0.f});
     Registry.emplace_or_replace<TransformDirtyFlag>(CameraEntity);
-    EXPECT_NEAR(Render().Center().R, 180, 3);
+    EXPECT_NEAR(Render().Center().R, PixelOf(std::numbers::sqrt2_v<float> / 2.f), 2);
 }
 
 TEST_F(RenderPipelineTest, AmbientLightIsAddedToTheDiffuseLight) {
     AddQuad(White, {0.f, 0.f, -2.f});
     AddDirectionalLight({0.f, 0.f, -1.f}, {0.2f, 0.f, 0.f}, {0.2f, 0.4f, 0.f});
     const auto pixel{Render().Center()};
-    EXPECT_NEAR(pixel.R, 102, 2);
+    EXPECT_NEAR(pixel.R, PixelOf(2.f * LightOf(0.2f)), 2);
     EXPECT_NEAR(pixel.G, 102, 2);
     EXPECT_EQ(pixel.B, 0);
 }
@@ -622,7 +633,7 @@ TEST_F(RenderPipelineTest, MoreLightsThanTheShaderSupportsAreAccepted) {
         AddPointLight({0.f, 0.f, 50.f}, glm::vec3{0.f});
     }
     // Only the first 4 directional lights are used.
-    EXPECT_NEAR(Render().Center().R, 51, 2);
+    EXPECT_NEAR(Render().Center().R, PixelOf(4.f * LightOf(0.05f)), 2);
 }
 
 TEST_F(RenderPipelineTest, PointLightFadesWithTheDistance) {
@@ -630,7 +641,7 @@ TEST_F(RenderPipelineTest, PointLightFadesWithTheDistance) {
     AddPointLight({0.f, 0.f, -8.f});
     const auto image{Render()};
     // Attenuation at distance 2: 1 / (1 + 0.09 * 2 + 0.032 * 4).
-    EXPECT_NEAR(image.Center().R, 255.f / 1.308f, 6);
+    EXPECT_NEAR(image.Center().R, PixelOf(1.f / 1.308f), 4);
     EXPECT_LT(image.At(5, 32).R, image.Center().R / 2);
 }
 
@@ -640,7 +651,7 @@ TEST_F(RenderPipelineTest, PointLightFollowsTheCameraView) {
     auto& camera{Registry.get<RelativeTransform>(CameraEntity).Value};
     camera.Position = {5.f, 0.f, 0.f};
     Registry.emplace_or_replace<TransformDirtyFlag>(CameraEntity);
-    EXPECT_NEAR(Render().Center().R, 255.f / 1.308f, 6);
+    EXPECT_NEAR(Render().Center().R, PixelOf(1.f / 1.308f), 4);
 }
 
 TEST_F(RenderPipelineTest, PointLightAttenuationCanBeConfigured) {
@@ -649,7 +660,7 @@ TEST_F(RenderPipelineTest, PointLightAttenuationCanBeConfigured) {
     light.Constant = 4.f;
     light.Linear = 0.f;
     light.Quadratic = 0.f;
-    EXPECT_NEAR(Render().Center().R, 64, 2);
+    EXPECT_NEAR(Render().Center().R, PixelOf(1.f / 4.f), 2);
 }
 
 TEST_F(RenderPipelineTest, SpecularHighlights) {
@@ -664,6 +675,68 @@ TEST_F(RenderPipelineTest, SpecularHighlights) {
     const auto image{Render()};
     EXPECT_GT(image.Center().R, 240) << "the light is reflected straight into the camera";
     EXPECT_LT(image.At(5, 5).R, 10);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// From the light to the image
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(RenderPipelineTest, LightsAreAddedAsLightAndNotAsColors) {
+    AddQuad(White, {0.f, 0.f, -2.f});
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{0.5f});
+    EXPECT_NEAR(Render().Center().R, 127, 2) << "one light is as its color says";
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{0.5f});
+    EXPECT_NEAR(Render().Center().R, PixelOf(2.f * LightOf(0.5f)), 2) << "two halves of what a display shows are not all of it";
+}
+
+TEST_F(RenderPipelineTest, AnImageUnderAWhiteLightIsShownAsItIs) {
+    const TempDirectory directory{};
+    const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(1, 1, {{200, 128, 40, 255}}, true)))};
+    AddAmbientLight();
+    const auto quad{MakeQuadMesh(White)};
+    Assets->Materials.Update(quad.Look.Value, {.TextureDiffuse = texture});
+    AddInstance(quad, Transform{{0.f, 0.f, -2.f}});
+    const auto pixel{Render().Center()};
+    EXPECT_NEAR(pixel.R, 200, 1);
+    EXPECT_NEAR(pixel.G, 128, 1);
+    EXPECT_NEAR(pixel.B, 40, 1);
+}
+
+TEST_F(RenderPipelineTest, AStopOfExposureDoublesTheLight) {
+    AddAmbientLight();
+    AddQuad(glm::vec4{0.2f, 0.2f, 0.2f, 1.f}, {0.f, 0.f, -2.f});
+    auto& settings{Registry.ctx().get<ImageSettings>()};
+    for (const auto& [stops, light] : {std::pair{0.f, 0.2f}, std::pair{1.f, 0.4f}, std::pair{-1.f, 0.1f}}) {
+        settings.Exposure = stops;
+        EXPECT_NEAR(Render().Center().R, PixelOf(light), 2) << stops;
+    }
+}
+
+TEST_F(RenderPipelineTest, TheIntensityOfALightMultipliesItsColors) {
+    AddQuad(White, {0.f, 0.f, -2.f});
+    auto& light{Registry.get<DirectionalLight>(AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.2f}, glm::vec3{0.f}))};
+    light.Intensity = 3.f;
+    EXPECT_NEAR(Render().Center().R, PixelOf(3.f * LightOf(0.2f)), 2);
+}
+
+TEST_F(RenderPipelineTest, TheCurveLeavesTheColorsThatADisplayShows) {
+    AddAmbientLight();
+    AddQuad(glm::vec4{0.75f, 0.3f, 0.02f, 1.f}, {0.f, 0.f, -2.f});
+    const auto computed{Render().Center()};
+    Registry.ctx().get<ImageSettings>().Curve = ToneMapping::Neutral;
+    EXPECT_EQ(Render().Center(), computed);
+}
+
+TEST_F(RenderPipelineTest, TheCurveKeepsTheHueOfABrightLight) {
+    AddQuad(glm::vec4{0.4f, 0.2f, 0.1f, 1.f}, {0.f, 0.f, -2.f});
+    Registry.get<DirectionalLight>(AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f}, glm::vec3{0.f})).Intensity = 10.f;
+    EXPECT_EQ(Render().Center(), (Pixel{255, 255, 255, 255})) << "cut";
+
+    Registry.ctx().get<ImageSettings>().Curve = ToneMapping::Neutral;
+    const auto pixel{Render().Center()};
+    EXPECT_LT(pixel.R, 255);
+    EXPECT_GT(pixel.R, pixel.G + 20);
+    EXPECT_GT(pixel.G, pixel.B + 20);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -685,7 +758,8 @@ protected:
         AddQuad(White, {0.f, 0.f, -10.f}, 10.f);
     }
 
-    static constexpr int Lit{180};
+    // At 45 degrees, as a display shows it.
+    static constexpr int Lit{219};
 
     entt::entity Light{};
     entt::entity ShadowTarget{};
@@ -1089,6 +1163,12 @@ TEST_F(DebugLineTest, IsDrawn) {
     EXPECT_NEAR(Render().Count(IsLine), 32, 2);
 }
 
+TEST_F(DebugLineTest, IsNotExposedAsTheScene) {
+    Registry.ctx().get<ImageSettings>() = {.Exposure = -8.f, .Curve = ToneMapping::Neutral};
+    AddLine();
+    EXPECT_NEAR(Render().Count(IsLine), 32, 2);
+}
+
 TEST_F(DebugLineTest, EveryLineHasItsColor) {
     for (int i{0}; i < 4; ++i) {
         AddLine(0.f, i % 2 == 0 ? glm::vec3{0.f, 1.f, 0.f} : glm::vec3{1.f, 0.f, 1.f}, static_cast<float>(i) * 2.f);
@@ -1330,7 +1410,7 @@ TEST_F(RenderPipelineTest, PickingMatchesTheImageInEveryPixel) {
     for (int i{0}; i < 40; ++i) {
         const float distance{4.f + static_cast<float>(i) * 0.5f};
         const auto rotation{glm::angleAxis(offset(random), glm::normalize(glm::vec3{offset(random), offset(random), 0.1f}))};
-        const auto mesh{MakeQuadMesh({static_cast<float>(i + 1) * 6.f / 255.f, 1.f, 0.f, 1.f})};
+        const auto mesh{MakeQuadMesh({LightOf(static_cast<float>(i + 1) * 6.f / 255.f), 1.f, 0.f, 1.f})};
         quads.push_back(AddInstance(mesh, Transform{{offset(random) * distance, offset(random) * distance, -distance}, rotation, 1.f + distance * 0.1f}));
     }
     const auto image{Render()};

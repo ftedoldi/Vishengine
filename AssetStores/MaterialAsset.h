@@ -24,6 +24,10 @@ struct MaterialAsset {
      * \brief The texture of the normals, null for none. It is kept, but nothing is drawn with it yet.
      */
     Handle<Texture> TextureNormal{};
+
+    /**
+     * \brief The colors are linear, as in a glTF file: how much of the light comes back, from 0 to 1.
+     */
     glm::vec4 ColorDiffuse{};
     glm::vec3 ColorSpecular{};
 

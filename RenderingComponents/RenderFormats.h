@@ -8,7 +8,15 @@
  */
 namespace VE::RenderFormats {
 
+/**
+ * \brief The format of the images that are shown, whose colors are encoded for the display.
+ */
 constexpr GpuFormat Color{GpuFormat::RGBA8};
+
+/**
+ * \brief The format of the light that reaches a view: linear, and as bright as it is.
+ */
+constexpr GpuFormat Light{GpuFormat::RGBA16Float};
 
 constexpr GpuFormat Depth{GpuFormat::Depth32};
 

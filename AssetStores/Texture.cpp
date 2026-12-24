@@ -10,7 +10,9 @@
 
 #include <algorithm>
 #include <bit>
+#include <cstddef>
 #include <format>
+#include <ranges>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -18,29 +20,41 @@
 
 namespace {
 
-// The texels are rows of channelCount bytes, without padding.
-std::expected<Texture, std::string> MakeFromTexels(GpuDevice& device, const int width, const int height, const int channelCount, const uint8_t* const texels) {
+// The texels are rows of channelCount bytes, without padding: a gray, a gray with alpha, a color, a color with alpha.
+struct Texels {
+    std::span<const uint8_t> Bytes{};
+    std::size_t ChannelCount{};
+};
+
+// The formats of 3 channels, and the encoded ones of 1 and 2, are not on every GPU: the texels get four.
+std::vector<uint8_t> ExpandToFourChannels(const Texels& texels) {
+    std::vector<uint8_t> expanded{};
+    expanded.reserve(texels.Bytes.size() / texels.ChannelCount * 4);
+    for (const auto texel : texels.Bytes | std::views::chunk(texels.ChannelCount)) {
+        const bool isGray{texels.ChannelCount < 3};
+        const bool hasAlpha{texels.ChannelCount % 2 == 0};
+        expanded.insert(expanded.end(), {texel[0], isGray ? texel[0] : texel[1], isGray ? texel[0] : texel[2], hasAlpha ? texel.back() : uint8_t{255}});
+    }
+    return expanded;
+}
+
+GpuFormat FindFormat(const TextureContent content, const std::size_t channelCount) {
+    if (content == TextureContent::Color) {
+        return GpuFormat::RGBA8Srgb;
+    }
+    return channelCount == 1 ? GpuFormat::R8 : channelCount == 2 ? GpuFormat::RG8 : GpuFormat::RGBA8;
+}
+
+std::expected<Texture, std::string> MakeFromTexels(GpuDevice& device, const int width, const int height, const int channelCount, const uint8_t* const texels,
+                                                   const TextureContent content) {
     if (channelCount < 1 || channelCount > 4) {
         return std::unexpected{std::format("unsupported channel count: {}", channelCount)};
     }
-
-    // The formats of 3 channels are not on every GPU: the texels get a fourth one, opaque.
-    GpuFormat format{};
-    std::vector<uint8_t> expanded{};
-    std::span<const uint8_t> data{texels, static_cast<std::size_t>(width) * height * channelCount};
-    switch (channelCount) {
-        case 1: format = GpuFormat::R8; break;
-        case 2: format = GpuFormat::RG8; break;
-        case 3:
-            format = GpuFormat::RGBA8;
-            expanded.reserve(static_cast<std::size_t>(width) * height * 4);
-            for (auto texel{0uz}; texel < static_cast<std::size_t>(width) * height; ++texel) {
-                expanded.insert(expanded.end(), {data[texel * 3], data[texel * 3 + 1], data[texel * 3 + 2], uint8_t{255}});
-            }
-            data = expanded;
-            break;
-        default: format = GpuFormat::RGBA8; break;
-    }
+    const Texels source{.Bytes = {texels, static_cast<std::size_t>(width) * height * channelCount}, .ChannelCount = static_cast<std::size_t>(channelCount)};
+    const auto format{FindFormat(content, source.ChannelCount)};
+    const bool isExpanded{channelCount == 3 || (channelCount < 3 && content == TextureContent::Color)};
+    const auto expanded{isExpanded ? ExpandToFourChannels(source) : std::vector<uint8_t>{}};
+    const std::span<const uint8_t> data{isExpanded ? std::span<const uint8_t>{expanded} : source.Bytes};
 
     // The full mipmap chain, down to 1 x 1.
     const auto levels{static_cast<uint32_t>(std::bit_width(static_cast<uint32_t>(std::max(width, height))))};
@@ -65,7 +79,7 @@ Texture::Texture(GpuImage image, const GpuSampler sampler) : _image{std::move(im
 
 #pragma region Loading
 
-std::expected<Texture, std::string> Texture::FromFile(GpuDevice& device, const std::filesystem::path& path) {
+std::expected<Texture, std::string> Texture::FromFile(GpuDevice& device, const std::filesystem::path& path, const TextureContent content) {
     const auto describe{[&path](const std::string_view reason) {
         return std::format("Failed to load a texture: {} ({})", Paths::ToUtf8(path), reason);
     }};
@@ -78,12 +92,12 @@ std::expected<Texture, std::string> Texture::FromFile(GpuDevice& device, const s
         return std::unexpected{describe(stbi_failure_reason())};
     }
 
-    auto texture{MakeFromTexels(device, width, height, channelCount, texels)};
+    auto texture{MakeFromTexels(device, width, height, channelCount, texels, content)};
     stbi_image_free(texels);
     return std::move(texture).transform_error(describe);
 }
 
-std::expected<Texture, std::string> Texture::FromEmbedded(GpuDevice& device, const aiTexture* const texture) {
+std::expected<Texture, std::string> Texture::FromEmbedded(GpuDevice& device, const aiTexture* const texture, const TextureContent content) {
     const auto describe{[](const std::string_view reason) {
         return std::format("Failed to load an embedded texture: {}", reason);
     }};
@@ -97,7 +111,8 @@ std::expected<Texture, std::string> Texture::FromEmbedded(GpuDevice& device, con
             const auto& texel{texture->pcData[i]};
             texels.insert(texels.end(), {texel.r, texel.g, texel.b, texel.a});
         }
-        return MakeFromTexels(device, static_cast<int>(texture->mWidth), static_cast<int>(texture->mHeight), 4, texels.data()).transform_error(describe);
+        return MakeFromTexels(device, static_cast<int>(texture->mWidth), static_cast<int>(texture->mHeight), 4, texels.data(), content)
+            .transform_error(describe);
     }
 
     int width{};
@@ -109,7 +124,7 @@ std::expected<Texture, std::string> Texture::FromEmbedded(GpuDevice& device, con
         return std::unexpected{describe(stbi_failure_reason())};
     }
 
-    auto result{MakeFromTexels(device, width, height, channelCount, texels)};
+    auto result{MakeFromTexels(device, width, height, channelCount, texels, content)};
     stbi_image_free(texels);
     return std::move(result).transform_error(describe);
 }

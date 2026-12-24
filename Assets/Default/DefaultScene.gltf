@@ -140,9 +140,9 @@
    "name": "Ground",
    "pbrMetallicRoughness": {
     "baseColorFactor": [
-     0.6,
-     0.6,
-     0.6,
+     0.3185,
+     0.3185,
+     0.3185,
      1
     ],
     "metallicFactor": 0,
@@ -153,9 +153,9 @@
    "name": "Cube",
    "pbrMetallicRoughness": {
     "baseColorFactor": [
-     0.8,
-     0.2,
-     0.2,
+     0.6038,
+     0.0331,
+     0.0331,
      1
     ],
     "metallicFactor": 0,
@@ -166,9 +166,9 @@
    "name": "Pillar",
    "pbrMetallicRoughness": {
     "baseColorFactor": [
-     0.2,
-     0.35,
-     0.8,
+     0.0331,
+     0.1005,
+     0.6038,
      1
     ],
     "metallicFactor": 0,
@@ -179,9 +179,9 @@
    "name": "SmallCube",
    "pbrMetallicRoughness": {
     "baseColorFactor": [
-     0.25,
-     0.7,
-     0.3,
+     0.0509,
+     0.448,
+     0.0732,
      1
     ],
     "metallicFactor": 0,
@@ -192,9 +192,9 @@
    "name": "FloatingBox",
    "pbrMetallicRoughness": {
     "baseColorFactor": [
-     0.9,
-     0.8,
-     0.25,
+     0.7874,
+     0.6038,
+     0.0509,
      1
     ],
     "metallicFactor": 0,

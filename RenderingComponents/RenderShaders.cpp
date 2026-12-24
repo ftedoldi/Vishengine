@@ -11,6 +11,7 @@ namespace {
 using VE::RenderFormats::Color;
 using VE::RenderFormats::Depth;
 using VE::RenderFormats::Identifier;
+using VE::RenderFormats::Light;
 
 // The first buffers of the meshes, for a shader that reads only them: the positions, then the texture coordinates, then the normals.
 std::vector<GpuVertexFormat> MeshBuffers(const std::size_t count) {
@@ -21,11 +22,13 @@ std::vector<GpuVertexFormat> MeshBuffers(const std::size_t count) {
 
 RenderShaders::RenderShaders(GpuDevice& device, const std::filesystem::path& spirvDirectory, const std::filesystem::path& cullingShader)
     : Scene{GpuPipeline::Graphics(device, spirvDirectory / "SceneVertex.spv", spirvDirectory / "SceneFragment.spv",
-                                  {.VertexBuffers = MeshBuffers(3), .ColorFormats = {Color}, .DepthFormat = Depth})},
+                                  {.VertexBuffers = MeshBuffers(3), .ColorFormats = {Light}, .DepthFormat = Depth})},
       Shadow{GpuPipeline::Graphics(device, spirvDirectory / "ShadowVertex.spv", spirvDirectory / "EmptyFragment.spv",
                                    {.VertexBuffers = MeshBuffers(1), .DepthFormat = Depth})},
       Picking{GpuPipeline::Graphics(device, spirvDirectory / "PickingVertex.spv", spirvDirectory / "PickingFragment.spv",
                                     {.VertexBuffers = MeshBuffers(2), .ColorFormats = {Identifier}, .DepthFormat = Depth})},
+      // Three vertices that cover the image, without buffers of vertices.
+      ToneMapping{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "ToneMappingFragment.spv", {.ColorFormats = {Color}})},
       Culling{GpuPipeline::Compute(device, cullingShader.empty() ? spirvDirectory / "CullInstances.spv" : cullingShader)},
       Lines{GpuPipeline::Graphics(device, spirvDirectory / "LineVertex.spv", spirvDirectory / "LineFragment.spv",
                                   {.VertexBuffers = {GpuVertexFormat::Float3}, .Topology = GpuTopology::Lines, .ColorFormats = {Color}, .DepthFormat = Depth})},
@@ -34,7 +37,6 @@ RenderShaders::RenderShaders(GpuDevice& device, const std::filesystem::path& spi
                                           {.Topology = GpuTopology::Lines, .ColorFormats = {Color}, .DepthFormat = Depth})},
       CullingMask{GpuPipeline::Graphics(device, spirvDirectory / "PickingVertex.spv", spirvDirectory / "CullingMaskFragment.spv",
                                         {.VertexBuffers = MeshBuffers(2), .ColorFormats = {Color}, .DepthFormat = Depth})},
-      // Three vertices that cover the image: no buffers either.
       GaussianBlur{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "GaussianBlurFragment.spv", {.ColorFormats = {Color}})},
       CullingOverlay{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "CullingOverlayFragment.spv",
                                            {.ColorFormats = {Color}, .IsBlended = true})} {}

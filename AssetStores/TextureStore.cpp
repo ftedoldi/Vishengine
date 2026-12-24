@@ -20,18 +20,25 @@ std::string MakeFileKey(const std::filesystem::path& path) {
     return std::format("{}|{}", Paths::ToUtf8(canonicalPath), error ? 0 : writeTime.time_since_epoch().count());
 }
 
+// The same image is another texture when its texels are read in another way.
+std::string MakeKey(const std::string& imageKey, const TextureContent content) {
+    return std::format("{}|{}", imageKey, std::to_underlying(content));
+}
+
 }
 
 TextureStore::TextureStore(GpuDevice& device) : _device{device} {}
 
 #pragma region Loading
 
-Handle<Texture> TextureStore::Load(const std::filesystem::path& path) {
-    return _load(MakeFileKey(path), [this, &path] { return Texture::FromFile(_device, path); });
+Handle<Texture> TextureStore::Load(const std::filesystem::path& path, const TextureContent content) {
+    return _load(MakeKey(MakeFileKey(path), content), [this, &path, content] { return Texture::FromFile(_device, path, content); });
 }
 
-Handle<Texture> TextureStore::LoadEmbedded(const std::filesystem::path& modelPath, const std::string_view name, const aiTexture* const texture) {
-    return _load(std::format("{}|{}", MakeFileKey(modelPath), name), [this, texture] { return Texture::FromEmbedded(_device, texture); });
+Handle<Texture> TextureStore::LoadEmbedded(const std::filesystem::path& modelPath, const std::string_view name, const aiTexture* const texture,
+                                           const TextureContent content) {
+    return _load(MakeKey(std::format("{}|{}", MakeFileKey(modelPath), name), content),
+                 [this, texture, content] { return Texture::FromEmbedded(_device, texture, content); });
 }
 
 #pragma endregion

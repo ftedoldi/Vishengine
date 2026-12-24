@@ -36,6 +36,9 @@ struct FramebufferSpec {
      */
     std::optional<GpuFormat> DepthFormat{};
 
+    /**
+     * \brief What the images of colors are cleared to, as their texels hold it.
+     */
     glm::vec4 ClearColor{0.1f, 0.1f, 0.1f, 1.0f};
 
     /**
@@ -77,9 +80,21 @@ public:
      */
     void BindWithoutClearing() const;
 
+    /**
+     * \brief Makes the next draws go on one of the images of colors, over what is already there, with the depths.
+     * \param index The place of the image among the formats of colors of the spec.
+     */
+    void BindImage(std::size_t index) const;
+
 #pragma endregion
 
 #pragma region Getters
+
+    /**
+     * \brief Tells how many images of colors there are.
+     * \return The number of formats of colors of the spec.
+     */
+    [[nodiscard]] std::size_t GetColorImageCount() const;
 
     /**
      * \brief Gives an image of colors.

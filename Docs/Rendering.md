@@ -17,9 +17,10 @@ An entity is drawn when it has a `Mesh`, a `Material` and a `WorldTransform`. A 
 | 1 | `FramebufferSystem` | The framebuffers take the size of the panel or window that shows them, and are cleared |
 | 2 | `GpuScene::Update` | What changed in the registry goes to the GPU |
 | 3 | `ShadowPassSystem` | Draws the depth of the scene as the light that casts shadows sees it |
-| 4 | `ScenePassSystem` | Draws the scene with its materials and its lights |
-| 5 | `DebugPipeline` | Draws the debug layers over it |
-| 6 | `MeshPickSystem` | Finds the mesh in a pixel, when somebody asked |
+| 4 | `ScenePassSystem` | Draws the scene with its materials and its lights: the result is light, not colors yet |
+| 5 | `ToneMappingSystem` | Makes the image that is shown from the light |
+| 6 | `DebugPipeline` | Draws the debug layers over the image |
+| 7 | `MeshPickSystem` | Finds the mesh in a pixel, when somebody asked |
 
 `Game` then copies its view on the image of the window; the editor shows the views in its panels.
 
@@ -46,6 +47,25 @@ model file sets it in the `extras` of a glTF node: `{"HiddenInLayers": "ShadowCa
   not shine.
 - One directional light casts shadows: the first of the scene, or another one when that goes. Its shadow map covers the
   space around the active camera, as far as the light says (`DirectionalLight::ShadowHalfExtent`).
+
+### From light to image
+
+Twice the light is not twice the number that a display is given: displays want their colors *encoded* (sRGB), with more
+numbers for the dark ones. Light can only be added and multiplied when it is not encoded, that is *linear*. So:
+
+- **What comes in is decoded.** The GPU does it when a shader reads a texture of colors. A texture that has no colors, as
+  a normal map, is loaded as `TextureContent::Data`, and read as it is. The colors of a light in the inspector are as they
+  look, and `ScenePassSystem` decodes them. The colors of a material are linear already, as in a glTF file.
+- **The scene is drawn as light**, in an image of 16-bit floats that has no upper limit: a light with an `Intensity` of 10
+  is ten times as bright.
+- **`ToneMappingSystem` makes the image.** It multiplies the light by the exposure, brings what is too bright into what a
+  display can show, and encodes the result.
+
+`ImageSettings`, in the *Scene Settings* of the editor, has the exposure and the curve. `ToneMapping::Neutral` leaves the
+colors as they are up to 80% of white, and rolls off the brighter ones without changing their hue. `ToneMapping::None`
+cuts them. The debug layers are drawn after it, so their colors never change.
+
+The framebuffer of a view has both images: `VE::ViewImages` says which is which.
 
 ### Picking
 
@@ -144,3 +164,9 @@ give its resources a number in `Bindings.h`, and make its pipeline (`RenderShade
 - The shadows do not read the textures: what is cut out of a texture casts the shadow of its whole triangles.
 - Transparency is all or nothing: there is no blending of the surfaces.
 - There is one queue: compute work does not run beside the drawing, and the commands are recorded in one thread.
+
+## Sources
+
+- T. Akenine-Möller and others, *Real-Time Rendering*, 4th edition, 2018: display encoding (5.6), tone mapping (8.2.2).
+- Khronos Group, [*PBR Neutral Tone Mapper*](https://github.com/KhronosGroup/ToneMapping), 2024: the curve. Its offset in
+  the dark colors is left out: it is for the reflections of physically based materials, which are not here.

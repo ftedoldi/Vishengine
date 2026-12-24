@@ -11,9 +11,20 @@ enum class GpuFormat : uint8_t {
     RGBA8,
 
     /**
+     * \brief As RGBA8, but the colors are encoded as displays want them (sRGB): the shaders read them as linear numbers.
+     *  The alpha is not encoded.
+     */
+    RGBA8Srgb,
+
+    /**
      * \brief As RGBA8, in the order that the images of a window can have.
      */
     BGRA8,
+
+    /**
+     * \brief Four floats of 16 bits: colors that can be more than 1.
+     */
+    RGBA16Float,
 
     /**
      * \brief One unsigned integer of 32 bits.

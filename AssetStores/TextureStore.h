@@ -31,10 +31,11 @@ public:
      * \brief Gives the texture of an image file. The same file gives the same texture, unless it changed in the
      *  meantime.
      * \param path The path to the file.
+     * \param content What the texels hold.
      * \return The handle to the texture. When the file cannot be loaded, the texture is empty and the reason is in the
      *  log.
      */
-    Handle<Texture> Load(const std::filesystem::path& path);
+    Handle<Texture> Load(const std::filesystem::path& path, TextureContent content = TextureContent::Color);
 
     /**
      * \brief Gives the texture of an image that is inside the file of a model. The same image gives the same texture,
@@ -42,10 +43,12 @@ public:
      * \param modelPath The path to the file of the model.
      * \param name The name of the image, different from the others of the model.
      * \param texture The image, as Assimp gives it. It is not needed after the call.
+     * \param content What the texels hold.
      * \return The handle to the texture. When the image cannot be loaded, the texture is empty and the reason is in
      *  the log.
      */
-    Handle<Texture> LoadEmbedded(const std::filesystem::path& modelPath, std::string_view name, const aiTexture* texture);
+    Handle<Texture> LoadEmbedded(const std::filesystem::path& modelPath, std::string_view name, const aiTexture* texture,
+                                 TextureContent content = TextureContent::Color);
 
 #pragma endregion
 

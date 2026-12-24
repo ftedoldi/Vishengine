@@ -170,7 +170,9 @@ INSTANTIATE_TEST_SUITE_P(
         BlockMember{"ParticleLinesVertex", "PushConstants", "AreCrosses", 92},
         // MaskConstants, BlurConstants and OverlayConstants (CullingOverlay.cpp).
         BlockMember{"CullingMaskFragment", "PushConstants", "Color", 0}, BlockMember{"GaussianBlurFragment", "PushConstants", "Step", 0},
-        BlockMember{"CullingOverlayFragment", "PushConstants", "FillOpacity", 0}, BlockMember{"CullingOverlayFragment", "PushConstants", "HaloOpacity", 4}),
+        BlockMember{"CullingOverlayFragment", "PushConstants", "FillOpacity", 0}, BlockMember{"CullingOverlayFragment", "PushConstants", "HaloOpacity", 4},
+        // ToneMappingConstants (ToneMappingSystem.cpp).
+        BlockMember{"ToneMappingFragment", "PushConstants", "Exposure", 0}, BlockMember{"ToneMappingFragment", "PushConstants", "RollsOff", 4}),
     [](const auto& info) {
         // A name of a test has letters and digits only.
         std::string name{std::string{info.param.Shader} + "X" + info.param.Struct + "X" + info.param.Member};

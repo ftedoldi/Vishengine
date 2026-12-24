@@ -53,8 +53,12 @@ VkFormat ToVulkan(const GpuFormat format) {
             return VK_FORMAT_R8G8_UNORM;
         case GpuFormat::RGBA8:
             return VK_FORMAT_R8G8B8A8_UNORM;
+        case GpuFormat::RGBA8Srgb:
+            return VK_FORMAT_R8G8B8A8_SRGB;
         case GpuFormat::BGRA8:
             return VK_FORMAT_B8G8R8A8_UNORM;
+        case GpuFormat::RGBA16Float:
+            return VK_FORMAT_R16G16B16A16_SFLOAT;
         case GpuFormat::R32UInt:
             return VK_FORMAT_R32_UINT;
         case GpuFormat::Depth32:

@@ -454,8 +454,23 @@ protected:
     }
 
     // A texture of the file with the content, which is valid.
-    Texture MakeTexture(const std::string& content, const std::string& name = "image") {
-        return Texture::FromFile(Device(), Directory.Write(name, content)).value();
+    Texture MakeTexture(const std::string& content, const std::string& name = "image", const TextureContent texels = TextureContent::Color) {
+        return Texture::FromFile(Device(), Directory.Write(name, content), texels).value();
+    }
+
+    // What a shader that samples the texture where the materials have it gives to a pixel.
+    static Pixel Sample(const Texture& texture) {
+        auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Fullscreen.vert.spv"), ShaderFile("SampleTexture.frag.spv"), {.ColorFormats = {GpuFormat::RGBA8}})};
+        const GpuImage target{Device(), {.Width = 1, .Height = 1, .Format = GpuFormat::RGBA8, .MipLevels = 1, .Usage = GpuImageUsage::ColorAttachment | GpuImageUsage::Sampled}};
+        auto& commands{Device().GetCommands()};
+        const std::array targets{&target};
+        commands.SetRenderTarget(targets, nullptr);
+        commands.ClearRenderTarget({.Color = glm::vec4{0.f, 0.f, 0.f, 1.f}});
+        commands.Use(pipeline);
+        texture.Bind(commands, VE::Bindings::TextureDiffuseBinding);
+        commands.SetPushConstants(SampleConstants{});
+        commands.Draw(3);
+        return ReadPixelsFromTop(target).Center();
     }
 
     // An image file stored inside a model.
@@ -491,8 +506,23 @@ TEST_F(TextureTest, LoadsAnRgbImage) {
     EXPECT_EQ(image.At(3, 0), (Pixel{255, 255, 255, 255}));
 }
 
+TEST_F(TextureTest, AGrayscaleImageOfColorsIsGray) {
+    const auto image{Load(TestAssets::MakeGrayscale(4, 1, {0, 100, 200, 255}))};
+    EXPECT_EQ(image.At(1, 0), (Pixel{100, 100, 100, 255}));
+    EXPECT_EQ(image.At(3, 0), (Pixel{255, 255, 255, 255}));
+}
+
+TEST_F(TextureTest, TheShadersReadColorsAsLightAndDataAsTheyAre) {
+    const auto gray{TestAssets::MakeBmp(1, 1, {Color{128, 128, 128, 128}}, true)};
+    const auto color{Sample(MakeTexture(gray))};
+    // A gray half way to white is a fifth of its light: ((128 / 255 + 0.055) / 1.055) ^ 2.4.
+    EXPECT_NEAR(color.R, 55, 1);
+    EXPECT_NEAR(color.A, 128, 1) << "the alpha is not a color";
+    EXPECT_NEAR(Sample(MakeTexture(gray, "data", TextureContent::Data)).R, 128, 1);
+}
+
 TEST_F(TextureTest, LoadsAGrayscaleImage) {
-    const auto texture{MakeTexture(TestAssets::MakeGrayscale(4, 1, {0, 100, 200, 255}))};
+    const auto texture{MakeTexture(TestAssets::MakeGrayscale(4, 1, {0, 100, 200, 255}), "image", TextureContent::Data)};
     EXPECT_EQ(texture.GetImage().GetFormat(), GpuFormat::R8) << "one channel";
     const auto gray{ReadGrays(texture.GetImage())};
     EXPECT_EQ(gray[1], 100);
@@ -539,19 +569,7 @@ TEST_F(TextureTest, CorruptedEmbeddedImagesAreReported) {
 }
 
 TEST_F(TextureTest, BindsToTheRequestedNumber) {
-    const auto texture{MakeTexture(TestAssets::MakeBmp(1, 1, {Red}, true))};
-    // A shader that samples the texture where the materials have it, drawn on a pixel.
-    auto pipeline{GpuPipeline::Graphics(Device(), ShaderFile("Fullscreen.vert.spv"), ShaderFile("SampleTexture.frag.spv"), {.ColorFormats = {GpuFormat::RGBA8}})};
-    const GpuImage target{Device(), {.Width = 1, .Height = 1, .Format = GpuFormat::RGBA8, .MipLevels = 1, .Usage = GpuImageUsage::ColorAttachment | GpuImageUsage::Sampled}};
-    auto& commands{Device().GetCommands()};
-    const std::array targets{&target};
-    commands.SetRenderTarget(targets, nullptr);
-    commands.ClearRenderTarget({.Color = glm::vec4{0.f, 0.f, 0.f, 1.f}});
-    commands.Use(pipeline);
-    texture.Bind(commands, VE::Bindings::TextureDiffuseBinding);
-    commands.SetPushConstants(SampleConstants{});
-    commands.Draw(3);
-    EXPECT_EQ(ReadPixelsFromTop(target).Center(), (Pixel{255, 0, 0, 255}));
+    EXPECT_EQ(Sample(MakeTexture(TestAssets::MakeBmp(1, 1, {Red}, true))), (Pixel{255, 0, 0, 255}));
 }
 
 TEST_F(TextureTest, AnEmptyTextureBindsNothing) {
@@ -599,7 +617,7 @@ TEST_F(TextureTest, LoadsUncompressedEmbeddedTextures) {
 }
 
 TEST_F(TextureTest, LoadsGrayscaleImagesOfAnyWidth) {
-    const auto texture{MakeTexture(TestAssets::MakeGrayscale(3, 2, {10, 20, 30, 10, 20, 30}))};
+    const auto texture{MakeTexture(TestAssets::MakeGrayscale(3, 2, {10, 20, 30, 10, 20, 30}), "image", TextureContent::Data)};
     const auto gray{ReadGrays(texture.GetImage())};
     for (const std::size_t y : {0uz, 1uz}) {
         EXPECT_EQ(gray[y * 3], 10) << "row " << y;
@@ -734,6 +752,15 @@ TEST_F(TextureStoreTest, AFileThatChangedIsLoadedAgain) {
     const auto after{Textures->Load(path)};
     EXPECT_NE(after, before);
     EXPECT_EQ(ReadPixelsFromTop(Textures->Get(after)->GetImage()).Center().G, 255);
+}
+
+TEST_F(TextureStoreTest, AFileReadInAnotherWayIsAnotherTexture) {
+    const auto path{WriteImage("image.bmp")};
+    const auto color{Textures->Load(path)};
+    const auto data{Textures->Load(path, TextureContent::Data)};
+    EXPECT_NE(color, data);
+    EXPECT_EQ(Textures->Get(color)->GetImage().GetFormat(), GpuFormat::RGBA8Srgb);
+    EXPECT_EQ(Textures->Get(data)->GetImage().GetFormat(), GpuFormat::RGBA8);
 }
 
 TEST_F(TextureStoreTest, AMissingFileIsReportedOnce) {

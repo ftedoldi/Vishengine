@@ -9,6 +9,9 @@
  *  matter.
  */
 struct VE_COMPONENT(.Category = VE::Reflection::ComponentCategory::DirectionalLight) DirectionalLight {
+    /**
+     * \brief The colors are as a display shows them, from 0 to 1, and not linear.
+     */
     VE_FIELD(.IsColor = true)
     glm::vec3 Diffuse{};
 
@@ -17,6 +20,12 @@ struct VE_COMPONENT(.Category = VE::Reflection::ComponentCategory::DirectionalLi
 
     VE_FIELD(.IsColor = true)
     glm::vec3 Ambient{};
+
+    /**
+     * \brief How many times the light shines as its colors say: more than 1 for one that is brighter than white.
+     */
+    VE_FIELD(.Tooltip = "How many times it shines as its colors say", .Speed = 0.01f, .Min = 0.f, .Max = 1000.f, .Format = "%.2f")
+    float Intensity{1.f};
 
     /**
      * \brief How far behind the active camera, against the direction of the light, the shadows are seen from, in world

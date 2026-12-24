@@ -146,7 +146,8 @@ TEST_F(DefaultSceneTest, TransformsBoundsAndGeometry) {
 
 TEST_F(DefaultSceneTest, MaterialColors) {
     const auto& material{MaterialOf("Cube")};
-    EXPECT_VEC3_NEAR(glm::vec3(material.ColorDiffuse), glm::vec3(0.8f, 0.2f, 0.2f), 1e-4f);
+    // Shown as (0.8, 0.2, 0.2): the colors of a glTF file are linear.
+    EXPECT_VEC3_NEAR(glm::vec3(material.ColorDiffuse), glm::vec3(0.6038f, 0.0331f, 0.0331f), 1e-4f);
     EXPECT_FLOAT_EQ(material.ColorDiffuse.a, 1.f);
     EXPECT_FALSE(material.TextureDiffuse);
 }

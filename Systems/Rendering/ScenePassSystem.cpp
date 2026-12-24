@@ -15,6 +15,8 @@
 #include "Shaders/GlslShaders/Common/Bindings.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 
+#include <glm/gtc/color_space.hpp>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -71,6 +73,11 @@ void BindTextures(GpuCommands& commands, const MaterialAsset& material, const Te
     }
 }
 
+// What the shaders add up: the color of a light is as a display shows it.
+glm::vec3 ToLight(const glm::vec3 color, const float intensity) {
+    return glm::convertSRGBToLinear(color) * intensity;
+}
+
 // The lights, as the view sees them. shadowLight: the directional light that fills the shadow map, or null.
 LightsData FindLights(const entt::registry& registry, const Transform& viewTransform, const entt::entity shadowLight) {
     LightsData lights{};
@@ -80,9 +87,9 @@ LightsData FindLights(const entt::registry& registry, const Transform& viewTrans
             break;
         }
         lights.PointLights[pointCount++] = {.Position = viewTransform.Cumulate(worldTransform.Value).Position, .Constant = light.Constant,
-                                            .Ambient = light.Ambient, .Linear = light.Linear,
-                                            .Diffuse = light.Diffuse, .Quadratic = light.Quadratic,
-                                            .Specular = light.Specular};
+                                            .Ambient = ToLight(light.Ambient, light.Intensity), .Linear = light.Linear,
+                                            .Diffuse = ToLight(light.Diffuse, light.Intensity), .Quadratic = light.Quadratic,
+                                            .Specular = ToLight(light.Specular, light.Intensity)};
     }
     std::size_t directionalCount{0};
     for (const auto [entity, light, worldTransform, lightViewTransform, projection] :
@@ -92,7 +99,10 @@ LightsData FindLights(const entt::registry& registry, const Transform& viewTrans
         }
         // It shines along its forward direction, turned by its rotation, as the view sees it.
         const auto viewDirection{viewTransform.Rotation * (worldTransform.Value.Rotation * glm::vec3{0.f, 0.f, -1.f})};
-        lights.DirectionalLights[directionalCount] = {.Direction = viewDirection, .Ambient = light.Ambient, .Diffuse = light.Diffuse, .Specular = light.Specular};
+        lights.DirectionalLights[directionalCount] = {.Direction = viewDirection,
+                                                     .Ambient = ToLight(light.Ambient, light.Intensity),
+                                                     .Diffuse = ToLight(light.Diffuse, light.Intensity),
+                                                     .Specular = ToLight(light.Specular, light.Intensity)};
         if (entity == shadowLight) {
             lights.LightSpaceMatrix = projection.Matrix * lightViewTransform.Value.ToMatrix();
             lights.ShadowLightIndex = static_cast<int32_t>(directionalCount);

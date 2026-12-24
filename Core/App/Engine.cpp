@@ -17,11 +17,13 @@
 #include "Platform/Paths.h"
 #include "Core/Factories/RenderTargetFactory.h"
 #include "RenderingComponents/RenderFormats.h"
+#include "RenderingComponents/ViewImages.h"
 #include "Resources/ClothShapes.h"
 #include "Debug/Draw/DebugLines.h"
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Resources/DisplaySettings.h"
 #include "Resources/FrameTime.h"
+#include "Resources/ImageSettings.h"
 #include "Resources/InputState.h"
 #include "Resources/MeshPicking.h"
 #include "Debug/Draw/ParticleLines.h"
@@ -145,12 +147,7 @@ bool Engine::ImportModel(const std::filesystem::path& modelPath) {
 }
 
 Handle<Framebuffer> Engine::AddViewportFramebuffer() {
-    FramebufferSpec spec{};
-    spec.Width = _window.GetWidth();
-    spec.Height = _window.GetHeight();
-    spec.ColorFormats = {VE::RenderFormats::Color};
-    spec.DepthFormat = VE::RenderFormats::Depth;
-    return _framebuffers.Add(std::make_unique<Framebuffer>(_device, std::move(spec)));
+    return _framebuffers.Add(std::make_unique<Framebuffer>(_device, VE::ViewImages::MakeSpec({_window.GetWidth(), _window.GetHeight()})));
 }
 
 #pragma endregion
@@ -246,6 +243,7 @@ void Engine::_initResources() {
     context.emplace<FrameTime>();
     context.emplace<SimulationSettings>();
     context.emplace<PhysicsSettings>();
+    context.emplace<ImageSettings>();
     context.emplace<DisplaySettings>();
     context.emplace<InputState>();
     context.emplace<ViewportSizes>();
