@@ -3,6 +3,7 @@
 #include "AssetStores/MaterialAsset.h"
 #include "AssetStores/TextureStore.h"
 #include "Components/Lights/DirectionalLight.h"
+#include "Components/Lights/LightCone.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Lights/ShadowCascade.h"
 #include "Components/Projections.h"
@@ -22,6 +23,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -52,7 +54,9 @@ struct PointLightData {
     glm::vec3 Diffuse{};
     float Quadratic{};
     glm::vec3 Specular{};
-    float Padding{};
+    float ConeSharpness{1.f};
+    glm::vec3 Direction{};
+    float ConeCosine{-1.f};
 };
 
 struct LightsData {
@@ -66,9 +70,9 @@ struct LightsData {
     int32_t Padding{};
 };
 
-static_assert(sizeof(DirectionalLightData) == 64 && sizeof(PointLightData) == 64, "A light must match its std140 layout in Lights.glsl");
+static_assert(sizeof(DirectionalLightData) == 64 && sizeof(PointLightData) == 80, "A light must match its std140 layout in Lights.glsl");
 static_assert(offsetof(LightsData, DirectionalLights) == 256 && offsetof(LightsData, PointLights) == 512 &&
-                  offsetof(LightsData, ShadowTexelSizes) == 1536 && offsetof(LightsData, DirectionalLightCount) == 1552,
+                  offsetof(LightsData, ShadowTexelSizes) == 1792 && offsetof(LightsData, DirectionalLightCount) == 1808,
               "LightsData must match its std140 layout in Lights.glsl");
 
 // The shadow maps of the light that casts the shadows.
@@ -117,6 +121,19 @@ glm::vec3 ToLight(const glm::vec3 color, const float intensity) {
     return glm::convertSRGBToLinear(color) * intensity;
 }
 
+// Where a light with the rotation of its entity shines, as the view sees it: along its -Z.
+glm::vec3 FindDirection(const Transform& viewTransform, const Transform& light) {
+    return viewTransform.Rotation * (light.Rotation * glm::vec3{0.f, 0.f, -1.f});
+}
+
+void LimitToCone(PointLightData& light, const LightCone& cone, const glm::vec3 direction) {
+    const auto innerCosine{std::cos(glm::radians(cone.InnerAngle))};
+    light.Direction = direction;
+    light.ConeCosine = std::cos(glm::radians(cone.OuterAngle));
+    // The two angles can be nearly the same: the border is sharp then.
+    light.ConeSharpness = 1.f / std::max(innerCosine - light.ConeCosine, 1e-4f);
+}
+
 // The lights, as the view sees them.
 LightsData FindLights(const entt::registry& registry, const Transform& viewTransform, const ShadowMaps& shadowMaps) {
     LightsData lights{.ShadowMatrices = shadowMaps.Matrices, .ShadowTexelSizes = shadowMaps.TexelSizes};
@@ -125,19 +142,21 @@ LightsData FindLights(const entt::registry& registry, const Transform& viewTrans
         if (pointCount == MaxPointLights) {
             break;
         }
-        lights.PointLights[pointCount++] = {.Position = viewTransform.TransformPosition(worldTransform.Value.Position), .Constant = light.Constant,
-                                            .Ambient = ToLight(light.Ambient, light.Intensity), .Linear = light.Linear,
-                                            .Diffuse = ToLight(light.Diffuse, light.Intensity), .Quadratic = light.Quadratic,
-                                            .Specular = ToLight(light.Specular, light.Intensity)};
+        auto& pointLight{lights.PointLights[pointCount++]};
+        pointLight = {.Position = viewTransform.TransformPosition(worldTransform.Value.Position), .Constant = light.Constant,
+                      .Ambient = ToLight(light.Ambient, light.Intensity), .Linear = light.Linear,
+                      .Diffuse = ToLight(light.Diffuse, light.Intensity), .Quadratic = light.Quadratic,
+                      .Specular = ToLight(light.Specular, light.Intensity)};
+        if (const auto* const cone{registry.try_get<const LightCone>(entity)}) {
+            LimitToCone(pointLight, *cone, FindDirection(viewTransform, worldTransform.Value));
+        }
     }
     std::size_t directionalCount{0};
     for (const auto [entity, light, worldTransform] : registry.view<const DirectionalLight, const WorldTransform>().each()) {
         if (directionalCount == MaxDirectionalLights) {
             break;
         }
-        // It shines along its forward direction, turned by its rotation, as the view sees it.
-        const auto viewDirection{viewTransform.Rotation * (worldTransform.Value.Rotation * glm::vec3{0.f, 0.f, -1.f})};
-        lights.DirectionalLights[directionalCount] = {.Direction = viewDirection,
+        lights.DirectionalLights[directionalCount] = {.Direction = FindDirection(viewTransform, worldTransform.Value),
                                                      .Ambient = ToLight(light.Ambient, light.Intensity),
                                                      .Diffuse = ToLight(light.Diffuse, light.Intensity),
                                                      .Specular = ToLight(light.Specular, light.Intensity)};

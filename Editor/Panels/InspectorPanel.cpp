@@ -1,6 +1,7 @@
 #include "InspectorPanel.h"
 
 #include "Components/Lights/DirectionalLight.h"
+#include "Components/Lights/LightCone.h"
 #include "Components/Mesh.h"
 #include "Components/MeshNode.h"
 #include "Components/ModelNode.h"
@@ -104,7 +105,7 @@ void DrawTransformComponent(const entt::entity entity, entt::registry& registry)
         changed |= EditorWidgets::Vec3Property("Position", transform.Position, 0.f, 0.05f);
 
         changed |= EditorWidgets::RotationProperty("Rotation", transform.Rotation);
-        if (registry.all_of<DirectionalLight>(entity)) {
+        if (registry.any_of<DirectionalLight, LightCone>(entity)) {
             changed |= DrawLightDirection(transform);
         }
 

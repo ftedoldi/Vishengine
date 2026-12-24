@@ -25,6 +25,13 @@ namespace LightFactory {
 void AddPointLight(entt::registry& registry, entt::entity entity);
 
 /**
+ * \brief Gives an entity a point light that shines only in a cone. A new entity gets a transform that points down.
+ * \param registry The registry of the scene.
+ * \param entity The entity.
+ */
+void AddSpotLight(entt::registry& registry, entt::entity entity);
+
+/**
  * \brief Makes an entity a directional light, black until it is given its colors. It shines along its -Z, and can cast
  *  shadows: see RenderTargetFactory.
  * \param registry The registry of the scene.

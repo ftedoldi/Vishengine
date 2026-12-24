@@ -97,5 +97,9 @@ vec3 CalculatePointLight(vec3 diffuse, vec3 specular, float shininess, vec3 norm
     vec3 totalDiffuse  = light.Diffuse  * diff * diffuse;
     vec3 totalSpecular = light.Specular * spec * specular;
 
+    // Real-Time Rendering, 4th edition, equation 5.18.
+    float inCone = clamp((dot(-lightDir, light.Direction) - light.ConeCosine) * light.ConeSharpness, 0.0, 1.0);
+    attenuation *= smoothstep(0.0, 1.0, inCone);
+
     return (totalAmbient + totalDiffuse + totalSpecular) * attenuation;
 }

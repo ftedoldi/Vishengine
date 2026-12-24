@@ -24,6 +24,7 @@
 #include "AssetStores/AssetLibrary.h"
 #include "AssetStores/MeshShapes.h"
 #include "Components/Lights/DirectionalLight.h"
+#include "Components/Lights/LightCone.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Lights/ShadowCascade.h"
 #include "Components/Mesh.h"
@@ -750,6 +751,31 @@ TEST_F(RenderPipelineTest, SpecularHighlights) {
 // ---------------------------------------------------------------------------------------------------------------------
 // From the light to the image
 // ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(RenderPipelineTest, ASpotLightShinesOnlyInItsCone) {
+    AddQuad(White, {0.f, 0.f, -4.f}, 4.f);
+    // From the camera, along its view: at 45 degrees from the middle there is the border of the image.
+    const auto light{AddPointLight(glm::vec3{0.f})};
+    Registry.get<PointLight>(light) = {.Diffuse = glm::vec3{1.f}, .Constant = 1.f, .Linear = 0.f, .Quadratic = 0.f};
+    const auto everywhere{Render()};
+    Registry.emplace<LightCone>(light, LightCone{.InnerAngle = 20.f, .OuterAngle = 30.f});
+    const auto image{Render()};
+    // The pixel that is seen at this angle from the middle, to the right.
+    const auto at{[](const float degrees) { return static_cast<int>(static_cast<float>(ViewSize) * 0.5f * (1.f + std::tan(glm::radians(degrees)))); }};
+    EXPECT_EQ(image.Center(), everywhere.Center());
+    EXPECT_EQ(image.At(at(15.f), ViewSize / 2), everywhere.At(at(15.f), ViewSize / 2));
+    const auto border{image.At(at(25.f), ViewSize / 2).R};
+    EXPECT_GT(border, 20);
+    EXPECT_LT(border, everywhere.At(at(25.f), ViewSize / 2).R - 20) << "it fades";
+    EXPECT_EQ(image.At(at(35.f), ViewSize / 2).R, 0);
+    EXPECT_EQ(image.At(ViewSize / 2, at(35.f)).R, 0);
+
+    // Turned to the right: along the -Z of its entity.
+    Registry.patch<WorldTransform>(light, [](WorldTransform& transform) { transform.Value.Rotation = glm::angleAxis(glm::radians(-35.f), glm::vec3{0.f, 1.f, 0.f}); });
+    const auto turned{Render()};
+    EXPECT_GT(turned.At(at(35.f), ViewSize / 2).R, 100);
+    EXPECT_EQ(turned.Center().R, 0);
+}
 
 TEST_F(RenderPipelineTest, LightsAreAddedAsLightAndNotAsColors) {
     AddQuad(White, {0.f, 0.f, -2.f});

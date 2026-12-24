@@ -135,6 +135,12 @@ void DrawCreateMenuItems(entt::registry& registry) {
         LightFactory::AddPointLight(registry, entity);
         EditorSelection::Select(registry, entity);
     }
+    if (ImGui::MenuItem("Spot Light")) {
+        const auto entity{registry.create()};
+        registry.emplace<Name>(entity, "Spot Light");
+        LightFactory::AddSpotLight(registry, entity);
+        EditorSelection::Select(registry, entity);
+    }
     if (ImGui::MenuItem("Directional Light")) {
         const auto entity{registry.create()};
         registry.emplace<Name>(entity, "Directional Light");

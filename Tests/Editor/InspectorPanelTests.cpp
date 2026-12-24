@@ -15,6 +15,7 @@
 #include "Support/SceneTesting.h"
 
 #include "Components/Lights/DirectionalLight.h"
+#include "Components/Lights/LightCone.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Mesh.h"
 #include "Components/Name.h"
@@ -278,6 +279,16 @@ TEST_F(InspectorPanelTest, AddsAPointLight) {
     Inspect(entity);
     AddComponent("Point Light");
     EXPECT_TRUE((Registry.all_of<PointLight, BoundingBox, RelativeTransform, WorldTransform, Relationship, TransformDirtyFlag>(entity)));
+}
+
+TEST_F(InspectorPanelTest, AConeMakesAPointLightASpotLight) {
+    Inspect(SceneTesting::MakeNode(Registry));
+    AddComponent("Point Light");
+    AddComponent("Light Cone");
+    ASSERT_TRUE(Registry.all_of<LightCone>(Entity));
+    // The light goes on being full up to the inner angle, which stays inside the outer one.
+    Gui.EnterText(Property("Light Cone", "Fields", "Outer angle").Str("##value"), "10");
+    EXPECT_GE(Registry.get<LightCone>(Entity).OuterAngle, Registry.get<LightCone>(Entity).InnerAngle);
 }
 
 TEST_F(InspectorPanelTest, AddingAPointLightKeepsTheExistingTransformAndBox) {

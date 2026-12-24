@@ -16,6 +16,7 @@
 
 #include "Components/DeadTag.h"
 #include "Components/Lights/DirectionalLight.h"
+#include "Components/Lights/LightCone.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/Name.h"
 #include "Components/NotSavedTag.h"
@@ -223,6 +224,15 @@ TEST_F(HierarchyPanelTest, CreatesAPointLight) {
     ASSERT_TRUE(Registry.valid(entity));
     EXPECT_TRUE((Registry.all_of<PointLight, BoundingBox, RelativeTransform, WorldTransform, TransformDirtyFlag, Relationship>(entity)));
     EXPECT_GT(Registry.get<PointLight>(entity).Diffuse.r, 0.f) << "a new light must be visible";
+}
+
+TEST_F(HierarchyPanelTest, CreatesASpotLightThatPointsDown) {
+    Start();
+    Create("Spot Light");
+    const auto entity{Selected()};
+    ASSERT_TRUE(Registry.valid(entity));
+    EXPECT_TRUE((Registry.all_of<PointLight, LightCone, BoundingBox, RelativeTransform, WorldTransform, TransformDirtyFlag, Relationship>(entity)));
+    EXPECT_VEC3_NEAR(Registry.get<RelativeTransform>(entity).Value.Rotation * glm::vec3(0.f, 0.f, -1.f), glm::vec3(0.f, -1.f, 0.f), 1e-5f);
 }
 
 TEST_F(HierarchyPanelTest, CreatesADirectionalLight) {

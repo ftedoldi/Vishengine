@@ -48,7 +48,7 @@ model file sets it in the `extras` of a glTF node: `{"HiddenInLayers": "ShadowCa
   (`MaterialAsset::HasHoles`), a texel that is nearly transparent is not drawn: so leaves and fences are cut out of a
   texture. A two-sided material shows the back of its triangles too.
 - The lighting is Blinn-Phong, with up to 4 directional lights and 16 point lights (`SceneConstants.h`). The others do
-  not shine.
+  not shine. A point light with a `LightCone` is a spot light: it shines only around the -Z of its entity.
 - One directional light casts shadows: the first of the scene, or another one when that goes.
 
 ### Transparency
@@ -198,7 +198,7 @@ give its resources a number in `Bindings.h`, and make its pipeline (`RenderShade
 
 ## Limits
 
-- One light casts shadows, and only a directional one. Point lights cast none.
+- One light casts shadows, and only a directional one. Point and spot lights cast none.
 - The edge of a shadow is as soft near what casts it as far from it.
 - The near shadow maps are slow where many layers stand between the camera and the sun, as inside a tall building: each
   layer covers the whole map. Halving `VE::Scene::ShadowMapSize` makes them about three times as fast, and coarser.

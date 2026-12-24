@@ -3,6 +3,7 @@
 #include "Camera/CameraFactory.h"
 #include "Components/Camera/Camera.h"
 #include "Components/Lights/DirectionalLight.h"
+#include "Components/Lights/LightCone.h"
 #include "Components/Lights/PointLight.h"
 #include "Components/ModelNode.h"
 #include "Components/Name.h"
@@ -109,6 +110,13 @@ struct LightOperations : ComponentOperations<Light> {
     }
 };
 
+struct LightConeOperations : ComponentOperations<LightCone> {
+    // Alone it does nothing.
+    [[nodiscard]] static bool CanAdd(const entt::registry& registry, const entt::entity entity) {
+        return registry.all_of<PointLight>(entity) && !registry.all_of<LightCone>(entity);
+    }
+};
+
 struct CameraOperations : ComponentOperations<Camera> {
     static void Add(entt::registry& registry, const entt::entity entity) {
         CameraFactory::AddCamera(registry, entity);
@@ -157,6 +165,7 @@ void RegisterEngineComponents() {
     RegisterParticleObjects();
     RegisterColliders();
     RegisterComponent<PointLight, LightOperations<PointLight, &LightFactory::AddPointLight>>();
+    RegisterComponent<LightCone, LightConeOperations>();
     RegisterComponent<DirectionalLight, LightOperations<DirectionalLight, &LightFactory::AddDirectionalLight>>();
     RegisterComponent<Camera, CameraOperations>();
 }
