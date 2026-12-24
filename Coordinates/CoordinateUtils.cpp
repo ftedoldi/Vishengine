@@ -16,7 +16,7 @@ Box TransformBox(const Box& box, const Transform& transform) {
     // The extent along each world axis is the sum of the projections of the rotated local axes: much cheaper than
     // transforming the 8 vertices.
     const auto center{transform.TransformPosition(box.GetCenter())};
-    const auto localExtent{box.GetExtent() * std::abs(transform.Scale)};
+    const auto localExtent{box.GetExtent() * glm::abs(transform.Scale)};
     const glm::mat3 rotation{glm::mat3_cast(transform.Rotation)};
     const auto extent{glm::abs(rotation[0]) * localExtent.x + glm::abs(rotation[1]) * localExtent.y + glm::abs(rotation[2]) * localExtent.z};
     return Box{center - extent, center + extent};

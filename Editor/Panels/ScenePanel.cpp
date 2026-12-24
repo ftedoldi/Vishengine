@@ -94,7 +94,7 @@ void ScenePanel::_handleShortcuts(entt::registry& registry) {
         _editorState.GizmoOperation = ImGuizmo::ROTATE;
     }
     if (ImGui::IsKeyPressed(ImGuiKey_R, false)) {
-        _editorState.GizmoOperation = ImGuizmo::SCALEU;
+        _editorState.GizmoOperation = ImGuizmo::SCALE;
     }
     if (ImGui::IsKeyPressed(ImGuiKey_T, false)) {
         _editorState.GizmoMode = _editorState.GizmoMode == ImGuizmo::WORLD ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
@@ -134,13 +134,13 @@ bool ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::regi
     float snapValue{_editorState.TranslationSnap};
     if (_editorState.GizmoOperation == ImGuizmo::ROTATE) {
         snapValue = _editorState.RotationSnapDegrees;
-    } else if (_editorState.GizmoOperation == ImGuizmo::SCALEU) {
+    } else if (_editorState.GizmoOperation == ImGuizmo::SCALE) {
         snapValue = _editorState.ScaleSnap;
     }
     const std::array snapValues{snapValue, snapValue, snapValue};
 
-    // Uniform scale has no local/world distinction.
-    const auto mode{_editorState.GizmoOperation == ImGuizmo::SCALEU ? ImGuizmo::LOCAL : _editorState.GizmoMode};
+    // An entity is scaled along its own axes, or it would be skewed.
+    const auto mode{_editorState.GizmoOperation == ImGuizmo::SCALE ? ImGuizmo::LOCAL : _editorState.GizmoMode};
     const bool isManipulated{ImGuizmo::Manipulate(glm::value_ptr(viewMatrix), glm::value_ptr(projectionMatrix), _editorState.GizmoOperation,
                                                   mode, glm::value_ptr(worldMatrix), nullptr, snap ? snapValues.data() : nullptr)};
     const bool isActive{ImGuizmo::IsOver() || ImGuizmo::IsUsing()};
@@ -148,7 +148,7 @@ bool ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::regi
         return isActive;
     }
 
-    // Decompose the new world matrix (transforms are translation, rotation and a uniform scale).
+    // Decompose the new world matrix.
     const std::array axes{glm::vec3{worldMatrix[0]}, glm::vec3{worldMatrix[1]}, glm::vec3{worldMatrix[2]}};
     const glm::vec3 axisLengths{glm::length(axes[0]), glm::length(axes[1]), glm::length(axes[2])};
     // A scale of zero has no rotation to recover.
@@ -158,7 +158,7 @@ bool ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::regi
     const glm::mat3 rotationMatrix{axes[0] / axisLengths.x, axes[1] / axisLengths.y, axes[2] / axisLengths.z};
     const Transform newWorldTransform{glm::vec3{worldMatrix[3]},
                                       glm::normalize(glm::quat_cast(rotationMatrix)),
-                                      (axisLengths.x + axisLengths.y + axisLengths.z) / 3.f};
+                                      axisLengths};
 
     TransformUtils::SetWorldTransform(registry, selected, newWorldTransform);
     return isActive;

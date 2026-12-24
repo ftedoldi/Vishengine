@@ -37,10 +37,10 @@ struct Tube {
     [[nodiscard]] static std::size_t FirstOf(const std::size_t particle) { return (EndRings + particle) * RingVertices; }
 };
 
-Tube MakeTube(const Rope& rope, const std::vector<glm::vec3>& particles, const float metersToMesh = 1.f) {
+Tube MakeTube(const Rope& rope, const std::vector<glm::vec3>& particles) {
     Tube tube{.Vertices = std::vector<glm::vec3>(VE::ParticleSurfaces::CountVertices(rope)),
               .Normals = std::vector<glm::vec3>(VE::ParticleSurfaces::CountVertices(rope))};
-    VE::ParticleSurfaces::MoveVertices(rope, particles, metersToMesh, tube.Vertices, tube.Normals);
+    VE::ParticleSurfaces::MoveVertices(rope, particles, tube.Vertices, tube.Normals);
     return tube;
 }
 
@@ -161,13 +161,9 @@ TEST(ParticleSurfaces, ARopeFoldedOntoItselfStillHasATube) {
     }
 }
 
-TEST(ParticleSurfaces, TheThicknessOfARopeIsInMeters) {
+TEST(ParticleSurfaces, ARopeWithoutThicknessIsSeenToo) {
+    // It goes through everything.
     const auto particles{MakeLine(glm::vec3{0.f}, {0.1f, 0.f, 0.f}, SmallRope.Segments + 1)};
-    // In a mesh whose entity is twice as large.
-    const auto tube{MakeTube(SmallRope, particles, 0.5f)};
-    EXPECT_NEAR(glm::distance(tube.Vertices[Tube::FirstOf(3)], particles[3]), 0.5f * SmallRope.Radius, 1e-6f);
-
-    // One that goes through everything is seen too.
     constexpr Rope withoutThickness{.Segments = 10, .Radius = 0.f};
     EXPECT_NEAR(glm::distance(MakeTube(withoutThickness, particles).Vertices[Tube::FirstOf(3)], particles[3]), VE::RopeTube::LeastRadius, 1e-6f);
 }

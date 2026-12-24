@@ -80,7 +80,7 @@ void PickRequestSystem::Update(entt::registry& registry) {
     const auto [cameraSettings, viewTransform, projection]{cameras.get<const Camera, const ViewTransform, const Projection>(*camera)};
 
     const auto rayEyeSpace{glm::inverse(projection.Matrix) * glm::vec4{*clickedPosition, -1.f, 1.f}};
-    const Transform cameraWorld{viewTransform.Value.Invert()};
+    const Transform cameraWorld{viewTransform.Value.InvertWithoutScale()};
     const glm::vec3 rayDirection{glm::normalize(cameraWorld.Rotation * glm::vec3{rayEyeSpace.x, rayEyeSpace.y, -1.f})};
     const Ray ray{cameraWorld.Position, rayDirection, cameraSettings.FarPlaneZDistance};
 

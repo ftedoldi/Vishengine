@@ -6,7 +6,7 @@
 
 // As WrittenObject of ParticleVertexWriter.h.
 struct WrittenObject {
-    // From the space of the particles to the one of the vertices of the mesh.
+    // From the space of the particles to the one of the entity, both in meters.
     mat4 ParticleToVertex;
     uint FirstParticle;
     uint ParticleCount;
@@ -14,11 +14,10 @@ struct WrittenObject {
     uint Columns;
     // Its first vertex in the buffers of the meshes.
     uint BaseVertex;
-    // Of a rope, in the space of its vertices.
+    // The scale of the entity, which its mesh is drawn with.
+    vec3 Scale;
+    // Of a rope, in meters.
     float Radius;
-    uint Padding0;
-    uint Padding1;
-    uint Padding2;
 };
 
 // xyz: where each particle is after the last step of the physics, and where it was before it.
@@ -47,14 +46,17 @@ uint Sortable(const float value) {
     return (bits & 0x80000000u) != 0u ? ~bits : bits | 0x80000000u;
 }
 
-// Where a particle of an object is drawn, in the space of the vertices.
+// Where a particle of an object is drawn, in the space of the entity, in meters.
 vec3 FindDrawn(const uint object, const uint index) {
     const uint particle = objects[object].FirstParticle + index;
     const vec3 position = mix(previousPositions[particle].xyz, positions[particle].xyz, Alpha);
     return (objects[object].ParticleToVertex * vec4(position, 1.0)).xyz;
 }
 
-void WriteVertex(const uint object, const uint vertex, const vec3 position, const vec3 normal) {
+// The position and the normal are in meters: what the scale of the entity does to them is undone.
+void WriteVertex(const uint object, const uint vertex, const vec3 positionInMeters, const vec3 normalInMeters) {
+    const vec3 position = positionInMeters / objects[object].Scale;
+    const vec3 normal = normalize(normalInMeters * objects[object].Scale);
     const uint written = 3u * (objects[object].BaseVertex + vertex);
     for (uint axis = 0u; axis < 3u; ++axis) {
         vertices[written + axis] = position[axis];

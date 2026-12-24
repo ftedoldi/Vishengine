@@ -48,7 +48,7 @@ void TransformSystem::Init(entt::registry& registry) {
 
     const auto viewEntitiesView{registry.view<const WorldTransform, ViewTransform>()};
     viewEntitiesView.each([](const WorldTransform& worldTransform, ViewTransform& viewTransform) {
-        viewTransform.Value = worldTransform.Value.Invert();
+        viewTransform.Value = worldTransform.Value.InvertWithoutScale();
     });
 }
 
@@ -73,7 +73,7 @@ void TransformSystem::Update(entt::registry& registry) {
     // Keep ViewTransform in sync with WorldTransform for the viewpoints whose transform changed.
     const auto viewTransformView{registry.view<const WorldTransform, ViewTransform, const TransformDirtyFlag>()};
     viewTransformView.each([](const WorldTransform& worldTransform, ViewTransform& viewTransform) {
-        viewTransform.Value = worldTransform.Value.Invert();
+        viewTransform.Value = worldTransform.Value.InvertWithoutScale();
     });
 
     registry.clear<TransformDirtyFlag>();

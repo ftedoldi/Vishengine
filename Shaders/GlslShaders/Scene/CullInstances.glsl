@@ -58,10 +58,9 @@ void main() {
     }
 
     // World space box of the rotated local box.
-    float scale = instance.WorldPositionAndScale.w;
     vec4 rotation = instance.WorldRotation;
-    vec3 center = Rotate(rotation, drawableInfo.BoundsCenter.xyz * scale) + instance.WorldPositionAndScale.xyz;
-    vec3 localExtent = drawableInfo.BoundsExtent.xyz * abs(scale);
+    vec3 center = Rotate(rotation, drawableInfo.BoundsCenter.xyz * instance.WorldScale) + instance.WorldPosition;
+    vec3 localExtent = drawableInfo.BoundsExtent.xyz * abs(instance.WorldScale);
     vec3 extent = abs(Rotate(rotation, vec3(1.0, 0.0, 0.0))) * localExtent.x +
                   abs(Rotate(rotation, vec3(0.0, 1.0, 0.0))) * localExtent.y +
                   abs(Rotate(rotation, vec3(0.0, 0.0, 1.0))) * localExtent.z;

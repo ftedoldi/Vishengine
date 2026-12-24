@@ -8,8 +8,8 @@
 
 #include <entt/entt.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
 
-#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <span>
@@ -21,7 +21,7 @@
  */
 struct WrittenObject {
     /**
-     * \brief From the space of the particles to the one of the vertices of the mesh.
+     * \brief From the space of the particles to the one of the entity, both in meters.
      */
     glm::mat4 ParticleToVertex{1.f};
 
@@ -43,11 +43,15 @@ struct WrittenObject {
     uint32_t BaseVertex{};
 
     /**
-     * \brief Of a rope: half its thickness, in the space of the vertices.
+     * \brief The scale of the entity, which its mesh is drawn with: it is undone in the vertices, or the object would not
+     *  be where its particles are.
+     */
+    glm::vec3 Scale{1.f};
+
+    /**
+     * \brief Of a rope: half its thickness, in meters.
      */
     float Radius{};
-
-    std::array<uint32_t, 3> Padding{};
 };
 
 /**

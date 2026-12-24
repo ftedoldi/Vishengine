@@ -72,7 +72,7 @@ TEST_F(TransformSystemTest, InitComputesTheWholeHierarchy) {
     EXPECT_VEC3_NEAR(World(root).Position, glm::vec3(1.f, 0.f, 0.f), 1e-5f);
     EXPECT_VEC3_NEAR(World(child).Position, glm::vec3(1.f, 0.f, -2.f), 1e-5f);
     EXPECT_VEC3_NEAR(World(grandchild).Position, glm::vec3(1.f, 2.f, -2.f), 1e-5f);
-    EXPECT_FLOAT_EQ(World(grandchild).Scale, 2.f);
+    EXPECT_EQ(World(grandchild).Scale, glm::vec3{2.f});
 }
 
 TEST_F(TransformSystemTest, InitGivesMeshEntitiesTheTransformOfTheirNode) {
@@ -87,7 +87,7 @@ TEST_F(TransformSystemTest, InitGivesMeshEntitiesTheTransformOfTheirNode) {
 TEST_F(TransformSystemTest, InitComputesViewTransforms) {
     const auto camera{SceneTesting::MakeActiveEditorCamera(Registry, {1.f, 2.f, 3.f})};
     System.Init(Registry);
-    EXPECT_TRANSFORM_NEAR(Registry.get<ViewTransform>(camera).Value, World(camera).Invert(), 1e-5f);
+    EXPECT_TRANSFORM_NEAR(Registry.get<ViewTransform>(camera).Value, World(camera).InvertWithoutScale(), 1e-5f);
     EXPECT_VEC3_NEAR(Registry.get<ViewTransform>(camera).Value.TransformPosition({1.f, 2.f, 3.f}), glm::vec3{0.f}, 1e-5f);
 }
 

@@ -194,8 +194,8 @@ TEST_F(ParticleMeshSystemTest, TheClothsShareTheirMaterialButNotTheirMesh) {
 }
 
 TEST_F(ParticleMeshSystemTest, TheVerticesAreDrawnWhereTheParticlesAre) {
-    // Moved, turned and scaled; with another cloth before it in the resource.
-    const Transform transform{{1.f, 2.f, 3.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f}), 2.f};
+    // Moved, turned and stretched; with another cloth before it in the resource.
+    const Transform transform{{1.f, 2.f, 3.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f}), {2.f, 0.5f, 3.f}};
     const auto other{MakeCloth()};
     const auto cloth{MakeCloth(transform)};
     auto particles{MakeParticles({4.f, 5.f, 6.f}, {0.3f, 0.1f, 0.f}, {0.f, -0.2f, 0.4f})};
@@ -208,7 +208,7 @@ TEST_F(ParticleMeshSystemTest, TheVerticesAreDrawnWhereTheParticlesAre) {
     // In the same frame its mesh is where its node is, and that puts each vertex on its particle.
     const auto& world{Registry.get<WorldTransform>(MeshEntityOf(cloth)).Value};
     EXPECT_VEC3_NEAR(world.Position, transform.Position, 1e-6f);
-    EXPECT_FLOAT_EQ(world.Scale, 2.f);
+    EXPECT_EQ(world.Scale, transform.Scale);
     const auto vertices{GeometryOf(cloth).Vertices};
     ASSERT_EQ(vertices.size(), particles.size());
     for (std::size_t i{0}; i < vertices.size(); ++i) {
@@ -498,8 +498,8 @@ std::vector<glm::vec3> MakeWavyParticles(const float time, const uint32_t column
 }
 
 TEST_F(ParticleMeshSystemTest, TheVerticesOfAClothOnTheGpuAreTheOnesOfTheSameClothOnTheCpu) {
-    // Turned, moved and twice as large: the vertices are in the space of the entity.
-    const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f}), 2.f};
+    // Turned, moved and stretched: the vertices are in the space of the entity.
+    const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f}), {2.f, 0.5f, 3.f}};
     const auto onCpu{MakeCloth(transform)};
     const auto onGpu{MakeCloth(transform)};
     const auto before{MakeWavyParticles(0.f)};
@@ -701,7 +701,7 @@ std::vector<glm::vec3> MakeWavyRope(const float time, const uint32_t count) {
 
 TEST_F(ParticleMeshSystemTest, ARopeGetsATubeAroundItsParticles) {
     constexpr Rope description{.Length = 1.f, .Segments = 9, .Radius = 0.05f};
-    const Transform transform{{1.f, 2.f, 3.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f}), 2.f};
+    const Transform transform{{1.f, 2.f, 3.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f}), {2.f, 0.5f, 3.f}};
     const auto rope{MakeRope(transform, description)};
     const auto particles{MakeWavyRope(0.f, 10)};
     AddObject(rope, particles);
@@ -724,7 +724,7 @@ TEST_F(ParticleMeshSystemTest, ARopeGetsATubeAroundItsParticles) {
 }
 
 TEST_F(ParticleMeshSystemTest, TheTubeOfARopeOnTheGpuIsTheOneOfTheSameRopeOnTheCpu) {
-    const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f}), 2.f};
+    const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f}), {2.f, 0.5f, 3.f}};
     constexpr glm::vec3 origin{10.f, -5.f, 3.f};
     // Of different lengths, written by the same call.
     const std::array descriptions{Rope{.Segments = 40, .Radius = 0.03f}, Rope{.Segments = 1, .Radius = 0.f}, Rope{.Segments = 150, .Radius = 0.01f}};

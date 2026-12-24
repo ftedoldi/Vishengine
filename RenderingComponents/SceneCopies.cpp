@@ -95,9 +95,10 @@ void SceneCopies::_writeInstances(const MeshCopies& copies, const GpuBuffer& ins
     for (auto i{0uz}; i < copies.Groups.size(); ++i) {
         const auto& group{copies.Groups[i]};
         for (const auto place : copies.Places.subspan(group.First, group.Count)) {
-            _instances.push_back({.WorldPositionAndScale = glm::vec4{place, group.Scale},
-                                  .WorldRotation = {0.f, 0.f, 0.f, 1.f},
+            _instances.push_back({.WorldPosition = place,
                                   .DrawableID = _drawn[i].DrawableID,
+                                  .WorldRotation = {0.f, 0.f, 0.f, 1.f},
+                                  .WorldScale = glm::vec3{group.Scale},
                                   .HiddenLayers = _drawn[i].HiddenLayers});
         }
     }

@@ -174,7 +174,7 @@ TEST_F(SceneSerializationTest, WritesTheComponentsByName) {
                     "Value": {
                         "Position": [0.0, 5.0, 0.5],
                         "Rotation": [0.0, 0.0, 0.0, 1.0],
-                        "Scale": 1.0
+                        "Scale": [1.0, 1.0, 1.0]
                     }
                 },
                 "Rope": {
@@ -407,11 +407,23 @@ TEST_F(SceneSerializationTest, TwoFieldsThatCrossInTheFileAreSetApart) {
     EXPECT_EQ(LogTesting::Messages(LogLevel::Warning).size(), 1u);
 }
 
-// A model that is a mirrored one gives its nodes a negative scale: a smallest scale would change them.
+TEST_F(SceneSerializationTest, TheScaleHasANumberForEachAxis) {
+    ReadEntity(R"("RelativeTransform": {"Value": {"Scale": [1, 2, 0.5]}})");
+    EXPECT_EQ(TheLoaded<RelativeTransform>().Value.Scale, glm::vec3(1.f, 2.f, 0.5f));
+}
+
+TEST_F(SceneSerializationTest, ANumberInPlaceOfAVectorIsInEveryPlace) {
+    // As the scale was written when it was the same along every axis.
+    ReadEntity(R"("RelativeTransform": {"Value": {"Scale": 2.5}})");
+    EXPECT_EQ(TheLoaded<RelativeTransform>().Value.Scale, glm::vec3{2.5f});
+    EXPECT_TRUE(LogTesting::Messages(LogLevel::Warning).empty());
+}
+
+// The inspector does not make a negative scale, but a file can have one: a smallest scale would change it.
 TEST_F(SceneSerializationTest, AMirroredObjectComesBackTheSame) {
     MakeNamed("Left hand", Transform{glm::vec3{1.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, -0.01f});
     Read(Write());
-    EXPECT_EQ(Loaded.get<const RelativeTransform>(Find("Left hand")).Value.Scale, -0.01f);
+    EXPECT_EQ(Loaded.get<const RelativeTransform>(Find("Left hand")).Value.Scale, glm::vec3{-0.01f});
     EXPECT_TRUE(LogTesting::Messages(LogLevel::Warning).empty());
 }
 

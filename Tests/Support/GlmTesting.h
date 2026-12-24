@@ -118,5 +118,5 @@ testing::AssertionResult Mat4Near(const char* aText, const char* bText, const ch
         const Transform transformB{b};                                             \
         EXPECT_VEC3_NEAR(transformA.Position, transformB.Position, tolerance);     \
         EXPECT_ROTATION_NEAR(transformA.Rotation, transformB.Rotation, tolerance); \
-        EXPECT_NEAR(transformA.Scale, transformB.Scale, tolerance);                \
+        EXPECT_VEC3_NEAR(transformA.Scale, transformB.Scale, tolerance);           \
     } while (false)

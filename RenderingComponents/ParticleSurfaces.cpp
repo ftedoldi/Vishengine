@@ -116,8 +116,7 @@ MaterialAsset MakeLook(const Cloth&) {
     return {.ColorDiffuse = {0.6f, 0.6f, 0.6f, 1.f}, .ColorSpecular = glm::vec3{0.01f}, .IsTwoSided = true};
 }
 
-void MoveVertices(const Cloth& cloth, const std::span<const glm::vec3> particles, const float, const std::span<glm::vec3> vertices,
-                  const std::span<glm::vec3> normals) {
+void MoveVertices(const Cloth& cloth, const std::span<const glm::vec3> particles, const std::span<glm::vec3> vertices, const std::span<glm::vec3> normals) {
     std::ranges::copy(particles, vertices.begin());
     // The direction that the rows and the columns turn around at each vertex, which is +Y for a grid that lies flat as it is made.
     const auto columns{cloth.Segments.x + 1};
@@ -161,7 +160,7 @@ RawMeshData MakeMesh(const Rope& rope) {
                      .Indices = MakeTubeTriangles(CountRings(rope)),
                      .TextureCoords = MakeTubeCoords(rope),
                      .Normals = std::vector<glm::vec3>(CountVertices(rope))};
-    MoveVertices(rope, particles, 1.f, mesh.Vertices, mesh.Normals);
+    MoveVertices(rope, particles, mesh.Vertices, mesh.Normals);
     return mesh;
 }
 
@@ -170,9 +169,8 @@ MaterialAsset MakeLook(const Rope&) {
     return {.ColorDiffuse = {0.42f, 0.29f, 0.15f, 1.f}, .ColorSpecular = glm::vec3{0.01f}};
 }
 
-void MoveVertices(const Rope& rope, const std::span<const glm::vec3> particles, const float metersToMesh, const std::span<glm::vec3> vertices,
-                  const std::span<glm::vec3> normals) {
-    const auto radius{FindDrawnRadius(rope) * metersToMesh};
+void MoveVertices(const Rope& rope, const std::span<const glm::vec3> particles, const std::span<glm::vec3> vertices, const std::span<glm::vec3> normals) {
+    const auto radius{FindDrawnRadius(rope)};
     uint32_t written{0};
     const auto addRing{[&](const Ring& ring) {
         WriteRing(ring, radius, vertices.subspan(written, RingVertices), normals.subspan(written, RingVertices));

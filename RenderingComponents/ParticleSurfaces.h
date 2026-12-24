@@ -48,12 +48,11 @@ namespace VE::ParticleSurfaces {
 /**
  * \brief Finds where the vertices of the mesh of a cloth are.
  * \param cloth The description of the cloth.
- * \param particles Where its particles are, in the space of the mesh.
- * \param metersToMesh How long a meter is in the space of the mesh. Not used.
+ * \param particles Where its particles are.
  * \param vertices Gets the positions of the vertices, as many as the mesh has.
  * \param normals Gets the normals of the vertices, as many as the mesh has.
  */
-void MoveVertices(const Cloth& cloth, std::span<const glm::vec3> particles, float metersToMesh, std::span<glm::vec3> vertices, std::span<glm::vec3> normals);
+void MoveVertices(const Cloth& cloth, std::span<const glm::vec3> particles, std::span<glm::vec3> vertices, std::span<glm::vec3> normals);
 
 #pragma endregion
 
@@ -98,12 +97,11 @@ void MoveVertices(const Cloth& cloth, std::span<const glm::vec3> particles, floa
 /**
  * \brief Finds where the vertices of the tube around a rope are.
  * \param rope The description of the rope.
- * \param particles Where its particles are, in the space of the mesh.
- * \param metersToMesh How long a meter is in the space of the mesh.
+ * \param particles Where its particles are, in meters.
  * \param vertices Gets the positions of the vertices, as many as the mesh has.
  * \param normals Gets the normals of the vertices, as many as the mesh has.
  */
-void MoveVertices(const Rope& rope, std::span<const glm::vec3> particles, float metersToMesh, std::span<glm::vec3> vertices, std::span<glm::vec3> normals);
+void MoveVertices(const Rope& rope, std::span<const glm::vec3> particles, std::span<glm::vec3> vertices, std::span<glm::vec3> normals);
 
 #pragma endregion
 

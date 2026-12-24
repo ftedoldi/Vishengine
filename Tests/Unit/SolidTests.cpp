@@ -155,10 +155,23 @@ TEST(Solid, AMeshHasNoInsideSoAPointIsAlwaysOutOfIt) {
 
 TEST(Solid, AParticleThatWentThroughAMeshIsOnTheSideItCameFrom) {
     const auto floor{MakeFloor()};
-    const Solid mesh{.Shape = SolidMesh{.Scale = 2.f, .Triangles = &floor}, .Position = {0.f, 1.f, 0.f}};
+    const Solid mesh{.Shape = SolidMesh{.Scale = glm::vec3{2.f}, .Triangles = &floor}, .Position = {0.f, 1.f, 0.f}};
     const auto through{FindContact(mesh, {0.2f, 1.1f, 0.3f}, {0.2f, 0.95f, 0.3f}, 0.02f)};
     EXPECT_VEC3_NEAR(through.WayOut, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
     EXPECT_NEAR(through.Distance, -0.05f, 1e-6f);
+}
+
+TEST(Solid, AMeshCanBeStretched) {
+    const auto floor{MakeFloor()};
+    // 6 m along X, 1 m along Z, turned by a quarter around Y: 6 m along Z.
+    const Solid mesh{.Shape = SolidMesh{.Scale = {3.f, 1.f, 0.5f}, .Triangles = &floor},
+                     .Position = {0.f, 1.f, 0.f},
+                     .Rotation = glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f})};
+    EXPECT_NEAR(FindSurfaceDistance(mesh, {0.f, 1.5f, 2.9f}).Distance, 0.5f, 1e-5f);
+    const auto beside{FindSurfaceDistance(mesh, {2.5f, 1.f, 0.f})};
+    EXPECT_NEAR(beside.Distance, 2.f, 1e-5f);
+    EXPECT_VEC3_NEAR(beside.WayOut, glm::vec3(1.f, 0.f, 0.f), 1e-5f);
+    EXPECT_NEAR(FindReach(mesh), glm::length(glm::vec2{3.f, 0.5f}), 1e-5f);
 }
 
 TEST(Solid, AMeshIsLookedForOnlyAsFarAsTheParticleWentAndItsRadius) {

@@ -190,7 +190,7 @@ TEST_F(ShadowCascadeSystemTest, OnlyTheDirectionOfTheLightCounts) {
     Place(Light, Transform{{30.f, 40.f, 50.f}, rotation, 7.f});
     Update();
     EXPECT_TRANSFORM_NEAR(Registry.get<ViewTransform>(Cascades[2]).Value, before, 1e-4f);
-    EXPECT_FLOAT_EQ(Registry.get<ViewTransform>(Cascades[2]).Value.Scale, 1.f);
+    EXPECT_EQ(Registry.get<ViewTransform>(Cascades[2]).Value.Scale, glm::vec3{1.f});
 }
 
 TEST(ShadowCascadeSystem, WorksWithoutLightsAndCameras) {

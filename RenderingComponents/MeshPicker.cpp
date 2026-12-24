@@ -69,6 +69,6 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
     }
 
     const auto viewPosition{glm::inverse(projectionMatrix) * glm::vec4{position, pixel.Depth, 1.f}};
-    const glm::vec3 point{viewTransform.Invert().TransformPosition(glm::vec3{viewPosition} / viewPosition.w)};
+    const glm::vec3 point{viewTransform.InvertWithoutScale().TransformPosition(glm::vec3{viewPosition} / viewPosition.w)};
     return RaycastHit{scene.GetInstanceEntity(pixel.Identifier - 1), glm::length(glm::vec3{viewPosition} / viewPosition.w), point};
 }

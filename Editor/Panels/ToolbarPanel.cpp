@@ -45,8 +45,8 @@ void ToolbarPanel::Draw(entt::dispatcher& dispatcher, entt::registry& registry) 
         operation = ImGuizmo::ROTATE;
     }
     ImGui::SameLine();
-    if (IconButton("##Scale", Icon::Scale, "Scale (R)", operation == ImGuizmo::SCALEU)) {
-        operation = ImGuizmo::SCALEU;
+    if (IconButton("##Scale", Icon::Scale, "Scale (R)", operation == ImGuizmo::SCALE)) {
+        operation = ImGuizmo::SCALE;
     }
 
     VerticalSeparator();

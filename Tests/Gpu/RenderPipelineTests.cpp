@@ -278,6 +278,32 @@ TEST_F(RenderPipelineTest, AppliesPositionRotationAndScale) {
     EXPECT_TRUE(IsBackground(image.At(16, 16)));
 }
 
+TEST_F(RenderPipelineTest, AScaleOfItsOwnAlongEachAxisStretchesAMesh) {
+    AddAmbientLight();
+    // The view is 8 units wide and high there: 6 units by 2.
+    AddInstance(MakeQuadMesh(Red), Transform{{0.f, 0.f, -4.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, {3.f, 1.f, 5.f}});
+    const auto image{Render()};
+    EXPECT_EQ(image.At(10, 32), (Pixel{255, 0, 0, 255}));
+    EXPECT_EQ(image.At(54, 38), (Pixel{255, 0, 0, 255}));
+    EXPECT_TRUE(IsBackground(image.At(5, 32)));
+    EXPECT_TRUE(IsBackground(image.At(32, 42)));
+}
+
+TEST_F(RenderPipelineTest, TheNormalsOfAStretchedMeshAreTheOnesOfItsSurface) {
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
+    // A slope of 45 degrees. Twice as high, it faces the light more: 2 along Z for each 1 along Y.
+    const auto normal{glm::normalize(glm::vec3{0.f, 1.f, 1.f})};
+    const auto slope{MakeDrawable(RawMeshData{.Vertices = {{-1.f, -1.f, 1.f}, {1.f, -1.f, 1.f}, {1.f, 1.f, -1.f}, {-1.f, 1.f, -1.f}},
+                                              .Indices = {0, 1, 2, 0, 2, 3},
+                                              .TextureCoords = std::vector<glm::vec2>(4),
+                                              .Normals = std::vector(4, normal)},
+                                  White)};
+    const auto entity{AddInstance(slope, Transform{{0.f, 0.f, -4.f}})};
+    EXPECT_NEAR(Render().Center().R, PixelOf(1.f / std::sqrt(2.f)), 2);
+    Registry.patch<WorldTransform>(entity, [](WorldTransform& transform) { transform.Value.Scale = {1.f, 2.f, 1.f}; });
+    EXPECT_NEAR(Render().Center().R, PixelOf(2.f / std::sqrt(5.f)), 2);
+}
+
 TEST_F(RenderPipelineTest, BackFacesAreNotDrawn) {
     AddAmbientLight();
     AddInstance(MakeQuadMesh(Red), Transform{{0.f, 0.f, -2.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})});

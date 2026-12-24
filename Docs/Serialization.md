@@ -41,7 +41,7 @@ Shortened:
 
 Components and fields are there by name, so a file can be read and corrected by hand, and outlives the changes of the
 code: a new field takes its default, and one that is gone is skipped. The `Id` is only a number that the other entities
-of the file refer to.
+of the file refer to. One number in place of a vector is that number in every place: `"Scale": 2`.
 
 A scene that is saved, opened and saved again gives the same file. The entities are in the order of the hierarchy, and
 the components in the order of their names, so git shows only what really changed.

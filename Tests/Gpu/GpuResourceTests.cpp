@@ -822,7 +822,7 @@ protected:
     }
 
     [[nodiscard]] LineBatch BeginBatch(const glm::vec3 color = {0.f, 1.f, 0.f}) const {
-        return Lines->BeginBatch(Camera.Invert(), glm::perspective(glm::radians(90.f), 1.f, 0.1f, 100.f), color);
+        return Lines->BeginBatch(Camera.InvertWithoutScale(), glm::perspective(glm::radians(90.f), 1.f, 0.1f, 100.f), color);
     }
 
     [[nodiscard]] PixelImage Image() const { return ReadPixels(Target->GetColorImage()); }
@@ -899,7 +899,7 @@ protected:
                 .ParticleColor = {0.f, 1.f, 0.f}};
     }
 
-    void Draw(const ParticleLines& lines) const { Drawer->Draw(lines, Camera.Invert(), glm::perspective(glm::radians(90.f), 1.f, 0.1f, 100.f)); }
+    void Draw(const ParticleLines& lines) const { Drawer->Draw(lines, Camera.InvertWithoutScale(), glm::perspective(glm::radians(90.f), 1.f, 0.1f, 100.f)); }
 
     [[nodiscard]] int Count(const Pixel& color) const {
         return Image().Count([&](const Pixel& pixel) { return pixel == color; });

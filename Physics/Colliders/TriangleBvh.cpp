@@ -73,10 +73,11 @@ TriangleBvh::TriangleBvh(const std::span<const glm::vec3> vertices, const std::s
     }
 }
 
-std::optional<SurfacePoint> TriangleBvh::FindClosest(const glm::vec3 point, const float maxDistance) const {
+std::optional<SurfacePoint> TriangleBvh::FindClosest(const glm::vec3 point, const float maxDistance, const glm::vec3 scale) const {
     if (_nodes.empty()) {
         return std::nullopt;
     }
+    const auto findSquaredDistance{[&](const BvhNode& node) { return Math::FindSquaredDistanceToBox(point, node.Lower * scale, node.Upper * scale); }};
     auto nearestSquared{maxDistance * maxDistance};
     std::optional<SurfacePoint> closest{};
     std::array<uint32_t, VE::Collider::BvhStackSize> stack{};
@@ -85,15 +86,15 @@ std::optional<SurfacePoint> TriangleBvh::FindClosest(const glm::vec3 point, cons
     while (stackSize > 0) {
         const auto index{stack[--stackSize]};
         const auto& node{_nodes[index]};
-        if (Math::FindSquaredDistanceToBox(point, node.Lower, node.Upper) >= nearestSquared) {
+        if (findSquaredDistance(node) >= nearestSquared) {
             continue;
         }
         if (node.Count > 0.f) {
             const auto first{static_cast<uint32_t>(node.First)};
             for (auto triangle{first}; triangle < first + static_cast<uint32_t>(node.Count); ++triangle) {
-                const glm::vec3 a{_vertices[triangle * 3]};
-                const glm::vec3 b{_vertices[triangle * 3 + 1]};
-                const glm::vec3 c{_vertices[triangle * 3 + 2]};
+                const glm::vec3 a{glm::vec3{_vertices[triangle * 3]} * scale};
+                const glm::vec3 b{glm::vec3{_vertices[triangle * 3 + 1]} * scale};
+                const glm::vec3 c{glm::vec3{_vertices[triangle * 3 + 2]} * scale};
                 const auto onTriangle{Math::FindClosestPointOnTriangle(point, a, b, c)};
                 const auto offset{point - onTriangle};
                 if (const auto squared{glm::dot(offset, offset)}; squared < nearestSquared) {
@@ -106,8 +107,8 @@ std::optional<SurfacePoint> TriangleBvh::FindClosest(const glm::vec3 point, cons
         // The nearer child last, so that it is searched first: the other one is then often skipped.
         const auto left{index + 1};
         const auto right{static_cast<uint32_t>(node.First)};
-        const auto leftSquared{Math::FindSquaredDistanceToBox(point, _nodes[left].Lower, _nodes[left].Upper)};
-        const auto rightSquared{Math::FindSquaredDistanceToBox(point, _nodes[right].Lower, _nodes[right].Upper)};
+        const auto leftSquared{findSquaredDistance(_nodes[left])};
+        const auto rightSquared{findSquaredDistance(_nodes[right])};
         if (stackSize + 2 > VE::Collider::BvhStackSize) {
             continue;
         }

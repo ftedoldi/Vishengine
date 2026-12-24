@@ -156,7 +156,7 @@ TEST_F(OctreeTest, RootIsTheCubeThatFitsTheScene) {
 
 TEST_F(OctreeTest, RootTakesTheWorldTransformIntoAccount) {
     const auto entity{MakeBox({5.f, 0.f, 0.f}, 1.f)};
-    Registry.get<WorldTransform>(entity).Value.Scale = 3.f;
+    Registry.get<WorldTransform>(entity).Value.Scale = glm::vec3{3.f};
     Tree.Init(Registry, 6);
     EXPECT_VEC3_NEAR(Tree.GetRootNode()->Center, glm::vec3(5.f, 0.f, 0.f), 1e-4f);
     EXPECT_NEAR(Tree.GetRootNode()->HalfWidth, 3.f, 1e-4f);
@@ -503,11 +503,11 @@ TEST_F(OctreeTest, AnEntityThatGrowsMovesToALargerNode) {
     }
     Tree.Init(Registry, 8);
     const float before{NodeOf(entities[50]).HalfWidth};
-    Registry.get<WorldTransform>(entities[50]).Value.Scale = 50.f;
+    Registry.get<WorldTransform>(entities[50]).Value.Scale = glm::vec3{50.f};
     Tree.Update(entities[50], Registry);
     EXPECT_GE(NodeOf(entities[50]).HalfWidth, 25.f);
     ExpectConsistent(entities);
-    Registry.get<WorldTransform>(entities[50]).Value.Scale = 1.f;
+    Registry.get<WorldTransform>(entities[50]).Value.Scale = glm::vec3{1.f};
     Tree.Update(entities[50], Registry);
     EXPECT_LE(NodeOf(entities[50]).HalfWidth, before * 2.f);
     ExpectConsistent(entities);
@@ -722,7 +722,7 @@ TEST_P(OctreeQueries, MatchATestOfEveryEntityAfterManyChanges) {
                 Move(entities[index], glm::vec3{position(random), position(random), position(random)} * 20.f);
                 break;
             case 3:
-                Registry.get<WorldTransform>(entities[index]).Value.Scale = std::exp(logSize(random) * 0.5f);
+                Registry.get<WorldTransform>(entities[index]).Value.Scale = glm::vec3{std::exp(logSize(random) * 0.5f)};
                 Tree.Update(entities[index], Registry);
                 break;
             default:

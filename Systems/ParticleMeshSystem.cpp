@@ -15,6 +15,7 @@
 #include "Shaders/GlslShaders/Particles/RopeConstants.h"
 
 #include <glm/common.hpp>
+#include <glm/geometric.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
@@ -30,11 +31,21 @@ void RemoveMesh(entt::registry& registry, const entt::entity entity) {
     registry.remove<ParticleMesh>(entity);
 }
 
+// The particles are in meters, whatever the scale of the entity, which its mesh is drawn with: what it does is undone in the vertices.
+void UndoScale(const glm::vec3 scale, const std::span<glm::vec3> vertices, const std::span<glm::vec3> normals) {
+    for (auto& vertex : vertices) {
+        vertex /= scale;
+    }
+    for (auto& normal : normals) {
+        normal = glm::normalize(normal * scale);
+    }
+}
+
 #pragma region What the shaders read of an object
 
-void Describe(WrittenObject& object, const Cloth& cloth, const float) { object.Columns = cloth.Segments.x + 1; }
+void Describe(WrittenObject& object, const Cloth& cloth) { object.Columns = cloth.Segments.x + 1; }
 
-void Describe(WrittenObject& object, const Rope& rope, const float metersToMesh) { object.Radius = VE::ParticleSurfaces::FindDrawnRadius(rope) * metersToMesh; }
+void Describe(WrittenObject& object, const Rope& rope) { object.Radius = VE::ParticleSurfaces::FindDrawnRadius(rope); }
 
 // A cloth has an invocation for each vertex, a rope one for each vertex of a ring.
 uint32_t CountInvocations(const Cloth& cloth) { return VE::ParticleSurfaces::CountParticles(cloth); }
@@ -121,13 +132,15 @@ void ParticleMeshSystem::_move(entt::registry& registry, const DrawnParticles& d
         return;
     }
     // The mesh is drawn where its node is: the vertices are in the space of the entity.
-    const auto worldToEntity{TransformUtils::ComputeWorldTransform(registry, object.Entity).Invert()};
+    const auto world{TransformUtils::ComputeWorldTransform(registry, object.Entity)};
+    const auto toEntity{world.InvertWithoutScale()};
     _particles.resize(object.Count);
     std::ranges::transform(std::span{drawn.Positions}.subspan(object.First, object.Count), _particles.begin(),
-                           [&](const glm::vec3 position) { return worldToEntity.TransformPosition(position); });
+                           [&](const glm::vec3 position) { return toEntity.TransformPosition(position); });
     _vertices.resize(mesh->VertexCount);
     _normals.resize(mesh->VertexCount);
-    VE::ParticleSurfaces::MoveVertices(description, _particles, worldToEntity.Scale, _vertices, _normals);
+    VE::ParticleSurfaces::MoveVertices(description, _particles, _vertices, _normals);
+    UndoScale(world.Scale, _vertices, _normals);
     _meshes.Update(mesh->Shape, _vertices, _normals);
     // What the editor selects and frames it by.
     registry.emplace_or_replace<BoundingBox>(object.Entity, _meshes.Get(mesh->Shape)->Bounds);
@@ -152,9 +165,13 @@ void ParticleMeshSystem::_moveEffects(entt::registry& registry, const View& obje
         if (!mesh) {
             continue;
         }
-        const auto worldToEntity{TransformUtils::ComputeWorldTransform(registry, entity).Invert()};
-        WrittenObject object{.ParticleToVertex = worldToEntity.ToMatrix() * originToWorld, .FirstParticle = first, .ParticleCount = count, .BaseVertex = mesh->BaseVertex};
-        Describe(object, description, worldToEntity.Scale);
+        const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
+        WrittenObject object{.ParticleToVertex = world.InvertWithoutScale().ToMatrix() * originToWorld,
+                             .FirstParticle = first,
+                             .ParticleCount = count,
+                             .BaseVertex = mesh->BaseVertex,
+                             .Scale = world.Scale};
+        Describe(object, description);
         _effects.push_back(object);
         _effectEntities.push_back(entity);
         invocationCount = std::max(invocationCount, CountInvocations(description));

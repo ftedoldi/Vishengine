@@ -16,6 +16,7 @@ Browser** (the folder `Assets/`). Panels can be closed and moved; *View > Reset 
 | Pan, zoom | Middle mouse button, wheel |
 | Select | Click in the viewport or in the Hierarchy |
 | Move, rotate, scale | W, E, R (T: along the world or along the entity) |
+| Scale and keep the proportions | R, and drag the middle of the handles |
 | Snap while moving | Hold Ctrl |
 | Delete, clear the selection | Del, Esc |
 | Create an entity | The **+** of the Hierarchy, or right click in it |

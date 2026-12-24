@@ -294,7 +294,7 @@ TEST_F(ScenePanelTest, KeyboardShortcutsChooseTheGizmo) {
     Gui.PressKey(ImGuiKey_E);
     EXPECT_EQ(State.GizmoOperation, ImGuizmo::ROTATE);
     Gui.PressKey(ImGuiKey_R);
-    EXPECT_EQ(State.GizmoOperation, ImGuizmo::SCALEU);
+    EXPECT_EQ(State.GizmoOperation, ImGuizmo::SCALE);
     Gui.PressKey(ImGuiKey_W);
     EXPECT_EQ(State.GizmoOperation, ImGuizmo::TRANSLATE);
     Gui.PressKey(ImGuiKey_T);
@@ -379,6 +379,28 @@ TEST_F(ScenePanelTest, TheGizmoSnapsWhileCtrlIsHeld) {
     EXPECT_NEAR(Registry.get<RelativeTransform>(entity).Value.Position.x, 3.f, 1e-3f);
 }
 
+TEST_F(ScenePanelTest, TheGizmoScalesAlongAnAxisOrAlongAll) {
+    // Not on the axes of the camera, where the gizmo cannot tell which handle the mouse is on. A unit is 25 pixels there.
+    const auto entity{MakeSelected({2.f, -3.f, -10.f})};
+    State.GizmoOperation = ImGuizmo::SCALE;
+    Gui.Frame(3);
+    const ImVec2 middle{ViewportCenter().x + 50.f, ViewportCenter().y + 75.f};
+    Drag(ImVec2{middle.x + GizmoArrow, middle.y}, ImVec2{middle.x + GizmoArrow + 30.f, middle.y});
+    const auto stretched{Registry.get<RelativeTransform>(entity).Value.Scale};
+    EXPECT_GT(stretched.x, 1.2f);
+    EXPECT_NEAR(stretched.y, 1.f, 1e-3f);
+    EXPECT_NEAR(stretched.z, 1.f, 1e-3f);
+
+    // Its middle keeps the proportions.
+    UpdateTransforms();
+    Gui.Frame(3);
+    Drag(middle, ImVec2{middle.x + 60.f, middle.y});
+    const auto scaled{Registry.get<RelativeTransform>(entity).Value.Scale};
+    EXPECT_GT(scaled.y, 1.1f);
+    EXPECT_NEAR(scaled.x / scaled.y, stretched.x / stretched.y, 1e-2f);
+    EXPECT_NEAR(scaled.z, scaled.y, 1e-3f);
+}
+
 TEST_F(ScenePanelTest, TheGizmoTakesTheParentIntoAccount) {
     const auto parent{SceneTesting::MakeNode(Registry, Transform{{0.f, 0.f, -10.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f}), 2.f})};
     const auto child{MakeSelected({0.f, 0.f, 0.f}, parent)};
@@ -388,7 +410,7 @@ TEST_F(ScenePanelTest, TheGizmoTakesTheParentIntoAccount) {
     UpdateTransforms();
     EXPECT_NEAR(Registry.get<WorldTransform>(child).Value.Position.x, 4.f, 0.5f);
     EXPECT_NEAR(Registry.get<WorldTransform>(child).Value.Position.z, -10.f, 1e-2f);
-    EXPECT_NEAR(Registry.get<RelativeTransform>(child).Value.Scale, 1.f, 1e-3f);
+    EXPECT_VEC3_NEAR(Registry.get<RelativeTransform>(child).Value.Scale, glm::vec3(1.f), 1e-3f);
     EXPECT_VEC3_NEAR(Registry.get<WorldTransform>(parent).Value.Position, glm::vec3(0.f, 0.f, -10.f), 1e-5f);
 }
 

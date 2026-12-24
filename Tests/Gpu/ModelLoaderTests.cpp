@@ -141,7 +141,7 @@ TEST_F(DefaultSceneTest, NodesHaveEverythingTheSystemsNeed) {
 
 TEST_F(DefaultSceneTest, TransformsBoundsAndGeometry) {
     EXPECT_VEC3_NEAR(Relative("Cube").Position, glm::vec3(0.f, -0.5f, -10.f), 1e-5f);
-    EXPECT_FLOAT_EQ(Relative("Cube").Scale, 1.f);
+    EXPECT_VEC3_NEAR(Relative("Cube").Scale, glm::vec3(1.f), 1e-6f);
     const auto& box{Registry.get<BoundingBox>(Find("Cube")).Box};
     EXPECT_VEC3_NEAR(box.Min, glm::vec3{-1.f}, 1e-5f);
     EXPECT_VEC3_NEAR(box.Max, glm::vec3{1.f}, 1e-5f);
@@ -203,7 +203,7 @@ TEST_F(ModelLoaderTest, NodesWithoutMeshesAreFoldedIntoTheirDescendants) {
                                     {"name": "Quad", "mesh": 0, "translation": [0, 1, 0]})"}));
     EXPECT_TRUE(Registry.get<Relationship>(Find("Quad")).Parent == entt::null);
     EXPECT_VEC3_NEAR(Relative("Quad").Position, glm::vec3(10.f, 2.f, 0.f), 1e-4f);
-    EXPECT_NEAR(Relative("Quad").Scale, 2.f, 1e-4f);
+    EXPECT_VEC3_NEAR(Relative("Quad").Scale, glm::vec3(2.f), 1e-4f);
     EXPECT_EQ(Registry.view<Name>().size(), 1u);
 }
 
@@ -223,24 +223,23 @@ TEST_F(ModelLoaderTest, ImportsRotations) {
     EXPECT_ROTATION_NEAR(Relative("Quad").Rotation, glm::angleAxis(glm::radians(90.f), glm::vec3(0.f, 1.f, 0.f)), 1e-4f);
 }
 
-// The scale of an entity is one number: what a node is stretched by is in its mesh.
 TEST_F(ModelLoaderTest, AStretchedNodeIsAsLargeAsInItsFile) {
     ASSERT_TRUE(Import({.Nodes = R"({"name": "Plain", "mesh": 0}, {"name": "Stretched", "mesh": 0, "scale": [1, 2, 3]},
                                     {"name": "Twice as large", "mesh": 0, "scale": [2, 4, 6]}, {"name": "Large", "mesh": 0, "scale": [2, 2, 2]})",
                         .RootNodes = "0, 1, 2, 3"}));
-    EXPECT_NEAR(Relative("Stretched").Scale, 2.f, 1e-4f);
+    EXPECT_VEC3_NEAR(Relative("Stretched").Scale, glm::vec3(1.f, 2.f, 3.f), 1e-4f);
     const auto plain{Assets->Meshes.Read(MeshOf("Plain"))};
     const auto stretched{Assets->Meshes.Read(MeshOf("Stretched"))};
     ASSERT_EQ(stretched.Vertices.size(), plain.Vertices.size());
     for (auto i{0uz}; i < plain.Vertices.size(); ++i) {
         EXPECT_VEC3_NEAR(Relative("Stretched").TransformPosition(stretched.Vertices[i]), plain.Vertices[i] * glm::vec3(1.f, 2.f, 3.f), 1e-4f);
-        EXPECT_VEC3_NEAR(stretched.Normals[i], plain.Normals[i], 1e-5f) << "along an axis: it stays";
     }
-    EXPECT_EQ(MeshOf("Twice as large"), MeshOf("Stretched")) << "of the same proportions";
-    EXPECT_EQ(MeshOf("Large"), MeshOf("Plain"));
-    EXPECT_EQ(Assets->Meshes.GetCount(), 2u);
+    for (const auto* const name : {"Stretched", "Twice as large", "Large"}) {
+        EXPECT_EQ(MeshOf(name), MeshOf("Plain")) << name;
+    }
 }
 
+// No transform skews: what is turned in a stretched node has the skew in its mesh.
 TEST_F(ModelLoaderTest, WhatIsUnderAStretchedNodeIsStretchedToo) {
     // Turned by 90 degrees around Z: its X is the Y of the parent, which is three times as long.
     ASSERT_TRUE(Import({.Nodes = R"({"name": "Parent", "mesh": 0, "scale": [1, 3, 1], "children": [1]},
@@ -263,7 +262,7 @@ TEST_F(ModelLoaderTest, AMirroredNodeKeepsItsFrontOutside) {
     const auto plain{Assets->Meshes.Read(MeshOf("Plain"))};
     const auto mirrored{Assets->Meshes.Read(MeshOf("Mirrored"))};
     const auto transform{Relative("Mirrored")};
-    EXPECT_GT(transform.Scale, 0.f);
+    EXPECT_TRUE(glm::all(glm::greaterThan(transform.Scale, glm::vec3{0.f})));
     ASSERT_EQ(mirrored.Vertices.size(), plain.Vertices.size());
     for (auto i{0uz}; i < plain.Vertices.size(); ++i) {
         EXPECT_VEC3_NEAR(transform.TransformPosition(mirrored.Vertices[i]), plain.Vertices[i] * glm::vec3(-1.f, 1.f, 1.f), 1e-5f);

@@ -1863,7 +1863,7 @@ TEST_P(GpuSolids, ASphereRestsOnAMeshAndFallsPastItsEdge) {
     Begin({});
     const auto square{MakeSquareMesh()};
     OnBoth([&](auto& solver) {
-        solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = 1.f, .Triangles = &square}, .Position = {0.f, 1.f, 0.f}}});
+        solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = glm::vec3{1.f}, .Triangles = &square}, .Position = {0.f, 1.f, 0.f}}});
         const std::vector positions{glm::vec3{0.3f, 2.f, -0.4f}, glm::vec3{1.5f, 2.f, 0.f}};
         static_cast<void>(solver.AddParticles(positions, std::vector<float>(2, 1.f), {.Radius = 0.1f}));
     });
@@ -1878,7 +1878,7 @@ TEST_P(GpuSolids, AMeshHasTwoSidesAndWhatGoesThroughATriangleIsTakenBack) {
     Begin(WithoutGravity);
     const auto square{MakeSquareMesh()};
     OnBoth([&](auto& solver) {
-        solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = 1.f, .Triangles = &square}, .Position = glm::vec3{0.f}}});
+        solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = glm::vec3{1.f}, .Triangles = &square}, .Position = glm::vec3{0.f}}});
         // From above and from below at 3 m/s, and one of 2 cm at 60 m/s: 10 cm in a substep, from one side to beyond the other.
         const std::vector positions{glm::vec3{0.2f, 1.f, 0.f}, glm::vec3{-0.2f, -1.f, 0.f}};
         const auto slow{solver.AddParticles(positions, std::vector<float>(2, 1.f), {.Radius = 0.1f})};
@@ -1901,11 +1901,12 @@ TEST_P(GpuSolids, MeshesAreWhereTheirSolidsAreAsLargeAsTheySayAndCarryWhatLiesOn
     Begin({.Friction = 0.5f});
     const auto square{MakeSquareMesh()};
     const auto hills{MakeHillsMesh()};
-    // The square twice as large, tilted and away; the same square as a lift; and the hills, far from both.
+    // The square twice as large, tilted and away; the same square as a lift; and the hills, stretched, far from both.
     const auto tilt{glm::angleAxis(glm::radians(20.f), glm::vec3{0.f, 0.f, 1.f})};
-    const Solid slope{.Shape = SolidMesh{.Scale = 2.f, .Triangles = &square}, .Position = {10.f, 0.f, 0.f}, .Rotation = tilt};
-    Solid lift{.Shape = SolidMesh{.Scale = 1.f, .Triangles = &square}, .Position = glm::vec3{0.f}};
-    const Solid ground{.Shape = SolidMesh{.Scale = 1.f, .Triangles = &hills}, .Position = {-20.f, 0.f, 0.f}};
+    const Solid slope{.Shape = SolidMesh{.Scale = glm::vec3{2.f}, .Triangles = &square}, .Position = {10.f, 0.f, 0.f}, .Rotation = tilt};
+    Solid lift{.Shape = SolidMesh{.Scale = glm::vec3{1.f}, .Triangles = &square}, .Position = glm::vec3{0.f}};
+    constexpr glm::vec3 groundScale{1.2f, 0.7f, 1.5f};
+    const Solid ground{.Shape = SolidMesh{.Scale = groundScale, .Triangles = &hills}, .Position = {-20.f, 0.f, 0.f}};
     OnBoth([&](auto& solver) {
         solver.SetSolids(std::vector{slope, lift, ground});
         std::vector positions{glm::vec3{10.f, 0.f, 0.f} + tilt * glm::vec3{1.5f, 0.3f, 0.f}, glm::vec3{0.f, 0.1f, 0.f}};
@@ -1932,7 +1933,7 @@ TEST_P(GpuSolids, MeshesAreWhereTheirSolidsAreAsLargeAsTheySayAndCarryWhatLiesOn
     // On the hills, none under them: each a radius from the surface, or more.
     for (uint32_t i{0}; i < 100; ++i) {
         const auto ball{positions[First + 2 + i] + glm::vec3{20.f, 0.f, 0.f}};
-        const auto nearest{hills.FindClosest(ball, 10.f)};
+        const auto nearest{hills.FindClosest(ball, 10.f, groundScale)};
         ASSERT_TRUE(nearest);
         ASSERT_GT(nearest->Distance, 0.1f - 2e-3f) << "ball " << i;
         ASSERT_GT(ball.y, nearest->Point.y) << "ball " << i << " is over them";

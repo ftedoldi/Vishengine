@@ -7,8 +7,8 @@
 // another.
 // A plane: normal and distance (stays where dot(normal, position) + distance >= radius); then its speed along the normal at a
 // position: dot(xyz, position) + w.
-// A solid: center and kind; rotation; half sides, or radius in x and half axis in y for a capsule, scale in x and tree root in
-// y for a mesh; velocity; angular velocity.
+// A solid: center and kind; rotation; half sides, or radius in x and half axis in y for a capsule, scale in xyz and tree root in
+// w for a mesh; velocity; angular velocity.
 layout (std430, binding = ParticleColliderBinding) readonly buffer Colliders { vec4 colliders[]; };
 
 // The trees of the meshes one after the other, as TriangleBvh: two vec4 for each node (lower corner + First, upper corner +
@@ -85,8 +85,8 @@ float SquaredDistanceToBox(const vec3 point, const vec3 lower, const vec3 upper)
     return dot(outside, outside);
 }
 
-// As TriangleBvh::FindClosest(), in the space of the mesh. root: the first node of its tree.
-bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance, out vec3 closest, out vec3 triangleNormal) {
+// As TriangleBvh::FindClosest(), in the space of the scaled mesh. root: the first node of its tree.
+bool FindClosestOnMesh(const int root, const vec3 scale, const vec3 point, const float maxDistance, out vec3 closest, out vec3 triangleNormal) {
     float nearestSquared = maxDistance * maxDistance;
     bool isFound = false;
     int stack[BvhStackSize];
@@ -96,15 +96,15 @@ bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance
         const int index = stack[--stackSize];
         const vec4 lowerAndFirst = meshNodes[2 * index];
         const vec4 upperAndCount = meshNodes[2 * index + 1];
-        if (SquaredDistanceToBox(point, lowerAndFirst.xyz, upperAndCount.xyz) >= nearestSquared) {
+        if (SquaredDistanceToBox(point, lowerAndFirst.xyz * scale, upperAndCount.xyz * scale) >= nearestSquared) {
             continue;
         }
         if (upperAndCount.w > 0.0) {
             const int first = int(lowerAndFirst.w);
             for (int triangle = first; triangle < first + int(upperAndCount.w); ++triangle) {
-                const vec3 a = meshVertices[3 * triangle].xyz;
-                const vec3 b = meshVertices[3 * triangle + 1].xyz;
-                const vec3 c = meshVertices[3 * triangle + 2].xyz;
+                const vec3 a = meshVertices[3 * triangle].xyz * scale;
+                const vec3 b = meshVertices[3 * triangle + 1].xyz * scale;
+                const vec3 c = meshVertices[3 * triangle + 2].xyz * scale;
                 const vec3 onTriangle = ClosestPointOnTriangle(point, a, b, c);
                 const vec3 offset = point - onTriangle;
                 const float squared = dot(offset, offset);
@@ -120,8 +120,8 @@ bool FindClosestOnMesh(const int root, const vec3 point, const float maxDistance
         // The nearer child last, so that it is searched first.
         const int left = index + 1;
         const int right = int(lowerAndFirst.w);
-        const float leftSquared = SquaredDistanceToBox(point, meshNodes[2 * left].xyz, meshNodes[2 * left + 1].xyz);
-        const float rightSquared = SquaredDistanceToBox(point, meshNodes[2 * right].xyz, meshNodes[2 * right + 1].xyz);
+        const float leftSquared = SquaredDistanceToBox(point, meshNodes[2 * left].xyz * scale, meshNodes[2 * left + 1].xyz * scale);
+        const float rightSquared = SquaredDistanceToBox(point, meshNodes[2 * right].xyz * scale, meshNodes[2 * right + 1].xyz * scale);
         if (stackSize + 2 > int(BvhStackSize)) {
             continue;
         }
@@ -177,15 +177,15 @@ vec4 FindContact(const uint solid, const vec3 from, const vec3 to, const float r
         return FindSurfaceDistance(solid, to);
     }
     const vec4 rotation = colliders[solid + 1];
-    const float scale = colliders[solid + 2].x;
-    // In the space of the mesh.
-    const vec3 local = Rotate(vec4(-rotation.xyz, rotation.w), from - colliders[solid].xyz) / scale;
+    // In the space of the mesh, as large as it is.
+    const vec4 scaleAndRoot = colliders[solid + 2];
+    const vec3 local = Rotate(vec4(-rotation.xyz, rotation.w), from - colliders[solid].xyz);
     vec3 closest;
     vec3 triangleNormal;
-    if (!FindClosestOnMesh(int(colliders[solid + 2].y), local, (length(to - from) + radius) / scale, closest, triangleNormal)) {
+    if (!FindClosestOnMesh(int(scaleAndRoot.w), scaleAndRoot.xyz, local, length(to - from) + radius, closest, triangleNormal)) {
         return vec4(0.0, 1.0, 0.0, NothingNear);
     }
-    const vec3 onTheMesh = colliders[solid].xyz + Rotate(rotation, closest * scale);
+    const vec3 onTheMesh = colliders[solid].xyz + Rotate(rotation, closest);
     const vec3 away = from - onTheMesh;
     const float distanceAway = length(away);
     // It was on the surface: no side to tell, so the one its triangle faces.

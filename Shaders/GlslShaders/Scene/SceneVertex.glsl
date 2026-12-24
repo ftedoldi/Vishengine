@@ -19,8 +19,7 @@ void main() {
     InstanceData instanceData = instances[FindInstance()];
     MaterialIndex = drawableInfos[instanceData.DrawableID].MaterialIndex;
 
-    const vec3 rotatedNormalWorld = Rotate(instanceData.WorldRotation, aNormal);
-    NormalViewDirection = (View * vec4(rotatedNormalWorld, 0.0)).xyz;
+    NormalViewDirection = (View * vec4(ToWorldNormal(instanceData, aNormal), 0.0)).xyz;
 
     FragWorldPosition = ToWorld(instanceData, aPos);
     const vec4 viewPosition = View * vec4(FragWorldPosition, 1.0);

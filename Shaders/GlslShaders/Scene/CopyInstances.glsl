@@ -36,5 +36,5 @@ void main() {
         return;
     }
     const vec3 place = mix(previousPlaces[FirstPlace + copy].xyz, places[FirstPlace + copy].xyz, Alpha) + Origin;
-    instances[FirstInstance + copy] = InstanceData(vec4(place, Scale), vec4(0.0, 0.0, 0.0, 1.0), DrawableID, HiddenLayers, 0u, 0u);
+    instances[FirstInstance + copy] = InstanceData(place, DrawableID, vec4(0.0, 0.0, 0.0, 1.0), vec3(Scale), HiddenLayers);
 }

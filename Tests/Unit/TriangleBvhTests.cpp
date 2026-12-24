@@ -132,6 +132,28 @@ TEST(TriangleBvh, TheTreeFindsWhatLookingAtEveryTriangleFinds) {
     }
 }
 
+TEST(TriangleBvh, AStretchedMeshIsTheOneOfTheStretchedTriangles) {
+    const auto hills{MakeHills(20)};
+    const TriangleBvh tree{hills.Vertices, hills.Indices};
+    constexpr glm::vec3 scale{0.5f, 3.f, 1.5f};
+    auto vertices{hills.Vertices};
+    for (auto& vertex : vertices) {
+        vertex *= scale;
+    }
+    const TriangleBvh stretched{vertices, hills.Indices};
+    std::mt19937 random{4};
+    std::uniform_real_distribution<float> where{-5.f, 30.f};
+    for (int i{0}; i < 500; ++i) {
+        const glm::vec3 point{where(random) * 0.5f, where(random) - 12.f, where(random)};
+        const auto expected{stretched.FindClosest(point, 1e4f)};
+        const auto found{tree.FindClosest(point, 1e4f, scale)};
+        ASSERT_TRUE(expected && found) << "point " << i;
+        ASSERT_NEAR(found->Distance, expected->Distance, 1e-4f) << "point " << i;
+        ASSERT_NEAR(glm::distance(found->Point, point), found->Distance, 1e-4f) << "point " << i;
+        ASSERT_EQ(static_cast<bool>(tree.FindClosest(point, 3.f, scale)), expected->Distance < 3.f) << "point " << i;
+    }
+}
+
 TEST(TriangleBvh, TheLeavesHaveAFewTrianglesEachAndAllOfThemOnce) {
     const auto hills{MakeHills(20)};
     const TriangleBvh tree{hills.Vertices, hills.Indices};

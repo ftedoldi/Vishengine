@@ -175,3 +175,29 @@ TEST_F(TransformUtilsTest, SetRelativeTransformsTakesTheEntitiesOfAView) {
     EXPECT_TRANSFORM_NEAR(Relative(entity), Placed, 0.f);
     EXPECT_EQ(Registry.view<TransformDirtyFlag>().size(), 1u);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Scales that are not the same along every axis: the order of the parents counts
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(TransformUtilsTest, StretchedParentsAreFollowedFromTheRootDown) {
+    const auto root{MakeNode(Registry, Transform{{1.f, 0.f, 0.f}, glm::angleAxis(0.7f, glm::vec3{0.f, 1.f, 0.f}), {1.f, 3.f, 0.5f}})};
+    const auto middle{MakeNode(Registry, Transform{{0.f, 2.f, 1.f}, glm::angleAxis(-0.4f, glm::vec3{1.f, 0.f, 0.f}), {2.f, 1.f, 1.f}}, root)};
+    const auto leaf{MakeNode(Registry, Transform{{1.f, 1.f, 1.f}, glm::angleAxis(1.f, glm::vec3{0.f, 0.f, 1.f}), {1.f, 0.2f, 4.f}}, middle)};
+    Update();
+    for (const auto entity : {root, middle, leaf}) {
+        EXPECT_TRANSFORM_NEAR(TransformUtils::ComputeWorldTransform(Registry, entity), World(entity), 1e-5f);
+    }
+    // A child is at a point of its parent.
+    EXPECT_VEC3_NEAR(World(leaf).Position, World(middle).TransformPosition({1.f, 1.f, 1.f}), 1e-5f);
+}
+
+TEST_F(TransformUtilsTest, AnEntityGoesWhereItIsPutInAStretchedParent) {
+    const auto parent{MakeNode(Registry, Transform{{1.f, 0.f, 0.f}, glm::angleAxis(0.7f, glm::vec3{0.f, 1.f, 0.f}), {1.f, 3.f, 0.5f}})};
+    const auto child{MakeNode(Registry, Transform{}, parent)};
+    Update();
+    const Transform wanted{{4.f, 5.f, 6.f}, glm::angleAxis(1.2f, glm::vec3{1.f, 0.f, 0.f}), {0.5f, 1.f, 2.f}};
+    TransformUtils::SetWorldTransform(Registry, child, wanted);
+    Update();
+    EXPECT_TRANSFORM_NEAR(World(child), wanted, 1e-5f);
+}

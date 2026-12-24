@@ -108,7 +108,7 @@ void ShadowCascadeSystem::Update(entt::registry& registry) {
                                        2.f * radius / static_cast<float>(ShadowMapSize))};
         // From further towards the light, for what casts its shadow into the view from out of it.
         const auto backDistance{radius + light.ShadowRange};
-        viewTransform.Value = Transform{center + rotation * glm::vec3{0.f, 0.f, backDistance}, rotation}.Invert();
+        viewTransform.Value = Transform{center + rotation * glm::vec3{0.f, 0.f, backDistance}, rotation}.InvertWithoutScale();
         projection.Matrix = glm::ortho(-radius, radius, -radius, radius, 0.f, backDistance + radius);
     });
 }

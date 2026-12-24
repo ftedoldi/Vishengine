@@ -208,17 +208,18 @@ TEST_F(InspectorPanelTest, RotationsChangedElsewhereAreShown) {
     EXPECT_ROTATION_NEAR(RelativeTransformOf(Entity).Rotation, glm::angleAxis(glm::radians(20.f), glm::vec3(1.f, 0.f, 0.f)), 1e-4f);
 }
 
-TEST_F(InspectorPanelTest, EditsTheScale) {
+TEST_F(InspectorPanelTest, EditsTheScaleOfEachAxis) {
     Inspect(SceneTesting::MakeNode(Registry));
-    Gui.EnterText(TransformProperty("Scale").Str("##value"), "2.5");
-    EXPECT_FLOAT_EQ(RelativeTransformOf(Entity).Scale, 2.5f);
+    Gui.EnterText(TransformProperty("Scale").Str("X").Str("##value"), "2.5");
+    Gui.EnterText(TransformProperty("Scale").Str("Z").Str("##value"), "0.5");
+    EXPECT_VEC3_NEAR(RelativeTransformOf(Entity).Scale, glm::vec3(2.5f, 1.f, 0.5f), 1e-6f);
     EXPECT_TRUE(IsDirty());
 }
 
 TEST_F(InspectorPanelTest, TheScaleIsAlwaysPositive) {
     Inspect(SceneTesting::MakeNode(Registry));
-    Gui.EnterText(TransformProperty("Scale").Str("##value"), "-3");
-    EXPECT_GT(RelativeTransformOf(Entity).Scale, 0.f) << "a null or negative scale cannot be inverted";
+    Gui.EnterText(TransformProperty("Scale").Str("Y").Str("##value"), "-3");
+    EXPECT_GT(RelativeTransformOf(Entity).Scale.y, 0.f);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

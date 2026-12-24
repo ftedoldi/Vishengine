@@ -71,24 +71,20 @@ void SetRelativeTransform(entt::registry& registry, const entt::entity entity, c
 #pragma region World transforms
 
 Transform ComputeWorldTransform(const entt::registry& registry, const entt::entity entity) {
-    auto worldTransform{registry.get<const RelativeTransform>(entity).Value};
-    const auto* relationship{registry.try_get<const Relationship>(entity)};
-    while (relationship && registry.valid(relationship->Parent)) {
-        const auto* const parentTransform{registry.try_get<const RelativeTransform>(relationship->Parent)};
-        if (!parentTransform) {
-            break;
-        }
-        worldTransform = parentTransform->Value.Cumulate(worldTransform);
-        relationship = registry.try_get<const Relationship>(relationship->Parent);
+    const auto& relativeTransform{registry.get<const RelativeTransform>(entity).Value};
+    const auto parent{GetParent(registry, entity)};
+    if (parent == entt::null || !registry.all_of<RelativeTransform>(parent)) {
+        return relativeTransform;
     }
-    return worldTransform;
+    // From the root down, as TransformSystem: with scales that are not the same along every axis, the order counts.
+    return ComputeWorldTransform(registry, parent).Cumulate(relativeTransform);
 }
 
 void SetWorldTransform(entt::registry& registry, const entt::entity entity, const Transform& worldTransform) {
     const auto* const relationship{registry.try_get<Relationship>(entity)};
     if (relationship && registry.valid(relationship->Parent)) {
         if (const auto* const parentTransform{registry.try_get<WorldTransform>(relationship->Parent)}) {
-            SetRelativeTransform(registry, entity, parentTransform->Value.Invert().Cumulate(worldTransform));
+            SetRelativeTransform(registry, entity, worldTransform.RelativeTo(parentTransform->Value));
             return;
         }
     }

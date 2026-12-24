@@ -33,13 +33,15 @@ constexpr std::array SphereDetails{SphereDetail{.Segments = 32, .Rings = 16, .Mo
 
 // The box around the particles of an object, in the space of its entity: what the editor selects and frames it by.
 Box FindBounds(const entt::registry& registry, const entt::entity entity, const std::span<const glm::vec3> particles, const float radius) {
-    const auto worldToEntity{TransformUtils::ComputeWorldTransform(registry, entity).Invert()};
+    const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
+    const auto toEntity{world.InvertWithoutScale()};
     auto bounds{Box::Empty()};
     for (const auto particle : particles) {
-        const auto position{worldToEntity.TransformPosition(particle)};
-        bounds.Grow(Box{position - radius * worldToEntity.Scale, position + radius * worldToEntity.Scale});
+        const auto position{toEntity.TransformPosition(particle)};
+        bounds.Grow(Box{position - radius, position + radius});
     }
-    return bounds;
+    // The particles are in meters, whatever the scale of the entity: what it does to the box is undone.
+    return Box{bounds.Min / world.Scale, bounds.Max / world.Scale};
 }
 
 }

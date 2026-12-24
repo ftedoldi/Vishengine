@@ -74,7 +74,8 @@ void SceneInstances::Upload(const entt::registry& registry, const uint32_t extra
     const auto worldTransforms{registry.view<const WorldTransform>()};
     for (const uint32_t slot : _dirtySlots) {
         const auto& transform{worldTransforms.get<const WorldTransform>(_entities[slot]).Value};
-        _instances[slot].WorldPositionAndScale = glm::vec4{transform.Position, transform.Scale};
+        _instances[slot].WorldPosition = transform.Position;
+        _instances[slot].WorldScale = transform.Scale;
         _instances[slot].WorldRotation = glm::vec4{transform.Rotation.x, transform.Rotation.y, transform.Rotation.z, transform.Rotation.w};
         _isSlotDirty[slot] = false;
     }

@@ -56,11 +56,12 @@ public:
 
     /**
      * \brief Finds the point of the triangles that is the nearest to another point.
-     * \param point The point to be near to, in the space of the mesh.
-     * \param maxDistance How far to look, in the units of the mesh.
+     * \param point The point to be near to, in the space of the scaled mesh.
+     * \param maxDistance How far to look, in the same units.
+     * \param scale How large the mesh is along each axis, more than 0.
      * \return The nearest point, or nothing when no triangle is nearer than that.
      */
-    [[nodiscard]] std::optional<SurfacePoint> FindClosest(glm::vec3 point, float maxDistance) const;
+    [[nodiscard]] std::optional<SurfacePoint> FindClosest(glm::vec3 point, float maxDistance, glm::vec3 scale = glm::vec3{1.f}) const;
 
 #pragma region Getters
 

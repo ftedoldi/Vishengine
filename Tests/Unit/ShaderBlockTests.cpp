@@ -130,15 +130,15 @@ INSTANTIATE_TEST_SUITE_P(
         // MaterialData, InstanceData, DrawableInfo, DrawCommand and CullConstants (GpuScene.cpp).
         BlockMember{"SceneFragment", "Material", "DiffuseColor", 0}, BlockMember{"SceneFragment", "Material", "SpecularColor", 16},
         BlockMember{"SceneFragment", "Material", "HasTextureDiffuse", 28}, BlockMember{"SceneFragment", "Material", "HasTextureSpecular", 32},
-        BlockMember{"CullInstances", "InstanceData", "WorldPositionAndScale", 0}, BlockMember{"CullInstances", "InstanceData", "WorldRotation", 16},
-        BlockMember{"CullInstances", "InstanceData", "DrawableID", 32}, BlockMember{"CullInstances", "DrawableInfo", "BoundsCenter", 0},
+        BlockMember{"CullInstances", "InstanceData", "WorldPosition", 0}, BlockMember{"CullInstances", "InstanceData", "WorldRotation", 16},
+        BlockMember{"CullInstances", "InstanceData", "DrawableID", 12}, BlockMember{"CullInstances", "InstanceData", "WorldScale", 32}, BlockMember{"CullInstances", "DrawableInfo", "BoundsCenter", 0},
         BlockMember{"CullInstances", "DrawableInfo", "BoundsExtent", 16}, BlockMember{"CullInstances", "DrawableInfo", "CommandIndex", 32},
         BlockMember{"CullInstances", "DrawableInfo", "BaseInstance", 36}, BlockMember{"CullInstances", "DrawableInfo", "MaterialIndex", 40},
         BlockMember{"CullInstances", "DrawCommand", "IndexCount", 0}, BlockMember{"CullInstances", "DrawCommand", "InstanceCount", 4},
         BlockMember{"CullInstances", "DrawCommand", "FirstIndex", 8}, BlockMember{"CullInstances", "DrawCommand", "BaseVertex", 12},
         BlockMember{"CullInstances", "DrawCommand", "BaseInstance", 16}, BlockMember{"CullInstances", "PushConstants", "Planes", 0},
         BlockMember{"CullInstances", "PushConstants", "InstanceCount", 96}, BlockMember{"CullInstances", "PushConstants", "LayerBit", 100},
-        BlockMember{"CullInstances", "InstanceData", "HiddenLayers", 36},
+        BlockMember{"CullInstances", "InstanceData", "HiddenLayers", 44},
         // MaterialData (SceneData.h).
         BlockMember{"SceneBlendedFragment", "Material", "DiffuseColor", 0}, BlockMember{"SceneBlendedFragment", "Material", "SpecularColor", 16},
         BlockMember{"SceneBlendedFragment", "Material", "HasTextureDiffuse", 28}, BlockMember{"SceneBlendedFragment", "Material", "HasTextureSpecular", 32},
@@ -148,7 +148,7 @@ INSTANTIATE_TEST_SUITE_P(
         BlockMember{"CopyInstances", "PushConstants", "Scale", 16}, BlockMember{"CopyInstances", "PushConstants", "FirstPlace", 20},
         BlockMember{"CopyInstances", "PushConstants", "FirstInstance", 24}, BlockMember{"CopyInstances", "PushConstants", "Count", 28},
         BlockMember{"CopyInstances", "PushConstants", "DrawableID", 32}, BlockMember{"CopyInstances", "PushConstants", "HiddenLayers", 36},
-        BlockMember{"CopyInstances", "InstanceData", "HiddenLayers", 36},
+        BlockMember{"CopyInstances", "InstanceData", "HiddenLayers", 44},
         // GpuStepUniforms, the moves of GpuFixedMoves, and CarryConstants (GpuParticleSolver.cpp).
         BlockMember{"ParticleAnchors", "Step", "Gravity", 0}, BlockMember{"ParticleAnchors", "Step", "SubstepSeconds", 12},
         BlockMember{"ParticleAnchors", "Step", "ParticleCount", 16}, BlockMember{"ParticleAnchors", "Step", "MoveCount", 20},
@@ -172,7 +172,8 @@ INSTANTIATE_TEST_SUITE_P(
         // WrittenObject and its constants (ParticleVertexWriter.cpp).
         BlockMember{"RopeVertices", "WrittenObject", "ParticleToVertex", 0}, BlockMember{"RopeVertices", "WrittenObject", "FirstParticle", 64},
         BlockMember{"RopeVertices", "WrittenObject", "ParticleCount", 68}, BlockMember{"RopeVertices", "WrittenObject", "Columns", 72},
-        BlockMember{"RopeVertices", "WrittenObject", "BaseVertex", 76}, BlockMember{"RopeVertices", "WrittenObject", "Radius", 80},
+        BlockMember{"RopeVertices", "WrittenObject", "BaseVertex", 76}, BlockMember{"RopeVertices", "WrittenObject", "Scale", 80},
+        BlockMember{"RopeVertices", "WrittenObject", "Radius", 92},
         BlockMember{"RopeVertices", "PushConstants", "Alpha", 0}, BlockMember{"RopeVertices", "PushConstants", "FirstObject", 4},
         // LineConstants (LineDrawer.cpp) and ParticleLineConstants (ParticleLineDrawer.cpp).
         BlockMember{"LineVertex", "PushConstants", "Projection", 0}, BlockMember{"LineVertex", "PushConstants", "Color", 64},

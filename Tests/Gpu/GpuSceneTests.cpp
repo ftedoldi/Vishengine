@@ -461,6 +461,17 @@ TEST_F(GpuSceneTest, TheCountsAreOfWhatTheLayerDraws) {
     EXPECT_EQ(counts.KeptTriangles, 2u);
 }
 
+TEST_F(GpuSceneTest, WhatIsStretchedIsCulledAsLargeAsItIs) {
+    const auto mesh{MakeMesh()};
+    constexpr glm::quat straight{0.f, 0.f, 0.f, 1.f};
+    // 20 units along X: it comes into the box from 8 units away. The other is as long along Y.
+    const auto reaches{AddInstance(mesh, Transform{{8.f, 0.f, 0.f}, straight, {10.f, 1.f, 1.f}})};
+    AddInstance(mesh, Transform{{8.f, 0.f, 0.f}, straight, {1.f, 10.f, 1.f}});
+    // Turned by a quarter around Z: its Y is along X.
+    const auto turned{AddInstance(mesh, Transform{{8.f, 0.f, 0.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f}), {1.f, 10.f, 1.f}})};
+    EXPECT_THAT(VisibleInBox(5.f), UnorderedElementsAre(reaches, turned));
+}
+
 // Around the size of a compute work group.
 class GpuCullingCounts : public GpuSceneTest, public testing::WithParamInterface<int> {};
 

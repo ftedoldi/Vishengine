@@ -504,7 +504,7 @@ TEST_F(ToolbarPanelTest, ChoosesTheGizmo) {
     Click("##Rotate");
     EXPECT_EQ(State.GizmoOperation, ImGuizmo::ROTATE);
     Click("##Scale");
-    EXPECT_EQ(State.GizmoOperation, ImGuizmo::SCALEU);
+    EXPECT_EQ(State.GizmoOperation, ImGuizmo::SCALE);
     Click("##Translate");
     EXPECT_EQ(State.GizmoOperation, ImGuizmo::TRANSLATE);
 }

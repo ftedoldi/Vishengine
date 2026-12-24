@@ -147,8 +147,13 @@ bool FromJson(yyjson_val* const json, std::string& value) {
     return true;
 }
 
+// One number is that number in every place: how the scale of a transform was written, when it was the same along every axis.
 template<glm::length_t Size, Number T>
 bool FromJson(yyjson_val* const json, glm::vec<Size, T>& vector) {
+    if (T number{}; FromJson(json, number)) {
+        vector = glm::vec<Size, T>{number};
+        return true;
+    }
     if (yyjson_arr_size(json) != static_cast<std::size_t>(Size)) {
         return false;
     }

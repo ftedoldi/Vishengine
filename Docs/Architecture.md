@@ -116,6 +116,10 @@ and finds the answer there after the drawing.
 **Events are for what is outside of the systems**: the window and the panels of the editor. They are always queued, and
 delivered at the beginning of the next frame, never in the middle of one.
 
+**A transform never skews.** A `Transform` is a scale along each axis, a rotation and a position. What is turned inside
+something stretched goes where its parent takes it, but is stretched along its own axes, not along the ones of the
+parent. So a box stays a box for who draws it, for the physics and for the editor.
+
 **The signals of the registry only keep things in step.** Some objects must know at once that a component came, changed
 or went: the counts of the assets in use, the copy of the scene on the GPU, the octree. They take note, and work in
 their turn.
@@ -144,9 +148,8 @@ with the last one. A game that makes objects from time to time keeps their asset
 Models are read by `ModelLoader`, through Assimp: each node with meshes becomes an entity, and a mesh that is used many
 times is loaded once.
 
-A `Transform` has one scale. When a node of a model is stretched more along an axis, sheared or mirrored, its entity gets the
-mean scale and the rest goes into the vertices of its meshes (`StretchedTransform`). Nodes with the same proportions still
-share a mesh.
+A node of a model can also be skewed or mirrored, which no transform does. Then its entity is where the file puts it, and
+the rest goes into the vertices of its meshes (`StretchedTransform`).
 
 ## The rules that are tested
 

@@ -30,6 +30,13 @@ public:
                          _scale(_random)};
     }
 
+    // With a scale of its own along each axis.
+    Transform NextStretched() {
+        auto transform{Next()};
+        transform.Scale = {_scale(_random), _scale(_random), _scale(_random)};
+        return transform;
+    }
+
     glm::vec3 NextPoint() { return {_position(_random), _position(_random), _position(_random)}; }
 
 private:
@@ -45,7 +52,7 @@ TEST(Transform, DefaultIsTheIdentity) {
     const Transform transform{};
     EXPECT_VEC3_NEAR(transform.TransformPosition({1.f, 2.f, 3.f}), glm::vec3(1.f, 2.f, 3.f), 0.f);
     EXPECT_MAT4_NEAR(transform.ToMatrix(), glm::mat4{1.f}, 0.f);
-    EXPECT_EQ(transform.Scale, 1.f);
+    EXPECT_EQ(transform.Scale, glm::vec3{1.f});
 }
 
 TEST(Transform, DefaultRotationIsTheIdentityQuaternion) {
@@ -64,7 +71,7 @@ TEST(Transform, AppliesScaleThenRotationThenTranslation) {
 TEST(Transform, MatrixMatchesTransformPosition) {
     RandomTransforms random{};
     for (int i{0}; i < 100; ++i) {
-        const auto transform{random.Next()};
+        const auto transform{random.NextStretched()};
         const auto point{random.NextPoint()};
         EXPECT_VEC3_NEAR(glm::vec3(transform.ToMatrix() * glm::vec4{point, 1.f}), transform.TransformPosition(point), 1e-4f);
     }
@@ -77,7 +84,7 @@ TEST(Transform, CumulateAppliesTheOtherTransformFirst) {
     // The child offset (1, 0, 0) is scaled to (3, 0, 0) and rotated around Y to (0, 0, -3).
     EXPECT_VEC3_NEAR(world.Position, glm::vec3(0.f, 5.f, -3.f), 1e-5f);
     EXPECT_ROTATION_NEAR(world.Rotation, parent.Rotation, 1e-5f);
-    EXPECT_FLOAT_EQ(world.Scale, 3.f);
+    EXPECT_VEC3_NEAR(world.Scale, glm::vec3(3.f), 1e-6f);
 }
 
 TEST(Transform, CumulateMatchesMatrixMultiplication) {
@@ -106,23 +113,52 @@ TEST(Transform, CumulateWithTheIdentityChangesNothing) {
     EXPECT_TRANSFORM_NEAR(Transform{}.Cumulate(transform), transform, 1e-6f);
 }
 
-TEST(Transform, InverseUndoesTheTransform) {
+TEST(Transform, AStretchedParentPlacesItsChildrenButDoesNotSkewThem) {
+    const Transform parent{{0.f, 1.f, 0.f}, Rotation(90.f, AxisY), {2.f, 3.f, 4.f}};
+    const Transform child{{1.f, 1.f, 0.f}, Rotation(30.f, AxisZ), {1.f, 5.f, 1.f}};
+    const auto world{parent.Cumulate(child)};
+    // Where the parent puts the point, exactly.
+    EXPECT_VEC3_NEAR(world.Position, glm::vec3(parent.ToMatrix() * glm::vec4(child.Position, 1.f)), 1e-5f);
+    EXPECT_ROTATION_NEAR(world.Rotation, parent.Rotation * child.Rotation, 1e-5f);
+    // Along the axes of the child: a skew would be needed to be stretched along the ones of the parent.
+    EXPECT_VEC3_NEAR(world.Scale, glm::vec3(2.f, 15.f, 4.f), 1e-5f);
+}
+
+TEST(Transform, AStretchedChildIsWhereTheMatricesPutIt) {
     RandomTransforms random{};
     for (int i{0}; i < 100; ++i) {
-        const auto transform{random.Next()};
-        EXPECT_TRANSFORM_NEAR(transform.Cumulate(transform.Invert()), Transform{}, 1e-4f);
-        EXPECT_TRANSFORM_NEAR(transform.Invert().Cumulate(transform), Transform{}, 1e-4f);
-
-        const auto point{random.NextPoint()};
-        EXPECT_VEC3_NEAR(transform.Invert().TransformPosition(transform.TransformPosition(point)), point, 1e-4f);
+        const auto a{random.Next()};
+        const auto b{random.NextStretched()};
+        EXPECT_MAT4_NEAR(a.Cumulate(b).ToMatrix(), a.ToMatrix() * b.ToMatrix(), 1e-3f);
     }
 }
 
-TEST(Transform, InverseMatchesTheInverseMatrix) {
+TEST(Transform, RelativeToIsTheOppositeOfCumulate) {
     RandomTransforms random{};
     for (int i{0}; i < 100; ++i) {
-        const auto transform{random.Next()};
-        EXPECT_MAT4_NEAR(transform.Invert().ToMatrix(), glm::inverse(transform.ToMatrix()), 1e-3f);
+        const auto parent{random.NextStretched()};
+        const auto transform{random.NextStretched()};
+        EXPECT_TRANSFORM_NEAR(parent.Cumulate(transform).RelativeTo(parent), transform, 1e-4f);
+        EXPECT_TRANSFORM_NEAR(parent.Cumulate(transform.RelativeTo(parent)), transform, 1e-4f);
+    }
+}
+
+TEST(Transform, InAParentWithoutSizeNothingIsInfinite) {
+    const Transform flat{{1.f, 2.f, 3.f}, Rotation(0.f, AxisY), {1.f, 0.f, 2.f}};
+    const auto relative{Transform{{2.f, 5.f, 5.f}, Rotation(0.f, AxisY), 4.f}.RelativeTo(flat)};
+    EXPECT_VEC3_NEAR(relative.Position, glm::vec3(1.f, 0.f, 1.f), 1e-6f);
+    EXPECT_VEC3_NEAR(relative.Scale, glm::vec3(4.f, 0.f, 2.f), 1e-6f);
+}
+
+TEST(Transform, InvertWithoutScaleUndoesThePlace) {
+    RandomTransforms random{};
+    for (int i{0}; i < 100; ++i) {
+        const auto transform{random.NextStretched()};
+        const auto inverse{transform.InvertWithoutScale()};
+        EXPECT_EQ(inverse.Scale, glm::vec3{1.f});
+        // A point is as far from it as it is from the origin, and in the same direction as it is seen from there.
+        const auto point{random.NextPoint()};
+        EXPECT_VEC3_NEAR(inverse.TransformPosition(transform.TransformPosition(point)), point * transform.Scale, 1e-4f);
     }
 }
 
@@ -154,7 +190,7 @@ TEST(CoordinateUtils, TransformBoxIsTheBoxOfTheTransformedVertices) {
     for (int i{0}; i < 200; ++i) {
         auto transform{random.Next()};
         if (i % 3 == 0) {
-            transform.Scale = -transform.Scale;
+            transform.Scale = random.NextStretched().Scale * glm::vec3{1.f, -1.f, 1.f};
         }
         const auto corner{random.NextPoint()};
         const Box box{corner, corner + glm::abs(random.NextPoint())};
@@ -167,4 +203,10 @@ TEST(CoordinateUtils, TransformBoxIsTheBoxOfTheTransformedVertices) {
         EXPECT_VEC3_NEAR(result.Min, expected.Min, 1e-3f);
         EXPECT_VEC3_NEAR(result.Max, expected.Max, 1e-3f);
     }
+}
+
+TEST(CoordinateUtils, TheBoxOfWhatIsStretchedIsStretched) {
+    const auto box{CoordUtils::TransformBox(Box{glm::vec3{-1.f}, glm::vec3{1.f}}, Transform{{10.f, 0.f, 0.f}, Rotation(90.f, AxisZ), {1.f, 2.f, 3.f}})};
+    EXPECT_VEC3_NEAR(box.Min, glm::vec3(8.f, -1.f, -3.f), 1e-5f);
+    EXPECT_VEC3_NEAR(box.Max, glm::vec3(12.f, 1.f, 3.f), 1e-5f);
 }

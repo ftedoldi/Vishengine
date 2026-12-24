@@ -1536,7 +1536,7 @@ TriangleBvh MakeSquareMesh() {
 TEST(ParticleSolver, ASphereRestsOnAMeshAndFallsPastItsEdge) {
     const auto square{MakeSquareMesh()};
     ParticleSolver solver{};
-    solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = 1.f, .Triangles = &square}, .Position = {0.f, 1.f, 0.f}}});
+    solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = glm::vec3{1.f}, .Triangles = &square}, .Position = {0.f, 1.f, 0.f}}});
     const auto onIt{solver.AddParticle({0.3f, 2.f, -0.4f}, 1.f, 0.1f)};
     const auto past{solver.AddParticle({1.5f, 2.f, 0.f}, 1.f, 0.1f)};
     Simulate(solver, 3.f);
@@ -1548,7 +1548,7 @@ TEST(ParticleSolver, ASphereRestsOnAMeshAndFallsPastItsEdge) {
 TEST(ParticleSolver, AMeshHasTwoSidesAndWhatComesFromOneStaysOnIt) {
     const auto square{MakeSquareMesh()};
     ParticleSolver solver{WithoutGravity()};
-    solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = 1.f, .Triangles = &square}, .Position = glm::vec3{0.f}}});
+    solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = glm::vec3{1.f}, .Triangles = &square}, .Position = glm::vec3{0.f}}});
     // From above and from below, at 3 m/s: each stops on its side, a radius from the surface.
     const auto above{solver.AddParticle({0.2f, 1.f, 0.f}, 1.f, 0.1f)};
     const auto below{solver.AddParticle({-0.2f, -1.f, 0.f}, 1.f, 0.1f)};
@@ -1562,7 +1562,7 @@ TEST(ParticleSolver, AMeshHasTwoSidesAndWhatComesFromOneStaysOnIt) {
 TEST(ParticleSolver, WhatGoesThroughATriangleInASubstepIsTakenBack) {
     const auto square{MakeSquareMesh()};
     ParticleSolver solver{WithoutGravity()};
-    solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = 1.f, .Triangles = &square}, .Position = glm::vec3{0.f}}});
+    solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = glm::vec3{1.f}, .Triangles = &square}, .Position = glm::vec3{0.f}}});
     // 2 cm thick at 60 m/s: 10 cm in a substep, from one side of the square to well beyond the other.
     const auto fast{solver.AddParticle({0.f, 0.5f, 0.f}, 1.f, 0.01f)};
     solver.SetVelocity(fast, {0.f, -60.f, 0.f});
@@ -1578,7 +1578,7 @@ TEST(ParticleSolver, AMeshIsWhereItsSolidIsAsLargeAsItSays) {
     ParticleSolver solver{};
     // Twice as large, 5 m away and tilted by 30 degrees around Z: its surface goes down towards -X... a slope without friction.
     const auto tilt{glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 0.f, 1.f})};
-    solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = 2.f, .Triangles = &square}, .Position = {5.f, 0.f, 0.f}, .Rotation = tilt}});
+    solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = glm::vec3{2.f}, .Triangles = &square}, .Position = {5.f, 0.f, 0.f}, .Rotation = tilt}});
     // Over what its size alone adds: 1.5 m from its center along its slope.
     const auto ball{solver.AddParticle(glm::vec3{5.f, 0.f, 0.f} + tilt * glm::vec3{1.5f, 0.5f, 0.f}, 1.f, 0.1f)};
     Simulate(solver, 0.5f);
@@ -1592,7 +1592,7 @@ TEST(ParticleSolver, AMeshIsWhereItsSolidIsAsLargeAsItSays) {
 TEST(ParticleSolver, AMeshThatMovesCarriesAndThrowsWhatLiesOnIt) {
     const auto square{MakeSquareMesh()};
     ParticleSolver solver{{.Friction = 0.5f}};
-    Solid lift{.Shape = SolidMesh{.Scale = 1.f, .Triangles = &square}, .Position = glm::vec3{0.f}};
+    Solid lift{.Shape = SolidMesh{.Scale = glm::vec3{1.f}, .Triangles = &square}, .Position = glm::vec3{0.f}};
     solver.SetSolids(std::vector{lift});
     const auto ball{solver.AddParticle({0.f, 0.1f, 0.f}, 1.f, 0.1f)};
     Simulate(solver, 0.5f);
@@ -1609,7 +1609,7 @@ TEST(ParticleSolver, AMeshThatMovesCarriesAndThrowsWhatLiesOnIt) {
 
 TEST(ParticleSolver, AMeshSolidWithoutAShapeStopsNothing) {
     ParticleSolver solver{};
-    solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = 1.f}, .Position = glm::vec3{0.f}}});
+    solver.SetSolids(std::vector{Solid{.Shape = SolidMesh{.Scale = glm::vec3{1.f}}, .Position = glm::vec3{0.f}}});
     const auto ball{solver.AddParticle({0.f, 1.f, 0.f}, 1.f, 0.1f)};
     Simulate(solver, 2.f);
     EXPECT_LT(solver.GetPositions()[ball].y, -5.f);

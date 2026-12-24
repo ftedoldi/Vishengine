@@ -10,6 +10,7 @@
 #include "Components/Transforms/RelativeTransform.h"
 #include "Core/TransformUtils.h"
 
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 
 #include <algorithm>
@@ -20,20 +21,23 @@
 
 namespace {
 
-void ScaleShape(SolidSphere& sphere, const float scale) {
-    sphere.Radius *= scale;
+// A sphere stays one, around what is stretched.
+void ScaleShape(SolidSphere& sphere, const glm::vec3 scale) {
+    sphere.Radius *= std::max({scale.x, scale.y, scale.z});
 }
 
-void ScaleShape(SolidBox& box, const float scale) {
+void ScaleShape(SolidBox& box, const glm::vec3 scale) {
     box.HalfExtents *= scale;
 }
 
-void ScaleShape(SolidCapsule& capsule, const float scale) {
-    capsule.Radius *= scale;
-    capsule.HalfLength *= scale;
+// Its axis is along Y. Its ends stay round, and it is as long as its entity makes it.
+void ScaleShape(SolidCapsule& capsule, const glm::vec3 scale) {
+    const auto halfHeight{(capsule.HalfLength + capsule.Radius) * scale.y};
+    capsule.Radius *= std::max(scale.x, scale.z);
+    capsule.HalfLength = std::max(halfHeight - capsule.Radius, 0.f);
 }
 
-void ScaleShape(SolidMesh& mesh, const float scale) {
+void ScaleShape(SolidMesh& mesh, const glm::vec3 scale) {
     mesh.Scale *= scale;
 }
 
@@ -108,7 +112,7 @@ void SceneColliders::_gatherSolids(const entt::registry& registry, const glm::ve
 void SceneColliders::_addSolid(const ColliderOwner& owner, const SolidShape& shape, const Transform& world, const glm::vec3 origin) {
     // As large as its entity.
     auto scaled{shape};
-    std::visit([&](auto& kind) { ScaleShape(kind, world.Scale); }, scaled);
+    std::visit([&](auto& kind) { ScaleShape(kind, glm::abs(world.Scale)); }, scaled);
     _solids.Targets.push_back({.Shape = scaled, .Position = world.Position - origin, .Rotation = world.Rotation});
     _solids.Owners.push_back(owner);
 }

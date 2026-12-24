@@ -125,7 +125,7 @@ LightsData FindLights(const entt::registry& registry, const Transform& viewTrans
         if (pointCount == MaxPointLights) {
             break;
         }
-        lights.PointLights[pointCount++] = {.Position = viewTransform.Cumulate(worldTransform.Value).Position, .Constant = light.Constant,
+        lights.PointLights[pointCount++] = {.Position = viewTransform.TransformPosition(worldTransform.Value.Position), .Constant = light.Constant,
                                             .Ambient = ToLight(light.Ambient, light.Intensity), .Linear = light.Linear,
                                             .Diffuse = ToLight(light.Diffuse, light.Intensity), .Quadratic = light.Quadratic,
                                             .Specular = ToLight(light.Specular, light.Intensity)};

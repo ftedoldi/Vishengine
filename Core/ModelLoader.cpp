@@ -82,25 +82,23 @@ struct PlacedNode {
     // The place in the list of the nearest node above it that has meshes too.
     std::optional<std::size_t> Parent{};
 
-    // From its space to the one of the parent.
-    StretchedTransform Transform{};
+    // From its space to the one of the model.
+    StretchedTransform InModel{};
 
     // How many nodes with its name come before it: what ModelNode counts.
     uint32_t Occurrence{};
 };
 
-// Adds the nodes from this one down, each after its parent. toParent: from the space around the node to the one of the parent.
-void AddNodes(const aiNode* const node, const std::optional<std::size_t> parent, const glm::mat4& toParent, std::vector<PlacedNode>& nodes) {
+// Adds the nodes from this one down, each after its parent. aroundToModel: from the space around the node to the one of the model.
+void AddNodes(const aiNode* const node, const std::optional<std::size_t> parent, const glm::mat4& aroundToModel, std::vector<PlacedNode>& nodes) {
+    const auto toModel{aroundToModel * ToGlm(node->mTransformation)};
     auto childrenParent{parent};
-    auto childrenToParent{toParent * ToGlm(node->mTransformation)};
     if (node->mNumMeshes > 0) {
         childrenParent = nodes.size();
-        nodes.push_back({.Node = node, .Parent = parent, .Transform = StretchedTransform::FromMatrix(childrenToParent)});
-        // The entity of the node does not stretch the ones of its children: that is left to them.
-        childrenToParent = glm::mat4{nodes.back().Transform.Stretch};
+        nodes.push_back({.Node = node, .Parent = parent, .InModel = StretchedTransform::FromMatrix(toModel)});
     }
     for (uint32_t i{0}; i < node->mNumChildren; ++i) {
-        AddNodes(node->mChildren[i], childrenParent, childrenToParent, nodes);
+        AddNodes(node->mChildren[i], childrenParent, toModel, nodes);
     }
 }
 
@@ -150,13 +148,15 @@ bool ModelLoader::ImportModel(const std::filesystem::path& modelPath) {
     const auto nodes{FindNodes(scene)};
     std::vector<entt::entity> entities{};
     entities.reserve(nodes.size());
-    for (const auto& [node, parent, transform, occurrence] : nodes) {
+    for (const auto& [node, parent, inModel, occurrence] : nodes) {
         const std::string name{node->mName.C_Str()};
         const auto entity{_registry.create()};
         _registry.emplace<Name>(entity, name);
         _registry.emplace<ModelNode>(entity, ModelNode{.Model = _modelName, .Node = name, .Occurrence = occurrence});
-        TransformUtils::AddTransform(_registry, entity, transform.Place, parent ? entities[*parent] : entt::entity{entt::null});
-        _addMeshes(node, scene, entity, transform.Stretch);
+        // The meshes have what a transform cannot do, so that each is where the file puts it, whatever its parent does to it.
+        TransformUtils::AddTransform(_registry, entity, parent ? inModel.Place.RelativeTo(nodes[*parent].InModel.Place) : inModel.Place,
+                                     parent ? entities[*parent] : entt::entity{entt::null});
+        _addMeshes(node, scene, entity, inModel.Stretch);
         entities.push_back(entity);
     }
     _importer.FreeScene();
@@ -182,7 +182,7 @@ void ModelLoader::AddMissingMeshes() {
         for (const auto entity : entities) {
             const auto& wanted{_registry.get<const ModelNode>(entity)};
             if (const auto found{nodesByName.find({wanted.Node, wanted.Occurrence})}; found != nodesByName.end()) {
-                _addMeshes(found->second->Node, scene, entity, found->second->Transform.Stretch);
+                _addMeshes(found->second->Node, scene, entity, found->second->InModel.Stretch);
             } else {
                 Log::Warning("The model '{}' does not have the node '{}' any more: its entity is not drawn", model, wanted.Node);
             }

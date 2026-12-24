@@ -25,5 +25,13 @@ uint FindInstance() {
 
 // Where a point of the mesh of an instance is in the world.
 vec3 ToWorld(InstanceData instance, vec3 position) {
-    return Rotate(instance.WorldRotation, position * instance.WorldPositionAndScale.w) + instance.WorldPositionAndScale.xyz;
+    return Rotate(instance.WorldRotation, position * instance.WorldScale) + instance.WorldPosition;
+}
+
+// Where a normal of the mesh of an instance points in the world. It stays at right angles to the surface, which is stretched: so it is
+// divided by the scale, here times the product of the three numbers, which may be 0.
+vec3 ToWorldNormal(InstanceData instance, vec3 normal) {
+    const vec3 scale = instance.WorldScale;
+    const vec3 stretched = normal * scale.yzx * scale.zxy;
+    return Rotate(instance.WorldRotation, normalize(scale.x * scale.y * scale.z < 0.0 ? -stretched : stretched));
 }

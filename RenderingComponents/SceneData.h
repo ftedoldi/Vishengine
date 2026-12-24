@@ -17,22 +17,19 @@ namespace VE::Scene {
  * \brief An entity that is drawn.
  */
 struct InstanceData {
-    /**
-     * \brief xyz is its position in the world, w its scale.
-     */
-    glm::vec4 WorldPositionAndScale{};
+    glm::vec3 WorldPosition{};
+    uint32_t DrawableID{};
 
     /**
-     * \brief Its rotation in the world, a quaternion whose real part is w.
+     * \brief A quaternion whose real part is w.
      */
     glm::vec4 WorldRotation{};
-    uint32_t DrawableID{};
+    glm::vec3 WorldScale{1.f};
 
     /**
      * \brief A bit for each RenderLayer that does not draw it.
      */
     uint32_t HiddenLayers{};
-    std::array<uint32_t, 2> Padding{};
 };
 
 /**

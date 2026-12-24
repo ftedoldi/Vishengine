@@ -4,6 +4,7 @@
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <glm/vector_relational.hpp>
 
 #include <limits>
 
@@ -16,15 +17,15 @@ constexpr glm::vec3 WayOutOfACenter{0.f, 1.f, 0.f};
 // has no point within maxDistance of `from`.
 SurfaceDistance FindMeshDistance(const Solid& solid, const SolidMesh& mesh, const glm::vec3 from, const glm::vec3 to, const float maxDistance) {
     constexpr SurfaceDistance nothingNear{.WayOut = WayOutOfACenter, .Distance = std::numeric_limits<float>::max()};
-    if (!mesh.Triangles || !(mesh.Scale > 0.f)) {
+    if (!mesh.Triangles || !glm::all(glm::greaterThan(mesh.Scale, glm::vec3{0.f}))) {
         return nothingNear;
     }
-    // In the space of the mesh.
-    const auto found{mesh.Triangles->FindClosest(glm::conjugate(solid.Rotation) * (from - solid.Position) / mesh.Scale, maxDistance / mesh.Scale)};
+    // In the space of the mesh, as large as it is.
+    const auto found{mesh.Triangles->FindClosest(glm::conjugate(solid.Rotation) * (from - solid.Position), maxDistance, mesh.Scale)};
     if (!found) {
         return nothingNear;
     }
-    const auto onTheMesh{solid.Position + solid.Rotation * (found->Point * mesh.Scale)};
+    const auto onTheMesh{solid.Position + solid.Rotation * found->Point};
     const auto away{from - onTheMesh};
     const auto distance{glm::length(away)};
     // It was on the surface: no side to tell, so the one its triangle faces.
@@ -89,7 +90,7 @@ float FindShapeReach(const SolidCapsule& capsule) {
 
 float FindShapeReach(const SolidMesh& mesh) {
     // The corner of the box of its triangles that is the furthest.
-    return mesh.Triangles ? mesh.Scale * glm::length(glm::max(glm::abs(mesh.Triangles->GetLower()), glm::abs(mesh.Triangles->GetUpper()))) : 0.f;
+    return mesh.Triangles ? glm::length(mesh.Scale * glm::max(glm::abs(mesh.Triangles->GetLower()), glm::abs(mesh.Triangles->GetUpper()))) : 0.f;
 }
 
 #pragma endregion

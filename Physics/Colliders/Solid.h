@@ -49,9 +49,9 @@ struct SolidCapsule {
  */
 struct SolidMesh {
     /**
-     * \brief How much larger than its triangles it is, more than 0.
+     * \brief How large it is along each axis of its triangles, more than 0.
      */
-    float Scale{1.f};
+    glm::vec3 Scale{1.f};
 
     /**
      * \brief The triangles, in the space of the solid before it is scaled. They outlive the solid. Null for none:

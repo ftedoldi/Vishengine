@@ -108,8 +108,7 @@ void DrawTransformComponent(const entt::entity entity, entt::registry& registry)
             changed |= DrawLightDirection(transform);
         }
 
-        // Transforms only support uniform scale.
-        changed |= EditorWidgets::FloatProperty("Scale", transform.Scale, 0.01f, 0.001f, 1000.f);
+        changed |= EditorWidgets::Vec3Property("Scale", transform.Scale, 1.f, 0.01f, 0.001f, 1000.f);
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::TableNextColumn();

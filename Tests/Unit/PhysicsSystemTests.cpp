@@ -1339,6 +1339,27 @@ TEST_F(PhysicsSystemTest, AScaledSphereIsAsLargeAsItsEntityMakesIt) {
     EXPECT_NEAR(ParticlesOf(ball)[0].y, 1.6f, 1e-3f);
 }
 
+TEST_F(PhysicsSystemTest, TheCollidersAreStretchedWithTheirEntities) {
+    constexpr glm::quat straight{0.f, 0.f, 0.f, 1.f};
+    // 4 m wide, 1 m high and 1 m deep.
+    MakeBoxCollider(Transform{{0.f, 0.f, 0.f}, straight, {4.f, 1.f, 1.f}}, {0.5f, 0.5f, 0.5f});
+    // A sphere stays one: as large as its longest side.
+    MakeSphereCollider(Transform{{10.f, 0.f, 0.f}, straight, {1.f, 0.5f, 2.f}}, 0.5f);
+    // 4 m tall in all, 1 m thick: its ends stay round.
+    const auto capsule{Registry.create()};
+    TransformUtils::AddTransform(Registry, capsule, Transform{{20.f, 0.f, 0.f}, straight, {2.f, 4.f, 1.f}});
+    PhysicsFactory::AddCapsuleCollider(Registry, capsule, {.Radius = 0.25f, .HalfHeight = 0.25f});
+    const auto atTheEndOfTheBox{MakeBall({1.9f, 1.f, 0.f})};
+    const auto besideTheBox{MakeBall({0.f, 1.f, 0.7f})};
+    const auto onTheSphere{MakeBall({10.f, 2.f, 0.f})};
+    const auto onTheCapsule{MakeBall({20.f, 3.f, 0.f})};
+    Run(120);
+    EXPECT_VEC3_NEAR(ParticlesOf(atTheEndOfTheBox)[0], glm::vec3(1.9f, 0.6f, 0.f), 1e-3f);
+    EXPECT_LT(ParticlesOf(besideTheBox)[0].y, -5.f) << "past it";
+    EXPECT_NEAR(ParticlesOf(onTheSphere)[0].y, 1.1f, 1e-3f);
+    EXPECT_NEAR(ParticlesOf(onTheCapsule)[0].y, 2.1f, 1e-3f);
+}
+
 TEST_F(PhysicsSystemTest, ABoxThatMovesCarriesWhatLiesOnIt) {
     const auto box{MakeBoxCollider(Transform{{0.f, -0.5f, 0.f}}, {1.f, 0.5f, 1.f})};
     const auto ball{MakeBall({0.f, 0.1f, 0.f})};
