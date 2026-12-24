@@ -66,7 +66,8 @@ public:
 
     /**
      * \brief Gives the batches, one for each material.
-     * \return The batches. The ones with a two-sided material are last, as they were at the last Rebuild().
+     * \return The batches, in the order of SurfaceKind, and in each kind the two-sided ones after the others, as they were at
+     *  the last Rebuild().
      */
     [[nodiscard]] const std::vector<DrawBatch>& GetBatches() const;
 

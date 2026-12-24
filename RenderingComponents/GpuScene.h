@@ -78,7 +78,7 @@ public:
     void BindForDrawing(std::size_t view);
 
     /**
-     * \brief Draws the view that is bound, with the pipeline in use, a batch after the other.
+     * \brief Draws all of the view that is bound, with the pipeline in use, a batch after the other.
      * \tparam BindTextures A callable that takes a material.
      * \param bindTextures Called before each batch with its material, to bind the textures. The shaders have the rest
      *  of the material already.
@@ -87,35 +87,19 @@ public:
     void DrawBatches(const BindTextures& bindTextures) const;
 
     /**
-     * \brief Draws what of the view that is bound hides all that is behind it, neither blended nor with holes, with the
-     *  pipeline in use, a batch after the other.
+     * \brief Draws only the surfaces of a kind of the view that is bound, as the other DrawBatches().
      * \tparam BindTextures A callable that takes a material.
+     * \param kind The kind of the surfaces to draw.
      * \param bindTextures Called before each batch with its material, to bind the textures.
      */
     template<std::invocable<const MaterialAsset&> BindTextures>
-    void DrawSolid(const BindTextures& bindTextures) const;
+    void DrawBatches(SurfaceKind kind, const BindTextures& bindTextures) const;
 
     /**
-     * \brief Draws what of the view that is bound is blended, with the pipeline in use, a batch after the other.
-     * \tparam BindTextures A callable that takes a material.
-     * \param bindTextures Called before each batch with its material, to bind the textures.
+     * \brief Draws the solid surfaces of the view that is bound, with a pipeline that needs nothing of their materials: with
+     *  fewer calls than DrawBatches().
      */
-    template<std::invocable<const MaterialAsset&> BindTextures>
-    void DrawBlended(const BindTextures& bindTextures) const;
-
-    /**
-     * \brief Draws what of the view that is bound has holes and is not blended, with the pipeline in use, a batch after the
-     *  other.
-     * \tparam BindTextures A callable that takes a material.
-     * \param bindTextures Called before each batch with its material, to bind the textures.
-     */
-    template<std::invocable<const MaterialAsset&> BindTextures>
-    void DrawHoles(const BindTextures& bindTextures) const;
-
-    /**
-     * \brief Draws the same as DrawSolid(), with a pipeline that needs no textures: with fewer calls.
-     */
-    void DrawWithoutHoles() const;
+    void DrawSolidWithoutMaterials() const;
 
 #pragma endregion
 
@@ -123,16 +107,17 @@ public:
 
     /**
      * \brief Gives what the scene is drawn in: a batch for each material.
-     * \return The batches. The blended ones are last, before them the ones with holes, and in each the two-sided ones
-     *  after the others, as they were when the batches were made. Valid until the next Update().
+     * \return The batches, in the order of SurfaceKind, and in each kind the two-sided ones after the others, as they were
+     *  when the batches were made. Valid until the next Update().
      */
     [[nodiscard]] const std::vector<DrawBatch>& GetBatches() const;
 
     /**
-     * \brief Tells whether something in the scene is blended.
-     * \return Whether a batch has a blended material.
+     * \brief Tells whether the scene has surfaces of a kind.
+     * \param kind The kind of surface.
+     * \return Whether a batch has a material of that kind.
      */
-    [[nodiscard]] bool HasBlended() const;
+    [[nodiscard]] bool Has(SurfaceKind kind) const;
 
     /**
      * \brief Tells how many different pairs of a mesh and a material the scene draws.
@@ -211,9 +196,8 @@ private:
 
     [[nodiscard]] const MaterialAsset& _getMaterial(const DrawBatch& batch) const;
 
-    // Draws the batches whose material is one of the chosen ones.
-    template<std::predicate<const MaterialAsset&> IsDrawn, std::invocable<const MaterialAsset&> BindTextures>
-    void _drawBatches(const IsDrawn& isDrawn, const BindTextures& bindTextures) const;
+    template<std::invocable<const MaterialAsset&> BindTextures>
+    void _drawBatch(const DrawBatch& batch, const BindTextures& bindTextures) const;
 
     // Draws commands of the view that is bound: the front of their triangles, or both sides.
     void _drawCommands(uint32_t firstCommand, uint32_t commandCount, bool areTwoSided) const;
@@ -252,31 +236,23 @@ private:
 
 template<std::invocable<const MaterialAsset&> BindTextures>
 void GpuScene::DrawBatches(const BindTextures& bindTextures) const {
-    _drawBatches([](const MaterialAsset&) { return true; }, bindTextures);
-}
-
-template<std::invocable<const MaterialAsset&> BindTextures>
-void GpuScene::DrawSolid(const BindTextures& bindTextures) const {
-    _drawBatches([](const MaterialAsset& material) { return !material.IsBlended && !material.HasHoles; }, bindTextures);
-}
-
-template<std::invocable<const MaterialAsset&> BindTextures>
-void GpuScene::DrawBlended(const BindTextures& bindTextures) const {
-    _drawBatches([](const MaterialAsset& material) { return material.IsBlended; }, bindTextures);
-}
-
-template<std::invocable<const MaterialAsset&> BindTextures>
-void GpuScene::DrawHoles(const BindTextures& bindTextures) const {
-    _drawBatches([](const MaterialAsset& material) { return material.HasHoles && !material.IsBlended; }, bindTextures);
-}
-
-template<std::predicate<const MaterialAsset&> IsDrawn, std::invocable<const MaterialAsset&> BindTextures>
-void GpuScene::_drawBatches(const IsDrawn& isDrawn, const BindTextures& bindTextures) const {
     for (const DrawBatch& batch : GetBatches()) {
-        const MaterialAsset& material{_getMaterial(batch)};
-        if (isDrawn(material)) {
-            bindTextures(material);
-            _drawCommands(batch.FirstCommand, batch.CommandCount, material.IsTwoSided);
+        _drawBatch(batch, bindTextures);
+    }
+}
+
+template<std::invocable<const MaterialAsset&> BindTextures>
+void GpuScene::DrawBatches(const SurfaceKind kind, const BindTextures& bindTextures) const {
+    for (const DrawBatch& batch : GetBatches()) {
+        if (_getMaterial(batch).GetSurfaceKind() == kind) {
+            _drawBatch(batch, bindTextures);
         }
     }
+}
+
+template<std::invocable<const MaterialAsset&> BindTextures>
+void GpuScene::_drawBatch(const DrawBatch& batch, const BindTextures& bindTextures) const {
+    const MaterialAsset& material{_getMaterial(batch)};
+    bindTextures(material);
+    _drawCommands(batch.FirstCommand, batch.CommandCount, material.IsTwoSided);
 }

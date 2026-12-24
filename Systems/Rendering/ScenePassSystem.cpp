@@ -200,7 +200,7 @@ void DrawBlended(const RenderContext& context, SceneTarget& target, const GpuSam
     auto& commands{context.Device.GetCommands()};
     target.BindBlended();
     commands.Use(context.Shaders.SceneBlended);
-    context.Scene.DrawBlended([&](const MaterialAsset& material) { BindTextures(commands, material, context.Assets.Textures); });
+    context.Scene.DrawBatches(SurfaceKind::Blended, [&](const MaterialAsset& material) { BindTextures(commands, material, context.Assets.Textures); });
 
     // Without the depths: the pipeline has none.
     const std::array result{&target.GetLight()};
@@ -247,10 +247,10 @@ void ScenePassSystem::Update(const entt::registry& registry, RenderContext& cont
 
         const auto bindTextures{[&](const MaterialAsset& material) { BindTextures(commands, material, context.Assets.Textures); }};
         commands.Use(context.Shaders.Scene);
-        context.Scene.DrawSolid(bindTextures);
+        context.Scene.DrawBatches(SurfaceKind::Solid, bindTextures);
         commands.Use(context.Shaders.SceneHoles);
-        context.Scene.DrawHoles(bindTextures);
-        if (context.Scene.HasBlended()) {
+        context.Scene.DrawBatches(SurfaceKind::WithHoles, bindTextures);
+        if (context.Scene.Has(SurfaceKind::Blended)) {
             DrawBlended(context, sceneTarget, _layerSampler);
         }
     });

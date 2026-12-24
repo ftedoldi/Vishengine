@@ -6,6 +6,28 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
+#include <cstdint>
+
+/**
+ * \brief How much a surface hides of what is behind it, which says how and when it is drawn: in this order.
+ */
+enum class SurfaceKind : uint8_t {
+    /**
+     * \brief It hides everything.
+     */
+    Solid,
+
+    /**
+     * \brief It hides everything but where its texture has holes.
+     */
+    WithHoles,
+
+    /**
+     * \brief What is behind is seen through it.
+     */
+    Blended,
+};
+
 /**
  * \brief What a surface looks like.
  */
@@ -54,5 +76,18 @@ struct MaterialAsset {
      */
     float Opacity{1.f};
 
+    /**
+     * \brief Tells how much of what is behind it a surface of this material hides.
+     * \return The kind of surface. One that is blended is, whether it has holes or not.
+     */
+    [[nodiscard]] constexpr SurfaceKind GetSurfaceKind() const;
+
     bool operator==(const MaterialAsset&) const = default;
 };
+
+constexpr SurfaceKind MaterialAsset::GetSurfaceKind() const {
+    if (IsBlended) {
+        return SurfaceKind::Blended;
+    }
+    return HasHoles ? SurfaceKind::WithHoles : SurfaceKind::Solid;
+}

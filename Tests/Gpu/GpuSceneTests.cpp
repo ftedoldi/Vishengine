@@ -528,17 +528,18 @@ TEST_F(GpuSceneTest, TheBatchesOfBlendedMaterialsAreAfterTheOnesWithHoles) {
     AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.1f}, .IsBlended = true})}});
     AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.2f}, .HasHoles = true})}});
     Scene->Update(*CopyingShader);
-    EXPECT_TRUE(Scene->HasBlended());
+    EXPECT_TRUE(Scene->Has(SurfaceKind::Blended));
+    EXPECT_FALSE(Scene->Has(SurfaceKind::Solid));
     const auto solid{AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.3f}})}})};
     Scene->Update(*CopyingShader);
     ASSERT_EQ(Scene->GetBatches().size(), 3u);
     EXPECT_EQ(Scene->GetBatches()[0].Material, Registry.get<Material>(solid).Value);
-    EXPECT_TRUE(Assets->Materials.Get(Scene->GetBatches()[1].Material)->HasHoles);
-    EXPECT_TRUE(Assets->Materials.Get(Scene->GetBatches()[2].Material)->IsBlended);
+    EXPECT_EQ(Assets->Materials.Get(Scene->GetBatches()[1].Material)->GetSurfaceKind(), SurfaceKind::WithHoles);
+    EXPECT_EQ(Assets->Materials.Get(Scene->GetBatches()[2].Material)->GetSurfaceKind(), SurfaceKind::Blended);
     Registry.clear<Material>();
     AddInstance(MakeMesh());
     Scene->Update(*CopyingShader);
-    EXPECT_FALSE(Scene->HasBlended());
+    EXPECT_FALSE(Scene->Has(SurfaceKind::Blended));
 }
 
 TEST_F(GpuSceneTest, InstancesOfAMeshShareACommand) {

@@ -144,7 +144,7 @@ void GpuScene::BindForDrawing(const std::size_t view) {
     commands.BindStorageBuffer(VE::Bindings::SceneMaterialBinding, _drawList.GetMaterialBuffer());
 }
 
-void GpuScene::DrawWithoutHoles() const {
+void GpuScene::DrawSolidWithoutMaterials() const {
     // The batches that follow each other and show the same sides are drawn together. A material may have changed since the batches were
     // put in order: then there are more draw calls, not wrong ones.
     uint32_t firstCommand{0};
@@ -152,7 +152,7 @@ void GpuScene::DrawWithoutHoles() const {
     bool areTwoSided{false};
     for (const DrawBatch& batch : GetBatches()) {
         const MaterialAsset& material{_getMaterial(batch)};
-        const bool isDrawn{!material.HasHoles && !material.IsBlended};
+        const bool isDrawn{material.GetSurfaceKind() == SurfaceKind::Solid};
         const bool goesOn{isDrawn && material.IsTwoSided == areTwoSided && batch.FirstCommand == firstCommand + commandCount};
         if (!goesOn) {
             _drawCommands(firstCommand, commandCount, areTwoSided);
@@ -173,8 +173,8 @@ const std::vector<DrawBatch>& GpuScene::GetBatches() const {
     return _drawList.GetBatches();
 }
 
-bool GpuScene::HasBlended() const {
-    return std::ranges::any_of(GetBatches(), [this](const DrawBatch& batch) { return _getMaterial(batch).IsBlended; });
+bool GpuScene::Has(const SurfaceKind kind) const {
+    return std::ranges::any_of(GetBatches(), [&](const DrawBatch& batch) { return _getMaterial(batch).GetSurfaceKind() == kind; });
 }
 
 uint32_t GpuScene::GetCommandCount() const {
