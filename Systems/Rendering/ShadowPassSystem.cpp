@@ -1,13 +1,12 @@
 #include "ShadowPassSystem.h"
 
 #include "AssetStores/MaterialAsset.h"
-#include "AssetStores/TextureStore.h"
 #include "Components/RenderingComponents.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
+#include "RenderingComponents/MaterialTextures.h"
 #include "RenderingComponents/RenderPasses.h"
-#include "Shaders/GlslShaders/Common/Bindings.h"
 
 void ShadowPassSystem::Update(const entt::registry& registry, RenderContext& context) {
     RenderPasses::ForEach(registry, context, RenderLayer::ShadowCasters, [&](const RenderPasses::DrawnTarget& drawn) {
@@ -21,10 +20,6 @@ void ShadowPassSystem::Update(const entt::registry& registry, RenderContext& con
         context.Scene.DrawSolidWithoutMaterials();
 
         commands.Use(context.Shaders.ShadowHoles);
-        context.Scene.DrawBatches(SurfaceKind::WithHoles, [&](const MaterialAsset& material) {
-            if (const auto* const textureDiffuse{context.Assets.Textures.Get(material.TextureDiffuse)}) {
-                textureDiffuse->Bind(commands, VE::Bindings::TextureDiffuseBinding);
-            }
-        });
+        context.Scene.DrawBatches(SurfaceKind::WithHoles, [&](const MaterialAsset& material) { VE::MaterialTextures::BindDiffuse(commands, material, context.Assets.Textures); });
     });
 }

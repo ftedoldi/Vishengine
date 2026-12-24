@@ -1,4 +1,5 @@
-// The materials of the batches of GpuScene, by the MaterialIndex of their drawables: the same layout as in SceneData.h (std430).
+// The materials of the batches of GpuScene, by the MaterialIndex of their drawables: the same layout as in SceneData.h (std430). And the diffuse
+// texture of the one that is drawn, which is bound with it.
 
 #include "Bindings.h"
 #include "SceneConstants.h"
@@ -17,6 +18,13 @@ struct Material {
 layout (std430, binding = SceneMaterialBinding) readonly buffer MaterialBuffer {
     Material materials[];
 };
+
+layout (binding = TextureDiffuseBinding) uniform sampler2D TextureDiffuse0;
+
+// The color of a material, linear, and how much of what is behind it hides. For the material that is drawn.
+vec4 ReadDiffuse(const Material material, const vec2 texCoord) {
+    return material.HasTextureDiffuse != 0u ? texture(TextureDiffuse0, texCoord) : material.DiffuseColor;
+}
 
 // Whether nothing is drawn where the color of a material has this alpha.
 bool IsHole(const Material material, const float alpha) {

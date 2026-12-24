@@ -5,8 +5,8 @@
 #include "DataStructures/Frustum.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
+#include "RenderingComponents/MaterialTextures.h"
 #include "RenderingComponents/RenderFormats.h"
-#include "Shaders/GlslShaders/Common/Bindings.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -52,11 +52,7 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
     commands.Use(context.Shaders.Picking);
     context.Camera.Set(viewTransform, pixelProjectionMatrix);
     scene.BindForDrawing(view);
-    scene.DrawBatches([&](const MaterialAsset& material) {
-        if (const auto* const textureDiffuse{context.Assets.Textures.Get(material.TextureDiffuse)}) {
-            textureDiffuse->Bind(commands, VE::Bindings::TextureDiffuseBinding);
-        }
-    });
+    scene.DrawBatches([&](const MaterialAsset& material) { VE::MaterialTextures::BindDiffuse(commands, material, context.Assets.Textures); });
 
     // Both texels with one wait for the GPU.
     commands.CopyToHost(_identifierImage, 0, 0, 1, 1, _readback, offsetof(PickedPixel, Identifier));
