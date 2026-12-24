@@ -4,30 +4,33 @@
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
 #include "Components/RenderingComponents.h"
+#include "Coordinates/StretchedTransform.h"
 #include "Core/Log.h"
 #include "Core/Factories/MeshNodeFactory.h"
 #include "Core/TransformUtils.h"
 #include "Platform/Paths.h"
 
 #include "assimp/postprocess.h"
+#include <glm/geometric.hpp>
+#include <glm/mat4x4.hpp>
+#include <glm/matrix.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
+#include <map>
+#include <optional>
 #include <ranges>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
 
-Transform DecomposeMatrixIntoTransform(const aiMatrix4x4& transformMatrix) {
-    aiVector3D aiScaling{};
-    aiVector3D aiTranslation{};
-    aiQuaternion aiRotation{};
-    transformMatrix.Decompose(aiScaling, aiRotation, aiTranslation);
-
-    return Transform{{aiTranslation.x, aiTranslation.y, aiTranslation.z},
-        {aiRotation.x, aiRotation.y, aiRotation.z, aiRotation.w},
-        (aiScaling.x + aiScaling.y + aiScaling.z) / 3.f};
+glm::mat4 ToGlm(const aiMatrix4x4& matrix) {
+    // The rows of the one are the columns of the other.
+    return glm::transpose(glm::mat4{matrix.a1, matrix.a2, matrix.a3, matrix.a4, matrix.b1, matrix.b2, matrix.b3, matrix.b4,
+                                    matrix.c1, matrix.c2, matrix.c3, matrix.c4, matrix.d1, matrix.d2, matrix.d3, matrix.d4});
 }
 
 // The key, in the extras of a node of a glTF file, of the names of the RenderLayers that do not draw it, separated by commas.
@@ -53,23 +56,67 @@ RenderLayers ReadHiddenLayers(const aiNode* const node) {
     return layers;
 }
 
-// The nodes of a model that have meshes, by name, the ones with the same name in the order of the model.
-using NodesByName = ankerl::unordered_dense::map<std::string, std::vector<const aiNode*>>;
+// A node of a model that has meshes: the ones that have none are folded into it.
+struct PlacedNode {
+    const aiNode* Node{};
 
-// In the order in which ImportModel() makes the entities, which is what ModelNode::Occurrence counts.
-void CollectNodes(const aiNode* const node, NodesByName& nodes) {
+    // The place in the list of the nearest node above it that has meshes too.
+    std::optional<std::size_t> Parent{};
+
+    // From its space to the one of the parent.
+    StretchedTransform Transform{};
+
+    // How many nodes with its name come before it: what ModelNode counts.
+    uint32_t Occurrence{};
+};
+
+// Adds the nodes from this one down, each after its parent. toParent: from the space around the node to the one of the parent.
+void AddNodes(const aiNode* const node, const std::optional<std::size_t> parent, const glm::mat4& toParent, std::vector<PlacedNode>& nodes) {
+    auto childrenParent{parent};
+    auto childrenToParent{toParent * ToGlm(node->mTransformation)};
     if (node->mNumMeshes > 0) {
-        nodes[node->mName.C_Str()].push_back(node);
+        childrenParent = nodes.size();
+        nodes.push_back({.Node = node, .Parent = parent, .Transform = StretchedTransform::FromMatrix(childrenToParent)});
+        // The entity of the node does not stretch the ones of its children: that is left to them.
+        childrenToParent = glm::mat4{nodes.back().Transform.Stretch};
     }
     for (uint32_t i{0}; i < node->mNumChildren; ++i) {
-        CollectNodes(node->mChildren[i], nodes);
+        AddNodes(node->mChildren[i], childrenParent, childrenToParent, nodes);
     }
 }
 
-// Null when the model does not have it.
-const aiNode* FindNode(const NodesByName& nodes, const ModelNode& wanted) {
-    const auto found{nodes.find(wanted.Node)};
-    return found != nodes.end() && wanted.Occurrence < found->second.size() ? found->second[wanted.Occurrence] : nullptr;
+std::vector<PlacedNode> FindNodes(const aiScene* const scene) {
+    std::vector<PlacedNode> nodes{};
+    AddNodes(scene->mRootNode, std::nullopt, glm::mat4{1.f}, nodes);
+    ankerl::unordered_dense::map<std::string, uint32_t> counts{};
+    for (auto& node : nodes) {
+        node.Occurrence = counts[node.Node->mName.C_Str()]++;
+    }
+    return nodes;
+}
+
+bool AreNear(const glm::mat3& first, const glm::mat3& second) {
+    constexpr float rounding{1e-4f};
+    const auto difference{first - second};
+    return glm::length(difference[0]) < rounding && glm::length(difference[1]) < rounding && glm::length(difference[2]) < rounding;
+}
+
+void Stretch(RawMeshData& mesh, const glm::mat3& stretch) {
+    for (auto& vertex : mesh.Vertices) {
+        vertex = stretch * vertex;
+    }
+    // A normal stays at right angles to the surface: it does not stretch as the surface does. The products also hold for what becomes flat.
+    const auto isReflected{glm::determinant(stretch) < 0.f};
+    const glm::mat3 products{glm::cross(stretch[1], stretch[2]), glm::cross(stretch[2], stretch[0]), glm::cross(stretch[0], stretch[1])};
+    for (auto& normal : mesh.Normals) {
+        const auto stretched{products * normal};
+        const auto length{glm::length(stretched)};
+        normal = length > 0.f ? stretched / (isReflected ? -length : length) : normal;
+    }
+    // The front of a triangle in a mirror is its back.
+    for (auto i{0uz}; isReflected && i + 2 < mesh.Indices.size(); i += 3) {
+        std::swap(mesh.Indices[i + 1], mesh.Indices[i + 2]);
+    }
 }
 
 }
@@ -81,7 +128,18 @@ bool ModelLoader::ImportModel(const std::filesystem::path& modelPath) {
     if (!scene) {
         return false;
     }
-    _processNode(scene->mRootNode, scene, entt::null, aiMatrix4x4{});
+    const auto nodes{FindNodes(scene)};
+    std::vector<entt::entity> entities{};
+    entities.reserve(nodes.size());
+    for (const auto& [node, parent, transform, occurrence] : nodes) {
+        const std::string name{node->mName.C_Str()};
+        const auto entity{_registry.create()};
+        _registry.emplace<Name>(entity, name);
+        _registry.emplace<ModelNode>(entity, ModelNode{.Model = _modelName, .Node = name, .Occurrence = occurrence});
+        TransformUtils::AddTransform(_registry, entity, transform.Place, parent ? entities[*parent] : entt::entity{entt::null});
+        _addMeshes(node, scene, entity, transform.Stretch);
+        entities.push_back(entity);
+    }
     _importer.FreeScene();
     return true;
 }
@@ -97,12 +155,15 @@ void ModelLoader::AddMissingMeshes() {
         if (!scene) {
             continue;
         }
-        NodesByName nodes{};
-        CollectNodes(scene->mRootNode, nodes);
+        const auto nodes{FindNodes(scene)};
+        std::map<std::pair<std::string_view, uint32_t>, const PlacedNode*> nodesByName{};
+        for (const auto& node : nodes) {
+            nodesByName[{node.Node->mName.C_Str(), node.Occurrence}] = &node;
+        }
         for (const auto entity : entities) {
             const auto& wanted{_registry.get<const ModelNode>(entity)};
-            if (const auto* const node{FindNode(nodes, wanted)}) {
-                _addMeshes(node, scene, entity);
+            if (const auto found{nodesByName.find({wanted.Node, wanted.Occurrence})}; found != nodesByName.end()) {
+                _addMeshes(found->second->Node, scene, entity, found->second->Transform.Stretch);
             } else {
                 Log::Warning("The model '{}' does not have the node '{}' any more: its entity is not drawn", model, wanted.Node);
             }
@@ -126,42 +187,16 @@ const aiScene* ModelLoader::_read(const std::filesystem::path& modelPath) {
     // The indices of Assimp are only meaningful within a single scene.
     _loadedMeshes.clear();
     _loadedMaterials.clear();
-    _nodeCounts.clear();
     return scene;
 }
 
-void ModelLoader::_processNode(const aiNode* const node,
-                               const aiScene* const scene,
-                               entt::entity parentEntity,
-                               const aiMatrix4x4& accumulatedTransform) {
-    // Accumulate this node's local transform on top of all ancestor transforms.
-    aiMatrix4x4 worldTransform{accumulatedTransform * node->mTransformation};
-
-    if (node->mNumMeshes > 0) {
-        // The node holds the accumulated transform, and its meshes follow it.
-        const std::string name{node->mName.C_Str()};
-        const auto nodeEntity{_registry.create()};
-        _registry.emplace<Name>(nodeEntity, name);
-        _registry.emplace<ModelNode>(nodeEntity, ModelNode{.Model = _modelName, .Node = name, .Occurrence = _nodeCounts[name]++});
-        TransformUtils::AddTransform(_registry, nodeEntity, DecomposeMatrixIntoTransform(worldTransform), parentEntity);
-        _addMeshes(node, scene, nodeEntity);
-
-        worldTransform = aiMatrix4x4{};
-        parentEntity = nodeEntity;
-    }
-
-    for(uint32_t i{0}; i < node->mNumChildren; ++i) {
-        _processNode(node->mChildren[i], scene, parentEntity, worldTransform);
-    }
-}
-
-void ModelLoader::_addMeshes(const aiNode* const node, const aiScene* const scene, const entt::entity entity) {
+void ModelLoader::_addMeshes(const aiNode* const node, const aiScene* const scene, const entt::entity entity, const glm::mat3& stretch) {
     std::vector<MeshNodeFactory::MeshPart> parts{};
     parts.reserve(node->mNumMeshes);
     for (uint32_t i{0}; i < node->mNumMeshes; ++i) {
         const auto sourceMeshIndex{node->mMeshes[i]};
         const auto* const sourceMesh{scene->mMeshes[sourceMeshIndex]};
-        parts.push_back({_loadMesh(sourceMesh, sourceMeshIndex), _loadMaterial(scene, sourceMesh->mMaterialIndex)});
+        parts.push_back({_loadMesh(sourceMesh, sourceMeshIndex, stretch), _loadMaterial(scene, sourceMesh->mMaterialIndex)});
     }
     MeshNodeFactory::AddMeshes(_registry, entity, _assets.Meshes, parts);
     if (const auto hiddenLayers{ReadHiddenLayers(node)}; hiddenLayers.Bits.any()) {
@@ -169,9 +204,10 @@ void ModelLoader::_addMeshes(const aiNode* const node, const aiScene* const scen
     }
 }
 
-Handle<MeshAsset> ModelLoader::_loadMesh(const aiMesh* const sourceMesh, const uint32_t sourceMeshIndex) {
-    if (const auto it{_loadedMeshes.find(sourceMeshIndex)}; it != _loadedMeshes.end()) {
-        return it->second;
+Handle<MeshAsset> ModelLoader::_loadMesh(const aiMesh* const sourceMesh, const uint32_t sourceMeshIndex, const glm::mat3& stretch) {
+    auto& loaded{_loadedMeshes[sourceMeshIndex]};
+    if (const auto found{std::ranges::find_if(loaded, [&](const StretchedMesh& mesh) { return AreNear(mesh.Stretch, stretch); })}; found != loaded.end()) {
+        return found->Mesh;
     }
 
     std::vector<glm::vec3> vertices{};
@@ -207,9 +243,11 @@ Handle<MeshAsset> ModelLoader::_loadMesh(const aiMesh* const sourceMesh, const u
         }
     }
 
-    const auto mesh{_assets.Meshes.Add({std::move(vertices), std::move(indices), std::move(textureCoords), std::move(normals)})};
-    _loadedMeshes.emplace(sourceMeshIndex, mesh);
-    return mesh;
+    RawMeshData mesh{std::move(vertices), std::move(indices), std::move(textureCoords), std::move(normals)};
+    if (stretch != glm::mat3{1.f}) {
+        Stretch(mesh, stretch);
+    }
+    return loaded.emplace_back(stretch, _assets.Meshes.Add(std::move(mesh))).Mesh;
 }
 
 Handle<Texture> ModelLoader::_loadTexture(const aiScene* const scene, const aiMaterial* const material, const aiTextureType type) {

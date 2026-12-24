@@ -5,6 +5,7 @@
 #include "AssetStores/Texture.h"
 #include "Coordinates/Transform.h"
 #include "Core/Log.h"
+#include "DataStructures/Box.h"
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 #include "Support/LogTesting.h"
@@ -29,9 +30,12 @@
 #include "Systems/TransformSystem.h"
 
 #include <entt/entt.hpp>
+#include <glm/geometric.hpp>
 #include <gmock/gmock.h>
 
+#include <algorithm>
 #include <filesystem>
+#include <iterator>
 #include <memory>
 #include <set>
 #include <string>
@@ -219,9 +223,57 @@ TEST_F(ModelLoaderTest, ImportsRotations) {
     EXPECT_ROTATION_NEAR(Relative("Quad").Rotation, glm::angleAxis(glm::radians(90.f), glm::vec3(0.f, 1.f, 0.f)), 1e-4f);
 }
 
-TEST_F(ModelLoaderTest, NonUniformScalesAreAveraged) {
-    ASSERT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0, "scale": [1, 2, 3]})"}));
-    EXPECT_NEAR(Relative("Quad").Scale, 2.f, 1e-4f);
+// The scale of an entity is one number: what a node is stretched by is in its mesh.
+TEST_F(ModelLoaderTest, AStretchedNodeIsAsLargeAsInItsFile) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Plain", "mesh": 0}, {"name": "Stretched", "mesh": 0, "scale": [1, 2, 3]},
+                                    {"name": "Twice as large", "mesh": 0, "scale": [2, 4, 6]}, {"name": "Large", "mesh": 0, "scale": [2, 2, 2]})",
+                        .RootNodes = "0, 1, 2, 3"}));
+    EXPECT_NEAR(Relative("Stretched").Scale, 2.f, 1e-4f);
+    const auto plain{Assets->Meshes.Read(MeshOf("Plain"))};
+    const auto stretched{Assets->Meshes.Read(MeshOf("Stretched"))};
+    ASSERT_EQ(stretched.Vertices.size(), plain.Vertices.size());
+    for (auto i{0uz}; i < plain.Vertices.size(); ++i) {
+        EXPECT_VEC3_NEAR(Relative("Stretched").TransformPosition(stretched.Vertices[i]), plain.Vertices[i] * glm::vec3(1.f, 2.f, 3.f), 1e-4f);
+        EXPECT_VEC3_NEAR(stretched.Normals[i], plain.Normals[i], 1e-5f) << "along an axis: it stays";
+    }
+    EXPECT_EQ(MeshOf("Twice as large"), MeshOf("Stretched")) << "of the same proportions";
+    EXPECT_EQ(MeshOf("Large"), MeshOf("Plain"));
+    EXPECT_EQ(Assets->Meshes.GetCount(), 2u);
+}
+
+TEST_F(ModelLoaderTest, WhatIsUnderAStretchedNodeIsStretchedToo) {
+    // Turned by 90 degrees around Z: its X is the Y of the parent, which is three times as long.
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Parent", "mesh": 0, "scale": [1, 3, 1], "children": [1]},
+                                    {"name": "Child", "mesh": 0, "translation": [0, 2, 0], "rotation": [0, 0, 0.70710678, 0.70710678]})"}));
+    TransformSystem{}.Init(Registry);
+    const auto place{[&](const std::string& name, const glm::vec3 vertex) { return Registry.get<WorldTransform>(Find(name)).Value.TransformPosition(vertex); }};
+    const auto child{Assets->Meshes.Read(MeshOf("Child"))};
+    EXPECT_VEC3_NEAR(place("Child", glm::vec3(0.f)), glm::vec3(0.f, 6.f, 0.f), 1e-4f);
+    // The quad goes from -1 to 1 along X and Y.
+    const Box box{[&] {
+        std::vector<glm::vec3> vertices{};
+        std::ranges::transform(child.Vertices, std::back_inserter(vertices), [&](const glm::vec3 vertex) { return place("Child", vertex); });
+        return vertices;
+    }()};
+    EXPECT_NEAR(box.GetSize().y / box.GetSize().x, 3.f, 1e-3f);
+}
+
+TEST_F(ModelLoaderTest, AMirroredNodeKeepsItsFrontOutside) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Plain", "mesh": 0}, {"name": "Mirrored", "mesh": 0, "scale": [-1, 1, 1]})", .RootNodes = "0, 1"}));
+    const auto plain{Assets->Meshes.Read(MeshOf("Plain"))};
+    const auto mirrored{Assets->Meshes.Read(MeshOf("Mirrored"))};
+    const auto transform{Relative("Mirrored")};
+    EXPECT_GT(transform.Scale, 0.f);
+    ASSERT_EQ(mirrored.Vertices.size(), plain.Vertices.size());
+    for (auto i{0uz}; i < plain.Vertices.size(); ++i) {
+        EXPECT_VEC3_NEAR(transform.TransformPosition(mirrored.Vertices[i]), plain.Vertices[i] * glm::vec3(-1.f, 1.f, 1.f), 1e-5f);
+        EXPECT_VEC3_NEAR(transform.Rotation * mirrored.Normals[i], plain.Normals[i] * glm::vec3(-1.f, 1.f, 1.f), 1e-5f);
+    }
+    // The triangles still face where their normals point.
+    for (auto i{0uz}; i < mirrored.Indices.size(); i += 3) {
+        const auto corner{[&](const std::size_t which) { return mirrored.Vertices[mirrored.Indices[i + which]]; }};
+        EXPECT_GT(glm::dot(glm::cross(corner(1) - corner(0), corner(2) - corner(0)), mirrored.Normals[mirrored.Indices[i]]), 0.f);
+    }
 }
 
 TEST_F(ModelLoaderTest, ReadsTheLayersANodeIsHiddenInFromItsExtras) {
@@ -503,6 +555,19 @@ TEST_F(MissingMeshesTest, AnEntityGetsTheMeshesOfItsNode) {
     EXPECT_EQ(MaterialOf(meshes[0]), MaterialOf(MeshesOf("Two")[0]));
     EXPECT_EQ(MaterialOf(meshes[1]), MaterialOf(MeshesOf("Two")[1]));
     EXPECT_EQ(Registry.get<RelativeTransform>(entity).Value.Position, glm::vec3(1.f, 2.f, 3.f)) << "where the scene puts it";
+}
+
+TEST_F(MissingMeshesTest, TheMeshesOfAStretchedNodeAreStretched) {
+    // Under a group without meshes, and under a node that is stretched too.
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Group", "scale": [1, 2, 3], "children": [1]}, {"name": "Parent", "mesh": 0, "children": [2]},
+                                    {"name": "Child", "mesh": 0, "scale": [4, 1, 1]})"}));
+    for (const auto* const name : {"Parent", "Child"}) {
+        const auto entity{MakeEntityOf(Registry.get<ModelNode>(Find(name)))};
+        Loader->AddMissingMeshes();
+        const auto& meshes{Registry.get<MeshNode>(entity).Meshes};
+        const auto expected{Assets->Meshes.Read(MeshOf(name)).Vertices};
+        EXPECT_EQ(Assets->Meshes.Read(Registry.get<Mesh>(meshes.front()).Value).Vertices, expected);
+    }
 }
 
 TEST_F(MissingMeshesTest, NodesWithTheSameNameAreToldApart) {

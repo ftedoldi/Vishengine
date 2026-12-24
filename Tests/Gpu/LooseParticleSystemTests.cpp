@@ -105,7 +105,7 @@ TEST_F(LooseParticleSystemTest, EachParticleIsACopyAsLargeAsIt) {
 
 TEST_F(LooseParticleSystemTest, TheBoxOfTheEntityHoldsTheParticles) {
     // Its scale changes nothing of the particles, which are in meters; the box is in its space.
-    const auto particles{Make({.Counts = {3, 1, 1}, .Radius = 0.1f}, Transform{{1.f, 5.f, 0.f}, glm::quat{1.f, 0.f, 0.f, 0.f}, 2.f})};
+    const auto particles{Make({.Counts = {3, 1, 1}, .Radius = 0.1f}, Transform{{1.f, 5.f, 0.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 2.f})};
     Registry.ctx().insert_or_assign(FrameTime{});
     Physics->Update(Registry);
     System->Update(Registry);

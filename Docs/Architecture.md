@@ -144,6 +144,10 @@ with the last one. A game that makes objects from time to time keeps their asset
 Models are read by `ModelLoader`, through Assimp: each node with meshes becomes an entity, and a mesh that is used many
 times is loaded once.
 
+A `Transform` has one scale. When a node of a model is stretched more along an axis, sheared or mirrored, its entity gets the
+mean scale and the rest goes into the vertices of its meshes (`StretchedTransform`). Nodes with the same proportions still
+share a mesh.
+
 ## The rules that are tested
 
 Tests that read the sources (`Tests/Unit/ArchitectureTests.cpp`, `SystemContractTests.cpp`, `CodeStyleTests.cpp`) fail
