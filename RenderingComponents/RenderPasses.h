@@ -36,15 +36,40 @@ constexpr uint32_t FullScreenVertices{3};
 [[nodiscard]] bool IsViewpoint(const entt::registry& registry, entt::entity entity);
 
 /**
- * \brief Draws in each target that shows a layer. The ones without a framebuffer or a viewpoint are left out.
- * \tparam Draw A callable that takes the entity of a target, the target, its view transform and its projection matrix.
+ * \brief A target that is being drawn, and how the scene is seen in it. Valid during the call that it is given to.
+ */
+struct DrawnTarget {
+    /**
+     * \brief The entity of the target.
+     */
+    entt::entity Entity{entt::null};
+    const RenderTarget& Target;
+
+    /**
+     * \brief The framebuffer of the target. It is not bound.
+     */
+    const Framebuffer& Output;
+
+    /**
+     * \brief From the world to the view.
+     */
+    const Transform& ViewTransform;
+
+    /**
+     * \brief From the view to clip space.
+     */
+    const glm::mat4& ProjectionMatrix;
+};
+
+/**
+ * \brief Goes through the targets that show a layer. The ones without a framebuffer or a viewpoint are left out.
+ * \tparam Draw A callable that takes a target.
  * \param registry The registry of the scene.
  * \param context What the rendering systems share.
  * \param layer The layer to draw.
- * \param draw Called for each target. Its framebuffer is bound.
+ * \param draw Called for each target, to draw it.
  */
-template<typename Draw>
-    requires std::invocable<const Draw&, entt::entity, const RenderTarget&, const Transform&, const glm::mat4&>
+template<std::invocable<const DrawnTarget&> Draw>
 void ForEach(const entt::registry& registry, const RenderContext& context, RenderLayer layer, const Draw& draw);
 
 /**
@@ -68,14 +93,16 @@ void CullAndBind(const entt::registry& registry, RenderContext& context, const R
 
 }
 
-template<typename Draw>
-    requires std::invocable<const Draw&, entt::entity, const RenderTarget&, const Transform&, const glm::mat4&>
+template<std::invocable<const RenderPasses::DrawnTarget&> Draw>
 void RenderPasses::ForEach(const entt::registry& registry, const RenderContext& context, const RenderLayer layer, const Draw& draw) {
     for (const auto [entity, target] : registry.view<const RenderTarget>().each()) {
         const auto* const framebuffer{context.Framebuffers.Get(target.Output)};
         if (framebuffer && target.Layers.Contains(layer) && IsViewpoint(registry, target.Viewpoint)) {
-            framebuffer->BindWithoutClearing();
-            draw(entity, target, registry.get<const ViewTransform>(target.Viewpoint).Value, registry.get<const Projection>(target.Viewpoint).Matrix);
+            draw(DrawnTarget{.Entity = entity,
+                             .Target = target,
+                             .Output = *framebuffer,
+                             .ViewTransform = registry.get<const ViewTransform>(target.Viewpoint).Value,
+                             .ProjectionMatrix = registry.get<const Projection>(target.Viewpoint).Matrix});
         }
     }
 }

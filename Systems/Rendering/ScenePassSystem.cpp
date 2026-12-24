@@ -3,14 +3,10 @@
 #include "AssetStores/MaterialAsset.h"
 #include "AssetStores/TextureStore.h"
 #include "Components/RenderingComponents.h"
-#include "Coordinates/Transform.h"
-#include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "RenderingComponents/RenderPasses.h"
 #include "RenderingComponents/SceneTarget.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
-
-#include <glm/mat4x4.hpp>
 
 #include <array>
 
@@ -51,13 +47,12 @@ ScenePassSystem::ScenePassSystem(GpuDevice& device)
 
 void ScenePassSystem::Update(const entt::registry& registry, RenderContext& context) {
     auto& commands{context.Device.GetCommands()};
-    RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](entt::entity, const RenderTarget& target, const Transform& viewTransform, const glm::mat4& projectionMatrix) {
-        RenderPasses::CullAndBind(registry, context, target, RenderLayer::SceneMeshes);
-        // Not null: the pass is made only for a target that has it.
-        auto& sceneTarget{context.Targets.Prepare(target.Output, *context.Framebuffers.Get(target.Output))};
+    RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const RenderPasses::DrawnTarget& drawn) {
+        RenderPasses::CullAndBind(registry, context, drawn.Target, RenderLayer::SceneMeshes);
+        auto& sceneTarget{context.Targets.Prepare(drawn.Target.Output, drawn.Output)};
         sceneTarget.Bind();
-        context.Camera.Set(viewTransform, projectionMatrix);
-        _lights.Set(registry, context.Framebuffers, viewTransform);
+        context.Camera.Set(drawn.ViewTransform, drawn.ProjectionMatrix);
+        _lights.Set(registry, context.Framebuffers, drawn.ViewTransform);
 
         const auto bindTextures{[&](const MaterialAsset& material) { BindTextures(commands, material, context.Assets.Textures); }};
         commands.Use(context.Shaders.Scene);

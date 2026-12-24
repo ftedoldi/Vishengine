@@ -1,16 +1,14 @@
 #pragma once
 
-#include "Components/RenderingComponents.h"
-#include "Coordinates/Transform.h"
 #include "Debug/Rendering/CullingOverlay.h"
 #include "Debug/Rendering/LineDrawer.h"
 #include "Debug/Rendering/ParticleLineDrawer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "RenderingComponents/RenderContext.h"
+#include "RenderingComponents/RenderPasses.h"
 #include "RenderingComponents/RenderShaders.h"
 
 #include <entt/entt.hpp>
-#include <glm/glm.hpp>
 
 /**
  * \brief Draws over the views that ask for it what helps to debug: the debug lines, the particles, and the meshes
@@ -37,8 +35,7 @@ public:
 
 private:
     // The meshes of a target, over its image, in the colors of VE::Culling.
-    void _drawCullingOverlay(entt::registry& registry, RenderContext& context, entt::entity targetEntity, const RenderTarget& target,
-                             const Transform& viewTransform, const glm::mat4& projectionMatrix);
+    void _drawCullingOverlay(entt::registry& registry, RenderContext& context, const RenderPasses::DrawnTarget& drawn);
 
     LineDrawer _lineDrawer;
 

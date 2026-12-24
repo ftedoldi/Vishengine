@@ -36,14 +36,13 @@ void ToneMappingSystem::Update(const entt::registry& registry, const RenderConte
     const auto constants{MakeConstants(settings ? *settings : ImageSettings{})};
 
     auto& commands{context.Device.GetCommands()};
-    registry.view<const RenderTarget>().each([&](const RenderTarget& target) {
-        const auto* const framebuffer{context.Framebuffers.Get(target.Output)};
-        const auto* const scene{context.Targets.Find(target.Output)};
-        if (!framebuffer || !scene || !target.Layers.Contains(RenderLayer::SceneMeshes) || !RenderPasses::IsViewpoint(registry, target.Viewpoint)) {
+    RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const RenderPasses::DrawnTarget& drawn) {
+        const auto* const scene{context.Targets.Find(drawn.Target.Output)};
+        if (!scene) {
             return;
         }
         // Without the depths: the pipeline has none.
-        const std::array shown{&framebuffer->GetColorImage()};
+        const std::array shown{&drawn.Output.GetColorImage()};
         commands.SetRenderTarget(shown, nullptr);
         commands.BindTexture(VE::Bindings::ViewLightBinding, scene->GetLight(), _sampler);
         commands.Use(context.Shaders.ToneMapping);
@@ -51,7 +50,7 @@ void ToneMappingSystem::Update(const entt::registry& registry, const RenderConte
         commands.Draw(RenderPasses::FullScreenVertices);
 
         // Only the depths, which were cleared to the farthest.
-        commands.SetRenderTarget({}, &framebuffer->GetDepthImage());
+        commands.SetRenderTarget({}, &drawn.Output.GetDepthImage());
         commands.BindTexture(VE::Bindings::ViewDepthBinding, scene->GetDepth(), _sampler);
         commands.Use(context.Shaders.ViewDepth);
         commands.Draw(RenderPasses::FullScreenVertices);
