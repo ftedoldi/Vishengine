@@ -23,7 +23,7 @@ constexpr uint32_t NoCommand = 0xFFFFFFFFu;
 constexpr uint32_t MaxDirectionalLights = 4;
 
 /**
- * \brief How many point lights a lit pass has at the most. The others do not shine.
+ * \brief How many point lights shine at the most: the last that were added.
  */
 constexpr uint32_t MaxPointLights = 16;
 

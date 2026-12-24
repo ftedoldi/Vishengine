@@ -1,8 +1,8 @@
 #pragma once
 
-#include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuSampler.h"
+#include "RenderingComponents/LightBuffer.h"
 #include "RenderingComponents/RenderContext.h"
 
 #include <entt/entt.hpp>
@@ -26,14 +26,11 @@ public:
      * \param registry The registry of the scene.
      * \param context What the rendering systems share. Its scene is up to date.
      */
-    void Update(const entt::registry& registry, RenderContext& context) const;
+    void Update(const entt::registry& registry, RenderContext& context);
 
 private:
-    GpuSampler _shadowMapSampler{};
-
     // Of the images of the blended surfaces: texel by texel.
     GpuSampler _layerSampler{};
 
-    // See Lights.glsl.
-    GpuBuffer _lightBuffer;
+    LightBuffer _lights;
 };

@@ -49,6 +49,8 @@ const std::map<std::string, Access>& KnownHelpers() {
         {"VE::DebugPasses::GetShownCullingFrustum", {{"DebugView", "ViewTransform", "Projection"}, {}}},
         {"RenderPasses::CullAndBind", {{"RenderTarget", "ViewTransform", "Projection", "GpuScene"}, {}}},
         {"RenderPasses::IsViewpoint", {{"ViewTransform", "Projection"}, {}}},
+        {"Set",
+         {{"PointLight", "LightCone", "DirectionalLight", "WorldTransform", "ShadowCascade", "RenderTarget", "ViewTransform", "Projection"}, {}}},
         {"Gather",
          {{"PlaneCollider", "SphereCollider", "BoxCollider", "CapsuleCollider", "MeshCollider", "MeshNode", "Mesh", "RelativeTransform", "Relationship"}, {}}},
         {"VE::SolverUtils::ForEachNewObject", {{"Rope", "Cloth", "LooseParticles", "RelativeTransform", "Relationship"}, {}}},

@@ -1,5 +1,5 @@
-// The lights of a lit pass, in the space of its view: written by ScenePassSystem, with the same layout (std140). A float after
-// each vec3, so that the C++ structures have no hidden padding.
+// The lights of the scene, in the space of the view that is drawn: written by LightBuffer, with the same layout as in SceneLights.h (std140).
+// A float after each vec3, so that the C++ structures have no hidden padding.
 
 #include "Bindings.h"
 #include "SceneConstants.h"

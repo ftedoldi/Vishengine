@@ -116,7 +116,7 @@ INSTANTIATE_TEST_SUITE_P(
     testing::Values(
         // CameraData (CameraBuffer.cpp).
         BlockMember{"SceneVertex", "Camera", "Projection", 0}, BlockMember{"SceneVertex", "Camera", "View", 64},
-        // LightsData and its lights (ScenePassSystem.cpp).
+        // LightsData and its lights (SceneLights.h).
         BlockMember{"SceneFragment", "Lights", "ShadowMatrices", 0}, BlockMember{"SceneFragment", "Lights", "DirLights", 256},
         BlockMember{"SceneFragment", "Lights", "PointLights", 512}, BlockMember{"SceneFragment", "Lights", "ShadowTexelSizes", 1792},
         BlockMember{"SceneFragment", "Lights", "DirLightCount", 1808}, BlockMember{"SceneFragment", "Lights", "PointLightCount", 1812},
