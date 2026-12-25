@@ -7,7 +7,7 @@
  */
 struct DebugView {
     /**
-     * \brief The entity whose frustum the culling view shows, the viewpoint of the view when it is not one.
+     * \brief The viewpoint whose culling the view shows. When it is not one, the view shows its own.
      */
     entt::entity ShownCullingViewpoint{entt::null};
 };

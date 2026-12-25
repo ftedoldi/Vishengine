@@ -14,7 +14,8 @@ struct MeshAsset {
     uint32_t IndexCount{0};
 
     /**
-     * \brief The box that holds the vertices, in the space of the mesh.
+     * \brief The box that holds the vertices that were given, in the space of the mesh. It does not follow the ones that the
+     *  GPU moves: see MeshStore::GetBoundsBuffer().
      */
     Box Bounds{};
 };

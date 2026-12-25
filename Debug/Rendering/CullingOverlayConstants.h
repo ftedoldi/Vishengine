@@ -8,12 +8,12 @@
 namespace VE::Culling {
 
 /**
- * \brief The color of a mesh that the shown frustum keeps: it is drawn.
+ * \brief The color of a mesh that the shown view draws.
  */
 constexpr glm::vec3 KeptColor{0.1f, 0.9f, 0.2f};
 
 /**
- * \brief The color of a mesh that the shown frustum leaves out: it is not drawn.
+ * \brief The color of a mesh that the shown view leaves out: it is outside its frustum, or hidden.
  */
 constexpr glm::vec3 CulledColor{0.9f, 0.1f, 0.1f};
 
