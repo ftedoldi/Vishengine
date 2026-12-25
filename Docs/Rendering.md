@@ -257,8 +257,10 @@ give its resources a number in `Bindings.h`, and make its pipeline (`PipelineSet
 
 - One light casts shadows, and only a directional one. Point and spot lights cast none.
 - The edge of a shadow is as soft near what casts it as far from it.
-- The near shadow maps are slow where many layers stand between the camera and the sun, as inside a tall building: each
-  layer covers the whole map. Halving `VE::Scene::ShadowMapSize` makes them about three times as fast, and coarser.
+- The shadow maps are often the largest cost of a dense scene: most of it is filling the nearest one, whatever is in it.
+  Halving `VE::Scene::ShadowMapSize` makes them faster, and coarser.
+- What is hidden is looked for in the views of the cameras, not in the shadow maps: in a city the search costs more there than
+  what it leaves out. `RenderPasses::DrawVisibleDepths` works for them too, and it pays where many small things are piled up.
 - The color of several blended surfaces in the same pixel is a mean, not what each would let through: it is wrong the most
   for surfaces of different colors that are solid, or close to each other. Nothing refracts.
 - The images with four samples take four times the memory, for each view and as large as it is. Their time is small.
