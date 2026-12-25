@@ -81,7 +81,7 @@ TEST_F(ShadowTest, ATwoSidedOccluderCastsItsShadowFromItsBack) {
     AddInstance(occluder, Transform{{-5.f, 0.f, -5.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f}), 1.5f});
     EXPECT_NEAR(Render().Center().R, Lit, 4) << "the back of a one-sided material is not drawn into the shadow map";
     // After the commands were made: the batches are no longer in order of sides.
-    Assets->Materials.Update(occluder.Look.Value, {.ColorDiffuse = White, .IsTwoSided = true});
+    Assets->Materials.Update(occluder.Material.Value, {.ColorDiffuse = White, .IsTwoSided = true});
     const auto image{Render()};
     EXPECT_LT(image.Center().R, 10);
     EXPECT_NEAR(image.At(32, 56).R, Lit, 4);
@@ -204,18 +204,18 @@ TEST_F(ShadowTest, BeyondTheRangeEverythingIsLit) {
     EXPECT_GT(image.Count([](const Pixel& pixel) { return std::abs(pixel.R - Lit) <= 4; }), ViewSize * ViewSize * 85 / 100) << "all but the occluder itself";
 }
 
-TEST_F(ShadowTest, LightPassesThroughTheHolesOfATexture) {
-    // A texture whose left half is a hole. Of many texels: at the ends of a hole they are mixed.
+TEST_F(ShadowTest, LightPassesWhereATextureIsCutOut) {
+    // A texture whose left half is cut out. Of many texels: at the edge they are mixed.
     std::vector<TestAssets::Color> texels(32, TestAssets::Color{255, 255, 255, 0});
     std::ranges::fill(texels | std::views::drop(16), TestAssets::Color{255, 255, 255, 255});
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("leaf.bmp", TestAssets::MakeBmp(32, 1, texels, true)))};
-    ASSERT_TRUE(Assets->Textures.Get(texture)->GetAlpha().HasHoles);
+    ASSERT_TRUE(Assets->Textures.Get(texture)->GetAlpha().IsMasked);
     const auto occluder{MakeQuadMesh(White)};
     AddInstance(occluder, Transform{{-5.f, 0.f, -5.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 3.f});
     const auto countShadow{[this] { return Render().Count([](const Pixel& pixel) { return pixel.R < 10; }); }};
     const auto whole{countShadow()};
-    Assets->Materials.Update(occluder.Look.Value, {.TextureDiffuse = texture, .HasHoles = true});
+    Assets->Materials.Update(occluder.Material.Value, {.TextureDiffuse = texture, .IsMasked = true});
     const auto half{countShadow()};
     EXPECT_NEAR(half, 0.5 * whole, 0.1 * whole);
 }
@@ -224,7 +224,7 @@ TEST_F(ShadowTest, WhatIsBlendedCastsNoShadow) {
     const auto occluder{MakeQuadMesh(White)};
     AddInstance(occluder, Transform{{-5.f, 0.f, -5.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 1.5f});
     ASSERT_LT(Render().Center().R, 10);
-    Assets->Materials.Update(occluder.Look.Value, {.ColorDiffuse = White, .IsBlended = true});
+    Assets->Materials.Update(occluder.Material.Value, {.ColorDiffuse = White, .IsBlended = true});
     EXPECT_NEAR(Render().Center().R, Lit, 4);
 }
 

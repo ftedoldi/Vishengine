@@ -8,7 +8,7 @@
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
 #include "RenderingComponents/CullingCounts.h"
-#include "RenderingComponents/SceneCopies.h"
+#include "RenderingComponents/SceneInstancedMeshes.h"
 #include "RenderingComponents/SceneDrawables.h"
 #include "RenderingComponents/SceneDrawList.h"
 #include "RenderingComponents/SceneInstances.h"
@@ -22,8 +22,8 @@
 #include <vector>
 
 /**
- * \brief The entities with a Mesh, a Material and a WorldTransform, and the MeshCopies, on the GPU, which decides what each
- *  view draws. The components, and HiddenInLayers, are changed only with registry.patch() or registry.replace().
+ * \brief The entities with a Mesh, a Material and a WorldTransform, and the InstancedMeshes, on the GPU, which decides
+ *  what each view draws. The components, and HiddenInLayers, are changed only with registry.patch() or registry.replace().
  */
 class GpuScene {
 public:
@@ -49,11 +49,12 @@ public:
 #pragma region Frame
 
     /**
-     * \brief Takes what changed since the last call, and the copies of this frame. To be called once in a frame, before
-     *  anything is culled.
-     * \param copyingShader The pipeline that writes the copies whose places are on the GPU: RenderShaders::Copying.
+     * \brief Takes what changed since the last call, and the InstancedMeshes of this frame. To be called once in a
+     *  frame, before anything is culled.
+     * \param instancingShader The pipeline that writes the instances whose positions are on the GPU:
+     *  RenderShaders::Instancing.
      */
-    void Update(const GpuPipeline& copyingShader);
+    void Update(const GpuPipeline& instancingShader);
 
     /**
      * \brief Gives a view that has not been used yet since the last Update().
@@ -86,19 +87,19 @@ public:
     void DrawBatches(const BindTextures& bindTextures) const;
 
     /**
-     * \brief Draws only the surfaces of a kind of the view that is bound, as the other DrawBatches().
+     * \brief Draws only the surfaces with an alpha mode of the view that is bound, as the other DrawBatches().
      * \tparam BindTextures A callable that takes a material.
-     * \param kind The kind of the surfaces to draw.
+     * \param mode The alpha mode of the surfaces to draw.
      * \param bindTextures Called before each batch with its material, to bind the textures.
      */
     template<std::invocable<const MaterialAsset&> BindTextures>
-    void DrawBatches(SurfaceKind kind, const BindTextures& bindTextures) const;
+    void DrawBatches(AlphaMode mode, const BindTextures& bindTextures) const;
 
     /**
-     * \brief Draws the solid surfaces of the view that is bound, with a pipeline that needs nothing of their materials: with
+     * \brief Draws the opaque surfaces of the view that is bound, with a pipeline that needs nothing of their materials: with
      *  fewer calls than DrawBatches().
      */
-    void DrawSolidWithoutMaterials() const;
+    void DrawOpaqueWithoutMaterials() const;
 
 #pragma endregion
 
@@ -106,17 +107,17 @@ public:
 
     /**
      * \brief Gives what the scene is drawn in: a batch for each material.
-     * \return The batches, in the order of SurfaceKind, and in each kind the two-sided ones after the others, as they were
+     * \return The batches, in the order of AlphaMode, and in each mode the two-sided ones after the others, as they were
      *  when the batches were made. Valid until the next Update().
      */
     [[nodiscard]] const std::vector<DrawBatch>& GetBatches() const;
 
     /**
-     * \brief Tells whether the scene has surfaces of a kind.
-     * \param kind The kind of surface.
-     * \return Whether a batch has a material of that kind.
+     * \brief Tells whether the scene has surfaces with an alpha mode.
+     * \param mode The alpha mode.
+     * \return Whether a batch has a material with it.
      */
-    [[nodiscard]] bool Has(SurfaceKind kind) const;
+    [[nodiscard]] bool Has(AlphaMode mode) const;
 
     /**
      * \brief Tells how many different pairs of a mesh and a material the scene draws.
@@ -125,7 +126,7 @@ public:
     [[nodiscard]] uint32_t GetCommandCount() const;
 
     /**
-     * \brief Tells how many instances the scene draws: the entities, and the copies.
+     * \brief Tells how many instances the scene draws: the entities, and the ones of InstancedMeshes.
      * \return The number of instances.
      */
     [[nodiscard]] uint32_t GetInstanceCount() const;
@@ -133,7 +134,7 @@ public:
     /**
      * \brief Finds the entity of an instance, as the shaders number them.
      * \param index The index of the instance, less than GetInstanceCount().
-     * \return The entity, or the one that the copy belongs to. The index is its own until the scene changes.
+     * \return The entity, or the one that the instance belongs to. The index is its own until the scene changes.
      */
     [[nodiscard]] entt::entity GetInstanceEntity(uint32_t index) const;
 
@@ -148,7 +149,8 @@ public:
     /**
      * \brief Reads which entities passed the last culling of a view: for tests and debugging. It waits for the GPU.
      * \param view The number of the view.
-     * \return The entities, an owner of copies once for each. None if the view has never been culled.
+     * \return The entities, the owner of an InstancedMesh once for each of its instances. None if the view has never been
+     *  culled.
      */
     [[nodiscard]] std::vector<entt::entity> ReadVisibleEntities(std::size_t view) const;
 
@@ -202,7 +204,7 @@ private:
 
     SceneInstances _instances;
 
-    SceneCopies _copies;
+    SceneInstancedMeshes _instancedMeshes;
 
     SceneDrawables _drawables{};
 
@@ -219,9 +221,9 @@ void GpuScene::DrawBatches(const BindTextures& bindTextures) const {
 }
 
 template<std::invocable<const MaterialAsset&> BindTextures>
-void GpuScene::DrawBatches(const SurfaceKind kind, const BindTextures& bindTextures) const {
+void GpuScene::DrawBatches(const AlphaMode mode, const BindTextures& bindTextures) const {
     for (const DrawBatch& batch : GetBatches()) {
-        if (_getMaterial(batch).GetSurfaceKind() == kind) {
+        if (_getMaterial(batch).GetAlphaMode() == mode) {
             _drawBatch(batch, bindTextures);
         }
     }

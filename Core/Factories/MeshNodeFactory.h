@@ -16,12 +16,12 @@
 namespace MeshNodeFactory {
 
 /**
- * \brief One of the meshes of a node, with what it looks like.
+ * \brief One of the meshes of a node, with its material.
  */
 struct MeshPart {
-    Handle<MeshAsset> Shape{};
+    Handle<MeshAsset> Mesh{};
 
-    Handle<MaterialAsset> Look{};
+    Handle<MaterialAsset> Material{};
 };
 
 #pragma region Meshes
@@ -33,7 +33,7 @@ struct MeshPart {
  * \param entity The entity to draw, which is not a mesh node yet. One without a transform gets one at the origin,
  *  without a parent.
  * \param meshes The store that has the meshes.
- * \param parts The meshes of the node and what they look like, at least one.
+ * \param parts The meshes of the node and their materials, at least one.
  */
 void AddMeshes(entt::registry& registry, entt::entity entity, const MeshStore& meshes, std::span<const MeshPart> parts);
 

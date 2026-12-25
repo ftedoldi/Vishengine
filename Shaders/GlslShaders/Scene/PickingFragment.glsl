@@ -11,7 +11,7 @@ layout (location = 0) out uint Identifier;
 void main() {
     const Material material = materials[MaterialIndex];
     // The view is a pixel of the image at its real size, so the derivatives, and the mipmap level, are the same as in the image.
-    if (IsHole(material, ReadDiffuse(material, TexCoord).a)) {
+    if (IsCutOut(material, ReadDiffuse(material, TexCoord).a)) {
         discard;
     }
     Identifier = InstanceIndex + 1u;

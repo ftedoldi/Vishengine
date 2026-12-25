@@ -25,8 +25,8 @@ void RenderPipeline::Update(entt::registry& registry) {
 
     _gpuTimer.Begin();
     // Before every pass: the instances they draw. It reads Mesh, Material, WorldTransform and HiddenInLayers of the entities that changed, and
-    // MeshCopies.
-    { PROFILE_SCOPE("GPU scene update");  _context.Scene.Update(_context.Shaders.Copying); }
+    // InstancedMeshes.
+    { PROFILE_SCOPE("GPU scene update");  _context.Scene.Update(_context.Shaders.Instancing); }
     { PROFILE_SCOPE("Shadow pass (CPU)"); ShadowPassSystem::Update(registry, _context); }
     // After Shadow: the shadow maps.
     { PROFILE_SCOPE("Scene pass (CPU)");  _scenePassSystem.Update(registry, _context); }

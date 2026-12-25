@@ -11,8 +11,8 @@
  * \brief What an entity needs to be drawn, besides its transform.
  */
 struct TestDrawable {
-    ::Mesh Shape{};
-    ::Material Look{};
+    ::Mesh Mesh{};
+    ::Material Material{};
 
     /**
      * \brief Adds an entity that is drawn this way.

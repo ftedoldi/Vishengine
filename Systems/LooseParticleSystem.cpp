@@ -5,7 +5,7 @@
 #include "Components/Physics/EffectBody.h"
 #include "Components/Physics/LooseParticles.h"
 #include "Resources/DrawnParticles.h"
-#include "Resources/MeshCopies.h"
+#include "Resources/InstancedMeshes.h"
 #include "Resources/PhysicsEffectsState.h"
 
 #include <algorithm>
@@ -14,7 +14,7 @@
 namespace {
 
 // Light stone.
-constexpr MaterialAsset ParticleLook{.ColorDiffuse = {0.5f, 0.46f, 0.4f, 1.f}, .ColorSpecular = glm::vec3{0.02f}};
+constexpr MaterialAsset ParticleMaterial{.ColorDiffuse = {0.5f, 0.46f, 0.4f, 1.f}, .ColorSpecular = glm::vec3{0.02f}};
 
 // How round the spheres are, for objects of so many particles.
 struct SphereDetail {
@@ -29,36 +29,36 @@ constexpr std::array SphereDetails{SphereDetail{.Segments = 32, .Rings = 16, .Mo
 
 }
 
-LooseParticleSystem::LooseParticleSystem(MeshStore& meshes, MaterialStore& materials) : _meshes{meshes}, _look{materials, materials.FindOrAdd(ParticleLook)} {}
+LooseParticleSystem::LooseParticleSystem(MeshStore& meshes, MaterialStore& materials) : _meshes{meshes}, _material{materials, materials.FindOrAdd(ParticleMaterial)} {}
 
 void LooseParticleSystem::Update(entt::registry& registry) {
-    auto* const copies{registry.ctx().find<MeshCopies>()};
-    if (!copies) {
+    auto* const instanced{registry.ctx().find<InstancedMeshes>()};
+    if (!instanced) {
         return;
     }
     // Written from scratch, in the same memory.
-    copies->Groups.clear();
-    copies->GroupsOnGpu.clear();
-    copies->Places = {};
-    copies->PlacesOnGpu = {};
+    instanced->Meshes.clear();
+    instanced->MeshesOnGpu.clear();
+    instanced->Positions = {};
+    instanced->PositionsOnGpu = {};
     if (const auto* const drawn{registry.ctx().find<const DrawnParticles>()}) {
-        copies->Places = drawn->Positions;
+        instanced->Positions = drawn->Positions;
         for (const auto& [entity, first, count] : drawn->Objects) {
             const auto* const particles{registry.valid(entity) ? registry.try_get<const LooseParticles>(entity) : nullptr};
             if (!particles) {
                 continue;
             }
-            copies->Groups.push_back({.Owner = entity, .Shape = _findSphere(count), .Look = _look.Get(), .Scale = particles->Radius, .First = first, .Count = count});
+            instanced->Meshes.push_back({.Owner = entity, .Mesh = _findSphere(count), .Material = _material.Get(), .Scale = particles->Radius, .First = first, .Count = count});
         }
     }
     const auto* const effects{registry.ctx().find<const PhysicsEffectsState>()};
     if (!effects || !effects->PositionBuffer) {
         return;
     }
-    copies->PlacesOnGpu = {.Positions = effects->PositionBuffer, .PreviousPositions = effects->PreviousPositionBuffer, .Alpha = effects->Alpha, .Origin = effects->Origin};
+    instanced->PositionsOnGpu = {.Positions = effects->PositionBuffer, .PreviousPositions = effects->PreviousPositionBuffer, .Alpha = effects->Alpha, .Origin = effects->Origin};
     for (const auto [entity, particles, body] : registry.view<const LooseParticles, const EffectBody>().each()) {
         const auto [first, count]{body.Particles};
-        copies->GroupsOnGpu.push_back({.Owner = entity, .Shape = _findSphere(count), .Look = _look.Get(), .Scale = particles.Radius, .First = first, .Count = count});
+        instanced->MeshesOnGpu.push_back({.Owner = entity, .Mesh = _findSphere(count), .Material = _material.Get(), .Scale = particles.Radius, .First = first, .Count = count});
     }
 }
 

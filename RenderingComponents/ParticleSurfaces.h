@@ -39,11 +39,11 @@ namespace VE::ParticleSurfaces {
 [[nodiscard]] RawMeshData MakeMesh(const Cloth& cloth);
 
 /**
- * \brief Tells what a cloth looks like.
+ * \brief Makes the material of a cloth.
  * \param cloth The description of the cloth.
  * \return The material, seen from both sides.
  */
-[[nodiscard]] MaterialAsset MakeLook(const Cloth& cloth);
+[[nodiscard]] MaterialAsset MakeMaterial(const Cloth& cloth);
 
 /**
  * \brief Finds where the vertices of the mesh of a cloth are.
@@ -88,11 +88,11 @@ void MoveVertices(const Cloth& cloth, std::span<const glm::vec3> particles, std:
 [[nodiscard]] RawMeshData MakeMesh(const Rope& rope);
 
 /**
- * \brief Tells what a rope looks like.
+ * \brief Makes the material of a rope.
  * \param rope The description of the rope.
  * \return The material.
  */
-[[nodiscard]] MaterialAsset MakeLook(const Rope& rope);
+[[nodiscard]] MaterialAsset MakeMaterial(const Rope& rope);
 
 /**
  * \brief Finds where the vertices of the tube around a rope are.

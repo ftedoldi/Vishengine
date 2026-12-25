@@ -111,7 +111,7 @@ TEST_F(RenderPipelineTest, SpecularHighlights) {
     MaterialAsset material{};
     material.ColorDiffuse = glm::vec4{0.f, 0.f, 0.f, 1.f};
     material.ColorSpecular = glm::vec3{1.f};
-    Assets->Materials.Update(mesh.Look.Value, material);
+    Assets->Materials.Update(mesh.Material.Value, material);
     AddInstance(mesh, Transform{{0.f, 0.f, -10.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 10.f});
     const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f})};
     Registry.get<DirectionalLight>(light).Specular = glm::vec3{1.f};
@@ -162,7 +162,7 @@ TEST_F(RenderPipelineTest, AnImageUnderAWhiteLightIsShownAsItIs) {
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(1, 1, {{200, 128, 40, 255}}, true)))};
     AddAmbientLight();
     const auto quad{MakeQuadMesh(White)};
-    Assets->Materials.Update(quad.Look.Value, {.TextureDiffuse = texture});
+    Assets->Materials.Update(quad.Material.Value, {.TextureDiffuse = texture});
     AddInstance(quad, Transform{{0.f, 0.f, -2.f}});
     const auto pixel{Render().Center()};
     EXPECT_NEAR(pixel.R, 200, 1);

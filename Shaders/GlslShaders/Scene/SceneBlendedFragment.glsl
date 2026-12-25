@@ -1,7 +1,7 @@
 #version 460 core
 #include "SceneShading.glsl"
 
-// The blended surfaces, which are added up in any order and put over the rest by BlendedLayersFragment.glsl: M. McGuire and L. Bavoil,
+// The blended surfaces, which are added up in any order and put over the rest by CompositeBlendedFragment.glsl: M. McGuire and L. Bavoil,
 // "Weighted Blended Order-Independent Transparency", 2013 (listing 4).
 
 // rgb adds up; what is there of the alpha is multiplied by 1 - alpha.

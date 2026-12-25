@@ -321,7 +321,7 @@ Handle<MaterialAsset> ModelLoader::_loadMaterial(const aiScene* const scene, con
     const auto* const diffuse{_assets.Textures.Get(textureDiffuse)};
     const auto alpha{diffuse && !IsOpaque(aiMaterial) ? diffuse->GetAlpha() : TextureAlpha{}};
     const auto opacity{ReadOpacity(aiMaterial)};
-    // Many models ask to blend whatever has an alpha: what is solid but for its holes hides what is behind better, and costs less.
+    // Many models ask to blend whatever has an alpha: what is opaque but for what is cut out hides what is behind better, and costs less.
     const auto isBlended{opacity.has_value() && (*opacity < 1.f || alpha.IsTranslucent)};
 
     const auto material{_assets.Materials.FindOrAdd({.TextureDiffuse = textureDiffuse,
@@ -330,7 +330,7 @@ Handle<MaterialAsset> ModelLoader::_loadMaterial(const aiScene* const scene, con
                                                      .ColorDiffuse = diffuseColor,
                                                      .ColorSpecular = specularColor,
                                                      .IsTwoSided = isTwoSided,
-                                                     .HasHoles = alpha.HasHoles,
+                                                     .IsMasked = alpha.IsMasked,
                                                      .IsBlended = isBlended,
                                                      // It is the alpha of the color too, which is read when there is no texture.
                                                      .Opacity = isBlended && textureDiffuse ? *opacity : 1.f})};

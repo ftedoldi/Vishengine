@@ -111,10 +111,10 @@ TEST_F(RenderPipelineTest, TransparentPartsAreNotPicked) {
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(4, 1, {{255, 0, 0, 255}, {255, 0, 0, 255}, {255, 0, 0, 0}, {255, 0, 0, 0}}, true)))};
     const auto mesh{MakeQuadMesh(White)};
-    Assets->Materials.Update(mesh.Look.Value, MaterialAsset{.TextureDiffuse = texture, .HasHoles = true});
+    Assets->Materials.Update(mesh.Material.Value, MaterialAsset{.TextureDiffuse = texture, .IsMasked = true});
     const auto leaf{AddInstance(mesh, Transform{{0.f, 0.f, -1.f}})};
     const auto behind{AddQuad(Green, {0.f, 0.f, -2.f}, 2.f)};
-    AddInstance({mesh.Shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{1.f, 1.f, 1.f, 0.f}, .HasHoles = true})}}, Transform{{0.f, 0.f, -0.5f}});
+    AddInstance({mesh.Mesh, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{1.f, 1.f, 1.f, 0.f}, .IsMasked = true})}}, Transform{{0.f, 0.f, -0.5f}});
     RenderFrame();
     EXPECT_EQ(PickEntity(16, 32), leaf);
     EXPECT_EQ(PickEntity(48, 32), behind);
@@ -167,7 +167,7 @@ TEST_F(RenderPipelineTest, PickingSeesTheSameMipmapsAsTheImage) {
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(128, 128, texels, true)))};
     const auto mesh{MakeQuadMesh(White)};
-    Assets->Materials.Update(mesh.Look.Value, MaterialAsset{.TextureDiffuse = texture, .HasHoles = true});
+    Assets->Materials.Update(mesh.Material.Value, MaterialAsset{.TextureDiffuse = texture, .IsMasked = true});
     // 32 x 32 pixels.
     AddInstance(mesh, Transform{{0.f, 0.f, -2.f}});
     const auto image{Render()};
@@ -176,7 +176,7 @@ TEST_F(RenderPipelineTest, PickingSeesTheSameMipmapsAsTheImage) {
     for (int y{0}; y < ViewSize; ++y) {
         for (int x{0}; x < ViewSize; ++x) {
             const auto pixel{image.At(x, y)};
-            // At the edges of the holes only some samples of a pixel are drawn: whether it is picked can go either way.
+            // At the edges of what is cut out only some samples of a pixel are drawn: whether it is picked can go either way.
             if (pixel.R > 0 && pixel.B > 0) {
                 continue;
             }

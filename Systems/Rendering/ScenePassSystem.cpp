@@ -17,14 +17,14 @@ void DrawBlended(const RenderContext& context, SceneTarget& target, const GpuSam
     auto& commands{context.Device.GetCommands()};
     target.BindBlended();
     commands.Use(context.Shaders.SceneBlended);
-    context.Scene.DrawBatches(SurfaceKind::Blended, [&](const MaterialAsset& material) { VE::MaterialTextures::BindAll(commands, material, context.Assets.Textures); });
+    context.Scene.DrawBatches(AlphaMode::Blend, [&](const MaterialAsset& material) { VE::MaterialTextures::BindAll(commands, material, context.Assets.Textures); });
 
     // Without the depths: the pipeline has none.
     const std::array result{&target.GetLight()};
     commands.SetRenderTarget(result, nullptr);
     commands.BindTexture(VE::Bindings::BlendedLightBinding, target.GetBlendedLight(), sampler);
     commands.BindTexture(VE::Bindings::BlendedWeightBinding, target.GetBlendedWeight(), sampler);
-    commands.Use(context.Shaders.BlendedLayers);
+    commands.Use(context.Shaders.CompositeBlended);
     commands.Draw(RenderPasses::FullScreenVertices);
     // The next view is drawn on them: they cannot be bound then.
     commands.UnbindTexture(VE::Bindings::BlendedLightBinding);
@@ -47,10 +47,10 @@ void ScenePassSystem::Update(const entt::registry& registry, RenderContext& cont
 
         const auto bindTextures{[&](const MaterialAsset& material) { VE::MaterialTextures::BindAll(commands, material, context.Assets.Textures); }};
         commands.Use(context.Shaders.Scene);
-        context.Scene.DrawBatches(SurfaceKind::Solid, bindTextures);
-        commands.Use(context.Shaders.SceneHoles);
-        context.Scene.DrawBatches(SurfaceKind::WithHoles, bindTextures);
-        if (context.Scene.Has(SurfaceKind::Blended)) {
+        context.Scene.DrawBatches(AlphaMode::Opaque, bindTextures);
+        commands.Use(context.Shaders.SceneMasked);
+        context.Scene.DrawBatches(AlphaMode::Mask, bindTextures);
+        if (context.Scene.Has(AlphaMode::Blend)) {
             DrawBlended(context, sceneTarget, _layerSampler);
         }
     });

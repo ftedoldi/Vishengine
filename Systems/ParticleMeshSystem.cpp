@@ -71,7 +71,7 @@ uint32_t CountInvocations(const Rope&) { return VE::RopeTube::Sides + 1; }
 
 // The mesh that draws an object.
 struct ParticleMeshSystem::DrawnObject {
-    Handle<MeshAsset> Shape{};
+    Handle<MeshAsset> Mesh{};
     uint32_t BaseVertex{};
     uint32_t VertexCount{};
 };
@@ -118,7 +118,7 @@ std::optional<ParticleMeshSystem::DrawnObject> ParticleMeshSystem::_findMesh(ent
         return std::nullopt;
     }
     const auto* made{registry.try_get<const ParticleMesh>(entity)};
-    const auto* mesh{made ? _meshes.Get(made->Shape) : nullptr};
+    const auto* mesh{made ? _meshes.Get(made->Mesh) : nullptr};
     // A mesh made for other particles: the object was made again, and gets another.
     if (made && (!mesh || mesh->VertexCount != VE::ParticleSurfaces::CountVertices(description))) {
         RemoveMesh(registry, entity);
@@ -128,14 +128,14 @@ std::optional<ParticleMeshSystem::DrawnObject> ParticleMeshSystem::_findMesh(ent
         if (registry.all_of<MeshNode>(entity)) {
             return std::nullopt;
         }
-        const auto shape{_meshes.Add(VE::ParticleSurfaces::MakeMesh(description))};
-        const auto look{_materials.FindOrAdd(VE::ParticleSurfaces::MakeLook(description))};
-        MeshNodeFactory::AddMeshes(registry, entity, _meshes, std::array{MeshNodeFactory::MeshPart{.Shape = shape, .Look = look}});
+        const auto meshHandle{_meshes.Add(VE::ParticleSurfaces::MakeMesh(description))};
+        const auto material{_materials.FindOrAdd(VE::ParticleSurfaces::MakeMaterial(description))};
+        MeshNodeFactory::AddMeshes(registry, entity, _meshes, std::array{MeshNodeFactory::MeshPart{.Mesh = meshHandle, .Material = material}});
         // As it is at rest, until its vertices are moved.
-        mesh = _meshes.Get(shape);
-        made = &registry.emplace<ParticleMesh>(entity, shape, mesh->Bounds);
+        mesh = _meshes.Get(meshHandle);
+        made = &registry.emplace<ParticleMesh>(entity, meshHandle, mesh->Bounds);
     }
-    return DrawnObject{.Shape = made->Shape, .BaseVertex = mesh->BaseVertex, .VertexCount = mesh->VertexCount};
+    return DrawnObject{.Mesh = made->Mesh, .BaseVertex = mesh->BaseVertex, .VertexCount = mesh->VertexCount};
 }
 
 template<typename Description>
@@ -154,9 +154,9 @@ void ParticleMeshSystem::_move(entt::registry& registry, const DrawnParticles& d
     _normals.resize(mesh->VertexCount);
     VE::ParticleSurfaces::MoveVertices(description, _particles, _vertices, _normals);
     UndoScale(world.Scale, _vertices, _normals);
-    _meshes.Update(mesh->Shape, _vertices, _normals);
+    _meshes.Update(mesh->Mesh, _vertices, _normals);
     // What the editor selects and frames it by.
-    registry.emplace_or_replace<BoundingBox>(object.Entity, _meshes.Get(mesh->Shape)->Bounds);
+    registry.emplace_or_replace<BoundingBox>(object.Entity, _meshes.Get(mesh->Mesh)->Bounds);
 }
 
 template<typename View>
@@ -201,13 +201,13 @@ void ParticleMeshSystem::_moveEffects(entt::registry& registry, const View& obje
 void ParticleMeshSystem::_takeBounds(entt::registry& registry, ParticleVertexWriter& writer) {
     for (const auto& [entity, read] : writer.TakeBounds()) {
         auto* const particleMesh{registry.valid(entity) ? registry.try_get<ParticleMesh>(entity) : nullptr};
-        if (!particleMesh || !_meshes.Get(particleMesh->Shape)) {
+        if (!particleMesh || !_meshes.Get(particleMesh->Mesh)) {
             continue;
         }
         // The vertices have moved since: as far again as since the box was read the time before, if they go on that way.
         const Box enlarged{read.Min - glm::max(particleMesh->ReadBounds.Min - read.Min, 0.f), read.Max + glm::max(read.Max - particleMesh->ReadBounds.Max, 0.f)};
         particleMesh->ReadBounds = read;
-        _meshes.SetBounds(particleMesh->Shape, enlarged);
+        _meshes.SetBounds(particleMesh->Mesh, enlarged);
         // What the editor selects and frames it by.
         registry.emplace_or_replace<BoundingBox>(entity, enlarged);
     }

@@ -11,7 +11,7 @@ struct Material {
     uint HasTextureDiffuse;
     uint HasTextureSpecular;
     float Opacity;
-    uint HasHoles;
+    uint IsMasked;
     uint Padding;
 };
 
@@ -27,6 +27,6 @@ vec4 ReadDiffuse(const Material material, const vec2 texCoord) {
 }
 
 // Whether nothing is drawn where the color of a material has this alpha.
-bool IsHole(const Material material, const float alpha) {
-    return material.HasHoles != 0u && alpha < HoleAlpha;
+bool IsCutOut(const Material material, const float alpha) {
+    return material.IsMasked != 0u && alpha < AlphaCutoff;
 }

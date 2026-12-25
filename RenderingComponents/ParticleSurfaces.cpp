@@ -112,7 +112,7 @@ RawMeshData MakeMesh(const Cloth& cloth) {
     return MeshShapes::MakeGrid(cloth.Size * 0.5f, cloth.Segments);
 }
 
-MaterialAsset MakeLook(const Cloth&) {
+MaterialAsset MakeMaterial(const Cloth&) {
     // A light grey that shines a little.
     return {.ColorDiffuse = {0.6f, 0.6f, 0.6f, 1.f}, .ColorSpecular = glm::vec3{0.01f}, .IsTwoSided = true};
 }
@@ -165,7 +165,7 @@ RawMeshData MakeMesh(const Rope& rope) {
     return mesh;
 }
 
-MaterialAsset MakeLook(const Rope&) {
+MaterialAsset MakeMaterial(const Rope&) {
     // The color of hemp.
     return {.ColorDiffuse = {0.42f, 0.29f, 0.15f, 1.f}, .ColorSpecular = glm::vec3{0.01f}};
 }

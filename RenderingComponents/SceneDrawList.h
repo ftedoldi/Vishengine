@@ -58,7 +58,7 @@ public:
 
     /**
      * \brief Gives the batches, one for each material.
-     * \return The batches, in the order of SurfaceKind, and in each kind the two-sided ones after the others, as they were
+     * \return The batches, in the order of AlphaMode, and in each mode the two-sided ones after the others, as they were
      *  when the drawables last changed.
      */
     [[nodiscard]] const std::vector<DrawBatch>& GetBatches() const;

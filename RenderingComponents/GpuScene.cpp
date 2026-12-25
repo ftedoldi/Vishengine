@@ -8,7 +8,7 @@
 #include "Platform/Gpu/GpuCommands.h"
 #include "RenderingComponents/HiddenLayers.h"
 #include "RenderingComponents/SceneData.h"
-#include "Resources/MeshCopies.h"
+#include "Resources/InstancedMeshes.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 
 #include <algorithm>
@@ -33,7 +33,7 @@ static_assert(sizeof(CullConstants) == 104 && offsetof(CullConstants, InstanceCo
 }
 
 GpuScene::GpuScene(entt::registry& registry, GpuDevice& device, const MeshStore& meshes, const MaterialStore& materials)
-    : _registry{registry}, _device{device}, _meshes{meshes}, _materials{materials}, _instances{device}, _copies{device}, _drawList{device}, _views{device} {
+    : _registry{registry}, _device{device}, _meshes{meshes}, _materials{materials}, _instances{device}, _instancedMeshes{device}, _drawList{device}, _views{device} {
     _registry.on_construct<Mesh>().connect<&GpuScene::_onComponentConstructed>(this);
     _registry.on_construct<Material>().connect<&GpuScene::_onComponentConstructed>(this);
     _registry.on_construct<WorldTransform>().connect<&GpuScene::_onComponentConstructed>(this);
@@ -69,16 +69,16 @@ GpuScene::~GpuScene() {
 
 #pragma region Frame
 
-void GpuScene::Update(const GpuPipeline& copyingShader) {
+void GpuScene::Update(const GpuPipeline& instancingShader) {
     _views.FreeAll();
-    const auto* const foundCopies{_registry.ctx().find<const MeshCopies>()};
-    const MeshCopies noCopies{};
-    const auto& copies{foundCopies ? *foundCopies : noCopies};
-    if (_copies.Take(copies, _registry, _drawables)) {
+    const auto* const found{_registry.ctx().find<const InstancedMeshes>()};
+    const InstancedMeshes none{};
+    const auto& instanced{found ? *found : none};
+    if (_instancedMeshes.Take(instanced, _registry, _drawables)) {
         _drawList.MarkStale();
     }
-    _instances.Upload(_registry, _copies.GetCount());
-    _copies.Write(copies, _instances.GetBuffer(), _instances.GetCount(), copyingShader);
+    _instances.Upload(_registry, _instancedMeshes.GetCount());
+    _instancedMeshes.Write(instanced, _instances.GetBuffer(), _instances.GetCount(), instancingShader);
     _drawList.Update(_drawables.GetAll(), _meshes, _materials);
 }
 
@@ -125,7 +125,7 @@ void GpuScene::BindForDrawing(const std::size_t view) {
     commands.BindStorageBuffer(VE::Bindings::SceneMaterialBinding, _drawList.GetMaterialBuffer());
 }
 
-void GpuScene::DrawSolidWithoutMaterials() const {
+void GpuScene::DrawOpaqueWithoutMaterials() const {
     // The batches that follow each other and show the same sides are drawn together. A material may have changed since the batches were
     // put in order: then there are more draw calls, not wrong ones.
     uint32_t firstCommand{0};
@@ -133,7 +133,7 @@ void GpuScene::DrawSolidWithoutMaterials() const {
     bool areTwoSided{false};
     for (const DrawBatch& batch : GetBatches()) {
         const MaterialAsset& material{_getMaterial(batch)};
-        const bool isDrawn{material.GetSurfaceKind() == SurfaceKind::Solid};
+        const bool isDrawn{material.GetAlphaMode() == AlphaMode::Opaque};
         const bool goesOn{isDrawn && material.IsTwoSided == areTwoSided && batch.FirstCommand == firstCommand + commandCount};
         if (!goesOn) {
             _drawCommands(firstCommand, commandCount, areTwoSided);
@@ -154,8 +154,8 @@ const std::vector<DrawBatch>& GpuScene::GetBatches() const {
     return _drawList.GetBatches();
 }
 
-bool GpuScene::Has(const SurfaceKind kind) const {
-    return std::ranges::any_of(GetBatches(), [&](const DrawBatch& batch) { return _getMaterial(batch).GetSurfaceKind() == kind; });
+bool GpuScene::Has(const AlphaMode mode) const {
+    return std::ranges::any_of(GetBatches(), [&](const DrawBatch& batch) { return _getMaterial(batch).GetAlphaMode() == mode; });
 }
 
 uint32_t GpuScene::GetCommandCount() const {
@@ -163,12 +163,12 @@ uint32_t GpuScene::GetCommandCount() const {
 }
 
 uint32_t GpuScene::GetInstanceCount() const {
-    return _instances.GetCount() + _copies.GetCount();
+    return _instances.GetCount() + _instancedMeshes.GetCount();
 }
 
 entt::entity GpuScene::GetInstanceEntity(const uint32_t index) const {
     const auto entityCount{_instances.GetCount()};
-    return index < entityCount ? _instances.GetEntity(index) : _copies.FindOwner(index - entityCount);
+    return index < entityCount ? _instances.GetEntity(index) : _instancedMeshes.FindOwner(index - entityCount);
 }
 
 uint32_t GpuScene::GetUploadedInstanceCount() const {
@@ -210,7 +210,7 @@ CullingCounts GpuScene::ReadCullingCounts(const std::size_t view) const {
     for (const auto& instance : _instances.GetAll()) {
         count(instance.DrawableID, instance.HiddenLayers, 1);
     }
-    for (const auto& drawn : _copies.GetAll()) {
+    for (const auto& drawn : _instancedMeshes.GetAll()) {
         count(drawn.DrawableID, drawn.HiddenLayers, drawn.Count);
     }
     if (!culled || GetCommandCount() == 0) {

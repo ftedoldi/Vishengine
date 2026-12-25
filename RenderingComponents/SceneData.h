@@ -86,9 +86,9 @@ struct MaterialData {
     float Opacity{1.f};
 
     /**
-     * \brief 1 when nothing is drawn where the alpha is less than HoleAlpha, 0 when its alpha does not count.
+     * \brief 1 when nothing is drawn where the alpha is less than AlphaCutoff, 0 when its alpha does not count.
      */
-    uint32_t HasHoles{};
+    uint32_t IsMasked{};
     uint32_t Padding{};
 };
 

@@ -40,7 +40,7 @@ std::vector<uint8_t> ExpandToFourChannels(const Texels& texels) {
 }
 
 // The alpha from which a texel hides what is behind it.
-constexpr float SolidAlpha{0.9f};
+constexpr float OpaqueAlpha{0.9f};
 
 // The share of the texels in between from which a texture is translucent. Only the edges of what was cut out are in between: less than a
 // quarter, also for small leaves.
@@ -49,14 +49,14 @@ constexpr float TranslucentShare{0.25f};
 // The texels have four channels.
 TextureAlpha FindAlpha(const std::span<const uint8_t> texels) {
     const auto count{texels.size() / 4};
-    std::size_t holes{0};
+    std::size_t cutOut{0};
     std::size_t inBetween{0};
     for (const auto byte : texels | std::views::drop(3) | std::views::stride(4)) {
         const auto alpha{static_cast<float>(byte) / 255.f};
-        holes += alpha < VE::Scene::HoleAlpha ? 1 : 0;
-        inBetween += alpha >= VE::Scene::HoleAlpha && alpha < SolidAlpha ? 1 : 0;
+        cutOut += alpha < VE::Scene::AlphaCutoff ? 1 : 0;
+        inBetween += alpha >= VE::Scene::AlphaCutoff && alpha < OpaqueAlpha ? 1 : 0;
     }
-    return {.HasHoles = holes > 0, .IsTranslucent = static_cast<float>(inBetween) > TranslucentShare * static_cast<float>(count)};
+    return {.IsMasked = cutOut > 0, .IsTranslucent = static_cast<float>(inBetween) > TranslucentShare * static_cast<float>(count)};
 }
 
 GpuFormat FindFormat(const TextureContent content, const std::size_t channelCount) {

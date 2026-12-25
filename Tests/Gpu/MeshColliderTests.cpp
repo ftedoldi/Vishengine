@@ -57,13 +57,13 @@ protected:
     // A node with a flat mesh of 2 m by 2, of 4 by 4 squares, that faces up; and with another one beside it, 3 m along X, when asked.
     entt::entity MakeGround(const Transform& transform, const bool hasTwoMeshes = false) {
         const auto look{Assets->Materials.FindOrAdd({.ColorDiffuse = glm::vec4{1.f}})};
-        std::vector<MeshNodeFactory::MeshPart> parts{{.Shape = Assets->Meshes.Add(MeshShapes::MakeGrid({1.f, 1.f}, {4, 4})), .Look = look}};
+        std::vector<MeshNodeFactory::MeshPart> parts{{.Mesh = Assets->Meshes.Add(MeshShapes::MakeGrid({1.f, 1.f}, {4, 4})), .Material = look}};
         if (hasTwoMeshes) {
             auto beside{MeshShapes::MakePlane({1.f, 1.f})};
             for (auto& vertex : beside.Vertices) {
                 vertex.x += 3.f;
             }
-            parts.push_back({.Shape = Assets->Meshes.Add(std::move(beside)), .Look = look});
+            parts.push_back({.Mesh = Assets->Meshes.Add(std::move(beside)), .Material = look});
         }
         const auto entity{Registry.create()};
         TransformUtils::AddTransform(Registry, entity, transform);
@@ -192,7 +192,7 @@ TEST_P(MeshColliders, TheNodesThatShareAMeshShareItsTriangles) {
     for (int i{0}; i < 2; ++i) {
         const auto node{Registry.create()};
         TransformUtils::AddTransform(Registry, node, Transform{{10.f * static_cast<float>(i), static_cast<float>(i), 0.f}});
-        MeshNodeFactory::AddMeshes(Registry, node, Assets->Meshes, std::array{MeshNodeFactory::MeshPart{.Shape = shape, .Look = look}});
+        MeshNodeFactory::AddMeshes(Registry, node, Assets->Meshes, std::array{MeshNodeFactory::MeshPart{.Mesh = shape, .Material = look}});
         PhysicsFactory::AddMeshCollider(Registry, node);
         balls[static_cast<std::size_t>(i)] = MakeBall({10.f * static_cast<float>(i), static_cast<float>(i) + 1.f, 0.f});
     }

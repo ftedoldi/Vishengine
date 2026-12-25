@@ -9,23 +9,23 @@
 #include <cstdint>
 
 /**
- * \brief How much a surface hides of what is behind it, which says how and when it is drawn: in this order.
+ * \brief How the alpha of a material is read, as in a glTF file. It says how and when a surface is drawn: in this order.
  */
-enum class SurfaceKind : uint8_t {
+enum class AlphaMode : uint8_t {
     /**
-     * \brief It hides everything.
+     * \brief The alpha does not count: it hides everything.
      */
-    Solid,
+    Opaque,
 
     /**
-     * \brief It hides everything but where its texture has holes.
+     * \brief Nothing is drawn where the alpha is less than VE::Scene::AlphaCutoff. The rest hides everything.
      */
-    WithHoles,
+    Mask,
 
     /**
-     * \brief What is behind is seen through it.
+     * \brief What is behind is seen through it, as much as the alpha says.
      */
-    Blended,
+    Blend,
 };
 
 /**
@@ -63,7 +63,7 @@ struct MaterialAsset {
      * \brief Whether nothing is drawn where the alpha is nearly 0, as around the leaves of a branch: see
      *  Texture::GetAlpha(). The shadows have to read the texture too.
      */
-    bool HasHoles{false};
+    bool IsMasked{false};
 
     /**
      * \brief Whether what is behind is seen through it, as much as the alpha of its color says. It is drawn after the rest,
@@ -77,17 +77,17 @@ struct MaterialAsset {
     float Opacity{1.f};
 
     /**
-     * \brief Tells how much of what is behind it a surface of this material hides.
-     * \return The kind of surface. One that is blended is, whether it has holes or not.
+     * \brief Tells how the alpha of this material is read.
+     * \return The mode. One that is both masked and blended is blended.
      */
-    [[nodiscard]] constexpr SurfaceKind GetSurfaceKind() const;
+    [[nodiscard]] constexpr AlphaMode GetAlphaMode() const;
 
     bool operator==(const MaterialAsset&) const = default;
 };
 
-constexpr SurfaceKind MaterialAsset::GetSurfaceKind() const {
+constexpr AlphaMode MaterialAsset::GetAlphaMode() const {
     if (IsBlended) {
-        return SurfaceKind::Blended;
+        return AlphaMode::Blend;
     }
-    return HasHoles ? SurfaceKind::WithHoles : SurfaceKind::Solid;
+    return IsMasked ? AlphaMode::Mask : AlphaMode::Opaque;
 }

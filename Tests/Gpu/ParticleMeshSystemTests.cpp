@@ -105,7 +105,7 @@ protected:
     // The only mesh entity of an object.
     entt::entity MeshEntityOf(const entt::entity object) { return Registry.get<MeshNode>(object).Meshes.front(); }
 
-    RawMeshData GeometryOf(const entt::entity object) { return Assets->Meshes.Read(Registry.get<ParticleMesh>(object).Shape); }
+    RawMeshData GeometryOf(const entt::entity object) { return Assets->Meshes.Read(Registry.get<ParticleMesh>(object).Mesh); }
 
     // What the physics would write for an object that is an effect, whose particles come after the ones already there: where they are
     // and where they were before the last step, relative to Effects.Origin.
@@ -136,7 +136,7 @@ protected:
         GpuParticles = {};
     }
 
-    const Box& BoundsOf(const entt::entity object) { return Assets->Meshes.Get(Registry.get<ParticleMesh>(object).Shape)->Bounds; }
+    const Box& BoundsOf(const entt::entity object) { return Assets->Meshes.Get(Registry.get<ParticleMesh>(object).Mesh)->Bounds; }
 
     entt::registry Registry{};
     DrawnParticles& Drawn{Registry.ctx().emplace<DrawnParticles>()};
@@ -161,9 +161,9 @@ TEST_F(ParticleMeshSystemTest, AClothGetsAMeshNodeWithAVertexForEachParticle) {
     ASSERT_EQ(Registry.get<MeshNode>(cloth).Meshes.size(), 1u);
     const auto meshEntity{MeshEntityOf(cloth)};
     EXPECT_EQ(Registry.get<MeshOwner>(meshEntity).Node, cloth);
-    EXPECT_EQ(Registry.get<Mesh>(meshEntity).Value, Registry.get<ParticleMesh>(cloth).Shape);
+    EXPECT_EQ(Registry.get<Mesh>(meshEntity).Value, Registry.get<ParticleMesh>(cloth).Mesh);
 
-    const auto* const mesh{Assets->Meshes.Get(Registry.get<ParticleMesh>(cloth).Shape)};
+    const auto* const mesh{Assets->Meshes.Get(Registry.get<ParticleMesh>(cloth).Mesh)};
     ASSERT_NE(mesh, nullptr);
     EXPECT_EQ(mesh->VertexCount, SmallClothColumns * SmallClothRows);
     EXPECT_EQ(mesh->IndexCount, SmallCloth.Segments.x * SmallCloth.Segments.y * 6u);
@@ -189,7 +189,7 @@ TEST_F(ParticleMeshSystemTest, TheClothsShareTheirMaterialButNotTheirMesh) {
     AddObject(b, MakeParticles(glm::vec3{5.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
     System->Update(Registry);
     EXPECT_EQ(Registry.get<Material>(MeshEntityOf(a)).Value, Registry.get<Material>(MeshEntityOf(b)).Value);
-    EXPECT_NE(Registry.get<ParticleMesh>(a).Shape, Registry.get<ParticleMesh>(b).Shape);
+    EXPECT_NE(Registry.get<ParticleMesh>(a).Mesh, Registry.get<ParticleMesh>(b).Mesh);
     EXPECT_EQ(Assets->Materials.GetCount(), 1u);
 }
 
@@ -220,7 +220,7 @@ TEST_F(ParticleMeshSystemTest, TheVerticesFollowTheParticlesAtEveryUpdate) {
     const auto cloth{MakeCloth()};
     AddObject(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
     System->Update(Registry);
-    const auto shape{Registry.get<ParticleMesh>(cloth).Shape};
+    const auto shape{Registry.get<ParticleMesh>(cloth).Mesh};
     const auto meshEntity{MeshEntityOf(cloth)};
 
     const auto moved{MakeParticles({0.f, -1.f, 0.f}, {0.4f, 0.f, 0.1f}, {0.f, -0.5f, 0.f})};
@@ -229,7 +229,7 @@ TEST_F(ParticleMeshSystemTest, TheVerticesFollowTheParticlesAtEveryUpdate) {
     System->Update(Registry);
     EXPECT_EQ(GeometryOf(cloth).Vertices, moved);
     // The same mesh, moved: nothing is made again.
-    EXPECT_EQ(Registry.get<ParticleMesh>(cloth).Shape, shape);
+    EXPECT_EQ(Registry.get<ParticleMesh>(cloth).Mesh, shape);
     EXPECT_EQ(MeshEntityOf(cloth), meshEntity);
     EXPECT_EQ(Assets->Meshes.GetCount(), 1u);
 }
@@ -296,7 +296,7 @@ TEST_F(ParticleMeshSystemTest, TheBoxOfTheEntityFollowsTheCloth) {
     const auto& box{Registry.get<BoundingBox>(cloth).Box};
     EXPECT_VEC3_NEAR(box.Min, glm::vec3(0.f, -1.f, 0.f), 1e-6f);
     EXPECT_VEC3_NEAR(box.Max, glm::vec3(2.f, 0.f, 0.5f), 1e-6f);
-    const auto& bounds{Assets->Meshes.Get(Registry.get<ParticleMesh>(cloth).Shape)->Bounds};
+    const auto& bounds{Assets->Meshes.Get(Registry.get<ParticleMesh>(cloth).Mesh)->Bounds};
     EXPECT_VEC3_NEAR(bounds.Min, box.Min, 0.f);
     EXPECT_VEC3_NEAR(bounds.Max, box.Max, 0.f);
 }
@@ -304,7 +304,7 @@ TEST_F(ParticleMeshSystemTest, TheBoxOfTheEntityFollowsTheCloth) {
 TEST_F(ParticleMeshSystemTest, AClothOnAnEntityThatHasMeshesIsNotDrawn) {
     const auto cloth{MakeCloth()};
     const auto cube{Assets->Meshes.Add(MeshShapes::MakeBox(glm::vec3{1.f}))};
-    MeshNodeFactory::AddMeshes(Registry, cloth, Assets->Meshes, std::array{MeshNodeFactory::MeshPart{.Shape = cube, .Look = Assets->Materials.Add({})}});
+    MeshNodeFactory::AddMeshes(Registry, cloth, Assets->Meshes, std::array{MeshNodeFactory::MeshPart{.Mesh = cube, .Material = Assets->Materials.Add({})}});
     AddObject(cloth, MakeParticles(glm::vec3{0.f}, {0.5f, 0.f, 0.f}, {0.f, 0.f, 0.5f}));
     System->Update(Registry);
 

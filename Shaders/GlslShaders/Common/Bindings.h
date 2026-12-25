@@ -176,16 +176,16 @@ const int SceneCommandBinding = 3;
 const int SceneMaterialBinding = 4;
 
 /**
- * \brief Where the copies of a mesh are. It shares its number with the visible instances, which the shader that writes
- *  the copies does not read.
+ * \brief Where the instances that are no entities are. It shares its number with the visible instances, which the shader
+ *  that writes them does not read.
  */
-const int CopyPlaceBinding = SceneVisibleInstanceBinding;
+const int InstancePositionBinding = SceneVisibleInstanceBinding;
 
 /**
- * \brief Where the copies of a mesh were before the last step. It shares its number with what is known of the
+ * \brief Where the instances that are no entities were before the last step. It shares its number with what is known of the
  *  drawables.
  */
-const int CopyPreviousPlaceBinding = SceneDrawableInfoBinding;
+const int InstancePreviousPositionBinding = SceneDrawableInfoBinding;
 
 /**
  * \brief The values of a step of the physics. From here on, the uniform blocks. The push constants have no number.

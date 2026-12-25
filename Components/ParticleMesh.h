@@ -9,7 +9,7 @@
  *  entity of the node, as any other: this only says which one it is.
  */
 struct ParticleMesh {
-    Handle<MeshAsset> Shape{};
+    Handle<MeshAsset> Mesh{};
 
     /**
      * \brief The box that held the vertices of an object simulated on the GPU some frames ago, in the space of the

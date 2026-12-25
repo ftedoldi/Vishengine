@@ -38,7 +38,7 @@ std::vector<std::vector<uint32_t>> GroupByMaterial(const std::span<const Drawabl
     }
     std::ranges::stable_sort(groups, {}, [&](const std::vector<uint32_t>& group) {
         const MaterialAsset& material{*materials.Get(drawables[group.front()].Key.Material)};
-        return std::tuple{material.GetSurfaceKind(), material.IsTwoSided};
+        return std::tuple{material.GetAlphaMode(), material.IsTwoSided};
     });
     return groups;
 }
@@ -153,7 +153,7 @@ void SceneDrawList::_updateMaterials(const MaterialStore& materials) {
                             .HasTextureDiffuse = material.TextureDiffuse ? 1u : 0u,
                             .HasTextureSpecular = material.TextureSpecular ? 1u : 0u,
                             .Opacity = material.Opacity,
-                            .HasHoles = material.HasHoles ? 1u : 0u};
+                            .IsMasked = material.IsMasked ? 1u : 0u};
     });
     if (!data.empty()) {
         _materialBuffer.SetData(data);

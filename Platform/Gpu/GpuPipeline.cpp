@@ -197,7 +197,7 @@ GpuPipeline GpuPipeline::Graphics(GpuDevice& device, const std::filesystem::path
     const VkPipelineMultisampleStateCreateInfo samples{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
         .rasterizationSamples = static_cast<VkSampleCountFlagBits>(state.Samples),
-        .alphaToCoverageEnable = state.AlphaIsCoverage ? VK_TRUE : VK_FALSE,
+        .alphaToCoverageEnable = state.AlphaToCoverage ? VK_TRUE : VK_FALSE,
     };
     const VkPipelineDepthStencilStateCreateInfo depthStencil{DescribeDepth(state.DepthFormat.has_value(), state.WritesDepth)};
     const std::vector blendAttachments(state.ColorFormats.size(), Describe(state.Blending));

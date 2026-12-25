@@ -29,9 +29,9 @@ An entity is drawn when it has a `Mesh`, a `Material` and a `WorldTransform`. A 
 `GpuScene` follows the registry through its signals. It is made of five parts:
 
 - `SceneInstances`: a buffer with the transform of each entity that is drawn. Only the changed parts are sent;
-- `SceneCopies`: the copies of a mesh that are no entities, in the same buffer after the others. The resource `MeshCopies`
-  lists them in every frame; their places can be on the GPU, where a shader (`CopyInstances.glsl`) turns them into
-  instances. From there on a copy is culled, drawn and picked as anything else;
+- `SceneInstancedMeshes`: the instances that are no entities, in the same buffer after the others. The resource
+  `InstancedMeshes` lists them in every frame; their positions can be on the GPU, where a shader (`WriteInstances.glsl`)
+  makes instances of them. From there on they are culled, drawn and picked as anything else;
 - `SceneDrawables`: the different pairs of a mesh and a material. Entities with the same pair are drawn together;
 - `SceneDrawList`: a draw command for each pair, grouped in a *batch* for each material;
 - `SceneViews`: what the culling found for each view.
@@ -45,8 +45,8 @@ model file sets it in the `extras` of a glTF node: `{"HiddenInLayers": "ShadowCa
 
 ### Materials and lights
 
-- A material has a diffuse and a specular color, or a texture for each. When a material has holes
-  (`MaterialAsset::HasHoles`), a texel that is nearly transparent is not drawn: so leaves and fences are cut out of a
+- A material has a diffuse and a specular color, or a texture for each. When a material is *masked*
+  (`MaterialAsset::IsMasked`), a texel that is nearly transparent is not drawn: so leaves and fences are cut out of a
   texture. A two-sided material shows the back of its triangles too.
 - The lighting is Blinn-Phong, with up to 4 directional lights and 16 point lights (`SceneConstants.h`). The others do
   not shine. A point light with a `LightCone` is a spot light: it shines only around the -Z of its entity.
@@ -62,7 +62,7 @@ finds them. So `ScenePassSystem` draws them after the rest, and in a way that ha
 - each surface adds its light to an image, times its alpha and a *weight* that is larger the nearer it is, and the weights
   add up in another (`SceneBlendedFragment.glsl`);
 - the sum divided by the weights is the color of all of them together, which is put over the rest
-  (`BlendedLayersFragment.glsl`). How much of what is behind is left is the product of what each leaves, and is exact. The
+  (`CompositeBlendedFragment.glsl`). How much of what is behind is left is the product of what each leaves, and is exact. The
   color is not: it is a mean where the nearer ones count more.
 
 They cast no shadow. Many models ask to blend whatever has a texture with an alpha: the loader does it only if a good part of
@@ -80,8 +80,8 @@ of its own of the same size: the first covers a few meters with texels of some m
 - `ShadowCascadeSystem` fits the maps to the active camera in every frame. Each covers the sphere around its part of the
   view, so its size does not change when the camera turns, and moves by whole texels: otherwise the edges of the shadows
   would tremble at every movement.
-- `ShadowPassSystem` draws them. What has holes in its texture, as leaves, is drawn with the texture, so that the light
-  passes through the holes. What stands between the sun and the view casts its shadow also when the camera does not see it.
+- `ShadowPassSystem` draws them. What is masked, as leaves, is drawn with the texture, so that the light passes
+  where it is cut out. What stands between the sun and the view casts its shadow also when the camera does not see it.
 - `Scene/Shadows.glsl` reads them. It takes the finest map that has the point, and passes to the next one little by little
   near its border. It averages 5 x 5 texels, which gives a soft edge, and moves the point a little out of its surface first:
   otherwise, where a texel is larger than a pixel, a surface would cast a shadow on itself.
@@ -116,7 +116,7 @@ light is still computed once for each surface in a pixel.
 - `ToneMappingSystem` makes one pixel of the four samples. It finds what each sample *shows* and then takes the mean: a mean
   of the light would be as bright as the brightest sample, and beside a lamp the steps would be back.
 - What a texture cuts out has no edge that the GPU knows. Its alpha says how many of the samples are drawn
-  (`SceneHolesFragment.glsl`).
+  (`SceneMaskedFragment.glsl`).
 - The debug layers are drawn over the image, with one sample.
 
 ### Picking

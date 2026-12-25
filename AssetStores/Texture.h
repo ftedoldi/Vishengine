@@ -33,9 +33,9 @@ enum class TextureContent : uint8_t {
  */
 struct TextureAlpha {
     /**
-     * \brief Whether some texels are holes, as around the leaves of a branch: see VE::Scene::HoleAlpha.
+     * \brief Whether some texels are cut out, as around the leaves of a branch: see VE::Scene::AlphaCutoff.
      */
-    bool HasHoles{false};
+    bool IsMasked{false};
 
     /**
      * \brief Whether a good part of the texels neither hides what is behind nor lets it all through, as in a dirty glass.

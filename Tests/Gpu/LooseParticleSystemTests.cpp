@@ -1,4 +1,4 @@
-// The loose particles: a copy of a sphere for each, where the physics says that it is.
+// The loose particles: an instance of a sphere for each, where the physics says that it is.
 
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
@@ -16,7 +16,7 @@
 #include "Platform/Paths.h"
 #include "Resources/DrawnParticles.h"
 #include "Resources/FrameTime.h"
-#include "Resources/MeshCopies.h"
+#include "Resources/InstancedMeshes.h"
 #include "Resources/PhysicsColliders.h"
 #include "Resources/PhysicsEffectsState.h"
 #include "Resources/PhysicsSettings.h"
@@ -68,7 +68,7 @@ protected:
     PhysicsColliders& Colliders{Registry.ctx().emplace<PhysicsColliders>()};
     DrawnParticles& Drawn{Registry.ctx().emplace<DrawnParticles>()};
     PhysicsEffectsState& EffectsState{Registry.ctx().emplace<PhysicsEffectsState>()};
-    MeshCopies& Copies{Registry.ctx().emplace<MeshCopies>()};
+    InstancedMeshes& Instanced{Registry.ctx().emplace<InstancedMeshes>()};
     std::unique_ptr<AssetLibrary> Assets{};
     std::unique_ptr<LooseParticleSystem> System{};
     std::unique_ptr<PhysicsSystem> Physics{};
@@ -78,29 +78,29 @@ protected:
 
 }
 
-TEST_F(LooseParticleSystemTest, EachParticleIsACopyAsLargeAsIt) {
-    // A rope before them: its particles are not copies.
+TEST_F(LooseParticleSystemTest, EachParticleIsAnInstanceAsLargeAsIt) {
+    // A rope before them: its particles are not instances.
     const auto rope{Registry.create()};
     PhysicsFactory::AddRope(Registry, rope, {.Segments = 10});
     const auto particles{Make({.Counts = {2, 3, 4}, .Radius = 0.07f}, Transform{{1.f, 5.f, 0.f}})};
     Frame();
 
-    ASSERT_EQ(Copies.Groups.size(), 1u);
-    EXPECT_TRUE(Copies.GroupsOnGpu.empty());
-    const auto& group{Copies.Groups.front()};
+    ASSERT_EQ(Instanced.Meshes.size(), 1u);
+    EXPECT_TRUE(Instanced.MeshesOnGpu.empty());
+    const auto& group{Instanced.Meshes.front()};
     EXPECT_EQ(group.Owner, particles);
     EXPECT_FLOAT_EQ(group.Scale, 0.07f);
     ASSERT_EQ(group.Count, 24u);
     const auto& positions{Physics->GetSolver().GetPositions()};
     const auto first{Registry.get<ParticleBody>(particles).Particles.First};
     for (uint32_t i{0}; i < group.Count; ++i) {
-        EXPECT_EQ(Copies.Places[group.First + i], positions[first + i]);
+        EXPECT_EQ(Instanced.Positions[group.First + i], positions[first + i]);
     }
     // The sphere is of radius 1.
-    const auto* const sphere{Assets->Meshes.Get(group.Shape)};
+    const auto* const sphere{Assets->Meshes.Get(group.Mesh)};
     ASSERT_NE(sphere, nullptr);
     EXPECT_VEC3_NEAR(sphere->Bounds.Max, glm::vec3(1.f), 1e-5f);
-    EXPECT_NE(Assets->Materials.Get(group.Look), nullptr);
+    EXPECT_NE(Assets->Materials.Get(group.Material), nullptr);
 }
 
 TEST_F(LooseParticleSystemTest, TheBoxOfTheEntityDoesNotGrowWithTheParticles) {
@@ -108,31 +108,31 @@ TEST_F(LooseParticleSystemTest, TheBoxOfTheEntityDoesNotGrowWithTheParticles) {
     const auto particles{Make({.Counts = {5, 5, 5}, .Radius = 1.f})};
     const auto before{Registry.get<BoundingBox>(particles).Box};
     Frame();
-    ASSERT_EQ(Copies.Groups.size(), 1u);
+    ASSERT_EQ(Instanced.Meshes.size(), 1u);
     EXPECT_EQ(Registry.get<BoundingBox>(particles).Box.Min, before.Min);
     EXPECT_EQ(Registry.get<BoundingBox>(particles).Box.Max, before.Max);
 }
 
-TEST_F(LooseParticleSystemTest, TheCopiesOfAnEffectAreFoundOnTheGpu) {
+TEST_F(LooseParticleSystemTest, TheInstancesOfAnEffectAreFoundOnTheGpu) {
     const auto simulated{Make({.Counts = {2, 2, 2}})};
     const auto first{Make({.Counts = {3, 3, 3}}, Transform{}, true)};
     const auto second{Make({.Counts = {4, 1, 1}, .Radius = 0.02f}, Transform{}, true)};
     Settings.Origin = {10.f, 0.f, 0.f};
     Frame();
 
-    ASSERT_EQ(Copies.Groups.size(), 1u);
-    EXPECT_EQ(Copies.Groups.front().Owner, simulated);
-    ASSERT_EQ(Copies.GroupsOnGpu.size(), 2u);
-    for (const auto& group : Copies.GroupsOnGpu) {
+    ASSERT_EQ(Instanced.Meshes.size(), 1u);
+    EXPECT_EQ(Instanced.Meshes.front().Owner, simulated);
+    ASSERT_EQ(Instanced.MeshesOnGpu.size(), 2u);
+    for (const auto& group : Instanced.MeshesOnGpu) {
         ASSERT_TRUE(group.Owner == first || group.Owner == second);
         const auto& body{Registry.get<EffectBody>(group.Owner)};
         EXPECT_EQ(group.First, body.Particles.First);
         EXPECT_EQ(group.Count, body.Particles.Count);
         EXPECT_FLOAT_EQ(group.Scale, Registry.get<LooseParticles>(group.Owner).Radius);
     }
-    EXPECT_EQ(Copies.PlacesOnGpu.Positions, &Solver->GetPositionBuffer());
-    EXPECT_EQ(Copies.PlacesOnGpu.PreviousPositions, &Solver->GetPreviousPositionBuffer());
-    EXPECT_EQ(Copies.PlacesOnGpu.Origin, Settings.Origin);
+    EXPECT_EQ(Instanced.PositionsOnGpu.Positions, &Solver->GetPositionBuffer());
+    EXPECT_EQ(Instanced.PositionsOnGpu.PreviousPositions, &Solver->GetPreviousPositionBuffer());
+    EXPECT_EQ(Instanced.PositionsOnGpu.Origin, Settings.Origin);
 }
 
 TEST_F(LooseParticleSystemTest, TheMoreTheParticlesTheSimplerTheSphere) {
@@ -141,7 +141,7 @@ TEST_F(LooseParticleSystemTest, TheMoreTheParticlesTheSimplerTheSphere) {
         Registry.ctx().insert_or_assign(FrameTime{});
         Physics->Update(Registry);
         System->Update(Registry);
-        const auto triangles{Assets->Meshes.Get(Copies.Groups.front().Shape)->IndexCount / 3};
+        const auto triangles{Assets->Meshes.Get(Instanced.Meshes.front().Mesh)->IndexCount / 3};
         Registry.destroy(entity);
         return triangles;
     }};
@@ -161,17 +161,17 @@ TEST_F(LooseParticleSystemTest, TheListIsWrittenFromScratch) {
     const auto effect{Make({.Counts = {2, 2, 2}}, Transform{}, true)};
     Frame();
     Frame();
-    EXPECT_EQ(Copies.Groups.size(), 1u);
-    EXPECT_EQ(Copies.GroupsOnGpu.size(), 1u);
+    EXPECT_EQ(Instanced.Meshes.size(), 1u);
+    EXPECT_EQ(Instanced.MeshesOnGpu.size(), 1u);
 
     // Gone after the physics: what it left is still there for a frame.
     Registry.destroy(particles);
     Registry.remove<LooseParticles>(effect);
     System->Update(Registry);
-    EXPECT_TRUE(Copies.Groups.empty());
-    EXPECT_TRUE(Copies.GroupsOnGpu.empty());
-    EXPECT_GT(Copies.Groups.capacity(), 0u) << "no memory is asked for at every frame";
+    EXPECT_TRUE(Instanced.Meshes.empty());
+    EXPECT_TRUE(Instanced.MeshesOnGpu.empty());
+    EXPECT_GT(Instanced.Meshes.capacity(), 0u) << "no memory is asked for at every frame";
 
-    Registry.ctx().erase<MeshCopies>();
+    Registry.ctx().erase<InstancedMeshes>();
     Frame();
 }

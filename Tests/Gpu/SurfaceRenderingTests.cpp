@@ -63,15 +63,15 @@ TEST_F(RenderPipelineTest, TheEdgesOfWhatIsVeryBrightAreSmoothToo) {
     }
 }
 
-TEST_F(RenderPipelineTest, TheEdgesOfTheHolesOfATextureAreSmooth) {
+TEST_F(RenderPipelineTest, TheEdgesOfWhatIsCutOutAreSmooth) {
     AddAmbientLight();
-    // Half of it is a hole, whose edge is tilted with the mesh.
+    // Half of it is cut out, and the edge is tilted with the mesh.
     std::vector<TestAssets::Color> texels(16, TestAssets::Color{255, 0, 0, 0});
     std::ranges::fill(texels | std::views::drop(8), TestAssets::Color{255, 0, 0, 255});
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("leaf.bmp", TestAssets::MakeBmp(16, 1, texels, true)))};
-    const TestDrawable leaf{MakeQuadMesh(White).Shape, {Assets->Materials.Add({.TextureDiffuse = texture, .HasHoles = true})}};
-    // Larger than the view: the only edge in it is the one of the hole.
+    const TestDrawable leaf{MakeQuadMesh(White).Mesh, {Assets->Materials.Add({.TextureDiffuse = texture, .IsMasked = true})}};
+    // Larger than the view: the only edge in it is the one of what is cut out.
     AddInstance(leaf, Transform{{0.f, 0.f, -2.f}, glm::angleAxis(glm::radians(10.f), glm::vec3{0.f, 0.f, 1.f}), 4.f});
     const auto steps{CountSteps(Render())};
     EXPECT_GT(steps[1] + steps[2] + steps[3], 20);
@@ -109,7 +109,7 @@ protected:
     }
 
     entt::entity AddBlended(const glm::vec3 color, const float alpha, const glm::vec3 position, const float scale = 1.f) {
-        const TestDrawable drawable{MakeQuadMesh(White).Shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{color, alpha}, .IsBlended = true})}};
+        const TestDrawable drawable{MakeQuadMesh(White).Mesh, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{color, alpha}, .IsBlended = true})}};
         return AddInstance(drawable, Transform{position, glm::quat{0.f, 0.f, 0.f, 1.f}, scale});
     }
 
@@ -182,7 +182,7 @@ TEST_F(BlendingTest, TheOpacityCountsWithTheAlphaOfTheTexture) {
     // Of 60% everywhere: 153 of 255.
     const auto texture{Assets->Textures.Load(directory.Write("glass.bmp", TestAssets::MakeBmp(4, 4, std::vector(16, TestAssets::Color{255, 0, 0, 153}), true)))};
     ASSERT_TRUE(Assets->Textures.Get(texture)->GetAlpha().IsTranslucent);
-    const TestDrawable drawable{MakeQuadMesh(White).Shape, {Assets->Materials.Add({.TextureDiffuse = texture, .IsBlended = true, .Opacity = 0.5f})}};
+    const TestDrawable drawable{MakeQuadMesh(White).Mesh, {Assets->Materials.Add({.TextureDiffuse = texture, .IsBlended = true, .Opacity = 0.5f})}};
     AddInstance(drawable, Transform{{0.f, 0.f, -4.f}});
     const auto pixel{Render().Center()};
     EXPECT_NEAR(pixel.R, PixelOf(0.3f), 2);

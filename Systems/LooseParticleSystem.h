@@ -10,11 +10,11 @@
 #include <cstdint>
 
 /**
- * \brief Draws the loose particles: lists a copy of a sphere for each. It runs after PhysicsSystem and
- *  PhysicsEffectsSystem, and before who draws the copies.
+ * \brief Draws the loose particles: lists an instance of a sphere for each. It runs after PhysicsSystem and
+ *  PhysicsEffectsSystem, and before who draws them.
  */
 // reads: LooseParticles, EffectBody, DrawnParticles (resource), PhysicsEffectsState (resource)
-// writes: MeshCopies (resource)
+// writes: InstancedMeshes (resource)
 class LooseParticleSystem {
 public:
     /**
@@ -37,7 +37,7 @@ private:
 
     MeshStore& _meshes;
 
-    HeldMaterial _look;
+    HeldMaterial _material;
 
     // From the finest, of radius 1. Empty until they are needed.
     std::array<HeldMesh, 3> _spheres{};

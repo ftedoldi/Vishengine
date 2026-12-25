@@ -515,15 +515,15 @@ TEST_F(ModelLoaderTest, ATextureIsBlendedOnlyIfMuchOfItIsTranslucent) {
         EXPECT_TRUE(Import({.Nodes = R"({"name": "Quad", "mesh": 0})", .Materials = material, .ImageUri = "image.bmp"}));
         return MaterialOf("Quad");
     }};
-    // A leaf: half of it is a hole, and its edge is in between.
+    // A leaf: half of it is cut out, and its edge is in between.
     std::vector<Color> leaf(16, Color{0, 255, 0, 255});
     std::fill_n(leaf.begin(), 8, Color{0, 0, 0, 0});
     leaf[8].a = leaf[9].a = 128;
     EXPECT_FALSE(import(leaf, blended).IsBlended);
-    EXPECT_TRUE(import(leaf, blended).HasHoles);
+    EXPECT_TRUE(import(leaf, blended).IsMasked);
 
-    EXPECT_FALSE(import(leaf, TexturedMaterial).HasHoles) << "an opaque material: its alpha is not one";
-    EXPECT_TRUE(import(leaf, R"({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}, "alphaMode": "MASK"})").HasHoles);
+    EXPECT_FALSE(import(leaf, TexturedMaterial).IsMasked) << "an opaque material: its alpha is not one";
+    EXPECT_TRUE(import(leaf, R"({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}, "alphaMode": "MASK"})").IsMasked);
 
     const std::vector glass(16, Color{0, 0, 255, 100});
     EXPECT_TRUE(import(glass, blended).IsBlended);

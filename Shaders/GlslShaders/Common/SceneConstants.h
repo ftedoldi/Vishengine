@@ -51,9 +51,9 @@ constexpr float ShadowFade = 0.1f;
 constexpr uint32_t SampleCount = 4;
 
 /**
- * \brief The texels of a material with less alpha than this are holes: nothing is drawn there.
+ * \brief The texels of a masked material with less alpha than this are cut out: nothing is drawn there.
  */
-constexpr float HoleAlpha = 0.1f;
+constexpr float AlphaCutoff = 0.1f;
 
 #ifdef __cplusplus
 }

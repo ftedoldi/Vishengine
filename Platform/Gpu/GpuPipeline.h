@@ -98,7 +98,7 @@ struct GpuGraphicsState {
      * \brief Whether the alpha says how many samples of a texel are drawn, so that what a texture cuts out has smooth edges
      *  too.
      */
-    bool AlphaIsCoverage{false};
+    bool AlphaToCoverage{false};
 };
 
 /**

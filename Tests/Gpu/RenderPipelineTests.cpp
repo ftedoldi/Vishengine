@@ -25,7 +25,7 @@
 #include "Platform/Profiler.h"
 #include "Resources/DrawnParticles.h"
 #include "Resources/FrameTime.h"
-#include "Resources/MeshCopies.h"
+#include "Resources/InstancedMeshes.h"
 #include "Resources/PhysicsEffectsState.h"
 #include "Resources/PhysicsSettings.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
@@ -191,7 +191,7 @@ TEST_F(RenderPipelineTest, TheGeometryBuffersCanGrowBetweenFrames) {
     const TempDirectory directory{};
     const auto texture{Assets->Textures.Load(directory.Write("image.bmp", TestAssets::MakeBmp(4, 1, {{0, 255, 0, 255}, {0, 255, 0, 255}, {255, 0, 0, 255}, {255, 0, 0, 255}}, true)))};
     const auto textured{MakeQuadMesh(White)};
-    Assets->Materials.Update(textured.Look.Value, MaterialAsset{.TextureDiffuse = texture});
+    Assets->Materials.Update(textured.Material.Value, MaterialAsset{.TextureDiffuse = texture});
     AddInstance(textured, Transform{{2.f, 0.f, -4.f}});
     const auto image{Render()};
     EXPECT_NEAR(image.At(16, 32).R, 255, 2);
@@ -239,15 +239,15 @@ TEST_F(RenderPipelineTest, EveryMeshUsesItsOwnMaterialAndInstances) {
     EXPECT_EQ(image.At(16, 48), (Pixel{0, 255, 0, 255}));
 }
 
-TEST_F(RenderPipelineTest, ACopyIsDrawnAndIsPickedAsItsOwner) {
+TEST_F(RenderPipelineTest, AnInstanceWithoutAnEntityIsDrawnAndIsPickedAsItsOwner) {
     AddAmbientLight();
     const auto red{MakeQuadMesh(Red)};
     const auto entity{AddInstance(red, Transform{{0.f, 0.f, -8.f}})};
     const auto owner{Registry.create()};
-    const std::vector<glm::vec3> places{{-2.f, 0.f, -4.f}, {2.f, 2.f, -4.f}};
-    auto& copies{Registry.ctx().emplace<MeshCopies>()};
-    copies.Places = places;
-    copies.Groups.push_back({.Owner = owner, .Shape = red.Shape.Value, .Look = MakeQuadMesh(Green).Look.Value, .Count = 2});
+    const std::vector<glm::vec3> positions{{-2.f, 0.f, -4.f}, {2.f, 2.f, -4.f}};
+    auto& instanced{Registry.ctx().emplace<InstancedMeshes>()};
+    instanced.Positions = positions;
+    instanced.Meshes.push_back({.Owner = owner, .Mesh = red.Mesh.Value, .Material = MakeQuadMesh(Green).Material.Value, .Count = 2});
 
     const auto image{Render()};
     EXPECT_EQ(image.At(16, 32), (Pixel{0, 255, 0, 255}));
@@ -325,27 +325,27 @@ TEST_F(RenderPipelineTest, DestroyedMeshesDisappear) {
 // Materials
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(RenderPipelineTest, NothingIsDrawnInTheHolesOfAMaterial) {
+TEST_F(RenderPipelineTest, NothingIsDrawnWhereAMaterialIsCutOut) {
     AddAmbientLight();
     constexpr glm::vec4 color{1.f, 0.f, 0.f, 0.05f};
     const auto quad{MakeQuadMesh(color)};
     AddInstance(quad, Transform{{0.f, 0.f, -2.f}});
-    EXPECT_EQ(Render().Center().R, 255) << "the alpha of a material without holes does not count";
-    Assets->Materials.Update(quad.Look.Value, {.ColorDiffuse = color, .HasHoles = true});
+    EXPECT_EQ(Render().Center().R, 255) << "the alpha of an opaque material does not count";
+    Assets->Materials.Update(quad.Material.Value, {.ColorDiffuse = color, .IsMasked = true});
     EXPECT_TRUE(IsBackground(Render().Center()));
 }
 
 TEST_F(RenderPipelineTest, AMeshCanHaveSeveralMaterials) {
     AddAmbientLight();
     const auto red{MakeQuadMesh(Red)};
-    const TestDrawable green{red.Shape, {Assets->Materials.Add({.ColorDiffuse = Green})}};
+    const TestDrawable green{red.Mesh, {Assets->Materials.Add({.ColorDiffuse = Green})}};
     AddInstance(red, Transform{{-2.f, 0.f, -4.f}});
     const auto right{AddInstance(green, Transform{{2.f, 0.f, -4.f}})};
     auto image{Render()};
     EXPECT_EQ(image.At(16, 32), (Pixel{255, 0, 0, 255}));
     EXPECT_EQ(image.At(48, 32), (Pixel{0, 255, 0, 255}));
     // Painted.
-    Registry.replace<Material>(right, red.Look);
+    Registry.replace<Material>(right, red.Material);
     image = Render();
     EXPECT_EQ(image.At(48, 32), (Pixel{255, 0, 0, 255}));
 }
@@ -356,7 +356,7 @@ TEST_F(RenderPipelineTest, ChangingAMaterialChangesAllItsInstances) {
     AddInstance(quad, Transform{{-2.f, 0.f, -4.f}});
     AddInstance(quad, Transform{{2.f, 0.f, -4.f}});
     Render();
-    Assets->Materials.Update(quad.Look.Value, {.ColorDiffuse = Green});
+    Assets->Materials.Update(quad.Material.Value, {.ColorDiffuse = Green});
     const auto image{Render()};
     EXPECT_EQ(image.At(16, 32), (Pixel{0, 255, 0, 255}));
     EXPECT_EQ(image.At(48, 32), (Pixel{0, 255, 0, 255}));
@@ -368,7 +368,7 @@ TEST_F(RenderPipelineTest, ATwoSidedMaterialIsSeenAndPickedFromBehind) {
     const auto turned{glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})};
     const auto oneSided{AddInstance(MakeQuadMesh(Red), Transform{{-2.f, 0.f, -4.f}, turned})};
     const auto sheet{MakeQuadMesh(Green)};
-    Assets->Materials.Update(sheet.Look.Value, {.ColorDiffuse = Green, .IsTwoSided = true});
+    Assets->Materials.Update(sheet.Material.Value, {.ColorDiffuse = Green, .IsTwoSided = true});
     const auto twoSided{AddInstance(sheet, Transform{{2.f, 0.f, -4.f}, turned})};
 
     const auto image{Render()};
@@ -383,7 +383,7 @@ TEST_F(RenderPipelineTest, TheBackOfATwoSidedMaterialIsLitFromItsOwnSide) {
     // The light goes the way the camera looks: it shines on what the camera sees, front or back.
     AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
     const auto sheet{MakeQuadMesh(Green)};
-    Assets->Materials.Update(sheet.Look.Value, {.ColorDiffuse = Green, .IsTwoSided = true});
+    Assets->Materials.Update(sheet.Material.Value, {.ColorDiffuse = Green, .IsTwoSided = true});
     AddInstance(sheet, Transform{{-2.f, 0.f, -4.f}});
     AddInstance(sheet, Transform{{2.f, 0.f, -4.f}, glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})});
     const auto image{Render()};
@@ -399,7 +399,7 @@ TEST_F(RenderPipelineTest, DiffuseTexturesReplaceTheColor) {
     MaterialAsset material{};
     material.ColorDiffuse = Red;
     material.TextureDiffuse = texture;
-    Assets->Materials.Update(textured.Look.Value, material);
+    Assets->Materials.Update(textured.Material.Value, material);
     AddInstance(textured, Transform{{-2.f, 0.f, -4.f}});
     AddQuad(Red, {2.f, 0.f, -4.f});
 

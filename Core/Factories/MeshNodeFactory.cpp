@@ -21,8 +21,8 @@ void AddMeshes(entt::registry& registry, const entt::entity entity, const MeshSt
     auto bounds{Box::Empty()};
     std::vector<entt::entity> meshEntities{};
     meshEntities.reserve(parts.size());
-    for (const auto& [shape, look] : parts) {
-        const auto* const mesh{meshes.Get(shape)};
+    for (const auto& [meshHandle, materialHandle] : parts) {
+        const auto* const mesh{meshes.Get(meshHandle)};
         assert(mesh);
         bounds.Grow(mesh->Bounds);
 
@@ -30,8 +30,8 @@ void AddMeshes(entt::registry& registry, const entt::entity entity, const MeshSt
         const auto meshEntity{registry.create()};
         registry.emplace<MeshOwner>(meshEntity, entity);
         registry.emplace<WorldTransform>(meshEntity);
-        registry.emplace<Mesh>(meshEntity, shape);
-        registry.emplace<Material>(meshEntity, look);
+        registry.emplace<Mesh>(meshEntity, meshHandle);
+        registry.emplace<Material>(meshEntity, materialHandle);
         meshEntities.push_back(meshEntity);
     }
     registry.emplace<MeshNode>(entity, std::move(meshEntities));

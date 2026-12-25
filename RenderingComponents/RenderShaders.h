@@ -21,15 +21,15 @@ struct RenderShaders {
     GpuPipeline Scene;
 
     /**
-     * \brief Draws what has holes in its textures: see MaterialAsset::HasHoles.
+     * \brief Draws the masked surfaces: see AlphaMode.
      */
-    GpuPipeline SceneHoles;
+    GpuPipeline SceneMasked;
     GpuPipeline Shadow;
 
     /**
-     * \brief For the shadow maps too: what has holes in its textures.
+     * \brief For the shadow maps too: the masked surfaces.
      */
-    GpuPipeline ShadowHoles;
+    GpuPipeline ShadowMasked;
     GpuPipeline Picking;
 
     /**
@@ -48,9 +48,9 @@ struct RenderShaders {
     GpuPipeline SceneBlended;
 
     /**
-     * \brief Covers the light of a view with the one of its blended surfaces.
+     * \brief Puts the light of the blended surfaces over the one of a view, once it is all added up.
      */
-    GpuPipeline BlendedLayers;
+    GpuPipeline CompositeBlended;
 
     /**
      * \brief For GpuScene::Cull(). The only one that computes instead of drawing.
@@ -58,9 +58,9 @@ struct RenderShaders {
     GpuPipeline Culling;
 
     /**
-     * \brief Writes the copies of a mesh whose places are on the GPU as instances of the scene.
+     * \brief Writes the instances of InstancedMeshes whose positions are on the GPU among the ones of the scene.
      */
-    GpuPipeline Copying;
+    GpuPipeline Instancing;
 
     /**
      * \brief For LineDrawer.

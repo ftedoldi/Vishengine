@@ -11,7 +11,8 @@
 namespace VE::MaterialTextures {
 
 /**
- * \brief Makes the next draws read the diffuse texture of a material, which is all that a shader needs to find its holes.
+ * \brief Makes the next draws read the diffuse texture of a material, which is all that a shader needs to find what it
+ *  cuts out.
  * \param commands The commands to add to.
  * \param material The material.
  * \param textures The store of the textures.

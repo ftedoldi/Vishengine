@@ -17,7 +17,7 @@ layout (std140, push_constant) uniform PushConstants {
 
 void main() {
     const Material material = materials[MaterialIndex];
-    if (IsHole(material, ReadDiffuse(material, TexCoord).a)) {
+    if (IsCutOut(material, ReadDiffuse(material, TexCoord).a)) {
         discard;
     }
     FragColor = vec4(Color, 1.0);

@@ -31,8 +31,8 @@ vec4 ReadDiffuse() {
     return ReadDiffuse(materials[MaterialIndex], TexCoord);
 }
 
-// What a surface sends to the view of a light that comes from a direction (Blinn-Phong).
-vec3 Reflect(const Surface surface, const vec3 toLight, const vec3 lightDiffuse, const vec3 lightSpecular) {
+// What a surface sends to the view of a light that comes from a direction.
+vec3 BlinnPhong(const Surface surface, const vec3 toLight, const vec3 lightDiffuse, const vec3 lightSpecular) {
     const float facing = max(dot(surface.Normal, toLight), 0.0);
     // Nothing shines on a side that the light does not reach.
     const float highlight = facing > 0.0 ? pow(max(dot(surface.Normal, normalize(toLight + surface.ToView)), 0.0), Shininess) : 0.0;
@@ -40,18 +40,18 @@ vec3 Reflect(const Surface surface, const vec3 toLight, const vec3 lightDiffuse,
 }
 
 // lit: how much of the light reaches the surface, from 0 in the shadow to 1.
-vec3 ReflectDirectional(const Surface surface, const DirectionalLight light, const float lit) {
-    return light.Ambient * surface.Diffuse + lit * Reflect(surface, normalize(-light.Direction), light.Diffuse, light.Specular);
+vec3 ShadeDirectional(const Surface surface, const DirectionalLight light, const float lit) {
+    return light.Ambient * surface.Diffuse + lit * BlinnPhong(surface, normalize(-light.Direction), light.Diffuse, light.Specular);
 }
 
-vec3 ReflectPoint(const Surface surface, const PointLight light) {
+vec3 ShadePoint(const Surface surface, const PointLight light) {
     const vec3 toLight = light.Position - FragViewPosition;
     const float away = length(toLight);
     const vec3 direction = normalize(toLight);
     const float fading = 1.0 / (light.Constant + light.Linear * away + light.Quadratic * (away * away));
     // Real-Time Rendering, 4th edition, equation 5.18.
     const float inCone = clamp((dot(-direction, light.Direction) - light.ConeCosine) * light.ConeSharpness, 0.0, 1.0);
-    return (light.Ambient * surface.Diffuse + Reflect(surface, direction, light.Diffuse, light.Specular)) * fading * smoothstep(0.0, 1.0, inCone);
+    return (light.Ambient * surface.Diffuse + BlinnPhong(surface, direction, light.Diffuse, light.Specular)) * fading * smoothstep(0.0, 1.0, inCone);
 }
 
 // The light that a surface of a color sends to the view.
@@ -66,10 +66,10 @@ vec3 Shade(const vec3 diffuse) {
     vec3 result = vec3(0.0);
     for (int i = 0; i < DirLightCount; ++i) {
         const float lit = i == ShadowLightIndex ? FindLit(FragWorldPosition, toWorld * surface.Normal, toWorld * normalize(-DirLights[i].Direction)) : 1.0;
-        result += ReflectDirectional(surface, DirLights[i], lit);
+        result += ShadeDirectional(surface, DirLights[i], lit);
     }
     for (int i = 0; i < PointLightCount; ++i) {
-        result += ReflectPoint(surface, PointLights[i]);
+        result += ShadePoint(surface, PointLights[i]);
     }
     return result;
 }

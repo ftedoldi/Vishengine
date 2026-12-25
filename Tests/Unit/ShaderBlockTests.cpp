@@ -143,13 +143,13 @@ INSTANTIATE_TEST_SUITE_P(
         // MaterialData (SceneData.h).
         BlockMember{"SceneBlendedFragment", "Material", "DiffuseColor", 0}, BlockMember{"SceneBlendedFragment", "Material", "SpecularColor", 16},
         BlockMember{"SceneBlendedFragment", "Material", "HasTextureDiffuse", 28}, BlockMember{"SceneBlendedFragment", "Material", "HasTextureSpecular", 32},
-        BlockMember{"SceneBlendedFragment", "Material", "Opacity", 36}, BlockMember{"SceneBlendedFragment", "Material", "HasHoles", 40},
-        // CopyConstants (SceneCopies.cpp).
-        BlockMember{"CopyInstances", "PushConstants", "Origin", 0}, BlockMember{"CopyInstances", "PushConstants", "Alpha", 12},
-        BlockMember{"CopyInstances", "PushConstants", "Scale", 16}, BlockMember{"CopyInstances", "PushConstants", "FirstPlace", 20},
-        BlockMember{"CopyInstances", "PushConstants", "FirstInstance", 24}, BlockMember{"CopyInstances", "PushConstants", "Count", 28},
-        BlockMember{"CopyInstances", "PushConstants", "DrawableID", 32}, BlockMember{"CopyInstances", "PushConstants", "HiddenLayers", 36},
-        BlockMember{"CopyInstances", "InstanceData", "HiddenLayers", 44},
+        BlockMember{"SceneBlendedFragment", "Material", "Opacity", 36}, BlockMember{"SceneBlendedFragment", "Material", "IsMasked", 40},
+        // InstancingConstants (SceneInstancedMeshes.cpp).
+        BlockMember{"WriteInstances", "PushConstants", "Origin", 0}, BlockMember{"WriteInstances", "PushConstants", "Alpha", 12},
+        BlockMember{"WriteInstances", "PushConstants", "Scale", 16}, BlockMember{"WriteInstances", "PushConstants", "FirstPosition", 20},
+        BlockMember{"WriteInstances", "PushConstants", "FirstInstance", 24}, BlockMember{"WriteInstances", "PushConstants", "Count", 28},
+        BlockMember{"WriteInstances", "PushConstants", "DrawableID", 32}, BlockMember{"WriteInstances", "PushConstants", "HiddenLayers", 36},
+        BlockMember{"WriteInstances", "InstanceData", "HiddenLayers", 44},
         // GpuStepUniforms, the moves of GpuFixedMoves, and TeleportConstants (GpuParticleSolver.cpp).
         BlockMember{"ParticleAnchors", "Step", "Gravity", 0}, BlockMember{"ParticleAnchors", "Step", "SubstepSeconds", 12},
         BlockMember{"ParticleAnchors", "Step", "ParticleCount", 16}, BlockMember{"ParticleAnchors", "Step", "MoveCount", 20},
