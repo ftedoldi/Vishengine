@@ -98,6 +98,10 @@ uint32_t GpuImage::GetMipLevels() const {
     return _spec.MipLevels;
 }
 
+uint32_t GpuImage::GetSamples() const {
+    return _spec.Samples;
+}
+
 bool GpuImage::IsDepth() const {
     return VE::Formats::IsDepth(_spec.Format);
 }

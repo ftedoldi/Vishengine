@@ -66,9 +66,19 @@ struct PipelineSet {
     GpuPipeline CompositeBlended;
 
     /**
-     * \brief For GpuScene::Cull(). The only one that computes instead of drawing.
+     * \brief For GpuScene::Cull(). This one and the next ones compute instead of drawing.
      */
     GpuPipeline Culling;
+
+    /**
+     * \brief For DepthPyramid: a level from the one before, or from depths with one sample.
+     */
+    GpuPipeline ReduceDepth;
+
+    /**
+     * \brief For DepthPyramid: the first level from the depths of a scene.
+     */
+    GpuPipeline ReduceDepthSamples;
 
     /**
      * \brief Writes the instances of InstancedMeshes whose positions are on the GPU among the ones of the scene.

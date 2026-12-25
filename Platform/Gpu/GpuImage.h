@@ -146,6 +146,12 @@ public:
     [[nodiscard]] uint32_t GetMipLevels() const;
 
     /**
+     * \brief Tells how many samples each texel of the image has.
+     * \return The number of samples, 1 for most images.
+     */
+    [[nodiscard]] uint32_t GetSamples() const;
+
+    /**
      * \brief Tells whether the image holds depths.
      * \return Whether the texels are depths.
      */

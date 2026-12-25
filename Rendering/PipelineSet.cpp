@@ -50,6 +50,8 @@ PipelineSet::PipelineSet(GpuDevice& device, const std::filesystem::path& spirvDi
       CompositeBlended{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "CompositeBlendedFragment.spv",
                                           {.ColorFormats = {HdrColor}, .Blending = GpuBlending::Alpha, .Samples = SampleCount})},
       Culling{GpuPipeline::Compute(device, cullingShader.empty() ? spirvDirectory / "CullInstances.spv" : cullingShader)},
+      ReduceDepth{GpuPipeline::Compute(device, spirvDirectory / "ReduceDepth.spv")},
+      ReduceDepthSamples{GpuPipeline::Compute(device, spirvDirectory / "ReduceDepthSamples.spv")},
       Instancing{GpuPipeline::Compute(device, spirvDirectory / "WriteInstances.spv")},
       Lines{GpuPipeline::Graphics(device, spirvDirectory / "LineVertex.spv", spirvDirectory / "LineFragment.spv",
                                   {.VertexBuffers = {GpuVertexFormat::Float3}, .Topology = GpuTopology::Lines, .ColorFormats = {Color}, .DepthFormat = Depth})},

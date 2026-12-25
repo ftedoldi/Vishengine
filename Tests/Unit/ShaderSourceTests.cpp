@@ -99,7 +99,7 @@ GpuBindingKind KindOfUniform(const std::string& type) {
 // The resources that the text of a shader declares with a number: layout (..., binding = N) buffer Name { or uniform Name { or uniform sampler2D name;
 std::vector<Resource> ResourcesOf(const std::string& text, const Numbers& numbers, std::vector<std::string>& problems) {
     std::vector<Resource> resources{};
-    const std::regex declaration{R"(layout\s*\(([^)]*)\)\s*(?:(?:readonly|writeonly|restrict|coherent|volatile)\s+)*(buffer|uniform)\s+(\w+)(?:\s+(\w+))?)"};
+    const std::regex declaration{R"(layout\s*\(([^)]*)\)\s*(?:(?:readonly|writeonly|restrict|coherent|volatile)\s+)*(buffer|uniform)\s+(?:(?:readonly|writeonly|restrict|coherent|volatile)\s+)*(\w+)(?:\s+(\w+))?)"};
     const std::regex binding{R"(binding\s*=\s*(\w+))"};
     for (std::sregex_iterator it{text.begin(), text.end(), declaration}; it != std::sregex_iterator{}; ++it) {
         const auto& match{*it};

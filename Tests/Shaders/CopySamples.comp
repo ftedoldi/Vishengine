@@ -1,0 +1,18 @@
+#version 450
+
+layout (local_size_x = 1) in;
+
+// The number of TextureDiffuseBinding in Bindings.h.
+layout (binding = 14) uniform sampler2DMS image;
+
+layout (std430, binding = 0) writeonly buffer Samples {
+    float samples[];
+};
+
+// The four samples of each texel, row after row from the first.
+void main() {
+    const ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+    for (int i = 0; i < 4; ++i) {
+        samples[4 * (texel.y * textureSize(image).x + texel.x) + i] = texelFetch(image, texel, i).r;
+    }
+}

@@ -46,6 +46,12 @@ For each view, `Cull` runs `CullInstances.glsl`: it tests the box of each instan
 writes how many instances each command draws. An entity with `HiddenInLayers` is left out of the layers that it names; a
 model file sets it in the `extras` of a glTF node: `{"HiddenInLayers": "ShadowCasters"}`.
 
+### What is hidden
+
+A `DepthPyramid` answers at once whether anything in a part of the view is further than something: it is an image of the depths
+at many sizes, where each texel has the **farthest** depth of all that is under it (`Screen/ReduceDepth.glsl`). A box that is
+further than the few texels it covers, at the size where they are few, is hidden.
+
 ### Materials and lights
 
 - A material has a diffuse and a specular color, or a texture for each. When a material is *masked*

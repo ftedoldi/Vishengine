@@ -11,6 +11,11 @@ namespace VE::Compute {
  */
 const int GroupSize = 64;
 
+/**
+ * \brief How many invocations a group has along each side in the shaders that work on the texels of an image.
+ */
+const int ImageGroupSize = 8;
+
 #ifdef __cplusplus
 }
 #endif

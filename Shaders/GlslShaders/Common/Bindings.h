@@ -245,6 +245,11 @@ const int SceneColorBinding = TextureDiffuseBinding;
 const int ViewDepthBinding = TextureDiffuseBinding;
 
 /**
+ * \brief The depths that a level of a DepthPyramid is made from. They share their number with the colors of a material.
+ */
+const int DepthPyramidSourceBinding = TextureDiffuseBinding;
+
+/**
  * \brief The color of the blended surfaces of a view, added up. It shares its number with the colors of a material.
  */
 const int AccumulatedColorBinding = TextureDiffuseBinding;
@@ -284,6 +289,11 @@ const int ThirdShadowMapBinding = 18;
  * \brief The shadow map of the last part of the view.
  */
 const int FourthShadowMapBinding = 19;
+
+/**
+ * \brief The level of a DepthPyramid that is made. From here on, the images that a compute shader writes.
+ */
+const int DepthPyramidLevelBinding = 20;
 
 #ifdef __cplusplus
 }
