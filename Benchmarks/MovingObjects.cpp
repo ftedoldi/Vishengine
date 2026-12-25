@@ -11,7 +11,7 @@
 #include "Coordinates/Transform.h"
 #include "Core/App/Engine.h"
 #include "Core/Factories/MeshNodeFactory.h"
-#include "Core/Factories/RenderTargetFactory.h"
+#include "Core/Factories/ViewFactory.h"
 #include "Core/TransformUtils.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Profiler.h"
@@ -84,7 +84,7 @@ public:
 
         const auto camera{CameraFactory::CreateGameCamera(registry, glm::vec3{0.f, center.y, 0.f}, {.FovDegrees = 60.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = distance * 2.f}, 1.f)};
         registry.emplace<ActiveCameraTag>(camera);
-        RenderTargetFactory::CreateView(registry, camera, _engine.GetMainFramebuffer());
+        ViewFactory::CreateView(registry, camera, _engine.GetMainFramebuffer());
 
         const auto start{Clock::now()};
         auto& assets{_engine.GetAssets()};

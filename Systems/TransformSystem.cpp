@@ -18,8 +18,8 @@ namespace {
 constexpr std::size_t ChunkSize{256};
 
 // True when an ancestor will also be propagated: that propagation already reaches the entity.
-template<typename View, typename Relationships>
-bool HasDirtyAncestor(const entt::entity entity, const View& dirtyView, const Relationships& relationships) {
+template<typename EntityView, typename Relationships>
+bool HasDirtyAncestor(const entt::entity entity, const EntityView& dirtyView, const Relationships& relationships) {
     auto parent{relationships.get(entity).Parent};
     while (parent != entt::null && relationships.contains(parent)) {
         if (dirtyView.contains(parent)) {

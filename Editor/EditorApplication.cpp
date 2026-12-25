@@ -4,7 +4,7 @@
 #include "Components/RenderingComponents.h"
 #include "Core/Log.h"
 #include "Core/Reflection/RegistryBindings.h"
-#include "Core/Factories/RenderTargetFactory.h"
+#include "Core/Factories/ViewFactory.h"
 #include "Core/Serialization/SceneFile.h"
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Editor/EditorCameraFactory.h"
@@ -36,7 +36,7 @@ EditorApplication::EditorApplication(const std::filesystem::path& scenePath, Gam
     const auto aspectRatio{static_cast<float>(window.GetWidth()) / static_cast<float>(window.GetHeight())};
     const auto camera{EditorCameraFactory::CreateEditorCamera(registry, glm::vec3{0.f}, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, aspectRatio)};
     registry.emplace<ActiveCameraTag>(camera);
-    RenderTargetFactory::CreateView(registry, camera, _engine.GetMainFramebuffer(), {RenderLayer::DebugLines});
+    ViewFactory::CreateView(registry, camera, _engine.GetMainFramebuffer(), {RenderLayer::DebugLines});
     const EditorViewports viewports{.Scene = _engine.GetMainFramebuffer(), .CullingDebug = _engine.AddViewportFramebuffer()};
 
     // Not the file when the default scene took its place: saving would write that one over it.

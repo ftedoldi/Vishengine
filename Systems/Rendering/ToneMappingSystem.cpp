@@ -36,8 +36,8 @@ void ToneMappingSystem::Update(const entt::registry& registry, const RenderConte
     const auto constants{MakeConstants(settings ? *settings : ImageSettings{})};
 
     auto& commands{context.Device.GetCommands()};
-    RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const RenderPasses::DrawnTarget& drawn) {
-        const auto* const scene{context.Targets.Find(drawn.Target.Output)};
+    RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const RenderPasses::DrawnView& drawn) {
+        const auto* const scene{context.Targets.Find(drawn.View.Output)};
         if (!scene) {
             return;
         }

@@ -13,10 +13,10 @@ void FramebufferSystem::Update(const entt::registry& registry, RenderContext& co
         }
     }
 
-    registry.view<const RenderTarget>().each([&](const RenderTarget& target) {
-        // The last image stays in the targets that cannot be drawn.
-        const auto* const framebuffer{context.Framebuffers.Get(target.Output)};
-        if (framebuffer && RenderPasses::IsViewpoint(registry, target.Viewpoint)) {
+    registry.view<const View>().each([&](const View& view) {
+        // The last image stays in the views that cannot be drawn.
+        const auto* const framebuffer{context.Framebuffers.Get(view.Output)};
+        if (framebuffer && RenderPasses::IsViewpoint(registry, view.Viewpoint)) {
             framebuffer->Bind();
         }
     });

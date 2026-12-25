@@ -298,12 +298,12 @@ TEST_F(ModelLoaderTest, AMirroredNodeKeepsItsFrontOutside) {
 }
 
 TEST_F(ModelLoaderTest, ReadsTheLayersANodeIsHiddenInFromItsExtras) {
-    ASSERT_TRUE(Import({.Nodes = R"({"name": "Ground", "mesh": 0, "extras": {"HiddenInLayers": "DebugFrustumIntersections, ShadowCasters"}},
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Ground", "mesh": 0, "extras": {"HiddenInLayers": "Culling, ShadowCasters"}},
                                     {"name": "Tree", "mesh": 0})",
                         .RootNodes = "0, 1"}));
     const auto* const hidden{Registry.try_get<HiddenInLayers>(Find("Ground"))};
     ASSERT_NE(hidden, nullptr);
-    EXPECT_TRUE(hidden->Layers.Contains(RenderLayer::DebugFrustumIntersections));
+    EXPECT_TRUE(hidden->Layers.Contains(RenderLayer::Culling));
     EXPECT_TRUE(hidden->Layers.Contains(RenderLayer::ShadowCasters));
     EXPECT_FALSE(hidden->Layers.Contains(RenderLayer::SceneMeshes));
     EXPECT_FALSE(Registry.all_of<HiddenInLayers>(Find("Tree")));

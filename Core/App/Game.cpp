@@ -5,7 +5,7 @@
 #include "Components/Camera/Camera.h"
 #include "Components/NotSavedTag.h"
 #include "Platform/Gpu/Framebuffer.h"
-#include "Core/Factories/RenderTargetFactory.h"
+#include "Core/Factories/ViewFactory.h"
 #include "Resources/ViewportSizes.h"
 #include "ScopedTimer.h"
 
@@ -31,7 +31,7 @@ Game::Game(const std::filesystem::path& scenePath, GameStart startGame) {
     auto& registry{_engine.GetRegistry()};
     const auto camera{FindOrMakeCamera(registry)};
     registry.emplace<ActiveCameraTag>(camera);
-    RenderTargetFactory::CreateView(registry, camera, _engine.GetMainFramebuffer());
+    ViewFactory::CreateView(registry, camera, _engine.GetMainFramebuffer());
 
     if (startGame) {
         _logic = startGame(_engine);

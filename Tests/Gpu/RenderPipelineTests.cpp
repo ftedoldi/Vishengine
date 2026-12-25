@@ -462,15 +462,15 @@ TEST_F(ModelTextureOrientation, TexturesLoadedFromFilesAreUpright) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Render targets
+// Views
 // ---------------------------------------------------------------------------------------------------------------------
 
-TEST_F(RenderPipelineTest, EachRenderTargetUsesItsOwnCamera) {
+TEST_F(RenderPipelineTest, EachViewUsesItsOwnCamera) {
     AddAmbientLight();
     AddQuad(Red, {0.f, 0.f, -2.f});
     AddQuad(Green, {100.f, 0.f, -2.f});
     const auto otherCamera{CameraFactory::CreateGameCamera(Registry, {100.f, 0.f, 0.f}, {.FovDegrees = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
-    AddRenderTarget(otherCamera, DebugOutput, RenderLayer::SceneMeshes);
+    AddView(otherCamera, DebugOutput, RenderLayer::SceneMeshes);
     EXPECT_EQ(Render(MainView).Center(), (Pixel{255, 0, 0, 255}));
     EXPECT_EQ(Render(DebugOutput).Center(), (Pixel{0, 255, 0, 255}));
 }
@@ -516,8 +516,8 @@ TEST_F(RenderPipelineTest, TheShadowMapIsNeverResized) {
 }
 
 TEST_F(RenderPipelineTest, ATargetWithoutAFramebufferIsSkipped) {
-    AddRenderTarget(CameraEntity, Handle<Framebuffer>{}, RenderLayer::SceneMeshes);
-    AddRenderTarget(CameraEntity, Handle<Framebuffer>{9, 1}, RenderLayer::DebugLines);
+    AddView(CameraEntity, Handle<Framebuffer>{}, RenderLayer::SceneMeshes);
+    AddView(CameraEntity, Handle<Framebuffer>{9, 1}, RenderLayer::DebugLines);
     AddAmbientLight();
     AddQuad(Red, {0.f, 0.f, -2.f});
     EXPECT_EQ(Render().Center(), (Pixel{255, 0, 0, 255}));
@@ -532,9 +532,9 @@ TEST_F(RenderPipelineTest, AnEmptySceneCanBeRendered) {
 
 TEST_F(RenderPipelineTest, AllTheLayersOfATargetAreDrawnIntoIt) {
     // The scene first.
-    auto& target{Registry.get<RenderTarget>(TargetEntity)};
-    target.Layers.Add(RenderLayer::DebugLines);
-    target.Layers.Add(RenderLayer::DebugFrustumIntersections);
+    auto& view{Registry.get<View>(ViewEntity)};
+    view.Layers.Add(RenderLayer::DebugLines);
+    view.Layers.Add(RenderLayer::Culling);
     AddAmbientLight();
     AddQuad(Red, {-2.f, 0.f, -4.f});
     Registry.ctx().emplace<DebugLines>().Add({0.f, 3.f, -4.f}, {3.f, 3.f, -4.f}, {1.f, 0.f, 1.f});

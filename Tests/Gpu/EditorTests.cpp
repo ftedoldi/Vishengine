@@ -25,7 +25,7 @@
 #include "Core/Log.h"
 #include "Core/Reflection/Registration.h"
 #include "Editor/Panels/ContentBrowserPanel.h"
-#include "Editor/Panels/Debug/DebugFramebufferPanel.h"
+#include "Editor/Panels/Debug/CullingPanel.h"
 #include "Editor/EditorLayer.h"
 #include "Editor/EditorSelection.h"
 #include "Editor/UI/EditorTheme.h"
@@ -546,14 +546,14 @@ TEST_F(ModelDragDropTest, TheSelectionAndItsGizmoAreNotAffected) {
 
 namespace {
 
-class DebugFramebufferPanelTest : public EditorTest {
+class CullingPanelTest : public EditorTest {
 protected:
     void SetUp() override {
         EditorTest::SetUp();
         if (IsSkipped()) {
             return;
         }
-        Panel = std::make_unique<DebugFramebufferPanel>(&Framebuffers, Textures.get(), DebugOutput);
+        Panel = std::make_unique<CullingPanel>(&Framebuffers, Textures.get(), DebugOutput);
     }
 
     void Start() {
@@ -570,59 +570,59 @@ protected:
 
     std::size_t DebugCameraCount() { return Registry.view<GameCameraTag>().size(); }
 
-    std::unique_ptr<DebugFramebufferPanel> Panel{};
+    std::unique_ptr<CullingPanel> Panel{};
 };
 
 }
 
-TEST_F(DebugFramebufferPanelTest, IsHiddenByDefaultAndCostsNothing) {
+TEST_F(CullingPanelTest, IsHiddenByDefaultAndCostsNothing) {
     EXPECT_FALSE(Panel->IsVisible);
     Start();
     EXPECT_EQ(DebugCameraCount(), 0u);
 }
 
-TEST_F(DebugFramebufferPanelTest, CreatesOneDebugCameraWhenShown) {
+TEST_F(CullingPanelTest, CreatesOneDebugCameraWhenShown) {
     Panel->IsVisible = true;
     Start();
     Gui.Frame(5);
     ASSERT_EQ(DebugCameraCount(), 1u);
     const auto camera{Registry.view<GameCameraTag>().front()};
-    const auto& target{Registry.get<RenderTarget>(camera)};
-    EXPECT_EQ(target.Output, DebugOutput);
-    EXPECT_EQ(target.Viewpoint, camera);
+    const auto& view{Registry.get<View>(camera)};
+    EXPECT_EQ(view.Output, DebugOutput);
+    EXPECT_EQ(view.Viewpoint, camera);
     EXPECT_TRUE(Registry.get<DebugView>(camera).ShownCullingViewpoint == entt::null) << "there is no editor camera";
-    EXPECT_TRUE(target.Layers.Contains(RenderLayer::SceneMeshes));
-    EXPECT_TRUE(target.Layers.Contains(RenderLayer::DebugFrustumIntersections));
+    EXPECT_TRUE(view.Layers.Contains(RenderLayer::SceneMeshes));
+    EXPECT_TRUE(view.Layers.Contains(RenderLayer::Culling));
 }
 
-TEST_F(DebugFramebufferPanelTest, ShowsWhatTheEditorCameraCulls) {
+TEST_F(CullingPanelTest, ShowsWhatTheEditorCameraCulls) {
     const auto editorCamera{SceneTesting::MakeActiveEditorCamera(Registry)};
     Panel->IsVisible = true;
     Start();
     EXPECT_EQ(Registry.get<DebugView>(Registry.view<GameCameraTag>().front()).ShownCullingViewpoint, editorCamera);
 }
 
-TEST_F(DebugFramebufferPanelTest, AnnouncesItsSize) {
+TEST_F(CullingPanelTest, AnnouncesItsSize) {
     Panel->IsVisible = true;
     Start();
     EXPECT_FLOAT_EQ(static_cast<float>(ViewportSize(DebugOutput).x), ImGuiHarness::FindWindow("Culling Debug View")->Size.x);
     EXPECT_GT(ViewportSize(DebugOutput).y, 100);
 }
 
-TEST_F(DebugFramebufferPanelTest, DestroysTheDebugCameraWhenHidden) {
+TEST_F(CullingPanelTest, DestroysTheDebugCameraWhenHidden) {
     Panel->IsVisible = true;
     Start();
     Panel->IsVisible = false;
     Gui.Frame();
     EXPECT_EQ(DebugCameraCount(), 0u);
-    EXPECT_TRUE(Registry.view<RenderTarget>().empty());
+    EXPECT_TRUE(Registry.view<View>().empty());
 
     Panel->IsVisible = true;
     Gui.Frame(2);
     EXPECT_EQ(DebugCameraCount(), 1u);
 }
 
-TEST_F(DebugFramebufferPanelTest, RecreatesADeletedDebugCamera) {
+TEST_F(CullingPanelTest, RecreatesADeletedDebugCamera) {
     Panel->IsVisible = true;
     Start();
     Registry.destroy(Registry.view<GameCameraTag>().front());

@@ -33,7 +33,7 @@ void AddSpotLight(entt::registry& registry, entt::entity entity);
 
 /**
  * \brief Makes an entity a directional light, black until it is given its colors. It shines along its -Z, and can cast
- *  shadows: see RenderTargetFactory.
+ *  shadows: see ViewFactory.
  * \param registry The registry of the scene.
  * \param entity The entity to make a light. One without a transform points down, 60 degrees below the -Z of the world.
  */

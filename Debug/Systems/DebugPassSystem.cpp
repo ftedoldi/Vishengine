@@ -16,7 +16,7 @@ DebugPassSystem::DebugPassSystem(GpuDevice& device, const RenderShaders& shaders
     : _lineDrawer{device, shaders.Lines}, _particleLineDrawer{device, shaders.ParticleLines}, _cullingOverlay{device, shaders} {}
 
 void DebugPassSystem::Update(entt::registry& registry, RenderContext& context) {
-    RenderPasses::ForEach(registry, context, RenderLayer::DebugFrustumIntersections, [&](const RenderPasses::DrawnTarget& drawn) {
+    RenderPasses::ForEach(registry, context, RenderLayer::Culling, [&](const RenderPasses::DrawnView& drawn) {
         _drawCullingOverlay(registry, context, drawn);
     });
 
@@ -27,7 +27,7 @@ void DebugPassSystem::Update(entt::registry& registry, RenderContext& context) {
     if (!hasLines && !hasParticleLines) {
         return;
     }
-    RenderPasses::ForEach(registry, context, RenderLayer::DebugLines, [&](const RenderPasses::DrawnTarget& drawn) {
+    RenderPasses::ForEach(registry, context, RenderLayer::DebugLines, [&](const RenderPasses::DrawnView& drawn) {
         drawn.Output.BindWithoutClearing();
         if (hasLines) {
             // A draw call for each run of lines with the same color.
@@ -59,15 +59,15 @@ void DebugPassSystem::Update(entt::registry& registry, RenderContext& context) {
     });
 }
 
-void DebugPassSystem::_drawCullingOverlay(entt::registry& registry, RenderContext& context, const RenderPasses::DrawnTarget& drawn) {
+void DebugPassSystem::_drawCullingOverlay(entt::registry& registry, RenderContext& context, const RenderPasses::DrawnView& drawn) {
     context.Camera.Set(drawn.ViewTransform, drawn.ProjectionMatrix);
     _cullingOverlay.BeginMask(drawn.Output.GetSize());
-    // The ones that the shown frustum keeps, then every mesh that the target shows: at the same depth the first stays.
+    // The ones that the shown frustum keeps, then every mesh that the view shows: at the same depth the first stays.
     const auto keptView{context.Scene.AcquireView()};
-    context.Scene.Cull(keptView, VE::DebugPasses::GetShownCullingFrustum(registry, drawn.Entity, drawn.Target), RenderLayer::DebugFrustumIntersections, context.Shaders.Culling);
+    context.Scene.Cull(keptView, VE::DebugPasses::GetShownCullingFrustum(registry, drawn.Entity, drawn.View), RenderLayer::Culling, context.Shaders.Culling);
     context.Scene.BindForDrawing(keptView);
     _cullingOverlay.AddToMask(context, VE::Culling::KeptColor);
-    RenderPasses::CullAndBind(registry, context, drawn.Target, RenderLayer::DebugFrustumIntersections);
+    RenderPasses::CullAndBind(registry, context, drawn.View, RenderLayer::Culling);
     _cullingOverlay.AddToMask(context, VE::Culling::CulledColor);
     _cullingOverlay.Draw(drawn.Output);
     registry.ctx().emplace<CullingCounts>() = context.Scene.ReadCullingCounts(keptView);

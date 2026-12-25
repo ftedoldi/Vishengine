@@ -159,8 +159,8 @@ void ParticleMeshSystem::_move(entt::registry& registry, const DrawnParticles& d
     registry.emplace_or_replace<BoundingBox>(object.Entity, _meshes.Get(mesh->Mesh)->Bounds);
 }
 
-template<typename View>
-void ParticleMeshSystem::_moveEffects(entt::registry& registry, const View& objects, const PhysicsEffectsState& effects, ParticleVertexWriter& writer) {
+template<typename EntityView>
+void ParticleMeshSystem::_moveEffects(entt::registry& registry, const EntityView& objects, const PhysicsEffectsState& effects, ParticleVertexWriter& writer) {
     // Before the vertices of this frame are written: the boxes are the ones of the objects of an earlier frame.
     _takeBounds(registry, writer);
 

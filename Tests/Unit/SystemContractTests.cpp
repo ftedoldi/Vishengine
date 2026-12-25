@@ -44,13 +44,13 @@ const std::map<std::string, Access>& KnownHelpers() {
         {"EditorSelection::Select", {{}, {"SelectedTag"}}},
         {"EditorSelection::Clear", {{}, {"SelectedTag"}}},
         {"EntityUtils::DestroyHierarchy", {{"MeshNode"}, {"Relationship"}}},
-        {"RenderPasses::ForEach", {{"RenderTarget", "ViewTransform", "Projection"}, {}}},
-        {"RenderPasses::GetCullingFrustum", {{"RenderTarget", "ViewTransform", "Projection"}, {}}},
+        {"RenderPasses::ForEach", {{"View", "ViewTransform", "Projection"}, {}}},
+        {"RenderPasses::GetCullingFrustum", {{"View", "ViewTransform", "Projection"}, {}}},
         {"VE::DebugPasses::GetShownCullingFrustum", {{"DebugView", "ViewTransform", "Projection"}, {}}},
-        {"RenderPasses::CullAndBind", {{"RenderTarget", "ViewTransform", "Projection", "GpuScene"}, {}}},
+        {"RenderPasses::CullAndBind", {{"View", "ViewTransform", "Projection", "GpuScene"}, {}}},
         {"RenderPasses::IsViewpoint", {{"ViewTransform", "Projection"}, {}}},
         {"Set",
-         {{"PointLight", "LightCone", "DirectionalLight", "WorldTransform", "ShadowCascade", "RenderTarget", "ViewTransform", "Projection", "Framebuffer"},
+         {{"PointLight", "LightCone", "DirectionalLight", "WorldTransform", "ShadowCascade", "View", "ViewTransform", "Projection", "Framebuffer"},
           {}}},
         {"Gather",
          {{"PlaneCollider", "SphereCollider", "BoxCollider", "CapsuleCollider", "MeshCollider", "MeshNode", "Mesh", "RelativeTransform", "Relationship"}, {}}},
@@ -238,8 +238,8 @@ TEST(SystemContracts, StoragesAreReadOnlyWhenTheyAreConst) {
 }
 
 TEST(SystemContracts, WhatAViewIsDrawnOnCounts) {
-    EXPECT_THAT(FindProblems("", "context.Targets.Prepare(drawn.Target.Output, drawn.Output).Bind();"), UnorderedElementsAre("SceneTarget is written but not declared"));
-    EXPECT_THAT(FindProblems("", "context.Targets.Find(drawn.Target.Output);"), UnorderedElementsAre("SceneTarget is read but not declared"));
+    EXPECT_THAT(FindProblems("", "context.Targets.Prepare(drawn.View.Output, drawn.Output).Bind();"), UnorderedElementsAre("SceneTarget is written but not declared"));
+    EXPECT_THAT(FindProblems("", "context.Targets.Find(drawn.View.Output);"), UnorderedElementsAre("SceneTarget is read but not declared"));
     EXPECT_THAT(FindProblems("", "drawn.Output.BindWithoutClearing();"), UnorderedElementsAre("Framebuffer is written but not declared"));
 }
 

@@ -7,7 +7,7 @@
 /**
  * \brief Draws the shadow maps.
  */
-// reads: RenderTarget, ViewTransform, Projection, GpuScene (GPU)
+// reads: View, ViewTransform, Projection, GpuScene (GPU)
 // writes: Framebuffer (GPU)
 namespace ShadowPassSystem {
 

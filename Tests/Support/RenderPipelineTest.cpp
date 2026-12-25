@@ -9,7 +9,7 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Core/Factories/LightFactory.h"
-#include "Core/Factories/RenderTargetFactory.h"
+#include "Core/Factories/ViewFactory.h"
 #include "Core/Log.h"
 #include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Paths.h"
@@ -63,7 +63,7 @@ void RenderPipelineTest::SetUp() {
     Renderer = std::make_unique<RenderPipeline>(Registry, Device(), *Assets, *Shaders, Framebuffers);
 
     CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
-    TargetEntity = AddRenderTarget(CameraEntity, MainView, RenderLayer::SceneMeshes);
+    ViewEntity = AddView(CameraEntity, MainView, RenderLayer::SceneMeshes);
 }
 
 void RenderPipelineTest::TearDown() {
@@ -73,12 +73,12 @@ void RenderPipelineTest::TearDown() {
 
 #pragma region Scene
 
-entt::entity RenderPipelineTest::AddRenderTarget(const entt::entity viewpoint, const Handle<Framebuffer> framebuffer, const RenderLayer layer) {
+entt::entity RenderPipelineTest::AddView(const entt::entity viewpoint, const Handle<Framebuffer> framebuffer, const RenderLayer layer) {
     const auto entity{Registry.create()};
-    auto& target{Registry.emplace<RenderTarget>(entity)};
-    target.Viewpoint = viewpoint;
-    target.Output = framebuffer;
-    target.Layers.Add(layer);
+    auto& view{Registry.emplace<View>(entity)};
+    view.Viewpoint = viewpoint;
+    view.Output = framebuffer;
+    view.Layers.Add(layer);
     return entity;
 }
 
@@ -133,7 +133,7 @@ entt::entity RenderPipelineTest::AddPointLight(const glm::vec3 position, const g
 
 void RenderPipelineTest::AddShadows(const entt::entity light) {
     for (uint32_t index{0}; index < ShadowMaps.size(); ++index) {
-        RenderTargetFactory::CreateShadowMap(Registry, {.Light = light, .Index = index}, ShadowMaps[index]);
+        ViewFactory::CreateShadowMap(Registry, {.Light = light, .Index = index}, ShadowMaps[index]);
     }
 }
 

@@ -14,7 +14,7 @@
  * \brief Shows the scene from a camera of its own, with the meshes colored by whether the camera of the editor draws
  *  them, and how many it leaves out. Hidden until the user asks for it. See Docs/Rendering.md.
  */
-class DebugFramebufferPanel final : public IPanel {
+class CullingPanel final : public IPanel {
 public:
     /**
      * \brief Makes the panel, hidden.
@@ -22,7 +22,7 @@ public:
      * \param textures Gives the images to ImGui. It outlives the panel.
      * \param viewport The framebuffer that the view of the panel is drawn on.
      */
-    DebugFramebufferPanel(const FramebufferStore* framebuffers, ImageTextures* textures, Handle<Framebuffer> viewport);
+    CullingPanel(const FramebufferStore* framebuffers, ImageTextures* textures, Handle<Framebuffer> viewport);
 
 #pragma region Frame
 
@@ -38,7 +38,7 @@ public:
 #pragma endregion
 
 private:
-    void _createDebugCamera(entt::registry& registry);
+    void _createCamera(entt::registry& registry);
 
     const FramebufferStore* _framebuffers{};
 
@@ -46,5 +46,5 @@ private:
 
     Handle<Framebuffer> _viewport{};
 
-    entt::entity _debugViewEntity{entt::null};
+    entt::entity _viewEntity{entt::null};
 };

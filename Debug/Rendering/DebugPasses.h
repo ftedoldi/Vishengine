@@ -11,13 +11,13 @@
 namespace VE::DebugPasses {
 
 /**
- * \brief Finds the frustum that the culling view of a target shows: the one of its DebugView if it has one, otherwise
+ * \brief Finds the frustum that the culling layer of a view shows: the one of its DebugView if it has one, otherwise
  *  the one of its viewpoint.
  * \param registry The registry of the scene.
- * \param targetEntity The entity of the target.
- * \param target The target. Its viewpoint is one: see RenderPasses::IsViewpoint().
+ * \param viewEntity The entity of the view.
+ * \param view The view. Its viewpoint is one: see RenderPasses::IsViewpoint().
  * \return The frustum, in the world.
  */
-[[nodiscard]] Frustum GetShownCullingFrustum(const entt::registry& registry, entt::entity targetEntity, const RenderTarget& target);
+[[nodiscard]] Frustum GetShownCullingFrustum(const entt::registry& registry, entt::entity viewEntity, const View& view);
 
 }

@@ -36,7 +36,7 @@
 #include "Core/Factories/PhysicsFactory.h"
 #include "Core/Reflection/Reflection.h"
 #include "Core/Reflection/Registration.h"
-#include "Core/Factories/RenderTargetFactory.h"
+#include "Core/Factories/ViewFactory.h"
 #include "Editor/EditorSelection.h"
 #include "Editor/Panels/InspectorPanel.h"
 #include "Resources/ViewportSizes.h"
@@ -439,7 +439,7 @@ TEST_F(InspectorPanelTest, EditsACameraAndItsProjection) {
     Gui.EnterText(Property("Camera", "Fields", "Field of view").Str("##value"), "60");
     EXPECT_FLOAT_EQ(Registry.get<Camera>(camera).FovDegrees, 60.f);
     constexpr Handle<Framebuffer> viewport{0, 1};
-    RenderTargetFactory::CreateView(Registry, camera, viewport);
+    ViewFactory::CreateView(Registry, camera, viewport);
     Registry.ctx().emplace<ViewportSizes>().Sizes[viewport] = {100, 100};
     CameraProjectionSystem::Update(Registry);
     EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, Registry.get<Camera>(camera).GetProjectionMatrix(1.f), 1e-6f);

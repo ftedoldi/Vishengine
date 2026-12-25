@@ -38,9 +38,9 @@ ScenePassSystem::ScenePassSystem(GpuDevice& device)
 
 void ScenePassSystem::Update(const entt::registry& registry, RenderContext& context) {
     auto& commands{context.Device.GetCommands()};
-    RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const RenderPasses::DrawnTarget& drawn) {
-        RenderPasses::CullAndBind(registry, context, drawn.Target, RenderLayer::SceneMeshes);
-        auto& sceneTarget{context.Targets.Prepare(drawn.Target.Output, drawn.Output)};
+    RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const RenderPasses::DrawnView& drawn) {
+        RenderPasses::CullAndBind(registry, context, drawn.View, RenderLayer::SceneMeshes);
+        auto& sceneTarget{context.Targets.Prepare(drawn.View.Output, drawn.Output)};
         sceneTarget.Bind();
         context.Camera.Set(drawn.ViewTransform, drawn.ProjectionMatrix);
         _lights.Set(registry, context.Framebuffers, drawn.ViewTransform);

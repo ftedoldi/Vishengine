@@ -1,4 +1,4 @@
-// The layers of the render targets, and their names in the model files.
+// The layers of the views, and their names in the model files.
 
 #include "Components/RenderingComponents.h"
 
@@ -7,8 +7,12 @@
 TEST(RenderLayersTest, AreFoundByTheNameOfTheirEnumerator) {
     EXPECT_EQ(FindRenderLayer("SceneMeshes"), RenderLayer::SceneMeshes);
     EXPECT_EQ(FindRenderLayer("ShadowCasters"), RenderLayer::ShadowCasters);
-    EXPECT_EQ(FindRenderLayer("DebugFrustumIntersections"), RenderLayer::DebugFrustumIntersections);
+    EXPECT_EQ(FindRenderLayer("Culling"), RenderLayer::Culling);
     EXPECT_EQ(FindRenderLayer("DebugLines"), RenderLayer::DebugLines);
+}
+
+TEST(RenderLayersTest, TheNameThatALayerHadBeforeIsStillFound) {
+    EXPECT_EQ(FindRenderLayer("DebugFrustumIntersections"), RenderLayer::Culling);
 }
 
 TEST(RenderLayersTest, ANameOfNoLayerIsNotFound) {

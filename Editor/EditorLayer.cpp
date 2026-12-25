@@ -72,7 +72,7 @@ EditorLayer::EditorLayer(const FramebufferStore* const framebuffers, ImageTextur
       _toolbar{_editorState},
       _scene{framebuffers, textures, viewports.Scene, _editorState},
       _contentBrowser{assetsRoot},
-      _debugFramebufferPanel{framebuffers, textures, viewports.CullingDebug} {}
+      _cullingPanel{framebuffers, textures, viewports.CullingDebug} {}
 
 void EditorLayer::OnRender(entt::dispatcher& dispatcher, entt::registry& registry) {
     // The scene panel sets them again if it is visible.
@@ -100,8 +100,8 @@ void EditorLayer::OnRender(entt::dispatcher& dispatcher, entt::registry& registr
     renderPanel(_sceneSettings);
     renderPanel(_console);
     renderPanel(_contentBrowser);
-    renderPanel(_debugFramebufferPanel);
-    _debugFramebufferPanel.Update(registry);
+    renderPanel(_cullingPanel);
+    _cullingPanel.Update(registry);
     renderPanel(_profiler);
 
     _sceneFileMenu.Update(dispatcher, registry);
@@ -147,7 +147,7 @@ void EditorLayer::_drawMenuBar(entt::dispatcher& dispatcher, entt::registry& reg
 
     if (ImGui::BeginMenu("Debug")) {
         ImGui::MenuItem("Profiler", nullptr, &_profiler.IsVisible);
-        ImGui::MenuItem("Culling Debug View", nullptr, &_debugFramebufferPanel.IsVisible);
+        ImGui::MenuItem("Culling Debug View", nullptr, &_cullingPanel.IsVisible);
         ImGui::Separator();
         // Like the Show menu of a viewport: what the debug lines show.
         ImGui::TextDisabled("Show");

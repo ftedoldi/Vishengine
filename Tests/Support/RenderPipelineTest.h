@@ -55,13 +55,13 @@ protected:
 #pragma region Scene
 
     /**
-     * \brief Adds a target that shows a layer.
+     * \brief Adds a view that shows a layer.
      * \param viewpoint What the scene is seen from.
      * \param framebuffer Where it is drawn.
      * \param layer The layer.
-     * \return The entity of the target.
+     * \return The entity of the view.
      */
-    entt::entity AddRenderTarget(entt::entity viewpoint, Handle<Framebuffer> framebuffer, RenderLayer layer);
+    entt::entity AddView(entt::entity viewpoint, Handle<Framebuffer> framebuffer, RenderLayer layer);
 
     /**
      * \brief Makes a mesh with a plain color.
@@ -220,5 +220,5 @@ protected:
     std::unique_ptr<AssetLibrary> Assets{};
     std::unique_ptr<RenderPipeline> Renderer{};
     entt::entity CameraEntity{};
-    entt::entity TargetEntity{};
+    entt::entity ViewEntity{};
 };

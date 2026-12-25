@@ -12,14 +12,14 @@ void CameraProjectionSystem::Update(entt::registry& registry) {
     }
 
     const auto cameras{registry.view<const Camera, Projection>()};
-    registry.view<const RenderTarget>().each([&](const RenderTarget& target) {
-        const auto size{viewportSizes->Sizes.find(target.Output)};
+    registry.view<const View>().each([&](const View& view) {
+        const auto size{viewportSizes->Sizes.find(view.Output)};
         // The viewpoint may have been deleted, or be a light.
-        if (size == viewportSizes->Sizes.end() || size->second.x <= 0 || size->second.y <= 0 || !cameras.contains(target.Viewpoint)) {
+        if (size == viewportSizes->Sizes.end() || size->second.x <= 0 || size->second.y <= 0 || !cameras.contains(view.Viewpoint)) {
             return;
         }
         const auto aspectRatio{static_cast<float>(size->second.x) / static_cast<float>(size->second.y)};
-        auto [camera, projection]{cameras.get(target.Viewpoint)};
+        auto [camera, projection]{cameras.get(view.Viewpoint)};
         projection.Matrix = camera.GetProjectionMatrix(aspectRatio);
     });
 }

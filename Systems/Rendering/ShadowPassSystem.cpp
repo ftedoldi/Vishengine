@@ -9,10 +9,10 @@
 #include "RenderingComponents/RenderPasses.h"
 
 void ShadowPassSystem::Update(const entt::registry& registry, RenderContext& context) {
-    RenderPasses::ForEach(registry, context, RenderLayer::ShadowCasters, [&](const RenderPasses::DrawnTarget& drawn) {
+    RenderPasses::ForEach(registry, context, RenderLayer::ShadowCasters, [&](const RenderPasses::DrawnView& drawn) {
         auto& commands{context.Device.GetCommands()};
         drawn.Output.BindWithoutClearing();
-        RenderPasses::CullAndBind(registry, context, drawn.Target, RenderLayer::ShadowCasters);
+        RenderPasses::CullAndBind(registry, context, drawn.View, RenderLayer::ShadowCasters);
         context.Camera.Set(drawn.ViewTransform, drawn.ProjectionMatrix);
 
         // Nearly everything needs no material: it is drawn at once, but for the sides of the triangles that each material shows.

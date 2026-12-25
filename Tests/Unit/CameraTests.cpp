@@ -154,16 +154,16 @@ protected:
         Entity = EditorCameraFactory::CreateEditorCamera(Registry, glm::vec3{0.f}, {.FovDegrees = 90.f, .NearPlaneZDistance = 1.f, .FarPlaneZDistance = 100.f}, 1.f);
         Registry.get<RelativeTransform>(Entity).Value = transform;
         TransformSystem{}.Init(Registry);
-        Target.Viewpoint = Entity;
+        SeenView.Viewpoint = Entity;
     }
 
     bool IsVisible(const glm::vec3 position, const float halfWidth = 0.1f) {
-        return FrustumUtils::IntersectsFrustum(Box::FromCenterHalfWidth(position, glm::vec3{halfWidth}), RenderPasses::GetCullingFrustum(Registry, Target));
+        return FrustumUtils::IntersectsFrustum(Box::FromCenterHalfWidth(position, glm::vec3{halfWidth}), RenderPasses::GetCullingFrustum(Registry, SeenView));
     }
 
     entt::registry Registry{};
     entt::entity Entity{};
-    RenderTarget Target{};
+    View SeenView{};
 };
 
 }
@@ -192,7 +192,7 @@ TEST_F(CullingFrustumTest, CullsBeyondEveryPlane) {
 
 TEST_F(CullingFrustumTest, PlanesAreNormalized) {
     SetUpCamera(Transform{{1.f, 2.f, 3.f}, glm::angleAxis(0.7f, glm::normalize(glm::vec3{1.f, 1.f, 0.f}))});
-    for (const auto& plane : RenderPasses::GetCullingFrustum(Registry, Target).Planes) {
+    for (const auto& plane : RenderPasses::GetCullingFrustum(Registry, SeenView).Planes) {
         EXPECT_NEAR(glm::length(plane.Normal), 1.f, 1e-5f);
     }
 }
@@ -215,16 +215,16 @@ TEST_F(CullingFrustumTest, TheShownOneIsTheOneOfTheDebugView) {
     SetUpCamera(Transform{{100.f, 0.f, 0.f}});
     const auto shown{Entity};
     SetUpCamera(Transform{});
-    const auto targetEntity{Registry.create()};
+    const auto viewEntity{Registry.create()};
     const auto isShown{[&](const glm::vec3 position) {
-        return FrustumUtils::IntersectsFrustum(Box::FromCenterHalfWidth(position, glm::vec3{0.1f}), VE::DebugPasses::GetShownCullingFrustum(Registry, targetEntity, Target));
+        return FrustumUtils::IntersectsFrustum(Box::FromCenterHalfWidth(position, glm::vec3{0.1f}), VE::DebugPasses::GetShownCullingFrustum(Registry, viewEntity, SeenView));
     }};
     EXPECT_TRUE(isShown({0.f, 0.f, -10.f})) << "without a DebugView, the one of the viewpoint";
 
-    Registry.emplace<DebugView>(targetEntity, DebugView{.ShownCullingViewpoint = shown});
+    Registry.emplace<DebugView>(viewEntity, DebugView{.ShownCullingViewpoint = shown});
     EXPECT_TRUE(isShown({100.f, 0.f, -10.f}));
     EXPECT_FALSE(isShown({0.f, 0.f, -10.f}));
-    EXPECT_TRUE(IsVisible({0.f, 0.f, -10.f})) << "it does not change what the target culls";
+    EXPECT_TRUE(IsVisible({0.f, 0.f, -10.f})) << "it does not change what the view culls";
 
     Registry.destroy(shown);
     EXPECT_TRUE(isShown({0.f, 0.f, -10.f})) << "the one of the viewpoint";
@@ -244,9 +244,9 @@ protected:
 
     entt::entity MakeCameraRenderingInto(const Handle<Framebuffer> framebuffer) {
         const auto camera{CameraFactory::CreateGameCamera(Registry, glm::vec3{0.f}, {.FovDegrees = 60.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
-        auto& renderTarget{Registry.emplace<RenderTarget>(Registry.create())};
-        renderTarget.Output = framebuffer;
-        renderTarget.Viewpoint = camera;
+        auto& view{Registry.emplace<View>(Registry.create())};
+        view.Output = framebuffer;
+        view.Viewpoint = camera;
         return camera;
     }
 
@@ -308,8 +308,8 @@ TEST_F(CameraProjectionTest, CamerasThatAreNotShownKeepTheirProjection) {
     EXPECT_MAT4_NEAR(Registry.get<Projection>(camera).Matrix, Registry.get<Camera>(camera).GetProjectionMatrix(2.f), 1e-5f);
 }
 
-TEST_F(CameraProjectionTest, IgnoresTargetsWithoutAViewpoint) {
-    Registry.emplace<RenderTarget>(Registry.create()).Output = MainView;
+TEST_F(CameraProjectionTest, IgnoresViewsWithoutAViewpoint) {
+    Registry.emplace<View>(Registry.create()).Output = MainView;
     EXPECT_NO_FATAL_FAILURE(Resize(MainView, 100, 100));
 }
 
@@ -326,9 +326,9 @@ TEST_F(CameraProjectionTest, IgnoresDeletedViewpoints) {
 TEST_F(CameraProjectionTest, IgnoresViewpointsThatAreNotCameras) {
     const auto light{Registry.create()};
     Registry.emplace<Projection>(light).Matrix = glm::mat4{3.f};
-    auto& renderTarget{Registry.emplace<RenderTarget>(Registry.create())};
-    renderTarget.Output = ShadowMap;
-    renderTarget.Viewpoint = light;
+    auto& view{Registry.emplace<View>(Registry.create())};
+    view.Output = ShadowMap;
+    view.Viewpoint = light;
 
     Resize(ShadowMap, 100, 50);
 

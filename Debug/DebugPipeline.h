@@ -21,7 +21,7 @@ public:
     DebugPipeline(GpuDevice& device, const RenderShaders& shaders);
 
     /**
-     * \brief Makes the debug lines, and draws the debug layers of every target over its image.
+     * \brief Makes the debug lines, and draws the debug layers of every view over its image.
      * \param registry The registry of the scene.
      * \param context What the rendering systems share, after they drew the scene of this frame.
      */

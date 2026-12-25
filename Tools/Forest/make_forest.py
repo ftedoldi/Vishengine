@@ -261,7 +261,7 @@ def make_ground(sources):
     image = bpy.data.images.load(os.path.join(sources, GROUND_TEXTURE))
     ground.data.materials.append(make_material("ground", image, two_sided=False, with_transparency=False))
     # Read by ModelLoader: never culled, the ground would cover the culling debug view with its color.
-    ground["HiddenInLayers"] = "DebugFrustumIntersections"
+    ground["HiddenInLayers"] = "Culling"
 
 
 def main():

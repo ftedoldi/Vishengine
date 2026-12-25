@@ -8,7 +8,7 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Core/Factories/LightFactory.h"
-#include "Core/Factories/RenderTargetFactory.h"
+#include "Core/Factories/ViewFactory.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 #include "Support/GlmTesting.h"
 #include "Support/SceneTesting.h"
@@ -38,7 +38,7 @@ protected:
     ShadowCascadeSystemTest() {
         LightFactory::AddDirectionalLight(Registry, Light);
         for (uint32_t index{0}; index < ShadowCascadeCount; ++index) {
-            Cascades[index] = RenderTargetFactory::CreateShadowMap(Registry, {.Light = Light, .Index = index}, {});
+            Cascades[index] = ViewFactory::CreateShadowMap(Registry, {.Light = Light, .Index = index}, {});
         }
         Registry.get<DirectionalLight>(Light).ShadowRange = Range;
     }

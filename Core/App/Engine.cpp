@@ -16,7 +16,7 @@
 #include "Core/Serialization/SceneWriter.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Paths.h"
-#include "Core/Factories/RenderTargetFactory.h"
+#include "Core/Factories/ViewFactory.h"
 #include "RenderingComponents/RenderFormats.h"
 #include "RenderingComponents/ViewImages.h"
 #include "Resources/DrawnParticles.h"
@@ -322,7 +322,7 @@ void Engine::_updateShadowMaps() {
             shadowMap = _framebuffers.Add(std::make_unique<Framebuffer>(_device, std::move(spec)));
         }
         // The first light that was added: a view goes from the last.
-        RenderTargetFactory::CreateShadowMap(_registry, {.Light = lights.back(), .Index = index}, shadowMap);
+        ViewFactory::CreateShadowMap(_registry, {.Light = lights.back(), .Index = index}, shadowMap);
     }
 }
 

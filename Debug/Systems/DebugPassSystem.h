@@ -14,7 +14,7 @@
  * \brief Draws over the views that ask for it what helps to debug: the debug lines, the particles, and the meshes
  *  colored by whether the frustum that is shown keeps them.
  */
-// reads: RenderTarget, DebugView, ViewTransform, Projection, GpuScene (GPU), FrameTime (resource), ParticleLines (resource)
+// reads: View, DebugView, ViewTransform, Projection, GpuScene (GPU), FrameTime (resource), ParticleLines (resource)
 // writes: Framebuffer (GPU), DebugLines (resource), CullingCounts (resource)
 class DebugPassSystem {
 public:
@@ -34,8 +34,8 @@ public:
     void Update(entt::registry& registry, RenderContext& context);
 
 private:
-    // The meshes of a target, over its image, in the colors of VE::Culling.
-    void _drawCullingOverlay(entt::registry& registry, RenderContext& context, const RenderPasses::DrawnTarget& drawn);
+    // The meshes of a view, over its image, in the colors of VE::Culling.
+    void _drawCullingOverlay(entt::registry& registry, RenderContext& context, const RenderPasses::DrawnView& drawn);
 
     LineDrawer _lineDrawer;
 

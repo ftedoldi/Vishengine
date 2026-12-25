@@ -7,8 +7,8 @@ objects are.
 ## From the scene to the image
 
 An entity is drawn when it has a `Mesh`, a `Material` and a `WorldTransform`. A **view** is an entity with a
-`RenderTarget`: the entity that the scene is seen from (a camera or a light), the framebuffer to draw on, and the
-**layers** to draw. `RenderTargetFactory` makes them.
+`View`: the entity that the scene is seen from (a camera or a light), the framebuffer to draw on, and the **layers** to
+draw. `ViewFactory` makes them.
 
 `RenderPipeline::Update` draws a frame:
 
@@ -137,7 +137,7 @@ reads it and draws. To see something new, publish it, then draw it from there.
   first camera draws and a red one around the ones that it leaves out. The colors come from the real culling, run again
   for that camera, not from another test.
 
-A view shows them only if its layers say so (`RenderLayer::DebugLines`, `RenderLayer::DebugFrustumIntersections`).
+A view shows them only if its layers say so (`RenderLayer::DebugLines`, `RenderLayer::Culling`).
 
 The profiler (`PROFILE_SCOPE`, `GpuTimer`) measures the steps of the frame, and the editor shows its times. Turn
 vertical synchronization off when reading them: otherwise the wait for the display is counted in the first step that

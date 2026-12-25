@@ -25,14 +25,14 @@ namespace {
 
 class CullingDebugViewTest : public RenderPipelineTest {
 protected:
-    // The render target is on the camera itself, as in DebugFramebufferPanel.
+    // The view is on the camera itself, as in CullingPanel.
     entt::entity AddDebugCamera(const glm::vec3 position, const float fov = 90.f) {
         const auto debugCamera{CameraFactory::CreateGameCamera(Registry, position, {.FovDegrees = fov, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
-        auto& target{Registry.emplace<RenderTarget>(debugCamera)};
-        target.Viewpoint = debugCamera;
-        target.Output = DebugOutput;
+        auto& view{Registry.emplace<View>(debugCamera)};
+        view.Viewpoint = debugCamera;
+        view.Output = DebugOutput;
         Registry.emplace<DebugView>(debugCamera, DebugView{.ShownCullingViewpoint = CameraEntity});
-        target.Layers.Add(RenderLayer::DebugFrustumIntersections);
+        view.Layers.Add(RenderLayer::Culling);
         return debugCamera;
     }
 
@@ -63,7 +63,7 @@ TEST_F(CullingDebugViewTest, ACulledMeshIsStillDrawnUnderItsColor) {
     AddAmbientLight();
     AddQuad(Green, {0.f, 0.f, 10.f}, 3.f);
     const auto debugCamera{AddDebugCamera({0.f, 0.f, 30.f})};
-    Registry.get<RenderTarget>(debugCamera).Layers.Add(RenderLayer::SceneMeshes);
+    Registry.get<View>(debugCamera).Layers.Add(RenderLayer::SceneMeshes);
     const auto center{Render(DebugOutput).Center()};
     EXPECT_GT(center.G, 100) << "the green of the quad";
     EXPECT_GT(center.R, 60) << "the red over it";
@@ -93,11 +93,11 @@ TEST_F(CullingDebugViewTest, CountsWhatTheEditorCameraKeeps) {
     EXPECT_EQ(counts->KeptTriangles, 2u);
 }
 
-TEST_F(CullingDebugViewTest, TheRenderTargetCanBeOnAnotherEntity) {
+TEST_F(CullingDebugViewTest, TheViewCanBeOnAnotherEntity) {
     AddQuad(White, {0.f, 0.f, -10.f}, 3.f);
     const auto debugCamera{CameraFactory::CreateGameCamera(Registry, {0.f, 0.f, 5.f}, {.FovDegrees = 90.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 300.f}, 1.f)};
-    const auto target{AddRenderTarget(debugCamera, DebugOutput, RenderLayer::DebugFrustumIntersections)};
-    Registry.emplace<DebugView>(target, DebugView{.ShownCullingViewpoint = CameraEntity});
+    const auto view{AddView(debugCamera, DebugOutput, RenderLayer::Culling)};
+    Registry.emplace<DebugView>(view, DebugView{.ShownCullingViewpoint = CameraEntity});
     EXPECT_GT(Render(DebugOutput).Count(IsKeptColor), 20);
 }
 
@@ -114,7 +114,7 @@ protected:
         if (IsSkipped()) {
             return;
         }
-        Registry.get<RenderTarget>(TargetEntity).Layers.Add(RenderLayer::DebugLines);
+        Registry.get<View>(ViewEntity).Layers.Add(RenderLayer::DebugLines);
         Registry.ctx().emplace<FrameTime>().DeltaSeconds = 0.5f;
     }
 
@@ -196,7 +196,7 @@ TEST_F(DebugLineTest, CanLastForever) {
 
 TEST_F(DebugLineTest, IsDrawnOnlyInTheViewsWithTheLayer) {
     AddLine(1.f);
-    AddRenderTarget(CameraEntity, DebugOutput, RenderLayer::SceneMeshes);
+    AddView(CameraEntity, DebugOutput, RenderLayer::SceneMeshes);
     RequestPick(32, 32);
     EXPECT_NEAR(Render().Count(IsLine), 32, 2);
     EXPECT_EQ(Render(DebugOutput).Count(IsLine), 0);
@@ -204,13 +204,13 @@ TEST_F(DebugLineTest, IsDrawnOnlyInTheViewsWithTheLayer) {
 
 TEST_F(DebugLineTest, IsDrawnInAllTheViewsBeforeItEnds) {
     AddLine();
-    AddRenderTarget(CameraEntity, DebugOutput, RenderLayer::DebugLines);
+    AddView(CameraEntity, DebugOutput, RenderLayer::DebugLines);
     EXPECT_GT(Render().Count(IsLine), 0);
     EXPECT_GT(ReadPixels(Framebuffers.Get(DebugOutput)->GetColorImage()).Count(IsLine), 0);
 }
 
 TEST_F(DebugLineTest, EndsEvenIfNoViewShowsIt) {
-    Registry.get<RenderTarget>(TargetEntity).Layers = RenderLayers::Of({RenderLayer::SceneMeshes});
+    Registry.get<View>(ViewEntity).Layers = RenderLayers::Of({RenderLayer::SceneMeshes});
     AddLine();
     Render();
     EXPECT_TRUE(Lines().Lines.empty());

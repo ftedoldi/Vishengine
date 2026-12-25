@@ -35,9 +35,9 @@ void NarrowInputToViewport(entt::registry& registry) {
     if (!scenePanel.HasKeyboard) {
         input.Keys.reset();
     }
-    for (auto& mousePressed : input.MouseButtonEvents) {
-        mousePressed.XMousePosition -= scenePanel.Position.x;
-        mousePressed.YMousePosition -= scenePanel.Position.y;
+    for (auto& mouseButton : input.MouseButtonEvents) {
+        mouseButton.XMousePosition -= scenePanel.Position.x;
+        mouseButton.YMousePosition -= scenePanel.Position.y;
     }
 }
 

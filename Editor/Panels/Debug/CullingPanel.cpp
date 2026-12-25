@@ -1,4 +1,4 @@
-#include "DebugFramebufferPanel.h"
+#include "CullingPanel.h"
 
 #include "Camera/CameraFactory.h"
 #include "Components/Camera/Camera.h"
@@ -94,16 +94,16 @@ void DrawLegend(const ImVec2 position, const std::span<const LegendLine> lines) 
 
 }
 
-DebugFramebufferPanel::DebugFramebufferPanel(const FramebufferStore* const framebuffers, ImageTextures* const textures, const Handle<Framebuffer> viewport)
+CullingPanel::CullingPanel(const FramebufferStore* const framebuffers, ImageTextures* const textures, const Handle<Framebuffer> viewport)
     : _framebuffers{framebuffers}, _textures{textures}, _viewport{viewport} {
     IsVisible = false;
 }
 
 #pragma region Frame
 
-void DebugFramebufferPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
-    if (_debugViewEntity == entt::null || !registry.valid(_debugViewEntity)) {
-        _createDebugCamera(registry);
+void CullingPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
+    if (_viewEntity == entt::null || !registry.valid(_viewEntity)) {
+        _createCamera(registry);
     }
 
     ImGui::SetNextWindowSize(ImVec2{ImGui::GetFontSize() * 32.f, ImGui::GetFontSize() * 24.f}, ImGuiCond_FirstUseEver);
@@ -132,18 +132,18 @@ void DebugFramebufferPanel::OnRender(entt::dispatcher&, entt::registry& registry
     ImGui::End();
 }
 
-void DebugFramebufferPanel::Update(entt::registry& registry) {
-    if (!IsVisible && _debugViewEntity != entt::null) {
-        if (registry.valid(_debugViewEntity)) {
-            registry.emplace_or_replace<DeadTag>(_debugViewEntity);
+void CullingPanel::Update(entt::registry& registry) {
+    if (!IsVisible && _viewEntity != entt::null) {
+        if (registry.valid(_viewEntity)) {
+            registry.emplace_or_replace<DeadTag>(_viewEntity);
         }
-        _debugViewEntity = entt::null;
+        _viewEntity = entt::null;
     }
 }
 
 #pragma endregion
 
-void DebugFramebufferPanel::_createDebugCamera(entt::registry& registry) {
+void CullingPanel::_createCamera(entt::registry& registry) {
     const auto editorCameras{registry.view<const Camera, const EditorCameraTag>()};
     const auto editorCamera{editorCameras.begin() != editorCameras.end() ? *editorCameras.begin() : entt::null};
 
@@ -153,14 +153,14 @@ void DebugFramebufferPanel::_createDebugCamera(entt::registry& registry) {
     const auto heading{CoordUtils::MakeRotation({.Pitch = 0.f, .Yaw = yawDegrees}) * glm::vec3{0.f, 0.f, -1.f}};
     const auto position{editorWorld.Position + glm::vec3{0.f, DebugCameraHeight, 0.f} - heading * DebugCameraBehind};
 
-    _debugViewEntity = CameraFactory::CreateGameCamera(registry, position, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.5f, .FarPlaneZDistance = DebugCameraFarPlane}, 1.f);
-    registry.emplace<NotSavedTag>(_debugViewEntity);
-    TransformUtils::SetRelativeTransform(registry, _debugViewEntity, Transform{position, CoordUtils::MakeRotation({.Pitch = DebugCameraPitchDegrees, .Yaw = yawDegrees})});
+    _viewEntity = CameraFactory::CreateGameCamera(registry, position, {.FovDegrees = 45.f, .NearPlaneZDistance = 0.5f, .FarPlaneZDistance = DebugCameraFarPlane}, 1.f);
+    registry.emplace<NotSavedTag>(_viewEntity);
+    TransformUtils::SetRelativeTransform(registry, _viewEntity, Transform{position, CoordUtils::MakeRotation({.Pitch = DebugCameraPitchDegrees, .Yaw = yawDegrees})});
 
     // Rendering into its own framebuffer: the scene meshes first, then over them the colors of what the editor camera culls.
-    auto& renderTarget{registry.emplace<RenderTarget>(_debugViewEntity)};
-    renderTarget.Output = _viewport;
-    renderTarget.Viewpoint = _debugViewEntity;
-    renderTarget.Layers = RenderLayers::Of({RenderLayer::SceneMeshes, RenderLayer::DebugFrustumIntersections});
-    registry.emplace<DebugView>(_debugViewEntity, DebugView{.ShownCullingViewpoint = editorCamera});
+    auto& view{registry.emplace<View>(_viewEntity)};
+    view.Output = _viewport;
+    view.Viewpoint = _viewEntity;
+    view.Layers = RenderLayers::Of({RenderLayer::SceneMeshes, RenderLayer::Culling});
+    registry.emplace<DebugView>(_viewEntity, DebugView{.ShownCullingViewpoint = editorCamera});
 }

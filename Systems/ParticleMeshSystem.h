@@ -53,9 +53,9 @@ private:
     template<typename Description>
     void _move(entt::registry& registry, const DrawnParticles& drawn, const DrawnParticles::Object& object, const Description& description);
 
-    // Of the effects: their particles are on the GPU, and so are their vertices. View: of a description, with where its particles are.
-    template<typename View>
-    void _moveEffects(entt::registry& registry, const View& objects, const PhysicsEffectsState& effects, ParticleVertexWriter& writer);
+    // Of the effects: their particles are on the GPU, and so are their vertices. EntityView: of a description, with where its particles are.
+    template<typename EntityView>
+    void _moveEffects(entt::registry& registry, const EntityView& objects, const PhysicsEffectsState& effects, ParticleVertexWriter& writer);
 
     // The boxes of the vertices written on the GPU some frames ago, now that it has made them.
     void _takeBounds(entt::registry& registry, ParticleVertexWriter& writer);

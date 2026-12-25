@@ -1,19 +1,19 @@
 #include "RenderPasses.h"
 
-#pragma region Targets
+#pragma region Views
 
 bool RenderPasses::IsViewpoint(const entt::registry& registry, const entt::entity entity) {
     return registry.valid(entity) && registry.all_of<ViewTransform, Projection>(entity);
 }
 
-Frustum RenderPasses::GetCullingFrustum(const entt::registry& registry, const RenderTarget& target) {
-    return FrustumUtils::FromMatrix(registry.get<Projection>(target.Viewpoint).Matrix * registry.get<ViewTransform>(target.Viewpoint).Value.ToMatrix());
+Frustum RenderPasses::GetCullingFrustum(const entt::registry& registry, const View& view) {
+    return FrustumUtils::FromMatrix(registry.get<Projection>(view.Viewpoint).Matrix * registry.get<ViewTransform>(view.Viewpoint).Value.ToMatrix());
 }
 
-void RenderPasses::CullAndBind(const entt::registry& registry, RenderContext& context, const RenderTarget& target, const RenderLayer layer) {
-    const auto view{context.Scene.AcquireView()};
-    context.Scene.Cull(view, GetCullingFrustum(registry, target), layer, context.Shaders.Culling);
-    context.Scene.BindForDrawing(view);
+void RenderPasses::CullAndBind(const entt::registry& registry, RenderContext& context, const View& view, const RenderLayer layer) {
+    const auto viewNumber{context.Scene.AcquireView()};
+    context.Scene.Cull(viewNumber, GetCullingFrustum(registry, view), layer, context.Shaders.Culling);
+    context.Scene.BindForDrawing(viewNumber);
 }
 
 #pragma endregion

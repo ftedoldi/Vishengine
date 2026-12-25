@@ -6,7 +6,7 @@
  * \brief Keeps the projection of the cameras in step with their settings and with the size of the viewport they draw
  *  into. A camera that draws into none keeps the projection it has.
  */
-// reads: Camera, RenderTarget, ViewportSizes (resource)
+// reads: Camera, View, ViewportSizes (resource)
 // writes: Projection
 namespace CameraProjectionSystem {
 

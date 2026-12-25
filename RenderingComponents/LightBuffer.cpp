@@ -37,9 +37,9 @@ glm::mat4 FromClipToMap() {
 ShadowMaps FindShadowMaps(const entt::registry& registry, const FramebufferStore& framebuffers) {
     ShadowMaps maps{};
     auto& [light, matrices, texelSizes]{maps.Shadows};
-    for (const auto [entity, cascade, target, viewTransform, projection] :
-         registry.view<const ShadowCascade, const RenderTarget, const ViewTransform, const Projection>().each()) {
-        if (const auto* const framebuffer{framebuffers.Get(target.Output)}) {
+    for (const auto [entity, cascade, view, viewTransform, projection] :
+         registry.view<const ShadowCascade, const View, const ViewTransform, const Projection>().each()) {
+        if (const auto* const framebuffer{framebuffers.Get(view.Output)}) {
             light = cascade.Light;
             maps.Images[cascade.Index] = &framebuffer->GetDepthImage();
             matrices[cascade.Index] = FromClipToMap() * projection.Matrix * viewTransform.Value.ToMatrix();

@@ -19,13 +19,18 @@ enum class RenderLayer : uint8_t {
     ShadowCasters,
     //DebugBoxColliders,
     //DebugOctree,
-    DebugFrustumIntersections,
+
+    /**
+     * \brief The meshes colored by whether the culling keeps them.
+     */
+    Culling,
     DebugLines,
 };
 
 /**
  * \brief Finds the layer with a name, as a model file writes it.
- * \param name The name of an enumerator of RenderLayer, such as "DebugFrustumIntersections".
+ * \param name The name of an enumerator of RenderLayer, such as "ShadowCasters". The names that a layer had before
+ *  are known too.
  * \return The layer, or nothing when none has that name.
  */
 [[nodiscard]] std::optional<RenderLayer> FindRenderLayer(std::string_view name);
@@ -62,9 +67,9 @@ struct RenderLayers {
 };
 
 /**
- * \brief An image of the scene that is drawn in every frame.
+ * \brief A view of the scene, which is drawn in every frame: from where, which layers, and on what.
  */
-struct RenderTarget {
+struct View {
     Handle<Framebuffer> Output{};
 
     /**

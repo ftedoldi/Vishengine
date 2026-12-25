@@ -9,9 +9,9 @@
 
 #include <initializer_list>
 
-namespace RenderTargetFactory {
+namespace ViewFactory {
 
-#pragma region Render targets
+#pragma region Views
 
 /**
  * \brief Makes a view, which draws the lit scene in every frame.

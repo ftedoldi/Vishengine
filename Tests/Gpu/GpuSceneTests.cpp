@@ -420,12 +420,12 @@ TEST_F(GpuSceneTest, ALayerDoesNotKeepTheMeshesHiddenInIt) {
     const auto mesh{MakeMesh()};
     const auto shown{AddInstance(mesh)};
     const auto hidden{AddInstance(mesh)};
-    Registry.emplace<HiddenInLayers>(hidden, RenderLayers::Of({RenderLayer::DebugFrustumIntersections}));
-    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::DebugFrustumIntersections), UnorderedElementsAre(shown));
+    Registry.emplace<HiddenInLayers>(hidden, RenderLayers::Of({RenderLayer::Culling}));
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::Culling), UnorderedElementsAre(shown));
     EXPECT_THAT(Everything(), UnorderedElementsAre(shown, hidden)) << "the other layers draw it";
 
     Registry.patch<HiddenInLayers>(hidden, [](HiddenInLayers& layers) { layers.Layers = RenderLayers::Of({RenderLayer::ShadowCasters}); });
-    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::DebugFrustumIntersections), UnorderedElementsAre(shown, hidden));
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::Culling), UnorderedElementsAre(shown, hidden));
     EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::ShadowCasters), UnorderedElementsAre(shown));
 
     Registry.remove<HiddenInLayers>(hidden);
@@ -437,13 +437,13 @@ TEST_F(GpuSceneTest, TheMeshesOfANodeAreHiddenWithIt) {
     const auto node{Registry.create()};
     MeshNodeFactory::AddMeshes(Registry, node, Assets->Meshes, std::vector<MeshNodeFactory::MeshPart>{{mesh.Mesh.Value, mesh.Material.Value}});
     const auto meshEntity{Registry.get<const MeshNode>(node).Meshes.front()};
-    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::DebugFrustumIntersections), UnorderedElementsAre(meshEntity));
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::Culling), UnorderedElementsAre(meshEntity));
 
-    Registry.emplace<HiddenInLayers>(node, RenderLayers::Of({RenderLayer::DebugFrustumIntersections}));
-    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::DebugFrustumIntersections), IsEmpty());
+    Registry.emplace<HiddenInLayers>(node, RenderLayers::Of({RenderLayer::Culling}));
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::Culling), IsEmpty());
 
     Registry.remove<HiddenInLayers>(node);
-    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::DebugFrustumIntersections), UnorderedElementsAre(meshEntity));
+    EXPECT_THAT(Visible(Frustum{}, 0, RenderLayer::Culling), UnorderedElementsAre(meshEntity));
 }
 
 TEST_F(GpuSceneTest, TheCountsAreOfWhatTheLayerDraws) {
@@ -451,8 +451,8 @@ TEST_F(GpuSceneTest, TheCountsAreOfWhatTheLayerDraws) {
     AddInstance(mesh);
     AddInstance(mesh, Transform{{50.f, 0.f, 0.f}});
     const auto hidden{AddInstance(mesh)};
-    Registry.emplace<HiddenInLayers>(hidden, RenderLayers::Of({RenderLayer::DebugFrustumIntersections}));
-    std::ignore = Visible(MakeFrustum(Box{glm::vec3{-5.f}, glm::vec3{5.f}}), 0, RenderLayer::DebugFrustumIntersections);
+    Registry.emplace<HiddenInLayers>(hidden, RenderLayers::Of({RenderLayer::Culling}));
+    std::ignore = Visible(MakeFrustum(Box{glm::vec3{-5.f}, glm::vec3{5.f}}), 0, RenderLayer::Culling);
 
     const auto counts{Scene->ReadCullingCounts(0)};
     EXPECT_EQ(counts.Instances, 2u) << "the hidden one is not asked for";

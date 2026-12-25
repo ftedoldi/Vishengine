@@ -3,7 +3,7 @@
 #include "Editor/Panels/ConsolePanel.h"
 #include "Editor/Panels/ContentBrowserPanel.h"
 #include "RenderingComponents/FramebufferStore.h"
-#include "Editor/Panels/Debug/DebugFramebufferPanel.h"
+#include "Editor/Panels/Debug/CullingPanel.h"
 #include "EditorState.h"
 #include "EditorViewports.h"
 #include "Editor/ImageTextures.h"
@@ -61,7 +61,7 @@ private:
     ScenePanel _scene;
     ConsolePanel _console{};
     ContentBrowserPanel _contentBrowser;
-    DebugFramebufferPanel _debugFramebufferPanel;
+    CullingPanel _cullingPanel;
     ProfilerPanel _profiler{};
 
     bool _showControls{false};

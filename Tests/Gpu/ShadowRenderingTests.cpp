@@ -268,12 +268,12 @@ TEST_F(ShadowTest, WithoutShadowMapsEverythingIsLit) {
 }
 
 TEST_F(ShadowTest, TheShadowMapIsDrawnBeforeItIsUsed) {
-    // Whatever the order of the render targets: here the one of the shadow map is the last one.
+    // Whatever the order of the views: here the one of the shadow map is the last one.
     const auto camera{CameraEntity};
     RemoveShadows();
-    Registry.destroy(TargetEntity);
+    Registry.destroy(ViewEntity);
     AddShadows(Light);
-    TargetEntity = AddRenderTarget(camera, MainView, RenderLayer::SceneMeshes);
+    ViewEntity = AddView(camera, MainView, RenderLayer::SceneMeshes);
     AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
     EXPECT_LT(Render().Center().R, 10) << "correct since the very first frame";
 }
