@@ -13,6 +13,6 @@ struct VE_COMPONENT(.Category = VE::Reflection::ComponentCategory::Physics) BoxC
     /**
      * \brief Half its sides along the axes of the entity, in the space of the entity, whose scale applies.
      */
-    VE_FIELD_AS(VE::PhysicsFields::ColliderSize)
-    glm::vec3 HalfSize{0.5f};
+    VE_FIELD_AS(VE::Reflection::WithFormerName(VE::PhysicsFields::ColliderSize, "HalfSize"))
+    glm::vec3 HalfExtents{0.5f};
 };

@@ -40,7 +40,7 @@ bool IsValid(const Box& bounds) {
 }
 
 float GetMaxExtent(const Box& bounds) {
-    const auto extent{bounds.GetExtent()};
+    const auto extent{bounds.GetHalfExtents()};
     return std::max({extent.x, extent.y, extent.z});
 }
 
@@ -122,7 +122,7 @@ void RemoveEntry(OC::Node* const node, const uint32_t index, Locations& location
 }
 
 Box OC::GetLooseBounds(const Node& node) {
-    return Box::FromCenterHalfWidth(node.Center, glm::vec3{node.HalfWidth * LooseFactor});
+    return Box::FromCenterHalfExtents(node.Center, glm::vec3{node.HalfWidth * LooseFactor});
 }
 
 #pragma region Entities

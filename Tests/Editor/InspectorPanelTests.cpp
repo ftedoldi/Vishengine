@@ -316,7 +316,7 @@ TEST_F(InspectorPanelTest, TheBoxFollowsASphereColliderThatIsEdited) {
 
 TEST_F(InspectorPanelTest, TheBoxFollowsASphereColliderThatIsRemoved) {
     const auto entity{SceneTesting::MakeNode(Registry)};
-    PhysicsFactory::AddBoxCollider(Registry, entity, {.HalfSize = glm::vec3{0.5f}});
+    PhysicsFactory::AddBoxCollider(Registry, entity, {.HalfExtents = glm::vec3{0.5f}});
     PhysicsFactory::AddSphereCollider(Registry, entity, {.Radius = 3.f});
     Inspect(entity);
     RemoveComponent("Sphere Collider");
@@ -326,10 +326,10 @@ TEST_F(InspectorPanelTest, TheBoxFollowsASphereColliderThatIsRemoved) {
 
 TEST_F(InspectorPanelTest, TheSidesOfABoxColliderAreNeverZero) {
     const auto entity{SceneTesting::MakeNode(Registry)};
-    PhysicsFactory::AddBoxCollider(Registry, entity, {.HalfSize = {1.f, 1.f, 1.f}});
+    PhysicsFactory::AddBoxCollider(Registry, entity, {.HalfExtents = {1.f, 1.f, 1.f}});
     Inspect(entity);
-    Gui.EnterText(Property("Box Collider", "Fields", "Half size").Str("Y").Str("##value"), "0");
-    EXPECT_VEC3_NEAR(Registry.get<BoxCollider>(entity).HalfSize, glm::vec3(1.f, 0.001f, 1.f), 0.f);
+    Gui.EnterText(Property("Box Collider", "Fields", "Half extents").Str("Y").Str("##value"), "0");
+    EXPECT_VEC3_NEAR(Registry.get<BoxCollider>(entity).HalfExtents, glm::vec3(1.f, 0.001f, 1.f), 0.f);
     EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(entity).Box.Max, glm::vec3(1.f, 0.001f, 1.f), 0.f);
 }
 

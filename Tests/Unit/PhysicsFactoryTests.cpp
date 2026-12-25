@@ -40,7 +40,7 @@ TEST(PhysicsFactory, TheBoxFollowsTheColliderThatChanges) {
 TEST(PhysicsFactory, TheBoxHoldsAllTheColliders) {
     entt::registry registry{};
     const auto entity{registry.create()};
-    PhysicsFactory::AddBoxCollider(registry, entity, {.HalfSize = {2.f, 0.1f, 0.1f}});
+    PhysicsFactory::AddBoxCollider(registry, entity, {.HalfExtents = {2.f, 0.1f, 0.1f}});
     PhysicsFactory::AddCapsuleCollider(registry, entity, {.Radius = 0.25f, .HalfHeight = 1.f});
     PhysicsFactory::AddSphereCollider(registry, entity, {.Radius = 0.5f});
     EXPECT_VEC3_NEAR(BoxOf(registry, entity).Min, glm::vec3(-2.f, -1.25f, -0.5f), 0.f);
@@ -51,7 +51,7 @@ TEST(PhysicsFactory, TheBoxHoldsTheCollidersThatAreLeft) {
     entt::registry registry{};
     const auto entity{registry.create()};
     PhysicsFactory::AddSphereCollider(registry, entity, {.Radius = 3.f});
-    PhysicsFactory::AddBoxCollider(registry, entity, {.HalfSize = glm::vec3{2.f}});
+    PhysicsFactory::AddBoxCollider(registry, entity, {.HalfExtents = glm::vec3{2.f}});
     PhysicsFactory::AddCapsuleCollider(registry, entity, {.Radius = 0.5f, .HalfHeight = 0.5f});
     PhysicsFactory::RemoveSphereCollider(registry, entity);
     EXPECT_FALSE(registry.all_of<SphereCollider>(entity));

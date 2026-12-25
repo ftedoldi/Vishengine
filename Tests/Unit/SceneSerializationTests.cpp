@@ -7,6 +7,7 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/Name.h"
 #include "Components/NotSavedTag.h"
+#include "Components/Physics/BoxCollider.h"
 #include "Components/Physics/Cloth.h"
 #include "Components/Physics/PhysicsEffectTag.h"
 #include "Components/Physics/Rope.h"
@@ -405,6 +406,12 @@ TEST_F(SceneSerializationTest, TwoFieldsThatCrossInTheFileAreSetApart) {
     EXPECT_LT(TheLoaded<Camera>().NearPlaneZDistance, TheLoaded<Camera>().FarPlaneZDistance);
     EXPECT_EQ(TheLoaded<Camera>().FarPlaneZDistance, 20.f);
     EXPECT_EQ(LogTesting::Messages(LogLevel::Warning).size(), 1u);
+}
+
+TEST_F(SceneSerializationTest, AFieldIsFoundByTheNameThatItHadBefore) {
+    ReadEntity(R"("BoxCollider": {"HalfSize": [1, 2, 3]})");
+    EXPECT_EQ(TheLoaded<BoxCollider>().HalfExtents, glm::vec3(1.f, 2.f, 3.f));
+    EXPECT_TRUE(LogTesting::Messages(LogLevel::Warning).empty());
 }
 
 TEST_F(SceneSerializationTest, TheScaleHasANumberForEachAxis) {

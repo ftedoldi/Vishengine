@@ -22,8 +22,8 @@ namespace VE::Reflection::TypeReader {
 
 /**
  * \brief Writes the name of a type or of a field in words.
- * \param name The name, as "HalfSize".
- * \param areWordsCapitalized Whether each word keeps its capital: "Half Size" instead of "Half size".
+ * \param name The name, as "HalfExtents".
+ * \param areWordsCapitalized Whether each word keeps its capital: "Half Extents" instead of "Half extents".
  * \return The words.
  */
 consteval std::string ToWords(std::string_view name, bool areWordsCapitalized);

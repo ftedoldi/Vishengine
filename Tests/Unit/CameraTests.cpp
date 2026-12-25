@@ -158,7 +158,7 @@ protected:
     }
 
     bool IsVisible(const glm::vec3 position, const float halfWidth = 0.1f) {
-        return FrustumUtils::IntersectsFrustum(Box::FromCenterHalfWidth(position, glm::vec3{halfWidth}), RenderPasses::GetCullingFrustum(Registry, SeenView));
+        return FrustumUtils::IntersectsFrustum(Box::FromCenterHalfExtents(position, glm::vec3{halfWidth}), RenderPasses::GetCullingFrustum(Registry, SeenView));
     }
 
     entt::registry Registry{};
@@ -217,7 +217,7 @@ TEST_F(CullingFrustumTest, TheShownOneIsTheOneOfTheDebugView) {
     SetUpCamera(Transform{});
     const auto viewEntity{Registry.create()};
     const auto isShown{[&](const glm::vec3 position) {
-        return FrustumUtils::IntersectsFrustum(Box::FromCenterHalfWidth(position, glm::vec3{0.1f}), VE::DebugPasses::GetShownCullingFrustum(Registry, viewEntity, SeenView));
+        return FrustumUtils::IntersectsFrustum(Box::FromCenterHalfExtents(position, glm::vec3{0.1f}), VE::DebugPasses::GetShownCullingFrustum(Registry, viewEntity, SeenView));
     }};
     EXPECT_TRUE(isShown({0.f, 0.f, -10.f})) << "without a DebugView, the one of the viewpoint";
 

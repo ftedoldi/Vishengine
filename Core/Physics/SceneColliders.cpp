@@ -91,7 +91,7 @@ void SceneColliders::_gatherSolids(const entt::registry& registry, const glm::ve
         add(entity, SolidSphere{.Radius = sphere.Radius});
     }
     for (const auto [entity, box, _] : registry.view<const BoxCollider, const RelativeTransform>().each()) {
-        add(entity, SolidBox{.HalfExtents = box.HalfSize});
+        add(entity, SolidBox{.HalfExtents = box.HalfExtents});
     }
     for (const auto [entity, capsule, _] : registry.view<const CapsuleCollider, const RelativeTransform>().each()) {
         add(entity, SolidCapsule{.Radius = capsule.Radius, .HalfHeight = capsule.HalfHeight});

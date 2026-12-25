@@ -16,10 +16,10 @@ struct Box {
     /**
      * \brief Makes a box from its center.
      * \param center The center of the box.
-     * \param halfWidth Half the size of the box along each axis, not negative.
+     * \param halfExtents Half the size of the box along each axis, not negative.
      * \return The box.
      */
-    static Box FromCenterHalfWidth(glm::vec3 center, glm::vec3 halfWidth);
+    static Box FromCenterHalfExtents(glm::vec3 center, glm::vec3 halfExtents);
 
     /**
      * \brief Makes a box with nothing in it, to grow until it holds what is needed. Box{} is not empty: it holds the
@@ -58,10 +58,10 @@ struct Box {
     [[nodiscard]] glm::vec3 GetCenter() const;
 
     /**
-     * \brief Tells how far the box goes from its center.
-     * \return Half the size of the box along each axis.
+     * \brief Tells how far the box goes from its center along each axis.
+     * \return Half the size of the box.
      */
-    [[nodiscard]] glm::vec3 GetExtent() const;
+    [[nodiscard]] glm::vec3 GetHalfExtents() const;
 
     /**
      * \brief Tells how large the box is.

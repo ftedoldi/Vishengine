@@ -142,7 +142,7 @@ protected:
         return InBoth([&](entt::registry& registry) {
             const auto entity{registry.create()};
             TransformUtils::AddTransform(registry, entity, transform);
-            PhysicsFactory::AddBoxCollider(registry, entity, {.HalfSize = halfSize});
+            PhysicsFactory::AddBoxCollider(registry, entity, {.HalfExtents = halfSize});
             return entity;
         });
     }

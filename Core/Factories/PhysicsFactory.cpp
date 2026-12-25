@@ -25,7 +25,7 @@ void FitBoxToColliders(entt::registry& registry, const entt::entity entity) {
         bounds.Grow(Box{glm::vec3{-sphere->Radius}, glm::vec3{sphere->Radius}});
     }
     if (const auto* const box{registry.try_get<const BoxCollider>(entity)}) {
-        bounds.Grow(Box{-box->HalfSize, box->HalfSize});
+        bounds.Grow(Box{-box->HalfExtents, box->HalfExtents});
     }
     if (const auto* const capsule{registry.try_get<const CapsuleCollider>(entity)}) {
         const glm::vec3 halfSize{capsule->Radius, capsule->HalfHeight + capsule->Radius, capsule->Radius};

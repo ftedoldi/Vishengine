@@ -21,8 +21,8 @@ TEST(Box, DefaultBoxIsEmptyAtTheOrigin) {
     EXPECT_VEC3_NEAR(box.Max, glm::vec3{0.f}, 0.f);
 }
 
-TEST(Box, FromCenterHalfWidth) {
-    const auto box{Box::FromCenterHalfWidth({1.f, 2.f, 3.f}, {0.5f, 1.f, 2.f})};
+TEST(Box, FromCenterHalfExtents) {
+    const auto box{Box::FromCenterHalfExtents({1.f, 2.f, 3.f}, {0.5f, 1.f, 2.f})};
     EXPECT_VEC3_NEAR(box.Min, glm::vec3(0.5f, 1.f, 1.f), 1e-6f);
     EXPECT_VEC3_NEAR(box.Max, glm::vec3(1.5f, 3.f, 5.f), 1e-6f);
 }
@@ -43,7 +43,7 @@ TEST(Box, FromASingleVertexIsAPoint) {
 TEST(Box, CenterExtentAndSize) {
     const Box box{{-1.f, 0.f, 2.f}, {3.f, 1.f, 8.f}};
     EXPECT_VEC3_NEAR(box.GetCenter(), glm::vec3(1.f, 0.5f, 5.f), 1e-6f);
-    EXPECT_VEC3_NEAR(box.GetExtent(), glm::vec3(2.f, 0.5f, 3.f), 1e-6f);
+    EXPECT_VEC3_NEAR(box.GetHalfExtents(), glm::vec3(2.f, 0.5f, 3.f), 1e-6f);
     EXPECT_VEC3_NEAR(box.GetSize(), glm::vec3(4.f, 1.f, 6.f), 1e-6f);
 }
 
@@ -70,20 +70,20 @@ TEST(Box, IntersectsOverlappingContainedAndTouchingBoxes) {
 class BoxSeparation : public testing::TestWithParam<glm::vec3> {};
 
 TEST_P(BoxSeparation, BoxesSeparatedOnOneAxisDoNotIntersect) {
-    const auto other{Box::FromCenterHalfWidth(GetParam() * 2.5f, glm::vec3{1.f})};
+    const auto other{Box::FromCenterHalfExtents(GetParam() * 2.5f, glm::vec3{1.f})};
     EXPECT_FALSE(UnitBox.Intersect(other));
     EXPECT_FALSE(other.Intersect(UnitBox));
 }
 
 TEST_P(BoxSeparation, BoxesOverlappingOnOneAxisIntersect) {
-    const auto other{Box::FromCenterHalfWidth(GetParam() * 1.5f, glm::vec3{1.f})};
+    const auto other{Box::FromCenterHalfExtents(GetParam() * 1.5f, glm::vec3{1.f})};
     EXPECT_TRUE(UnitBox.Intersect(other));
     EXPECT_TRUE(other.Intersect(UnitBox));
 }
 
 TEST_P(BoxSeparation, BoxStickingOutOnOneAxisIsNotContained) {
-    EXPECT_FALSE(UnitBox.Contains(Box::FromCenterHalfWidth(GetParam() * 0.6f, glm::vec3{0.5f})));
-    EXPECT_TRUE(UnitBox.Contains(Box::FromCenterHalfWidth(GetParam() * 0.4f, glm::vec3{0.5f})));
+    EXPECT_FALSE(UnitBox.Contains(Box::FromCenterHalfExtents(GetParam() * 0.6f, glm::vec3{0.5f})));
+    EXPECT_TRUE(UnitBox.Contains(Box::FromCenterHalfExtents(GetParam() * 0.4f, glm::vec3{0.5f})));
 }
 
 INSTANTIATE_TEST_SUITE_P(AllDirections, BoxSeparation,

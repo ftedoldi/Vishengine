@@ -72,7 +72,7 @@ protected:
     entt::entity MakeBoxCollider(const Transform& transform, const glm::vec3 halfSize = glm::vec3{0.5f}) {
         const auto entity{Registry.create()};
         TransformUtils::AddTransform(Registry, entity, transform);
-        PhysicsFactory::AddBoxCollider(Registry, entity, {.HalfSize = halfSize});
+        PhysicsFactory::AddBoxCollider(Registry, entity, {.HalfExtents = halfSize});
         return entity;
     }
 

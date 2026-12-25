@@ -263,6 +263,19 @@ void KeepInsideLimits(entt::meta_any& object) {
 
 #pragma endregion
 
+// The field with a name, or the one that had it before.
+entt::meta_data FindField(const entt::meta_type type, const std::string_view name) {
+    if (const auto field{type.data(entt::hashed_string::value(name.data(), name.size()))}) {
+        return field;
+    }
+    for (auto&& [_, field] : type.data()) {
+        if (!name.empty() && name == VE::Reflection::GetInfo(field).FormerName) {
+            return field;
+        }
+    }
+    return {};
+}
+
 }
 
 namespace VE::Serialization {
@@ -288,7 +301,7 @@ void ReadFields(yyjson_val* const json, entt::meta_any& object, const NumberedEn
     yyjson_obj_iter members{yyjson_obj_iter_with(json)};
     while (auto* const key{yyjson_obj_iter_next(&members)}) {
         const std::string_view name{yyjson_get_str(key), yyjson_get_len(key)};
-        const entt::meta_data field{type.data(entt::hashed_string::value(name.data(), name.size()))};
+        const auto field{FindField(type, name)};
         if (!field || field.is_const()) {
             Log::Warning("{} has no field {} to load", type.name(), name);
             continue;

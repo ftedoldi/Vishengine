@@ -17,7 +17,7 @@ using VE::Scene::MaterialData;
 
 void SetBounds(DrawableInfo& info, const MeshAsset& mesh) {
     info.BoundsCenter = glm::vec4{mesh.Bounds.GetCenter(), 0.f};
-    info.BoundsExtent = glm::vec4{mesh.Bounds.GetExtent(), 0.f};
+    info.BoundsExtent = glm::vec4{mesh.Bounds.GetHalfExtents(), 0.f};
 }
 
 // The IDs of the drawables that can be drawn, grouped by material: in the order of the kinds of surfaces, and in each the two-sided ones after

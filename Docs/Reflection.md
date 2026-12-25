@@ -32,13 +32,14 @@ Both annotations are optional. `Core/Reflection/Annotations.h` has all that they
 - `VE_COMPONENT`: label, a sentence on what it does, category (which gives it an icon), whether the inspector leaves it
   out.
 
-A label that is not given is made from the name: `HalfSize` is shown as "Half size".
+A label that is not given is made from the name: `HalfExtents` is shown as "Half extents".
 
 **What a field can be**: a `bool`, a `float`, a whole number of 32 bits, a vector of GLM, a rotation, a text, an enum,
 an entity, or a struct registered with `RegisterFields`. A field of another type has no widget and is not saved: the log
 says so.
 
-**A name is part of the scene files.** Renaming a field or a component makes the files saved before lose it.
+**A name is part of the scene files.** Renaming a component makes the files saved before lose it, and so does renaming a
+field, unless its description has the name that it had before (`.FormerName`).
 
 ## Components that need more
 

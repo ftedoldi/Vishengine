@@ -22,7 +22,7 @@ Frustum MakeBoxFrustum() {
 }
 
 Box BoxAt(const glm::vec3 center, const float halfWidth = 1.f) {
-    return Box::FromCenterHalfWidth(center, glm::vec3{halfWidth});
+    return Box::FromCenterHalfExtents(center, glm::vec3{halfWidth});
 }
 
 }

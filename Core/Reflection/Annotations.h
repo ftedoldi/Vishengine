@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
+#include <string_view>
 
 /**
  * \brief What the editor needs to know of a component and of its fields, written next to them. The texts are string
@@ -13,7 +15,7 @@ namespace VE::Reflection {
  */
 struct FieldInfo {
     /**
-     * \brief Shown instead of the name of the field. Empty: the name in words, "Half size" for HalfSize.
+     * \brief Shown instead of the name of the field. Empty: the name in words, "Half extents" for HalfExtents.
      */
     char Label[64]{};
 
@@ -66,6 +68,11 @@ struct FieldInfo {
     char Group[32]{};
 
     /**
+     * \brief The name that the field had before, which the scene files that were saved then still have. Empty: none.
+     */
+    char FormerName[32]{};
+
+    /**
      * \brief Whether three numbers are a color, red, green and blue from 0 to 1.
      */
     bool IsColor{};
@@ -75,6 +82,17 @@ struct FieldInfo {
      */
     bool IsDerived{};
 };
+
+/**
+ * \brief Adds the name that a field had before to a description that several fields have.
+ * \param info The description.
+ * \param formerName The name, less than 32 letters.
+ * \return The description with the name.
+ */
+consteval FieldInfo WithFormerName(FieldInfo info, const std::string_view formerName) {
+    std::ranges::copy(formerName, info.FormerName);
+    return info;
+}
 
 /**
  * \brief What a component is for, which the editor shows with an icon and a color.

@@ -52,7 +52,7 @@ protected:
         return depth;
     }
 
-    static Box CellOf(const OC::Node& node) { return Box::FromCenterHalfWidth(node.Center, glm::vec3{node.HalfWidth}); }
+    static Box CellOf(const OC::Node& node) { return Box::FromCenterHalfExtents(node.Center, glm::vec3{node.HalfWidth}); }
 
     void CountNodes(const OC::Node& node, std::size_t& nodeCount) const {
         ++nodeCount;
@@ -111,7 +111,7 @@ protected:
             constexpr glm::vec3 tolerance{1e-3f};
             const auto cell{CellOf(node)};
             EXPECT_TRUE(Box(cell.Min - tolerance, cell.Max + tolerance).Contains(Box{entityBox.GetCenter(), entityBox.GetCenter()})) << "not in its cell";
-            const auto extent{entityBox.GetExtent()};
+            const auto extent{entityBox.GetHalfExtents()};
             EXPECT_LE(std::max({extent.x, extent.y, extent.z}), node.HalfWidth + 1e-3f) << "too large for its cell";
         }
     }
@@ -449,7 +449,7 @@ TEST_F(OctreeTest, QueryFrustumNeverMissesAVisibleEntity) {
     Tree.Init(Registry, 6);
 
     for (int i{0}; i < 100; ++i) {
-        const auto frustum{MakeBoxFrustum(Box::FromCenterHalfWidth({position(random), position(random), position(random)}, glm::vec3{15.f}))};
+        const auto frustum{MakeBoxFrustum(Box::FromCenterHalfExtents({position(random), position(random), position(random)}, glm::vec3{15.f}))};
         auto result{Tree.QueryFrustum(frustum)};
         std::ranges::sort(result);
         EXPECT_EQ(std::ranges::adjacent_find(result), result.end()) << "no entity may be returned twice";
@@ -734,7 +734,7 @@ TEST_P(OctreeQueries, MatchATestOfEveryEntityAfterManyChanges) {
 
     int raysThatHit{0};
     for (int i{0}; i < 300; ++i) {
-        const Box box{Box::FromCenterHalfWidth({position(random), position(random) * 0.2f, position(random)}, glm::vec3{std::exp(logSize(random))})};
+        const Box box{Box::FromCenterHalfExtents({position(random), position(random) * 0.2f, position(random)}, glm::vec3{std::exp(logSize(random))})};
         const auto frustum{MakeBoxFrustum(box)};
         std::vector<entt::entity> expected{};
         std::ranges::copy_if(entities, std::back_inserter(expected), [&](const entt::entity entity) {

@@ -7,8 +7,8 @@
 #include <algorithm>
 #include <limits>
 
-Box Box::FromCenterHalfWidth(const glm::vec3 center, const glm::vec3 halfWidth) {
-    return Box{center - halfWidth, center + halfWidth};
+Box Box::FromCenterHalfExtents(const glm::vec3 center, const glm::vec3 halfExtents) {
+    return Box{center - halfExtents, center + halfExtents};
 }
 
 // Not a huge box but an inverted one: no point is both >= Min and <= Max, and the first box that it is grown with is the result as it is.
@@ -41,7 +41,7 @@ glm::vec3 Box::GetCenter() const {
     return (Min + Max) * 0.5f;
 }
 
-glm::vec3 Box::GetExtent() const {
+glm::vec3 Box::GetHalfExtents() const {
     return (Max - Min) * 0.5f;
 }
 
