@@ -63,8 +63,8 @@ Engine::Engine()
       _particleMeshSystem{_device, _assets.Meshes, _assets.Materials, Paths::GetSpirvDirectory()},
       _looseParticleSystem{_assets.Meshes, _assets.Materials} {
     VE::Reflection::RegisterEngineComponents();
-    _dispatcher.sink<WindowsEvents::MousePressedEvent>().connect<&Engine::_onMousePressed>(this);
-    _dispatcher.sink<WindowsEvents::MouseScrolledEvent>().connect<&Engine::_onMouseScrolled>(this);
+    _dispatcher.sink<WindowEvents::MouseButtonEvent>().connect<&Engine::_onMouseButton>(this);
+    _dispatcher.sink<WindowEvents::MouseScrolledEvent>().connect<&Engine::_onMouseScrolled>(this);
     _initResources();
 }
 
@@ -326,10 +326,10 @@ void Engine::_updateShadowMaps() {
     }
 }
 
-void Engine::_onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent) {
-    _registry.ctx().get<InputState>().MouseButtonEvents.push_back(mousePressedEvent);
+void Engine::_onMouseButton(const WindowEvents::MouseButtonEvent& mouseButtonEvent) {
+    _registry.ctx().get<InputState>().MouseButtonEvents.push_back(mouseButtonEvent);
 }
 
-void Engine::_onMouseScrolled(const WindowsEvents::MouseScrolledEvent& mouseScrolledEvent) {
+void Engine::_onMouseScrolled(const WindowEvents::MouseScrolledEvent& mouseScrolledEvent) {
     _registry.ctx().get<InputState>().ScrollDelta += mouseScrolledEvent.YOffset;
 }

@@ -5,7 +5,7 @@
 
 /**
  * \brief A place in space: a scale along each axis, applied first, then a rotation, then a position. It never skews: see
- *  Cumulate().
+ *  Compose().
  */
 struct Transform {
     /**
@@ -27,15 +27,15 @@ struct Transform {
 #pragma region Composition
 
     /**
-     * \brief Combines this transform with one that is relative to it. What is turned under a non-uniform scale is not
+     * \brief Composes this transform with one that is relative to it. What is turned under a non-uniform scale is not
      *  skewed: it is scaled along its own axes.
      * \param otherTransform A transform relative to this one, e.g. of a child.
      * \return The other transform, relative to what this one is relative to.
      */
-    [[nodiscard]] Transform Cumulate(const Transform& otherTransform) const;
+    [[nodiscard]] Transform Compose(const Transform& otherTransform) const;
 
     /**
-     * \brief Finds what this transform is seen from another one: the opposite of Cumulate().
+     * \brief Finds what this transform is seen from another one: the opposite of Compose().
      * \param parent A transform relative to the same thing as this one. Along an axis without size nothing can be told.
      * \return The transform relative to the parent.
      */

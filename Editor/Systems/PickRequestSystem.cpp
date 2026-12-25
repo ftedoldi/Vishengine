@@ -24,8 +24,8 @@
 namespace {
 
 // The center of the clicked pixel, in normalized device coordinates. Nothing if the click is not for the viewport.
-std::optional<glm::vec2> GetClickedPosition(const WindowsEvents::MousePressedEvent& mousePressed, const ScenePanelInputState& scenePanel) {
-    if (mousePressed.Button != GLFW_MOUSE_BUTTON_LEFT || mousePressed.Action != GLFW_PRESS) {
+std::optional<glm::vec2> GetClickedPosition(const WindowEvents::MouseButtonEvent& mouseButton, const ScenePanelInputState& scenePanel) {
+    if (mouseButton.Button != GLFW_MOUSE_BUTTON_LEFT || mouseButton.Action != GLFW_PRESS) {
         return std::nullopt;
     }
 
@@ -35,7 +35,7 @@ std::optional<glm::vec2> GetClickedPosition(const WindowsEvents::MousePressedEve
         return std::nullopt;
     }
 
-    const auto position{glm::vec2{mousePressed.XMousePosition, mousePressed.YMousePosition} - scenePanel.Position};
+    const auto position{glm::vec2{mouseButton.XMousePosition, mouseButton.YMousePosition} - scenePanel.Position};
     if (position.x < 0.f || position.x > scenePanel.Size.x || position.y < 0.f || position.y > scenePanel.Size.y) {
         return std::nullopt;
     }
@@ -62,8 +62,8 @@ void PickRequestSystem::Update(entt::registry& registry) {
 
     // The last click of the frame wins.
     std::optional<glm::vec2> clickedPosition{};
-    for (const auto& mousePressed : std::views::reverse(input->MouseButtonEvents)) {
-        clickedPosition = GetClickedPosition(mousePressed, *scenePanel);
+    for (const auto& mouseButton : std::views::reverse(input->MouseButtonEvents)) {
+        clickedPosition = GetClickedPosition(mouseButton, *scenePanel);
         if (clickedPosition) {
             break;
         }

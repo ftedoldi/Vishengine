@@ -23,8 +23,8 @@ void EditorCameraMoveSystem::Update(entt::registry& registry) {
     const float deltaTime{frameTime->DeltaSeconds};
     const glm::vec2 mouseDelta{input->MouseDelta};
     const float rawScrollDelta{input->ScrollDelta};
-    const bool rmbDown{input->IsMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT)};
-    const bool mmbDown{input->IsMouseButtonPressed(GLFW_MOUSE_BUTTON_MIDDLE)};
+    const bool rmbDown{input->IsMouseButtonDown(GLFW_MOUSE_BUTTON_RIGHT)};
+    const bool mmbDown{input->IsMouseButtonDown(GLFW_MOUSE_BUTTON_MIDDLE)};
 
     const auto* const scenePanel{registry.ctx().find<const ScenePanelInputState>()};
     const bool sceneHovered{scenePanel != nullptr && scenePanel->IsHovered};
@@ -77,7 +77,7 @@ void EditorCameraMoveSystem::Update(entt::registry& registry) {
         // RMB held: WASD fly-through
         if (rmb) {
             const auto getAxis{[input](const int positiveKey, const int negativeKey) {
-                return (input->IsKeyPressed(positiveKey) ? 1.f : 0.f) - (input->IsKeyPressed(negativeKey) ? 1.f : 0.f);
+                return (input->IsKeyDown(positiveKey) ? 1.f : 0.f) - (input->IsKeyDown(negativeKey) ? 1.f : 0.f);
             }};
             const auto movement{front * getAxis(GLFW_KEY_W, GLFW_KEY_S) + right * getAxis(GLFW_KEY_D, GLFW_KEY_A) + up * getAxis(GLFW_KEY_E, GLFW_KEY_Q)};
             if (movement != glm::vec3{0.f}) {

@@ -27,7 +27,7 @@ bool IsSimulating(const entt::registry& registry) {
 void NarrowInputToViewport(entt::registry& registry) {
     auto& input{registry.ctx().get<InputState>()};
     const auto& scenePanel{registry.ctx().get<const ScenePanelInputState>()};
-    const bool isCameraMoving{input.IsMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT) || input.IsMouseButtonPressed(GLFW_MOUSE_BUTTON_MIDDLE)};
+    const bool isCameraMoving{input.IsMouseButtonDown(GLFW_MOUSE_BUTTON_RIGHT) || input.IsMouseButtonDown(GLFW_MOUSE_BUTTON_MIDDLE)};
     if (!scenePanel.IsHovered || isCameraMoving) {
         input = {};
         return;

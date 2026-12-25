@@ -55,7 +55,7 @@ TEST_F(WindowTest, HasNoGraphicsApiOfItsOwn) {
 }
 
 TEST_F(WindowTest, MouseButtonEventsAreDispatched) {
-    const Recorder<WindowsEvents::MousePressedEvent> recorder{Dispatcher};
+    const Recorder<WindowEvents::MouseButtonEvent> recorder{Dispatcher};
     GlfwInput::PressMouse(Handle(), GLFW_MOUSE_BUTTON_LEFT);
     GlfwInput::ReleaseMouse(Handle(), GLFW_MOUSE_BUTTON_LEFT);
     EXPECT_TRUE(recorder.Events.empty()) << "not in the middle of glfwPollEvents()";
@@ -67,7 +67,7 @@ TEST_F(WindowTest, MouseButtonEventsAreDispatched) {
 }
 
 TEST_F(WindowTest, WheelEventsAreDispatched) {
-    const Recorder<WindowsEvents::MouseScrolledEvent> recorder{Dispatcher};
+    const Recorder<WindowEvents::MouseScrolledEvent> recorder{Dispatcher};
     GlfwInput::Scroll(Handle(), 2.5);
     GlfwInput::Scroll(Handle(), -1.0);
     EXPECT_TRUE(recorder.Events.empty()) << "not in the middle of glfwPollEvents()";

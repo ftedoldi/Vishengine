@@ -247,7 +247,7 @@ TEST_F(PlaySessionTest, ThereMayBeNoGame) {
 TEST_F(PlaySessionTest, TheGameHearsTheClicksInTheViewportAsInItsWindow) {
     PlaySession session{*App, KeepDiary(Diary)};
     Settings().IsPaused = false;
-    App->GetDispatcher().enqueue(WindowsEvents::MousePressedEvent{.Button = GLFW_MOUSE_BUTTON_LEFT, .Action = GLFW_PRESS, .XMousePosition = 130.f, .YMousePosition = 70.f});
+    App->GetDispatcher().enqueue(WindowEvents::MouseButtonEvent{.Button = GLFW_MOUSE_BUTTON_LEFT, .Action = GLFW_PRESS, .XMousePosition = 130.f, .YMousePosition = 70.f});
     Frame(session);
     ASSERT_EQ(Diary.LastInput.MouseButtonEvents.size(), 1u);
     EXPECT_FLOAT_EQ(Diary.LastInput.MouseButtonEvents[0].XMousePosition, 30.f);
@@ -259,13 +259,13 @@ TEST_F(PlaySessionTest, TheGameDoesNotHearWhatIsForThePanels) {
     Settings().IsPaused = false;
     GlfwInput::Press(Window(), GLFW_KEY_W);
     Frame(session);
-    EXPECT_TRUE(Diary.LastInput.IsKeyPressed(GLFW_KEY_W));
+    EXPECT_TRUE(Diary.LastInput.IsKeyDown(GLFW_KEY_W));
 
     App->GetRegistry().ctx().get<ScenePanelInputState>().IsHovered = false;
     GlfwInput::PressMouse(Window(), GLFW_MOUSE_BUTTON_LEFT);
     Frame(session);
-    EXPECT_FALSE(Diary.LastInput.IsKeyPressed(GLFW_KEY_W)) << "e.g. a name that is written in the inspector";
-    EXPECT_FALSE(Diary.LastInput.IsMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT));
+    EXPECT_FALSE(Diary.LastInput.IsKeyDown(GLFW_KEY_W)) << "e.g. a name that is written in the inspector";
+    EXPECT_FALSE(Diary.LastInput.IsMouseButtonDown(GLFW_MOUSE_BUTTON_LEFT));
     EXPECT_THAT(Diary.LastInput.MouseButtonEvents, IsEmpty());
 }
 
@@ -276,8 +276,8 @@ TEST_F(PlaySessionTest, TheGameDoesNotHearTheLettersOfAText) {
     GlfwInput::Press(Window(), GLFW_KEY_W);
     GlfwInput::PressMouse(Window(), GLFW_MOUSE_BUTTON_LEFT);
     Frame(session);
-    EXPECT_FALSE(Diary.LastInput.IsKeyPressed(GLFW_KEY_W));
-    EXPECT_TRUE(Diary.LastInput.IsMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT)) << "the mouse is still over the viewport";
+    EXPECT_FALSE(Diary.LastInput.IsKeyDown(GLFW_KEY_W));
+    EXPECT_TRUE(Diary.LastInput.IsMouseButtonDown(GLFW_MOUSE_BUTTON_LEFT)) << "the mouse is still over the viewport";
 }
 
 TEST_F(PlaySessionTest, TheGameDoesNotHearTheKeysThatMoveTheCameraOfTheEditor) {
@@ -286,8 +286,8 @@ TEST_F(PlaySessionTest, TheGameDoesNotHearTheKeysThatMoveTheCameraOfTheEditor) {
     GlfwInput::Press(Window(), GLFW_KEY_W);
     GlfwInput::PressMouse(Window(), GLFW_MOUSE_BUTTON_RIGHT);
     Frame(session);
-    EXPECT_FALSE(Diary.LastInput.IsKeyPressed(GLFW_KEY_W));
+    EXPECT_FALSE(Diary.LastInput.IsKeyDown(GLFW_KEY_W));
     GlfwInput::ReleaseMouse(Window(), GLFW_MOUSE_BUTTON_RIGHT);
     Frame(session);
-    EXPECT_TRUE(Diary.LastInput.IsKeyPressed(GLFW_KEY_W));
+    EXPECT_TRUE(Diary.LastInput.IsKeyDown(GLFW_KEY_W));
 }

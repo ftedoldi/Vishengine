@@ -77,7 +77,7 @@ Transform ComputeWorldTransform(const entt::registry& registry, const entt::enti
         return relativeTransform;
     }
     // From the root down, as TransformSystem: with scales that are not the same along every axis, the order counts.
-    return ComputeWorldTransform(registry, parent).Cumulate(relativeTransform);
+    return ComputeWorldTransform(registry, parent).Compose(relativeTransform);
 }
 
 void SetWorldTransform(entt::registry& registry, const entt::entity entity, const Transform& worldTransform) {

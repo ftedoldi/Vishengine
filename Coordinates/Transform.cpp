@@ -11,7 +11,7 @@ Transform::Transform(const glm::vec3 position, const glm::quat rotation, const f
 
 #pragma region Composition
 
-Transform Transform::Cumulate(const Transform& otherTransform) const {
+Transform Transform::Compose(const Transform& otherTransform) const {
     return Transform{TransformPosition(otherTransform.Position), Rotation * otherTransform.Rotation, Scale * otherTransform.Scale};
 }
 

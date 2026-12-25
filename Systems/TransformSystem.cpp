@@ -108,7 +108,7 @@ void TransformSystem::_propagate(entt::registry& registry) {
 
                 auto worldTransform{relativeTransforms.get(entity).Value};
                 if (parent != entt::null && worldTransforms.contains(parent)) {
-                    worldTransform = worldTransforms.get(parent).Value.Cumulate(worldTransform);
+                    worldTransform = worldTransforms.get(parent).Value.Compose(worldTransform);
                 }
                 worldTransforms.get(entity).Value = worldTransform;
 

@@ -80,11 +80,8 @@ bool Window::IsMinimized() const {
 
 #pragma region Setters
 
-void Window::SetWidth(const int32_t width) {
+void Window::OnResize(const int32_t width, const int32_t height) {
     _width = width;
-}
-
-void Window::SetHeight(const int32_t height) {
     _height = height;
 }
 
@@ -113,8 +110,7 @@ GLFWwindow* Window::GetGLFWWindow() const {
 void Window::_setFramebufferSizeCallback() const {
     const auto framebufferSizeCallback{[](GLFWwindow* window, const int width, const int height) {
         if (auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {
-            selfWindow->SetWidth(width);
-            selfWindow->SetHeight(height);
+            selfWindow->OnResize(width, height);
         }
     }};
 
@@ -128,7 +124,7 @@ void Window::_setMouseButtonCallback() const {
             double xPosition{};
             double yPosition{};
             glfwGetCursorPos(window, &xPosition, &yPosition);
-            selfWindow->_eventDispatcher.enqueue(WindowsEvents::MousePressedEvent{button, action, static_cast<float>(xPosition), static_cast<float>(yPosition)});
+            selfWindow->_eventDispatcher.enqueue(WindowEvents::MouseButtonEvent{button, action, static_cast<float>(xPosition), static_cast<float>(yPosition)});
         }
     }};
 
@@ -138,7 +134,7 @@ void Window::_setMouseButtonCallback() const {
 void Window::_setScrollCallback() const {
     glfwSetScrollCallback(_window, [](GLFWwindow* const window, double, const double yOffset) {
         if (const auto* const selfWindow{static_cast<Window*>(glfwGetWindowUserPointer(window))}) {
-            selfWindow->_eventDispatcher.enqueue(WindowsEvents::MouseScrolledEvent{static_cast<float>(yOffset)});
+            selfWindow->_eventDispatcher.enqueue(WindowEvents::MouseScrolledEvent{static_cast<float>(yOffset)});
         }
     });
 }

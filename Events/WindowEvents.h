@@ -4,12 +4,12 @@
  * \brief What the user does with the mouse on the window. The events are sent with enqueue() of the dispatcher,
  *  always, and delivered at the beginning of the next frame.
  */
-namespace WindowsEvents {
+namespace WindowEvents {
 
 /**
  * \brief A mouse button was pressed or released. The systems find it in InputState.
  */
-struct MousePressedEvent {
+struct MouseButtonEvent {
     /**
      * \brief The button, one of GLFW_MOUSE_BUTTON_*.
      */

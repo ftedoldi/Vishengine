@@ -36,7 +36,7 @@ struct InputState {
     /**
      * \brief The presses and the releases of the mouse buttons since the previous frame, in order.
      */
-    std::vector<WindowsEvents::MousePressedEvent> MouseButtonEvents{};
+    std::vector<WindowEvents::MouseButtonEvent> MouseButtonEvents{};
 
 #pragma region Queries
 
@@ -45,14 +45,14 @@ struct InputState {
      * \param key One of GLFW_KEY_*, but not the unknown one.
      * \return Whether the key was down at the beginning of the frame.
      */
-    [[nodiscard]] bool IsKeyPressed(int key) const;
+    [[nodiscard]] bool IsKeyDown(int key) const;
 
     /**
      * \brief Tells whether a button of the mouse is down.
      * \param button One of GLFW_MOUSE_BUTTON_*.
      * \return Whether the button was down at the beginning of the frame.
      */
-    [[nodiscard]] bool IsMouseButtonPressed(int button) const;
+    [[nodiscard]] bool IsMouseButtonDown(int button) const;
 
 #pragma endregion
 };

@@ -77,46 +77,46 @@ TEST(Transform, MatrixMatchesTransformPosition) {
     }
 }
 
-TEST(Transform, CumulateAppliesTheOtherTransformFirst) {
+TEST(Transform, ComposeAppliesTheOtherTransformFirst) {
     const Transform parent{{0.f, 5.f, 0.f}, Rotation(90.f, AxisY), 3.f};
     const Transform child{{1.f, 0.f, 0.f}};
-    const auto world{parent.Cumulate(child)};
+    const auto world{parent.Compose(child)};
     // The child offset (1, 0, 0) is scaled to (3, 0, 0) and rotated around Y to (0, 0, -3).
     EXPECT_VEC3_NEAR(world.Position, glm::vec3(0.f, 5.f, -3.f), 1e-5f);
     EXPECT_ROTATION_NEAR(world.Rotation, parent.Rotation, 1e-5f);
     EXPECT_VEC3_NEAR(world.Scale, glm::vec3(3.f), 1e-6f);
 }
 
-TEST(Transform, CumulateMatchesMatrixMultiplication) {
+TEST(Transform, ComposeMatchesMatrixMultiplication) {
     RandomTransforms random{};
     for (int i{0}; i < 100; ++i) {
         const auto a{random.Next()};
         const auto b{random.Next()};
-        EXPECT_MAT4_NEAR(a.Cumulate(b).ToMatrix(), a.ToMatrix() * b.ToMatrix(), 1e-3f);
+        EXPECT_MAT4_NEAR(a.Compose(b).ToMatrix(), a.ToMatrix() * b.ToMatrix(), 1e-3f);
     }
 }
 
-TEST(Transform, CumulateIsAssociative) {
+TEST(Transform, ComposeIsAssociative) {
     RandomTransforms random{};
     for (int i{0}; i < 100; ++i) {
         const auto a{random.Next()};
         const auto b{random.Next()};
         const auto c{random.Next()};
-        EXPECT_TRANSFORM_NEAR(a.Cumulate(b).Cumulate(c), a.Cumulate(b.Cumulate(c)), 1e-3f);
+        EXPECT_TRANSFORM_NEAR(a.Compose(b).Compose(c), a.Compose(b.Compose(c)), 1e-3f);
     }
 }
 
-TEST(Transform, CumulateWithTheIdentityChangesNothing) {
+TEST(Transform, ComposeWithTheIdentityChangesNothing) {
     RandomTransforms random{};
     const auto transform{random.Next()};
-    EXPECT_TRANSFORM_NEAR(transform.Cumulate(Transform{}), transform, 1e-6f);
-    EXPECT_TRANSFORM_NEAR(Transform{}.Cumulate(transform), transform, 1e-6f);
+    EXPECT_TRANSFORM_NEAR(transform.Compose(Transform{}), transform, 1e-6f);
+    EXPECT_TRANSFORM_NEAR(Transform{}.Compose(transform), transform, 1e-6f);
 }
 
 TEST(Transform, ANonUniformScalePlacesTheChildrenButDoesNotSkewThem) {
     const Transform parent{{0.f, 1.f, 0.f}, Rotation(90.f, AxisY), {2.f, 3.f, 4.f}};
     const Transform child{{1.f, 1.f, 0.f}, Rotation(30.f, AxisZ), {1.f, 5.f, 1.f}};
-    const auto world{parent.Cumulate(child)};
+    const auto world{parent.Compose(child)};
     // Where the parent puts the point, exactly.
     EXPECT_VEC3_NEAR(world.Position, glm::vec3(parent.ToMatrix() * glm::vec4(child.Position, 1.f)), 1e-5f);
     EXPECT_ROTATION_NEAR(world.Rotation, parent.Rotation * child.Rotation, 1e-5f);
@@ -129,17 +129,17 @@ TEST(Transform, AChildWithANonUniformScaleIsWhereTheMatricesPutIt) {
     for (int i{0}; i < 100; ++i) {
         const auto a{random.Next()};
         const auto b{random.NextNonUniform()};
-        EXPECT_MAT4_NEAR(a.Cumulate(b).ToMatrix(), a.ToMatrix() * b.ToMatrix(), 1e-3f);
+        EXPECT_MAT4_NEAR(a.Compose(b).ToMatrix(), a.ToMatrix() * b.ToMatrix(), 1e-3f);
     }
 }
 
-TEST(Transform, RelativeToIsTheOppositeOfCumulate) {
+TEST(Transform, RelativeToIsTheOppositeOfCompose) {
     RandomTransforms random{};
     for (int i{0}; i < 100; ++i) {
         const auto parent{random.NextNonUniform()};
         const auto transform{random.NextNonUniform()};
-        EXPECT_TRANSFORM_NEAR(parent.Cumulate(transform).RelativeTo(parent), transform, 1e-4f);
-        EXPECT_TRANSFORM_NEAR(parent.Cumulate(transform.RelativeTo(parent)), transform, 1e-4f);
+        EXPECT_TRANSFORM_NEAR(parent.Compose(transform).RelativeTo(parent), transform, 1e-4f);
+        EXPECT_TRANSFORM_NEAR(parent.Compose(transform.RelativeTo(parent)), transform, 1e-4f);
     }
 }
 

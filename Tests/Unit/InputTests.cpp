@@ -47,23 +47,23 @@ protected:
 }
 
 TEST_F(InputManagerTest, ReportsPressedKeys) {
-    EXPECT_FALSE(Input->Update().IsKeyPressed(GLFW_KEY_W));
+    EXPECT_FALSE(Input->Update().IsKeyDown(GLFW_KEY_W));
     GlfwInput::Press(Window, GLFW_KEY_W);
     const auto state{Input->Update()};
-    EXPECT_TRUE(state.IsKeyPressed(GLFW_KEY_W));
-    EXPECT_FALSE(state.IsKeyPressed(GLFW_KEY_S));
+    EXPECT_TRUE(state.IsKeyDown(GLFW_KEY_W));
+    EXPECT_FALSE(state.IsKeyDown(GLFW_KEY_S));
     GlfwInput::Release(Window, GLFW_KEY_W);
-    EXPECT_FALSE(Input->Update().IsKeyPressed(GLFW_KEY_W));
-    EXPECT_TRUE(state.IsKeyPressed(GLFW_KEY_W)) << "a snapshot does not change during the frame";
+    EXPECT_FALSE(Input->Update().IsKeyDown(GLFW_KEY_W));
+    EXPECT_TRUE(state.IsKeyDown(GLFW_KEY_W)) << "a snapshot does not change during the frame";
 }
 
 TEST_F(InputManagerTest, ReportsPressedMouseButtons) {
     GlfwInput::PressMouse(Window, GLFW_MOUSE_BUTTON_RIGHT);
     const auto state{Input->Update()};
-    EXPECT_TRUE(state.IsMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT));
-    EXPECT_FALSE(state.IsMouseButtonPressed(GLFW_MOUSE_BUTTON_LEFT));
+    EXPECT_TRUE(state.IsMouseButtonDown(GLFW_MOUSE_BUTTON_RIGHT));
+    EXPECT_FALSE(state.IsMouseButtonDown(GLFW_MOUSE_BUTTON_LEFT));
     GlfwInput::ReleaseMouse(Window, GLFW_MOUSE_BUTTON_RIGHT);
-    EXPECT_FALSE(Input->Update().IsMouseButtonPressed(GLFW_MOUSE_BUTTON_RIGHT));
+    EXPECT_FALSE(Input->Update().IsMouseButtonDown(GLFW_MOUSE_BUTTON_RIGHT));
 }
 
 TEST_F(InputManagerTest, MouseDeltaIsTheMovementBetweenTwoUpdates) {

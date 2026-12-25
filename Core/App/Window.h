@@ -54,16 +54,11 @@ public:
 #pragma region Setters
 
     /**
-     * \brief Changes the width that GetWidth() tells. The window stays as it is.
+     * \brief Takes the new size of the image of the window, after it was resized: what GetWidth() and GetHeight() tell.
      * \param width The width, in pixels.
-     */
-    void SetWidth(int32_t width);
-
-    /**
-     * \brief Changes the height that GetHeight() tells. The window stays as it is.
      * \param height The height, in pixels.
      */
-    void SetHeight(int32_t height);
+    void OnResize(int32_t width, int32_t height);
 
     /**
      * \brief Sets what draws the window while the main loop is stopped, e.g. when the user drags its border on

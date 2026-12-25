@@ -196,9 +196,9 @@ private:
     // Keeps the shadow maps with a directional light of the scene: the first one, until it goes, and then another.
     void _updateShadowMaps();
 
-    void _onMousePressed(const WindowsEvents::MousePressedEvent& mousePressedEvent);
+    void _onMouseButton(const WindowEvents::MouseButtonEvent& mouseButtonEvent);
 
-    void _onMouseScrolled(const WindowsEvents::MouseScrolledEvent& mouseScrolledEvent);
+    void _onMouseScrolled(const WindowEvents::MouseScrolledEvent& mouseScrolledEvent);
 
     // Declared first so they are destroyed last: everything below refers to the registry and the dispatcher,
     // and releases resources of the GPU that need the device.

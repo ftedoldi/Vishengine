@@ -418,7 +418,7 @@ TEST_P(ParallelTransforms, AreTheSameAsTheOnesComputedByOneThread) {
             // Checked against the definition, not only against the other system.
             Transform expected{serial.Registry.get<RelativeTransform>(node).Value};
             for (auto parent{serial.Registry.get<Relationship>(node).Parent}; parent != entt::null; parent = serial.Registry.get<Relationship>(parent).Parent) {
-                expected = serial.Registry.get<RelativeTransform>(parent).Value.Cumulate(expected);
+                expected = serial.Registry.get<RelativeTransform>(parent).Value.Compose(expected);
             }
             const auto& actual{parallel.Registry.get<WorldTransform>(node).Value};
             ASSERT_LT(glm::length(actual.Position - expected.Position), 1e-2f) << "frame " << frame;
