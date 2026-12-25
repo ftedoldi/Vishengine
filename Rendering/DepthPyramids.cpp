@@ -1,4 +1,4 @@
-#include "DepthPyramid.h"
+#include "DepthPyramids.h"
 
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuFormat.h"
@@ -34,14 +34,14 @@ glm::ivec2 SizeOf(const GpuImage& image, const uint32_t level) {
 
 }
 
-DepthPyramid::DepthPyramid(GpuDevice& device)
+DepthPyramids::DepthPyramids(GpuDevice& device)
     : _device{device}, _sampler{device.GetSampler({.MinFilter = TextureFilter::Nearest, .MagFilter = TextureFilter::Nearest})} {}
 
-void DepthPyramid::Build(const GpuImage& depth, const PipelineSet& pipelines) {
-    _resize(depth);
+const GpuImage& DepthPyramids::Build(const GpuImage& depth, const PipelineSet& pipelines) {
+    const GpuImage& levels{_prepare(FindPowerOfTwoBelow(depth.GetWidth()), FindPowerOfTwoBelow(depth.GetHeight()))};
     auto& commands{_device.GetCommands()};
     const auto reduce{[&](const ReductionConstants& constants, const uint32_t level) {
-        commands.BindStorageImage(VE::Bindings::DepthPyramidLevelBinding, _levels, level);
+        commands.BindStorageImage(VE::Bindings::DepthPyramidLevelBinding, levels, level);
         commands.SetPushConstants(constants);
         const auto groups{(constants.LevelSize + VE::Compute::ImageGroupSize - 1) / VE::Compute::ImageGroupSize};
         commands.Dispatch(static_cast<uint32_t>(groups.x), static_cast<uint32_t>(groups.y));
@@ -49,29 +49,24 @@ void DepthPyramid::Build(const GpuImage& depth, const PipelineSet& pipelines) {
 
     commands.Use(depth.GetSamples() > 1 ? pipelines.ReduceDepthSamples : pipelines.ReduceDepth);
     commands.BindTexture(VE::Bindings::DepthPyramidSourceBinding, depth, _sampler);
-    reduce({.SourceSize = SizeOf(depth, 0), .LevelSize = SizeOf(_levels, 0)}, 0);
+    reduce({.SourceSize = SizeOf(depth, 0), .LevelSize = SizeOf(levels, 0)}, 0);
 
     commands.Use(pipelines.ReduceDepth);
-    commands.BindTexture(VE::Bindings::DepthPyramidSourceBinding, _levels, _sampler);
-    for (uint32_t level{1}; level < _levels.GetMipLevels(); ++level) {
-        reduce({.SourceSize = SizeOf(_levels, level - 1), .LevelSize = SizeOf(_levels, level), .SourceLevel = static_cast<int32_t>(level - 1)}, level);
+    commands.BindTexture(VE::Bindings::DepthPyramidSourceBinding, levels, _sampler);
+    for (uint32_t level{1}; level < levels.GetMipLevels(); ++level) {
+        reduce({.SourceSize = SizeOf(levels, level - 1), .LevelSize = SizeOf(levels, level), .SourceLevel = static_cast<int32_t>(level - 1)}, level);
     }
     // The shaders of the scene find the textures of the materials there.
     commands.UnbindTexture(VE::Bindings::DepthPyramidSourceBinding);
+    return levels;
 }
 
-const GpuImage& DepthPyramid::GetImage() const {
-    return _levels;
-}
-
-void DepthPyramid::_resize(const GpuImage& depth) {
-    const auto width{FindPowerOfTwoBelow(depth.GetWidth())};
-    const auto height{FindPowerOfTwoBelow(depth.GetHeight())};
-    if (_levels.IsEmpty() || _levels.GetWidth() != width || _levels.GetHeight() != height) {
-        _levels = GpuImage{_device, {.Width = width,
-                                     .Height = height,
-                                     .Format = GpuFormat::R32Float,
-                                     .MipLevels = static_cast<uint32_t>(std::bit_width(std::max(width, height))),
-                                     .Usage = GpuImageUsage::Sampled | GpuImageUsage::Storage}};
-    }
+const GpuImage& DepthPyramids::_prepare(const uint32_t width, const uint32_t height) {
+    return _images
+        .try_emplace({width, height}, _device, GpuImageSpec{.Width = width,
+                                                             .Height = height,
+                                                             .Format = GpuFormat::R32Float,
+                                                             .MipLevels = static_cast<uint32_t>(std::bit_width(std::max(width, height))),
+                                                             .Usage = GpuImageUsage::Sampled | GpuImageUsage::Storage})
+        .first->second;
 }

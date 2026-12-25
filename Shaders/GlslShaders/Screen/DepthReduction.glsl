@@ -1,4 +1,4 @@
-// For the shaders that make a level of a DepthPyramid: the farthest of the depths that each of its texels is over. RTR, 4th edition, 19.7.2.
+// For the shaders that make a level of a pyramid of DepthPyramids: the farthest of the depths that each of its texels is over. RTR, 4th edition, 19.7.2.
 
 #include "../Common/Bindings.h"
 #include "../Common/ComputeGroups.h"
@@ -8,7 +8,7 @@ layout (local_size_x = ImageGroupSize, local_size_y = ImageGroupSize) in;
 
 layout (binding = DepthPyramidLevelBinding, r32f) uniform writeonly image2D Level;
 
-// As ReductionConstants of DepthPyramid.cpp; the block is the push constants of the pipeline.
+// As ReductionConstants of DepthPyramids.cpp; the block is the push constants of the pipeline.
 layout (std140, push_constant) uniform PushConstants {
     // Of what the level is made from, and of the level, in texels.
     ivec2 SourceSize;

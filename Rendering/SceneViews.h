@@ -10,26 +10,60 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <utility>
 #include <vector>
+
+/**
+ * \brief Some instances of a scene, and the commands that draw them.
+ */
+struct CulledInstances {
+    /**
+     * \brief A VE::Scene::DrawCommand for each drawable, with how many of its instances are drawn.
+     */
+    GpuBuffer Commands;
+
+    /**
+     * \brief The indices of the instances, grouped by drawable.
+     */
+    GpuBuffer Instances;
+};
 
 /**
  * \brief What the culling found for a view of a scene.
  */
 struct CulledView {
     /**
-     * \brief A VE::Scene::DrawCommand for each drawable, with how many instances are visible.
+     * \brief All that is visible.
      */
-    GpuBuffer Commands;
+    CulledInstances Visible;
 
     /**
-     * \brief The indices of the visible instances, grouped by drawable.
+     * \brief What of it only the late phase found. Without storage for a view that is culled in one phase.
      */
-    GpuBuffer VisibleInstances;
+    CulledInstances Late;
+
+    /**
+     * \brief Whether each instance was visible in the last frame, 0 or 1. Without storage for a view that is culled in one
+     *  phase.
+     */
+    GpuBuffer Visibility;
 
     /**
      * \brief The bit of the layer that the view was culled for, 0 before that.
      */
     uint32_t LayerBit{0};
+};
+
+/**
+ * \brief Which instances of a view are drawn.
+ */
+enum class CulledPart : uint8_t {
+    Visible,
+
+    /**
+     * \brief Only the ones that the late phase of the culling added.
+     */
+    Late,
 };
 
 /**
@@ -76,19 +110,20 @@ public:
     /**
      * \brief Makes a view the one that is being drawn.
      * \param view The number of a view that has been culled.
-     * \return The view.
+     * \param part Which of its instances are drawn.
+     * \return The instances.
      */
-    const CulledView& BeginDrawing(std::size_t view);
+    const CulledInstances& BeginDrawing(std::size_t view, CulledPart part);
 
 #pragma endregion
 
 #pragma region Getters
 
     /**
-     * \brief Gives the view that is being drawn. There is one after BeginDrawing(), until the next BeginCulling().
-     * \return The view.
+     * \brief Gives what is being drawn. There is something after BeginDrawing(), until the next BeginCulling().
+     * \return The instances.
      */
-    [[nodiscard]] const CulledView& GetDrawn() const;
+    [[nodiscard]] const CulledInstances& GetDrawn() const;
 
     /**
      * \brief Finds a view.
@@ -103,6 +138,8 @@ private:
     // Makes the views up to a number.
     void _makeUpTo(std::size_t view);
 
+    [[nodiscard]] const CulledInstances& _find(std::size_t view, CulledPart part) const;
+
     GpuDevice& _device;
 
     std::vector<CulledView> _views{};
@@ -116,5 +153,5 @@ private:
     std::size_t _acquiredCount{0};
 
     // None when no view is being drawn.
-    std::optional<std::size_t> _drawn{};
+    std::optional<std::pair<std::size_t, CulledPart>> _drawn{};
 };

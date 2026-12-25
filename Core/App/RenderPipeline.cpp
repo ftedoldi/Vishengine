@@ -1,6 +1,7 @@
 #include "RenderPipeline.h"
 
 #include "Rendering/CameraBuffer.h"
+#include "Rendering/DepthPyramids.h"
 #include "Rendering/SceneTargets.h"
 #include "ScopedTimer.h"
 #include "Systems/Rendering/DepthPrepassSystem.h"
@@ -12,7 +13,8 @@ RenderPipeline::RenderPipeline(entt::registry& registry,
                                const AssetLibrary& assets,
                                const PipelineSet& pipelines,
                                FramebufferStore& framebuffers)
-    : _context{device, assets, pipelines, framebuffers, {registry, device, assets.Meshes, assets.Materials}, CameraBuffer{device}, SceneTargets{device}},
+    : _context{device, assets, pipelines, framebuffers, {registry, device, assets.Meshes, assets.Materials}, CameraBuffer{device}, SceneTargets{device},
+               DepthPyramids{device}},
       _scenePassSystem{device},
       _toneMappingSystem{device},
       _debugPipeline{device, pipelines},

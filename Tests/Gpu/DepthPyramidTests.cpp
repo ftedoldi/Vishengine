@@ -5,7 +5,7 @@
 #include "Platform/Gpu/GpuPipeline.h"
 #include "Platform/Gpu/GpuSampler.h"
 #include "Platform/Paths.h"
-#include "Rendering/DepthPyramid.h"
+#include "Rendering/DepthPyramids.h"
 #include "Rendering/PipelineSet.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 #include "Shaders/GlslShaders/Common/DepthRange.h"
@@ -54,8 +54,7 @@ protected:
     }
 
     // Each texel of each level has the farthest of all that is under it.
-    static void ExpectFarthest(const DepthPyramid& pyramid, const Depths& depths) {
-        const auto& levels{pyramid.GetImage()};
+    static void ExpectFarthest(const GpuImage& levels, const Depths& depths) {
         EXPECT_LT(levels.GetWidth(), std::max(2, depths.Size.x));
         EXPECT_LT(levels.GetHeight(), std::max(2, depths.Size.y));
         for (uint32_t level{0}; level < levels.GetMipLevels(); ++level) {
@@ -81,16 +80,15 @@ protected:
 TEST_F(DepthPyramidTest, EachTexelHasTheFarthestOfTheDepthsUnderIt) {
     std::mt19937 random{11};
     std::uniform_real_distribution<float> depth{0.f, 1.f};
-    DepthPyramid pyramid{Device()};
-    // Powers of two, one more and one less, and sides that are far from each other: always the same pyramid.
+    DepthPyramids pyramids{Device()};
+    // Powers of two, one more and one less, and sides that are far from each other.
     for (const glm::ivec2 size : {glm::ivec2{64, 64}, {65, 63}, {200, 90}, {611, 405}, {1, 1}, {2, 1}, {300, 3}, {5, 128}}) {
         Depths depths{.Size = size, .Values = std::vector<float>(static_cast<std::size_t>(size.x * size.y))};
         std::ranges::generate(depths.Values, [&] { return depth(random); });
         const GpuImage image{Device(), {.Width = static_cast<uint32_t>(size.x), .Height = static_cast<uint32_t>(size.y), .Format = GpuFormat::Depth32,
                                         .Usage = GpuImageUsage::Sampled | GpuImageUsage::DepthAttachment}};
         Device().GetCommands().Update(image, 0, std::as_bytes(std::span{depths.Values}));
-        pyramid.Build(image, *Pipelines);
-        ExpectFarthest(pyramid, depths);
+        ExpectFarthest(pyramids.Build(image, *Pipelines), depths);
     }
 }
 
@@ -133,9 +131,8 @@ TEST_F(DepthPyramidTest, EverySampleOfATexelCounts) {
     }
     ASSERT_GT(mixed, 300);
 
-    DepthPyramid pyramid{Device()};
-    pyramid.Build(image, *Pipelines);
-    ExpectFarthest(pyramid, depths);
+    DepthPyramids pyramids{Device()};
+    ExpectFarthest(pyramids.Build(image, *Pipelines), depths);
 }
 
 TEST_F(DepthPyramidTest, WhereNothingIsDrawnNothingIsHidden) {
@@ -143,8 +140,7 @@ TEST_F(DepthPyramidTest, WhereNothingIsDrawnNothingIsHidden) {
     auto& commands{Device().GetCommands()};
     commands.SetRenderTarget({}, &image);
     commands.ClearRenderTarget({.Depth = VE::DepthRange::FarthestDepth});
-    DepthPyramid pyramid{Device()};
-    pyramid.Build(image, *Pipelines);
-    const auto last{pyramid.GetImage().GetMipLevels() - 1};
-    EXPECT_EQ(ReadLevel(pyramid.GetImage(), last), std::vector{VE::DepthRange::FarthestDepth});
+    DepthPyramids pyramids{Device()};
+    const auto& levels{pyramids.Build(image, *Pipelines)};
+    EXPECT_EQ(ReadLevel(levels, levels.GetMipLevels() - 1), std::vector{VE::DepthRange::FarthestDepth});
 }

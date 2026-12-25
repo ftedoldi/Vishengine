@@ -1,7 +1,7 @@
 #version 460 core
 #include "DepthReduction.glsl"
 
-// Makes a level of a DepthPyramid from the one before, or the first from an image with one sample in each texel.
+// Makes a level of a pyramid of DepthPyramids from the one before, or the first from an image with one sample in each texel.
 
 layout (binding = DepthPyramidSourceBinding) uniform sampler2D Source;
 

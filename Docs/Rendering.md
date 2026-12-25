@@ -42,15 +42,29 @@ The vertices of all the meshes are in the same few buffers (`MeshStore`), so a b
 different meshes. The box that holds each mesh is beside them. A compute shader can move the vertices of a mesh, as for the
 cloths that are effects: it does it before every pass, and writes the box too, so that the mesh is culled where it is now.
 
-For each view, `Cull` runs `CullInstances.glsl`: it tests the box of each instance against the frustum of the view, and
-writes how many instances each command draws. An entity with `HiddenInLayers` is left out of the layers that it names; a
+For each view, `CullInstances.glsl` tests the box of each instance against the frustum of the view, and writes how many
+instances each command draws. An entity with `HiddenInLayers` is left out of the layers that it names; a
 model file sets it in the `extras` of a glTF node: `{"HiddenInLayers": "ShadowCasters"}`.
 
 ### What is hidden
 
-A `DepthPyramid` answers at once whether anything in a part of the view is further than something: it is an image of the depths
-at many sizes, where each texel has the **farthest** depth of all that is under it (`Screen/ReduceDepth.glsl`). A box that is
-further than the few texels it covers, at the size where they are few, is hidden.
+In a city most of what is in front of the camera is behind something else. Drawing it costs as much as drawing what is seen, so
+it is found and left out (**occlusion culling**), in two phases, inside the depth prepass:
+
+1. **Early**: what was visible in the last frame, and is still in the frustum, is drawn. It is a good guess of what hides the
+   rest.
+2. The depths that are there now become a **depth pyramid** (`DepthPyramids`): an image at many sizes, where each texel has the
+   *farthest* depth of all that is under it.
+3. **Late**: `CullInstances.glsl` takes the box of every instance in the frustum, and the few texels of the pyramid that it
+   covers at the size where they are few. If it is further than all of them, it is hidden. The others are visible, and the ones
+   that were not drawn yet are drawn now.
+
+So nothing ever appears late: the first phase only guesses, and the second one checks everything with the depths of the same
+frame. When the camera jumps somewhere else the guess is wrong, and that frame only costs more. `SceneViews` keeps for each view
+which instances were visible, and `ScenePassSystem` lights what the prepass drew.
+
+Glass hides nothing, and is left out as anything else. A box around the camera is never hidden. With few instances the search
+would cost more than it saves, and is not done. `CullingSettings` turns it off, to compare.
 
 ### Materials and lights
 
@@ -256,9 +270,12 @@ give its resources a number in `Bindings.h`, and make its pipeline (`PipelineSet
 
 - T. Akenine-Möller and others, *Real-Time Rendering*, 4th edition, 2018: multisampling (5.4.2), display encoding
   (5.6), alpha to coverage (6.6), shadow maps and cascades (7.4), filtering them (7.5), tone mapping (8.2.2), drawing the
-  depths first (18.4.5).
+  depths first (18.4.5), what is hidden (19.7.2).
 - M. McGuire and L. Bavoil, [*Weighted Blended Order-Independent Transparency*](https://jcgt.org/published/0002/02/09/), 2013:
   the transparency, and its weight (equation 8).
+- U. Haar and S. Aaltonen, [*GPU-Driven Rendering
+  Pipelines*](https://advances.realtimerendering.com/s2015/aaltonenhaar_siggraph2015_combined_final_footer_220dpi.pdf), 2015:
+  the two phases. A. Kapoulkine, [niagara](https://github.com/zeux/niagara): keeping what was visible for each instance.
 - M. Pettineo, [*A Sampling of Shadow Techniques*](https://therealmjp.github.io/posts/shadow-maps/), 2013, and its sample:
   cascades that do not tremble, moving the point along the normal.
 - N. Reed, [*Depth Precision Visualized*](https://www.reedbeta.com/blog/depth-precision-visualized/), 2015: the reversed depth.

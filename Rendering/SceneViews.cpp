@@ -34,19 +34,18 @@ CulledView& SceneViews::BeginCulling(const std::size_t view, const RenderLayer l
     return _views[view];
 }
 
-const CulledView& SceneViews::BeginDrawing(const std::size_t view) {
-    assert(view < _views.size());
-    _drawn = view;
-    return _views[view];
+const CulledInstances& SceneViews::BeginDrawing(const std::size_t view, const CulledPart part) {
+    _drawn = {view, part};
+    return _find(view, part);
 }
 
 #pragma endregion
 
 #pragma region Getters
 
-const CulledView& SceneViews::GetDrawn() const {
+const CulledInstances& SceneViews::GetDrawn() const {
     assert(_drawn && "BindForDrawing() comes after the last Cull()");
-    return _views[*_drawn];
+    return _find(_drawn->first, _drawn->second);
 }
 
 const CulledView* SceneViews::Find(const std::size_t view) const {
@@ -56,8 +55,15 @@ const CulledView* SceneViews::Find(const std::size_t view) const {
 #pragma endregion
 
 void SceneViews::_makeUpTo(const std::size_t view) {
+    const auto makeInstances{[this] {
+        return CulledInstances{.Commands = GpuBuffer{_device, GpuBufferUsage::Storage | GpuBufferUsage::Indirect}, .Instances = GpuBuffer{_device, GpuBufferUsage::Storage}};
+    }};
     while (_views.size() <= view) {
-        _views.push_back({.Commands = GpuBuffer{_device, GpuBufferUsage::Storage | GpuBufferUsage::Indirect},
-                          .VisibleInstances = GpuBuffer{_device, GpuBufferUsage::Storage}});
+        _views.push_back({.Visible = makeInstances(), .Late = makeInstances(), .Visibility = GpuBuffer{_device, GpuBufferUsage::Storage}});
     }
+}
+
+const CulledInstances& SceneViews::_find(const std::size_t view, const CulledPart part) const {
+    assert(view < _views.size());
+    return part == CulledPart::Late ? _views[view].Late : _views[view].Visible;
 }

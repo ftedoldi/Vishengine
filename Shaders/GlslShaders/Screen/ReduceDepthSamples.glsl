@@ -2,7 +2,7 @@
 #include "../Common/SceneConstants.h"
 #include "DepthReduction.glsl"
 
-// Makes the first level of a DepthPyramid from the depths of a scene, which have several samples in each texel.
+// Makes the first level of a pyramid of DepthPyramids from the depths of a scene, which have several samples in each texel.
 
 layout (binding = DepthPyramidSourceBinding) uniform sampler2DMS Source;
 

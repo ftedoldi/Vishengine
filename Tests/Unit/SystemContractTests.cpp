@@ -48,6 +48,7 @@ const std::map<std::string, Access>& KnownHelpers() {
         {"RenderPasses::GetCullingFrustum", {{"View", "ViewTransform", "Projection"}, {}}},
         {"VE::DebugPasses::GetShownCullingFrustum", {{"DebugView", "ViewTransform", "Projection"}, {}}},
         {"RenderPasses::CullAndBind", {{"View", "ViewTransform", "Projection", "GpuScene"}, {}}},
+        {"RenderPasses::DrawVisibleDepths", {{"View", "ViewTransform", "Projection", "GpuScene", "CullingSettings"}, {}}},
         {"RenderPasses::IsViewpoint", {{"ViewTransform", "Projection"}, {}}},
         {"Set",
          {{"PointLight", "LightCone", "DirectionalLight", "WorldTransform", "ShadowCascade", "View", "ViewTransform", "Projection", "Framebuffer"},

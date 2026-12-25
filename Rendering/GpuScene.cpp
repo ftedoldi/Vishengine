@@ -6,10 +6,12 @@
 #include "Components/Transforms/WorldTransform.h"
 #include "DataStructures/Plane.h"
 #include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuSampler.h"
 #include "Rendering/HiddenLayers.h"
 #include "Rendering/SceneData.h"
 #include "Resources/InstancedMeshes.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
+#include "Shaders/GlslShaders/Common/SceneConstants.h"
 
 #include <algorithm>
 #include <array>
@@ -26,9 +28,16 @@ struct CullConstants {
     std::array<glm::vec4, 6> Planes{};
     uint32_t InstanceCount{};
     uint32_t LayerBit{};
+    uint32_t Phase{};
 };
 
-static_assert(sizeof(CullConstants) == 104 && offsetof(CullConstants, InstanceCount) == 96 && offsetof(CullConstants, LayerBit) == 100);
+static_assert(sizeof(CullConstants) == 108 && offsetof(CullConstants, InstanceCount) == 96 && offsetof(CullConstants, Phase) == 104);
+
+// Makes room for some instances of each drawable, or for all of them.
+void Reserve(CulledInstances& culled, const uint32_t commandCount, const uint32_t instanceCount) {
+    culled.Commands.Reserve(commandCount * sizeof(DrawCommand));
+    culled.Instances.Reserve(instanceCount * sizeof(uint32_t));
+}
 
 }
 
@@ -91,33 +100,45 @@ std::size_t GpuScene::AcquireView() {
 }
 
 void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const RenderLayer layer, const GpuPipeline& cullingPipeline) {
-    auto& [viewCommands, visibleInstances, layerBit]{_views.BeginCulling(view, layer)};
+    auto& culled{_views.BeginCulling(view, layer)};
     if (GetCommandCount() == 0) {
         return;
     }
-    const std::size_t commandBytes{GetCommandCount() * sizeof(DrawCommand)};
-    viewCommands.Reserve(commandBytes);
-    visibleInstances.Reserve(GetInstanceCount() * sizeof(uint32_t));
-
-    // The previous frame may still be using the buffers of the view: the commands wait for it by themselves.
-    auto& commands{_device.GetCommands()};
-    commands.Copy(_drawList.GetCommandTemplateBuffer(), 0, viewCommands, 0, commandBytes);
-
-    commands.Use(cullingPipeline);
-    CullConstants constants{.InstanceCount = GetInstanceCount(), .LayerBit = layerBit};
-    std::ranges::transform(frustum.Planes, constants.Planes.begin(), [](const Plane& plane) { return glm::vec4{plane.Normal, plane.Distance}; });
-    commands.SetPushConstants(constants);
-
-    commands.BindStorageBuffer(VE::Bindings::SceneInstanceBinding, _instances.GetBuffer());
-    commands.BindStorageBuffer(VE::Bindings::SceneVisibleInstanceBinding, visibleInstances);
-    commands.BindStorageBuffer(VE::Bindings::SceneDrawableInfoBinding, _drawList.GetDrawableInfoBuffer());
-    commands.BindStorageBuffer(VE::Bindings::SceneMeshBoundsBinding, _meshes.GetBoundsBuffer());
-    commands.BindStorageBuffer(VE::Bindings::SceneCommandBinding, viewCommands);
-    commands.DispatchFor(GetInstanceCount());
+    Reserve(culled.Visible, GetCommandCount(), GetInstanceCount());
+    _resetCommands(culled.Visible);
+    _dispatchCulling(culled, frustum, VE::Scene::SinglePhase, cullingPipeline);
 }
 
-void GpuScene::BindForDrawing(const std::size_t view) {
-    const auto& drawn{_views.BeginDrawing(view)};
+void GpuScene::CullEarly(const std::size_t view, const Frustum& frustum, const RenderLayer layer, const GpuPipeline& cullingPipeline) {
+    auto& culled{_views.BeginCulling(view, layer)};
+    if (GetCommandCount() == 0) {
+        return;
+    }
+    Reserve(culled.Visible, GetCommandCount(), GetInstanceCount());
+    if (const auto bytes{GetInstanceCount() * sizeof(uint32_t)}; culled.Visibility.GetBytes() < bytes) {
+        // With more instances than ever nothing is known of them, nor of the others any more: the late phase finds them all.
+        culled.Visibility.Reserve(bytes);
+        _device.GetCommands().Clear(culled.Visibility, 0, culled.Visibility.GetBytes(), 0);
+    }
+    _resetCommands(culled.Visible);
+    _dispatchCulling(culled, frustum, VE::Scene::EarlyPhase, cullingPipeline);
+}
+
+void GpuScene::CullLate(const std::size_t view, const Frustum& frustum, const RenderLayer layer, const GpuImage& depthPyramid, const GpuPipeline& cullingPipeline) {
+    auto& culled{_views.BeginCulling(view, layer)};
+    if (GetCommandCount() == 0) {
+        return;
+    }
+    Reserve(culled.Late, GetCommandCount(), GetInstanceCount());
+    _resetCommands(culled.Late);
+    auto& commands{_device.GetCommands()};
+    commands.BindTexture(VE::Bindings::DepthPyramidBinding, depthPyramid, _device.GetSampler({.MinFilter = TextureFilter::Nearest, .MagFilter = TextureFilter::Nearest}));
+    _dispatchCulling(culled, frustum, VE::Scene::LatePhase, cullingPipeline);
+    commands.UnbindTexture(VE::Bindings::DepthPyramidBinding);
+}
+
+void GpuScene::BindForDrawing(const std::size_t view, const CulledPart part) {
+    const auto& drawn{_views.BeginDrawing(view, part)};
     auto& commands{_device.GetCommands()};
     // The order of VE::Mesh::VertexFormats.
     commands.BindVertexBuffer(0, _meshes.GetPositionBuffer());
@@ -125,7 +146,7 @@ void GpuScene::BindForDrawing(const std::size_t view) {
     commands.BindVertexBuffer(2, _meshes.GetNormalBuffer());
     commands.BindIndexBuffer(_meshes.GetIndexBuffer());
     commands.BindStorageBuffer(VE::Bindings::SceneInstanceBinding, _instances.GetBuffer());
-    commands.BindStorageBuffer(VE::Bindings::SceneVisibleInstanceBinding, drawn.VisibleInstances);
+    commands.BindStorageBuffer(VE::Bindings::SceneVisibleInstanceBinding, drawn.Instances);
     commands.BindStorageBuffer(VE::Bindings::SceneDrawableInfoBinding, _drawList.GetDrawableInfoBuffer());
     commands.BindStorageBuffer(VE::Bindings::SceneMaterialBinding, _drawList.GetMaterialBuffer());
 }
@@ -189,8 +210,8 @@ std::vector<entt::entity> GpuScene::ReadVisibleEntities(const std::size_t view) 
     }
     std::vector<DrawCommand> commands(GetCommandCount());
     std::vector<uint32_t> visibleInstances(GetInstanceCount());
-    culled->Commands.Read(0, commands);
-    culled->VisibleInstances.Read(0, visibleInstances);
+    culled->Visible.Commands.Read(0, commands);
+    culled->Visible.Instances.Read(0, visibleInstances);
 
     std::vector<entt::entity> entities{};
     for (const DrawCommand& command : commands) {
@@ -222,7 +243,7 @@ CullingCounts GpuScene::ReadCullingCounts(const std::size_t view) const {
         return counts;
     }
     std::vector<DrawCommand> commands(GetCommandCount());
-    culled->Commands.Read(0, commands);
+    culled->Visible.Commands.Read(0, commands);
     for (const DrawCommand& command : commands) {
         counts.KeptInstances += command.InstanceCount;
         counts.KeptTriangles += uint64_t{command.IndexCount / 3} * command.InstanceCount;
@@ -296,6 +317,29 @@ const MaterialAsset& GpuScene::_getMaterial(const DrawBatch& batch) const {
     const MaterialAsset* const material{_materials.Get(batch.Material)};
     assert(material);
     return *material;
+}
+
+void GpuScene::_resetCommands(const CulledInstances& culled) const {
+    // The previous frame may still be using the buffer: the commands wait for it by themselves.
+    _device.GetCommands().Copy(_drawList.GetCommandTemplateBuffer(), 0, culled.Commands, 0, GetCommandCount() * sizeof(DrawCommand));
+}
+
+void GpuScene::_dispatchCulling(const CulledView& view, const Frustum& frustum, const uint32_t phase, const GpuPipeline& cullingPipeline) const {
+    auto& commands{_device.GetCommands()};
+    commands.Use(cullingPipeline);
+    CullConstants constants{.InstanceCount = GetInstanceCount(), .LayerBit = view.LayerBit, .Phase = phase};
+    std::ranges::transform(frustum.Planes, constants.Planes.begin(), [](const Plane& plane) { return glm::vec4{plane.Normal, plane.Distance}; });
+    commands.SetPushConstants(constants);
+
+    commands.BindStorageBuffer(VE::Bindings::SceneInstanceBinding, _instances.GetBuffer());
+    commands.BindStorageBuffer(VE::Bindings::SceneDrawableInfoBinding, _drawList.GetDrawableInfoBuffer());
+    commands.BindStorageBuffer(VE::Bindings::SceneMeshBoundsBinding, _meshes.GetBoundsBuffer());
+    commands.BindStorageBuffer(VE::Bindings::SceneVisibleInstanceBinding, view.Visible.Instances);
+    commands.BindStorageBuffer(VE::Bindings::SceneCommandBinding, view.Visible.Commands);
+    commands.BindStorageBuffer(VE::Bindings::SceneVisibilityBinding, view.Visibility);
+    commands.BindStorageBuffer(VE::Bindings::SceneLateInstanceBinding, view.Late.Instances);
+    commands.BindStorageBuffer(VE::Bindings::SceneLateCommandBinding, view.Late.Commands);
+    commands.DispatchFor(GetInstanceCount());
 }
 
 void GpuScene::_drawCommands(const uint32_t firstCommand, const uint32_t commandCount, const bool areTwoSided) const {

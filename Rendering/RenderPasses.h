@@ -6,7 +6,9 @@
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
 #include "Platform/Gpu/Framebuffer.h"
+#include "Platform/Gpu/GpuImage.h"
 #include "Rendering/RenderContext.h"
+#include "Rendering/SceneViews.h"
 
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
@@ -90,7 +92,30 @@ void ForEach(const entt::registry& registry, const RenderContext& context, Rende
 void CullAndBind(const entt::registry& registry, RenderContext& context, const View& view, RenderLayer layer);
 
 /**
- * \brief Makes the next draws be of what CullAndBind() found in this frame for a view.
+ * \brief Tells whether what is hidden behind something else is worth finding.
+ * \param registry The registry of the scene, with a CullingSettings or without one.
+ * \param context What the rendering systems share. Its scene is up to date.
+ * \return Whether DrawVisibleDepths() looks for it.
+ */
+[[nodiscard]] bool FindsHidden(const entt::registry& registry, const RenderContext& context);
+
+/**
+ * \brief Draws the depths of what a layer shows in a view, without what is hidden behind the rest: first what was visible in the
+ *  last frame, then what those depths do not hide. See "What is hidden" in Docs/Rendering.md.
+ * \tparam DrawDepths A callable without parameters.
+ * \param registry The registry of the scene.
+ * \param context What the rendering systems share. Its scene is up to date, and its camera is the one of the view.
+ * \param view The view. Its viewpoint is one: see IsViewpoint().
+ * \param layer The layer that is drawn. What is hidden in it, by a HiddenInLayers, is left out.
+ * \param depth The image of depths of the render target, which is bound, with nothing drawn on it.
+ * \param drawDepths Draws the depths of the instances that are bound. It is called once or twice.
+ */
+template<std::invocable DrawDepths>
+void DrawVisibleDepths(const entt::registry& registry, RenderContext& context, const View& view, RenderLayer layer, const GpuImage& depth, const DrawDepths& drawDepths);
+
+/**
+ * \brief Makes the next draws be of what was found in this frame for a view, by CullAndBind() or by
+ *  DrawVisibleDepths().
  * \param context What the rendering systems share.
  * \param view The view.
  */
@@ -112,4 +137,24 @@ void RenderPasses::ForEach(const entt::registry& registry, const RenderContext& 
                            .ProjectionMatrix = registry.get<const Projection>(view.Viewpoint).Matrix});
         }
     }
+}
+
+template<std::invocable DrawDepths>
+void RenderPasses::DrawVisibleDepths(const entt::registry& registry, RenderContext& context, const View& view, const RenderLayer layer, const GpuImage& depth,
+                                     const DrawDepths& drawDepths) {
+    if (!FindsHidden(registry, context)) {
+        CullAndBind(registry, context, view, layer);
+        drawDepths();
+        return;
+    }
+    auto& scene{context.Scene};
+    const auto number{scene.PrepareView(view.Output)};
+    const auto frustum{GetCullingFrustum(registry, view)};
+    scene.CullEarly(number, frustum, layer, context.Pipelines.Culling);
+    scene.BindForDrawing(number);
+    drawDepths();
+
+    scene.CullLate(number, frustum, layer, context.Pyramids.Build(depth, context.Pipelines), context.Pipelines.Culling);
+    scene.BindForDrawing(number, CulledPart::Late);
+    drawDepths();
 }

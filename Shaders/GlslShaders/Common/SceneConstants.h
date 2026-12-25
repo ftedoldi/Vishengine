@@ -18,6 +18,21 @@ namespace VE::Scene {
 constexpr uint32_t NoCommand = 0xFFFFFFFFu;
 
 /**
+ * \brief The culling of a view that is done once: by the frustum alone.
+ */
+constexpr uint32_t SinglePhase = 0u;
+
+/**
+ * \brief The first of two: what was visible in the last frame, and is in the frustum.
+ */
+constexpr uint32_t EarlyPhase = 1u;
+
+/**
+ * \brief The second of two: everything in the frustum that the depths of the first do not hide.
+ */
+constexpr uint32_t LatePhase = 2u;
+
+/**
  * \brief How many directional lights shine at the most. The one that casts the shadows always does; which of the others
  *  are left out is not said.
  */

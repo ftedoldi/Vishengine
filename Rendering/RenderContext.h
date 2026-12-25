@@ -3,6 +3,7 @@
 #include "AssetStores/AssetLibrary.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "CameraBuffer.h"
+#include "DepthPyramids.h"
 #include "FramebufferStore.h"
 #include "GpuScene.h"
 #include "PipelineSet.h"
@@ -22,4 +23,6 @@ struct RenderContext {
     CameraBuffer Camera;
 
     SceneTargets Targets;
+
+    DepthPyramids Pyramids;
 };

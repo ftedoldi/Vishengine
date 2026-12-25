@@ -8,6 +8,7 @@
 #include "DataStructures/Frustum.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuImage.h"
 #include "Platform/Gpu/GpuPipeline.h"
 #include "Rendering/CullingCounts.h"
 #include "Rendering/SceneInstancedMeshes.h"
@@ -81,10 +82,32 @@ public:
     void Cull(std::size_t view, const Frustum& frustum, RenderLayer layer, const GpuPipeline& cullingPipeline);
 
     /**
-     * \brief Makes the next draws be of what the last Cull() of a view found, until the next Cull() of any view.
-     * \param view The number of a view that has been culled.
+     * \brief Finds what of a layer was visible in the last frame of a view and is still in its frustum: the first of two
+     *  phases. No view is bound for drawing any more.
+     * \param view The number of the view, which was given by PrepareView().
+     * \param frustum The frustum to look in, in the world.
+     * \param layer The layer that the view is drawn for.
+     * \param cullingPipeline The pipeline that finds it: PipelineSet::Culling.
      */
-    void BindForDrawing(std::size_t view);
+    void CullEarly(std::size_t view, const Frustum& frustum, RenderLayer layer, const GpuPipeline& cullingPipeline);
+
+    /**
+     * \brief Finds what else of a layer is visible, now that the depths of the first phase are drawn: the second of two. The
+     *  camera that is set (CameraBuffer) is the one of the view.
+     * \param view The number of the view, after CullEarly().
+     * \param frustum The same frustum.
+     * \param layer The same layer.
+     * \param depthPyramid The pyramid of the depths of the view: see DepthPyramids.
+     * \param cullingPipeline The pipeline that finds it: PipelineSet::Culling.
+     */
+    void CullLate(std::size_t view, const Frustum& frustum, RenderLayer layer, const GpuImage& depthPyramid, const GpuPipeline& cullingPipeline);
+
+    /**
+     * \brief Makes the next draws be of what the last culling of a view found, until the next culling of any view.
+     * \param view The number of a view that has been culled.
+     * \param part All of it, or only what the late phase found.
+     */
+    void BindForDrawing(std::size_t view, CulledPart part = CulledPart::Visible);
 
     /**
      * \brief Draws all of the view that is bound, with the pipeline in use, a batch after the other.
@@ -199,6 +222,12 @@ private:
 
     template<std::invocable<const MaterialAsset&> BindTextures>
     void _drawBatch(const DrawBatch& batch, const BindTextures& bindTextures) const;
+
+    // The commands of a view with no instances: the culling counts them.
+    void _resetCommands(const CulledInstances& culled) const;
+
+    // Runs the culling shader on every instance, with the buffers of a view.
+    void _dispatchCulling(const CulledView& view, const Frustum& frustum, uint32_t phase, const GpuPipeline& cullingPipeline) const;
 
     // Draws commands of the view that is bound: the front of their triangles, or both sides.
     void _drawCommands(uint32_t firstCommand, uint32_t commandCount, bool areTwoSided) const;

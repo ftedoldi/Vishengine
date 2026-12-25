@@ -71,12 +71,12 @@ struct PipelineSet {
     GpuPipeline Culling;
 
     /**
-     * \brief For DepthPyramid: a level from the one before, or from depths with one sample.
+     * \brief For DepthPyramids: a level from the one before, or from depths with one sample.
      */
     GpuPipeline ReduceDepth;
 
     /**
-     * \brief For DepthPyramid: the first level from the depths of a scene.
+     * \brief For DepthPyramids: the first level from the depths of a scene.
      */
     GpuPipeline ReduceDepthSamples;
 

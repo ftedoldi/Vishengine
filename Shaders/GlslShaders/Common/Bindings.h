@@ -192,6 +192,21 @@ const int SceneMaterialBinding = 4;
 const int SceneMeshBoundsBinding = 5;
 
 /**
+ * \brief Which instances were visible in the last frame of a view.
+ */
+const int SceneVisibilityBinding = 6;
+
+/**
+ * \brief The draw commands of what only the late phase of the culling found.
+ */
+const int SceneLateCommandBinding = 7;
+
+/**
+ * \brief Which instances of each drawable they draw.
+ */
+const int SceneLateInstanceBinding = 8;
+
+/**
  * \brief Where the instances that are no entities are. It shares its number with the visible instances, which the shader
  *  that writes them does not read.
  */
@@ -245,9 +260,14 @@ const int SceneColorBinding = TextureDiffuseBinding;
 const int ViewDepthBinding = TextureDiffuseBinding;
 
 /**
- * \brief The depths that a level of a DepthPyramid is made from. They share their number with the colors of a material.
+ * \brief The depths that a level of a pyramid of DepthPyramids is made from. They share their number with the colors of a material.
  */
 const int DepthPyramidSourceBinding = TextureDiffuseBinding;
+
+/**
+ * \brief A whole pyramid, which the culling reads. It shares its number with the colors of a material.
+ */
+const int DepthPyramidBinding = TextureDiffuseBinding;
 
 /**
  * \brief The color of the blended surfaces of a view, added up. It shares its number with the colors of a material.
@@ -291,7 +311,7 @@ const int ThirdShadowMapBinding = 18;
 const int FourthShadowMapBinding = 19;
 
 /**
- * \brief The level of a DepthPyramid that is made. From here on, the images that a compute shader writes.
+ * \brief The level of a pyramid of DepthPyramids that is made. From here on, the images that a compute shader writes.
  */
 const int DepthPyramidLevelBinding = 20;
 

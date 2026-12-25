@@ -9,13 +9,15 @@
 void DepthPrepassSystem::Update(const entt::registry& registry, RenderContext& context) {
     RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const RenderPasses::DrawnView& drawn) {
         auto& commands{context.Device.GetCommands()};
-        RenderPasses::CullAndBind(registry, context, drawn.View, RenderLayer::SceneMeshes);
-        context.Targets.Prepare(drawn.View.Output, drawn.Output).BindPrepass();
+        const auto& target{context.Targets.Prepare(drawn.View.Output, drawn.Output)};
+        target.BindPrepass();
         context.Camera.Set(drawn.ViewTransform, drawn.ProjectionMatrix);
 
-        commands.Use(context.Pipelines.DepthPrepass);
-        context.Scene.DrawOpaqueWithoutMaterials();
-        commands.Use(context.Pipelines.DepthPrepassMasked);
-        context.Scene.DrawBatches(AlphaMode::Mask, [&](const MaterialAsset& material) { VE::MaterialTextures::BindDiffuse(commands, material, context.Assets.Textures); });
+        RenderPasses::DrawVisibleDepths(registry, context, drawn.View, RenderLayer::SceneMeshes, target.GetDepth(), [&] {
+            commands.Use(context.Pipelines.DepthPrepass);
+            context.Scene.DrawOpaqueWithoutMaterials();
+            commands.Use(context.Pipelines.DepthPrepassMasked);
+            context.Scene.DrawBatches(AlphaMode::Mask, [&](const MaterialAsset& material) { VE::MaterialTextures::BindDiffuse(commands, material, context.Assets.Textures); });
+        });
     });
 }
