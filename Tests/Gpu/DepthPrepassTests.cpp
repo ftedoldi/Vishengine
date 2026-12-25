@@ -98,8 +98,12 @@ TEST_F(DepthPrepassTest, TheInstancesWithoutAnEntityAreLitToo) {
     AddWall(20.f);
     const auto sphere{MakeDrawable(MeshShapes::MakeSphere(1.f, 16, 8), Green)};
     std::vector<glm::vec3> positions{};
-    for (int i{0}; i < 200; ++i) {
-        positions.push_back(_camera.Position + _camera.Rotation * glm::vec3{-4.f + 0.41f * static_cast<float>(i % 20), -4.f + 0.83f * static_cast<float>(i / 20), -5.f - 0.013f * static_cast<float>(i)});
+    for (int row{0}; row < 10; ++row) {
+        for (int column{0}; column < 20; ++column) {
+            const auto x{static_cast<float>(column)};
+            const auto y{static_cast<float>(row)};
+            positions.push_back(_camera.Position + _camera.Rotation * glm::vec3{-4.f + 0.41f * x, -4.f + 0.83f * y, -5.f - 0.013f * (20.f * y + x)});
+        }
     }
     auto& instanced{Registry.ctx().emplace<InstancedMeshes>()};
     instanced.Positions = positions;
