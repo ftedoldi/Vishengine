@@ -7,6 +7,7 @@
 #include "Debug/Components/DebugView.h"
 #include "Debug/Draw/DebugLines.h"
 #include "Rendering/CullingCounts.h"
+#include "Resources/CullingSettings.h"
 #include "Resources/FrameTime.h"
 #include "Resources/ImageSettings.h"
 #include "Support/GpuTest.h"
@@ -91,6 +92,31 @@ TEST_F(CullingDebugViewTest, CountsWhatTheEditorCameraKeeps) {
     EXPECT_EQ(counts->KeptInstances, 1u);
     EXPECT_EQ(counts->Triangles, 6u);
     EXPECT_EQ(counts->KeptTriangles, 2u);
+}
+
+TEST_F(CullingDebugViewTest, WhatTheEditorCameraDoesNotSeeForAWallIsRed) {
+    // Out of sight: with few instances nobody looks for the ones that are hidden.
+    const auto filler{MakeQuadMesh(White)};
+    for (int i{0}; i < 1100; ++i) {
+        AddInstance(filler, Transform{{0.f, 0.f, 1000.f}});
+    }
+    AddQuad(White, {0.f, 0.f, -5.f}, 3.f);
+    AddQuad(White, {0.f, 0.f, -10.f}, 3.f);
+    // Between the two, it sees the second one.
+    AddDebugCamera({0.f, 0.f, -7.f});
+    for (int frame{0}; frame < 3; ++frame) {
+        Render(DebugOutput);
+    }
+    const auto hidden{Render(DebugOutput)};
+    EXPECT_GT(hidden.Count(IsCulledColor), 100);
+    EXPECT_EQ(hidden.Count(IsKeptColor), 0);
+    EXPECT_EQ(Registry.ctx().get<const CullingCounts>().KeptInstances, 1u) << "the wall";
+
+    Registry.ctx().emplace<CullingSettings>().Occlusion = false;
+    const auto all{Render(DebugOutput)};
+    EXPECT_GT(all.Count(IsKeptColor), 100);
+    EXPECT_EQ(all.Count(IsCulledColor), 0);
+    EXPECT_EQ(Registry.ctx().get<const CullingCounts>().KeptInstances, 2u);
 }
 
 TEST_F(CullingDebugViewTest, TheViewCanBeOnAnotherEntity) {

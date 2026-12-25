@@ -62,9 +62,14 @@ void DebugPassSystem::Update(entt::registry& registry, RenderContext& context) {
 void DebugPassSystem::_drawCullingOverlay(entt::registry& registry, RenderContext& context, const RenderPasses::DrawnView& drawn) {
     context.Camera.Set(drawn.ViewTransform, drawn.ProjectionMatrix);
     _cullingOverlay.BeginMask(drawn.Output.GetSize());
-    // The ones that the shown frustum keeps, then every mesh that the view shows: at the same depth the first stays.
+    // The ones that the shown view keeps, then every mesh that the view shows: at the same depth the first stays.
     const auto keptView{context.Scene.AcquireView()};
-    context.Scene.Cull(keptView, VE::DebugPasses::GetShownCullingFrustum(registry, drawn.Entity, drawn.View), RenderLayer::Culling, context.Pipelines.Culling);
+    const auto shownFrustum{VE::DebugPasses::GetShownCullingFrustum(registry, drawn.Entity, drawn.View)};
+    if (const auto* const shown{VE::DebugPasses::FindShownView(registry, drawn.Entity, drawn.View)}) {
+        context.Scene.CullAsShown(keptView, context.Scene.PrepareView(shown->Output), shownFrustum, RenderLayer::Culling, context.Pipelines.Culling);
+    } else {
+        context.Scene.Cull(keptView, shownFrustum, RenderLayer::Culling, context.Pipelines.Culling);
+    }
     context.Scene.BindForDrawing(keptView);
     _cullingOverlay.AddToMask(context, VE::Culling::KeptColor);
     const auto shownView{context.Scene.AcquireView()};

@@ -12,7 +12,7 @@
 
 /**
  * \brief Draws over the views that ask for it what helps to debug: the debug lines, the particles, and the meshes
- *  colored by whether the frustum that is shown keeps them.
+ *  colored by whether the view that is shown draws them.
  */
 // reads: View, DebugView, ViewTransform, Projection, GpuScene (GPU), FrameTime (resource), ParticleLines (resource)
 // writes: Framebuffer (GPU), DebugLines (resource), CullingCounts (resource)

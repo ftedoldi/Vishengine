@@ -106,7 +106,8 @@ void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Render
     }
     Reserve(culled.Visible, GetCommandCount(), GetInstanceCount());
     _resetCommands(culled.Visible);
-    _dispatchCulling(culled, frustum, VE::Scene::SinglePhase, cullingPipeline);
+    culled.KnowsHidden = false;
+    _dispatchCulling(culled, culled.Visibility, frustum, VE::Scene::SinglePhase, cullingPipeline);
 }
 
 void GpuScene::CullEarly(const std::size_t view, const Frustum& frustum, const RenderLayer layer, const GpuPipeline& cullingPipeline) {
@@ -121,7 +122,7 @@ void GpuScene::CullEarly(const std::size_t view, const Frustum& frustum, const R
         _device.GetCommands().Clear(culled.Visibility, 0, culled.Visibility.GetBytes(), 0);
     }
     _resetCommands(culled.Visible);
-    _dispatchCulling(culled, frustum, VE::Scene::EarlyPhase, cullingPipeline);
+    _dispatchCulling(culled, culled.Visibility, frustum, VE::Scene::EarlyPhase, cullingPipeline);
 }
 
 void GpuScene::CullLate(const std::size_t view, const Frustum& frustum, const RenderLayer layer, const GpuImage& depthPyramid, const GpuPipeline& cullingPipeline) {
@@ -133,8 +134,22 @@ void GpuScene::CullLate(const std::size_t view, const Frustum& frustum, const Re
     _resetCommands(culled.Late);
     auto& commands{_device.GetCommands()};
     commands.BindTexture(VE::Bindings::DepthPyramidBinding, depthPyramid, _device.GetSampler({.MinFilter = TextureFilter::Nearest, .MagFilter = TextureFilter::Nearest}));
-    _dispatchCulling(culled, frustum, VE::Scene::LatePhase, cullingPipeline);
+    culled.KnowsHidden = true;
+    _dispatchCulling(culled, culled.Visibility, frustum, VE::Scene::LatePhase, cullingPipeline);
     commands.UnbindTexture(VE::Bindings::DepthPyramidBinding);
+}
+
+void GpuScene::CullAsShown(const std::size_t view, const std::size_t shownView, const Frustum& frustum, const RenderLayer layer, const GpuPipeline& cullingPipeline) {
+    auto& culled{_views.BeginCulling(view, layer)};
+    const auto* const shown{_views.Find(shownView)};
+    if (GetCommandCount() == 0 || !shown || !shown->KnowsHidden) {
+        Cull(view, frustum, layer, cullingPipeline);
+        return;
+    }
+    Reserve(culled.Visible, GetCommandCount(), GetInstanceCount());
+    _resetCommands(culled.Visible);
+    // As the early phase of that view would, now that its late one is done.
+    _dispatchCulling(culled, shown->Visibility, frustum, VE::Scene::EarlyPhase, cullingPipeline);
 }
 
 void GpuScene::BindForDrawing(const std::size_t view, const CulledPart part) {
@@ -324,7 +339,8 @@ void GpuScene::_resetCommands(const CulledInstances& culled) const {
     _device.GetCommands().Copy(_drawList.GetCommandTemplateBuffer(), 0, culled.Commands, 0, GetCommandCount() * sizeof(DrawCommand));
 }
 
-void GpuScene::_dispatchCulling(const CulledView& view, const Frustum& frustum, const uint32_t phase, const GpuPipeline& cullingPipeline) const {
+void GpuScene::_dispatchCulling(const CulledView& view, const GpuBuffer& visibility, const Frustum& frustum, const uint32_t phase,
+                                const GpuPipeline& cullingPipeline) const {
     auto& commands{_device.GetCommands()};
     commands.Use(cullingPipeline);
     CullConstants constants{.InstanceCount = GetInstanceCount(), .LayerBit = view.LayerBit, .Phase = phase};
@@ -336,7 +352,7 @@ void GpuScene::_dispatchCulling(const CulledView& view, const Frustum& frustum, 
     commands.BindStorageBuffer(VE::Bindings::SceneMeshBoundsBinding, _meshes.GetBoundsBuffer());
     commands.BindStorageBuffer(VE::Bindings::SceneVisibleInstanceBinding, view.Visible.Instances);
     commands.BindStorageBuffer(VE::Bindings::SceneCommandBinding, view.Visible.Commands);
-    commands.BindStorageBuffer(VE::Bindings::SceneVisibilityBinding, view.Visibility);
+    commands.BindStorageBuffer(VE::Bindings::SceneVisibilityBinding, visibility);
     commands.BindStorageBuffer(VE::Bindings::SceneLateInstanceBinding, view.Late.Instances);
     commands.BindStorageBuffer(VE::Bindings::SceneLateCommandBinding, view.Late.Commands);
     commands.DispatchFor(GetInstanceCount());

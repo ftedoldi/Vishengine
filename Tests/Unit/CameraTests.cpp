@@ -231,6 +231,22 @@ TEST_F(CullingFrustumTest, TheShownOneIsTheOneOfTheDebugView) {
     EXPECT_TRUE(isShown({0.f, 0.f, -10.f})) << "the one of the viewpoint";
 }
 
+TEST_F(CullingFrustumTest, TheShownViewDrawsTheSceneFromTheShownViewpoint) {
+    SetUpCamera(Transform{{100.f, 0.f, 0.f}});
+    const auto shown{Entity};
+    SetUpCamera(Transform{});
+    const auto debugEntity{Registry.create()};
+    Registry.emplace<DebugView>(debugEntity, DebugView{.ShownCullingViewpoint = shown});
+    EXPECT_EQ(VE::DebugPasses::FindShownView(Registry, debugEntity, SeenView), nullptr) << "nobody draws from there";
+    Registry.emplace<View>(Registry.create()).Viewpoint = shown;
+    EXPECT_EQ(VE::DebugPasses::FindShownView(Registry, debugEntity, SeenView), nullptr) << "not the scene";
+    auto& view{Registry.emplace<View>(Registry.create())};
+    view.Viewpoint = shown;
+    view.Layers.Add(RenderLayer::SceneMeshes);
+    EXPECT_EQ(VE::DebugPasses::FindShownView(Registry, debugEntity, SeenView), &Registry.get<const View>(Registry.view<View>().front()))
+        << "the last one made is the first that is found";
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // CameraProjectionSystem
 // ---------------------------------------------------------------------------------------------------------------------

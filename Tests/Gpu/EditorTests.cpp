@@ -43,6 +43,7 @@
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Rendering/RenderFormats.h"
 #include "Platform/Gpu/VulkanTypes.h"
+#include "Resources/CullingSettings.h"
 #include "Resources/SimulationSettings.h"
 #include "Resources/ViewportSizes.h"
 #include "Systems/DestroyDeadSystem.h"
@@ -607,6 +608,14 @@ TEST_F(CullingPanelTest, AnnouncesItsSize) {
     Start();
     EXPECT_FLOAT_EQ(static_cast<float>(ViewportSize(DebugOutput).x), ImGuiHarness::FindWindow("Culling Debug View")->Size.x);
     EXPECT_GT(ViewportSize(DebugOutput).y, 100);
+}
+
+TEST_F(CullingPanelTest, SwitchesTheSearchForWhatIsHidden) {
+    Panel->IsVisible = true;
+    Start();
+    EXPECT_TRUE(Registry.ctx().get<const CullingSettings>().Occlusion);
+    Gui.Activate(ImGuiPath{ImGuiHarness::FindWindow("Culling Debug View")}.Str("Leave out what is hidden"));
+    EXPECT_FALSE(Registry.ctx().get<const CullingSettings>().Occlusion);
 }
 
 TEST_F(CullingPanelTest, DestroysTheDebugCameraWhenHidden) {

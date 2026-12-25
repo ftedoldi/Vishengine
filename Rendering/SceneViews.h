@@ -52,6 +52,11 @@ struct CulledView {
      * \brief The bit of the layer that the view was culled for, 0 before that.
      */
     uint32_t LayerBit{0};
+
+    /**
+     * \brief Whether the last culling looked for what is hidden, in two phases: Visibility is of it.
+     */
+    bool KnowsHidden{false};
 };
 
 /**

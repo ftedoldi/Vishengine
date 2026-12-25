@@ -177,8 +177,9 @@ reads it and draws. To see something new, publish it, then draw it from there.
 - **Lines** (`DebugLines`): anybody adds a line with a color and a duration, and forgets it. `DebugShowFlags` says which
   of the engine's are made: the physics, the ray of a click.
 - **Culling view** (`CullingOverlay`): the scene from a second camera, with a green halo around the meshes that the
-  first camera draws and a red one around the ones that it leaves out. The colors come from the real culling, run again
-  for that camera, not from another test.
+  first camera draws and a red one around the ones that it leaves out, because they are out of its view or hidden. The colors
+  come from what the culling of that camera found in the frame, not from another test. A switch in its panel draws the hidden ones
+  too.
 
 A view shows them only if its layers say so (`RenderLayer::DebugLines`, `RenderLayer::Culling`).
 

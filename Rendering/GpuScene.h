@@ -103,6 +103,17 @@ public:
     void CullLate(std::size_t view, const Frustum& frustum, RenderLayer layer, const GpuImage& depthPyramid, const GpuPipeline& cullingPipeline);
 
     /**
+     * \brief Finds what of a layer another view shows, as its last culling found: to look at it from somewhere else. No view
+     *  is bound for drawing any more.
+     * \param view The number of the view that gets it.
+     * \param shownView The number of the view that is looked at.
+     * \param frustum The frustum of the view that is looked at, in the world.
+     * \param layer The layer. What is hidden in it, by a HiddenInLayers, is left out.
+     * \param cullingPipeline The pipeline that finds it: PipelineSet::Culling.
+     */
+    void CullAsShown(std::size_t view, std::size_t shownView, const Frustum& frustum, RenderLayer layer, const GpuPipeline& cullingPipeline);
+
+    /**
      * \brief Makes the next draws be of what the last culling of a view found, until the next culling of any view.
      * \param view The number of a view that has been culled.
      * \param part All of it, or only what the late phase found.
@@ -226,8 +237,8 @@ private:
     // The commands of a view with no instances: the culling counts them.
     void _resetCommands(const CulledInstances& culled) const;
 
-    // Runs the culling shader on every instance, with the buffers of a view.
-    void _dispatchCulling(const CulledView& view, const Frustum& frustum, uint32_t phase, const GpuPipeline& cullingPipeline) const;
+    // Runs the culling shader on every instance, with the buffers of a view. visibility: what was visible, of that view or of another.
+    void _dispatchCulling(const CulledView& view, const GpuBuffer& visibility, const Frustum& frustum, uint32_t phase, const GpuPipeline& cullingPipeline) const;
 
     // Draws commands of the view that is bound: the front of their triangles, or both sides.
     void _drawCommands(uint32_t firstCommand, uint32_t commandCount, bool areTwoSided) const;

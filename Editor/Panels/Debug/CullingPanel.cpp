@@ -13,6 +13,7 @@
 #include "Editor/Components/EditorCameraTag.h"
 #include "Editor/UI/EditorTheme.h"
 #include "Rendering/CullingCounts.h"
+#include "Resources/CullingSettings.h"
 #include "Resources/ViewportSizes.h"
 
 #include <algorithm>
@@ -52,7 +53,7 @@ double ToPercent(const uint64_t part, const uint64_t total) {
 // The colors, then what the culling discarded: counts is null before the first culling.
 std::vector<LegendLine> MakeLegend(const CullingCounts* const counts) {
     std::vector<LegendLine> lines{{ToColor(VE::Culling::KeptColor), "Drawn by the editor camera"},
-                                  {ToColor(VE::Culling::CulledColor), "Culled by the editor camera"}};
+                                  {ToColor(VE::Culling::CulledColor), "Left out: out of its view, or hidden"}};
     if (!counts) {
         return lines;
     }
@@ -71,7 +72,8 @@ std::vector<LegendLine> MakeLegend(const CullingCounts* const counts) {
     return lines;
 }
 
-void DrawLegend(const ImVec2 position, const std::span<const LegendLine> lines) {
+// It gives where the legend ends, below it.
+ImVec2 DrawLegend(const ImVec2 position, const std::span<const LegendLine> lines) {
     auto* const drawList{ImGui::GetWindowDrawList()};
     const float lineHeight{ImGui::GetTextLineHeightWithSpacing()};
     const float swatch{ImGui::GetFontSize() * 0.6f};
@@ -90,6 +92,7 @@ void DrawLegend(const ImVec2 position, const std::span<const LegendLine> lines) 
         }
         drawList->AddText(ImVec2{lineStart.x + textLeft, lineStart.y}, ImGui::GetColorU32(ImGuiCol_Text), line.Text.c_str());
     }
+    return {position.x, position.y + size.y};
 }
 
 }
@@ -126,7 +129,10 @@ void CullingPanel::OnRender(entt::dispatcher&, entt::registry& registry) {
         const auto* const framebuffer{_framebuffers->Get(_viewport)};
         ImGui::Image(_textures->Get(framebuffer->GetColorImage()), size, ImVec2{0.f, 0.f}, ImVec2{1.f, 1.f});
 
-        DrawLegend(ImVec2{position.x + 8.f, position.y + 8.f}, MakeLegend(registry.ctx().find<const CullingCounts>()));
+        const auto legendEnd{DrawLegend(ImVec2{position.x + 8.f, position.y + 8.f}, MakeLegend(registry.ctx().find<const CullingCounts>()))};
+        // To compare: the image of the editor is the same without it.
+        ImGui::SetCursorScreenPos(ImVec2{legendEnd.x, legendEnd.y + 8.f});
+        ImGui::Checkbox("Leave out what is hidden", &registry.ctx().emplace<CullingSettings>().Occlusion);
     }
 
     ImGui::End();
