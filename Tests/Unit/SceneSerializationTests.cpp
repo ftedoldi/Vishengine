@@ -427,6 +427,12 @@ TEST_F(SceneSerializationTest, AMirroredObjectComesBackTheSame) {
     EXPECT_TRUE(LogTesting::Messages(LogLevel::Warning).empty());
 }
 
+TEST_F(SceneSerializationTest, ANumberIsNotARotation) {
+    ReadEntity(R"("RelativeTransform": {"Value": {"Rotation": 90, "Scale": 2}})");
+    EXPECT_EQ(TheLoaded<RelativeTransform>().Value.Rotation, RelativeTransform{}.Value.Rotation);
+    EXPECT_EQ(TheLoaded<RelativeTransform>().Value.Scale, glm::vec3{2.f});
+}
+
 TEST_F(SceneSerializationTest, ARotationIsNormalized) {
     ReadEntity(R"("RelativeTransform": {"Value": {"Rotation": [0, 2, 0, 2]}})");
     EXPECT_ROTATION_NEAR(TheLoaded<RelativeTransform>().Value.Rotation, glm::angleAxis(glm::radians(90.f), glm::vec3(0.f, 1.f, 0.f)), 1.e-6f);

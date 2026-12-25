@@ -165,10 +165,10 @@ bool FromJson(yyjson_val* const json, glm::vec<Size, T>& vector) {
     return true;
 }
 
-// A rotation: written by hand, it may not have a length of 1. One that has it stays the same to the last bit.
+// A rotation: written by hand, it may not have a length of 1. One that has it stays the same to the last bit. One number is not a rotation.
 bool FromJson(yyjson_val* const json, glm::quat& rotation) {
     glm::vec4 numbers{};
-    if (!FromJson(json, numbers) || !(glm::length(numbers) > 0.f)) {
+    if (!yyjson_is_arr(json) || !FromJson(json, numbers) || !(glm::length(numbers) > 0.f)) {
         return false;
     }
     if (!Math::IsNearlyEqual(glm::length(numbers), 1.f)) {
