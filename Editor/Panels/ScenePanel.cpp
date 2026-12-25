@@ -29,6 +29,18 @@
 #include <cmath>
 #include <format>
 
+namespace {
+
+// The same projection with the depth that grows with the distance: ImGuizmo leaves out by it what is behind the camera.
+glm::mat4 WithGrowingDepth(glm::mat4 projection) {
+    for (int column{0}; column < 4; ++column) {
+        projection[column].z = projection[column].w - projection[column].z;
+    }
+    return projection;
+}
+
+}
+
 ScenePanel::ScenePanel(const FramebufferStore* const framebuffers, ImageTextures* const textures, const Handle<Framebuffer> viewport, EditorState& editorState)
     : _framebuffers{framebuffers}, _textures{textures}, _viewport{viewport}, _editorState{editorState} {}
 
@@ -121,7 +133,7 @@ bool ScenePanel::_drawGizmo(const ImVec2 position, const ImVec2 size, entt::regi
         return false;
     }
     const auto cameraEntity{*cameraView.begin()};
-    const auto& projectionMatrix{cameraView.get<const Projection>(cameraEntity).Matrix};
+    const auto projectionMatrix{WithGrowingDepth(cameraView.get<const Projection>(cameraEntity).Matrix)};
     const auto viewMatrix{cameraView.get<const ViewTransform>(cameraEntity).Value.ToMatrix()};
     glm::mat4 worldMatrix{registry.get<WorldTransform>(selected).Value.ToMatrix()};
 

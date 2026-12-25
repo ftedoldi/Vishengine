@@ -283,6 +283,26 @@ TEST_F(ScenePanelTest, KnowsWhenTheGizmoIsUnderTheCursor) {
     EXPECT_FALSE(PanelState().IsGizmoActive) << "there is no gizmo without a selection";
 }
 
+TEST_F(ScenePanelTest, WhatIsBehindTheCameraHasNoGizmo) {
+    MakeSelected({0.f, 0.f, 10.f});
+    Gui.Frame(3);
+    const auto center{ViewportCenter()};
+    for (const float arrow : {GizmoArrow, -GizmoArrow}) {
+        Gui.MoveMouse(ImVec2{center.x + arrow, center.y});
+        EXPECT_FALSE(PanelState().IsGizmoActive) << arrow;
+        Gui.MoveMouse(ImVec2{center.x, center.y + arrow});
+        EXPECT_FALSE(PanelState().IsGizmoActive) << arrow;
+    }
+}
+
+TEST_F(ScenePanelTest, WhatIsAsFarAsTheCameraSeesHasAGizmo) {
+    MakeSelected({0.f, 0.f, -99.5f});
+    Gui.Frame(3);
+    const auto center{ViewportCenter()};
+    Gui.MoveMouse(ImVec2{center.x + GizmoArrow, center.y});
+    EXPECT_TRUE(PanelState().IsGizmoActive);
+}
+
 TEST_F(ScenePanelTest, KnowsWhenItIsHovered) {
     HoverViewport();
     EXPECT_TRUE(IsHovered());
