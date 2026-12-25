@@ -179,7 +179,7 @@ void ParticleMeshSystem::_moveEffects(entt::registry& registry, const View& obje
             continue;
         }
         const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
-        WrittenObject object{.ParticleToVertex = world.InvertWithoutScale().ToMatrix() * originToWorld,
+        WrittenObject object{.ParticleToEntity = world.InvertWithoutScale().ToMatrix() * originToWorld,
                              .FirstParticle = first,
                              .ParticleCount = count,
                              .BaseVertex = mesh->BaseVertex,

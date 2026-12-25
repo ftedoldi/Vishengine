@@ -23,7 +23,7 @@ struct WrittenObject {
     /**
      * \brief From the space of the particles to the one of the entity, both in meters.
      */
-    glm::mat4 ParticleToVertex{1.f};
+    glm::mat4 ParticleToEntity{1.f};
 
     /**
      * \brief The place of its first particle in the buffers of the particles. The others follow.

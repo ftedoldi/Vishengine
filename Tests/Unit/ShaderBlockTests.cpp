@@ -171,7 +171,7 @@ INSTANTIATE_TEST_SUITE_P(
         BlockMember{"ParticleConstraints", "PushConstants", "FirstConstraint", 0},
         BlockMember{"ParticleConstraints", "PushConstants", "ConstraintCount", 4},
         // WrittenObject and its constants (ParticleVertexWriter.cpp).
-        BlockMember{"RopeVertices", "WrittenObject", "ParticleToVertex", 0}, BlockMember{"RopeVertices", "WrittenObject", "FirstParticle", 64},
+        BlockMember{"RopeVertices", "WrittenObject", "ParticleToEntity", 0}, BlockMember{"RopeVertices", "WrittenObject", "FirstParticle", 64},
         BlockMember{"RopeVertices", "WrittenObject", "ParticleCount", 68}, BlockMember{"RopeVertices", "WrittenObject", "Columns", 72},
         BlockMember{"RopeVertices", "WrittenObject", "BaseVertex", 76}, BlockMember{"RopeVertices", "WrittenObject", "Scale", 80},
         BlockMember{"RopeVertices", "WrittenObject", "Radius", 92},

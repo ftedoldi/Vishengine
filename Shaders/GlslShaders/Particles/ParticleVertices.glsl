@@ -7,7 +7,7 @@
 // As WrittenObject of ParticleVertexWriter.h.
 struct WrittenObject {
     // From the space of the particles to the one of the entity, both in meters.
-    mat4 ParticleToVertex;
+    mat4 ParticleToEntity;
     uint FirstParticle;
     uint ParticleCount;
     // Of a cloth: how many particles a row has.
@@ -50,7 +50,7 @@ uint Sortable(const float value) {
 vec3 FindDrawn(const uint object, const uint index) {
     const uint particle = objects[object].FirstParticle + index;
     const vec3 position = mix(previousPositions[particle].xyz, positions[particle].xyz, Alpha);
-    return (objects[object].ParticleToVertex * vec4(position, 1.0)).xyz;
+    return (objects[object].ParticleToEntity * vec4(position, 1.0)).xyz;
 }
 
 // The position and the normal are in meters: what the scale of the entity does to them is undone.
