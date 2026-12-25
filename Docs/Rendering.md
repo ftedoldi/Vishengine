@@ -38,7 +38,8 @@ draw. `ViewFactory` makes them.
 - `SceneViews`: what the culling found for each view.
 
 The vertices of all the meshes are in the same few buffers (`MeshStore`), so a batch is one call that draws many
-different meshes.
+different meshes. The box that holds each mesh is beside them. A compute shader can move the vertices of a mesh, as for the
+cloths that are effects: it does it before every pass, and writes the box too, so that the mesh is culled where it is now.
 
 For each view, `Cull` runs `CullInstances.glsl`: it tests the box of each instance against the frustum of the view, and
 writes how many instances each command draws. An entity with `HiddenInLayers` is left out of the layers that it names; a

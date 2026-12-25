@@ -10,12 +10,10 @@
 #include "Components/Physics/Rope.h"
 #include "Core/Factories/MeshNodeFactory.h"
 #include "Core/TransformUtils.h"
-#include "DataStructures/Box.h"
 #include "Math/Geometry.h"
 #include "Rendering/ParticleSurfaces.h"
 #include "Shaders/GlslShaders/Particles/RopeConstants.h"
 
-#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/vector_relational.hpp>
@@ -79,8 +77,8 @@ struct ParticleMeshSystem::DrawnObject {
 ParticleMeshSystem::ParticleMeshSystem(GpuDevice& device, MeshStore& meshes, MaterialStore& materials, const std::filesystem::path& spirvDirectory)
     : _meshes{meshes},
       _materials{materials},
-      _clothWriter{device, spirvDirectory / "ClothVertices.spv"},
-      _ropeWriter{device, spirvDirectory / "RopeVertices.spv"} {}
+      _clothWriter{device, spirvDirectory, "ClothVertices.spv"},
+      _ropeWriter{device, spirvDirectory, "RopeVertices.spv"} {}
 
 // It runs before TransformSystem, which places a new mesh with its node in the same frame. So the world transforms are not up to
 // date yet, and TransformUtils::ComputeWorldTransform() says where the entities are.
@@ -133,7 +131,7 @@ std::optional<ParticleMeshSystem::DrawnObject> ParticleMeshSystem::_findMesh(ent
         MeshNodeFactory::AddMeshes(registry, entity, _meshes, std::array{MeshNodeFactory::MeshPart{.Mesh = meshHandle, .Material = material}});
         // As it is at rest, until its vertices are moved.
         mesh = _meshes.Get(meshHandle);
-        made = &registry.emplace<ParticleMesh>(entity, meshHandle, mesh->Bounds);
+        made = &registry.emplace<ParticleMesh>(entity, meshHandle);
     }
     return DrawnObject{.Mesh = made->Mesh, .BaseVertex = mesh->BaseVertex, .VertexCount = mesh->VertexCount};
 }
@@ -183,7 +181,8 @@ void ParticleMeshSystem::_moveEffects(entt::registry& registry, const EntityView
                              .FirstParticle = first,
                              .ParticleCount = count,
                              .BaseVertex = mesh->BaseVertex,
-                             .Scale = world.Scale};
+                             .Scale = world.Scale,
+                             .MeshIndex = mesh->Mesh.Index};
         Describe(object, description);
         _effects.push_back(object);
         _effectEntities.push_back(entity);
@@ -195,20 +194,14 @@ void ParticleMeshSystem::_moveEffects(entt::registry& registry, const EntityView
     // The buffers of the meshes are asked for now: making a mesh may have changed them.
     writer.Write(_effects, _effectEntities, invocationCount,
                  {.Positions = *effects.PositionBuffer, .PreviousPositions = *effects.PreviousPositionBuffer, .Alpha = effects.Alpha},
-                 {.Positions = _meshes.GetPositionBuffer(), .Normals = _meshes.GetNormalBuffer()});
+                 {.Positions = _meshes.GetPositionBuffer(), .Normals = _meshes.GetNormalBuffer(), .MeshBounds = _meshes.GetBoundsBuffer()});
 }
 
 void ParticleMeshSystem::_takeBounds(entt::registry& registry, ParticleVertexWriter& writer) {
-    for (const auto& [entity, read] : writer.TakeBounds()) {
-        auto* const particleMesh{registry.valid(entity) ? registry.try_get<ParticleMesh>(entity) : nullptr};
-        if (!particleMesh || !_meshes.Get(particleMesh->Mesh)) {
-            continue;
+    for (const auto& [entity, bounds] : writer.TakeBounds()) {
+        if (registry.valid(entity) && registry.all_of<ParticleMesh>(entity)) {
+            // What the editor selects and frames it by.
+            registry.emplace_or_replace<BoundingBox>(entity, bounds);
         }
-        // The vertices have moved since: as far again as since the box was read the time before, if they go on that way.
-        const Box enlarged{read.Min - glm::max(particleMesh->ReadBounds.Min - read.Min, 0.f), read.Max + glm::max(read.Max - particleMesh->ReadBounds.Max, 0.f)};
-        particleMesh->ReadBounds = read;
-        _meshes.SetBounds(particleMesh->Mesh, enlarged);
-        // What the editor selects and frames it by.
-        registry.emplace_or_replace<BoundingBox>(entity, enlarged);
     }
 }

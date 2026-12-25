@@ -138,6 +138,13 @@ protected:
 
     const Box& BoundsOf(const entt::entity object) { return Assets->Meshes.Get(Registry.get<ParticleMesh>(object).Mesh)->Bounds; }
 
+    // As who culls has it.
+    Box ReadMeshBounds(const entt::entity object) {
+        std::vector<VE::Mesh::BoundsData> bounds(1);
+        Assets->Meshes.GetBoundsBuffer().Read(Registry.get<ParticleMesh>(object).Mesh.Index, bounds);
+        return Box{glm::vec3{bounds.front().Min}, glm::vec3{bounds.front().Max}};
+    }
+
     entt::registry Registry{};
     DrawnParticles& Drawn{Registry.ctx().emplace<DrawnParticles>()};
     PhysicsEffectsState& Effects{Registry.ctx().emplace<PhysicsEffectsState>()};
@@ -600,37 +607,18 @@ TEST_F(ParticleMeshSystemTest, TheBoxOfAClothOnTheGpuIsReadWhenTheGpuHasMadeIt) 
     frame();
     const Box expected{particles};
     // Written, but nothing waited for it: still the box of the flat grid the mesh was made as.
-    const Box flat{BoundsOf(cloth)};
+    const Box flat{Registry.get<BoundingBox>(cloth).Box};
     EXPECT_EQ(flat.Min.y, 0.f);
     EXPECT_EQ(flat.Max.y, 0.f);
     ASSERT_GT(expected.Max.y, 0.1f);
+    // Who culls has the right one already.
+    EXPECT_VEC3_NEAR(ReadMeshBounds(cloth).Min, expected.Min, 1e-6f);
+    EXPECT_VEC3_NEAR(ReadMeshBounds(cloth).Max, expected.Max, 1e-6f);
 
-    // Read in the next frame, and enlarged by how much it changed since the flat grid; from the one after, it is where the vertices are.
-    const auto version{Assets->Meshes.GetBoundsVersion()};
+    // Read in the next frame.
     frame();
-    EXPECT_NE(Assets->Meshes.GetBoundsVersion(), version) << "who keeps a copy of the boxes is told";
-    EXPECT_LE(BoundsOf(cloth).Min.y, expected.Min.y);
-    EXPECT_GE(BoundsOf(cloth).Max.y, expected.Max.y);
-    frame();
-    EXPECT_VEC3_NEAR(BoundsOf(cloth).Min, expected.Min, 1e-6f);
-    EXPECT_VEC3_NEAR(BoundsOf(cloth).Max, expected.Max, 1e-6f);
-    EXPECT_EQ(Registry.get<BoundingBox>(cloth).Box.Min, BoundsOf(cloth).Min);
-    EXPECT_EQ(Registry.get<BoundingBox>(cloth).Box.Max, BoundsOf(cloth).Max);
-
-    // It moves. When its box is read it has moved again: the box is larger by as much, on the sides it goes towards.
-    for (auto& particle : particles) {
-        particle += glm::vec3{0.1f, 0.f, -0.2f};
-    }
-    frame();
-    frame();
-    EXPECT_VEC3_NEAR(BoundsOf(cloth).Min, expected.Min + glm::vec3(0.1f, 0.f, -0.4f), 1e-5f);
-    EXPECT_VEC3_NEAR(BoundsOf(cloth).Max, expected.Max + glm::vec3(0.2f, 0.f, -0.2f), 1e-5f);
-    EXPECT_EQ(Registry.get<BoundingBox>(cloth).Box.Min, BoundsOf(cloth).Min);
-
-    // Still again: the box of where it is.
-    frame();
-    EXPECT_VEC3_NEAR(BoundsOf(cloth).Min, expected.Min + glm::vec3(0.1f, 0.f, -0.2f), 1e-5f);
-    EXPECT_VEC3_NEAR(BoundsOf(cloth).Max, expected.Max + glm::vec3(0.1f, 0.f, -0.2f), 1e-5f);
+    EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(cloth).Box.Min, expected.Min, 1e-6f);
+    EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(cloth).Box.Max, expected.Max, 1e-6f);
 }
 
 TEST_F(ParticleMeshSystemTest, TheBoxOfAClothOnTheGpuComesWithoutWaitingForIt) {
@@ -640,8 +628,8 @@ TEST_F(ParticleMeshSystemTest, TheBoxOfAClothOnTheGpuComesWithoutWaitingForIt) {
     // Nobody waits for the GPU here: the box comes in the frame after the GPU has made it, whichever it is.
     auto frames{0};
     const auto isThere{[&] {
-        return Registry.all_of<ParticleMesh>(cloth) && glm::distance(BoundsOf(cloth).Min, expected.Min) < 1e-6f &&
-               glm::distance(BoundsOf(cloth).Max, expected.Max) < 1e-6f;
+        return Registry.all_of<ParticleMesh>(cloth) && glm::distance(Registry.get<BoundingBox>(cloth).Box.Min, expected.Min) < 1e-6f &&
+               glm::distance(Registry.get<BoundingBox>(cloth).Box.Max, expected.Max) < 1e-6f;
     }};
     for (; frames < 10000 && !isThere(); ++frames) {
         ClearEffects();
@@ -677,8 +665,8 @@ TEST_F(ParticleMeshSystemTest, TheBoxOfAClothThatIsGoneIsNotGivenToAnother) {
         Device().FlushAndWait();
     }
     const Box expected{particles};
-    EXPECT_VEC3_NEAR(BoundsOf(cloth).Min, expected.Min, 1e-6f);
-    EXPECT_VEC3_NEAR(BoundsOf(cloth).Max, expected.Max, 1e-6f);
+    EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(cloth).Box.Min, expected.Min, 1e-6f);
+    EXPECT_VEC3_NEAR(Registry.get<BoundingBox>(cloth).Box.Max, expected.Max, 1e-6f);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

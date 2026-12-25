@@ -34,8 +34,8 @@ public:
     ParticleMeshSystem(GpuDevice& device, MeshStore& meshes, MaterialStore& materials, const std::filesystem::path& spirvDirectory);
 
     /**
-     * \brief Moves the meshes where the particles are. An object whose entity has other meshes is not drawn. The box of
-     *  one that is an effect is some frames late, and larger for it.
+     * \brief Moves the meshes where the particles are. An object whose entity has other meshes is not drawn. The BoundingBox
+     *  of one that is an effect is some frames late.
      * \param registry The registry of the scene.
      */
     void Update(entt::registry& registry);

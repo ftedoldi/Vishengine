@@ -1,6 +1,7 @@
 #include "MeshStore.h"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <span>
 
@@ -8,6 +9,7 @@ namespace {
 
 constexpr uint32_t InitialVertexCapacity{1u << 16};
 constexpr uint32_t InitialIndexCapacity{1u << 18};
+constexpr uint32_t InitialBoundsCapacity{1u << 10};
 
 uint32_t GetGrownCapacity(const uint32_t capacity, const uint32_t initialCapacity, const uint32_t neededSize) {
     return std::max({initialCapacity, capacity * 2, capacity + neededSize});
@@ -23,6 +25,7 @@ MeshStore::MeshStore(entt::registry& registry, GpuDevice& device)
       _textureCoordBuffer{device, GpuBufferUsage::Vertex},
       _normalBuffer{device, Written},
       _indexBuffer{device, GpuBufferUsage::Index},
+      _boundsBuffer{device, GpuBufferUsage::Storage},
       _references{registry, *this} {}
 
 #pragma region Meshes
@@ -49,7 +52,9 @@ Handle<MeshAsset> MeshStore::Add(RawMeshData&& rawMeshData) {
     _normalBuffer.Update(mesh.BaseVertex, normals);
     _indexBuffer.Update(mesh.FirstIndex, indices);
 
-    return _meshes.Add(mesh);
+    const auto handle{_meshes.Add(mesh)};
+    _writeBounds(handle, mesh.Bounds);
+    return handle;
 }
 
 void MeshStore::Update(const Handle<MeshAsset> handle, const std::span<const glm::vec3> vertices, const std::span<const glm::vec3> normals) {
@@ -58,7 +63,7 @@ void MeshStore::Update(const Handle<MeshAsset> handle, const std::span<const glm
     _positionBuffer.Update(mesh->BaseVertex, vertices);
     _normalBuffer.Update(mesh->BaseVertex, normals);
     mesh->Bounds = Box{vertices};
-    ++_boundsVersion;
+    _writeBounds(handle, mesh->Bounds);
 }
 
 RawMeshData MeshStore::Read(const Handle<MeshAsset> handle) const {
@@ -104,8 +109,8 @@ const GpuBuffer& MeshStore::GetIndexBuffer() const {
     return _indexBuffer;
 }
 
-uint32_t MeshStore::GetBoundsVersion() const {
-    return _boundsVersion;
+const GpuBuffer& MeshStore::GetBoundsBuffer() const {
+    return _boundsBuffer;
 }
 
 const RangeAllocator& MeshStore::GetVertexRanges() const {
@@ -117,13 +122,6 @@ const RangeAllocator& MeshStore::GetIndexRanges() const {
 }
 
 #pragma endregion
-
-void MeshStore::SetBounds(const Handle<MeshAsset> handle, const Box& bounds) {
-    auto* const mesh{_meshes.Get(handle)};
-    assert(mesh);
-    mesh->Bounds = bounds;
-    ++_boundsVersion;
-}
 
 #pragma region References
 
@@ -164,4 +162,12 @@ uint32_t MeshStore::_allocateIndices(const uint32_t count) {
     _indexBuffer.Grow(capacity * sizeof(uint32_t));
     _indexRanges.Grow(capacity);
     return *_indexRanges.Allocate(count);
+}
+
+void MeshStore::_writeBounds(const Handle<MeshAsset> handle, const Box& bounds) {
+    const auto capacity{static_cast<uint32_t>(_boundsBuffer.GetBytes() / sizeof(VE::Mesh::BoundsData))};
+    if (handle.Index >= capacity) {
+        _boundsBuffer.Grow(GetGrownCapacity(capacity, InitialBoundsCapacity, handle.Index + 1 - capacity) * sizeof(VE::Mesh::BoundsData));
+    }
+    _boundsBuffer.Update(handle.Index, std::array{VE::Mesh::BoundsData{.Min = glm::vec4{bounds.Min, 0.f}, .Max = glm::vec4{bounds.Max, 0.f}}});
 }

@@ -14,7 +14,7 @@ namespace {
 // The smallest three and the largest three.
 constexpr uint32_t NumbersInABox{6};
 
-static_assert(sizeof(WrittenObject) == 96, "WrittenObject must match its std430 layout in the shaders");
+static_assert(sizeof(WrittenObject) == 112, "WrittenObject must match its std430 layout in the shaders");
 
 // The block PushConstants of ParticleVertices.glsl (std140).
 struct WriteConstants {
@@ -22,16 +22,22 @@ struct WriteConstants {
     uint32_t FirstObject{};
 };
 
-// The float that the shader made this integer of: see Sortable() there.
+// The block PushConstants of StoreBounds.glsl (std140).
+struct StoreConstants {
+    uint32_t ObjectCount{};
+};
+
+// As FromSortable() of SortableFloat.glsl.
 float FromSortable(const uint32_t sortable) {
     return std::bit_cast<float>((sortable & 0x80000000u) != 0u ? sortable ^ 0x80000000u : ~sortable);
 }
 
 }
 
-ParticleVertexWriter::ParticleVertexWriter(GpuDevice& device, const std::filesystem::path& spirvPath)
+ParticleVertexWriter::ParticleVertexWriter(GpuDevice& device, const std::filesystem::path& spirvDirectory, const std::string_view shader)
     : _device{device},
-      _pipeline{GpuPipeline::Compute(device, spirvPath)},
+      _pipeline{GpuPipeline::Compute(device, spirvDirectory / shader)},
+      _boundsPipeline{GpuPipeline::Compute(device, spirvDirectory / "StoreBounds.spv")},
       _objectBuffer{device, GpuBufferUsage::Storage},
       _boundsBuffer{device, GpuBufferUsage::Storage},
       _boundsReadback{device} {}
@@ -70,6 +76,11 @@ void ParticleVertexWriter::Write(const std::span<const WrittenObject> objects, c
         commands.SetPushConstants(WriteConstants{.Alpha = particles.Alpha, .FirstObject = first});
         commands.DispatchFor(invocationCount, std::min(VE::Gpu::MaxDispatchGroups, objectCount - first));
     }
+
+    commands.BindStorageBuffer(VE::Bindings::VertexWriterMeshBoundsBinding, vertices.MeshBounds);
+    commands.Use(_boundsPipeline);
+    commands.SetPushConstants(StoreConstants{.ObjectCount = objectCount});
+    commands.DispatchFor(objectCount);
 
     // Some boxes are awaited already: the ones of this call are not asked for.
     if (!_boundsReadback.IsPending()) {

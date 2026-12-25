@@ -32,6 +32,14 @@ namespace VE::Mesh {
  */
 constexpr std::array VertexFormats{GpuVertexFormat::Float3, GpuVertexFormat::Float2, GpuVertexFormat::Float3};
 
+/**
+ * \brief The box that holds the vertices of a mesh, in its space, as the shaders have it (std430). Only xyz is used.
+ */
+struct BoundsData {
+    glm::vec4 Min{};
+    glm::vec4 Max{};
+};
+
 }
 
 /**
@@ -112,8 +120,8 @@ public:
     [[nodiscard]] std::size_t GetCount() const;
 
     /**
-     * \brief Gives the positions of the vertices of all the meshes. Whoever moves them on the GPU then calls
-     *  SetBounds().
+     * \brief Gives the positions of the vertices of all the meshes. Whoever moves them on the GPU writes the boxes too: see
+     *  GetBoundsBuffer().
      * \return The buffer, as VE::Mesh::VertexFormats says: a mesh starts at its BaseVertex. Without storage until a
      *  mesh is added.
      */
@@ -141,10 +149,11 @@ public:
     [[nodiscard]] const GpuBuffer& GetIndexBuffer() const;
 
     /**
-     * \brief Tells whoever keeps a copy of the bounds of the meshes when to copy them again.
-     * \return Another number whenever the bounds of a mesh change.
+     * \brief Gives the boxes that hold the vertices of the meshes. The one of a mesh whose vertices are moved on the GPU is
+     *  written there, and MeshAsset::Bounds is not.
+     * \return A VE::Mesh::BoundsData for each mesh, at the index of its handle. Without storage until a mesh is added.
      */
-    [[nodiscard]] uint32_t GetBoundsVersion() const;
+    [[nodiscard]] const GpuBuffer& GetBoundsBuffer() const;
 
     /**
      * \brief Tells which places of the buffers of the vertices are taken.
@@ -159,13 +168,6 @@ public:
     [[nodiscard]] const RangeAllocator& GetIndexRanges() const;
 
 #pragma endregion
-
-    /**
-     * \brief Tells the store where the vertices of a mesh are, when they were moved on the GPU.
-     * \param handle The handle to the mesh, which exists.
-     * \param bounds The box that holds the vertices, in the space of the mesh.
-     */
-    void SetBounds(Handle<MeshAsset> handle, const Box& bounds);
 
 #pragma region References
 
@@ -189,6 +191,8 @@ private:
 
     [[nodiscard]] uint32_t _allocateIndices(uint32_t count);
 
+    void _writeBounds(Handle<MeshAsset> handle, const Box& bounds);
+
     SlotMap<MeshAsset> _meshes{};
 
     GpuBuffer _positionBuffer;
@@ -199,11 +203,11 @@ private:
 
     GpuBuffer _indexBuffer;
 
+    GpuBuffer _boundsBuffer;
+
     RangeAllocator _vertexRanges{};
 
     RangeAllocator _indexRanges{};
-
-    uint32_t _boundsVersion{0};
 
     // Last: it uses the store.
     ComponentReferences<Mesh, MeshStore> _references;

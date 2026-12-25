@@ -152,9 +152,14 @@ const int VertexWriterVertexBinding = 3;
 const int VertexWriterNormalBinding = 4;
 
 /**
- * \brief The box that holds the vertices of each object.
+ * \brief The box that holds the vertices of each object, as the invocations look for it.
  */
 const int VertexWriterBoundsBinding = 5;
+
+/**
+ * \brief The boxes of the meshes, where the ones of the objects go.
+ */
+const int VertexWriterMeshBoundsBinding = 6;
 
 /**
  * \brief The instances of the drawables. From here on, the storage buffers of the scene.
@@ -180,6 +185,11 @@ const int SceneCommandBinding = 3;
  * \brief The materials of the drawables.
  */
 const int SceneMaterialBinding = 4;
+
+/**
+ * \brief The boxes of the meshes.
+ */
+const int SceneMeshBoundsBinding = 5;
 
 /**
  * \brief Where the instances that are no entities are. It shares its number with the visible instances, which the shader

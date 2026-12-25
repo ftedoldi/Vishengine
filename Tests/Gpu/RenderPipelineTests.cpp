@@ -7,6 +7,7 @@
 #include "AssetStores/MeshStore.h"
 #include "Camera/CameraFactory.h"
 #include "Components/Material.h"
+#include "Components/Physics/EffectBody.h"
 #include "Components/Physics/PhysicsEffectTag.h"
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
@@ -21,6 +22,7 @@
 #include "Debug/Draw/DebugLines.h"
 #include "Physics/Gpu/GpuParticleSolver.h"
 #include "Platform/Gpu/Framebuffer.h"
+#include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Paths.h"
 #include "Platform/Profiler.h"
 #include "Resources/DrawnParticles.h"
@@ -41,6 +43,7 @@
 #include <gmock/gmock.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <string_view>
@@ -611,4 +614,29 @@ TEST_F(RenderPipelineTest, AClothThatFallsOnTheGpuIsDrawnWhenItComesIntoView) {
     EXPECT_LE(framesInTheMiddle, 7);
     // 19 m of free fall: 1.97 s.
     EXPECT_NEAR(firstFrame, 119, 2);
+}
+
+TEST_F(RenderPipelineTest, AClothOnTheGpuThatJumpsIntoViewIsDrawnInThatFrame) {
+    AddAmbientLight();
+    ParticleMeshSystem particleMeshes{Device(), Assets->Meshes, Assets->Materials, Paths::GetSpirvDirectory()};
+    Registry.ctx().emplace<DrawnParticles>();
+    const auto cloth{Registry.create()};
+    TransformUtils::AddTransform(Registry, cloth, Transform{});
+    PhysicsFactory::AddCloth(Registry, cloth, {.Size = {2.f, 2.f}, .Segments = {1, 1}, .Pins = ClothPins::None});
+    Registry.emplace<EffectBody>(cloth).Particles = {.First = 0, .Count = 4};
+    // A square of 2 x 2 that faces the camera, 2 m in front of it: beside the view, then in the middle of it.
+    GpuBuffer positions{Device(), GpuBufferUsage::Storage};
+    const auto place{[&](const float x) {
+        positions.SetData(std::array{glm::vec4{x - 1.f, -1.f, -2.f, 1.f}, glm::vec4{x + 1.f, -1.f, -2.f, 1.f}, glm::vec4{x - 1.f, 1.f, -2.f, 1.f}, glm::vec4{x + 1.f, 1.f, -2.f, 1.f}});
+        Registry.ctx().insert_or_assign(PhysicsEffectsState{.PositionBuffer = &positions, .PreviousPositionBuffer = &positions});
+        particleMeshes.Update(Registry);
+    }};
+    for (int frame{0}; frame < 5; ++frame) {
+        place(100.f);
+        ASSERT_TRUE(IsBackground(Render().Center()));
+    }
+    place(0.f);
+    EXPECT_FALSE(IsBackground(Render().Center())) << "nobody waits for its box to come back";
+    place(100.f);
+    EXPECT_TRUE(IsBackground(Render().Center()));
 }

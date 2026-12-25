@@ -107,6 +107,7 @@ void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Render
     commands.BindStorageBuffer(VE::Bindings::SceneInstanceBinding, _instances.GetBuffer());
     commands.BindStorageBuffer(VE::Bindings::SceneVisibleInstanceBinding, visibleInstances);
     commands.BindStorageBuffer(VE::Bindings::SceneDrawableInfoBinding, _drawList.GetDrawableInfoBuffer());
+    commands.BindStorageBuffer(VE::Bindings::SceneMeshBoundsBinding, _meshes.GetBoundsBuffer());
     commands.BindStorageBuffer(VE::Bindings::SceneCommandBinding, viewCommands);
     commands.DispatchFor(GetInstanceCount());
 }

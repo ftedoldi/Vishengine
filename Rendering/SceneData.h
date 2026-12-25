@@ -37,16 +37,6 @@ struct InstanceData {
  */
 struct DrawableInfo {
     /**
-     * \brief The center of the box of the mesh, in the space of the mesh.
-     */
-    glm::vec4 BoundsCenter{};
-
-    /**
-     * \brief Half the size of the box of the mesh, in the space of the mesh.
-     */
-    glm::vec4 BoundsExtent{};
-
-    /**
      * \brief The place of its command, NoCommand when it has nothing to draw.
      */
     uint32_t CommandIndex{NoCommand};
@@ -60,7 +50,11 @@ struct DrawableInfo {
      * \brief The place of its material, among the ones of the batches.
      */
     uint32_t MaterialIndex{};
-    uint32_t Padding{};
+
+    /**
+     * \brief The place of the box of its mesh: see MeshStore::GetBoundsBuffer().
+     */
+    uint32_t MeshIndex{};
 };
 
 /**
@@ -104,7 +98,7 @@ struct DrawCommand {
 };
 
 static_assert(sizeof(InstanceData) == 48 && alignof(InstanceData) == 4, "InstanceData must match its std430 layout in the shaders");
-static_assert(sizeof(DrawableInfo) == 48 && alignof(DrawableInfo) == 4, "DrawableInfo must match its std430 layout in the shaders");
+static_assert(sizeof(DrawableInfo) == 16 && alignof(DrawableInfo) == 4, "DrawableInfo must match its std430 layout in the shaders");
 static_assert(sizeof(MaterialData) == 48 && alignof(MaterialData) == 4, "MaterialData must match its std430 layout in the shaders");
 static_assert(sizeof(DrawCommand) == 20, "DrawCommand must be the five integers of an indexed indirect draw");
 

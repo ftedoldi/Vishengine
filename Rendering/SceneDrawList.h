@@ -44,7 +44,7 @@ public:
 
     /**
      * \brief Brings the list up to date, at the least cost: with the drawables when MarkStale() was called, and with the
-     *  shapes of the meshes and the materials that changed since the last time.
+     *  materials that changed since the last time.
      * \param drawables The drawables, by ID. The ones without instances, or whose mesh or material is gone, are not
      *  drawn. The same as the last time, but after MarkStale().
      * \param meshes The store of the meshes.
@@ -101,17 +101,12 @@ private:
     // The commands and the batches again.
     void _rebuild(std::span<const Drawable> drawables, const MeshStore& meshes, const MaterialStore& materials);
 
-    // Only the bounds of the meshes.
-    void _updateBounds(std::span<const Drawable> drawables, const MeshStore& meshes);
-
     // Only the materials of the batches, which the store still has.
     void _updateMaterials(const MaterialStore& materials);
 
     bool _isStale{true};
 
-    // MeshStore::GetBoundsVersion() and MaterialStore::GetVersion() of what the list has.
-    uint32_t _meshBoundsVersion{0};
-
+    // MaterialStore::GetVersion() of what the list has.
     uint32_t _materialVersion{0};
 
     // Copies of what the buffers hold.

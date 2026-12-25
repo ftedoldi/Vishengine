@@ -10,11 +10,10 @@ struct InstanceData {
 };
 
 struct DrawableInfo {
-    vec4 BoundsCenter;
-    vec4 BoundsExtent;
     uint CommandIndex;
     uint BaseInstance;
     // In the materials of SceneMaterials.glsl.
     uint MaterialIndex;
-    uint Padding;
+    // In the boxes of MeshStore.
+    uint MeshIndex;
 };

@@ -15,11 +15,6 @@ using VE::Scene::DrawableInfo;
 using VE::Scene::DrawCommand;
 using VE::Scene::MaterialData;
 
-void SetBounds(DrawableInfo& info, const MeshAsset& mesh) {
-    info.BoundsCenter = glm::vec4{mesh.Bounds.GetCenter(), 0.f};
-    info.BoundsExtent = glm::vec4{mesh.Bounds.GetHalfExtents(), 0.f};
-}
-
 // The IDs of the drawables that can be drawn, grouped by material: in the order of the kinds of surfaces, and in each the two-sided ones after
 // the others, so that what draws without textures changes the face culling only once.
 std::vector<std::vector<uint32_t>> GroupByMaterial(const std::span<const Drawable> drawables, const MeshStore& meshes, const MaterialStore& materials) {
@@ -57,15 +52,10 @@ void SceneDrawList::MarkStale() {
 }
 
 void SceneDrawList::Update(const std::span<const Drawable> drawables, const MeshStore& meshes, const MaterialStore& materials) {
-    const auto meshBoundsVersion{std::exchange(_meshBoundsVersion, meshes.GetBoundsVersion())};
     const auto materialVersion{std::exchange(_materialVersion, materials.GetVersion())};
     if (std::exchange(_isStale, false)) {
         _rebuild(drawables, meshes, materials);
         return;
-    }
-    // A cloth changes shape at every frame.
-    if (meshBoundsVersion != _meshBoundsVersion) {
-        _updateBounds(drawables, meshes);
     }
     if (materialVersion != _materialVersion) {
         _updateMaterials(materials);
@@ -114,8 +104,7 @@ void SceneDrawList::_rebuild(const std::span<const Drawable> drawables, const Me
         for (const uint32_t drawableID : group) {
             const auto& [key, instanceCount]{drawables[drawableID]};
             const MeshAsset& mesh{*meshes.Get(key.Mesh)};
-            _drawableInfos[drawableID] = {.CommandIndex = GetCommandCount(), .BaseInstance = baseInstance, .MaterialIndex = batch};
-            SetBounds(_drawableInfos[drawableID], mesh);
+            _drawableInfos[drawableID] = {.CommandIndex = GetCommandCount(), .BaseInstance = baseInstance, .MaterialIndex = batch, .MeshIndex = key.Mesh.Index};
             _commands.push_back({.IndexCount = mesh.IndexCount,
                                  .FirstIndex = mesh.FirstIndex,
                                  .BaseVertex = static_cast<int32_t>(mesh.BaseVertex),
@@ -128,18 +117,6 @@ void SceneDrawList::_rebuild(const std::span<const Drawable> drawables, const Me
         _commandTemplateBuffer.SetData(_commands);
     }
     _updateMaterials(materials);
-}
-
-void SceneDrawList::_updateBounds(const std::span<const Drawable> drawables, const MeshStore& meshes) {
-    for (auto drawableID{0uz}; drawableID < _drawableInfos.size(); ++drawableID) {
-        const MeshAsset* const mesh{meshes.Get(drawables[drawableID].Key.Mesh)};
-        if (_drawableInfos[drawableID].CommandIndex != VE::Scene::NoCommand && mesh) {
-            SetBounds(_drawableInfos[drawableID], *mesh);
-        }
-    }
-    if (!_commands.empty()) {
-        _drawableInfoBuffer.SetData(_drawableInfos);
-    }
 }
 
 void SceneDrawList::_updateMaterials(const MaterialStore& materials) {

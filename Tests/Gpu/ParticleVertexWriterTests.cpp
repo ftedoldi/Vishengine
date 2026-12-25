@@ -4,6 +4,7 @@
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 
+#include "AssetStores/MeshStore.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
@@ -18,7 +19,7 @@
 
 namespace {
 
-constexpr std::size_t BufferCount{4};
+constexpr std::size_t BufferCount{5};
 
 class ParticleVertexWriterTest : public GpuTest {
 protected:
@@ -27,7 +28,7 @@ protected:
         if (IsSkipped()) {
             return;
         }
-        Writer = std::make_unique<ParticleVertexWriter>(Device(), Paths::GetSpirvDirectory() / "ClothVertices.spv");
+        Writer = std::make_unique<ParticleVertexWriter>(Device(), Paths::GetSpirvDirectory(), "ClothVertices.spv");
         for (auto buffer{0uz}; buffer < BufferCount; ++buffer) {
             Buffers.emplace_back(Device(), GpuBufferUsage::Storage);
         }
@@ -47,10 +48,12 @@ protected:
         for (const auto buffer : {2uz, 3uz}) {
             Buffers[buffer].SetData(nowhere);
         }
+        // A mesh for each particle at the most.
+        Buffers[4].SetData(std::vector<VE::Mesh::BoundsData>(positions.size()));
     }
 
     void Write(const std::vector<WrittenObject>& cloths, const std::vector<entt::entity>& owners) {
-        Writer->Write(cloths, owners, 4, {.Positions = Buffers[0], .PreviousPositions = Buffers[1], .Alpha = 1.f}, {.Positions = Buffers[2], .Normals = Buffers[3]});
+        Writer->Write(cloths, owners, 4, {.Positions = Buffers[0], .PreviousPositions = Buffers[1], .Alpha = 1.f}, {.Positions = Buffers[2], .Normals = Buffers[3], .MeshBounds = Buffers[4]});
     }
 
     std::vector<glm::vec3> ReadVertices(const std::size_t count) {
@@ -59,9 +62,15 @@ protected:
         return vertices;
     }
 
+    std::vector<VE::Mesh::BoundsData> ReadMeshBounds(const std::size_t count) {
+        std::vector<VE::Mesh::BoundsData> bounds(count);
+        Buffers[4].Read(0, bounds);
+        return bounds;
+    }
+
     std::unique_ptr<ParticleVertexWriter> Writer{};
 
-    // Where the particles are, where they were, the positions and the normals of the vertices.
+    // Where the particles are, where they were, the positions and the normals of the vertices, the boxes of the meshes.
     std::vector<GpuBuffer> Buffers{};
 };
 
@@ -81,7 +90,7 @@ TEST_F(ParticleVertexWriterTest, MoreClothsThanADispatchHasRowsAreAllWritten) {
     for (uint32_t i{0}; i < count; ++i) {
         particles.emplace_back(static_cast<float>(i), -0.5f * static_cast<float>(i), 3.f);
         // The vertices in the opposite order: each cloth has its own place.
-        cloths.push_back({.FirstParticle = i, .ParticleCount = 1, .Columns = 1, .BaseVertex = count - 1 - i});
+        cloths.push_back({.FirstParticle = i, .ParticleCount = 1, .Columns = 1, .BaseVertex = count - 1 - i, .MeshIndex = (i + 7) % count});
         owners.push_back(entt::entity{i});
     }
     SetParticles(particles);
@@ -89,6 +98,7 @@ TEST_F(ParticleVertexWriterTest, MoreClothsThanADispatchHasRowsAreAllWritten) {
     Device().FlushAndWait();
 
     const auto vertices{ReadVertices(count)};
+    const auto meshBounds{ReadMeshBounds(count)};
     const auto bounds{Writer->TakeBounds()};
     ASSERT_EQ(bounds.size(), count);
     for (uint32_t i{0}; i < count; ++i) {
@@ -96,6 +106,8 @@ TEST_F(ParticleVertexWriterTest, MoreClothsThanADispatchHasRowsAreAllWritten) {
         ASSERT_EQ(bounds[i].Owner, owners[i]) << "cloth " << i;
         ASSERT_EQ(bounds[i].Bounds.Min, particles[i]) << "cloth " << i;
         ASSERT_EQ(bounds[i].Bounds.Max, particles[i]) << "cloth " << i;
+        ASSERT_EQ(glm::vec3{meshBounds[(i + 7) % count].Min}, particles[i]) << "cloth " << i;
+        ASSERT_EQ(glm::vec3{meshBounds[(i + 7) % count].Max}, particles[i]) << "cloth " << i;
     }
 }
 
@@ -135,6 +147,23 @@ TEST_F(ParticleVertexWriterTest, TheBoxesThatComeAreTheOnesOfTheCallThatAskedFor
     EXPECT_EQ(bounds[0].Owner, entt::entity{5});
     EXPECT_EQ(bounds[0].Bounds.Min, glm::vec3(-20.f, -2.f, 7.f));
     EXPECT_EQ(bounds[0].Bounds.Max, glm::vec3(-19.f, -2.f, 8.f));
+}
+
+TEST_F(ParticleVertexWriterTest, TheBoxOfAMeshIsTheOneOfTheVerticesOfTheSameWrite) {
+    auto particles{MakeSquare({-3.f, 2.f, 0.5f})};
+    SetParticles(particles);
+    const std::vector<WrittenObject> cloth{{.FirstParticle = 0, .ParticleCount = 4, .Columns = 2, .BaseVertex = 0, .MeshIndex = 2}};
+    // Each time, also while the boxes that come back are still the ones of the first.
+    for (int frame{0}; frame < 4; ++frame) {
+        for (auto& particle : particles) {
+            particle += glm::vec3{1.f, -0.5f, 0.25f};
+        }
+        SetParticles(particles);
+        Write(cloth, {entt::entity{1}});
+        const auto bounds{ReadMeshBounds(4)[2]};
+        EXPECT_EQ(glm::vec3{bounds.Min}, particles.front()) << frame;
+        EXPECT_EQ(glm::vec3{bounds.Max}, particles.back()) << frame;
+    }
 }
 
 TEST_F(ParticleVertexWriterTest, WithoutClothsNothingIsAskedOfTheGpu) {

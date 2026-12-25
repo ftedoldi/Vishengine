@@ -30,6 +30,16 @@ layout (std430, binding = SceneDrawableInfoBinding) readonly buffer DrawableInfo
     DrawableInfo drawableInfos[];
 };
 
+// As VE::Mesh::BoundsData.
+struct MeshBounds {
+    vec4 Min;
+    vec4 Max;
+};
+
+layout (std430, binding = SceneMeshBoundsBinding) readonly buffer MeshBoundsBuffer {
+    MeshBounds meshBounds[];
+};
+
 layout (std430, binding = SceneCommandBinding) buffer CommandBuffer {
     DrawCommand commands[];
 };
@@ -59,8 +69,9 @@ void main() {
 
     // World space box of the rotated local box.
     vec4 rotation = instance.WorldRotation;
-    vec3 center = Rotate(rotation, drawableInfo.BoundsCenter.xyz * instance.WorldScale) + instance.WorldPosition;
-    vec3 localExtent = drawableInfo.BoundsExtent.xyz * abs(instance.WorldScale);
+    MeshBounds bounds = meshBounds[drawableInfo.MeshIndex];
+    vec3 center = Rotate(rotation, 0.5 * (bounds.Min.xyz + bounds.Max.xyz) * instance.WorldScale) + instance.WorldPosition;
+    vec3 localExtent = 0.5 * (bounds.Max.xyz - bounds.Min.xyz) * abs(instance.WorldScale);
     vec3 extent = abs(Rotate(rotation, vec3(1.0, 0.0, 0.0))) * localExtent.x +
                   abs(Rotate(rotation, vec3(0.0, 1.0, 0.0))) * localExtent.y +
                   abs(Rotate(rotation, vec3(0.0, 0.0, 1.0))) * localExtent.z;

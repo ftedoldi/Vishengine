@@ -3,22 +3,8 @@
 
 #include "../Common/Bindings.h"
 #include "../Common/ComputeGroups.h"
-
-// As WrittenObject of ParticleVertexWriter.h.
-struct WrittenObject {
-    // From the space of the particles to the one of the entity, both in meters.
-    mat4 ParticleToEntity;
-    uint FirstParticle;
-    uint ParticleCount;
-    // Of a cloth: how many particles a row has.
-    uint Columns;
-    // Its first vertex in the buffers of the meshes.
-    uint BaseVertex;
-    // The scale of the entity, which its mesh is drawn with.
-    vec3 Scale;
-    // Of a rope, in meters.
-    float Radius;
-};
+#include "SortableFloat.glsl"
+#include "WrittenObject.glsl"
 
 // xyz: where each particle is after the last step of the physics, and where it was before it.
 layout (std430, binding = VertexWriterPositionBinding) readonly buffer Positions { vec4 positions[]; };
@@ -38,13 +24,6 @@ layout (std140, push_constant) uniform PushConstants {
     // The object of the invocations with y = 0.
     uint FirstObject;
 };
-
-// An unsigned integer that is larger when the float is: the bits of a positive float already are, after the ones of the negative
-// floats, which are the other way around.
-uint Sortable(const float value) {
-    const uint bits = floatBitsToUint(value);
-    return (bits & 0x80000000u) != 0u ? ~bits : bits | 0x80000000u;
-}
 
 // Where a particle of an object is drawn, in the space of the entity, in meters.
 vec3 FindDrawn(const uint object, const uint index) {

@@ -10,9 +10,11 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <span>
+#include <string_view>
 #include <vector>
 
 /**
@@ -52,6 +54,13 @@ struct WrittenObject {
      * \brief Of a rope: half its thickness, in meters.
      */
     float Radius{};
+
+    /**
+     * \brief The place of its mesh in the boxes of the meshes.
+     */
+    uint32_t MeshIndex{};
+
+    std::array<uint32_t, 3> Padding{};
 };
 
 /**
@@ -69,11 +78,16 @@ struct ParticleSource {
 };
 
 /**
- * \brief The buffers of the vertices to write, three floats for each.
+ * \brief The buffers of the meshes to write: the vertices, three floats for each, and the boxes.
  */
 struct VertexTarget {
     const GpuBuffer& Positions;
     const GpuBuffer& Normals;
+
+    /**
+     * \brief As MeshStore::GetBoundsBuffer().
+     */
+    const GpuBuffer& MeshBounds;
 };
 
 /**
@@ -85,17 +99,18 @@ struct ObjectBounds {
 };
 
 /**
- * \brief Moves the vertices of objects of a kind where their particles are, on the GPU. Only the boxes that hold them come
- *  back to the CPU, later.
+ * \brief Moves the vertices of objects of a kind where their particles are, on the GPU, with the boxes that hold them. Only
+ *  the boxes come back to the CPU, later.
  */
 class ParticleVertexWriter {
 public:
     /**
      * \brief Makes the writer. Throws when its shader cannot be read or used.
      * \param device The GPU device. It outlives the writer.
-     * \param spirvPath The compiled shader of the kind of objects: ClothVertices or RopeVertices.
+     * \param spirvDirectory The folder of the compiled shaders.
+     * \param shader The file of the shader of the kind of objects: ClothVertices.spv or RopeVertices.spv.
      */
-    ParticleVertexWriter(GpuDevice& device, const std::filesystem::path& spirvPath);
+    ParticleVertexWriter(GpuDevice& device, const std::filesystem::path& spirvDirectory, std::string_view shader);
 
     ParticleVertexWriter(const ParticleVertexWriter&) = delete("owns a read of the GPU");
 
@@ -108,7 +123,7 @@ public:
 #pragma region Writing
 
     /**
-     * \brief Writes the positions and the normals of the vertices of the objects.
+     * \brief Writes the positions and the normals of the vertices of the objects, and the boxes of their meshes.
      * \param objects The objects to write. With none, nothing happens.
      * \param owners The entity of each object, in the same order. It comes back with the box of the object.
      * \param invocationCount How many invocations of the shader an object needs: the most that any of them does.
@@ -131,6 +146,8 @@ private:
     GpuDevice& _device;
 
     GpuPipeline _pipeline;
+
+    GpuPipeline _boundsPipeline;
 
     // The objects of the last Write().
     GpuBuffer _objectBuffer;
