@@ -63,6 +63,10 @@ The base is the C++ Core Guidelines, without the parts written for object-orient
 ## Names and comments
 
 - Types, functions, public fields, enumerators and constants are PascalCase; locals and parameters camelCase; private members and private functions camelCase with a leading underscore. The Core Guidelines prefer another style: being consistent counts more.
+- **What already has a name is called by that name**: the one of the libraries and of the file formats we use, or of the papers and the books on the subject. Look it up before naming a type, a function or a value that others have met too. With a word made up here, who knows the subject looks for a difference that is not there, and who does not know it cannot look it up.
+- A word of our own is only for what is ours. When something close to it has a usual name, the comment says it.
+- A known word is not used for another thing, and one word does not stand for two.
+- **When what a thing holds changes, its name is read again**, with its comment and the names of its tests. One was left behind once: it named what had just been taken out of it, and a test with the same word went on passing without testing anything.
 - A suffix says what a thing is: a system, a factory, a store, a tag, settings, utilities.
 - A comment is one or two lines: what a thing is for, a unit, a precondition. Not what the next line does, not a name said again.
 - A longer reason, and the papers behind a part, go in the document of that part: see "Documents".
