@@ -1339,7 +1339,7 @@ TEST_F(PhysicsSystemTest, AScaledSphereIsAsLargeAsItsEntityMakesIt) {
     EXPECT_NEAR(ParticlesOf(ball)[0].y, 1.6f, 1e-3f);
 }
 
-TEST_F(PhysicsSystemTest, TheCollidersAreStretchedWithTheirEntities) {
+TEST_F(PhysicsSystemTest, TheCollidersHaveTheNonUniformScaleOfTheirEntities) {
     constexpr glm::quat straight{0.f, 0.f, 0.f, 1.f};
     // 4 m wide, 1 m high and 1 m deep.
     MakeBoxCollider(Transform{{0.f, 0.f, 0.f}, straight, {4.f, 1.f, 1.f}}, {0.5f, 0.5f, 0.5f});

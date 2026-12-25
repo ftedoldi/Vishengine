@@ -161,7 +161,7 @@ TEST(Solid, AParticleThatWentThroughAMeshIsOnTheSideItCameFrom) {
     EXPECT_NEAR(through.Distance, -0.05f, 1e-6f);
 }
 
-TEST(Solid, AMeshCanBeStretched) {
+TEST(Solid, AMeshCanHaveANonUniformScale) {
     const auto floor{MakeFloor()};
     // 6 m along X, 1 m along Z, turned by a quarter around Y: 6 m along Z.
     const Solid mesh{.Shape = SolidMesh{.Scale = {3.f, 1.f, 0.5f}, .Triangles = &floor},

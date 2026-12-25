@@ -386,10 +386,10 @@ TEST_F(ScenePanelTest, TheGizmoScalesAlongAnAxisOrAlongAll) {
     Gui.Frame(3);
     const ImVec2 middle{ViewportCenter().x + 50.f, ViewportCenter().y + 75.f};
     Drag(ImVec2{middle.x + GizmoArrow, middle.y}, ImVec2{middle.x + GizmoArrow + 30.f, middle.y});
-    const auto stretched{Registry.get<RelativeTransform>(entity).Value.Scale};
-    EXPECT_GT(stretched.x, 1.2f);
-    EXPECT_NEAR(stretched.y, 1.f, 1e-3f);
-    EXPECT_NEAR(stretched.z, 1.f, 1e-3f);
+    const auto alongX{Registry.get<RelativeTransform>(entity).Value.Scale};
+    EXPECT_GT(alongX.x, 1.2f);
+    EXPECT_NEAR(alongX.y, 1.f, 1e-3f);
+    EXPECT_NEAR(alongX.z, 1.f, 1e-3f);
 
     // Its middle keeps the proportions.
     UpdateTransforms();
@@ -397,7 +397,7 @@ TEST_F(ScenePanelTest, TheGizmoScalesAlongAnAxisOrAlongAll) {
     Drag(middle, ImVec2{middle.x + 60.f, middle.y});
     const auto scaled{Registry.get<RelativeTransform>(entity).Value.Scale};
     EXPECT_GT(scaled.y, 1.1f);
-    EXPECT_NEAR(scaled.x / scaled.y, stretched.x / stretched.y, 1e-2f);
+    EXPECT_NEAR(scaled.x / scaled.y, alongX.x / alongX.y, 1e-2f);
     EXPECT_NEAR(scaled.z, scaled.y, 1e-3f);
 }
 

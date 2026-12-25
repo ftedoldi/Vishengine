@@ -21,7 +21,7 @@
 
 namespace {
 
-// A sphere stays one, around what is stretched.
+// A sphere stays one under a non-uniform scale, as large as the longest side.
 void ScaleShape(SolidSphere& sphere, const glm::vec3 scale) {
     sphere.Radius *= std::max({scale.x, scale.y, scale.z});
 }

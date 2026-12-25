@@ -31,7 +31,7 @@ public:
     }
 
     // With a scale of its own along each axis.
-    Transform NextStretched() {
+    Transform NextNonUniform() {
         auto transform{Next()};
         transform.Scale = {_scale(_random), _scale(_random), _scale(_random)};
         return transform;
@@ -71,7 +71,7 @@ TEST(Transform, AppliesScaleThenRotationThenTranslation) {
 TEST(Transform, MatrixMatchesTransformPosition) {
     RandomTransforms random{};
     for (int i{0}; i < 100; ++i) {
-        const auto transform{random.NextStretched()};
+        const auto transform{random.NextNonUniform()};
         const auto point{random.NextPoint()};
         EXPECT_VEC3_NEAR(glm::vec3(transform.ToMatrix() * glm::vec4{point, 1.f}), transform.TransformPosition(point), 1e-4f);
     }
@@ -113,22 +113,22 @@ TEST(Transform, CumulateWithTheIdentityChangesNothing) {
     EXPECT_TRANSFORM_NEAR(Transform{}.Cumulate(transform), transform, 1e-6f);
 }
 
-TEST(Transform, AStretchedParentPlacesItsChildrenButDoesNotSkewThem) {
+TEST(Transform, ANonUniformScalePlacesTheChildrenButDoesNotSkewThem) {
     const Transform parent{{0.f, 1.f, 0.f}, Rotation(90.f, AxisY), {2.f, 3.f, 4.f}};
     const Transform child{{1.f, 1.f, 0.f}, Rotation(30.f, AxisZ), {1.f, 5.f, 1.f}};
     const auto world{parent.Cumulate(child)};
     // Where the parent puts the point, exactly.
     EXPECT_VEC3_NEAR(world.Position, glm::vec3(parent.ToMatrix() * glm::vec4(child.Position, 1.f)), 1e-5f);
     EXPECT_ROTATION_NEAR(world.Rotation, parent.Rotation * child.Rotation, 1e-5f);
-    // Along the axes of the child: a skew would be needed to be stretched along the ones of the parent.
+    // Along the axes of the child: to be scaled along the ones of the parent they would be skewed.
     EXPECT_VEC3_NEAR(world.Scale, glm::vec3(2.f, 15.f, 4.f), 1e-5f);
 }
 
-TEST(Transform, AStretchedChildIsWhereTheMatricesPutIt) {
+TEST(Transform, AChildWithANonUniformScaleIsWhereTheMatricesPutIt) {
     RandomTransforms random{};
     for (int i{0}; i < 100; ++i) {
         const auto a{random.Next()};
-        const auto b{random.NextStretched()};
+        const auto b{random.NextNonUniform()};
         EXPECT_MAT4_NEAR(a.Cumulate(b).ToMatrix(), a.ToMatrix() * b.ToMatrix(), 1e-3f);
     }
 }
@@ -136,8 +136,8 @@ TEST(Transform, AStretchedChildIsWhereTheMatricesPutIt) {
 TEST(Transform, RelativeToIsTheOppositeOfCumulate) {
     RandomTransforms random{};
     for (int i{0}; i < 100; ++i) {
-        const auto parent{random.NextStretched()};
-        const auto transform{random.NextStretched()};
+        const auto parent{random.NextNonUniform()};
+        const auto transform{random.NextNonUniform()};
         EXPECT_TRANSFORM_NEAR(parent.Cumulate(transform).RelativeTo(parent), transform, 1e-4f);
         EXPECT_TRANSFORM_NEAR(parent.Cumulate(transform.RelativeTo(parent)), transform, 1e-4f);
     }
@@ -153,7 +153,7 @@ TEST(Transform, InAParentWithoutSizeNothingIsInfinite) {
 TEST(Transform, InvertWithoutScaleUndoesThePlace) {
     RandomTransforms random{};
     for (int i{0}; i < 100; ++i) {
-        const auto transform{random.NextStretched()};
+        const auto transform{random.NextNonUniform()};
         const auto inverse{transform.InvertWithoutScale()};
         EXPECT_EQ(inverse.Scale, glm::vec3{1.f});
         // A point is as far from it as it is from the origin, and in the same direction as it is seen from there.
@@ -190,7 +190,7 @@ TEST(CoordinateUtils, TransformBoxIsTheBoxOfTheTransformedVertices) {
     for (int i{0}; i < 200; ++i) {
         auto transform{random.Next()};
         if (i % 3 == 0) {
-            transform.Scale = random.NextStretched().Scale * glm::vec3{1.f, -1.f, 1.f};
+            transform.Scale = random.NextNonUniform().Scale * glm::vec3{1.f, -1.f, 1.f};
         }
         const auto corner{random.NextPoint()};
         const Box box{corner, corner + glm::abs(random.NextPoint())};
@@ -205,7 +205,7 @@ TEST(CoordinateUtils, TransformBoxIsTheBoxOfTheTransformedVertices) {
     }
 }
 
-TEST(CoordinateUtils, TheBoxOfWhatIsStretchedIsStretched) {
+TEST(CoordinateUtils, ANonUniformScaleIsAppliedToABox) {
     const auto box{CoordUtils::TransformBox(Box{glm::vec3{-1.f}, glm::vec3{1.f}}, Transform{{10.f, 0.f, 0.f}, Rotation(90.f, AxisZ), {1.f, 2.f, 3.f}})};
     EXPECT_VEC3_NEAR(box.Min, glm::vec3(8.f, -1.f, -3.f), 1e-5f);
     EXPECT_VEC3_NEAR(box.Max, glm::vec3(12.f, 1.f, 3.f), 1e-5f);

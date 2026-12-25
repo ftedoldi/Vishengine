@@ -24,7 +24,7 @@ editor from the **+** of the Hierarchy.
 | `PhysicsEffectTag` | Makes a rope, a cloth or loose particles an *effect*: see below |
 
 The sizes of ropes, cloths and particles are in meters, whatever the scale of their entity. A collider is as large as
-its entity: a box and a mesh are stretched along each axis, while a sphere and the ends of a capsule stay round, as
+its entity: a box and a mesh are scaled along each axis, while a sphere and the ends of a capsule stay round, as
 large as the longest side.
 
 `PhysicsSettings` has the gravity, the friction, the restitution (how much things bounce) and the **substeps**. More

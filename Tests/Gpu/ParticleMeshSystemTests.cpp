@@ -194,7 +194,7 @@ TEST_F(ParticleMeshSystemTest, TheClothsShareTheirMaterialButNotTheirMesh) {
 }
 
 TEST_F(ParticleMeshSystemTest, TheVerticesAreDrawnWhereTheParticlesAre) {
-    // Moved, turned and stretched; with another cloth before it in the resource.
+    // Moved, turned and with a non-uniform scale; with another cloth before it in the resource.
     const Transform transform{{1.f, 2.f, 3.f}, glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 1.f, 0.f}), {2.f, 0.5f, 3.f}};
     const auto other{MakeCloth()};
     const auto cloth{MakeCloth(transform)};
@@ -498,7 +498,7 @@ std::vector<glm::vec3> MakeWavyParticles(const float time, const uint32_t column
 }
 
 TEST_F(ParticleMeshSystemTest, TheVerticesOfAClothOnTheGpuAreTheOnesOfTheSameClothOnTheCpu) {
-    // Turned, moved and stretched: the vertices are in the space of the entity.
+    // Turned, moved and with a non-uniform scale: the vertices are in the space of the entity.
     const Transform transform{{1.f, 3.f, -2.f}, glm::angleAxis(glm::radians(30.f), glm::vec3{0.f, 1.f, 0.f}), {2.f, 0.5f, 3.f}};
     const auto onCpu{MakeCloth(transform)};
     const auto onGpu{MakeCloth(transform)};

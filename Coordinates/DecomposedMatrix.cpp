@@ -1,4 +1,4 @@
-#include "StretchedTransform.h"
+#include "DecomposedMatrix.h"
 
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -9,7 +9,7 @@
 
 namespace {
 
-// The largest difference between two stretches that is only rounding.
+// The largest difference between two skews that is only rounding.
 constexpr float Rounding{1e-4f};
 
 // The direction of the first vector that has one. The last always does.
@@ -35,28 +35,28 @@ glm::mat3 FindRotation(const glm::mat3& axes) {
 
 }
 
-StretchedTransform StretchedTransform::FromMatrix(const glm::mat4& matrix) {
+DecomposedMatrix DecomposedMatrix::FromMatrix(const glm::mat4& matrix) {
     const glm::mat3 axes{matrix};
     const glm::vec3 scale{glm::length(axes[0]), glm::length(axes[1]), glm::length(axes[2])};
     const auto largest{std::max({scale.x, scale.y, scale.z})};
     if (largest == 0.f) {
-        return {.Place = Transform{glm::vec3{matrix[3]}, glm::quat{0.f, 0.f, 0.f, 1.f}, 0.f}};
+        return {.Transform = ::Transform{glm::vec3{matrix[3]}, glm::quat{0.f, 0.f, 0.f, 1.f}, 0.f}};
     }
     const auto ofSizeOne{axes / largest};
     // A rotation reflects nothing: it is the one of the axes turned the other way.
     const auto rotation{FindRotation(glm::determinant(ofSizeOne) < 0.f ? -ofSizeOne : ofSizeOne)};
 
     // What is left after the rotation and the scale. Along an axis without size it does not matter.
-    auto stretch{glm::transpose(rotation) * axes};
+    auto skew{glm::transpose(rotation) * axes};
     for (glm::length_t row{0}; row < 3; ++row) {
         for (glm::length_t column{0}; column < 3; ++column) {
-            stretch[column][row] = scale[row] > 0.f ? stretch[column][row] / scale[row] : glm::mat3{1.f}[column][row];
+            skew[column][row] = scale[row] > 0.f ? skew[column][row] / scale[row] : glm::mat3{1.f}[column][row];
         }
     }
-    return {.Place = Transform{glm::vec3{matrix[3]}, glm::quat_cast(rotation), scale}, .Stretch = AreSameStretch(stretch, glm::mat3{1.f}) ? glm::mat3{1.f} : stretch};
+    return {.Transform = ::Transform{glm::vec3{matrix[3]}, glm::quat_cast(rotation), scale}, .Skew = AreSameSkew(skew, glm::mat3{1.f}) ? glm::mat3{1.f} : skew};
 }
 
-bool AreSameStretch(const glm::mat3& first, const glm::mat3& second) {
+bool AreSameSkew(const glm::mat3& first, const glm::mat3& second) {
     const auto difference{first - second};
     return std::ranges::all_of(std::initializer_list{difference[0], difference[1], difference[2]},
                                [](const glm::vec3 column) { return glm::length(column) < Rounding; });

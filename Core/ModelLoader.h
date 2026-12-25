@@ -40,19 +40,19 @@ public:
     void AddMissingMeshes();
 
 private:
-    // A mesh of a model, and what it was stretched by when it was made.
-    struct StretchedMesh {
-        glm::mat3 Stretch{1.f};
+    // A mesh of a model, and the skew that its vertices were made with.
+    struct SkewedMesh {
+        glm::mat3 Skew{1.f};
         Handle<MeshAsset> Mesh{};
     };
 
     // Null when the file cannot be read, with the reason in the log. Valid until FreeScene() of the importer.
     [[nodiscard]] const aiScene* _read(const std::filesystem::path& modelPath);
 
-    // stretch: what the transform of the entity cannot do, which its meshes are made with.
-    void _addMeshes(const aiNode* node, const aiScene* scene, entt::entity entity, const glm::mat3& stretch);
+    // skew: what the transform of the entity cannot do, which its meshes are made with.
+    void _addMeshes(const aiNode* node, const aiScene* scene, entt::entity entity, const glm::mat3& skew);
 
-    [[nodiscard]] Handle<MeshAsset> _loadMesh(const aiMesh* sourceMesh, uint32_t sourceMeshIndex, const glm::mat3& stretch);
+    [[nodiscard]] Handle<MeshAsset> _loadMesh(const aiMesh* sourceMesh, uint32_t sourceMeshIndex, const glm::mat3& skew);
 
     // Null if the material has no texture of that type.
     [[nodiscard]] Handle<Texture> _loadTexture(const aiScene* scene, const aiMaterial* material, aiTextureType type);
@@ -71,7 +71,7 @@ private:
     // What a ModelNode calls it.
     std::string _modelName{};
 
-    // By index in the scene of Assimp. A mesh is made once for each stretch that a node gives it.
-    ankerl::unordered_dense::map<uint32_t, std::vector<StretchedMesh>> _loadedMeshes{};
+    // By index in the scene of Assimp. A mesh is made once for each skew that a node gives it.
+    ankerl::unordered_dense::map<uint32_t, std::vector<SkewedMesh>> _loadedMeshes{};
     ankerl::unordered_dense::map<uint32_t, Handle<MaterialAsset>> _loadedMaterials{};
 };

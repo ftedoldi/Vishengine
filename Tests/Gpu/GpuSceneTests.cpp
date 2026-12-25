@@ -461,7 +461,7 @@ TEST_F(GpuSceneTest, TheCountsAreOfWhatTheLayerDraws) {
     EXPECT_EQ(counts.KeptTriangles, 2u);
 }
 
-TEST_F(GpuSceneTest, WhatIsStretchedIsCulledAsLargeAsItIs) {
+TEST_F(GpuSceneTest, ANonUniformScaleIsCulledAsLargeAsItIs) {
     const auto mesh{MakeMesh()};
     constexpr glm::quat straight{0.f, 0.f, 0.f, 1.f};
     // 20 units along X: it comes into the box from 8 units away. The other is as long along Y.

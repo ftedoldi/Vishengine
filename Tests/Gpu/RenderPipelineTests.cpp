@@ -76,7 +76,7 @@ TEST_F(RenderPipelineTest, AppliesPositionRotationAndScale) {
     EXPECT_TRUE(IsBackground(image.At(16, 16)));
 }
 
-TEST_F(RenderPipelineTest, AScaleOfItsOwnAlongEachAxisStretchesAMesh) {
+TEST_F(RenderPipelineTest, ANonUniformScaleIsAppliedAlongEachAxis) {
     AddAmbientLight();
     // The view is 8 units wide and high there: 6 units by 2.
     AddInstance(MakeQuadMesh(Red), Transform{{0.f, 0.f, -4.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, {3.f, 1.f, 5.f}});
@@ -87,7 +87,7 @@ TEST_F(RenderPipelineTest, AScaleOfItsOwnAlongEachAxisStretchesAMesh) {
     EXPECT_TRUE(IsBackground(image.At(32, 42)));
 }
 
-TEST_F(RenderPipelineTest, TheNormalsOfAStretchedMeshAreTheOnesOfItsSurface) {
+TEST_F(RenderPipelineTest, UnderANonUniformScaleTheNormalsStayPerpendicular) {
     AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
     // A slope of 45 degrees. Twice as high, it faces the light more: 2 along Z for each 1 along Y.
     const auto normal{glm::normalize(glm::vec3{0.f, 1.f, 1.f})};

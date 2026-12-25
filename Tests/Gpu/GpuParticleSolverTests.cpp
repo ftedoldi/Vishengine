@@ -1901,7 +1901,7 @@ TEST_P(GpuSolids, MeshesAreWhereTheirSolidsAreAsLargeAsTheySayAndCarryWhatLiesOn
     Begin({.Friction = 0.5f});
     const auto square{MakeSquareMesh()};
     const auto hills{MakeHillsMesh()};
-    // The square twice as large, tilted and away; the same square as a lift; and the hills, stretched, far from both.
+    // The square twice as large, tilted and away; the same square as a lift; and the hills, with a non-uniform scale, far from both.
     const auto tilt{glm::angleAxis(glm::radians(20.f), glm::vec3{0.f, 0.f, 1.f})};
     const Solid slope{.Shape = SolidMesh{.Scale = glm::vec3{2.f}, .Triangles = &square}, .Position = {10.f, 0.f, 0.f}, .Rotation = tilt};
     Solid lift{.Shape = SolidMesh{.Scale = glm::vec3{1.f}, .Triangles = &square}, .Position = glm::vec3{0.f}};

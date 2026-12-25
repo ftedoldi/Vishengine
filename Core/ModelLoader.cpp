@@ -4,7 +4,7 @@
 #include "Components/MeshNode.h"
 #include "Components/Name.h"
 #include "Components/RenderingComponents.h"
-#include "Coordinates/StretchedTransform.h"
+#include "Coordinates/DecomposedMatrix.h"
 #include "Core/Log.h"
 #include "Core/Factories/MeshNodeFactory.h"
 #include "Core/TransformUtils.h"
@@ -83,7 +83,7 @@ struct PlacedNode {
     std::optional<std::size_t> Parent{};
 
     // From its space to the one of the model.
-    StretchedTransform InModel{};
+    DecomposedMatrix InModel{};
 
     // How many nodes with its name come before it: what ModelNode counts.
     uint32_t Occurrence{};
@@ -95,7 +95,7 @@ void AddNodes(const aiNode* const node, const std::optional<std::size_t> parent,
     auto childrenParent{parent};
     if (node->mNumMeshes > 0) {
         childrenParent = nodes.size();
-        nodes.push_back({.Node = node, .Parent = parent, .InModel = StretchedTransform::FromMatrix(toModel)});
+        nodes.push_back({.Node = node, .Parent = parent, .InModel = DecomposedMatrix::FromMatrix(toModel)});
     }
     for (uint32_t i{0}; i < node->mNumChildren; ++i) {
         AddNodes(node->mChildren[i], childrenParent, toModel, nodes);
@@ -112,17 +112,18 @@ std::vector<PlacedNode> FindNodes(const aiScene* const scene) {
     return nodes;
 }
 
-void Stretch(RawMeshData& mesh, const glm::mat3& stretch) {
+void ApplySkew(RawMeshData& mesh, const glm::mat3& skew) {
     for (auto& vertex : mesh.Vertices) {
-        vertex = stretch * vertex;
+        vertex = skew * vertex;
     }
-    // A normal stays at right angles to the surface: it does not stretch as the surface does. The products also hold for what becomes flat.
-    const auto isReflected{glm::determinant(stretch) < 0.f};
-    const glm::mat3 products{glm::cross(stretch[1], stretch[2]), glm::cross(stretch[2], stretch[0]), glm::cross(stretch[0], stretch[1])};
+    // The normals take the matrix of the cofactors, to stay perpendicular to the surface: the inverse transpose, but for a factor, also of
+    // what becomes flat and has no inverse.
+    const auto isReflected{glm::determinant(skew) < 0.f};
+    const glm::mat3 cofactors{glm::cross(skew[1], skew[2]), glm::cross(skew[2], skew[0]), glm::cross(skew[0], skew[1])};
     for (auto& normal : mesh.Normals) {
-        const auto stretched{products * normal};
-        const auto length{glm::length(stretched)};
-        normal = length > 0.f ? stretched / (isReflected ? -length : length) : normal;
+        const auto skewed{cofactors * normal};
+        const auto length{glm::length(skewed)};
+        normal = length > 0.f ? skewed / (isReflected ? -length : length) : normal;
     }
     // The front of a triangle in a mirror is its back.
     for (auto i{0uz}; isReflected && i + 2 < mesh.Indices.size(); i += 3) {
@@ -148,9 +149,9 @@ bool ModelLoader::ImportModel(const std::filesystem::path& modelPath) {
         _registry.emplace<Name>(entity, name);
         _registry.emplace<ModelNode>(entity, ModelNode{.Model = _modelName, .Node = name, .Occurrence = occurrence});
         // The meshes have what a transform cannot do, so that each is where the file puts it, whatever its parent does to it.
-        TransformUtils::AddTransform(_registry, entity, parent ? inModel.Place.RelativeTo(nodes[*parent].InModel.Place) : inModel.Place,
+        TransformUtils::AddTransform(_registry, entity, parent ? inModel.Transform.RelativeTo(nodes[*parent].InModel.Transform) : inModel.Transform,
                                      parent ? entities[*parent] : entt::entity{entt::null});
-        _addMeshes(node, scene, entity, inModel.Stretch);
+        _addMeshes(node, scene, entity, inModel.Skew);
         entities.push_back(entity);
     }
     _importer.FreeScene();
@@ -176,7 +177,7 @@ void ModelLoader::AddMissingMeshes() {
         for (const auto entity : entities) {
             const auto& wanted{_registry.get<const ModelNode>(entity)};
             if (const auto found{nodesByName.find({wanted.Node, wanted.Occurrence})}; found != nodesByName.end()) {
-                _addMeshes(found->second->Node, scene, entity, found->second->InModel.Stretch);
+                _addMeshes(found->second->Node, scene, entity, found->second->InModel.Skew);
             } else {
                 Log::Warning("The model '{}' does not have the node '{}' any more: its entity is not drawn", model, wanted.Node);
             }
@@ -203,13 +204,13 @@ const aiScene* ModelLoader::_read(const std::filesystem::path& modelPath) {
     return scene;
 }
 
-void ModelLoader::_addMeshes(const aiNode* const node, const aiScene* const scene, const entt::entity entity, const glm::mat3& stretch) {
+void ModelLoader::_addMeshes(const aiNode* const node, const aiScene* const scene, const entt::entity entity, const glm::mat3& skew) {
     std::vector<MeshNodeFactory::MeshPart> parts{};
     parts.reserve(node->mNumMeshes);
     for (uint32_t i{0}; i < node->mNumMeshes; ++i) {
         const auto sourceMeshIndex{node->mMeshes[i]};
         const auto* const sourceMesh{scene->mMeshes[sourceMeshIndex]};
-        parts.push_back({_loadMesh(sourceMesh, sourceMeshIndex, stretch), _loadMaterial(scene, sourceMesh->mMaterialIndex)});
+        parts.push_back({_loadMesh(sourceMesh, sourceMeshIndex, skew), _loadMaterial(scene, sourceMesh->mMaterialIndex)});
     }
     MeshNodeFactory::AddMeshes(_registry, entity, _assets.Meshes, parts);
     if (const auto hiddenLayers{ReadHiddenLayers(node)}; hiddenLayers.Bits.any()) {
@@ -217,9 +218,9 @@ void ModelLoader::_addMeshes(const aiNode* const node, const aiScene* const scen
     }
 }
 
-Handle<MeshAsset> ModelLoader::_loadMesh(const aiMesh* const sourceMesh, const uint32_t sourceMeshIndex, const glm::mat3& stretch) {
+Handle<MeshAsset> ModelLoader::_loadMesh(const aiMesh* const sourceMesh, const uint32_t sourceMeshIndex, const glm::mat3& skew) {
     auto& loaded{_loadedMeshes[sourceMeshIndex]};
-    if (const auto found{std::ranges::find_if(loaded, [&](const StretchedMesh& mesh) { return AreSameStretch(mesh.Stretch, stretch); })}; found != loaded.end()) {
+    if (const auto found{std::ranges::find_if(loaded, [&](const SkewedMesh& mesh) { return AreSameSkew(mesh.Skew, skew); })}; found != loaded.end()) {
         return found->Mesh;
     }
 
@@ -257,10 +258,10 @@ Handle<MeshAsset> ModelLoader::_loadMesh(const aiMesh* const sourceMesh, const u
     }
 
     RawMeshData mesh{std::move(vertices), std::move(indices), std::move(textureCoords), std::move(normals)};
-    if (stretch != glm::mat3{1.f}) {
-        Stretch(mesh, stretch);
+    if (skew != glm::mat3{1.f}) {
+        ApplySkew(mesh, skew);
     }
-    return loaded.emplace_back(stretch, _assets.Meshes.Add(std::move(mesh))).Mesh;
+    return loaded.emplace_back(skew, _assets.Meshes.Add(std::move(mesh))).Mesh;
 }
 
 Handle<Texture> ModelLoader::_loadTexture(const aiScene* const scene, const aiMaterial* const material, const aiTextureType type) {

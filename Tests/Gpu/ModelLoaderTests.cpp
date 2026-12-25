@@ -31,6 +31,9 @@
 
 #include <entt/entt.hpp>
 #include <glm/geometric.hpp>
+#include <glm/gtc/matrix_inverse.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/trigonometric.hpp>
 #include <gmock/gmock.h>
 
 #include <algorithm>
@@ -223,24 +226,23 @@ TEST_F(ModelLoaderTest, ImportsRotations) {
     EXPECT_ROTATION_NEAR(Relative("Quad").Rotation, glm::angleAxis(glm::radians(90.f), glm::vec3(0.f, 1.f, 0.f)), 1e-4f);
 }
 
-TEST_F(ModelLoaderTest, AStretchedNodeIsAsLargeAsInItsFile) {
-    ASSERT_TRUE(Import({.Nodes = R"({"name": "Plain", "mesh": 0}, {"name": "Stretched", "mesh": 0, "scale": [1, 2, 3]},
+TEST_F(ModelLoaderTest, ANodeWithANonUniformScaleIsAsLargeAsInItsFile) {
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Plain", "mesh": 0}, {"name": "Not uniform", "mesh": 0, "scale": [1, 2, 3]},
                                     {"name": "Twice as large", "mesh": 0, "scale": [2, 4, 6]}, {"name": "Large", "mesh": 0, "scale": [2, 2, 2]})",
                         .RootNodes = "0, 1, 2, 3"}));
-    EXPECT_VEC3_NEAR(Relative("Stretched").Scale, glm::vec3(1.f, 2.f, 3.f), 1e-4f);
+    EXPECT_VEC3_NEAR(Relative("Not uniform").Scale, glm::vec3(1.f, 2.f, 3.f), 1e-4f);
     const auto plain{Assets->Meshes.Read(MeshOf("Plain"))};
-    const auto stretched{Assets->Meshes.Read(MeshOf("Stretched"))};
-    ASSERT_EQ(stretched.Vertices.size(), plain.Vertices.size());
+    const auto scaled{Assets->Meshes.Read(MeshOf("Not uniform"))};
+    ASSERT_EQ(scaled.Vertices.size(), plain.Vertices.size());
     for (auto i{0uz}; i < plain.Vertices.size(); ++i) {
-        EXPECT_VEC3_NEAR(Relative("Stretched").TransformPosition(stretched.Vertices[i]), plain.Vertices[i] * glm::vec3(1.f, 2.f, 3.f), 1e-4f);
+        EXPECT_VEC3_NEAR(Relative("Not uniform").TransformPosition(scaled.Vertices[i]), plain.Vertices[i] * glm::vec3(1.f, 2.f, 3.f), 1e-4f);
     }
-    for (const auto* const name : {"Stretched", "Twice as large", "Large"}) {
+    for (const auto* const name : {"Not uniform", "Twice as large", "Large"}) {
         EXPECT_EQ(MeshOf(name), MeshOf("Plain")) << name;
     }
 }
 
-// No transform skews: what is turned in a stretched node has the skew in its mesh.
-TEST_F(ModelLoaderTest, WhatIsUnderAStretchedNodeIsStretchedToo) {
+TEST_F(ModelLoaderTest, WhatIsUnderANonUniformScaleIsScaledToo) {
     // Turned by 90 degrees around Z: its X is the Y of the parent, which is three times as long.
     ASSERT_TRUE(Import({.Nodes = R"({"name": "Parent", "mesh": 0, "scale": [1, 3, 1], "children": [1]},
                                     {"name": "Child", "mesh": 0, "translation": [0, 2, 0], "rotation": [0, 0, 0.70710678, 0.70710678]})"}));
@@ -255,6 +257,26 @@ TEST_F(ModelLoaderTest, WhatIsUnderAStretchedNodeIsStretchedToo) {
         return vertices;
     }()};
     EXPECT_NEAR(box.GetSize().y / box.GetSize().x, 3.f, 1e-3f);
+}
+
+// No transform skews: what is turned under a non-uniform scale has the skew in its mesh.
+TEST_F(ModelLoaderTest, ASkewedNodeHasTheSkewInItsMesh) {
+    // Turned by 45 degrees around X, so that the quad and its normal are both skewed.
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Parent", "mesh": 0, "scale": [1, 3, 1], "children": [1]},
+                                    {"name": "Child", "mesh": 0, "rotation": [0.38268343, 0, 0, 0.92387953]})"}));
+    TransformSystem{}.Init(Registry);
+    const auto matrix{glm::scale(glm::mat4{1.f}, glm::vec3{1.f, 3.f, 1.f}) * glm::rotate(glm::mat4{1.f}, glm::radians(45.f), glm::vec3{1.f, 0.f, 0.f})};
+    const auto& world{Registry.get<WorldTransform>(Find("Child")).Value};
+    // The parent is not skewed: it has the mesh of the file.
+    const auto plain{Assets->Meshes.Read(MeshOf("Parent"))};
+    const auto skewed{Assets->Meshes.Read(MeshOf("Child"))};
+    ASSERT_NE(MeshOf("Child"), MeshOf("Parent"));
+    ASSERT_EQ(skewed.Vertices.size(), plain.Vertices.size());
+    for (auto i{0uz}; i < plain.Vertices.size(); ++i) {
+        EXPECT_VEC3_NEAR(world.TransformPosition(skewed.Vertices[i]), glm::vec3(matrix * glm::vec4(plain.Vertices[i], 1.f)), 1e-4f);
+        const auto expected{glm::normalize(glm::inverseTranspose(glm::mat3{matrix}) * plain.Normals[i])};
+        EXPECT_VEC3_NEAR(glm::normalize(world.Rotation * (skewed.Normals[i] / world.Scale)), expected, 1e-4f);
+    }
 }
 
 TEST_F(ModelLoaderTest, AMirroredNodeKeepsItsFrontOutside) {
@@ -598,10 +620,12 @@ TEST_F(MissingMeshesTest, AnEntityGetsTheMeshesOfItsNode) {
     EXPECT_EQ(Registry.get<RelativeTransform>(entity).Value.Position, glm::vec3(1.f, 2.f, 3.f)) << "where the scene puts it";
 }
 
-TEST_F(MissingMeshesTest, TheMeshesOfAStretchedNodeAreStretched) {
-    // Under a group without meshes, and under a node that is stretched too.
-    ASSERT_TRUE(Import({.Nodes = R"({"name": "Group", "scale": [1, 2, 3], "children": [1]}, {"name": "Parent", "mesh": 0, "children": [2]},
-                                    {"name": "Child", "mesh": 0, "scale": [4, 1, 1]})"}));
+TEST_F(MissingMeshesTest, TheMeshesOfASkewedNodeAreSkewed) {
+    // Under a group without meshes, and under a node that is skewed too.
+    ASSERT_TRUE(Import({.Nodes = R"({"name": "Group", "scale": [1, 2, 3], "children": [1]},
+                                    {"name": "Parent", "mesh": 0, "rotation": [0, 0, 0.38268343, 0.92387953], "children": [2]},
+                                    {"name": "Child", "mesh": 0, "rotation": [0.38268343, 0, 0, 0.92387953]})"}));
+    ASSERT_NE(MeshOf("Parent"), MeshOf("Child")) << "each has a skew of its own";
     for (const auto* const name : {"Parent", "Child"}) {
         const auto entity{MakeEntityOf(Registry.get<ModelNode>(Find(name)))};
         Loader->AddMissingMeshes();

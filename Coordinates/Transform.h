@@ -27,8 +27,8 @@ struct Transform {
 #pragma region Composition
 
     /**
-     * \brief Combines this transform with one that is relative to it. What is turned in something stretched is not skewed:
-     *  it is stretched along its own axes.
+     * \brief Combines this transform with one that is relative to it. What is turned under a non-uniform scale is not
+     *  skewed: it is scaled along its own axes.
      * \param otherTransform A transform relative to this one, e.g. of a child.
      * \return The other transform, relative to what this one is relative to.
      */
@@ -72,7 +72,7 @@ struct Transform {
     glm::quat Rotation{};
 
     /**
-     * \brief Never negative: what is mirrored has it in its mesh, see StretchedTransform. 0 along an axis makes it flat.
+     * \brief Never negative: what is mirrored has it in its mesh, see DecomposedMatrix. 0 along an axis makes it flat.
      */
     glm::vec3 Scale{1.f};
 };
