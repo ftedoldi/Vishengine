@@ -36,7 +36,7 @@
 #include "Debug/Rendering/LineDrawer.h"
 #include "Debug/Rendering/ParticleLineDrawer.h"
 #include "Debug/Draw/ParticleLines.h"
-#include "Rendering/RenderShaders.h"
+#include "Rendering/PipelineSet.h"
 #include "Systems/TransformSystem.h"
 
 #include <assimp/texture.h>
@@ -816,8 +816,8 @@ protected:
         auto spec{ColorSpec(64, 64)};
         spec.ClearColor = glm::vec4{0.f, 0.f, 0.f, 1.f};
         Target = std::make_unique<Framebuffer>(Device(), spec);
-        Shaders = std::make_unique<RenderShaders>(Device(), Paths::GetSpirvDirectory());
-        Lines = std::make_unique<LineDrawer>(Device(), Shaders->Lines);
+        Pipelines = std::make_unique<PipelineSet>(Device(), Paths::GetSpirvDirectory());
+        Lines = std::make_unique<LineDrawer>(Device(), Pipelines->Lines);
         Target->Bind();
     }
 
@@ -832,7 +832,7 @@ protected:
     [[nodiscard]] int LitPixels() const { return Image().Count(IsLit); }
 
     Transform Camera{};
-    std::unique_ptr<RenderShaders> Shaders{};
+    std::unique_ptr<PipelineSet> Pipelines{};
     std::unique_ptr<LineDrawer> Lines{};
     std::unique_ptr<Framebuffer> Target{};
 };
@@ -869,7 +869,7 @@ protected:
         if (IsSkipped()) {
             return;
         }
-        Drawer = std::make_unique<ParticleLineDrawer>(Device(), Shaders->ParticleLines);
+        Drawer = std::make_unique<ParticleLineDrawer>(Device(), Pipelines->ParticleLines);
         for (auto buffer{0uz}; buffer < BufferCount; ++buffer) {
             Buffers.emplace_back(Device(), GpuBufferUsage::Storage);
         }

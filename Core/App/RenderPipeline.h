@@ -7,7 +7,7 @@
 #include "Rendering/FramebufferStore.h"
 #include "Rendering/GpuScene.h"
 #include "Rendering/RenderContext.h"
-#include "Rendering/RenderShaders.h"
+#include "Rendering/PipelineSet.h"
 #include "Systems/Rendering/MeshPickSystem.h"
 #include "Systems/Rendering/ScenePassSystem.h"
 #include "Systems/Rendering/ToneMappingSystem.h"
@@ -25,10 +25,10 @@ public:
      * \param registry The registry of the scene. It outlives the pipeline.
      * \param device The GPU device. It outlives the pipeline.
      * \param assets What the scene is drawn with. It outlives the pipeline.
-     * \param shaders The shaders of the engine. They outlive the pipeline.
+     * \param pipelines The pipelines of the GPU to draw with. They outlive this object.
      * \param framebuffers The framebuffers that the views are drawn on. They outlive the pipeline.
      */
-    RenderPipeline(entt::registry& registry, GpuDevice& device, const AssetLibrary& assets, const RenderShaders& shaders, FramebufferStore& framebuffers);
+    RenderPipeline(entt::registry& registry, GpuDevice& device, const AssetLibrary& assets, const PipelineSet& pipelines, FramebufferStore& framebuffers);
 
     /**
      * \brief Draws a frame of the scene.

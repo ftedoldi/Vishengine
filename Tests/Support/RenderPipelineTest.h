@@ -9,7 +9,7 @@
 #include "Core/Raycaster.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Rendering/FramebufferStore.h"
-#include "Rendering/RenderShaders.h"
+#include "Rendering/PipelineSet.h"
 #include "Resources/MeshPicking.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 #include "Support/GpuTest.h"
@@ -216,7 +216,7 @@ protected:
 
     entt::registry Registry{};
     FramebufferStore Framebuffers{};
-    std::unique_ptr<RenderShaders> Shaders{};
+    std::unique_ptr<PipelineSet> Pipelines{};
     std::unique_ptr<AssetLibrary> Assets{};
     std::unique_ptr<RenderPipeline> Renderer{};
     entt::entity CameraEntity{};

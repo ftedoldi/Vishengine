@@ -99,13 +99,13 @@ public:
 private:
     GpuDevice& _device;
 
-    GpuPipeline _regionShader;
+    GpuPipeline _regionPipeline;
 
-    GpuPipeline _gridShader;
+    GpuPipeline _gridPipeline;
 
-    GpuPipeline _contactShader;
+    GpuPipeline _contactPipeline;
 
-    GpuPipeline _contactVelocityShader;
+    GpuPipeline _contactVelocityPipeline;
 
     // What the contact shader leaves of each particle to the velocity shader: see ParticleMoved.glsl.
     GpuBuffer _movedBuffer;

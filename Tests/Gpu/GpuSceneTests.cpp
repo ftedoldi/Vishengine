@@ -55,8 +55,8 @@ protected:
         }
         Log::Clear();
         Assets = std::make_unique<AssetLibrary>(Registry, Device());
-        InstancingShader = std::make_unique<GpuPipeline>(GpuPipeline::Compute(Device(), Paths::GetSpirvDirectory() / "WriteInstances.spv"));
-        CullingShader = std::make_unique<GpuPipeline>(GpuPipeline::Compute(Device(), Paths::GetSpirvDirectory() / "CullInstances.spv"));
+        InstancingPipeline = std::make_unique<GpuPipeline>(GpuPipeline::Compute(Device(), Paths::GetSpirvDirectory() / "WriteInstances.spv"));
+        CullingPipeline = std::make_unique<GpuPipeline>(GpuPipeline::Compute(Device(), Paths::GetSpirvDirectory() / "CullInstances.spv"));
         ASSERT_THAT(LogTesting::Messages(LogLevel::Error), IsEmpty());
         Scene = std::make_unique<GpuScene>(Registry, Device(), Assets->Meshes, Assets->Materials);
     }
@@ -90,8 +90,8 @@ protected:
     }
 
     std::vector<entt::entity> Visible(const Frustum& frustum, const std::size_t view = 0, const RenderLayer layer = RenderLayer::SceneMeshes) {
-        Scene->Update(*InstancingShader);
-        Scene->Cull(view, frustum, layer, *CullingShader);
+        Scene->Update(*InstancingPipeline);
+        Scene->Cull(view, frustum, layer, *CullingPipeline);
         return Scene->ReadVisibleEntities(view);
     }
 
@@ -102,8 +102,8 @@ protected:
 
     entt::registry Registry{};
     std::unique_ptr<AssetLibrary> Assets{};
-    std::unique_ptr<GpuPipeline> CullingShader{};
-    std::unique_ptr<GpuPipeline> InstancingShader{};
+    std::unique_ptr<GpuPipeline> CullingPipeline{};
+    std::unique_ptr<GpuPipeline> InstancingPipeline{};
     std::unique_ptr<GpuScene> Scene{};
 };
 
@@ -209,17 +209,17 @@ TEST_F(GpuSceneTest, OnlyTheChangesAreSentToTheGpu) {
     for (int i{0}; i < 1000; ++i) {
         entities.push_back(AddInstance(mesh));
     }
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     EXPECT_EQ(Scene->GetUploadedInstanceCount(), 1000u);
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     EXPECT_EQ(Scene->GetUploadedInstanceCount(), 0u) << "nothing changed";
     Move(entities[500], Transform{{1.f, 0.f, 0.f}});
     Move(entities[500], Transform{{2.f, 0.f, 0.f}});
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     EXPECT_EQ(Scene->GetUploadedInstanceCount(), 1u);
     Move(entities[0], Transform{});
     Move(entities[999], Transform{});
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     EXPECT_EQ(Scene->GetUploadedInstanceCount(), 2u) << "not the whole range in between";
 }
 
@@ -401,9 +401,9 @@ TEST_F(GpuSceneTest, EveryViewHasItsOwnResult) {
     const auto mesh{MakeMesh()};
     const auto left{AddInstance(mesh, Transform{{-50.f, 0.f, 0.f}})};
     const auto right{AddInstance(mesh, Transform{{50.f, 0.f, 0.f}})};
-    Scene->Update(*InstancingShader);
-    Scene->Cull(0, MakeFrustum(Box{{-60.f, -5.f, -5.f}, {-40.f, 5.f, 5.f}}), RenderLayer::SceneMeshes, *CullingShader);
-    Scene->Cull(1, MakeFrustum(Box{{40.f, -5.f, -5.f}, {60.f, 5.f, 5.f}}), RenderLayer::SceneMeshes, *CullingShader);
+    Scene->Update(*InstancingPipeline);
+    Scene->Cull(0, MakeFrustum(Box{{-60.f, -5.f, -5.f}, {-40.f, 5.f, 5.f}}), RenderLayer::SceneMeshes, *CullingPipeline);
+    Scene->Cull(1, MakeFrustum(Box{{40.f, -5.f, -5.f}, {60.f, 5.f, 5.f}}), RenderLayer::SceneMeshes, *CullingPipeline);
     EXPECT_THAT(Scene->ReadVisibleEntities(0), UnorderedElementsAre(left));
     EXPECT_THAT(Scene->ReadVisibleEntities(1), UnorderedElementsAre(right));
     EXPECT_THAT(Scene->ReadVisibleEntities(7), IsEmpty()) << "never culled";
@@ -496,7 +496,7 @@ TEST_F(GpuSceneTest, MeshesWithTheSameMaterialShareABatch) {
     for (const auto& color : {red, green, red, red}) {
         AddInstance(MakeMesh(glm::vec3{-1.f}, glm::vec3{1.f}, color));
     }
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     ASSERT_EQ(Scene->GetBatches().size(), 2u);
     EXPECT_EQ(Scene->GetBatches()[0].CommandCount, 3u);
     EXPECT_EQ(Scene->GetBatches()[1].CommandCount, 1u);
@@ -514,7 +514,7 @@ TEST_F(GpuSceneTest, TheBatchesOfTwoSidedMaterialsAreLast) {
     for (const auto green : {0.2f, 0.4f, 0.6f}) {
         AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.f, green, 0.f, 1.f}})}});
     }
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     ASSERT_EQ(Scene->GetBatches().size(), 5u);
     std::vector<bool> sides{};
     for (const auto& batch : Scene->GetBatches()) {
@@ -527,18 +527,18 @@ TEST_F(GpuSceneTest, TheBatchesOfBlendedMaterialsAreAfterTheMaskedOnes) {
     const auto shape{MakeShape()};
     AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.1f}, .IsBlended = true})}});
     AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.2f}, .IsMasked = true})}});
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     EXPECT_TRUE(Scene->Has(AlphaMode::Blend));
     EXPECT_FALSE(Scene->Has(AlphaMode::Opaque));
     const auto opaque{AddInstance({shape, {Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.3f}})}})};
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     ASSERT_EQ(Scene->GetBatches().size(), 3u);
     EXPECT_EQ(Scene->GetBatches()[0].Material, Registry.get<Material>(opaque).Value);
     EXPECT_EQ(Assets->Materials.Get(Scene->GetBatches()[1].Material)->GetAlphaMode(), AlphaMode::Mask);
     EXPECT_EQ(Assets->Materials.Get(Scene->GetBatches()[2].Material)->GetAlphaMode(), AlphaMode::Blend);
     Registry.clear<Material>();
     AddInstance(MakeMesh());
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     EXPECT_FALSE(Scene->Has(AlphaMode::Blend));
 }
 
@@ -547,7 +547,7 @@ TEST_F(GpuSceneTest, InstancesOfAMeshShareACommand) {
     for (int i{0}; i < 100; ++i) {
         AddInstance(mesh);
     }
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     EXPECT_EQ(Scene->GetCommandCount(), 1u);
 }
 
@@ -555,7 +555,7 @@ TEST_F(GpuSceneTest, FollowsChangesOfMaterial) {
     const auto drawable{MakeMesh()};
     const auto entity{AddInstance(drawable)};
     AddInstance(drawable);
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     ASSERT_EQ(Scene->GetBatches().size(), 1u);
     Registry.replace<Material>(entity, Assets->Materials.Add({.ColorDiffuse = glm::vec4{0.5f}}));
     EXPECT_EQ(Everything().size(), 2u);
@@ -598,10 +598,10 @@ TEST_F(GpuSceneTest, MeshesWithoutInstancesHaveNoCommand) {
     const auto a{AddInstance(MakeMesh())};
     AddInstance(MakeMesh());
     MakeMesh();
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     EXPECT_EQ(Scene->GetCommandCount(), 2u);
     Registry.destroy(a);
-    Scene->Update(*InstancingShader);
+    Scene->Update(*InstancingPipeline);
     EXPECT_EQ(Scene->GetCommandCount(), 1u);
 }
 

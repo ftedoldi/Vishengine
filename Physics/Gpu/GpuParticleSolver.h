@@ -318,11 +318,11 @@ private:
 
     GpuFixedMoves _fixedMoves;
 
-    GpuPipeline _teleportShader;
+    GpuPipeline _teleportPipeline;
 
-    GpuPipeline _integrateShader;
+    GpuPipeline _integratePipeline;
 
-    GpuPipeline _velocityShader;
+    GpuPipeline _velocityPipeline;
 
     // A GpuStepUniforms.
     GpuBuffer _stepBuffer;

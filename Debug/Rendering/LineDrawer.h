@@ -91,7 +91,7 @@ public:
     /**
      * \brief Makes the drawer.
      * \param device The GPU device. It outlives the drawer.
-     * \param pipeline The pipeline to draw with: RenderShaders::Lines. It outlives the drawer.
+     * \param pipeline The pipeline to draw with: PipelineSet::Lines. It outlives the drawer.
      */
     LineDrawer(GpuDevice& device, const GpuPipeline& pipeline);
 

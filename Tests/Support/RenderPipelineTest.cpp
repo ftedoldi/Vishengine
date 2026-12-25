@@ -58,9 +58,9 @@ void RenderPipelineTest::SetUp() {
     // The colors as they are computed: the curve has tests of its own.
     Registry.ctx().emplace<ImageSettings>().Curve = ToneMapping::None;
 
-    Shaders = std::make_unique<RenderShaders>(Device(), Paths::GetSpirvDirectory());
+    Pipelines = std::make_unique<PipelineSet>(Device(), Paths::GetSpirvDirectory());
     Assets = std::make_unique<AssetLibrary>(Registry, Device());
-    Renderer = std::make_unique<RenderPipeline>(Registry, Device(), *Assets, *Shaders, Framebuffers);
+    Renderer = std::make_unique<RenderPipeline>(Registry, Device(), *Assets, *Pipelines, Framebuffers);
 
     CameraEntity = SceneTesting::MakeActiveEditorCamera(Registry);
     ViewEntity = AddView(CameraEntity, MainView, RenderLayer::SceneMeshes);

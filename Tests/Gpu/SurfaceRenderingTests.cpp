@@ -82,13 +82,13 @@ TEST_F(RenderPipelineTest, TheEdgesOfWhatIsCutOutAreSmooth) {
 
 TEST_F(RenderPipelineTest, TheImagesOfTheBlendedSurfacesAreMadeWhenTheyAreNeeded) {
     SceneTarget target{Device(), {ViewSize, ViewSize}, glm::vec4{0.f}};
-    EXPECT_EQ(target.GetLight().GetWidth(), static_cast<uint32_t>(ViewSize));
-    EXPECT_EQ(target.GetBlendedLight().GetWidth(), 1u);
+    EXPECT_EQ(target.GetColor().GetWidth(), static_cast<uint32_t>(ViewSize));
+    EXPECT_EQ(target.GetAccumulatedColor().GetWidth(), 1u);
     target.BindBlended();
-    EXPECT_EQ(target.GetBlendedLight().GetWidth(), static_cast<uint32_t>(ViewSize));
+    EXPECT_EQ(target.GetAccumulatedColor().GetWidth(), static_cast<uint32_t>(ViewSize));
     target.Resize({2 * ViewSize, ViewSize});
     target.BindBlended();
-    EXPECT_EQ(target.GetBlendedWeight().GetWidth(), 2u * static_cast<uint32_t>(ViewSize));
+    EXPECT_EQ(target.GetAccumulatedWeight().GetWidth(), 2u * static_cast<uint32_t>(ViewSize));
     EXPECT_EQ(target.GetDepth().GetWidth(), 2u * static_cast<uint32_t>(ViewSize));
 }
 

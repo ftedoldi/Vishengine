@@ -208,7 +208,7 @@ programs load the result from the folder `Spirv/` beside them. The name says wha
   them.
 
 To add a shader: write it in the folder of its subject, add it to the list of the stages in the root `CMakeLists.txt`,
-give its resources a number in `Bindings.h`, and make its pipeline (`RenderShaders` has the ones that draw).
+give its resources a number in `Bindings.h`, and make its pipeline (`PipelineSet` has the ones that draw).
 
 ## Limits
 

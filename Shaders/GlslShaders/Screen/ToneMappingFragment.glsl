@@ -6,7 +6,7 @@
 
 layout (location = 0) out vec4 FragColor;
 
-layout (binding = ViewLightBinding) uniform sampler2DMS ViewLight;
+layout (binding = SceneColorBinding) uniform sampler2DMS SceneColor;
 
 // As ToneMappingConstants of ToneMappingSystem.cpp.
 layout (std140, push_constant) uniform PushConstants {
@@ -51,7 +51,7 @@ void main() {
     // the edge would have a step again.
     vec3 shown = vec3(0.0);
     for (int i = 0; i < int(SampleCount); ++i) {
-        shown += Show(texelFetch(ViewLight, ivec2(gl_FragCoord.xy), i).rgb);
+        shown += Show(texelFetch(SceneColor, ivec2(gl_FragCoord.xy), i).rgb);
     }
     FragColor = vec4(Encode(shown / float(SampleCount)), 1.0);
 }

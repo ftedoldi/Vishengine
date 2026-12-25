@@ -526,7 +526,7 @@ TEST_F(RenderPipelineTest, ATargetWithoutAFramebufferIsSkipped) {
 TEST_F(RenderPipelineTest, AnEmptySceneCanBeRendered) {
     entt::registry registry{};
     const AssetLibrary assets{registry, Device()};
-    RenderPipeline pipeline{registry, Device(), assets, *Shaders, Framebuffers};
+    RenderPipeline pipeline{registry, Device(), assets, *Pipelines, Framebuffers};
     EXPECT_NO_FATAL_FAILURE(pipeline.Update(registry));
 }
 

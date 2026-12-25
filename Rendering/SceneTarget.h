@@ -8,8 +8,8 @@
 #include <glm/vec4.hpp>
 
 /**
- * \brief What the scene of a view is drawn on before it becomes an image: light, linear and as bright as it is, with
- *  VE::Scene::SampleCount samples for each texel so that the edges are smooth.
+ * \brief What the scene of a view is drawn on before it becomes an image: its color is light, linear and as bright as it
+ *  is, with VE::Scene::SampleCount samples for each texel so that the edges are smooth.
  */
 class SceneTarget {
 public:
@@ -28,7 +28,7 @@ public:
     void Resize(glm::ivec2 size);
 
     /**
-     * \brief Makes the next draws be on the light of the scene, cleared to the background.
+     * \brief Makes the next draws be on the color of the scene, cleared to the background.
      */
     void Bind() const;
 
@@ -41,10 +41,10 @@ public:
 #pragma region Getters
 
     /**
-     * \brief Gives the light of the scene.
+     * \brief Gives the color of the scene: light, not what is shown yet.
      * \return The image, whose texels have several samples.
      */
-    [[nodiscard]] const GpuImage& GetLight() const;
+    [[nodiscard]] const GpuImage& GetColor() const;
 
     /**
      * \brief Gives the depths of the scene.
@@ -53,16 +53,16 @@ public:
     [[nodiscard]] const GpuImage& GetDepth() const;
 
     /**
-     * \brief Gives the light of the blended surfaces, added up. Its alpha is how much of what is behind them is seen.
+     * \brief Gives the color of the blended surfaces, added up. Its alpha is how much of what is behind them is seen.
      * \return The image, whose texels have several samples. It means something only after BindBlended().
      */
-    [[nodiscard]] const GpuImage& GetBlendedLight() const;
+    [[nodiscard]] const GpuImage& GetAccumulatedColor() const;
 
     /**
-     * \brief Gives what the light of the blended surfaces is to be divided by.
+     * \brief Gives the weights of the blended surfaces, added up: what their color is to be divided by.
      * \return The image, whose texels have several samples. It means something only after BindBlended().
      */
-    [[nodiscard]] const GpuImage& GetBlendedWeight() const;
+    [[nodiscard]] const GpuImage& GetAccumulatedWeight() const;
 
 #pragma endregion
 

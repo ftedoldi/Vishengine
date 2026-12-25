@@ -10,12 +10,12 @@
 RenderPipeline::RenderPipeline(entt::registry& registry,
                                GpuDevice& device,
                                const AssetLibrary& assets,
-                               const RenderShaders& shaders,
+                               const PipelineSet& pipelines,
                                FramebufferStore& framebuffers)
-    : _context{device, assets, shaders, framebuffers, {registry, device, assets.Meshes, assets.Materials}, CameraBuffer{device}, SceneTargets{device}},
+    : _context{device, assets, pipelines, framebuffers, {registry, device, assets.Meshes, assets.Materials}, CameraBuffer{device}, SceneTargets{device}},
       _scenePassSystem{device},
       _toneMappingSystem{device},
-      _debugPipeline{device, shaders},
+      _debugPipeline{device, pipelines},
       _meshPickSystem{device},
       _gpuTimer{device} {}
 
@@ -26,7 +26,7 @@ void RenderPipeline::Update(entt::registry& registry) {
     _gpuTimer.Begin();
     // Before every pass: the instances they draw. It reads Mesh, Material, WorldTransform and HiddenInLayers of the entities that changed, and
     // InstancedMeshes.
-    { PROFILE_SCOPE("GPU scene update");  _context.Scene.Update(_context.Shaders.Instancing); }
+    { PROFILE_SCOPE("GPU scene update");  _context.Scene.Update(_context.Pipelines.Instancing); }
     { PROFILE_SCOPE("Shadow pass (CPU)"); ShadowPassSystem::Update(registry, _context); }
     // After Shadow: the shadow maps.
     { PROFILE_SCOPE("Scene pass (CPU)");  _scenePassSystem.Update(registry, _context); }

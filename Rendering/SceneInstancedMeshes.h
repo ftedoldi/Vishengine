@@ -58,9 +58,9 @@ public:
      * \param instanced What Take() was given.
      * \param instances A VE::Scene::InstanceData for each instance of the scene, with room for these.
      * \param firstInstance The index of the first of these.
-     * \param shader The pipeline that writes the ones whose positions are on the GPU: RenderShaders::Instancing.
+     * \param pipeline The pipeline that writes the ones whose positions are on the GPU: PipelineSet::Instancing.
      */
-    void Write(const InstancedMeshes& instanced, const GpuBuffer& instances, uint32_t firstInstance, const GpuPipeline& shader);
+    void Write(const InstancedMeshes& instanced, const GpuBuffer& instances, uint32_t firstInstance, const GpuPipeline& pipeline);
 
     /**
      * \brief Gives what is drawn many times, in the order of the instances.
@@ -86,7 +86,7 @@ private:
     void _writeInstances(const InstancedMeshes& instanced, const GpuBuffer& instances, uint32_t firstInstance);
 
     // The ones whose positions are on the GPU.
-    void _dispatch(const InstancedMeshes& instanced, const GpuBuffer& instances, uint32_t firstInstance, const GpuPipeline& shader) const;
+    void _dispatch(const InstancedMeshes& instanced, const GpuBuffer& instances, uint32_t firstInstance, const GpuPipeline& pipeline) const;
 
     GpuDevice& _device;
 

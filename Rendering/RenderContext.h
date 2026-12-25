@@ -5,7 +5,7 @@
 #include "CameraBuffer.h"
 #include "FramebufferStore.h"
 #include "GpuScene.h"
-#include "RenderShaders.h"
+#include "PipelineSet.h"
 #include "SceneTargets.h"
 
 /**
@@ -14,7 +14,7 @@
 struct RenderContext {
     GpuDevice& Device;
     const AssetLibrary& Assets;
-    const RenderShaders& Shaders;
+    const PipelineSet& Pipelines;
     FramebufferStore& Framebuffers;
 
     GpuScene Scene;

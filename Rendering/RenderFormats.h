@@ -14,9 +14,10 @@ namespace VE::RenderFormats {
 constexpr GpuFormat Color{GpuFormat::RGBA8};
 
 /**
- * \brief The format of the light that reaches a view: linear, and as bright as it is.
+ * \brief The format of the color of a scene before the tone mapping: the light that reaches the view, linear and as
+ *  bright as it is (HDR).
  */
-constexpr GpuFormat Light{GpuFormat::RGBA16Float};
+constexpr GpuFormat HdrColor{GpuFormat::RGBA16Float};
 
 /**
  * \brief The format of how much the blended surfaces of a pixel count, all together.

@@ -12,7 +12,7 @@ Frustum RenderPasses::GetCullingFrustum(const entt::registry& registry, const Vi
 
 void RenderPasses::CullAndBind(const entt::registry& registry, RenderContext& context, const View& view, const RenderLayer layer) {
     const auto viewNumber{context.Scene.AcquireView()};
-    context.Scene.Cull(viewNumber, GetCullingFrustum(registry, view), layer, context.Shaders.Culling);
+    context.Scene.Cull(viewNumber, GetCullingFrustum(registry, view), layer, context.Pipelines.Culling);
     context.Scene.BindForDrawing(viewNumber);
 }
 

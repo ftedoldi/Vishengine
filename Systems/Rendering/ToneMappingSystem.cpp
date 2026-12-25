@@ -44,17 +44,17 @@ void ToneMappingSystem::Update(const entt::registry& registry, const RenderConte
         // Without the depths: the pipeline has none.
         const std::array shown{&drawn.Output.GetColorImage()};
         commands.SetRenderTarget(shown, nullptr);
-        commands.BindTexture(VE::Bindings::ViewLightBinding, scene->GetLight(), _sampler);
-        commands.Use(context.Shaders.ToneMapping);
+        commands.BindTexture(VE::Bindings::SceneColorBinding, scene->GetColor(), _sampler);
+        commands.Use(context.Pipelines.ToneMapping);
         commands.SetPushConstants(constants);
         commands.Draw(RenderPasses::FullScreenVertices);
 
         // Only the depths, which were cleared to the farthest.
         commands.SetRenderTarget({}, &drawn.Output.GetDepthImage());
         commands.BindTexture(VE::Bindings::ViewDepthBinding, scene->GetDepth(), _sampler);
-        commands.Use(context.Shaders.ViewDepth);
+        commands.Use(context.Pipelines.ViewDepth);
         commands.Draw(RenderPasses::FullScreenVertices);
     });
     // The next frame draws on them: they cannot be bound then.
-    commands.UnbindTexture(VE::Bindings::ViewLightBinding);
+    commands.UnbindTexture(VE::Bindings::SceneColorBinding);
 }

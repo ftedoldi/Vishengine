@@ -219,9 +219,9 @@ const int TextureSpecularBinding = 15;
 const int BlurImageBinding = TextureDiffuseBinding;
 
 /**
- * \brief The light of a view, which the tone mapping reads. It shares its number with the colors of a material.
+ * \brief The color of the scene of a view, which the tone mapping reads. It shares its number with the colors of a material.
  */
-const int ViewLightBinding = TextureDiffuseBinding;
+const int SceneColorBinding = TextureDiffuseBinding;
 
 /**
  * \brief The depths of the scene of a view. It shares its number with the colors of a material.
@@ -229,14 +229,14 @@ const int ViewLightBinding = TextureDiffuseBinding;
 const int ViewDepthBinding = TextureDiffuseBinding;
 
 /**
- * \brief The light of the blended surfaces of a view, added up. It shares its number with the colors of a material.
+ * \brief The color of the blended surfaces of a view, added up. It shares its number with the colors of a material.
  */
-const int BlendedLightBinding = TextureDiffuseBinding;
+const int AccumulatedColorBinding = TextureDiffuseBinding;
 
 /**
- * \brief What that light is divided by. It shares its number with the specular colors of a material.
+ * \brief What that color is divided by. It shares its number with the specular colors of a material.
  */
-const int BlendedWeightBinding = TextureSpecularBinding;
+const int AccumulatedWeightBinding = TextureSpecularBinding;
 
 /**
  * \brief The colors of the meshes that the culling view shows. It shares its number with the colors of a material.

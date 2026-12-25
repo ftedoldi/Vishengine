@@ -1,4 +1,4 @@
-#include "RenderShaders.h"
+#include "PipelineSet.h"
 
 #include "AssetStores/MeshStore.h"
 #include "Rendering/RenderFormats.h"
@@ -12,7 +12,7 @@ namespace {
 using VE::RenderFormats::Color;
 using VE::RenderFormats::Depth;
 using VE::RenderFormats::Identifier;
-using VE::RenderFormats::Light;
+using VE::RenderFormats::HdrColor;
 using VE::RenderFormats::Weight;
 using VE::Scene::SampleCount;
 
@@ -23,11 +23,11 @@ std::vector<GpuVertexFormat> MeshBuffers(const std::size_t count) {
 
 }
 
-RenderShaders::RenderShaders(GpuDevice& device, const std::filesystem::path& spirvDirectory, const std::filesystem::path& cullingShader)
+PipelineSet::PipelineSet(GpuDevice& device, const std::filesystem::path& spirvDirectory, const std::filesystem::path& cullingShader)
     : Scene{GpuPipeline::Graphics(device, spirvDirectory / "SceneVertex.spv", spirvDirectory / "SceneFragment.spv",
-                                  {.VertexBuffers = MeshBuffers(3), .ColorFormats = {Light}, .DepthFormat = Depth, .Samples = SampleCount})},
+                                  {.VertexBuffers = MeshBuffers(3), .ColorFormats = {HdrColor}, .DepthFormat = Depth, .Samples = SampleCount})},
       SceneMasked{GpuPipeline::Graphics(device, spirvDirectory / "SceneVertex.spv", spirvDirectory / "SceneMaskedFragment.spv",
-                                       {.VertexBuffers = MeshBuffers(3), .ColorFormats = {Light}, .DepthFormat = Depth, .Samples = SampleCount, .AlphaToCoverage = true})},
+                                       {.VertexBuffers = MeshBuffers(3), .ColorFormats = {HdrColor}, .DepthFormat = Depth, .Samples = SampleCount, .AlphaToCoverage = true})},
       Shadow{GpuPipeline::Graphics(device, spirvDirectory / "ShadowVertex.spv", spirvDirectory / "EmptyFragment.spv",
                                    {.VertexBuffers = MeshBuffers(1), .DepthFormat = Depth})},
       ShadowMasked{GpuPipeline::Graphics(device, spirvDirectory / "ShadowMaskedVertex.spv", spirvDirectory / "ShadowMaskedFragment.spv",
@@ -38,10 +38,10 @@ RenderShaders::RenderShaders(GpuDevice& device, const std::filesystem::path& spi
       ToneMapping{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "ToneMappingFragment.spv", {.ColorFormats = {Color}})},
       ViewDepth{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "ViewDepthFragment.spv", {.DepthFormat = Depth})},
       SceneBlended{GpuPipeline::Graphics(device, spirvDirectory / "SceneVertex.spv", spirvDirectory / "SceneBlendedFragment.spv",
-                                         {.VertexBuffers = MeshBuffers(3), .ColorFormats = {Light, Weight}, .DepthFormat = Depth, .Blending = GpuBlending::Accumulate,
+                                         {.VertexBuffers = MeshBuffers(3), .ColorFormats = {HdrColor, Weight}, .DepthFormat = Depth, .Blending = GpuBlending::Accumulate,
                                           .WritesDepth = false, .Samples = SampleCount})},
       CompositeBlended{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "CompositeBlendedFragment.spv",
-                                          {.ColorFormats = {Light}, .Blending = GpuBlending::Alpha, .Samples = SampleCount})},
+                                          {.ColorFormats = {HdrColor}, .Blending = GpuBlending::Alpha, .Samples = SampleCount})},
       Culling{GpuPipeline::Compute(device, cullingShader.empty() ? spirvDirectory / "CullInstances.spv" : cullingShader)},
       Instancing{GpuPipeline::Compute(device, spirvDirectory / "WriteInstances.spv")},
       Lines{GpuPipeline::Graphics(device, spirvDirectory / "LineVertex.spv", spirvDirectory / "LineFragment.spv",

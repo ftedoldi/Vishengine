@@ -48,8 +48,8 @@ FramebufferSpec MaskSpec() {
 
 }
 
-CullingOverlay::CullingOverlay(GpuDevice& device, const RenderShaders& shaders)
-    : _device{device}, _shaders{shaders}, _sampler{device.GetSampler({})}, _mask{device, MaskSpec()}, _blurredAlongX{device, EmptySpec()}, _halo{device, EmptySpec()} {}
+CullingOverlay::CullingOverlay(GpuDevice& device, const PipelineSet& pipelines)
+    : _device{device}, _pipelines{pipelines}, _sampler{device.GetSampler({})}, _mask{device, MaskSpec()}, _blurredAlongX{device, EmptySpec()}, _halo{device, EmptySpec()} {}
 
 #pragma region Drawing
 
@@ -63,7 +63,7 @@ void CullingOverlay::BeginMask(const glm::ivec2 size) {
 void CullingOverlay::AddToMask(const RenderContext& context, const glm::vec3 color) const {
     auto& commands{_device.GetCommands()};
     _mask.BindWithoutClearing();
-    commands.Use(_shaders.CullingMask);
+    commands.Use(_pipelines.CullingMask);
     commands.SetPushConstants(MaskConstants{.Color = color});
     context.Scene.DrawBatches([&](const MaterialAsset& material) { VE::MaterialTextures::BindDiffuse(commands, material, context.Assets.Textures); });
 }
@@ -78,7 +78,7 @@ void CullingOverlay::Draw(const Framebuffer& target) const {
     commands.SetRenderTarget(colors, nullptr);
     commands.BindTexture(VE::Bindings::CullingMaskBinding, _mask.GetColorImage(), _sampler);
     commands.BindTexture(VE::Bindings::CullingHaloBinding, _halo.GetColorImage(), _sampler);
-    commands.Use(_shaders.CullingOverlay);
+    commands.Use(_pipelines.CullingOverlay);
     commands.SetPushConstants(OverlayConstants{.FillOpacity = FillOpacity, .HaloOpacity = HaloOpacity});
     commands.Draw(RenderPasses::FullScreenVertices);
     // The next mask is drawn on them: they cannot be bound then.
@@ -92,7 +92,7 @@ void CullingOverlay::_blur(const Framebuffer& source, const Framebuffer& target,
     auto& commands{_device.GetCommands()};
     target.Bind();
     commands.BindTexture(VE::Bindings::BlurImageBinding, source.GetColorImage(), _sampler);
-    commands.Use(_shaders.GaussianBlur);
+    commands.Use(_pipelines.GaussianBlur);
     commands.SetPushConstants(BlurConstants{.Step = step});
     commands.Draw(RenderPasses::FullScreenVertices);
 }

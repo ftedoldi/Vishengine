@@ -64,11 +64,11 @@ bool SceneInstancedMeshes::Take(const InstancedMeshes& instanced, const entt::re
     return areOthers;
 }
 
-void SceneInstancedMeshes::Write(const InstancedMeshes& instanced, const GpuBuffer& instances, const uint32_t firstInstance, const GpuPipeline& shader) {
+void SceneInstancedMeshes::Write(const InstancedMeshes& instanced, const GpuBuffer& instances, const uint32_t firstInstance, const GpuPipeline& pipeline) {
     assert(instanced.Meshes.size() + instanced.MeshesOnGpu.size() == _drawn.size());
     _writeInstances(instanced, instances, firstInstance);
     if (!instanced.MeshesOnGpu.empty()) {
-        _dispatch(instanced, instances, firstInstance + static_cast<uint32_t>(_instances.size()), shader);
+        _dispatch(instanced, instances, firstInstance + static_cast<uint32_t>(_instances.size()), pipeline);
     }
 }
 
@@ -107,11 +107,11 @@ void SceneInstancedMeshes::_writeInstances(const InstancedMeshes& instanced, con
     }
 }
 
-void SceneInstancedMeshes::_dispatch(const InstancedMeshes& instanced, const GpuBuffer& instances, uint32_t firstInstance, const GpuPipeline& shader) const {
+void SceneInstancedMeshes::_dispatch(const InstancedMeshes& instanced, const GpuBuffer& instances, uint32_t firstInstance, const GpuPipeline& pipeline) const {
     const auto& [positions, previousPositions, alpha, origin]{instanced.PositionsOnGpu};
     assert(positions && previousPositions);
     auto& commands{_device.GetCommands()};
-    commands.Use(shader);
+    commands.Use(pipeline);
     commands.BindStorageBuffer(VE::Bindings::SceneInstanceBinding, instances);
     commands.BindStorageBuffer(VE::Bindings::InstancePositionBinding, *positions);
     commands.BindStorageBuffer(VE::Bindings::InstancePreviousPositionBinding, *previousPositions);

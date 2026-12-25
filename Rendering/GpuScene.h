@@ -51,10 +51,10 @@ public:
     /**
      * \brief Takes what changed since the last call, and the InstancedMeshes of this frame. To be called once in a
      *  frame, before anything is culled.
-     * \param instancingShader The pipeline that writes the instances whose positions are on the GPU:
-     *  RenderShaders::Instancing.
+     * \param instancingPipeline The pipeline that writes the instances whose positions are on the GPU:
+     *  PipelineSet::Instancing.
      */
-    void Update(const GpuPipeline& instancingShader);
+    void Update(const GpuPipeline& instancingPipeline);
 
     /**
      * \brief Gives a view that has not been used yet since the last Update().
@@ -67,9 +67,9 @@ public:
      * \param view The number of the view: one that was acquired, or any other small number.
      * \param frustum The frustum to look in, in the world.
      * \param layer The layer that the view is drawn for. What is hidden in it, by a HiddenInLayers, is left out.
-     * \param cullingShader The pipeline that finds it: RenderShaders::Culling.
+     * \param cullingPipeline The pipeline that finds it: PipelineSet::Culling.
      */
-    void Cull(std::size_t view, const Frustum& frustum, RenderLayer layer, const GpuPipeline& cullingShader);
+    void Cull(std::size_t view, const Frustum& frustum, RenderLayer layer, const GpuPipeline& cullingPipeline);
 
     /**
      * \brief Makes the next draws be of what the last Cull() of a view found, until the next Cull() of any view.

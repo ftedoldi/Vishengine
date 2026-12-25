@@ -6,7 +6,7 @@
 #include "Platform/Gpu/GpuDevice.h"
 #include "Rendering/RenderContext.h"
 #include "Rendering/RenderPasses.h"
-#include "Rendering/RenderShaders.h"
+#include "Rendering/PipelineSet.h"
 
 #include <entt/entt.hpp>
 
@@ -21,9 +21,9 @@ public:
     /**
      * \brief Makes the system.
      * \param device The GPU device. It outlives the system.
-     * \param shaders The pipelines to draw with. They outlive the system.
+     * \param pipelines The pipelines to draw with. They outlive the system.
      */
-    DebugPassSystem(GpuDevice& device, const RenderShaders& shaders);
+    DebugPassSystem(GpuDevice& device, const PipelineSet& pipelines);
 
     /**
      * \brief Draws over the views that are drawn already, then removes the debug lines that have lasted long enough.

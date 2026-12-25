@@ -12,7 +12,7 @@
 #include "Platform/Gpu/VulkanInstance.h"
 #include "RenderPipeline.h"
 #include "Rendering/FramebufferStore.h"
-#include "Rendering/RenderShaders.h"
+#include "Rendering/PipelineSet.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 #include "Systems/LooseParticleSystem.h"
 #include "Systems/ParticleMeshSystem.h"
@@ -224,7 +224,7 @@ private:
 
     AssetLibrary _assets;
 
-    RenderShaders _shaders;
+    PipelineSet _pipelines;
 
     FramebufferStore _framebuffers{};
 

@@ -16,10 +16,10 @@ void ShadowPassSystem::Update(const entt::registry& registry, RenderContext& con
         context.Camera.Set(drawn.ViewTransform, drawn.ProjectionMatrix);
 
         // Nearly everything needs no material: it is drawn at once, but for the sides of the triangles that each material shows.
-        commands.Use(context.Shaders.Shadow);
+        commands.Use(context.Pipelines.Shadow);
         context.Scene.DrawOpaqueWithoutMaterials();
 
-        commands.Use(context.Shaders.ShadowMasked);
+        commands.Use(context.Pipelines.ShadowMasked);
         context.Scene.DrawBatches(AlphaMode::Mask, [&](const MaterialAsset& material) { VE::MaterialTextures::BindDiffuse(commands, material, context.Assets.Textures); });
     });
 }

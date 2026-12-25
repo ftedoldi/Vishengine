@@ -52,10 +52,10 @@ struct ContactConstants {
 
 GpuContacts::GpuContacts(GpuDevice& device, const std::filesystem::path& spirvDirectory)
     : _device{device},
-      _regionShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleRegions.spv")},
-      _gridShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleGrid.spv")},
-      _contactShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleContacts.spv")},
-      _contactVelocityShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleContactVelocities.spv")},
+      _regionPipeline{GpuPipeline::Compute(device, spirvDirectory / "ParticleRegions.spv")},
+      _gridPipeline{GpuPipeline::Compute(device, spirvDirectory / "ParticleGrid.spv")},
+      _contactPipeline{GpuPipeline::Compute(device, spirvDirectory / "ParticleContacts.spv")},
+      _contactVelocityPipeline{GpuPipeline::Compute(device, spirvDirectory / "ParticleContactVelocities.spv")},
       _movedBuffer{device, GpuBufferUsage::Storage},
       _headBuffer{device, GpuBufferUsage::Storage},
       _regionBuffer{device, GpuBufferUsage::Storage},
@@ -109,7 +109,7 @@ uint32_t GpuContacts::FindCandidates(const uint32_t particleCount) {
     auto& commands{_device.GetCommands()};
     commands.Copy(_unmarkedRegionBuffer, 0, _regionBuffer, 0, _regionBuffer.GetBytes());
     commands.BindStorageBuffer(VE::Bindings::ParticleRegionBinding, _regionBuffer);
-    commands.Use(_regionShader);
+    commands.Use(_regionPipeline);
     for (const auto isMarking : {true, false}) {
         commands.SetPushConstants(RegionConstants{.IsMarking = isMarking ? 1u : 0u});
         commands.DispatchFor(particleCount);
@@ -122,15 +122,15 @@ uint32_t GpuContacts::Solve(GpuParticleBuffers& particles) {
     auto& commands{_device.GetCommands()};
     // The grid, from scratch: the particles are not where they were in the substep before.
     commands.Clear(_headBuffer, 0, _headBuffer.GetBytes(), NoParticle);
-    commands.Use(_gridShader);
+    commands.Use(_gridPipeline);
     commands.DispatchFor(particleCount);
 
     commands.BindStorageBuffer(VE::Bindings::ParticleMovedBinding, _movedBuffer);
     commands.BindStorageBuffer(VE::Bindings::ParticleContactPositionBinding, particles.GetNextPositionBuffer());
-    commands.Use(_contactShader);
+    commands.Use(_contactPipeline);
     commands.SetPushConstants(ContactConstants{.ReadDivisor = _readDivisor});
     commands.DispatchFor(particleCount);
-    commands.Use(_contactVelocityShader);
+    commands.Use(_contactVelocityPipeline);
     commands.SetPushConstants(ContactConstants{.ReadDivisor = _readDivisor});
     commands.DispatchFor(particleCount);
 

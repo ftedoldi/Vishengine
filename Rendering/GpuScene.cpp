@@ -69,7 +69,7 @@ GpuScene::~GpuScene() {
 
 #pragma region Frame
 
-void GpuScene::Update(const GpuPipeline& instancingShader) {
+void GpuScene::Update(const GpuPipeline& instancingPipeline) {
     _views.FreeAll();
     const auto* const found{_registry.ctx().find<const InstancedMeshes>()};
     const InstancedMeshes none{};
@@ -78,7 +78,7 @@ void GpuScene::Update(const GpuPipeline& instancingShader) {
         _drawList.MarkStale();
     }
     _instances.Upload(_registry, _instancedMeshes.GetCount());
-    _instancedMeshes.Write(instanced, _instances.GetBuffer(), _instances.GetCount(), instancingShader);
+    _instancedMeshes.Write(instanced, _instances.GetBuffer(), _instances.GetCount(), instancingPipeline);
     _drawList.Update(_drawables.GetAll(), _meshes, _materials);
 }
 
@@ -86,7 +86,7 @@ std::size_t GpuScene::AcquireView() {
     return _views.Acquire();
 }
 
-void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const RenderLayer layer, const GpuPipeline& cullingShader) {
+void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const RenderLayer layer, const GpuPipeline& cullingPipeline) {
     auto& [viewCommands, visibleInstances, layerBit]{_views.BeginCulling(view, layer)};
     if (GetCommandCount() == 0) {
         return;
@@ -99,7 +99,7 @@ void GpuScene::Cull(const std::size_t view, const Frustum& frustum, const Render
     auto& commands{_device.GetCommands()};
     commands.Copy(_drawList.GetCommandTemplateBuffer(), 0, viewCommands, 0, commandBytes);
 
-    commands.Use(cullingShader);
+    commands.Use(cullingPipeline);
     CullConstants constants{.InstanceCount = GetInstanceCount(), .LayerBit = layerBit};
     std::ranges::transform(frustum.Planes, constants.Planes.begin(), [](const Plane& plane) { return glm::vec4{plane.Normal, plane.Distance}; });
     commands.SetPushConstants(constants);

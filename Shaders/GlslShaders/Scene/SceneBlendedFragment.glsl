@@ -5,8 +5,8 @@
 // "Weighted Blended Order-Independent Transparency", 2013 (listing 4).
 
 // rgb adds up; what is there of the alpha is multiplied by 1 - alpha.
-layout (location = 0) out vec4 BlendedLight;
-layout (location = 1) out vec4 BlendedWeight;
+layout (location = 0) out vec4 AccumulatedColor;
+layout (location = 1) out vec4 AccumulatedWeight;
 
 // How much a surface counts for the color of a pixel against the others there: the nearer and the more solid it is, the more. Equation 8
 // of the paper, for distances from 0.1 to 500.
@@ -23,6 +23,6 @@ void main() {
         discard;
     }
     const float weight = FindWeight(alpha, -FragViewPosition.z);
-    BlendedLight = vec4(Shade(diffuse.rgb) * alpha * weight, alpha);
-    BlendedWeight = vec4(alpha * weight);
+    AccumulatedColor = vec4(Shade(diffuse.rgb) * alpha * weight, alpha);
+    AccumulatedWeight = vec4(alpha * weight);
 }

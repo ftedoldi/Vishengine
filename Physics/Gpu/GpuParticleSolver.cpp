@@ -33,9 +33,9 @@ GpuParticleSolver::GpuParticleSolver(GpuDevice& device, const std::filesystem::p
       _colliders{device},
       _contacts{device, spirvDirectory},
       _fixedMoves{device, spirvDirectory},
-      _teleportShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleTeleport.spv")},
-      _integrateShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleIntegrate.spv")},
-      _velocityShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleVelocities.spv")},
+      _teleportPipeline{GpuPipeline::Compute(device, spirvDirectory / "ParticleTeleport.spv")},
+      _integratePipeline{GpuPipeline::Compute(device, spirvDirectory / "ParticleIntegrate.spv")},
+      _velocityPipeline{GpuPipeline::Compute(device, spirvDirectory / "ParticleVelocities.spv")},
       _stepBuffer{device, GpuBufferUsage::Uniform, sizeof(GpuStepUniforms)} {}
 
 #pragma region Particles
@@ -148,7 +148,7 @@ void GpuParticleSolver::TeleportParticles(const ParticleRange particles, const g
     assert(!_fixedMoves.ContainsAnyOf(particles));
     auto& commands{_device.GetCommands()};
     _particles.Bind();
-    commands.Use(_teleportShader);
+    commands.Use(_teleportPipeline);
     commands.SetPushConstants(TeleportConstants{
         .Pivot = pivot, .FirstParticle = particles.First, .Translation = translation, .ParticleCount = particles.Count, .Rotation = rotation});
     _dispatch(particles.Count);
@@ -288,14 +288,14 @@ void GpuParticleSolver::_runSubstep(const float progress) {
     _dispatchCount += _fixedMoves.Advance(progress);
     _colliders.Advance(progress);
 
-    _device.GetCommands().Use(_integrateShader);
+    _device.GetCommands().Use(_integratePipeline);
     _dispatch(particleCount);
     _dispatchCount += _constraints.Solve();
     if (CanParticlesTouch()) {
         _dispatchCount += _contacts.Solve(_particles);
         _bind();
     } else {
-        _device.GetCommands().Use(_velocityShader);
+        _device.GetCommands().Use(_velocityPipeline);
         _dispatch(particleCount);
     }
 }

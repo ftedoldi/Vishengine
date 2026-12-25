@@ -12,8 +12,8 @@
 #include <optional>
 #include <vector>
 
-DebugPassSystem::DebugPassSystem(GpuDevice& device, const RenderShaders& shaders)
-    : _lineDrawer{device, shaders.Lines}, _particleLineDrawer{device, shaders.ParticleLines}, _cullingOverlay{device, shaders} {}
+DebugPassSystem::DebugPassSystem(GpuDevice& device, const PipelineSet& pipelines)
+    : _lineDrawer{device, pipelines.Lines}, _particleLineDrawer{device, pipelines.ParticleLines}, _cullingOverlay{device, pipelines} {}
 
 void DebugPassSystem::Update(entt::registry& registry, RenderContext& context) {
     RenderPasses::ForEach(registry, context, RenderLayer::Culling, [&](const RenderPasses::DrawnView& drawn) {
@@ -64,7 +64,7 @@ void DebugPassSystem::_drawCullingOverlay(entt::registry& registry, RenderContex
     _cullingOverlay.BeginMask(drawn.Output.GetSize());
     // The ones that the shown frustum keeps, then every mesh that the view shows: at the same depth the first stays.
     const auto keptView{context.Scene.AcquireView()};
-    context.Scene.Cull(keptView, VE::DebugPasses::GetShownCullingFrustum(registry, drawn.Entity, drawn.View), RenderLayer::Culling, context.Shaders.Culling);
+    context.Scene.Cull(keptView, VE::DebugPasses::GetShownCullingFrustum(registry, drawn.Entity, drawn.View), RenderLayer::Culling, context.Pipelines.Culling);
     context.Scene.BindForDrawing(keptView);
     _cullingOverlay.AddToMask(context, VE::Culling::KeptColor);
     RenderPasses::CullAndBind(registry, context, drawn.View, RenderLayer::Culling);

@@ -10,7 +10,7 @@
 #include "Coordinates/Transform.h"
 #include "Core/App/RenderPipeline.h"
 #include "Platform/Paths.h"
-#include "Rendering/RenderShaders.h"
+#include "Rendering/PipelineSet.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 #include "Support/GpuTest.h"
 #include "Support/RenderPipelineTest.h"
@@ -140,8 +140,8 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
 
     // A renderer whose culling shader accepts everything: the one of the engine with the test of the planes that always passes, which the
     // build compiles (Tests/CMakeLists.txt).
-    const RenderShaders everythingShaders{Device(), Paths::GetSpirvDirectory(), ShaderFile("CullEverything.spv")};
-    RenderPipeline everythingRenderer{Registry, Device(), *Assets, everythingShaders, Framebuffers};
+    const PipelineSet everythingPipelines{Device(), Paths::GetSpirvDirectory(), ShaderFile("CullEverything.spv")};
+    RenderPipeline everythingRenderer{Registry, Device(), *Assets, everythingPipelines, Framebuffers};
 
     // The largest one, which has the most of the scene.
     constexpr auto lastMap{ShadowMaps.size() - 1};

@@ -41,7 +41,7 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
     const auto pixelProjectionMatrix{pixelMatrix * projectionMatrix};
     auto& scene{context.Scene};
     const auto view{scene.AcquireView()};
-    scene.Cull(view, FrustumUtils::FromMatrix(pixelProjectionMatrix * viewTransform.ToMatrix()), RenderLayer::SceneMeshes, context.Shaders.Culling);
+    scene.Cull(view, FrustumUtils::FromMatrix(pixelProjectionMatrix * viewTransform.ToMatrix()), RenderLayer::SceneMeshes, context.Pipelines.Culling);
 
     auto& commands{context.Device.GetCommands()};
     const std::array colors{&_identifierImage};
@@ -49,7 +49,7 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
     // 0 means nothing.
     commands.ClearRenderTarget({.Color = glm::vec4{0.f}, .Depth = 1.f});
 
-    commands.Use(context.Shaders.Picking);
+    commands.Use(context.Pipelines.Picking);
     context.Camera.Set(viewTransform, pixelProjectionMatrix);
     scene.BindForDrawing(view);
     scene.DrawBatches([&](const MaterialAsset& material) { VE::MaterialTextures::BindDiffuse(commands, material, context.Assets.Textures); });

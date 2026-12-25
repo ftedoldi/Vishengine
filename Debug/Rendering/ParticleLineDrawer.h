@@ -15,7 +15,7 @@ public:
     /**
      * \brief Makes the drawer.
      * \param device The GPU device. It outlives the drawer.
-     * \param pipeline The pipeline to draw with: RenderShaders::ParticleLines. It outlives the drawer.
+     * \param pipeline The pipeline to draw with: PipelineSet::ParticleLines. It outlives the drawer.
      */
     ParticleLineDrawer(GpuDevice& device, const GpuPipeline& pipeline);
 

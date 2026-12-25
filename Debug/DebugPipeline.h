@@ -3,7 +3,7 @@
 #include "Debug/Systems/DebugPassSystem.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Rendering/RenderContext.h"
-#include "Rendering/RenderShaders.h"
+#include "Rendering/PipelineSet.h"
 
 #include <entt/entt.hpp>
 
@@ -16,9 +16,9 @@ public:
     /**
      * \brief Makes the pipeline.
      * \param device The GPU device. It outlives the pipeline.
-     * \param shaders The pipelines to draw with. They outlive the pipeline.
+     * \param pipelines The pipelines of the GPU to draw with. They outlive this object.
      */
-    DebugPipeline(GpuDevice& device, const RenderShaders& shaders);
+    DebugPipeline(GpuDevice& device, const PipelineSet& pipelines);
 
     /**
      * \brief Makes the debug lines, and draws the debug layers of every view over its image.

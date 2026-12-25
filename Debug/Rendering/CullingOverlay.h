@@ -4,7 +4,7 @@
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuSampler.h"
 #include "Rendering/RenderContext.h"
-#include "Rendering/RenderShaders.h"
+#include "Rendering/PipelineSet.h"
 
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -18,9 +18,9 @@ public:
     /**
      * \brief Makes the overlay.
      * \param device The GPU device. It outlives the overlay.
-     * \param shaders The pipelines to draw with. They outlive the overlay.
+     * \param pipelines The pipelines to draw with. They outlive the overlay.
      */
-    CullingOverlay(GpuDevice& device, const RenderShaders& shaders);
+    CullingOverlay(GpuDevice& device, const PipelineSet& pipelines);
 
 #pragma region Drawing
 
@@ -52,7 +52,7 @@ private:
 
     GpuDevice& _device;
 
-    const RenderShaders& _shaders;
+    const PipelineSet& _pipelines;
 
     GpuSampler _sampler;
 
