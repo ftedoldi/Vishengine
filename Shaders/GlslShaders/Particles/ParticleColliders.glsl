@@ -109,9 +109,14 @@ bool FindClosestOnMesh(const int root, const vec3 scale, const vec3 point, const
                 const vec3 offset = point - onTriangle;
                 const float squared = dot(offset, offset);
                 if (squared < nearestSquared) {
+                    // One that the scale leaves without area has no normal: the others around it have its points.
+                    const vec3 normal = cross(b - a, c - a);
+                    if (normal == vec3(0.0)) {
+                        continue;
+                    }
                     nearestSquared = squared;
                     closest = onTriangle;
-                    triangleNormal = normalize(cross(b - a, c - a));
+                    triangleNormal = normalize(normal);
                     isFound = true;
                 }
             }

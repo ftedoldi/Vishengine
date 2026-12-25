@@ -17,7 +17,7 @@ constexpr glm::vec3 WayOutOfACenter{0.f, 1.f, 0.f};
 // has no point within maxDistance of `from`.
 SurfaceDistance FindMeshDistance(const Solid& solid, const SolidMesh& mesh, const glm::vec3 from, const glm::vec3 to, const float maxDistance) {
     constexpr SurfaceDistance nothingNear{.WayOut = WayOutOfACenter, .Distance = std::numeric_limits<float>::max()};
-    if (!mesh.Triangles || !glm::all(glm::greaterThan(mesh.Scale, glm::vec3{0.f}))) {
+    if (!mesh.Triangles || !glm::all(glm::greaterThanEqual(mesh.Scale, glm::vec3{0.f}))) {
         return nothingNear;
     }
     // In the space of the mesh, as large as it is.

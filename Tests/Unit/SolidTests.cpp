@@ -2,6 +2,7 @@
 
 #include "Support/GlmTesting.h"
 
+#include "AssetStores/MeshShapes.h"
 #include "Physics/Colliders/MovingSolids.h"
 #include "Physics/Colliders/Solid.h"
 #include "Physics/Colliders/TriangleBvh.h"
@@ -12,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -172,6 +174,23 @@ TEST(Solid, AMeshCanHaveANonUniformScale) {
     EXPECT_NEAR(beside.Distance, 2.f, 1e-5f);
     EXPECT_VEC3_NEAR(beside.WayOut, glm::vec3(1.f, 0.f, 0.f), 1e-5f);
     EXPECT_NEAR(FindReach(mesh), glm::length(glm::vec2{3.f, 0.5f}), 1e-5f);
+}
+
+TEST(Solid, AMeshWithoutSizeAlongAnAxisIsStillASurface) {
+    // A cube that its scale makes flat: its sides have no area left, only the two faces that are now the same one.
+    const auto cube{MeshShapes::MakeBox(glm::vec3{0.5f})};
+    const TriangleBvh triangles{cube.Vertices, cube.Indices};
+    const Solid mesh{.Shape = SolidMesh{.Scale = {4.f, 0.f, 4.f}, .Triangles = &triangles}, .Position = {0.f, 1.f, 0.f}};
+    // Over the middle, over the border, and beside it.
+    for (const auto& [point, distance, wayOut] : {std::tuple{glm::vec3{0.3f, 1.25f, 0.4f}, 0.25f, glm::vec3{0.f, 1.f, 0.f}},
+                                                  std::tuple{glm::vec3{2.f, 0.75f, 0.4f}, 0.25f, glm::vec3{0.f, -1.f, 0.f}},
+                                                  std::tuple{glm::vec3{3.f, 1.f, 0.4f}, 1.f, glm::vec3{1.f, 0.f, 0.f}}}) {
+        const auto found{FindSurfaceDistance(mesh, point)};
+        EXPECT_NEAR(found.Distance, distance, 1e-5f);
+        EXPECT_VEC3_NEAR(found.WayOut, wayOut, 1e-5f);
+    }
+    // Exactly on a corner, which belongs to the sides too: only the faces have a normal.
+    EXPECT_NEAR(std::abs(FindSurfaceDistance(mesh, {2.f, 1.f, 2.f}).WayOut.y), 1.f, 1e-5f);
 }
 
 TEST(Solid, AMeshIsLookedForOnlyAsFarAsTheParticleWentAndItsRadius) {

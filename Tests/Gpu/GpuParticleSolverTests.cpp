@@ -2,6 +2,7 @@
 
 #include "Core/Log.h"
 #include "DataStructures/Plane.h"
+#include "AssetStores/MeshShapes.h"
 #include "Physics/Colliders/Solid.h"
 #include "Physics/Constraints/DistanceConstraint.h"
 #include "Physics/Particles/ParticleRange.h"
@@ -1940,6 +1941,27 @@ TEST_P(GpuSolids, MeshesAreWhereTheirSolidsAreAsLargeAsTheySayAndCarryWhatLiesOn
     }
     // Rolling down the hills, what the two round differently grows.
     EXPECT_LT(LargestDifference(), 2e-3f);
+}
+
+TEST_P(GpuSolids, AMeshWithoutSizeAlongAnAxisHoldsWhatLiesOnItAsOnTheCpu) {
+    Begin({.Friction = 0.5f});
+    // A cube that its scale makes flat: its sides have no area left.
+    const auto cube{MeshShapes::MakeBox(glm::vec3{0.5f})};
+    const TriangleBvh triangles{cube.Vertices, cube.Indices};
+    const Solid floor{.Shape = SolidMesh{.Scale = {4.f, 0.f, 4.f}, .Triangles = &triangles}, .Position = {0.f, 1.f, 0.f}};
+    OnBoth([&](auto& solver) {
+        solver.SetSolids(std::vector{floor});
+        static_cast<void>(AddParticle(solver, {0.3f, 1.5f, 0.4f}, 1.f, 0.1f));
+        // Over its border, where the sides were.
+        static_cast<void>(AddParticle(solver, {2.f, 1.5f, 0.4f}, 1.f, 0.1f));
+    });
+    for (int frame{0}; frame < 60; ++frame) {
+        Simulate(Step);
+    }
+    const auto positions{Solver->ReadPositions()};
+    EXPECT_NEAR(positions[First].y, 1.1f, 5e-3f);
+    EXPECT_NEAR(positions[First + 1].y, 1.1f, 5e-3f);
+    EXPECT_LT(LargestDifference(), 1e-4f);
 }
 
 TEST_P(GpuSolids, ASphereBouncesAndSlidesOnASolidAsOnTheCpu) {

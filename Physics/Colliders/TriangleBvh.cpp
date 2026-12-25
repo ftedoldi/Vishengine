@@ -98,8 +98,13 @@ std::optional<SurfacePoint> TriangleBvh::FindClosest(const glm::vec3 point, cons
                 const auto onTriangle{Math::FindClosestPointOnTriangle(point, a, b, c)};
                 const auto offset{point - onTriangle};
                 if (const auto squared{glm::dot(offset, offset)}; squared < nearestSquared) {
+                    // One that the scale leaves without area has no normal: the others around it have its points.
+                    const auto normal{glm::cross(b - a, c - a)};
+                    if (normal == glm::vec3{0.f}) {
+                        continue;
+                    }
                     nearestSquared = squared;
-                    closest = SurfacePoint{.Point = onTriangle, .Normal = glm::normalize(glm::cross(b - a, c - a)), .Distance = 0.f};
+                    closest = SurfacePoint{.Point = onTriangle, .Normal = glm::normalize(normal), .Distance = 0.f};
                 }
             }
             continue;
