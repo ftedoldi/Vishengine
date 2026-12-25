@@ -18,15 +18,15 @@ namespace VE::Particle {
 constexpr float SamePlaceDistance = 1e-9f;
 
 /**
- * \brief Leaving an old overlap may add to the speed of a particle no more than the gravity gives in these many
- *  substeps.
+ * \brief The depenetration from an old overlap may add to the speed of a particle no more than the gravity gives in these
+ *  many substeps.
  */
-constexpr float LeavingSubsteps = 16.f;
+constexpr float DepenetrationSubsteps = 16.f;
 
 /**
  * \brief Impacts slower than what the gravity adds in these many substeps do not bounce.
  */
-constexpr float RestingSubsteps = 2.f;
+constexpr float RestitutionThresholdSubsteps = 2.f;
 
 /**
  * \brief Two particles of an object kept out of itself are next to each other when they are no further than this at

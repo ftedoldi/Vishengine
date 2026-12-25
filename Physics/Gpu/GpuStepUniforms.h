@@ -55,24 +55,23 @@ struct GpuStepUniforms {
     float InverseSubstepSquared{};
 
     /**
-     * \brief How much leaving an old overlap with a collider may add to the motion of a particle in a substep, in
-     *  meters.
+     * \brief The most that the depenetration from a collider may add to the motion of a particle in a substep, in meters.
      */
-    float Allowance{};
+    float MaxDepenetrationMotion{};
 
     /**
      * \brief The speed under which an impact does not bounce, in meters per second.
      */
-    float RestingSpeed{};
+    float RestitutionThreshold{};
 
     float Restitution{};
     float Friction{};
 
     /**
-     * \brief How much leaving the old overlaps with other particles may add to the motion of a particle in a substep,
-     *  in meters.
+     * \brief The most that the depenetration from other particles may add to the motion of a particle in a substep, in
+     *  meters.
      */
-    float LeavingLimit{};
+    float MaxPairDepenetrationMotion{};
 
     ContactStepSizes Contacts{};
     float StepSeconds{};

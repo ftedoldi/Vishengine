@@ -23,9 +23,9 @@ struct ContactSubstep {
     float Friction{};
 
     /**
-     * \brief How far leaving an old overlap may take a particle, counted as its motion, in meters.
+     * \brief The most that the depenetration from an old overlap may add to the motion of a particle, in meters.
      */
-    float LeavingTravel{};
+    float MaxDepenetrationMotion{};
 
     /**
      * \brief Tells how far a particle went by its motion: not what took it out of an overlap.
@@ -53,9 +53,10 @@ struct ContactBounce {
     float Restitution{};
 
     /**
-     * \brief Slower impacts do not bounce, so that what rests on the floor stays. In meters per second.
+     * \brief The restitution threshold: slower impacts do not bounce, so that what rests on the floor stays. In meters per
+     *  second.
      */
-    float RestingSpeed{};
+    float RestitutionThreshold{};
 
     /**
      * \brief Finds how fast the two sides of a contact have to go apart.

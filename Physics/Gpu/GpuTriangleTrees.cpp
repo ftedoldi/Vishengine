@@ -38,7 +38,7 @@ uint32_t GpuTriangleTrees::FindRoot(const TriangleBvh& tree) {
 void GpuTriangleTrees::Bind() const {
     if (_nodeBuffer.HasStorage()) {
         auto& commands{_device.GetCommands()};
-        commands.BindStorageBuffer(VE::Bindings::ParticleMeshNodeBinding, _nodeBuffer);
+        commands.BindStorageBuffer(VE::Bindings::ParticleBvhNodeBinding, _nodeBuffer);
         commands.BindStorageBuffer(VE::Bindings::ParticleMeshVertexBinding, _vertexBuffer);
     }
 }

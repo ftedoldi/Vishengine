@@ -41,7 +41,7 @@ struct SolidCapsule {
     /**
      * \brief Half the distance between the centers of the two half spheres, in meters.
      */
-    float HalfLength{0.f};
+    float HalfHeight{0.f};
 };
 
 /**

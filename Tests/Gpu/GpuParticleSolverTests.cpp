@@ -1811,7 +1811,7 @@ TEST_P(GpuSolids, ASphereRestsOnASolid) {
 TEST_P(GpuSolids, ASphereRestsOnACapsuleAndIsTakenOutOfIt) {
     Begin({});
     // Half a meter thick around an axis of 2 m along X, which a quarter of a turn around Z makes of its Y.
-    const Solid lying{.Shape = SolidCapsule{.Radius = 0.5f, .HalfLength = 1.f},
+    const Solid lying{.Shape = SolidCapsule{.Radius = 0.5f, .HalfHeight = 1.f},
                       .Position = glm::vec3{0.f},
                       .Rotation = glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f})};
     OnBoth([&](auto& solver) {

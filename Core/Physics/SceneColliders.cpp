@@ -32,9 +32,9 @@ void ScaleShape(SolidBox& box, const glm::vec3 scale) {
 
 // Its axis is along Y. Its ends stay round, and it is as long as its entity makes it.
 void ScaleShape(SolidCapsule& capsule, const glm::vec3 scale) {
-    const auto halfHeight{(capsule.HalfLength + capsule.Radius) * scale.y};
+    const auto halfHeight{(capsule.HalfHeight + capsule.Radius) * scale.y};
     capsule.Radius *= std::max(scale.x, scale.z);
-    capsule.HalfLength = std::max(halfHeight - capsule.Radius, 0.f);
+    capsule.HalfHeight = std::max(halfHeight - capsule.Radius, 0.f);
 }
 
 void ScaleShape(SolidMesh& mesh, const glm::vec3 scale) {
@@ -94,7 +94,7 @@ void SceneColliders::_gatherSolids(const entt::registry& registry, const glm::ve
         add(entity, SolidBox{.HalfExtents = box.HalfSize});
     }
     for (const auto [entity, capsule, _] : registry.view<const CapsuleCollider, const RelativeTransform>().each()) {
-        add(entity, SolidCapsule{.Radius = capsule.Radius, .HalfLength = capsule.HalfHeight});
+        add(entity, SolidCapsule{.Radius = capsule.Radius, .HalfHeight = capsule.HalfHeight});
     }
     // A solid for each mesh of a node that has a MeshCollider: its triangles, where the node is and as large as it is.
     for (const auto [entity, node, _] : registry.view<const MeshCollider, const MeshNode, const RelativeTransform>().each()) {

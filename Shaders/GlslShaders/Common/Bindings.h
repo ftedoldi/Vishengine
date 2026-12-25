@@ -72,9 +72,9 @@ const int ParticleLinkBinding = 6;
 const int ParticleHeadBinding = 7;
 
 /**
- * \brief The nodes of the trees of the meshes that the particles collide with.
+ * \brief The nodes of the BVHs of the meshes that the particles collide with.
  */
-const int ParticleMeshNodeBinding = 8;
+const int ParticleBvhNodeBinding = 8;
 
 /**
  * \brief The corners of the triangles of the meshes that the particles collide with.

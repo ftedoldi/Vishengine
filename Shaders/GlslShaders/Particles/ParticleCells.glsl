@@ -18,7 +18,7 @@ bool Searches(const uint particle, const float radius) {
 }
 
 // How far a particle is taken out of an old overlap with a collider in a substep: all of it, but a self object less.
-float LeavingTravelOf(const uint particle) {
+float FindMaxDepenetration(const uint particle) {
     const float selfDistance = uintBitsToFloat(links[LinksPerParticle * particle + LinkSelfDistance]);
     return selfDistance > 0.0 ? SelfTravelShare * selfDistance : 1e30;
 }

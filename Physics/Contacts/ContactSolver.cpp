@@ -15,14 +15,14 @@ void ContactSolver::Solve(const SubstepParticles particles, const MovingPlanes& 
     const ContactSubstep substep{.Particles = particles,
                                  .Seconds = substepSeconds,
                                  .Friction = settings.Friction,
-                                 .LeavingTravel = VE::GravityLimits::FindLeavingTravel(settings.Gravity, substepSeconds)};
+                                 .MaxDepenetrationMotion = VE::GravityLimits::FindMaxDepenetrationMotion(settings.Gravity, substepSeconds)};
     _pairs.Solve(substep);
     _colliders.Solve(substep, _collidingParticles, planes, solids);
 }
 
 void ContactSolver::SolveVelocities(const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses, const ParticleSolverSettings& settings,
                                     const float substepSeconds) const {
-    const ContactBounce bounce{.Restitution = settings.Restitution, .RestingSpeed = VE::GravityLimits::FindRestingSpeed(settings.Gravity, substepSeconds)};
+    const ContactBounce bounce{.Restitution = settings.Restitution, .RestitutionThreshold = VE::GravityLimits::FindRestitutionThreshold(settings.Gravity, substepSeconds)};
     _pairs.SolveVelocities(velocities, inverseMasses, bounce);
     _colliders.SolveVelocities(velocities, bounce);
 }

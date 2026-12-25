@@ -78,7 +78,7 @@ void AddCarpetOverColliders(ParticleSolver& solver) {
     solver.SetPlanes(std::vector{ParticleTesting::Slope(5.f), Plane{.Normal = {1.f, 0.f, 0.f}, .Distance = -0.1f}});
     const Solid lift{.Shape = SolidBox{.HalfExtents = glm::vec3{0.5f}}, .Position = {1.f, 0.2f, 1.f}};
     solver.SetSolids(std::vector{lift, Solid{.Shape = SolidSphere{.Radius = 0.7f}, .Position = {3.f, 0.f, 2.f}},
-                                 Solid{.Shape = SolidCapsule{.Radius = 0.3f, .HalfLength = 1.f}, .Position = {4.5f, 0.3f, 4.f}},
+                                 Solid{.Shape = SolidCapsule{.Radius = 0.3f, .HalfHeight = 1.f}, .Position = {4.5f, 0.3f, 4.f}},
                                  Solid{.Shape = SolidMesh{.Scale = glm::vec3{1.f}, .Triangles = &Roof}, .Position = {2.f, 0.3f, 4.5f}}});
     solver.MoveSolid(0, {.Shape = lift.Shape, .Position = lift.Position + glm::vec3{0.f, 0.3f, 0.f}});
 }

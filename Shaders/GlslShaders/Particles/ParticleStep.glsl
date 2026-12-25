@@ -12,15 +12,15 @@ layout (std140, binding = StepBinding) uniform Step {
     uint PlaneCount;
     uint SolidCount;
     float InverseSubstepSquared;
-    // How far leaving an old overlap with a collider may take a particle in a substep.
-    float Allowance;
+    // The most that the depenetration from a collider may add to the motion of a particle in a substep.
+    float MaxDepenetrationMotion;
     // Slower impacts do not bounce.
-    float RestingSpeed;
+    float RestitutionThreshold;
     float Restitution;
     // Of the push of a contact.
     float Friction;
-    // How far leaving the old overlaps with other particles may take a particle in a substep.
-    float LeavingLimit;
+    // The same, from other particles.
+    float MaxPairDepenetrationMotion;
     // At least the largest distance at which two particles touch.
     float InverseCellSize;
     // The slots are a power of two: this is one less.

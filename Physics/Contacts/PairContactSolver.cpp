@@ -30,7 +30,7 @@ void PushApart(const ContactSubstep& substep, const ContactPair& pair, const glm
     const auto secondWeight{substep.Particles.InverseMasses[second]};
     const auto push{depth / (firstWeight + secondWeight) * normal};
     // The overlap made in this substep is stopped. The rest was already there.
-    const auto stopped{std::clamp((substep.LeavingTravel - glm::dot(normal, substep.MotionOf(first) - substep.MotionOf(second))) / depth, 0.f, 1.f)};
+    const auto stopped{std::clamp((substep.MaxDepenetrationMotion - glm::dot(normal, substep.MotionOf(first) - substep.MotionOf(second))) / depth, 0.f, 1.f)};
     substep.Particles.Move(first, firstWeight * push, stopped);
     substep.Particles.Move(second, -secondWeight * push, stopped);
 

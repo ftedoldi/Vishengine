@@ -6,12 +6,12 @@
 
 namespace VE::GravityLimits {
 
-float FindLeavingTravel(const glm::vec3 gravity, const float substepSeconds) {
-    return VE::Particle::LeavingSubsteps * glm::length(gravity) * substepSeconds * substepSeconds;
+float FindMaxDepenetrationMotion(const glm::vec3 gravity, const float substepSeconds) {
+    return VE::Particle::DepenetrationSubsteps * glm::length(gravity) * substepSeconds * substepSeconds;
 }
 
-float FindRestingSpeed(const glm::vec3 gravity, const float substepSeconds) {
-    return VE::Particle::RestingSubsteps * glm::length(gravity) * substepSeconds;
+float FindRestitutionThreshold(const glm::vec3 gravity, const float substepSeconds) {
+    return VE::Particle::RestitutionThresholdSubsteps * glm::length(gravity) * substepSeconds;
 }
 
 float FindStepSlack(const glm::vec3 gravity, const float stepSeconds) {

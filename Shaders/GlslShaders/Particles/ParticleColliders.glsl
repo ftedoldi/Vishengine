@@ -13,7 +13,7 @@ layout (std430, binding = ParticleColliderBinding) readonly buffer Colliders { v
 
 // The trees of the meshes one after the other, as TriangleBvh: two vec4 for each node (lower corner + First, upper corner +
 // Count), three for each triangle. Numbered across all the meshes.
-layout (std430, binding = ParticleMeshNodeBinding) readonly buffer MeshNodes { vec4 meshNodes[]; };
+layout (std430, binding = ParticleBvhNodeBinding) readonly buffer BvhNodes { vec4 bvhNodes[]; };
 layout (std430, binding = ParticleMeshVertexBinding) readonly buffer MeshVertices { vec4 meshVertices[]; };
 
 // The largest number: how far a mesh with nothing near is.
@@ -94,8 +94,8 @@ bool FindClosestOnMesh(const int root, const vec3 scale, const vec3 point, const
     stack[stackSize++] = root;
     while (stackSize > 0) {
         const int index = stack[--stackSize];
-        const vec4 lowerAndFirst = meshNodes[2 * index];
-        const vec4 upperAndCount = meshNodes[2 * index + 1];
+        const vec4 lowerAndFirst = bvhNodes[2 * index];
+        const vec4 upperAndCount = bvhNodes[2 * index + 1];
         if (SquaredDistanceToBox(point, lowerAndFirst.xyz * scale, upperAndCount.xyz * scale) >= nearestSquared) {
             continue;
         }
@@ -125,8 +125,8 @@ bool FindClosestOnMesh(const int root, const vec3 scale, const vec3 point, const
         // The nearer child last, so that it is searched first.
         const int left = index + 1;
         const int right = int(lowerAndFirst.w);
-        const float leftSquared = SquaredDistanceToBox(point, meshNodes[2 * left].xyz * scale, meshNodes[2 * left + 1].xyz * scale);
-        const float rightSquared = SquaredDistanceToBox(point, meshNodes[2 * right].xyz * scale, meshNodes[2 * right + 1].xyz * scale);
+        const float leftSquared = SquaredDistanceToBox(point, bvhNodes[2 * left].xyz * scale, bvhNodes[2 * left + 1].xyz * scale);
+        const float rightSquared = SquaredDistanceToBox(point, bvhNodes[2 * right].xyz * scale, bvhNodes[2 * right + 1].xyz * scale);
         if (stackSize + 2 > int(BvhStackSize)) {
             continue;
         }
@@ -199,9 +199,9 @@ vec4 FindContact(const uint solid, const vec3 from, const vec3 to, const float r
 }
 
 // A collider pushes a particle out of it.
-// separation: < 0. surfaceSpeed: of the surface along normal. surfaceVelocity: of the surface along itself. leavingTravel: the
+// separation: < 0. surfaceSpeed: of the surface along normal. surfaceVelocity: of the surface along itself. maxDepenetration: the
 // most an old overlap is left by in a substep.
-void PushOut(const vec3 normal, const float separation, const float surfaceSpeed, const vec3 surfaceVelocity, const float leavingTravel, inout vec3 position,
+void PushOut(const vec3 normal, const float separation, const float surfaceSpeed, const vec3 surfaceVelocity, const float maxDepenetration, inout vec3 position,
              inout vec3 correction, const vec3 velocity, inout TouchedColliders touched) {
     if (touched.Count < MaxTouchedColliders) {
         touched.Normals[touched.Count] = normal;
@@ -209,10 +209,10 @@ void PushOut(const vec3 normal, const float separation, const float surfaceSpeed
         touched.SurfaceSpeeds[touched.Count] = surfaceSpeed;
         ++touched.Count;
     }
-    // The overlap made by the motion of this substep is stopped; the old one is only left, by leavingTravel at most (Macklin 2019
+    // The overlap made by the motion of this substep is stopped; the old one is only left, by maxDepenetration at most (Macklin 2019
     // eq. 10).
-    const float stopped = clamp((Allowance + surfaceSpeed * SubstepSeconds - dot(normal, velocity * SubstepSeconds + correction)) / -separation, 0.0, 1.0);
-    position += (-separation * stopped + min(-separation * (1.0 - stopped), leavingTravel)) * normal;
+    const float stopped = clamp((MaxDepenetrationMotion + surfaceSpeed * SubstepSeconds - dot(normal, velocity * SubstepSeconds + correction)) / -separation, 0.0, 1.0);
+    position += (-separation * stopped + min(-separation * (1.0 - stopped), maxDepenetration)) * normal;
     correction -= stopped * separation * normal;
 
     // What it slid along the surface in this substep is taken back.
@@ -224,7 +224,7 @@ void PushOut(const vec3 normal, const float separation, const float surfaceSpeed
 
 // The planes and then the solids push a particle out of them, one after the other.
 // correction: how much its motion was changed in this substep, added to. radius: 0 if it does not collide.
-void PushOutOfColliders(inout vec3 position, inout vec3 correction, const vec3 velocity, const float radius, const float leavingTravel,
+void PushOutOfColliders(inout vec3 position, inout vec3 correction, const vec3 velocity, const float radius, const float maxDepenetration,
                         out TouchedColliders touched) {
     touched.Count = 0;
     if (radius <= 0.0) {
@@ -236,7 +236,7 @@ void PushOutOfColliders(inout vec3 position, inout vec3 correction, const vec3 v
         if (separation < 0.0) {
             // A plane that moves: how fast its surface comes, where the particle is. Along itself, a plane does not move.
             const vec4 speed = colliders[PlaneSize * plane + 1];
-            PushOut(normalAndDistance.xyz, separation, dot(speed.xyz, position) + speed.w, vec3(0.0), leavingTravel, position, correction, velocity, touched);
+            PushOut(normalAndDistance.xyz, separation, dot(speed.xyz, position) + speed.w, vec3(0.0), maxDepenetration, position, correction, velocity, touched);
         }
     }
     for (uint index = 0; index < SolidCount; ++index) {
@@ -248,7 +248,7 @@ void PushOutOfColliders(inout vec3 position, inout vec3 correction, const vec3 v
         const vec4 normalAndDistance = FindContact(solid, from, position, radius);
         const float separation = normalAndDistance.w - radius;
         if (separation < 0.0) {
-            PushOut(normalAndDistance.xyz, separation, dot(normalAndDistance.xyz, surfaceVelocity), surfaceVelocity, leavingTravel, position, correction, velocity,
+            PushOut(normalAndDistance.xyz, separation, dot(normalAndDistance.xyz, surfaceVelocity), surfaceVelocity, maxDepenetration, position, correction, velocity,
                     touched);
         }
     }
@@ -261,7 +261,7 @@ void SetSpeedsAlongColliders(inout vec3 velocity, const TouchedColliders touched
         const vec3 normal = touched.Normals[index];
         const float normalSpeed = dot(normal, velocity) - touched.SurfaceSpeeds[index];
         // Coming: it bounces back by the restitution. Already leaving: it goes on as it was, the push does not add to it.
-        const bool isImpact = touched.SpeedsBefore[index] < -RestingSpeed;
+        const bool isImpact = touched.SpeedsBefore[index] < -RestitutionThreshold;
         const float wantedSpeed = isImpact ? -Restitution * touched.SpeedsBefore[index] : max(touched.SpeedsBefore[index], 0.0);
         velocity += (wantedSpeed - normalSpeed) * normal;
     }

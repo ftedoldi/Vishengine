@@ -88,7 +88,7 @@ void main() {
                         slidBack += touch.Share * SlideTakenBack(slide - dot(slide, touch.Normal) * touch.Normal, Friction * touch.Depth);
                         // Coming closer: bounce by the restitution. Going apart: unchanged.
                         const float speedBefore = dot(touch.Normal, velocity - otherVelocity.xyz);
-                        const float wantedSpeed = speedBefore < -RestingSpeed ? -Restitution * speedBefore : max(speedBefore, 0.0);
+                        const float wantedSpeed = speedBefore < -RestitutionThreshold ? -Restitution * speedBefore : max(speedBefore, 0.0);
                         wanted += touch.Share * wantedSpeed * touch.Normal;
                     }
                 }
@@ -98,14 +98,14 @@ void main() {
         position += push;
         // Leaving the old overlaps: together, and up to a limit. See Docs/Physics.md.
         const float leavingLength = length(leaving);
-        correction += stopped + (leavingLength > LeavingLimit ? leaving * (LeavingLimit / leavingLength) : leaving) - slidBack;
+        correction += stopped + (leavingLength > MaxPairDepenetrationMotion ? leaving * (MaxPairDepenetrationMotion / leavingLength) : leaving) - slidBack;
     }
     links[LinksPerParticle * particle + LinkCrowding + 1 - ReadCrowding] = floatBitsToUint(FindCrowding(normals, depths, touchedCount));
 
     const vec3 correctionBeforeTheColliders = correction;
     if (isFree) {
         TouchedColliders touched;
-        PushOutOfColliders(position, correction, velocity, radius, LeavingTravelOf(particle), touched);
+        PushOutOfColliders(position, correction, velocity, radius, FindMaxDepenetration(particle), touched);
         velocity += correction / SubstepSeconds;
     }
     newPositions[particle] = vec4(position, positionAndWeight.w);

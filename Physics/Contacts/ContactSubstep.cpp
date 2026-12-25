@@ -17,5 +17,5 @@ glm::vec3 ContactSubstep::FindSlideTakenBack(const glm::vec3 slide, const float 
 
 float ContactBounce::FindSpeedAfter(const float speedBefore) const {
     // Coming closer: bounce by the restitution. Going apart: unchanged.
-    return speedBefore < -RestingSpeed ? -Restitution * speedBefore : std::max(speedBefore, 0.f);
+    return speedBefore < -RestitutionThreshold ? -Restitution * speedBefore : std::max(speedBefore, 0.f);
 }

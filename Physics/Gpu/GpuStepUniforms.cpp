@@ -4,22 +4,22 @@
 
 namespace {
 
-// Of VE::Particle::LeavingSubsteps, for the overlaps between particles. See Docs/Physics.md.
-constexpr float LeavingShare{0.25f};
+// Of VE::Particle::DepenetrationSubsteps, for the overlaps between particles. See Docs/Physics.md.
+constexpr float PairDepenetrationShare{0.25f};
 
 }
 
 GpuStepUniforms MakeStepUniforms(const ParticleSolverSettings& settings, const float deltaSeconds) {
     const float substepSeconds{deltaSeconds / static_cast<float>(settings.Substeps)};
-    const float allowance{VE::GravityLimits::FindLeavingTravel(settings.Gravity, substepSeconds)};
+    const float maxDepenetrationMotion{VE::GravityLimits::FindMaxDepenetrationMotion(settings.Gravity, substepSeconds)};
     return {.Gravity = settings.Gravity,
             .SubstepSeconds = substepSeconds,
             .InverseSubstepSquared = 1.f / (substepSeconds * substepSeconds),
-            .Allowance = allowance,
-            .RestingSpeed = VE::GravityLimits::FindRestingSpeed(settings.Gravity, substepSeconds),
+            .MaxDepenetrationMotion = maxDepenetrationMotion,
+            .RestitutionThreshold = VE::GravityLimits::FindRestitutionThreshold(settings.Gravity, substepSeconds),
             .Restitution = settings.Restitution,
             .Friction = settings.Friction,
-            .LeavingLimit = LeavingShare * allowance,
+            .MaxPairDepenetrationMotion = PairDepenetrationShare * maxDepenetrationMotion,
             .StepSeconds = deltaSeconds,
             .StepSlack = VE::GravityLimits::FindStepSlack(settings.Gravity, deltaSeconds)};
 }

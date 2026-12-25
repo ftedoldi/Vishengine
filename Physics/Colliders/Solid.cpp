@@ -62,7 +62,7 @@ SurfaceDistance FindDistance(const Solid& solid, const SolidBox& box, const glm:
 SurfaceDistance FindDistance(const Solid& solid, const SolidCapsule& capsule, const glm::vec3 point) {
     // In its space, where its axis is along Y. From the point of its axis that is the nearest: a sphere around it.
     const auto local{glm::conjugate(solid.Rotation) * (point - solid.Position)};
-    const auto fromAxis{local - glm::vec3{0.f, glm::clamp(local.y, -capsule.HalfLength, capsule.HalfLength), 0.f}};
+    const auto fromAxis{local - glm::vec3{0.f, glm::clamp(local.y, -capsule.HalfHeight, capsule.HalfHeight), 0.f}};
     const auto distance{glm::length(fromAxis)};
     // On its axis every direction across it is as good: along its X.
     return {.Normal = solid.Rotation * (distance > 0.f ? fromAxis / distance : glm::vec3{1.f, 0.f, 0.f}), .Distance = distance - capsule.Radius};
@@ -85,7 +85,7 @@ float FindShapeBoundingRadius(const SolidBox& box) {
 }
 
 float FindShapeBoundingRadius(const SolidCapsule& capsule) {
-    return capsule.Radius + capsule.HalfLength;
+    return capsule.Radius + capsule.HalfHeight;
 }
 
 float FindShapeBoundingRadius(const SolidMesh& mesh) {

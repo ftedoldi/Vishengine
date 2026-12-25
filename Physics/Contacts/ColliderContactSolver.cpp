@@ -30,7 +30,7 @@ void PushOut(const ContactSubstep& substep, const uint32_t particle, const Overl
     const auto [normal, separation, normalSpeed, velocity]{overlap};
     contacts.push_back({.Particle = particle, .Normal = normal, .SpeedBefore = glm::dot(normal, substep.Particles.Velocities[particle]) - normalSpeed,
                         .ColliderSpeed = normalSpeed});
-    const auto stopped{std::clamp((substep.LeavingTravel + normalSpeed * substep.Seconds - glm::dot(normal, substep.MotionOf(particle))) / -separation, 0.f, 1.f)};
+    const auto stopped{std::clamp((substep.MaxDepenetrationMotion + normalSpeed * substep.Seconds - glm::dot(normal, substep.MotionOf(particle))) / -separation, 0.f, 1.f)};
     // Out of the old overlap all at once, but a self object no faster than SelfTravelShare (Macklin 2019 eq. 10).
     const auto selfDistance{substep.Particles.SelfDistances[particle]};
     const auto alreadyThere{-separation * (1.f - stopped)};

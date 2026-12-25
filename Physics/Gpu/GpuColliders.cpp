@@ -123,7 +123,7 @@ void GpuColliders::_upload() {
 glm::vec4 GpuColliders::_packSizes(const Solid& solid) {
     return std::visit(Overloaded{[](const SolidSphere& sphere) { return glm::vec4{sphere.Radius, 0.f, 0.f, 0.f}; },
                                  [](const SolidBox& box) { return glm::vec4{box.HalfExtents, 0.f}; },
-                                 [](const SolidCapsule& capsule) { return glm::vec4{capsule.Radius, capsule.HalfLength, 0.f, 0.f}; },
+                                 [](const SolidCapsule& capsule) { return glm::vec4{capsule.Radius, capsule.HalfHeight, 0.f, 0.f}; },
                                  [this](const SolidMesh& mesh) {
                                      // A mesh without triangles stops nothing.
                                      static constexpr TriangleBvh noTriangles{};

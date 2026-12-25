@@ -94,7 +94,7 @@ TEST(Solid, ABoxThatIsTurnedHasItsFacesTurnedWithIt) {
 
 TEST(Solid, TheSurfaceOfACapsuleIsItsRadiusFromItsAxis) {
     // Half a meter thick around an axis of 2 m along Y, from (1, 1, 3) to (1, 3, 3).
-    constexpr Solid pill{.Shape = SolidCapsule{.Radius = 0.5f, .HalfLength = 1.f}, .Position = {1.f, 2.f, 3.f}};
+    constexpr Solid pill{.Shape = SolidCapsule{.Radius = 0.5f, .HalfHeight = 1.f}, .Position = {1.f, 2.f, 3.f}};
 
     // Beside it: away from its axis.
     const auto beside{FindSurfaceDistance(pill, {3.f, 2.4f, 3.f})};
@@ -122,7 +122,7 @@ TEST(Solid, TheSurfaceOfACapsuleIsItsRadiusFromItsAxis) {
 
 TEST(Solid, ACapsuleThatIsTurnedHasItsAxisTurnedWithIt) {
     // A quarter of a turn around Z: its axis is along X, from (0, 2, 3) to (2, 2, 3).
-    const Solid lying{.Shape = SolidCapsule{.Radius = 0.5f, .HalfLength = 1.f},
+    const Solid lying{.Shape = SolidCapsule{.Radius = 0.5f, .HalfHeight = 1.f},
                       .Position = {1.f, 2.f, 3.f},
                       .Rotation = glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f})};
     const auto over{FindSurfaceDistance(lying, {1.7f, 4.f, 3.f})};

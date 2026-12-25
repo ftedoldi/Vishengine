@@ -1315,7 +1315,7 @@ TEST_F(PhysicsSystemTest, TheLinesOfACapsuleAreOnIt) {
     const auto& lines{Frame(1)};
     // A circle at each end of its axis, two half circles over each end, and four lines along it.
     ASSERT_EQ(lines.size(), 2u * (24u + 2u * 12u) + 4u);
-    const Solid solid{.Shape = SolidCapsule{.Radius = 0.5f, .HalfLength = 1.f}, .Position = placed.Position, .Rotation = placed.Rotation};
+    const Solid solid{.Shape = SolidCapsule{.Radius = 0.5f, .HalfHeight = 1.f}, .Position = placed.Position, .Rotation = placed.Rotation};
     for (const auto& line : lines) {
         ASSERT_NEAR(FindSurfaceDistance(solid, line.Start).Distance, 0.f, 1e-4f);
         ASSERT_NEAR(FindSurfaceDistance(solid, line.End).Distance, 0.f, 1e-4f);

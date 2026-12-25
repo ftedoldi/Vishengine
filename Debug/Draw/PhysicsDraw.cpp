@@ -68,7 +68,7 @@ void DrawShape(DebugLines& lines, const Solid& solid, const glm::vec3 center, co
 void DrawShape(DebugLines& lines, const Solid& solid, const glm::vec3 center, const SolidCapsule& capsule) {
     const auto axes{FindAxes(solid.Rotation)};
     for (const auto end : {-1.f, 1.f}) {
-        const auto endCenter{center + axes[1] * (end * capsule.HalfLength)};
+        const auto endCenter{center + axes[1] * (end * capsule.HalfHeight)};
         for (int side{0}; side < SphereCircleSides; ++side) {
             lines.Add(FindCircleCorner(endCenter, capsule.Radius, axes[0], axes[2], side), FindCircleCorner(endCenter, capsule.Radius, axes[0], axes[2], side + 1),
                       PlaneColor);
@@ -81,7 +81,7 @@ void DrawShape(DebugLines& lines, const Solid& solid, const glm::vec3 center, co
             }
         }
     }
-    const auto along{axes[1] * capsule.HalfLength};
+    const auto along{axes[1] * capsule.HalfHeight};
     for (const auto side : {axes[0], -axes[0], axes[2], -axes[2]}) {
         lines.Add(center + side * capsule.Radius - along, center + side * capsule.Radius + along, PlaneColor);
     }
