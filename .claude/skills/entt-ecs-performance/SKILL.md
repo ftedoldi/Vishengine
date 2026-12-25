@@ -24,6 +24,7 @@ The engine is for a huge number of simple things. The architecture comes first a
 - **The physics on the GPU** costs about the same whatever it simulates, until there is a lot. One small cloth is faster on the CPU, a few are not.
 - **Particles that have nothing to touch must not search.** Every large win in the contacts came from leaving them out, not from a faster search.
 - **Saving and loading a scene as text by name** is a matter of milliseconds for thousands of entities, and a real scene waits for its models: a binary format is not worth it for speed.
+- **Leaving out what is hidden**: with it the camera of a dense city draws a hundredth of the objects, and the frame takes a third less, because the shadow maps are then most of it. What is saved is counted in the frame, not in objects.
 - **On hold, by the user's decision**: a list of the neighbors of each particle made once in a step on the GPU, and splitting the masses in the contacts. Both are described in the notes: do not propose them unasked.
 
 ## Loops and data
@@ -49,5 +50,5 @@ The engine is for a huge number of simple things. The architecture comes first a
 - Release build, assertions off, the first run thrown away (making the shaders is in it).
 - Measure the application on a large scene too (idle, moving camera, everything moving), not only a small benchmark, and check that a benchmark measures the engine and not itself.
 - **Turn off the wait for the display.** It hides in whichever call first waits for the GPU: a scope that costs about a frame is suspect.
-- Write down the scene of a benchmark: one of ours could not be made again, and its number was worthless.
+- Write down the scene of a benchmark: one of ours could not be made again, and its number was worthless. And **look at what is measured**: a view that was the target of a whole work was a heap of pieces left at the origin of a model, with the camera inside. Measure in places where the camera of a game would be.
 - Do not compare small differences across builds. Give the number before and after to who asked for the work. What stays in the project is the decision that it led to, here, and neither a comment nor a page of the docs folder.
