@@ -41,7 +41,7 @@ void ScenePassSystem::Update(const entt::registry& registry, RenderContext& cont
     RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const RenderPasses::DrawnView& drawn) {
         RenderPasses::CullAndBind(registry, context, drawn.View, RenderLayer::SceneMeshes);
         auto& sceneTarget{context.Targets.Prepare(drawn.View.Output, drawn.Output)};
-        sceneTarget.Bind();
+        sceneTarget.BindColor();
         context.Camera.Set(drawn.ViewTransform, drawn.ProjectionMatrix);
         _lights.Set(registry, context.Framebuffers, drawn.ViewTransform);
 

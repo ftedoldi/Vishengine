@@ -1,7 +1,7 @@
 #version 460 core
 #include "SceneShading.glsl"
 
-// What hides all that is behind it: nothing is discarded here, so that the GPU can compare the depths before it shades.
+// The opaque surfaces, only where the prepass drew their depths: what is hidden is not lit.
 
 layout (location = 0) out vec4 FragColor;
 

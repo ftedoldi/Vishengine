@@ -13,6 +13,7 @@ using VE::RenderFormats::Color;
 using VE::RenderFormats::Depth;
 using VE::RenderFormats::Identifier;
 using VE::RenderFormats::HdrColor;
+using VE::RenderFormats::Normal;
 using VE::RenderFormats::Weight;
 using VE::Scene::SampleCount;
 
@@ -24,10 +25,16 @@ std::vector<GpuVertexFormat> MeshBuffers(const std::size_t count) {
 }
 
 PipelineSet::PipelineSet(GpuDevice& device, const std::filesystem::path& spirvDirectory, const std::filesystem::path& cullingShader)
-    : Scene{GpuPipeline::Graphics(device, spirvDirectory / "SceneVertex.spv", spirvDirectory / "SceneFragment.spv",
-                                  {.VertexBuffers = MeshBuffers(3), .ColorFormats = {HdrColor}, .DepthFormat = Depth, .Samples = SampleCount})},
+    : DepthPrepass{GpuPipeline::Graphics(device, spirvDirectory / "DepthPrepassVertex.spv", spirvDirectory / "DepthPrepassFragment.spv",
+                                         {.VertexBuffers = MeshBuffers(3), .ColorFormats = {Normal}, .DepthFormat = Depth, .Samples = SampleCount})},
+      DepthPrepassMasked{GpuPipeline::Graphics(device, spirvDirectory / "DepthPrepassVertex.spv", spirvDirectory / "DepthPrepassMaskedFragment.spv",
+                                               {.VertexBuffers = MeshBuffers(3), .ColorFormats = {Normal}, .DepthFormat = Depth, .Samples = SampleCount, .AlphaToCoverage = true})},
+      Scene{GpuPipeline::Graphics(device, spirvDirectory / "SceneVertex.spv", spirvDirectory / "SceneFragment.spv",
+                                  {.VertexBuffers = MeshBuffers(3), .ColorFormats = {HdrColor}, .DepthFormat = Depth, .DepthTest = GpuDepthTest::Equal, .WritesDepth = false,
+                                   .Samples = SampleCount})},
       SceneMasked{GpuPipeline::Graphics(device, spirvDirectory / "SceneVertex.spv", spirvDirectory / "SceneMaskedFragment.spv",
-                                       {.VertexBuffers = MeshBuffers(3), .ColorFormats = {HdrColor}, .DepthFormat = Depth, .Samples = SampleCount, .AlphaToCoverage = true})},
+                                        {.VertexBuffers = MeshBuffers(3), .ColorFormats = {HdrColor}, .DepthFormat = Depth, .DepthTest = GpuDepthTest::Equal, .WritesDepth = false,
+                                         .Samples = SampleCount})},
       Shadow{GpuPipeline::Graphics(device, spirvDirectory / "ShadowVertex.spv", spirvDirectory / "EmptyFragment.spv",
                                    {.VertexBuffers = MeshBuffers(1), .DepthFormat = Depth})},
       ShadowMasked{GpuPipeline::Graphics(device, spirvDirectory / "ShadowMaskedVertex.spv", spirvDirectory / "ShadowMaskedFragment.spv",

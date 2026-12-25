@@ -149,12 +149,13 @@ VertexInput DescribeVertices(const std::vector<GpuVertexFormat>& formats) {
     return input;
 }
 
-VkPipelineDepthStencilStateCreateInfo DescribeDepth(const bool hasDepth, const bool writesDepth) {
+VkPipelineDepthStencilStateCreateInfo DescribeDepth(const GpuGraphicsState& state) {
+    const bool hasDepth{state.DepthFormat.has_value()};
     return {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
         .depthTestEnable = hasDepth ? VK_TRUE : VK_FALSE,
-        .depthWriteEnable = hasDepth && writesDepth ? VK_TRUE : VK_FALSE,
-        .depthCompareOp = VK_COMPARE_OP_LESS,
+        .depthWriteEnable = hasDepth && state.WritesDepth ? VK_TRUE : VK_FALSE,
+        .depthCompareOp = ToVulkan(state.DepthTest),
     };
 }
 
@@ -199,7 +200,7 @@ GpuPipeline GpuPipeline::Graphics(GpuDevice& device, const std::filesystem::path
         .rasterizationSamples = static_cast<VkSampleCountFlagBits>(state.Samples),
         .alphaToCoverageEnable = state.AlphaToCoverage ? VK_TRUE : VK_FALSE,
     };
-    const VkPipelineDepthStencilStateCreateInfo depthStencil{DescribeDepth(state.DepthFormat.has_value(), state.WritesDepth)};
+    const VkPipelineDepthStencilStateCreateInfo depthStencil{DescribeDepth(state)};
     const std::vector blendAttachments(state.ColorFormats.size(), Describe(state.Blending));
     const VkPipelineColorBlendStateCreateInfo blend{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,

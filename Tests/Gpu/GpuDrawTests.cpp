@@ -40,9 +40,9 @@ GpuClear ClearTo(const float red, const float green, const float blue, const flo
 
 class GpuDrawTest : public GpuTest {
 protected:
-    [[nodiscard]] static GpuPipeline SolidPipeline(const bool hasDepth = false) {
+    [[nodiscard]] static GpuPipeline SolidPipeline(const bool hasDepth = false, const GpuDepthTest depthTest = GpuDepthTest::Less) {
         return GpuPipeline::Graphics(Device(), ShaderFile("Fullscreen.vert.spv"), ShaderFile("SolidColor.frag.spv"),
-                                     {.ColorFormats = {ColorFormat}, .DepthFormat = hasDepth ? std::optional{GpuFormat::Depth32} : std::nullopt});
+                                     {.ColorFormats = {ColorFormat}, .DepthFormat = hasDepth ? std::optional{GpuFormat::Depth32} : std::nullopt, .DepthTest = depthTest});
     }
 
     static void Target(const GpuImage& color, const GpuImage* const depth = nullptr) {
@@ -147,6 +147,24 @@ TEST_F(GpuDrawTest, TheDepthTestKeepsTheNearest) {
         for (const auto& texel : ReadTexels(image)) {
             EXPECT_EQ(texel, (Texel{0, 255, 0, 255})) << (isNearFirst ? "near first" : "far first");
         }
+    }
+}
+
+TEST_F(GpuDrawTest, TheEqualDepthTestDrawsOnlyWhereTheDepthIsTheSame) {
+    auto pipeline{SolidPipeline(true, GpuDepthTest::Equal)};
+    const GpuImage image{Device(), ColorSpec()};
+    const GpuImage depth{Device(), DepthSpec};
+    auto& commands{Device().GetCommands()};
+    Target(image, &depth);
+    commands.ClearRenderTarget({.Color = glm::vec4{0.f, 0.f, 0.f, 1.f}, .Depth = 0.5f});
+    commands.Use(pipeline);
+    for (const auto& constants : {DrawConstants{.Color = {1.f, 0.f, 0.f, 1.f}, .Depth = 0.25f}, DrawConstants{.Color = {0.f, 1.f, 0.f, 1.f}, .Depth = 0.5f},
+                                  DrawConstants{.Color = {0.f, 0.f, 1.f, 1.f}, .Depth = 0.75f}}) {
+        commands.SetPushConstants(constants);
+        commands.Draw(3);
+    }
+    for (const auto& texel : ReadTexels(image)) {
+        EXPECT_EQ(texel, (Texel{0, 255, 0, 255})) << "neither the nearer nor the farther one";
     }
 }
 

@@ -57,6 +57,8 @@ VkFormat ToVulkan(const GpuFormat format) {
             return VK_FORMAT_R8G8B8A8_SRGB;
         case GpuFormat::BGRA8:
             return VK_FORMAT_B8G8R8A8_UNORM;
+        case GpuFormat::RGB10A2:
+            return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
         case GpuFormat::RGBA16Float:
             return VK_FORMAT_R16G16B16A16_SFLOAT;
         case GpuFormat::R16Float:
@@ -123,6 +125,10 @@ VkPipelineBindPoint ToVulkan(const GpuPipelineKind kind) {
 
 VkPrimitiveTopology ToVulkan(const GpuTopology topology) {
     return topology == GpuTopology::Lines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+}
+
+VkCompareOp ToVulkan(const GpuDepthTest test) {
+    return test == GpuDepthTest::Equal ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS;
 }
 
 #pragma endregion

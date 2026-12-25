@@ -1,17 +1,15 @@
 #version 460 core
 #include "SceneShading.glsl"
 
-// The masked surfaces. The alpha says how many samples of the pixel are drawn (alpha to coverage), so that the edges of what is cut out
-// are smooth: Real-Time Rendering, 4th edition, section 6.6.
+// The masked surfaces, only where the prepass drew their depths. The depth is not enough to know what is cut out: a surface behind may have
+// the same one, as a wall with shutters on it.
 
 layout (location = 0) out vec4 FragColor;
 
 void main() {
     const vec4 diffuse = ReadDiffuse();
-    // From none to all of them in a pixel, around where the alpha is the cutoff.
-    const float drawn = clamp((diffuse.a - AlphaCutoff) / max(fwidth(diffuse.a), 1e-4) + 0.5, 0.0, 1.0);
-    if (drawn <= 0.0) {
+    if (FindCoverage(diffuse.a) <= 0.0) {
         discard;
     }
-    FragColor = vec4(Shade(diffuse.rgb), drawn);
+    FragColor = vec4(Shade(diffuse.rgb), 1.0);
 }

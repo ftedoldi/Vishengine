@@ -28,9 +28,15 @@ public:
     void Resize(glm::ivec2 size);
 
     /**
-     * \brief Makes the next draws be on the color of the scene, cleared to the background.
+     * \brief Makes the next draws be on the depths and the normals of the scene, with nothing there.
      */
-    void Bind() const;
+    void BindPrepass() const;
+
+    /**
+     * \brief Makes the next draws be on the color of the scene, cleared to the background, with the depths that the prepass
+     *  drew.
+     */
+    void BindColor() const;
 
     /**
      * \brief Makes the next draws be where the blended surfaces add up, with nothing there, behind what is drawn already.
@@ -53,6 +59,12 @@ public:
     [[nodiscard]] const GpuImage& GetDepth() const;
 
     /**
+     * \brief Gives where the surfaces of the scene face, in the space of the view: see Scene/NormalEncoding.glsl.
+     * \return The image, whose texels have several samples. It means something only where there is a surface.
+     */
+    [[nodiscard]] const GpuImage& GetNormal() const;
+
+    /**
      * \brief Gives the color of the blended surfaces, added up. Its alpha is how much of what is behind them is seen.
      * \return The image, whose texels have several samples. It means something only after BindBlended().
      */
@@ -69,7 +81,8 @@ public:
 private:
     GpuDevice& _device;
 
-    Framebuffer _lit;
+    // The color, the normals and the depths. They are not all drawn at once.
+    Framebuffer _opaque;
 
     // Of a texel until something is blended. Its depths are the ones of the other.
     Framebuffer _blended;

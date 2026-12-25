@@ -22,6 +22,11 @@ enum class GpuFormat : uint8_t {
     BGRA8,
 
     /**
+     * \brief Three channels of 10 bits, as numbers from 0 to 1, and 2 bits of alpha: directions.
+     */
+    RGB10A2,
+
+    /**
      * \brief Four floats of 16 bits: colors that can be more than 1.
      */
     RGBA16Float,

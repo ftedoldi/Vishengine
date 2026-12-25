@@ -18,10 +18,23 @@ struct PipelineSet {
      */
     PipelineSet(GpuDevice& device, const std::filesystem::path& spirvDirectory, const std::filesystem::path& cullingShader = {});
 
+    /**
+     * \brief For DepthPrepassSystem: the depths and the normals of the opaque surfaces.
+     */
+    GpuPipeline DepthPrepass;
+
+    /**
+     * \brief For the prepass too: the masked surfaces, see AlphaMode.
+     */
+    GpuPipeline DepthPrepassMasked;
+
+    /**
+     * \brief Lights the opaque surfaces that the prepass drew: only where their depths are.
+     */
     GpuPipeline Scene;
 
     /**
-     * \brief Draws the masked surfaces: see AlphaMode.
+     * \brief Lights the masked ones.
      */
     GpuPipeline SceneMasked;
     GpuPipeline Shadow;

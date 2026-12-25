@@ -30,3 +30,9 @@ vec4 ReadDiffuse(const Material material, const vec2 texCoord) {
 bool IsCutOut(const Material material, const float alpha) {
     return material.IsMasked != 0u && alpha < AlphaCutoff;
 }
+
+// How much of a pixel a masked surface covers, from the alpha of its color: from nothing to all of it in one pixel, around the cutoff. For the
+// fragment shaders.
+float FindCoverage(const float alpha) {
+    return clamp((alpha - AlphaCutoff) / max(fwidth(alpha), 1e-4) + 0.5, 0.0, 1.0);
+}

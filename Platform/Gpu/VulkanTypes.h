@@ -125,6 +125,13 @@ constexpr VkShaderStageFlags AllShaderStages{VK_SHADER_STAGE_COMPUTE_BIT | VK_SH
  */
 [[nodiscard]] VkPrimitiveTopology ToVulkan(GpuTopology topology);
 
+/**
+ * \brief Gives which depths pass a test.
+ * \param test The test.
+ * \return How a depth is compared with the one that is there.
+ */
+[[nodiscard]] VkCompareOp ToVulkan(GpuDepthTest test);
+
 #pragma endregion
 
 }

@@ -171,8 +171,8 @@ set(SPIRV_DIRECTORY ${PROJECT_BINARY_DIR}/Spirv)
 set(COMPUTE_SHADERS Particles/ParticleConstraints Particles/ParticleRegions Particles/ParticleGrid Particles/ParticleContacts
         Particles/ParticleContactVelocities Particles/ParticleTeleport Particles/ParticleFixedMoves Particles/ParticleIntegrate Particles/ParticleVelocities
         Particles/ClothVertices Particles/RopeVertices Scene/CullInstances Scene/WriteInstances)
-set(VERTEX_SHADERS Scene/SceneVertex Scene/ShadowVertex Scene/ShadowMaskedVertex Scene/PickingVertex Debug/LineVertex Debug/ParticleLinesVertex Screen/FullScreenVertex)
-set(FRAGMENT_SHADERS Scene/SceneFragment Scene/SceneMaskedFragment Scene/SceneBlendedFragment Scene/EmptyFragment Scene/ShadowMaskedFragment Scene/PickingFragment Debug/LineFragment Debug/CullingMaskFragment
+set(VERTEX_SHADERS Scene/DepthPrepassVertex Scene/SceneVertex Scene/ShadowVertex Scene/ShadowMaskedVertex Scene/PickingVertex Debug/LineVertex Debug/ParticleLinesVertex Screen/FullScreenVertex)
+set(FRAGMENT_SHADERS Scene/DepthPrepassFragment Scene/DepthPrepassMaskedFragment Scene/SceneFragment Scene/SceneMaskedFragment Scene/SceneBlendedFragment Scene/EmptyFragment Scene/ShadowMaskedFragment Scene/PickingFragment Debug/LineFragment Debug/CullingMaskFragment
         Debug/CullingOverlayFragment Screen/GaussianBlurFragment Screen/ToneMappingFragment
         Screen/CompositeBlendedFragment Screen/ViewDepthFragment)
 foreach(stageName compute vertex fragment)

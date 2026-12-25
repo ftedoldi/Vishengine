@@ -49,6 +49,21 @@ enum class GpuBlending : uint8_t {
 };
 
 /**
+ * \brief Which depths are drawn, against the ones that are there.
+ */
+enum class GpuDepthTest : uint8_t {
+    /**
+     * \brief The nearer ones.
+     */
+    Less,
+
+    /**
+     * \brief The same ones: for surfaces whose depths were drawn before.
+     */
+    Equal,
+};
+
+/**
  * \brief What a pipeline is run by: a draw, or a dispatch.
  */
 enum class GpuPipelineKind : uint8_t {
@@ -74,10 +89,14 @@ struct GpuGraphicsState {
     std::vector<GpuFormat> ColorFormats{};
 
     /**
-     * \brief The format of the image of depths. With one, only what is nearer than what is there is drawn, and its
-     *  depth is written.
+     * \brief The format of the image of depths. Without one everything is drawn, and no depth is written.
      */
     std::optional<GpuFormat> DepthFormat{};
+
+    /**
+     * \brief What is drawn of what has an image of depths.
+     */
+    GpuDepthTest DepthTest{GpuDepthTest::Less};
 
     /**
      * \brief What becomes of the colors that are there already, in every image of colors.

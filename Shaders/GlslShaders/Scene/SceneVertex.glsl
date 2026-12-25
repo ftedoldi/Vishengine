@@ -13,6 +13,9 @@ layout (location = 2) out vec3 NormalViewDirection;
 layout (location = 3) out vec3 FragWorldPosition;
 layout (location = 4) flat out uint MaterialIndex;
 
+// The same depths as DepthPrepassVertex.glsl.
+invariant gl_Position;
+
 void main() {
     TexCoord = aTexCoord;
 
@@ -22,8 +25,7 @@ void main() {
     NormalViewDirection = (View * vec4(ToWorldNormal(instanceData, aNormal), 0.0)).xyz;
 
     FragWorldPosition = ToWorld(instanceData, aPos);
-    const vec4 viewPosition = View * vec4(FragWorldPosition, 1.0);
-    FragViewPosition = viewPosition.xyz;
+    FragViewPosition = (View * vec4(FragWorldPosition, 1.0)).xyz;
 
-    gl_Position = Projection * viewPosition;
+    gl_Position = ToClip(FragWorldPosition);
 }

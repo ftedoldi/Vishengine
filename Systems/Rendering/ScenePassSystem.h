@@ -8,7 +8,7 @@
 #include <entt/entt.hpp>
 
 /**
- * \brief Draws the scene with its materials and its lights.
+ * \brief Draws the scene with its materials and its lights, where its depths are drawn already.
  */
 // reads: View, ViewTransform, Projection, WorldTransform, PointLight, LightCone, DirectionalLight,
 //        ShadowCascade, Framebuffer (GPU, the shadow maps), GpuScene (GPU)

@@ -17,10 +17,11 @@ draw. `ViewFactory` makes them.
 | 1 | `FramebufferSystem` | The framebuffers take the size of the panel or window that shows them, and are cleared |
 | 2 | `GpuScene::Update` | What changed in the registry goes to the GPU |
 | 3 | `ShadowPassSystem` | Draws the depth of the scene as the light that casts shadows sees it |
-| 4 | `ScenePassSystem` | Draws the scene with its materials and its lights: the result is light, not colors yet |
-| 5 | `ToneMappingSystem` | Makes the image that is shown from the light, with smooth edges |
-| 6 | `DebugPipeline` | Draws the debug layers over the image |
-| 7 | `MeshPickSystem` | Finds the mesh in a pixel, when somebody asked |
+| 4 | `DepthPrepassSystem` | Draws the depths and the normals of the scene, without its light |
+| 5 | `ScenePassSystem` | Draws the scene with its materials and its lights: the result is light, not colors yet |
+| 6 | `ToneMappingSystem` | Makes the image that is shown from the light, with smooth edges |
+| 7 | `DebugPipeline` | Draws the debug layers over the image |
+| 8 | `MeshPickSystem` | Finds the mesh in a pixel, when somebody asked |
 
 `Game` then copies its view on the image of the window; the editor shows the views in its panels.
 
@@ -52,6 +53,16 @@ model file sets it in the `extras` of a glTF node: `{"HiddenInLayers": "ShadowCa
   not shine. A point light with a `LightCone` is a spot light: it shines only around the -Z of its entity.
 - One directional light casts shadows: the first of the scene, or another one when that goes. It shines also when there are
   too many lights.
+
+### The depths first
+
+What is opaque or masked is drawn twice. The **depth prepass** (`DepthPrepassSystem`) writes only how far each surface is and
+where it faces, its *normal*. Then `ScenePassSystem` draws the same surfaces again and lights only the ones whose depth is
+the one that is there: what is hidden is never lit, and the light can use what is known of the whole view.
+
+The two passes must find the same depths to the last bit, or the surfaces would have holes. So their vertex shaders call the same
+function (`ToClip` in `Common/Camera.glsl`) and declare the result `invariant`. What is masked is cut out in both: a surface
+behind it, as a wall with shutters on it, may have the same depth.
 
 ### Transparency
 
@@ -111,12 +122,12 @@ A pixel with one color is all inside a shape or all outside, so an edge is a row
 moves. So the scene is drawn with four **samples** in each pixel (multisampling): each keeps what covers it, while the
 light is still computed once for each surface in a pixel.
 
-- The renderer keeps a `SceneTarget` for each view: the light and the depths of the scene, with four samples. The
-  framebuffer of the view only has what is shown.
+- The renderer keeps a `SceneTarget` for each view: the light, the depths and the normals of the scene, with four samples.
+  The framebuffer of the view only has what is shown.
 - `ToneMappingSystem` makes one pixel of the four samples. It finds what each sample *shows* and then takes the mean: a mean
   of the light would be as bright as the brightest sample, and beside a lamp the steps would be back.
 - What a texture cuts out has no edge that the GPU knows. Its alpha says how many of the samples are drawn
-  (`SceneMaskedFragment.glsl`).
+  (`DepthPrepassMaskedFragment.glsl`).
 - The debug layers are drawn over the image, with one sample.
 
 ### Picking
@@ -218,14 +229,16 @@ give its resources a number in `Bindings.h`, and make its pipeline (`PipelineSet
   layer covers the whole map. Halving `VE::Scene::ShadowMapSize` makes them about three times as fast, and coarser.
 - The color of several blended surfaces in the same pixel is a mean, not what each would let through: it is wrong the most
   for surfaces of different colors that are solid, or close to each other. Nothing refracts.
-- Four samples cost little in a scene of large shapes, and much where many small triangles lie one behind the other: a dense
-  view of a city went from 14 to 21 ms.
+- The images with four samples take four times the memory, for each view and as large as it is. Their time is small.
+- Drawing the depths first costs a second run through the triangles. It is won back only where the light of a pixel is
+  expensive and many surfaces lie one behind the other. Of two surfaces with exactly the same depth the last one is seen.
 - There is one queue: compute work does not run beside the drawing, and the commands are recorded in one thread.
 
 ## Sources
 
 - T. Akenine-Möller and others, *Real-Time Rendering*, 4th edition, 2018: multisampling (5.4.2), display encoding
-  (5.6), alpha to coverage (6.6), shadow maps and cascades (7.4), filtering them (7.5), tone mapping (8.2.2).
+  (5.6), alpha to coverage (6.6), shadow maps and cascades (7.4), filtering them (7.5), tone mapping (8.2.2), drawing the
+  depths first (18.4.5).
 - M. McGuire and L. Bavoil, [*Weighted Blended Order-Independent Transparency*](https://jcgt.org/published/0002/02/09/), 2013:
   the transparency, and its weight (equation 8).
 - M. Pettineo, [*A Sampling of Shadow Techniques*](https://therealmjp.github.io/posts/shadow-maps/), 2013, and its sample:
