@@ -49,6 +49,6 @@ bool SolidTraits::IsStill(const Solid& start, const Solid& target) {
     return start.Position == target.Position && start.Rotation == target.Rotation;
 }
 
-SolidTraits::Motion SolidTraits::MotionBetween(const Solid& start, const Solid& target, const float seconds) {
-    return {.Velocity = (target.Position - start.Position) / seconds, .AngularVelocity = TurnBetween(start.Rotation, target.Rotation) / seconds};
+SolidTraits::Velocity SolidTraits::VelocityBetween(const Solid& start, const Solid& target, const float seconds) {
+    return {.Linear = (target.Position - start.Position) / seconds, .Angular = TurnBetween(start.Rotation, target.Rotation) / seconds};
 }

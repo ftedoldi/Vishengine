@@ -9,13 +9,13 @@
 #include <bit>
 #include <cstdint>
 
-using VE::GpuParticle::LinkGroup;
-using VE::GpuParticle::LinkNext;
-using VE::GpuParticle::LinkRest;
-using VE::GpuParticle::LinkSelfDistance;
-using VE::GpuParticle::LinksPerParticle;
+using VE::GpuParticle::GroupOffset;
+using VE::GpuParticle::NextInSlotOffset;
+using VE::GpuParticle::RestPositionOffset;
+using VE::GpuParticle::SelfDistanceOffset;
+using VE::GpuParticle::ContactDataSize;
 using VE::GpuParticle::NoParticle;
-using VE::GpuParticle::SearchesBit;
+using VE::GpuParticle::CandidateBit;
 
 namespace {
 
@@ -39,16 +39,16 @@ TEST(GpuParticleMirror, PacksThePlaceTheWeightAndTheRadius) {
     EXPECT_EQ(mirror.PackStillVelocities(Pair), (std::vector(2, glm::vec4{0.f, 0.f, 0.f, 0.1f})));
 }
 
-TEST(GpuParticleMirror, PacksTheLinksAsTheShadersReadThem) {
-    const auto links{MakeMirror({.Radius = 0.1f}, 7).PackLinks(Pair)};
-    ASSERT_EQ(links.size(), 2 * LinksPerParticle);
-    EXPECT_EQ(links[LinkGroup], 7u);
-    EXPECT_EQ(links[LinkNext], NoParticle);
-    EXPECT_EQ(std::bit_cast<float>(links[LinksPerParticle + LinkRest]), 4.f);
+TEST(GpuParticleMirror, PacksTheContactDataAsTheShadersReadIt) {
+    const auto contactData{MakeMirror({.Radius = 0.1f}, 7).PackContactData(Pair)};
+    ASSERT_EQ(contactData.size(), 2 * ContactDataSize);
+    EXPECT_EQ(contactData[GroupOffset], 7u);
+    EXPECT_EQ(contactData[NextInSlotOffset], NoParticle);
+    EXPECT_EQ(std::bit_cast<float>(contactData[ContactDataSize + RestPositionOffset]), 4.f);
 
-    const auto selfLinks{MakeMirror({.SelfDistance = 0.2f}, 7).PackLinks(Pair)};
-    EXPECT_EQ(selfLinks[LinkGroup], 7u | SearchesBit) << "it always looks for the others of its object";
-    EXPECT_EQ(std::bit_cast<float>(selfLinks[LinkSelfDistance]), 0.2f);
+    const auto selfData{MakeMirror({.SelfDistance = 0.2f}, 7).PackContactData(Pair)};
+    EXPECT_EQ(selfData[GroupOffset], 7u | CandidateBit) << "it always looks for the others of its object";
+    EXPECT_EQ(std::bit_cast<float>(selfData[SelfDistanceOffset]), 0.2f);
 }
 
 TEST(GpuParticleMirror, ARemovedObjectLeavesFixedParticlesThatDoNotCollide) {

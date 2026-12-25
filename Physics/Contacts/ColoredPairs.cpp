@@ -2,14 +2,14 @@
 
 #include <algorithm>
 
-void ColoredPairs::Set(const std::span<const ContactPair> pairs, const std::span<const float> inverseMasses) {
+void ColoredPairs::Set(const std::span<const CandidatePair> pairs, const std::span<const float> inverseMasses) {
     _takenColors.Reset(inverseMasses.size());
     _colors.resize(pairs.size());
-    std::ranges::transform(pairs, _colors.begin(), [&](const ContactPair& pair) { return _takenColors.Take(pair.First, pair.Second, inverseMasses); });
+    std::ranges::transform(pairs, _colors.begin(), [&](const CandidatePair& pair) { return _takenColors.Take(pair.First, pair.Second, inverseMasses); });
     _colorStarts = VE::ColorSort::Sort(pairs, _colors, _sorted);
 }
 
-std::span<const ContactPair> ColoredPairs::GetColor(const uint32_t color) const {
+std::span<const CandidatePair> ColoredPairs::GetColor(const uint32_t color) const {
     return std::span{_sorted}.subspan(_colorStarts[color], _colorStarts[color + 1] - _colorStarts[color]);
 }
 

@@ -185,8 +185,8 @@ std::vector<glm::vec3> GpuParticleSolver::ReadVelocities() const {
     return _particles.ReadVelocities();
 }
 
-uint32_t GpuParticleSolver::ReadSearchedParticleCount() const {
-    return _contacts.ReadSearchedParticleCount(_particles);
+uint32_t GpuParticleSolver::ReadCandidateParticleCount() const {
+    return _contacts.ReadCandidateParticleCount(_particles);
 }
 
 #pragma endregion
@@ -278,7 +278,7 @@ void GpuParticleSolver::_beginStep(const float deltaSeconds) {
     _bind();
     _device.GetCommands().BindUniformBuffer(VE::Bindings::StepBinding, _stepBuffer);
     if (CanParticlesTouch()) {
-        _dispatchCount += _contacts.FindSearchingParticles(particleCount);
+        _dispatchCount += _contacts.FindCandidates(particleCount);
         _bind();
     }
 }

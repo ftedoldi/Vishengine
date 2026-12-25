@@ -559,7 +559,7 @@ TEST(ParticleSolver, TheParticlesOfARopeDoNotCollideWithEachOther) {
     for (uint32_t i{0}; i < 3; ++i) {
         EXPECT_EQ(solver.GetPositions()[rope.First + i], positions[i]);
     }
-    EXPECT_EQ(solver.GetContactPairCount(), 0u);
+    EXPECT_EQ(solver.GetCandidatePairCount(), 0u);
 }
 
 TEST(ParticleSolver, TwoRopesCollideWithEachOther) {
@@ -579,10 +579,10 @@ TEST(ParticleSolver, OnlyTheParticlesNearEachOtherAreCheckedForContacts) {
         static_cast<void>(solver.AddParticle({static_cast<float>(i) * 10.f, 0.f, 0.f}, 1.f, 0.1f));
     }
     solver.Step(Step);
-    EXPECT_EQ(solver.GetContactPairCount(), 0u);
+    EXPECT_EQ(solver.GetCandidatePairCount(), 0u);
     static_cast<void>(solver.AddParticle({0.15f, 0.f, 0.f}, 1.f, 0.1f));
     solver.Step(Step);
-    EXPECT_EQ(solver.GetContactPairCount(), 1u);
+    EXPECT_EQ(solver.GetCandidatePairCount(), 1u);
 }
 
 TEST(ParticleSolver, RemovedParticlesDoNotCollide) {
@@ -647,11 +647,11 @@ TEST(ParticleSolver, ABlockThatFallsTogetherHasNoMorePairsToCheckAsItGetsFaster)
     // 2 mm apart: each sphere is checked against the 6 next to it, and touches none.
     const auto block{AddBlock(solver, glm::vec3{0.f}, {4, 4, 4}, 0.202f)};
     solver.Step(Step);
-    EXPECT_EQ(solver.GetContactPairCount(), 3u * 3u * 4u * 4u);
+    EXPECT_EQ(solver.GetCandidatePairCount(), 3u * 3u * 4u * 4u);
     // 49 m/s after 5 seconds, 82 cm in a step: more than the block is wide. Nothing has changed for the spheres, which fall together.
     Simulate(solver, 5.f);
     ASSERT_LT(solver.GetVelocities()[block.First].y, -45.f);
-    EXPECT_EQ(solver.GetContactPairCount(), 3u * 3u * 4u * 4u) << "of the " << 64 * 63 / 2 << " there are";
+    EXPECT_EQ(solver.GetCandidatePairCount(), 3u * 3u * 4u * 4u) << "of the " << 64 * 63 / 2 << " there are";
 }
 
 TEST(ParticleSolver, AFastParticleIsCheckedOnlyAgainstWhatIsOnItsWay) {
@@ -662,13 +662,13 @@ TEST(ParticleSolver, AFastParticleIsCheckedOnlyAgainstWhatIsOnItsWay) {
     const auto above{solver.AddParticle({-1.9f, 3.f, 0.15f}, BlockMass, BlockRadius)};
     solver.SetVelocity(above, {120.f, 0.f, 0.f});
     solver.Step(Step);
-    EXPECT_EQ(solver.GetContactPairCount(), 0u);
+    EXPECT_EQ(solver.GetCandidatePairCount(), 0u);
 
     // And along one of their rows, from x = -1.9 to 0.1: through the spheres at -0.75, -0.45, -0.15, and up to the one at 0.15.
     const auto through{solver.AddParticle({-1.9f, 0.15f, 0.15f}, BlockMass, BlockRadius)};
     solver.SetVelocity(through, {120.f, 0.f, 0.f});
     solver.Step(Step);
-    EXPECT_EQ(solver.GetContactPairCount(), 4u) << "of the " << 218 * 217 / 2 << " there are";
+    EXPECT_EQ(solver.GetCandidatePairCount(), 4u) << "of the " << 218 * 217 / 2 << " there are";
 }
 
 TEST(ParticleSolver, AColumnThatLandsFastDoesNotGoThroughItself) {
@@ -747,20 +747,20 @@ ParticleRange AddSheet(ParticleSolver& solver, const glm::vec3 center, const uin
 
 }
 
-TEST(ParticleSolver, AnObjectWithNothingNearItIsNotSearched) {
+TEST(ParticleSolver, AnObjectWithNothingNearItHasNoCandidates) {
     // The particles of a cloth that is waved in the air have nothing to touch, however many of them are next to each other's path.
     ParticleSolver solver{WithoutGravity()};
     const auto sheet{AddSheet(solver, glm::vec3{0.f}, 10)};
     // 2 m in a step.
     SetVelocities(solver, sheet, {120.f, 0.f, 0.f});
     solver.Step(Step);
-    EXPECT_EQ(solver.GetSearchedParticleCount(), 0u);
+    EXPECT_EQ(solver.GetCandidateParticleCount(), 0u);
 
     // Nor do they with a pile that they do not come near: 216 spheres, 10 m to their side.
     static_cast<void>(AddBlock(solver, {0.f, 0.f, 10.f}, {6, 6, 6}));
     solver.Step(Step);
-    EXPECT_EQ(solver.GetSearchedParticleCount(), 216u);
-    EXPECT_EQ(solver.GetContactPairCount(), 0u);
+    EXPECT_EQ(solver.GetCandidateParticleCount(), 216u);
+    EXPECT_EQ(solver.GetCandidatePairCount(), 0u);
 }
 
 TEST(ParticleSolver, AStepWalksNoFurtherThanTheLastParticle) {
@@ -779,7 +779,7 @@ TEST(ParticleSolver, AStepWalksNoFurtherThanTheLastParticle) {
     EXPECT_EQ(solver.GetUsedParticleEnd(), 0u);
 }
 
-TEST(ParticleSolver, OnlyTheParticlesOfAnObjectThatPassNearAnotherAreSearched) {
+TEST(ParticleSolver, OnlyTheParticlesOfAnObjectThatPassNearAnotherAreCandidates) {
     ParticleSolver solver{WithoutGravity()};
     // A sheet of 1 m, from -0.45 to 0.45, goes from x = 0 to x = 2 in a step: its corner goes through a sphere on the way.
     static_cast<void>(solver.AddParticle({1.f, -0.45f, -0.45f}, 1.f, 0.1f));
@@ -787,9 +787,9 @@ TEST(ParticleSolver, OnlyTheParticlesOfAnObjectThatPassNearAnotherAreSearched) {
     SetVelocities(solver, sheet, {120.f, 0.f, 0.f});
     solver.Step(Step);
     // The sphere, and the 2 * 2 particles of the corner: the next ones pass 20 cm from its center, and they are 2 cm thick.
-    EXPECT_EQ(solver.GetSearchedParticleCount(), 5u);
+    EXPECT_EQ(solver.GetCandidateParticleCount(), 5u);
     // The one in the corner, and the two next to it, which pass 10 cm from the center: not the fourth, 14 cm from it.
-    EXPECT_EQ(solver.GetContactPairCount(), 3u);
+    EXPECT_EQ(solver.GetCandidatePairCount(), 3u);
 }
 
 TEST(ParticleSolver, AFastParticleDoesNotMissAnObjectAtRest) {
@@ -800,7 +800,7 @@ TEST(ParticleSolver, AFastParticleDoesNotMissAnObjectAtRest) {
     solver.SetVelocity(bullet, {120.f, 0.f, 0.f});
     solver.Step(Step);
     // That particle, and the four around it, 10 cm from the path.
-    EXPECT_EQ(solver.GetContactPairCount(), 5u);
+    EXPECT_EQ(solver.GetCandidatePairCount(), 5u);
 }
 
 TEST(ParticleSolver, TwoObjectsCollideWithEachOtherAndNotWithThemselves) {
@@ -809,7 +809,7 @@ TEST(ParticleSolver, TwoObjectsCollideWithEachOtherAndNotWithThemselves) {
     const auto first{AddSheet(solver, glm::vec3{0.f}, 5)};
     const auto second{AddSheet(solver, {0.03f, 0.f, 0.f}, 5)};
     solver.Step(Step);
-    EXPECT_EQ(solver.GetContactPairCount(), 25u);
+    EXPECT_EQ(solver.GetCandidatePairCount(), 25u);
     EXPECT_NEAR(solver.GetDistance(first.First, second.First), 0.04f, 1e-5f) << "pushed apart";
     EXPECT_NEAR(solver.GetDistance(first.First, first.First + 1), 0.1f, 1e-5f) << "and not the ones of a sheet";
 
@@ -817,7 +817,7 @@ TEST(ParticleSolver, TwoObjectsCollideWithEachOtherAndNotWithThemselves) {
     const auto fast{AddSheet(solver, {-1.f, 0.f, 0.f}, 5)};
     SetVelocities(solver, fast, {120.f, 0.f, 0.f});
     solver.Step(Step);
-    EXPECT_EQ(solver.GetContactPairCount(), 75u) << "each particle and the same one of the other two sheets";
+    EXPECT_EQ(solver.GetCandidatePairCount(), 75u) << "each particle and the same one of the other two sheets";
 }
 
 TEST(ParticleSolver, AColumnOfObjectsAndParticlesThatLandsFastDoesNotGoThroughItself) {
@@ -1161,7 +1161,7 @@ TEST(ParticleSolver, TheParticlesOfAnObjectAreKeptApartByItsSelfDistance) {
         ASSERT_GE(solver.GetDistance(object.First, object.First + 1), 0.2f - 1e-4f) << "frame " << frame;
     }
     EXPECT_NEAR(solver.GetDistance(object.First, object.First + 1), 0.2f, 1e-3f) << "they met, and stopped";
-    EXPECT_EQ(solver.GetContactPairCount(), 1u);
+    EXPECT_EQ(solver.GetCandidatePairCount(), 1u);
 }
 
 TEST(ParticleSolver, TwoParticlesThatAreNextToEachOtherAtRestGoThroughEachOther) {
@@ -1204,7 +1204,7 @@ TEST(ParticleSolver, AnObjectKeptOutOfItselfThatIsTeleportedHasNoMorePairsToChec
     ParticleSolver still{WithoutGravity()};
     static_cast<void>(AddTwoLayers(still, 0.f, 0.5f, 4, {.SelfDistance = 0.1f}));
     still.Step(Step);
-    const auto pairsWhenStill{still.GetContactPairCount()};
+    const auto pairsWhenStill{still.GetCandidatePairCount()};
     // In a layer of 4 by 4, 10 cm apart, the pairs within 30 cm that are not next to each other: 54 of the 120, less the 24 next
     // to each other... counted: 37 in each layer, of which the fixed one has none (nothing moves two fixed particles).
     EXPECT_GT(pairsWhenStill, 0u);
@@ -1219,7 +1219,7 @@ TEST(ParticleSolver, AnObjectKeptOutOfItselfThatIsTeleportedHasNoMorePairsToChec
         solver.MoveFixedParticle(i, solver.GetPositions()[i] + glm::vec3{2.f, 0.f, 0.f});
     }
     solver.Step(Step);
-    EXPECT_EQ(solver.GetContactPairCount(), pairsWhenStill);
+    EXPECT_EQ(solver.GetCandidatePairCount(), pairsWhenStill);
 
     // And each particle with the one over it, at the least, when a layer is carried into the other: 15 cm apart, further than
     // they are kept, until the lower one goes up by 20 in a step.
@@ -1229,7 +1229,7 @@ TEST(ParticleSolver, AnObjectKeptOutOfItselfThatIsTeleportedHasNoMorePairsToChec
         into.MoveFixedParticle(i, into.GetPositions()[i] + glm::vec3{0.f, 0.2f, 0.f});
     }
     into.Step(Step);
-    EXPECT_GE(into.GetContactPairCount(), 16u);
+    EXPECT_GE(into.GetCandidatePairCount(), 16u);
     for (uint32_t i{0}; i < 16; ++i) {
         EXPECT_GT(into.GetPositions()[meeting.First + 16 + i].y, 0.3f - 1e-3f) << "carried by the one under it, particle " << i;
     }
@@ -1334,7 +1334,7 @@ TEST(ParticleSolver, WhatTakesThePlaceOfAnObjectKeptOutOfItselfIsNot) {
     solver.SetVelocity(other.First, {1.f, 0.f, 0.f});
     Simulate(solver, 0.5f);
     EXPECT_GT(solver.GetPositions()[other.First].x, solver.GetPositions()[other.First + 1].x) << "through the other one";
-    EXPECT_EQ(solver.GetContactPairCount(), 0u);
+    EXPECT_EQ(solver.GetCandidatePairCount(), 0u);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

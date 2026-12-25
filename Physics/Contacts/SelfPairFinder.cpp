@@ -30,7 +30,7 @@ bool MayComeTooClose(const ParticleArrays& particles, const SelfObjectSearch& ob
 }
 
 // The ones after the particle in the object, so that each pair is found once.
-void FindPartners(const ParticleArrays& particles, const SelfObjectSearch& object, const uint32_t particle, std::vector<ContactPair>& pairs) {
+void FindPartners(const ParticleArrays& particles, const SelfObjectSearch& object, const uint32_t particle, std::vector<CandidatePair>& pairs) {
     object.Hash.ForEachNear(particles.Positions[particle], object.SearchRadius, [&](const uint32_t other) {
         if (other > particle && MayComeTooClose(particles, object, particle, other)) {
             pairs.push_back({.First = particle, .Second = other, .Distance = object.SelfDistance});
@@ -43,7 +43,7 @@ void FindPartners(const ParticleArrays& particles, const SelfObjectSearch& objec
 SelfPairFinder::SelfPairFinder(ThreadPool* const threadPool) : _threadPool{threadPool} {}
 
 void SelfPairFinder::Find(const ParticleArrays& particles, const std::span<const ParticleRange> selfObjects, const uint32_t substeps,
-                          std::vector<ContactPair>& pairs) {
+                          std::vector<CandidatePair>& pairs) {
     if (selfObjects.empty()) {
         return;
     }
@@ -55,7 +55,7 @@ void SelfPairFinder::Find(const ParticleArrays& particles, const std::span<const
     VE::ThreadUtils::ForEachChunk(_threadPool, selfObjects.size(), 1,
                                   [&](const std::size_t i, std::size_t) { BuildSearch(particles, selfObjects[i], substeps, _objects[i]); });
 
-    const auto searchChunk{[&](const std::size_t begin, const std::size_t end, std::vector<ContactPair>& chunkPairs) {
+    const auto searchChunk{[&](const std::size_t begin, const std::size_t end, std::vector<CandidatePair>& chunkPairs) {
         chunkPairs.clear();
         _findInChunk(particles, begin, end, chunkPairs);
     }};
@@ -64,7 +64,7 @@ void SelfPairFinder::Find(const ParticleArrays& particles, const std::span<const
     }
 }
 
-void SelfPairFinder::_findInChunk(const ParticleArrays& particles, const std::size_t begin, const std::size_t end, std::vector<ContactPair>& pairs) const {
+void SelfPairFinder::_findInChunk(const ParticleArrays& particles, const std::size_t begin, const std::size_t end, std::vector<CandidatePair>& pairs) const {
     // A chunk may begin in the middle of an object.
     auto object{static_cast<std::size_t>(std::ranges::upper_bound(_firstParticles, begin) - _firstParticles.begin()) - 1};
     for (auto i{begin}; i < end; ++i) {

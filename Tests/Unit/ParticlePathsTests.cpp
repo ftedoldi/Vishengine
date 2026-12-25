@@ -1,7 +1,7 @@
 #include "Support/GlmTesting.h"
 #include "Support/ParticleTesting.h"
 
-#include "Physics/Contacts/ContactCandidates.h"
+#include "Physics/Contacts/CandidateFinder.h"
 #include "Physics/Contacts/ParticlePaths.h"
 #include "Physics/Particles/ParticleArrays.h"
 
@@ -48,7 +48,7 @@ protected:
     }
 
     ParticleArrays Particles{};
-    ContactCandidates Candidates{};
+    CandidateFinder Candidates{};
     ParticlePaths Paths{};
 };
 

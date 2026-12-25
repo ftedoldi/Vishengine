@@ -468,8 +468,8 @@ TEST_F(PhysicsSystemTest, TheParticlesOfAClothAreKeptAsFarAsTheShorterSideOfItsS
     const auto cloth{MakeCloth(Transform{}, {.Size = {0.2f, 2.f}, .Segments = {10, 10}, .Pins = ClothPins::Edge})};
     Run(1);
     ASSERT_TRUE(Registry.all_of<ParticleBody>(cloth));
-    EXPECT_GT(System.GetSolver().GetContactPairCount(), 0u);
-    EXPECT_LE(System.GetSolver().GetContactPairCount(), 170u);
+    EXPECT_GT(System.GetSolver().GetCandidatePairCount(), 0u);
+    EXPECT_LE(System.GetSolver().GetCandidatePairCount(), 170u);
 }
 
 TEST_F(PhysicsSystemTest, ARopeThatCollidesWithItselfDoesNotFallIntoItself) {
@@ -720,7 +720,7 @@ TEST_F(PhysicsSystemTest, MovingTheOriginDoesNotTeleportTheCloths) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The anchors of an object whose entity is in a collider
+// The fixed particles of an object whose entity is in a collider
 // ---------------------------------------------------------------------------------------------------------------------
 
 namespace {
@@ -730,7 +730,7 @@ constexpr Cloth ThickCloth{.Size = {1.f, 1.f}, .Segments = {8, 8}, .Mass = 0.5f,
 
 }
 
-TEST_F(PhysicsSystemTest, TheAnchorsOfAClothStopAtTheFloorThatItsEntityGoesUnder) {
+TEST_F(PhysicsSystemTest, TheFixedParticlesOfAClothStopAtTheFloorThatItsEntityGoesUnder) {
     MakeFloor();
     const auto cloth{MakeCloth(Transform{{0.f, 1.f, 0.f}}, ThickCloth)};
     Run(10);
@@ -759,21 +759,21 @@ TEST_F(PhysicsSystemTest, AClothWhoseEntityJumpsFarUnderAFloorIsTeleportedAsFarA
     ASSERT_TRUE(ThickCloth.CollidesWithItself);
     const auto cloth{MakeCloth(Transform{{0.f, 1.5f, 0.f}}, ThickCloth)};
     Run(60);
-    // 5 m under the floor, all at once: teleported with its entity as far as its anchors go, which is the floor. Teleported all the
-    // way and pulled back up by its anchors, it would be 5 m under it.
+    // 5 m under the floor, all at once: teleported with its entity as far as its fixed particles go, which is the floor. Teleported all the
+    // way and pulled back up by its fixed particles, it would be 5 m under it.
     TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.f, -5.f, 0.f}});
     Run(1);
     EXPECT_VEC3_NEAR(ParticlesOf(cloth)[0], glm::vec3(-0.5f, 0.02f, 0.f), 1e-5f);
     for (const auto particle : ParticlesOf(cloth)) {
-        // As long as it is, under its anchors, at the most.
+        // As long as it is, under its fixed particles, at the most.
         ASSERT_GT(particle.y, -1.1f);
     }
 }
 
-TEST_F(PhysicsSystemTest, TheAnchorsOfAnObjectAreTakenOutOfAColliderByTheSame) {
+TEST_F(PhysicsSystemTest, TheFixedParticlesOfAnObjectAreTakenOutOfAColliderByTheSame) {
     MakeFloor();
     // Tilted one way and the other, a little over the floor: one end of its first row 15 cm under it, the other 35 cm over it.
-    // The first of its anchors is the lower one, and then the second.
+    // The first of its fixed particles is the lower one, and then the second.
     for (const auto degrees : {30.f, -30.f}) {
         SCOPED_TRACE(degrees);
         const Transform tilted{{degrees, 0.1f, 0.f}, glm::angleAxis(glm::radians(degrees), glm::vec3{0.f, 0.f, 1.f})};
@@ -790,7 +790,7 @@ TEST_F(PhysicsSystemTest, TheAnchorsOfAnObjectAreTakenOutOfAColliderByTheSame) {
     }
 }
 
-TEST_F(PhysicsSystemTest, TheAnchorsOfWhatDoesNotCollideGoUnderAFloor) {
+TEST_F(PhysicsSystemTest, TheFixedParticlesOfWhatDoesNotCollideGoUnderAFloor) {
     MakeFloor();
     ASSERT_EQ(SmallCloth.Radius, 0.f);
     const auto cloth{MakeCloth(Transform{{0.f, 1.f, 0.f}}, SmallCloth)};
@@ -803,7 +803,7 @@ TEST_F(PhysicsSystemTest, TheAnchorsOfWhatDoesNotCollideGoUnderAFloor) {
     EXPECT_VEC3_NEAR(ParticlesOf(rope)[0], glm::vec3(3.f, -1.f, 0.f), 1e-5f);
 }
 
-TEST_F(PhysicsSystemTest, TheAnchorOfARopeThatCollidesStopsAtAFloor) {
+TEST_F(PhysicsSystemTest, TheFixedParticleOfARopeThatCollidesStopsAtAFloor) {
     MakeFloor();
     const auto rope{MakeRope({0.f, 1.f, 0.f}, {.Length = 2.f, .Segments = 4, .Mass = 1.f, .Radius = 0.05f})};
     Run(2);
@@ -812,7 +812,7 @@ TEST_F(PhysicsSystemTest, TheAnchorOfARopeThatCollidesStopsAtAFloor) {
     EXPECT_VEC3_NEAR(ParticlesOf(rope)[0], glm::vec3(0.f, 0.05f, 0.f), 1e-5f);
 }
 
-TEST_F(PhysicsSystemTest, TheAnchorsOfAClothAreTakenOutOfABoxAndOfASphere) {
+TEST_F(PhysicsSystemTest, TheFixedParticlesOfAClothAreTakenOutOfABoxAndOfASphere) {
     // In a box, 10 cm under its top: out of the top, which is the nearest side.
     MakeBoxCollider(Transform{{0.f, 0.f, 0.f}}, glm::vec3{1.f});
     const auto inBox{MakeCloth(Transform{{0.f, 0.9f, 0.f}}, ThickCloth)};
@@ -828,7 +828,7 @@ TEST_F(PhysicsSystemTest, TheAnchorsOfAClothAreTakenOutOfABoxAndOfASphere) {
     EXPECT_NEAR(glm::distance(ParticlesOf(inSphere)[0], ParticlesOf(inSphere)[8]), 1.f, 1e-5f) << "as far from each other as they are";
 }
 
-TEST_F(PhysicsSystemTest, AFloorThatRisesOverTheAnchorsOfAClothTakesThemUp) {
+TEST_F(PhysicsSystemTest, AFloorThatRisesOverTheFixedParticlesOfAClothTakesThemUp) {
     const auto floor{MakeFloor(Transform{{0.f, -1.f, 0.f}})};
     const auto cloth{MakeCloth(Transform{{0.f, 0.5f, 0.f}}, ThickCloth)};
     Run(5);
@@ -870,7 +870,7 @@ TEST_F(PhysicsSystemTest, AClothThatIsMovedFastOverAFloorLooksForNoPairs) {
         // Half a meter in each frame.
         TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.5f * static_cast<float>(frame), 1.f, 0.f}});
         Run(1);
-        ASSERT_EQ(System.GetSolver().GetSearchedParticleCount(), 0u) << "frame " << frame;
+        ASSERT_EQ(System.GetSolver().GetCandidateParticleCount(), 0u) << "frame " << frame;
     }
 }
 
@@ -892,7 +892,7 @@ TEST_F(PhysicsSystemTest, AHangingClothNeverGainsEnergy) {
     }
 }
 
-TEST_F(PhysicsSystemTest, TheAnchorsOfAClothThatIsGoneHoldNothing) {
+TEST_F(PhysicsSystemTest, TheFixedParticlesOfAClothThatIsGoneHoldNothing) {
     auto pinned{SmallCloth};
     pinned.Pins = ClothPins::Edge;
     const auto cloth{MakeCloth(Transform{}, pinned)};
@@ -1140,7 +1140,7 @@ TEST_F(PhysicsSystemTest, LooseParticlesAreMadeAroundTheirEntity) {
         center += particle / 27.f;
     }
     EXPECT_VEC3_NEAR(center, glm::vec3(1.f, 2.f, 3.f), 1e-5f);
-    EXPECT_EQ(System.GetSolver().GetContactPairCount(), 0u) << "made apart from each other";
+    EXPECT_EQ(System.GetSolver().GetCandidatePairCount(), 0u) << "made apart from each other";
 }
 
 TEST_F(PhysicsSystemTest, LooseParticlesFallOntoAFloorAndStayOnIt) {

@@ -5,7 +5,7 @@
 
 ContactSolver::ContactSolver(ThreadPool* const threadPool) : _pairs{threadPool}, _colliders{threadPool} {}
 
-void ContactSolver::BeginStep(const FoundContacts& found, const std::span<const float> inverseMasses) {
+void ContactSolver::BeginStep(const CandidateContacts& found, const std::span<const float> inverseMasses) {
     _pairs.SetPairs(found.Pairs, inverseMasses);
     _collidingParticles = found.CollidingParticles;
 }

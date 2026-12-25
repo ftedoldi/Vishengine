@@ -1,4 +1,4 @@
-#include "PairContactSolver.h"
+#include "ParticleContactSolver.h"
 
 #include "Shaders/GlslShaders/Particles/ParticleConstants.h"
 #include "Threading/ThreadUtils.h"
@@ -20,7 +20,7 @@ constexpr std::size_t VelocityChunkSize{2};
 constexpr glm::vec3 SamePlaceDirection{0.f, 1.f, 0.f};
 
 // A distance constraint that only pushes, with friction. The normal goes from the second to the first.
-void PushApart(const ContactSubstep& substep, const ContactPair& pair, const glm::vec3 normal, const float depth, std::vector<PairContact>& contacts) {
+void PushApart(const ContactSubstep& substep, const CandidatePair& pair, const glm::vec3 normal, const float depth, std::vector<ParticleContact>& contacts) {
     const auto velocities{substep.Particles.Velocities};
     const auto first{pair.First};
     const auto second{pair.Second};
@@ -41,7 +41,7 @@ void PushApart(const ContactSubstep& substep, const ContactPair& pair, const glm
     substep.Particles.Move(second, secondWeight * back);
 }
 
-void SolvePairs(const ContactSubstep& substep, const std::span<const ContactPair> pairs, std::vector<PairContact>& contacts) {
+void SolvePairs(const ContactSubstep& substep, const std::span<const CandidatePair> pairs, std::vector<ParticleContact>& contacts) {
     const auto positions{substep.Particles.Positions};
     const auto radii{substep.Particles.Radii};
     for (const auto& pair : pairs) {
@@ -54,7 +54,7 @@ void SolvePairs(const ContactSubstep& substep, const std::span<const ContactPair
     }
 }
 
-void Bounce(const std::span<const PairContact> contacts, const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses,
+void Bounce(const std::span<const ParticleContact> contacts, const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses,
             const ContactBounce bounce) {
     for (const auto& [first, second, normal, speedBefore] : contacts) {
         const auto speed{glm::dot(normal, velocities[first] - velocities[second])};
@@ -72,18 +72,18 @@ void Bounce(const std::span<const PairContact> contacts, const std::span<glm::ve
 
 }
 
-PairContactSolver::PairContactSolver(ThreadPool* const threadPool) : _threadPool{threadPool} {}
+ParticleContactSolver::ParticleContactSolver(ThreadPool* const threadPool) : _threadPool{threadPool} {}
 
-void PairContactSolver::SetPairs(const std::span<const ContactPair> pairs, const std::span<const float> inverseMasses) {
+void ParticleContactSolver::SetPairs(const std::span<const CandidatePair> pairs, const std::span<const float> inverseMasses) {
     _pairs.Set(pairs, inverseMasses);
 }
 
-void PairContactSolver::Solve(const ContactSubstep& substep) {
+void ParticleContactSolver::Solve(const ContactSubstep& substep) {
     // Gauss-Seidel, color after color, as the distance constraints. The serial color is one chunk.
     for (uint32_t color{0}; color < _pairs.GetColorCount(); ++color) {
         const auto pairs{_pairs.GetColor(color)};
         const auto chunkSize{color == VE::Constraint::SerialColor ? pairs.size() : PairChunkSize};
-        const auto solveChunk{[&](const std::size_t begin, const std::size_t end, std::vector<PairContact>& contacts) {
+        const auto solveChunk{[&](const std::size_t begin, const std::size_t end, std::vector<ParticleContact>& contacts) {
             contacts.clear();
             SolvePairs(substep, pairs.subspan(begin, end - begin), contacts);
         }};
@@ -92,7 +92,7 @@ void PairContactSolver::Solve(const ContactSubstep& substep) {
     }
 }
 
-void PairContactSolver::SolveVelocities(const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses, const ContactBounce bounce) const {
+void ParticleContactSolver::SolveVelocities(const std::span<glm::vec3> velocities, const std::span<const float> inverseMasses, const ContactBounce bounce) const {
     for (uint32_t color{0}; color < _pairs.GetColorCount(); ++color) {
         const auto chunks{std::span{_contacts[color].Chunks}.first(_contacts[color].ChunkCount)};
         VE::ThreadUtils::ForEachChunk(_threadPool, chunks.size(), VelocityChunkSize, [&](const std::size_t begin, const std::size_t end) {

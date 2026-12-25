@@ -2,7 +2,7 @@
 
 #include "Physics/Constraints/ConstraintConstants.h"
 #include "Physics/Contacts/ColoredPairs.h"
-#include "Physics/Contacts/ContactPair.h"
+#include "Physics/Contacts/CandidateContacts.h"
 #include "Physics/Contacts/ContactSubstep.h"
 #include "Threading/ThreadPool.h"
 
@@ -17,7 +17,7 @@
 /**
  * \brief Two particles that were pushed apart in a substep.
  */
-struct PairContact {
+struct ParticleContact {
     uint32_t First{};
 
     uint32_t Second{};
@@ -37,21 +37,21 @@ struct PairContact {
 /**
  * \brief Solves the contacts between particles in the substeps of a step.
  */
-class PairContactSolver {
+class ParticleContactSolver {
 public:
     /**
      * \brief Makes the solver.
      * \param threadPool The threads that share the pairs, null to do everything in the calling thread. It outlives the
      *  solver.
      */
-    explicit PairContactSolver(ThreadPool* threadPool = nullptr);
+    explicit ParticleContactSolver(ThreadPool* threadPool = nullptr);
 
     /**
      * \brief Tells which particles may touch in the next substeps.
      * \param pairs The particles that may touch. They are copied.
      * \param inverseMasses 1 / the mass of each particle, in 1/kg, 0 for a fixed one.
      */
-    void SetPairs(std::span<const ContactPair> pairs, std::span<const float> inverseMasses);
+    void SetPairs(std::span<const CandidatePair> pairs, std::span<const float> inverseMasses);
 
     /**
      * \brief Takes the particles out of each other, with friction. What touched is kept for SolveVelocities().
@@ -71,7 +71,7 @@ private:
     // What touched in the last substep, of a color.
     struct ColorContacts {
         // For each chunk of pairs: the first ChunkCount. The others keep their memory.
-        std::vector<std::vector<PairContact>> Chunks{};
+        std::vector<std::vector<ParticleContact>> Chunks{};
 
         std::size_t ChunkCount{0};
     };

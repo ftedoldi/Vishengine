@@ -1,7 +1,7 @@
 #pragma once
 
 #include "DataStructures/Box.h"
-#include "Physics/Contacts/SearchedParticles.h"
+#include "Physics/Contacts/CandidateParticles.h"
 #include "Physics/Particles/ParticleArrays.h"
 
 #include <glm/vec3.hpp>
@@ -12,10 +12,10 @@
 #include <vector>
 
 /**
- * \brief Chooses the particles that may touch another one during a step: all the ones without a group, and the ones of
- *  an object that something else comes near.
+ * \brief Finds the candidates, the particles that may touch another one during a step: all the ones without a group, and
+ *  the ones of an object that something else comes near.
  */
-class ContactCandidates {
+class CandidateFinder {
 public:
     /**
      * \brief Chooses the particles for a step, before it begins.
@@ -26,7 +26,7 @@ public:
      * \param deltaSeconds The time that passes in the step, in seconds.
      * \return The particles that were chosen, none when less than two collide. Valid until the next ones are chosen.
      */
-    SearchedParticles Choose(const ParticleArrays& particles, std::size_t usedEnd, std::span<const FixedParticleMove> fixedParticleMoves, float slack, float deltaSeconds);
+    CandidateParticles Choose(const ParticleArrays& particles, std::size_t usedEnd, std::span<const FixedParticleMove> fixedParticleMoves, float slack, float deltaSeconds);
 
     /**
      * \brief Gives the particles that have a radius.
@@ -38,7 +38,7 @@ public:
      * \brief Tells how many particles were chosen for the last step.
      * \return The number of the particles.
      */
-    [[nodiscard]] std::size_t GetSearchedParticleCount() const;
+    [[nodiscard]] std::size_t GetCandidateParticleCount() const;
 
 private:
     // An object, or consecutive particles without a group: where they may be during the step.
@@ -78,12 +78,12 @@ private:
     std::vector<uint32_t> _collidingParticles{};
 
     // The ones of _collidingParticles that are chosen.
-    std::vector<uint32_t> _searchedParticles{};
+    std::vector<uint32_t> _candidateParticles{};
 
-    // Of _collidingParticles, then of _searchedParticles.
+    // Of _collidingParticles, then of _candidateParticles.
     std::vector<glm::vec3> _motions{};
 
-    // See SearchedParticles::NearObjects.
+    // See CandidateParticles::NearObjects.
     std::vector<uint8_t> _nearObjects{};
 
     std::vector<SweptObject> _sweptObjects{};

@@ -2,7 +2,7 @@
 
 #include "Physics/Colliders/MovingPlanes.h"
 #include "Physics/Colliders/MovingSolids.h"
-#include "Physics/Contacts/SearchedParticles.h"
+#include "Physics/Contacts/CandidateParticles.h"
 #include "Threading/ThreadPool.h"
 
 #include <cstdint>
@@ -24,19 +24,19 @@ public:
 
     /**
      * \brief Finds the particles that a plane or a solid may stop. The ones of the step before are forgotten.
-     * \param searched The particles.
+     * \param candidates The particles.
      * \param planes The planes, which know where they are and where they go.
      * \param solids The solids, which know where they are and where they go.
      */
-    void Find(const SearchedParticles& searched, const MovingPlanes& planes, const MovingSolids& solids);
+    void Find(const CandidateParticles& candidates, const MovingPlanes& planes, const MovingSolids& solids);
 
     /**
      * \brief Adds a particle that another one may stop. Nothing happens when it is already there, when it is still, or
      *  when nothing moves it.
-     * \param searched The particles of Find().
+     * \param candidates The particles of Find().
      * \param index The index of the particle.
      */
-    void Add(const SearchedParticles& searched, uint32_t index);
+    void Add(const CandidateParticles& candidates, uint32_t index);
 
     /**
      * \brief Gives the particles that may be stopped.
@@ -78,7 +78,7 @@ private:
     };
 
     // Writes the motion kind of the particle, and counts it.
-    void _findMotion(const SearchedParticles& searched, uint32_t index, const MovingPlanes& planes, const MovingSolids& solids, Findings& findings);
+    void _findMotion(const CandidateParticles& candidates, uint32_t index, const MovingPlanes& planes, const MovingSolids& solids, Findings& findings);
 
     // Null: everything runs in the calling thread.
     ThreadPool* _threadPool{};

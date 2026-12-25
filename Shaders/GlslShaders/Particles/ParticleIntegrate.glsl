@@ -26,7 +26,7 @@ void main() {
     const vec4 position = positions[particle];
     if (position.w > 0.0) {
         vec3 velocity = velocities[particle].xyz + Gravity * SubstepSeconds;
-        const float selfDistance = uintBitsToFloat(links[LinksPerParticle * particle + LinkSelfDistance]);
+        const float selfDistance = uintBitsToFloat(contactData[ContactDataSize * particle + SelfDistanceOffset]);
         if (selfDistance > 0.0) {
             const float limit = SelfTravelShare * selfDistance / SubstepSeconds;
             const float speed = length(velocity);

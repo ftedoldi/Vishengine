@@ -1180,8 +1180,8 @@ TEST_P(GpuManyTouches, ASphereHitByManyAtOnceIsPushedByAllOfThemAndTheMomentumIs
     // speeds are set, or counted twice, the two would not match (measured without the ones beyond the list: 28 kg m/s more).
     EXPECT_VEC3_NEAR(momentumAfter, momentum, 1e-2f);
     // Where it goes is not checked: hit by 16 it goes down at 6.6 m/s, but hit by 40 it is thrown up at 112, each pushing it in
-    // the substep they meet it as if it was the only one (see FindCrowding() of ParticlePairs.glsl: how crowded its contacts
-    // are is known from the substep before, when it had none).
+    // the substep they meet it as if it was the only one (see FindAveragingDivisor() of ParticlePairs.glsl: how many contacts
+    // it has is known from the substep before, when it had none).
     EXPECT_GT(glm::length(velocities[large.First]), 1.f) << "it was hit";
 }
 
@@ -1304,7 +1304,7 @@ TEST_F(GpuParticleSolverTest, TheContactsAreLookedForOnlyWhenTwoParticlesCanTouc
 TEST_F(GpuParticleSolverTest, ParticlesThatCollideWithEverythingAreAllLookedFor) {
     const auto block{AddBlock(*Solver, {0.f, 5.f, 0.f}, {3, 3, 3})};
     Solver->Step(Step);
-    EXPECT_EQ(Solver->ReadSearchedParticleCount(), block.Count);
+    EXPECT_EQ(Solver->ReadCandidateParticleCount(), block.Count);
     // No objects to tell apart: the substeps alone.
     EXPECT_EQ(Solver->GetDispatchCount(), 10u * 4u);
 }
@@ -1316,19 +1316,19 @@ TEST_F(GpuParticleSolverTest, OnlyTheParticlesOfAnObjectThatAreNearSomethingElse
     static_cast<void>(AddCloth(*Solver, {10.f, 1.f, 0.f}, 31, false, 0.02f));
     ASSERT_TRUE(Solver->CanParticlesTouch());
     Solver->Step(Step);
-    EXPECT_EQ(Solver->ReadSearchedParticleCount(), 0u);
+    EXPECT_EQ(Solver->ReadCandidateParticleCount(), 0u);
 
     // A sphere over a corner of the first: the sphere, and the particles of that cloth that are around it.
     const auto ball{AddParticle(*Solver, {0.f, 1.3f, 0.f}, 1.f, 0.1f)};
     Solver->Step(Step);
-    const auto searched{Solver->ReadSearchedParticleCount()};
-    EXPECT_GT(searched, 10u);
-    EXPECT_LT(searched, cloth.Count / 2);
+    const auto candidates{Solver->ReadCandidateParticleCount()};
+    EXPECT_GT(candidates, 10u);
+    EXPECT_LT(candidates, cloth.Count / 2);
 
     // Gone: nothing again.
     Solver->RemoveParticles({ball, 1});
     Solver->Step(Step);
-    EXPECT_EQ(Solver->ReadSearchedParticleCount(), 0u);
+    EXPECT_EQ(Solver->ReadCandidateParticleCount(), 0u);
 }
 
 TEST_F(GpuParticleSolverTest, WhatComesFastIsLookedForBeforeItArrives) {
@@ -1342,7 +1342,7 @@ TEST_F(GpuParticleSolverTest, WhatComesFastIsLookedForBeforeItArrives) {
     Solver->SetVelocity(bullet, {60.f, 0.f, 0.f});
     Solver->Step(Step);
     ASSERT_NEAR(Solver->ReadPositions()[bullet].x, -1.15f, 1e-4f);
-    ASSERT_EQ(Solver->ReadSearchedParticleCount(), 0u) << "not yet";
+    ASSERT_EQ(Solver->ReadCandidateParticleCount(), 0u) << "not yet";
     for (int frame{0}; frame < 10; ++frame) {
         Solver->Step(Step);
         ASSERT_LT(Solver->ReadPositions()[bullet].x, -0.2f + 1e-3f) << "frame " << frame;
@@ -1406,7 +1406,7 @@ TEST_F(GpuParticleSolverTest, TheParticlesOfAnObjectAreKeptApartByItsSelfDistanc
     }
     EXPECT_NEAR(Distance(0, 1), 0.2f, 1e-3f) << "they met, and stopped";
     EXPECT_LT(LargestDifference(), 1e-4f);
-    EXPECT_EQ(Solver->ReadSearchedParticleCount(), 2u);
+    EXPECT_EQ(Solver->ReadCandidateParticleCount(), 2u);
 }
 
 TEST_F(GpuParticleSolverTest, TwoParticlesThatAreNextToEachOtherAtRestGoThroughEachOther) {

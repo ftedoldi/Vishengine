@@ -37,7 +37,7 @@ void main() {
     if (velocityAndRadius.w <= 0.0) {
         return;
     }
-    const uint group = links[LinksPerParticle * particle + LinkGroup] & GroupMask;
+    const uint group = contactData[ContactDataSize * particle + GroupOffset] & GroupMask;
     if (!isMarking && group == 0) {
         return;
     }
@@ -62,7 +62,7 @@ void main() {
         }
     }
     if (!isMarking) {
-        const bool isKeptOutOfItsObject = links[LinksPerParticle * particle + LinkSelfDistance] != 0u;
-        links[LinksPerParticle * particle + LinkGroup] = group | (isNearOthers || isKeptOutOfItsObject ? SearchesBit : 0u);
+        const bool isKeptOutOfItsObject = contactData[ContactDataSize * particle + SelfDistanceOffset] != 0u;
+        contactData[ContactDataSize * particle + GroupOffset] = group | (isNearOthers || isKeptOutOfItsObject ? CandidateBit : 0u);
     }
 }

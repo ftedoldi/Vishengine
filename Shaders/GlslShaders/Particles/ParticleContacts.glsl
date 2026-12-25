@@ -42,31 +42,31 @@ void main() {
     vec3 correction = corrections[particle].xyz;
 
     uint touchedCount = 0;
-    vec3 normals[MaxCrowdingTouches];
-    float depths[MaxCrowdingTouches];
+    vec3 normals[MaxAveragedTouches];
+    float depths[MaxAveragedTouches];
     vec3 push = vec3(0.0);
     vec3 wanted = vec3(0.0);
     // A fixed particle: nothing moves it, the ones that touch it find it.
-    if (isFree && Searches(particle, radius)) {
-        const Searcher searcher = MakeSearcher(particle, positionAndWeight, radius);
+    if (isFree && IsCandidate(particle, radius)) {
+        const Candidate candidate = ReadCandidate(particle, positionAndWeight, radius);
         // How far it went in this substep by its motion: its velocity, and what the constraints added to it.
         const vec3 motion = velocity * SubstepSeconds + correction;
         // Of what pushes it: the part that stops the approach of this substep, and the rest.
         vec3 stopped = vec3(0.0);
         vec3 leaving = vec3(0.0);
         vec3 slidBack = vec3(0.0);
-        const ivec3 firstCell = CellOf(position - searcher.SearchRadius);
-        const ivec3 lastCell = CellOf(position + searcher.SearchRadius);
+        const ivec3 firstCell = CellOf(position - candidate.SearchRadius);
+        const ivec3 lastCell = CellOf(position + candidate.SearchRadius);
         for (int x = firstCell.x; x <= lastCell.x; ++x) {
             for (int y = firstCell.y; y <= lastCell.y; ++y) {
                 for (int z = firstCell.z; z <= lastCell.z; ++z) {
                     const ivec3 cell = ivec3(x, y, z);
-                    for (uint other = heads[SlotOf(cell)]; other != NoParticle; other = links[LinksPerParticle * other + LinkNext]) {
+                    for (uint other = heads[SlotOf(cell)]; other != NoParticle; other = contactData[ContactDataSize * other + NextInSlotOffset]) {
                         Touch touch;
-                        if (!FindTouch(searcher, other, cell, touch)) {
+                        if (!FindTouch(candidate, other, cell, touch)) {
                             continue;
                         }
-                        if (touchedCount < MaxCrowdingTouches) {
+                        if (touchedCount < MaxAveragedTouches) {
                             normals[touchedCount] = touch.Normal;
                             depths[touchedCount] = touch.Depth;
                         }
@@ -100,7 +100,7 @@ void main() {
         const float leavingLength = length(leaving);
         correction += stopped + (leavingLength > MaxPairDepenetrationMotion ? leaving * (MaxPairDepenetrationMotion / leavingLength) : leaving) - slidBack;
     }
-    links[LinksPerParticle * particle + LinkCrowding + 1 - ReadCrowding] = floatBitsToUint(FindCrowding(normals, depths, touchedCount));
+    contactData[ContactDataSize * particle + AveragingDivisorOffset + 1 - ReadDivisor] = floatBitsToUint(FindAveragingDivisor(normals, depths, touchedCount));
 
     const vec3 correctionBeforeTheColliders = correction;
     if (isFree) {

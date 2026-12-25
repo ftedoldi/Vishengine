@@ -34,7 +34,7 @@ struct ObjectTeleport {
 /**
  * \brief Where a fixed particle goes during a step, in the space of the solver.
  */
-struct AnchorMove {
+struct FixedParticleTarget {
     uint32_t Particle{};
 
     glm::vec3 Position{0.f};
@@ -45,11 +45,11 @@ struct AnchorMove {
  */
 struct ObjectMoves {
     /**
-     * \brief The objects that are teleported, before the anchors move.
+     * \brief The objects that are teleported, before the fixed particles move.
      */
     std::span<const ObjectTeleport> Teleports{};
 
-    std::span<const AnchorMove> Anchors{};
+    std::span<const FixedParticleTarget> FixedParticles{};
 };
 
 /**
@@ -112,7 +112,7 @@ public:
 
 private:
     // A fixed particle. LocalPosition: in the space of the entity, without its scale.
-    struct Anchor {
+    struct FixedParticle {
         entt::entity Entity{entt::null};
         uint32_t Particle{};
         glm::vec3 LocalPosition{0.f};
@@ -121,13 +121,13 @@ private:
         float Radius{};
     };
 
-    // An object kept out of itself that has anchors: teleported as a whole when its entity is too fast.
+    // An object kept out of itself that has fixed particles: teleported as a whole when its entity is too fast.
     struct HeldObject {
         entt::entity Entity{entt::null};
         ParticleRange Particles{};
         float SelfDistance{};
 
-        // Of the furthest anchor from the entity.
+        // Of the furthest fixed particle from the entity.
         float Reach{};
 
         // Of the furthest particle from the entity, at rest.
@@ -138,22 +138,22 @@ private:
         glm::quat Rotation{0.f, 0.f, 0.f, 1.f};
     };
 
-    // An object kept out of itself without anchors.
+    // An object kept out of itself without fixed particles.
     struct FreeObject {
         uint32_t FirstParticle{};
         float SelfDistance{};
     };
 
-    // The anchors of one entity. Returns how far from there they stop, out of the colliders.
-    [[nodiscard]] glm::vec3 _moveAnchors(std::span<const Anchor> anchors, const ColliderSet& colliders, const Transform& world, glm::vec3 origin);
+    // The fixed particles of one entity. Returns how far from there they stop, out of the colliders.
+    [[nodiscard]] glm::vec3 _moveFixedParticles(std::span<const FixedParticle> fixedParticles, const ColliderSet& colliders, const Transform& world, glm::vec3 origin);
 
-    // position, rotation: of its entity now. What its particles can follow is left to the anchors.
+    // position, rotation: of its entity now. What its particles can follow is left to the fixed particles.
     void _teleport(HeldObject& held, glm::vec3 position, glm::quat rotation, uint32_t substeps);
 
     // The ones of an object are one after the other.
-    std::vector<Anchor> _anchors{};
+    std::vector<FixedParticle> _fixedParticles{};
 
-    // In the order of their anchors.
+    // In the order of their fixed particles.
     std::vector<HeldObject> _held{};
 
     std::vector<FreeObject> _free{};
@@ -161,9 +161,9 @@ private:
     // Kept from step to step, as the memory of what is returned.
     ColliderTravel _travel{};
 
-    std::vector<glm::vec3> _anchorTargets{};
+    std::vector<glm::vec3> _wantedPositions{};
 
     std::vector<ObjectTeleport> _teleports{};
 
-    std::vector<AnchorMove> _anchorMoves{};
+    std::vector<FixedParticleTarget> _fixedParticleTargets{};
 };

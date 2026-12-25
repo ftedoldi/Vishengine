@@ -64,7 +64,7 @@ const int ParticleColliderBinding = 5;
 /**
  * \brief The numbers that are kept for each particle to find what it touches.
  */
-const int ParticleLinkBinding = 6;
+const int ParticleContactDataBinding = 6;
 
 /**
  * \brief The first particle in each slot of the grid that the contacts are found in.

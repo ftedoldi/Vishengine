@@ -18,9 +18,9 @@ layout (std430, binding = ParticleVelocityBinding) readonly buffer Velocities { 
 
 void main() {
     const uint particle = gl_GlobalInvocationID.x;
-    if (particle >= ParticleCount || !Searches(particle, velocities[particle].w)) {
+    if (particle >= ParticleCount || !IsCandidate(particle, velocities[particle].w)) {
         return;
     }
     // Whoever was the first is the next of this one: the others that are doing the same do not see a list without it.
-    links[LinksPerParticle * particle + LinkNext] = atomicExchange(heads[SlotOf(CellOf(positions[particle].xyz))], particle);
+    contactData[ContactDataSize * particle + NextInSlotOffset] = atomicExchange(heads[SlotOf(CellOf(positions[particle].xyz))], particle);
 }

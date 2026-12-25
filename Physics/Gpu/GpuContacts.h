@@ -49,7 +49,7 @@ public:
 
     /**
      * \brief Tells whether any two particles can touch each other. When they cannot, a step does not need
-     *  PrepareStep(), FindSearchingParticles() and Solve().
+     *  PrepareStep(), FindCandidates() and Solve().
      * \return Whether there are two that collide with each other, wherever they are.
      */
     [[nodiscard]] bool CanParticlesTouch() const;
@@ -77,7 +77,7 @@ public:
      * \param particleCount How many places for particles there are, used and free.
      * \return How many dispatches it made.
      */
-    [[nodiscard]] uint32_t FindSearchingParticles(uint32_t particleCount);
+    [[nodiscard]] uint32_t FindCandidates(uint32_t particleCount);
 
     /**
      * \brief Ends a substep: takes the particles out of each other and of the colliders, and finds their velocities.
@@ -92,7 +92,7 @@ public:
      * \param particles The particles of the solver.
      * \return The number of the particles.
      */
-    [[nodiscard]] uint32_t ReadSearchedParticleCount(const GpuParticleBuffers& particles) const;
+    [[nodiscard]] uint32_t ReadCandidateParticleCount(const GpuParticleBuffers& particles) const;
 
 #pragma endregion
 
@@ -121,8 +121,8 @@ private:
 
     uint32_t _slotCount{0};
 
-    // Which of the two crowdings of each particle is of the last substep: see ParticlePairs.glsl.
-    uint32_t _readCrowding{0};
+    // Which of the two averaging divisors of each particle is of the last substep: see ParticlePairs.glsl.
+    uint32_t _readDivisor{0};
 
     CollidingObjects _objects{};
 };

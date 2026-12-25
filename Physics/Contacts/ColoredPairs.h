@@ -2,7 +2,7 @@
 
 #include "Physics/Constraints/ColorSort.h"
 #include "Physics/Constraints/TakenColors.h"
-#include "Physics/Contacts/ContactPair.h"
+#include "Physics/Contacts/CandidateContacts.h"
 
 #include <cstdint>
 #include <span>
@@ -19,14 +19,14 @@ public:
      * \param pairs The pairs. They are copied.
      * \param inverseMasses 1 / the mass of all the particles, in 1/kg, 0 for the fixed ones.
      */
-    void Set(std::span<const ContactPair> pairs, std::span<const float> inverseMasses);
+    void Set(std::span<const CandidatePair> pairs, std::span<const float> inverseMasses);
 
     /**
      * \brief Gives the pairs of a color.
      * \param color The color, less than VE::Constraint::ColorCount.
      * \return The pairs, none when no one has the color. Valid until Set() is called again.
      */
-    [[nodiscard]] std::span<const ContactPair> GetColor(uint32_t color) const;
+    [[nodiscard]] std::span<const CandidatePair> GetColor(uint32_t color) const;
 
     /**
      * \brief Tells how many colors the pairs have.
@@ -35,7 +35,7 @@ public:
     [[nodiscard]] uint32_t GetColorCount() const;
 
 private:
-    std::vector<ContactPair> _sorted{};
+    std::vector<CandidatePair> _sorted{};
 
     VE::ColorSort::ColorStarts _colorStarts{};
 

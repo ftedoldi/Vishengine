@@ -11,16 +11,15 @@
 template<>
 struct VE::Kinematic::Traits<Solid> {
     /**
-     * \brief How a solid moves: a point of it goes at Velocity + cross(AngularVelocity, point - center), in meters per
-     *  second.
+     * \brief How a solid moves: a point of it goes at Linear + cross(Angular, point - center), in meters per second.
      */
-    struct Motion {
-        glm::vec3 Velocity{0.f};
+    struct Velocity {
+        glm::vec3 Linear{0.f};
 
         /**
          * \brief The axis that the solid turns around, as long as the angle it turns by in a second, in radians.
          */
-        glm::vec3 AngularVelocity{0.f};
+        glm::vec3 Angular{0.f};
     };
 
     /**
@@ -64,7 +63,7 @@ struct VE::Kinematic::Traits<Solid> {
      * \param seconds How long the way takes, in seconds, more than 0.
      * \return The motion of the solid.
      */
-    [[nodiscard]] static Motion MotionBetween(const Solid &start, const Solid &target, float seconds);
+    [[nodiscard]] static Velocity VelocityBetween(const Solid &start, const Solid &target, float seconds);
 };
 
 /**

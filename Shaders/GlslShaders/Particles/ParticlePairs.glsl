@@ -7,8 +7,8 @@
 
 // As ContactConstants of GpuContacts.cpp; the block is the push constants of the pipeline.
 layout (std140, push_constant) uniform PushConstants {
-    // Which of the two crowdings of each particle (LinkCrowding) is of the substep before.
-    uint ReadCrowding;
+    // Which of the two averaging divisors of each particle is of the substep before.
+    uint ReadDivisor;
 };
 
 // A contact of a particle with another one.
@@ -17,21 +17,21 @@ struct Touch {
     vec3 Normal;
     // How much they overlap.
     float Depth;
-    // The share that moves this particle: by inverse masses, and less when the contacts are crowded.
+    // The share that moves this particle: by inverse masses, and averaged with its other contacts.
     float Share;
 };
 
 // Beyond these, a contact counts as if it pushed along every other.
-const uint MaxCrowdingTouches = 16;
+const uint MaxAveragedTouches = 16;
 
-// With several contacts, half as crowded again, so that a column settles. See Docs/Physics.md.
-const float SeveralTouchesCrowding = 1.5;
+// With several contacts the divisor is half as much again, so that a column settles. See Docs/Physics.md.
+const float SeveralTouchesFactor = 1.5;
 
-// How many times too far the contacts push a particle together: each pushes by 1 / this. Macklin 2014 eq. 13, shared by
-// the two particles and weighed by depth. See Docs/Physics.md.
+// Constraint averaging: how many times too far the contacts push a particle together, so that each pushes by 1 / this. Macklin 2014 eq. 13,
+// shared by the two particles and weighed by depth. See Docs/Physics.md.
 // normals, depths: of its first contacts. touchedCount: how many it has.
-float FindCrowding(const vec3 normals[MaxCrowdingTouches], const float depths[MaxCrowdingTouches], const uint touchedCount) {
-    const uint kept = min(touchedCount, MaxCrowdingTouches);
+float FindAveragingDivisor(const vec3 normals[MaxAveragedTouches], const float depths[MaxAveragedTouches], const uint touchedCount) {
+    const uint kept = min(touchedCount, MaxAveragedTouches);
     if (kept == 0) {
         return 0.0;
     }
@@ -39,16 +39,16 @@ float FindCrowding(const vec3 normals[MaxCrowdingTouches], const float depths[Ma
     for (uint contact = 1; contact < kept; ++contact) {
         deepest = depths[contact] > depths[deepest] ? contact : deepest;
     }
-    float crowding = 0.0;
+    float divisor = 0.0;
     for (uint contact = 0; contact < kept; ++contact) {
-        crowding += depths[contact] / depths[deepest] * max(dot(normals[contact], normals[deepest]), 0.0);
+        divisor += depths[contact] / depths[deepest] * max(dot(normals[contact], normals[deepest]), 0.0);
     }
     // The ones beyond the first, as if each was as deep and pushed the same way.
-    return (touchedCount > 1 ? SeveralTouchesCrowding : 1.0) * (crowding + float(touchedCount - kept));
+    return (touchedCount > 1 ? SeveralTouchesFactor : 1.0) * (divisor + float(touchedCount - kept));
 }
 
 // A particle that looks for the ones it touches.
-struct Searcher {
+struct Candidate {
     uint Particle;
     // xyz: where it is. w: its inverse mass, which is not 0.
     vec4 PositionAndWeight;
@@ -56,62 +56,62 @@ struct Searcher {
     // 0: none.
     uint Group;
     // Of its contacts in the substep before.
-    float Crowding;
-    // See LinkSelfDistance.
+    float AveragingDivisor;
+    // See SelfDistanceOffset.
     float SelfDistance;
-    // See LinkRest.
+    // See RestPositionOffset.
     vec3 Rest;
     // How far from it the center of a particle that it touches can be.
     float SearchRadius;
 };
 
 vec3 RestOf(const uint particle) {
-    const uint first = LinksPerParticle * particle + LinkRest;
-    return vec3(uintBitsToFloat(links[first]), uintBitsToFloat(links[first + 1]), uintBitsToFloat(links[first + 2]));
+    const uint first = ContactDataSize * particle + RestPositionOffset;
+    return vec3(uintBitsToFloat(contactData[first]), uintBitsToFloat(contactData[first + 1]), uintBitsToFloat(contactData[first + 2]));
 }
 
-Searcher MakeSearcher(const uint particle, const vec4 positionAndWeight, const float radius) {
-    const uint first = LinksPerParticle * particle;
-    Searcher searcher;
-    searcher.Particle = particle;
-    searcher.PositionAndWeight = positionAndWeight;
-    searcher.Radius = radius;
-    searcher.Group = links[first + LinkGroup] & GroupMask;
-    searcher.Crowding = uintBitsToFloat(links[first + LinkCrowding + ReadCrowding]);
-    searcher.SelfDistance = uintBitsToFloat(links[first + LinkSelfDistance]);
-    searcher.Rest = RestOf(particle);
-    searcher.SearchRadius = max(radius + LargestRadius, searcher.SelfDistance);
-    return searcher;
+Candidate ReadCandidate(const uint particle, const vec4 positionAndWeight, const float radius) {
+    const uint first = ContactDataSize * particle;
+    Candidate candidate;
+    candidate.Particle = particle;
+    candidate.PositionAndWeight = positionAndWeight;
+    candidate.Radius = radius;
+    candidate.Group = contactData[first + GroupOffset] & GroupMask;
+    candidate.AveragingDivisor = uintBitsToFloat(contactData[first + AveragingDivisorOffset + ReadDivisor]);
+    candidate.SelfDistance = uintBitsToFloat(contactData[first + SelfDistanceOffset]);
+    candidate.Rest = RestOf(particle);
+    candidate.SearchRadius = max(radius + LargestRadius, candidate.SelfDistance);
+    return candidate;
 }
 
 // Whether a particle touches another one.
-bool FindTouchOf(const Searcher searcher, const uint other, const vec4 otherPositionAndWeight, out Touch touch) {
+bool FindTouchOf(const Candidate candidate, const uint other, const vec4 otherPositionAndWeight, out Touch touch) {
     float minimum;
-    if (searcher.Group != 0 && (links[LinksPerParticle * other + LinkGroup] & GroupMask) == searcher.Group) {
+    if (candidate.Group != 0 && (contactData[ContactDataSize * other + GroupOffset] & GroupMask) == candidate.Group) {
         // Two of the same object: only if it is kept out of itself, and they are not next to each other at rest.
-        minimum = distance(searcher.Rest, RestOf(other)) > searcher.SelfDistance * NextToEachOther ? searcher.SelfDistance : 0.0;
+        minimum = distance(candidate.Rest, RestOf(other)) > candidate.SelfDistance * NextToEachOther ? candidate.SelfDistance : 0.0;
     } else {
         const float otherRadius = RadiusOf(other);
         // What is in the grid only to be kept out of its own object does not touch the others.
-        minimum = searcher.Radius > 0.0 && otherRadius > 0.0 ? searcher.Radius + otherRadius : 0.0;
+        minimum = candidate.Radius > 0.0 && otherRadius > 0.0 ? candidate.Radius + otherRadius : 0.0;
     }
-    const vec3 difference = searcher.PositionAndWeight.xyz - otherPositionAndWeight.xyz;
+    const vec3 difference = candidate.PositionAndWeight.xyz - otherPositionAndWeight.xyz;
     const float distanceBetween = length(difference);
     if (distanceBetween >= minimum) {
         return false;
     }
     // In the same place: apart along any direction, up. Opposite for the two.
-    touch.Normal = distanceBetween < SamePlaceDistance ? vec3(0.0, searcher.Particle > other ? 1.0 : -1.0, 0.0) : difference / distanceBetween;
+    touch.Normal = distanceBetween < SamePlaceDistance ? vec3(0.0, candidate.Particle > other ? 1.0 : -1.0, 0.0) : difference / distanceBetween;
     touch.Depth = minimum - distanceBetween;
-    // The crowding of the substep before, the same for the two: what one gets the other gives.
-    const float mostCrowded = max(max(searcher.Crowding, uintBitsToFloat(links[LinksPerParticle * other + LinkCrowding + ReadCrowding])), 1.0);
-    touch.Share = searcher.PositionAndWeight.w / (searcher.PositionAndWeight.w + otherPositionAndWeight.w) / mostCrowded;
+    // The larger divisor of the substep before, the same for the two: what one gets the other gives.
+    const float sharedDivisor = max(max(candidate.AveragingDivisor, uintBitsToFloat(contactData[ContactDataSize * other + AveragingDivisorOffset + ReadDivisor])), 1.0);
+    touch.Share = candidate.PositionAndWeight.w / (candidate.PositionAndWeight.w + otherPositionAndWeight.w) / sharedDivisor;
     return true;
 }
 
 // Whether a particle touches another one, found in the list of the slot of cell.
-bool FindTouch(const Searcher searcher, const uint other, const ivec3 cell, out Touch touch) {
-    if (other == searcher.Particle) {
+bool FindTouch(const Candidate candidate, const uint other, const ivec3 cell, out Touch touch) {
+    if (other == candidate.Particle) {
         return false;
     }
     const vec4 otherPositionAndWeight = positions[other];
@@ -119,5 +119,5 @@ bool FindTouch(const Searcher searcher, const uint other, const ivec3 cell, out 
     if (CellOf(otherPositionAndWeight.xyz) != cell) {
         return false;
     }
-    return FindTouchOf(searcher, other, otherPositionAndWeight, touch);
+    return FindTouchOf(candidate, other, otherPositionAndWeight, touch);
 }

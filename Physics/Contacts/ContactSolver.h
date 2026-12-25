@@ -3,8 +3,8 @@
 #include "Physics/Colliders/MovingPlanes.h"
 #include "Physics/Colliders/MovingSolids.h"
 #include "Physics/Contacts/ColliderContactSolver.h"
-#include "Physics/Contacts/ContactPair.h"
-#include "Physics/Contacts/PairContactSolver.h"
+#include "Physics/Contacts/CandidateContacts.h"
+#include "Physics/Contacts/ParticleContactSolver.h"
 #include "Physics/Particles/ParticleSolverSettings.h"
 #include "Physics/Particles/SubstepParticles.h"
 #include "Threading/ThreadPool.h"
@@ -32,7 +32,7 @@ public:
      * \param found What was found for the step. It stays valid until the last substep.
      * \param inverseMasses 1 / the mass of each particle, in 1/kg, 0 for a fixed one.
      */
-    void BeginStep(const FoundContacts& found, std::span<const float> inverseMasses);
+    void BeginStep(const CandidateContacts& found, std::span<const float> inverseMasses);
 
     /**
      * \brief Takes the particles out of each other and of the colliders, with friction. What touched is kept for
@@ -57,7 +57,7 @@ public:
                          float substepSeconds) const;
 
 private:
-    PairContactSolver _pairs;
+    ParticleContactSolver _pairs;
 
     ColliderContactSolver _colliders;
 

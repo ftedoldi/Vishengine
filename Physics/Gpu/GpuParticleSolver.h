@@ -183,7 +183,7 @@ public:
      * \brief Reads how many particles looked for others to touch in the last step. It waits for the GPU.
      * \return The number of the particles.
      */
-    [[nodiscard]] uint32_t ReadSearchedParticleCount() const;
+    [[nodiscard]] uint32_t ReadCandidateParticleCount() const;
 
     /**
      * \brief Tells how many times the positions were read back.

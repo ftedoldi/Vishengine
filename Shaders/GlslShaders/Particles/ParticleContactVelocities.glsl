@@ -45,27 +45,27 @@ void main() {
     const uint touchedCount = uint(ownPush.w);
     if (touchedCount != 0) {
         velocity += moved[particle].Wanted.xyz;
-        const Searcher searcher = MakeSearcher(particle, positionAndWeight, radius);
+        const Candidate candidate = ReadCandidate(particle, positionAndWeight, radius);
         if (touchedCount <= MaxListedTouches) {
             // The ones the first shader found, in the same order.
             for (uint index = 0; index < touchedCount; ++index) {
                 const uint other = moved[particle].Touched[index];
                 Touch touch;
-                if (FindTouchOf(searcher, other, positions[other], touch)) {
+                if (FindTouchOf(candidate, other, positions[other], touch)) {
                     velocity -= touch.Share * dot(touch.Normal, ownVelocity.xyz - moved[other].Velocity.xyz) * touch.Normal;
                 }
             }
         } else {
             // More than are listed: looked for again, around it.
-            const ivec3 firstCell = CellOf(positionAndWeight.xyz - searcher.SearchRadius);
-            const ivec3 lastCell = CellOf(positionAndWeight.xyz + searcher.SearchRadius);
+            const ivec3 firstCell = CellOf(positionAndWeight.xyz - candidate.SearchRadius);
+            const ivec3 lastCell = CellOf(positionAndWeight.xyz + candidate.SearchRadius);
             for (int x = firstCell.x; x <= lastCell.x; ++x) {
                 for (int y = firstCell.y; y <= lastCell.y; ++y) {
                     for (int z = firstCell.z; z <= lastCell.z; ++z) {
                         const ivec3 cell = ivec3(x, y, z);
-                        for (uint other = heads[SlotOf(cell)]; other != NoParticle; other = links[LinksPerParticle * other + LinkNext]) {
+                        for (uint other = heads[SlotOf(cell)]; other != NoParticle; other = contactData[ContactDataSize * other + NextInSlotOffset]) {
                             Touch touch;
-                            if (FindTouch(searcher, other, cell, touch)) {
+                            if (FindTouch(candidate, other, cell, touch)) {
                                 velocity -= touch.Share * dot(touch.Normal, ownVelocity.xyz - moved[other].Velocity.xyz) * touch.Normal;
                             }
                         }

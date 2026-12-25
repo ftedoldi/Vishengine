@@ -1,6 +1,6 @@
 #include "Support/ParticleTesting.h"
 
-#include "Physics/Contacts/ContactPair.h"
+#include "Physics/Contacts/CandidateContacts.h"
 #include "Physics/Contacts/SelfPairFinder.h"
 #include "Physics/Particles/ParticleArrays.h"
 #include "Physics/Particles/ParticleRange.h"
@@ -30,8 +30,8 @@ protected:
         std::ranges::fill(Particles.SelfDistances, SelfDistance);
     }
 
-    [[nodiscard]] std::vector<ContactPair> Find() {
-        std::vector<ContactPair> pairs{};
+    [[nodiscard]] std::vector<CandidatePair> Find() {
+        std::vector<CandidatePair> pairs{};
         Finder.Find(Particles, std::array{ParticleRange{.First = 0, .Count = 3}}, Substeps, pairs);
         return pairs;
     }
@@ -66,7 +66,7 @@ TEST_F(SelfPairFinderTest, TwoThatNothingMovesAreNotFound) {
 }
 
 TEST_F(SelfPairFinderTest, ThePairsAreAddedToTheOnesThatAreThere) {
-    std::vector pairs{ContactPair{.First = 7, .Second = 8}};
+    std::vector pairs{CandidatePair{.First = 7, .Second = 8}};
     Finder.Find(Particles, std::array{ParticleRange{.First = 0, .Count = 3}}, Substeps, pairs);
     ASSERT_THAT(pairs, SizeIs(2));
     EXPECT_EQ(pairs[0].First, 7);

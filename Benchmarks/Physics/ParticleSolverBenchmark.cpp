@@ -59,7 +59,7 @@ struct Result {
 
     double SlowestMilliseconds{};
 
-    std::size_t ContactPairs{};
+    std::size_t CandidatePairs{};
 };
 
 // A block of side^3 particles, its lowest corner at corner.
@@ -114,7 +114,7 @@ Result Measure(ParticleSolver& solver) {
         solver.Step(StepSeconds);
         steps.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
     }
-    Result result{.SlowestMilliseconds = std::ranges::max(steps), .ContactPairs = solver.GetContactPairCount()};
+    Result result{.SlowestMilliseconds = std::ranges::max(steps), .CandidatePairs = solver.GetCandidatePairCount()};
     const auto middle{steps.begin() + static_cast<std::ptrdiff_t>(steps.size() / 2)};
     std::ranges::nth_element(steps, middle);
     result.MedianMilliseconds = *middle;
@@ -148,7 +148,7 @@ void Compare(const char* const scene, void (*const addScene)(ParticleSolver&, ui
     addScene(parallel, size);
     const auto several{Measure(parallel)};
     std::printf("  %-8s %10zu %10.3f %10.3f %10.3f %10.3f %10zu\n", scene, serial.GetUsedParticleEnd(), one.MedianMilliseconds, one.SlowestMilliseconds,
-                several.MedianMilliseconds, several.SlowestMilliseconds, one.ContactPairs);
+                several.MedianMilliseconds, several.SlowestMilliseconds, one.CandidatePairs);
     std::fflush(stdout);
 }
 

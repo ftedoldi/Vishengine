@@ -25,7 +25,7 @@ struct Traits;
  * \tparam T The kind of collider.
  */
 template<typename T>
-concept KinematicShape = std::copyable<T> && std::copyable<typename VE::Kinematic::Traits<T>::Motion> &&
+concept KinematicShape = std::copyable<T> && std::copyable<typename VE::Kinematic::Traits<T>::Velocity> &&
                          requires(const T& start, const T& target, const float part, const glm::vec3 offset, const float seconds) {
     // Where it is a part of the way from start to target: 0 is start, 1 target.
     { VE::Kinematic::Traits<T>::PlaceBetween(start, target, part) } -> std::same_as<T>;
@@ -39,8 +39,8 @@ concept KinematicShape = std::copyable<T> && std::copyable<typename VE::Kinemati
     // Exact: a still collider is exactly where it was put.
     { VE::Kinematic::Traits<T>::IsStill(start, target) } -> std::same_as<bool>;
 
-    // What the contacts read of its motion.
-    { VE::Kinematic::Traits<T>::MotionBetween(start, target, seconds) } -> std::same_as<typename VE::Kinematic::Traits<T>::Motion>;
+    // How fast it goes, for the contacts.
+    { VE::Kinematic::Traits<T>::VelocityBetween(start, target, seconds) } -> std::same_as<typename VE::Kinematic::Traits<T>::Velocity>;
 };
 
 /**
@@ -52,9 +52,9 @@ template<KinematicShape T>
 class KinematicColliders {
 public:
     /**
-     * \brief How a collider moves during a step.
+     * \brief How fast a collider goes during a step.
      */
-    using Motion = VE::Kinematic::Traits<T>::Motion;
+    using Velocity = VE::Kinematic::Traits<T>::Velocity;
 
 #pragma region Placement
 
@@ -123,7 +123,7 @@ public:
      * \return The motion of each collider. When no step is under way they are all still. Valid until they are set
      *  again.
      */
-    [[nodiscard]] std::span<const Motion> GetMotions() const;
+    [[nodiscard]] std::span<const Velocity> GetVelocities() const;
 
 #pragma endregion
 
@@ -136,7 +136,7 @@ private:
 
     std::vector<T> _targets{};
 
-    std::vector<Motion> _motions{};
+    std::vector<Velocity> _velocities{};
 };
 
 #pragma region Placement
@@ -145,7 +145,7 @@ template<KinematicShape T>
 void KinematicColliders<T>::Set(const std::span<const T> colliders) {
     _colliders.assign(colliders.begin(), colliders.end());
     _targets = _colliders;
-    _motions.assign(_colliders.size(), Motion{});
+    _velocities.assign(_colliders.size(), Velocity{});
 }
 
 template<KinematicShape T>
@@ -171,9 +171,9 @@ void KinematicColliders<T>::Translate(const glm::vec3 offset) {
 template<KinematicShape T>
 void KinematicColliders<T>::BeginStep(const float deltaSeconds) {
     _starts = _colliders;
-    _motions.resize(_colliders.size());
+    _velocities.resize(_colliders.size());
     for (auto collider{0uz}; collider < _colliders.size(); ++collider) {
-        _motions[collider] = Traits::MotionBetween(_starts[collider], _targets[collider], deltaSeconds);
+        _velocities[collider] = Traits::VelocityBetween(_starts[collider], _targets[collider], deltaSeconds);
     }
 }
 
@@ -193,7 +193,7 @@ bool KinematicColliders<T>::Advance(const float progress) {
 template<KinematicShape T>
 void KinematicColliders<T>::EndStep() {
     _colliders = _targets;
-    _motions.assign(_colliders.size(), Motion{});
+    _velocities.assign(_colliders.size(), Velocity{});
 }
 
 #pragma endregion
@@ -211,8 +211,8 @@ std::span<const T> KinematicColliders<T>::GetTargets() const {
 }
 
 template<KinematicShape T>
-auto KinematicColliders<T>::GetMotions() const -> std::span<const Motion> {
-    return _motions;
+auto KinematicColliders<T>::GetVelocities() const -> std::span<const Velocity> {
+    return _velocities;
 }
 
 #pragma endregion

@@ -101,9 +101,9 @@ public:
      * \brief Writes what the shaders need to find what some particles touch. Where they are now is where they are at
      *  rest in their object.
      * \param particles The places of the particles.
-     * \return VE::GpuParticle::LinksPerParticle numbers for each particle.
+     * \return VE::GpuParticle::ContactDataSize numbers for each particle.
      */
-    [[nodiscard]] std::vector<uint32_t> PackLinks(ParticleRange particles) const;
+    [[nodiscard]] std::vector<uint32_t> PackContactData(ParticleRange particles) const;
 
 #pragma endregion
 

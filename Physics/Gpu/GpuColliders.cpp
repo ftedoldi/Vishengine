@@ -100,12 +100,12 @@ void GpuColliders::_upload() {
         return;
     }
     // The planes and then the solids, as ParticleColliders.glsl reads them.
-    const auto speeds{_planes.GetMotions()};
-    const auto motions{_solids.GetMotions()};
+    const auto planeVelocities{_planes.GetVelocities()};
+    const auto solidVelocities{_solids.GetVelocities()};
     _transfer.clear();
     for (auto plane{0uz}; plane < planes.size(); ++plane) {
         _transfer.emplace_back(planes[plane].Normal, planes[plane].Distance);
-        _transfer.emplace_back(speeds[plane].Gradient, speeds[plane].Offset);
+        _transfer.emplace_back(planeVelocities[plane].Gradient, planeVelocities[plane].Offset);
     }
     for (auto solid{0uz}; solid < solids.size(); ++solid) {
         const auto& rotation{solids[solid].Rotation};
@@ -113,8 +113,8 @@ void GpuColliders::_upload() {
         _transfer.emplace_back(solids[solid].Position, static_cast<float>(solids[solid].Shape.index()));
         _transfer.emplace_back(rotation.x, rotation.y, rotation.z, rotation.w);
         _transfer.push_back(_packSizes(solids[solid]));
-        _transfer.emplace_back(motions[solid].Velocity, 0.f);
-        _transfer.emplace_back(motions[solid].AngularVelocity, 0.f);
+        _transfer.emplace_back(solidVelocities[solid].Linear, 0.f);
+        _transfer.emplace_back(solidVelocities[solid].Angular, 0.f);
     }
     assert(_transfer.size() == VE::Collider::PlaneSize * planes.size() + VE::Collider::SolidSize * solids.size());
     _buffer.SetData(_transfer);

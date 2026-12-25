@@ -1,7 +1,7 @@
 #pragma once
 
 #include "DataStructures/SpatialHash.h"
-#include "Physics/Contacts/SearchedParticles.h"
+#include "Physics/Contacts/CandidateParticles.h"
 
 #include <glm/vec3.hpp>
 
@@ -18,9 +18,9 @@ class ParticlePaths {
 public:
     /**
      * \brief Takes the paths of a step, in place of the ones it had.
-     * \param searched The particles.
+     * \param candidates The particles.
      */
-    void Build(const SearchedParticles& searched);
+    void Build(const CandidateParticles& candidates);
 
     /**
      * \brief Tells whether some particle has more than one point, so that it may be found more than once.
@@ -86,10 +86,10 @@ private:
         SpatialHash Hash{};
     };
 
-    void _findCommonMotion(const SearchedParticles& searched);
+    void _findCommonMotion(const CandidateParticles& candidates);
 
     // Returns how far from the nearest point a point of a path can be.
-    float _samplePaths(const SearchedParticles& searched);
+    float _samplePaths(const CandidateParticles& candidates);
 
     template<std::invocable<uint32_t> Visit>
     void _forEachNear(const PointSet& set, glm::vec3 position, float distance, const Visit& visit) const;

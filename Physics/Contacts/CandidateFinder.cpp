@@ -1,13 +1,13 @@
-#include "ContactCandidates.h"
+#include "CandidateFinder.h"
 
 #include <glm/common.hpp>
 
 #include <algorithm>
 #include <numeric>
 
-SearchedParticles ContactCandidates::Choose(const ParticleArrays& particles, const std::size_t usedEnd, const std::span<const FixedParticleMove> fixedParticleMoves,
-                                            const float slack, const float deltaSeconds) {
-    _searchedParticles.clear();
+CandidateParticles CandidateFinder::Choose(const ParticleArrays& particles, const std::size_t usedEnd, const std::span<const FixedParticleMove> fixedParticleMoves,
+                                           const float slack, const float deltaSeconds) {
+    _candidateParticles.clear();
     _nearObjects.clear();
     const auto maxRadius{_collectMotions(particles, usedEnd, fixedParticleMoves, deltaSeconds)};
     if (_collidingParticles.size() > 1) {
@@ -15,11 +15,11 @@ SearchedParticles ContactCandidates::Choose(const ParticleArrays& particles, con
             _findPartners();
             _keepParticlesNearPartners(particles, slack);
         } else {
-            _searchedParticles = _collidingParticles;
+            _candidateParticles = _collidingParticles;
             _nearObjects.assign(_collidingParticles.size(), 0);
         }
     }
-    return {.Places = _searchedParticles,
+    return {.Places = _candidateParticles,
             .Positions = particles.Positions,
             .Radii = particles.Radii,
             .InverseMasses = particles.InverseMasses,
@@ -30,23 +30,23 @@ SearchedParticles ContactCandidates::Choose(const ParticleArrays& particles, con
             .Slack = slack};
 }
 
-std::span<const uint32_t> ContactCandidates::GetCollidingParticles() const {
+std::span<const uint32_t> CandidateFinder::GetCollidingParticles() const {
     return _collidingParticles;
 }
 
-std::size_t ContactCandidates::GetSearchedParticleCount() const {
-    return _searchedParticles.size();
+std::size_t CandidateFinder::GetCandidateParticleCount() const {
+    return _candidateParticles.size();
 }
 
-void ContactCandidates::SweptObject::Meet(const SweptObject& other) {
+void CandidateFinder::SweptObject::Meet(const SweptObject& other) {
     if (IsGrouped) {
         Partners.Grow(other.Bounds);
         MeetsGrouped = MeetsGrouped || other.IsGrouped;
     }
 }
 
-float ContactCandidates::_collectMotions(const ParticleArrays& particles, const std::size_t usedEnd, const std::span<const FixedParticleMove> fixedParticleMoves,
-                                         const float deltaSeconds) {
+float CandidateFinder::_collectMotions(const ParticleArrays& particles, const std::size_t usedEnd, const std::span<const FixedParticleMove> fixedParticleMoves,
+                                       const float deltaSeconds) {
     _collidingParticles.clear();
     _motions.clear();
     auto maxRadius{0.f};
@@ -67,7 +67,7 @@ float ContactCandidates::_collectMotions(const ParticleArrays& particles, const 
     return maxRadius;
 }
 
-bool ContactCandidates::_sweepObjects(const ParticleArrays& particles, const float slack) {
+bool CandidateFinder::_sweepObjects(const ParticleArrays& particles, const float slack) {
     // The particles added together are an object, with its group. Consecutive ones without a group count as one object here.
     _sweptObjects.clear();
     auto hasGrouped{false};
@@ -83,7 +83,7 @@ bool ContactCandidates::_sweepObjects(const ParticleArrays& particles, const flo
     return hasGrouped;
 }
 
-void ContactCandidates::_findPartners() {
+void CandidateFinder::_findPartners() {
     // Sort and sweep along X.
     _objectOrder.resize(_sweptObjects.size());
     std::ranges::iota(_objectOrder, 0u);
@@ -100,22 +100,22 @@ void ContactCandidates::_findPartners() {
     }
 }
 
-void ContactCandidates::_keepParticlesNearPartners(const ParticleArrays& particles, const float slack) {
-    // All the particles without a group are searched; the ones of an object only where another object is.
+void CandidateFinder::_keepParticlesNearPartners(const ParticleArrays& particles, const float slack) {
+    // All the particles without a group are candidates; the ones of an object only where another object is.
     for (const auto& object : _sweptObjects) {
         for (auto index{object.First}; index < object.First + object.Count; ++index) {
             if (object.IsGrouped && !_sweptBoxOf(particles, index, slack).Intersect(object.Partners)) {
                 continue;
             }
-            _motions[_searchedParticles.size()] = _motions[index];
-            _searchedParticles.push_back(_collidingParticles[index]);
+            _motions[_candidateParticles.size()] = _motions[index];
+            _candidateParticles.push_back(_collidingParticles[index]);
             _nearObjects.push_back(object.MeetsGrouped ? 1 : 0);
         }
     }
-    _motions.resize(_searchedParticles.size());
+    _motions.resize(_candidateParticles.size());
 }
 
-Box ContactCandidates::_sweptBoxOf(const ParticleArrays& particles, const uint32_t index, const float slack) const {
+Box CandidateFinder::_sweptBoxOf(const ParticleArrays& particles, const uint32_t index, const float slack) const {
     const auto particle{_collidingParticles[index]};
     const auto start{particles.Positions[particle]};
     const auto end{start + _motions[index]};

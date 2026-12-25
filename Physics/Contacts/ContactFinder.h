@@ -2,10 +2,10 @@
 
 #include "Physics/Colliders/MovingPlanes.h"
 #include "Physics/Colliders/MovingSolids.h"
-#include "Physics/Contacts/ContactCandidates.h"
-#include "Physics/Contacts/ContactPair.h"
+#include "Physics/Contacts/CandidateFinder.h"
+#include "Physics/Contacts/CandidateContacts.h"
 #include "Physics/Contacts/ParticlePaths.h"
-#include "Physics/Contacts/SearchedParticles.h"
+#include "Physics/Contacts/CandidateParticles.h"
 #include "Physics/Contacts/SelfPairFinder.h"
 #include "Physics/Contacts/StoppableParticles.h"
 #include "Physics/Particles/ParticleArrays.h"
@@ -51,18 +51,18 @@ public:
      * \brief Gives what was found for the last step.
      * \return The contacts to look at in each substep. Valid until the next ones are found.
      */
-    [[nodiscard]] FoundContacts GetFound() const;
+    [[nodiscard]] CandidateContacts GetFound() const;
 
     /**
      * \brief Tells how many particles looked for others to touch in the last step.
      * \return The number of the particles. The ones that only had their own object to touch are not counted.
      */
-    [[nodiscard]] std::size_t GetSearchedParticleCount() const;
+    [[nodiscard]] std::size_t GetCandidateParticleCount() const;
 
 private:
     // What a chunk of particles finds, in the order it is found.
     struct Findings {
-        std::vector<ContactPair> Pairs{};
+        std::vector<CandidatePair> Pairs{};
 
         // The particles that what they touch may stop.
         std::vector<uint32_t> Stoppables{};
@@ -72,27 +72,27 @@ private:
     };
 
     // The pairs that touch if nothing stops them.
-    void _findStraightPairs(const SearchedParticles& searched);
+    void _findStraightPairs(const CandidateParticles& candidates);
 
-    void _searchStraight(const SearchedParticles& searched, uint32_t firstIndex, Findings& findings) const;
+    void _searchStraight(const CandidateParticles& candidates, uint32_t firstIndex, Findings& findings) const;
 
-    void _addStraightPair(const SearchedParticles& searched, uint32_t firstIndex, uint32_t secondIndex, Findings& findings) const;
+    void _addStraightPair(const CandidateParticles& candidates, uint32_t firstIndex, uint32_t secondIndex, Findings& findings) const;
 
     // The pairs that touch only if one of the two is stopped.
-    void _findStoppedPairs(const SearchedParticles& searched);
+    void _findStoppedPairs(const CandidateParticles& candidates);
 
     // search: not 0, and another one for each search of the same findings.
-    void _searchStopped(const SearchedParticles& searched, uint32_t firstIndex, uint32_t search, Findings& findings) const;
+    void _searchStopped(const CandidateParticles& candidates, uint32_t firstIndex, uint32_t search, Findings& findings) const;
 
     // Adds what each chunk found, chunk after chunk.
-    void _join(const SearchedParticles& searched, std::span<const Findings> chunks, std::vector<ContactPair>& pairs);
+    void _join(const CandidateParticles& candidates, std::span<const Findings> chunks, std::vector<CandidatePair>& pairs);
 
     // Null: everything runs in the calling thread.
     ThreadPool* _threadPool{};
 
-    std::vector<ContactPair> _pairs{};
+    std::vector<CandidatePair> _pairs{};
 
-    ContactCandidates _candidates{};
+    CandidateFinder _candidateFinder{};
 
     StoppableParticles _stoppables;
 
@@ -104,5 +104,5 @@ private:
     std::vector<Findings> _findings{};
 
     // Scratch memory of _findStoppedPairs(): the same pair may be there more than once.
-    std::vector<ContactPair> _stoppedPairs{};
+    std::vector<CandidatePair> _stoppedPairs{};
 };

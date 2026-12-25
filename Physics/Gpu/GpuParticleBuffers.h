@@ -52,7 +52,7 @@ public:
     void Remove(ParticleRange particles);
 
     /**
-     * \brief Lets the shaders find the positions, the velocities, the corrections and the links of the particles.
+     * \brief Lets the shaders find the positions, the velocities, the corrections and the contact data of the particles.
      */
     void Bind() const;
 
@@ -121,9 +121,9 @@ public:
 
     /**
      * \brief Reads what the shaders keep of the particles to find what they touch. It waits for the GPU.
-     * \return VE::GpuParticle::LinksPerParticle numbers for each place.
+     * \return VE::GpuParticle::ContactDataSize numbers for each place.
      */
-    [[nodiscard]] std::vector<uint32_t> ReadLinks() const;
+    [[nodiscard]] std::vector<uint32_t> ReadContactData() const;
 
     /**
      * \brief Tells how many times the positions were read back.
@@ -192,7 +192,7 @@ private:
 
     GpuBuffer _nextPositionBuffer;
 
-    GpuBuffer _linkBuffer;
+    GpuBuffer _contactDataBuffer;
 
     // The ones of the mirror are not the ones of the GPU any more.
     bool _arePositionsStale{false};

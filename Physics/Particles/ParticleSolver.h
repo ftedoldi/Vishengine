@@ -240,13 +240,13 @@ public:
      * \brief Tells how many pairs of particles might have touched each other in the last step.
      * \return The number of the pairs, not only of the ones that did touch.
      */
-    [[nodiscard]] std::size_t GetContactPairCount() const;
+    [[nodiscard]] std::size_t GetCandidatePairCount() const;
 
     /**
      * \brief Tells how many particles looked for others to touch in the last step.
      * \return The number of the particles. The ones that only had their own object to touch are not counted.
      */
-    [[nodiscard]] std::size_t GetSearchedParticleCount() const;
+    [[nodiscard]] std::size_t GetCandidateParticleCount() const;
 
     /**
      * \brief Tells which constraints there are.

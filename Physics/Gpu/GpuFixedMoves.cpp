@@ -8,15 +8,15 @@
 
 namespace {
 
-// The block PushConstants of ParticleAnchors.glsl (std140).
-struct AnchorConstants {
+// The block PushConstants of ParticleFixedMoves.glsl (std140).
+struct FixedMoveConstants {
     float Progress{};
 };
 
 }
 
 GpuFixedMoves::GpuFixedMoves(GpuDevice& device, const std::filesystem::path& spirvDirectory)
-    : _device{device}, _pipeline{GpuPipeline::Compute(device, spirvDirectory / "ParticleAnchors.spv")}, _buffer{device, GpuBufferUsage::Storage} {
+    : _device{device}, _pipeline{GpuPipeline::Compute(device, spirvDirectory / "ParticleFixedMoves.spv")}, _buffer{device, GpuBufferUsage::Storage} {
     static_assert(sizeof(Move) == 32);
 }
 
@@ -70,7 +70,7 @@ uint32_t GpuFixedMoves::Advance(const float progress) {
     }
     auto& commands{_device.GetCommands()};
     commands.Use(_pipeline);
-    commands.SetPushConstants(AnchorConstants{.Progress = progress});
+    commands.SetPushConstants(FixedMoveConstants{.Progress = progress});
     commands.DispatchFor(GetCount());
     return 1;
 }

@@ -24,10 +24,10 @@ struct MovingParticle {
 };
 
 /**
- * \brief The particles that look for others to touch during a step. The index of one of them is its place here, not in
+ * \brief The candidates: the particles that may touch others during a step. The index of one of them is its place here, not in
  *  the arrays of the solver.
  */
-struct SearchedParticles {
+struct CandidateParticles {
     /**
      * \brief Where each is among all the particles of the solver, from the smallest to the largest.
      */

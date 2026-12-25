@@ -4,9 +4,10 @@
 #include <span>
 
 /**
- * \brief Two particles, given by their indices, that may touch each other during the current step.
+ * \brief Two particles, given by their indices, that may touch each other during the current step. Whether they do is
+ *  known in each substep: see ParticleContact.
  */
-struct ContactPair {
+struct CandidatePair {
     uint32_t First{};
 
     uint32_t Second{};
@@ -18,10 +19,10 @@ struct ContactPair {
 };
 
 /**
- * \brief What may touch what during a step.
+ * \brief What may touch what during a step, as the search of the contacts found it.
  */
-struct FoundContacts {
-    std::span<const ContactPair> Pairs{};
+struct CandidateContacts {
+    std::span<const CandidatePair> Pairs{};
 
     /**
      * \brief The indices of the particles that have a radius, from the smallest to the largest: they may touch the

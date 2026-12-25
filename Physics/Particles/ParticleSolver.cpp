@@ -210,12 +210,12 @@ std::span<const float> ParticleSolver::GetRadii() const {
     return _particles.Radii;
 }
 
-std::size_t ParticleSolver::GetContactPairCount() const {
+std::size_t ParticleSolver::GetCandidatePairCount() const {
     return _contactFinder.GetFound().Pairs.size();
 }
 
-std::size_t ParticleSolver::GetSearchedParticleCount() const {
-    return _contactFinder.GetSearchedParticleCount();
+std::size_t ParticleSolver::GetCandidateParticleCount() const {
+    return _contactFinder.GetCandidateParticleCount();
 }
 
 std::span<const DistanceConstraint> ParticleSolver::GetDistanceConstraints() const {

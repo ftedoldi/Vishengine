@@ -1,7 +1,7 @@
 #pragma once
 
 #include "DataStructures/SpatialHash.h"
-#include "Physics/Contacts/ContactPair.h"
+#include "Physics/Contacts/CandidateContacts.h"
 #include "Physics/Particles/ParticleArrays.h"
 #include "Physics/Particles/ParticleRange.h"
 #include "Threading/ThreadPool.h"
@@ -49,11 +49,11 @@ public:
      * \param substeps How many parts the step is divided in.
      * \param pairs Where the pairs are added, each once, with how far apart its particles are kept.
      */
-    void Find(const ParticleArrays& particles, std::span<const ParticleRange> selfObjects, uint32_t substeps, std::vector<ContactPair>& pairs);
+    void Find(const ParticleArrays& particles, std::span<const ParticleRange> selfObjects, uint32_t substeps, std::vector<CandidatePair>& pairs);
 
 private:
     // The pairs of the particles from begin to end, excluded, counted over all the objects, one after the other.
-    void _findInChunk(const ParticleArrays& particles, std::size_t begin, std::size_t end, std::vector<ContactPair>& pairs) const;
+    void _findInChunk(const ParticleArrays& particles, std::size_t begin, std::size_t end, std::vector<CandidatePair>& pairs) const;
 
     // Null: everything runs in the calling thread.
     ThreadPool* _threadPool{};
@@ -64,5 +64,5 @@ private:
     std::vector<std::size_t> _firstParticles{};
 
     // Scratch memory: the pairs of each chunk of particles.
-    std::vector<std::vector<ContactPair>> _chunkPairs{};
+    std::vector<std::vector<CandidatePair>> _chunkPairs{};
 };

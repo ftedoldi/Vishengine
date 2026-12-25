@@ -206,7 +206,7 @@ void VE::SolverUtils::PrepareStep(Solver& solver, ParticleObjects& objects, cons
     for (const auto& [particles, pivot, rotation, translation] : moves.Teleports) {
         solver.TeleportParticles(particles, pivot, rotation, translation);
     }
-    for (const auto& [particle, position] : moves.Anchors) {
+    for (const auto& [particle, position] : moves.FixedParticles) {
         solver.MoveFixedParticle(particle, position);
     }
 }

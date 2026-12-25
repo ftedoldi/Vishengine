@@ -96,7 +96,7 @@ public:
 #pragma endregion
 
 private:
-    // As ParticleAnchors.glsl reads it.
+    // As ParticleFixedMoves.glsl reads it.
     struct Move {
         glm::vec3 Start{};
         uint32_t Particle{};

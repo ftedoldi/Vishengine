@@ -95,7 +95,7 @@ Contacts are the most expensive part, so most of the code is there to look at as
 runs once in a step:
 
 1. it leaves out the particles that have nothing to touch, as the ones of a cloth with nothing near
-   (`ContactCandidates`);
+   (`CandidateFinder`);
 2. it finds which ones a floor or a still particle may stop on their way (`StoppableParticles`): those may touch what
    they would not meet going straight;
 3. it puts the paths of the particles in a grid (`ParticlePaths`, `SpatialHash`). The paths are seen by who moves as
@@ -157,10 +157,10 @@ for each color. Contacts are not:
   (`ParticleGrid.glsl`, `ParticleCells.glsl`). Before that, once in a step, `ParticleRegions.glsl` divides space in
   large regions, and leaves out the particles that have nothing else in theirs.
 - **All the particles are pushed at the same time**, each from where the others were. One with several neighbors would
-  be pushed too far, so each contact pushes less when its particles are *crowded*: when several contacts push them the
-  same way. The deepest contacts count more, and the two particles of a contact share the same number, or the momentum
-  would change (`ParticlePairs.glsl`). A particle with more than one contact counts as half as crowded again: without
-  it, a column of particles would never be still.
+  be pushed too far, so the pushes are averaged (*constraint averaging*): each is divided by how many contacts push the
+  same way. The deepest contacts count more, and the two particles of a contact share the same divisor, or the momentum
+  would change (`ParticlePairs.glsl`). With more than one contact it is half as much again: without it, a column of
+  particles would never be still.
 - **An overlap that was already there** counts as speed for the sum of the pushes on a particle, and not for each one:
   what holds up a sphere in a pile is the small difference between the push from below and the one from above
   (`ParticleContacts.glsl`).

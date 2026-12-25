@@ -14,7 +14,7 @@ struct VE::Kinematic::Traits<Plane> {
      * \brief How fast the surface of a plane goes along its normal, in meters per second: dot(Gradient, position) +
      *  Offset where a position is. When the plane turns it is not the same everywhere.
      */
-    struct Motion {
+    struct Velocity {
         glm::vec3 Gradient{};
 
         float Offset{};
@@ -61,7 +61,7 @@ struct VE::Kinematic::Traits<Plane> {
      * \param seconds How long the way takes, in seconds, more than 0.
      * \return The motion of the surface along the normal.
      */
-    [[nodiscard]] static Motion MotionBetween(const Plane &start, const Plane &target, float seconds);
+    [[nodiscard]] static Velocity VelocityBetween(const Plane &start, const Plane &target, float seconds);
 };
 
 /**

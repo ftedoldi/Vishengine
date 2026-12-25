@@ -45,7 +45,7 @@ void PushOut(const ContactSubstep& substep, const uint32_t particle, const Overl
 
 void SolvePlanes(const ContactSubstep& substep, const std::span<const uint32_t> particles, const MovingPlanes& planes, std::vector<ColliderContact>& contacts) {
     const auto planesNow{planes.Get()};
-    const auto speeds{planes.GetMotions()};
+    const auto velocities{planes.GetVelocities()};
     for (const auto particle : particles) {
         // Nothing pushes a fixed particle.
         if (substep.Particles.InverseMasses[particle] == 0.f) {
@@ -56,7 +56,7 @@ void SolvePlanes(const ContactSubstep& substep, const std::span<const uint32_t> 
             const auto& [normal, distance]{planesNow[plane]};
             if (const auto separation{glm::dot(normal, position) + distance - substep.Particles.Radii[particle]}; separation < 0.f) {
                 // How fast its surface comes, where the particle is. Along itself, a plane does not move.
-                const auto normalSpeed{glm::dot(speeds[plane].Gradient, position) + speeds[plane].Offset};
+                const auto normalSpeed{glm::dot(velocities[plane].Gradient, position) + velocities[plane].Offset};
                 PushOut(substep, particle, {.Normal = normal, .Separation = separation, .NormalSpeed = normalSpeed}, contacts);
             }
         }
@@ -65,7 +65,7 @@ void SolvePlanes(const ContactSubstep& substep, const std::span<const uint32_t> 
 
 void SolveSolids(const ContactSubstep& substep, const std::span<const uint32_t> particles, const MovingSolids& solids, std::vector<ColliderContact>& contacts) {
     const auto solidsNow{solids.Get()};
-    const auto motions{solids.GetMotions()};
+    const auto velocities{solids.GetVelocities()};
     if (solidsNow.empty()) {
         return;
     }
@@ -77,7 +77,7 @@ void SolveSolids(const ContactSubstep& substep, const std::span<const uint32_t> 
         const auto radius{substep.Particles.Radii[particle]};
         for (auto solid{0uz}; solid < solidsNow.size(); ++solid) {
             // A solid that moves and turns: how its surface goes where the particle is.
-            const auto velocity{motions[solid].Velocity + glm::cross(motions[solid].AngularVelocity, position - solidsNow[solid].Position)};
+            const auto velocity{velocities[solid].Linear + glm::cross(velocities[solid].Angular, position - solidsNow[solid].Position)};
             // Where the particle was when the substep began, as the solid saw it: what tells the sides of a mesh.
             const auto from{position - (substep.MotionOf(particle) - velocity * substep.Seconds)};
             const auto [normal, distance]{FindContact(solidsNow[solid], from, position, radius)};

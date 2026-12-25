@@ -12,7 +12,7 @@
 
 namespace {
 
-using VE::GpuParticle::LinksPerParticle;
+using VE::GpuParticle::ContactDataSize;
 
 static_assert(sizeof(glm::vec4) == 16);
 
@@ -42,7 +42,7 @@ GpuParticleBuffers::GpuParticleBuffers(GpuDevice& device)
       _velocityBuffer{device, GpuBufferUsage::Storage},
       _correctionBuffer{device, GpuBufferUsage::Storage},
       _nextPositionBuffer{device, GpuBufferUsage::Storage},
-      _linkBuffer{device, GpuBufferUsage::Storage} {}
+      _contactDataBuffer{device, GpuBufferUsage::Storage} {}
 
 #pragma region Particles
 
@@ -51,7 +51,7 @@ void GpuParticleBuffers::Grow(const uint32_t capacity) {
     for (GpuBuffer* const buffer : {&_positionBuffer, &_previousPositionBuffer, &_velocityBuffer, &_correctionBuffer}) {
         GrowWithZeros(_device, *buffer, capacity * sizeof(glm::vec4));
     }
-    GrowWithZeros(_device, _linkBuffer, capacity * LinksPerParticle * sizeof(uint32_t));
+    GrowWithZeros(_device, _contactDataBuffer, capacity * ContactDataSize * sizeof(uint32_t));
     // Written from scratch in every substep: nothing to keep.
     _nextPositionBuffer.Reallocate(capacity * sizeof(glm::vec4));
     _mirror.Grow(capacity);
@@ -73,7 +73,7 @@ void GpuParticleBuffers::Bind() const {
     commands.BindStorageBuffer(VE::Bindings::ParticlePositionBinding, _positionBuffer);
     commands.BindStorageBuffer(VE::Bindings::ParticleVelocityBinding, _velocityBuffer);
     commands.BindStorageBuffer(VE::Bindings::ParticleCorrectionBinding, _correctionBuffer);
-    commands.BindStorageBuffer(VE::Bindings::ParticleLinkBinding, _linkBuffer);
+    commands.BindStorageBuffer(VE::Bindings::ParticleContactDataBinding, _contactDataBuffer);
 }
 
 #pragma endregion
@@ -146,8 +146,8 @@ std::vector<glm::vec3> GpuParticleBuffers::ReadVelocities() const {
     return velocities;
 }
 
-std::vector<uint32_t> GpuParticleBuffers::ReadLinks() const {
-    return ReadElements<uint32_t>(_linkBuffer, GetCount() * LinksPerParticle);
+std::vector<uint32_t> GpuParticleBuffers::ReadContactData() const {
+    return ReadElements<uint32_t>(_contactDataBuffer, GetCount() * ContactDataSize);
 }
 
 uint32_t GpuParticleBuffers::GetReadCount() const {
@@ -190,5 +190,5 @@ void GpuParticleBuffers::_upload(const ParticleRange particles) {
     // Nothing before: what is drawn between the two is where they are.
     _previousPositionBuffer.Update(particles.First, positions);
     _velocityBuffer.Update(particles.First, _mirror.PackStillVelocities(particles));
-    _linkBuffer.Update(static_cast<std::size_t>(particles.First) * LinksPerParticle, _mirror.PackLinks(particles));
+    _contactDataBuffer.Update(static_cast<std::size_t>(particles.First) * ContactDataSize, _mirror.PackContactData(particles));
 }

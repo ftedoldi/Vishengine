@@ -14,11 +14,11 @@
 
 namespace {
 
-using VE::GpuParticle::LinkGroup;
-using VE::GpuParticle::LinksPerParticle;
+using VE::GpuParticle::GroupOffset;
+using VE::GpuParticle::ContactDataSize;
 using VE::GpuParticle::MaxListedTouches;
 using VE::GpuParticle::NoParticle;
-using VE::GpuParticle::SearchesBit;
+using VE::GpuParticle::CandidateBit;
 
 // In meters, and in radii of the largest particle. See Docs/Physics.md.
 constexpr float MinRegionSize{1.f};
@@ -45,7 +45,7 @@ struct RegionConstants {
 };
 
 struct ContactConstants {
-    uint32_t ReadCrowding{};
+    uint32_t ReadDivisor{};
 };
 
 }
@@ -101,7 +101,7 @@ void GpuContacts::Bind() const {
     _device.GetCommands().BindStorageBuffer(VE::Bindings::ParticleHeadBinding, _headBuffer);
 }
 
-uint32_t GpuContacts::FindSearchingParticles(const uint32_t particleCount) {
+uint32_t GpuContacts::FindCandidates(const uint32_t particleCount) {
     // The particles that collide with everything always look: only the ones of the objects are to be told apart.
     if (!_objects.HasGroupedParticles()) {
         return 0;
@@ -128,30 +128,30 @@ uint32_t GpuContacts::Solve(GpuParticleBuffers& particles) {
     commands.BindStorageBuffer(VE::Bindings::ParticleMovedBinding, _movedBuffer);
     commands.BindStorageBuffer(VE::Bindings::ParticleContactPositionBinding, particles.GetNextPositionBuffer());
     commands.Use(_contactShader);
-    commands.SetPushConstants(ContactConstants{.ReadCrowding = _readCrowding});
+    commands.SetPushConstants(ContactConstants{.ReadDivisor = _readDivisor});
     commands.DispatchFor(particleCount);
     commands.Use(_contactVelocityShader);
-    commands.SetPushConstants(ContactConstants{.ReadCrowding = _readCrowding});
+    commands.SetPushConstants(ContactConstants{.ReadDivisor = _readDivisor});
     commands.DispatchFor(particleCount);
 
-    // The written positions are read, and the crowding of this substep is read in the next.
+    // The written positions are read, and the divisor of this substep is read in the next.
     particles.SwapPositions();
-    _readCrowding = 1 - _readCrowding;
+    _readDivisor = 1 - _readDivisor;
     return 3;
 }
 
-uint32_t GpuContacts::ReadSearchedParticleCount(const GpuParticleBuffers& particles) const {
+uint32_t GpuContacts::ReadCandidateParticleCount(const GpuParticleBuffers& particles) const {
     if (!CanParticlesTouch()) {
         return 0;
     }
-    const auto links{particles.ReadLinks()};
+    const auto contactData{particles.ReadContactData()};
     const auto groups{particles.GetMirror().GetGroups()};
     const auto radii{particles.GetMirror().GetRadii()};
     const auto selfDistances{particles.GetMirror().GetSelfDistances()};
     uint32_t count{0};
     for (auto particle{0uz}; particle < particles.GetCount(); ++particle) {
-        const auto isSearched{groups[particle] == 0 || (links[LinksPerParticle * particle + LinkGroup] & SearchesBit) != 0};
-        count += (radii[particle] > 0.f || selfDistances[particle] > 0.f) && isSearched ? 1 : 0;
+        const auto isCandidate{groups[particle] == 0 || (contactData[ContactDataSize * particle + GroupOffset] & CandidateBit) != 0};
+        count += (radii[particle] > 0.f || selfDistances[particle] > 0.f) && isCandidate ? 1 : 0;
     }
     return count;
 }

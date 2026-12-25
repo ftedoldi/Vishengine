@@ -9,13 +9,13 @@
 
 namespace {
 
-using VE::GpuParticle::LinkGroup;
-using VE::GpuParticle::LinkNext;
-using VE::GpuParticle::LinkRest;
-using VE::GpuParticle::LinkSelfDistance;
-using VE::GpuParticle::LinksPerParticle;
+using VE::GpuParticle::GroupOffset;
+using VE::GpuParticle::NextInSlotOffset;
+using VE::GpuParticle::RestPositionOffset;
+using VE::GpuParticle::SelfDistanceOffset;
+using VE::GpuParticle::ContactDataSize;
 using VE::GpuParticle::NoParticle;
-using VE::GpuParticle::SearchesBit;
+using VE::GpuParticle::CandidateBit;
 
 // Points with a number each, for the particles of a range.
 std::vector<glm::vec4> Pack(const std::span<const glm::vec3> points, const std::span<const float> numbers, const ParticleRange particles) {
@@ -109,21 +109,21 @@ std::vector<glm::vec4> GpuParticleMirror::PackStillVelocities(const ParticleRang
     return packed;
 }
 
-std::vector<uint32_t> GpuParticleMirror::PackLinks(const ParticleRange particles) const {
-    std::vector<uint32_t> links{};
-    links.reserve(static_cast<std::size_t>(particles.Count) * LinksPerParticle);
+std::vector<uint32_t> GpuParticleMirror::PackContactData(const ParticleRange particles) const {
+    std::vector<uint32_t> contactData{};
+    contactData.reserve(static_cast<std::size_t>(particles.Count) * ContactDataSize);
     for (uint32_t i{particles.First}; i < particles.First + particles.Count; ++i) {
-        std::array<uint32_t, LinksPerParticle> own{};
+        std::array<uint32_t, ContactDataSize> own{};
         // The particles that are kept out of their own object always look for others.
-        own[LinkGroup] = _groups[i] | (_selfDistances[i] > 0.f ? SearchesBit : 0u);
-        own[LinkNext] = NoParticle;
-        own[LinkRest] = std::bit_cast<uint32_t>(_positions[i].x);
-        own[LinkRest + 1] = std::bit_cast<uint32_t>(_positions[i].y);
-        own[LinkRest + 2] = std::bit_cast<uint32_t>(_positions[i].z);
-        own[LinkSelfDistance] = std::bit_cast<uint32_t>(_selfDistances[i]);
-        links.append_range(own);
+        own[GroupOffset] = _groups[i] | (_selfDistances[i] > 0.f ? CandidateBit : 0u);
+        own[NextInSlotOffset] = NoParticle;
+        own[RestPositionOffset] = std::bit_cast<uint32_t>(_positions[i].x);
+        own[RestPositionOffset + 1] = std::bit_cast<uint32_t>(_positions[i].y);
+        own[RestPositionOffset + 2] = std::bit_cast<uint32_t>(_positions[i].z);
+        own[SelfDistanceOffset] = std::bit_cast<uint32_t>(_selfDistances[i]);
+        contactData.append_range(own);
     }
-    return links;
+    return contactData;
 }
 
 #pragma endregion

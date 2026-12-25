@@ -20,7 +20,7 @@ struct FixedMove {
 layout (std430, binding = ParticlePositionBinding) buffer Positions { vec4 positions[]; };
 layout (std430, binding = ParticleFixedMoveBinding) readonly buffer FixedMoves { FixedMove moves[]; };
 
-// As AnchorConstants of GpuFixedMoves.cpp; the block is the push constants of the pipeline.
+// As FixedMoveConstants of GpuFixedMoves.cpp; the block is the push constants of the pipeline.
 layout (std140, push_constant) uniform PushConstants {
     // 0: where they were when the step began. 1: where they are when it ends.
     float Progress;

@@ -215,8 +215,8 @@ TEST(MovingSolids, ASolidThatIsSetIsThereAtOnce) {
     EXPECT_TRUE(std::holds_alternative<SolidBox>(solids.Get()[1].Shape));
     solids.BeginStep(Step);
     EXPECT_FALSE(solids.Advance(0.5f)) << "nothing moves";
-    EXPECT_EQ(solids.GetMotions()[0].Velocity, glm::vec3{0.f});
-    EXPECT_EQ(solids.GetMotions()[1].AngularVelocity, glm::vec3{0.f});
+    EXPECT_EQ(solids.GetVelocities()[0].Linear, glm::vec3{0.f});
+    EXPECT_EQ(solids.GetVelocities()[1].Angular, glm::vec3{0.f});
     solids.EndStep();
     EXPECT_EQ(solids.Get()[0].Position, UnitSphere.Position);
 }
@@ -233,8 +233,8 @@ TEST(MovingSolids, ASolidThatIsMovedGoesThereDuringTheStep) {
 
     solids.BeginStep(Step);
     // How fast it goes: there in a step, a third of a turn of 180 degrees.
-    EXPECT_VEC3_NEAR(solids.GetMotions()[0].Velocity, glm::vec3(0.6f, 0.f, -0.3f) / Step, 1e-4f);
-    EXPECT_VEC3_NEAR(solids.GetMotions()[0].AngularVelocity, glm::vec3(0.f, glm::radians(60.f), 0.f) / Step, 1e-3f);
+    EXPECT_VEC3_NEAR(solids.GetVelocities()[0].Linear, glm::vec3(0.6f, 0.f, -0.3f) / Step, 1e-4f);
+    EXPECT_VEC3_NEAR(solids.GetVelocities()[0].Angular, glm::vec3(0.f, glm::radians(60.f), 0.f) / Step, 1e-3f);
     EXPECT_TRUE(solids.Advance(0.5f));
     EXPECT_VEC3_NEAR(solids.Get()[0].Position, Slab.Position + glm::vec3(0.3f, 0.f, -0.15f), 1e-6f);
     // Half the turn: its X axis is 30 degrees towards -Z.
@@ -246,8 +246,8 @@ TEST(MovingSolids, ASolidThatIsMovedGoesThereDuringTheStep) {
 
     // And stays: the step after it does not move.
     solids.BeginStep(Step);
-    EXPECT_EQ(solids.GetMotions()[0].Velocity, glm::vec3{0.f});
-    EXPECT_EQ(solids.GetMotions()[0].AngularVelocity, glm::vec3{0.f});
+    EXPECT_EQ(solids.GetVelocities()[0].Linear, glm::vec3{0.f});
+    EXPECT_EQ(solids.GetVelocities()[0].Angular, glm::vec3{0.f});
     EXPECT_FALSE(solids.Advance(0.5f));
 }
 
@@ -259,7 +259,7 @@ TEST(MovingSolids, ASolidTurnsTheShorterWayRound) {
     target.Rotation = -glm::angleAxis(glm::radians(20.f), glm::vec3{1.f, 0.f, 0.f});
     solids.Move(0, target);
     solids.BeginStep(Step);
-    EXPECT_VEC3_NEAR(solids.GetMotions()[0].AngularVelocity, glm::vec3(glm::radians(20.f), 0.f, 0.f) / Step, 1e-3f);
+    EXPECT_VEC3_NEAR(solids.GetVelocities()[0].Angular, glm::vec3(glm::radians(20.f), 0.f, 0.f) / Step, 1e-3f);
     static_cast<void>(solids.Advance(0.5f));
     EXPECT_VEC3_NEAR(solids.Get()[0].Rotation * glm::vec3(0.f, 1.f, 0.f), glm::vec3(0.f, std::cos(glm::radians(10.f)), std::sin(glm::radians(10.f))), 1e-6f);
 }
@@ -283,5 +283,5 @@ TEST(MovingSolids, TranslatingMovesWhereTheyAreAndWhereTheyGo) {
     EXPECT_EQ(solids.Get()[0].Position, glm::vec3(0.f, 12.f, 3.f));
     EXPECT_EQ(solids.GetTargets()[0].Position, glm::vec3(4.f, 15.f, 5.f));
     solids.BeginStep(Step);
-    EXPECT_VEC3_NEAR(solids.GetMotions()[0].Velocity, glm::vec3(4.f, 3.f, 2.f) / Step, 1e-3f) << "as fast as before";
+    EXPECT_VEC3_NEAR(solids.GetVelocities()[0].Linear, glm::vec3(4.f, 3.f, 2.f) / Step, 1e-3f) << "as fast as before";
 }

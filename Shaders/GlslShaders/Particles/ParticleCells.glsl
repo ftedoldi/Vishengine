@@ -5,21 +5,21 @@
 #include "GpuParticleConstants.h"
 #include "ParticleConstants.h"
 
-// Of a particle: at LinksPerParticle * particle + one of the places of GpuParticleConstants.h.
-layout (std430, binding = ParticleLinkBinding) buffer Links { uint links[]; };
+// Of a particle: at ContactDataSize * particle + one of the places of GpuParticleConstants.h.
+layout (std430, binding = ParticleContactDataBinding) buffer ContactData { uint contactData[]; };
 // The first particle of each slot, or NoParticle.
 layout (std430, binding = ParticleHeadBinding) buffer Heads { uint heads[]; };
 
 // Whether a particle is in the grid: it collides, and has something to touch. radius: its own.
-bool Searches(const uint particle, const float radius) {
-    const uint groupAndBit = links[LinksPerParticle * particle + LinkGroup];
-    const bool collides = radius > 0.0 || links[LinksPerParticle * particle + LinkSelfDistance] != 0u;
-    return collides && (groupAndBit == 0u || (groupAndBit & SearchesBit) != 0u);
+bool IsCandidate(const uint particle, const float radius) {
+    const uint groupAndBit = contactData[ContactDataSize * particle + GroupOffset];
+    const bool collides = radius > 0.0 || contactData[ContactDataSize * particle + SelfDistanceOffset] != 0u;
+    return collides && (groupAndBit == 0u || (groupAndBit & CandidateBit) != 0u);
 }
 
 // How far a particle is taken out of an old overlap with a collider in a substep: all of it, but a self object less.
 float FindMaxDepenetration(const uint particle) {
-    const float selfDistance = uintBitsToFloat(links[LinksPerParticle * particle + LinkSelfDistance]);
+    const float selfDistance = uintBitsToFloat(contactData[ContactDataSize * particle + SelfDistanceOffset]);
     return selfDistance > 0.0 ? SelfTravelShare * selfDistance : 1e30;
 }
 
