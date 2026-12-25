@@ -56,3 +56,12 @@ Fix: the proposed change, short. For an abuse: which types go away.
 ```
 
 End with how many there are of each kind, and the missing tests. If a rule is not worth it in the case, say so instead of applying it.
+
+## Large works: a plan before, a reviewer after
+
+A large work is one of several commits, or one that adds a part to the engine. A small one needs neither.
+
+- **Before**: a short plan with the questions for the user, what was decided, what is left out on purpose, and a list of what must be true at the end, each thing with how it is checked. No code until the user approves it. The list is written first because, written after, it says what was done and not what was needed.
+- **After**: one reviewer that only reads, that did not see the work being done, and is given the plan and the diff but not the opinion of who wrote it. Who wrote the code tests only where they already doubted. Once, at the end: a review costs too much for every commit.
+- **It leaves style out.** Who is asked to find problems always finds some, and correcting them all leaves layers and tests for cases that cannot happen.
+- **A finding is a place to look, not a mistake.** Verify it in the code, and when it can be, with a test that fails, before correcting it. Say which ones were rejected, and why.
