@@ -29,12 +29,13 @@ struct Ring {
     float Tilt{};
 };
 
-// The part of a direction that is at right angles to the rope, or any such direction when there is none.
-glm::vec3 CarryAlong(const glm::vec3 normal, const glm::vec3 tangent) {
-    const auto carried{normal - tangent * glm::dot(normal, tangent)};
-    const auto length{glm::length(carried)};
+// Parallel transport along a rope, by projection: the part of the normal before that is at right angles to the rope here, or any such
+// direction when there is none.
+glm::vec3 TransportNormal(const glm::vec3 normal, const glm::vec3 tangent) {
+    const auto transported{normal - tangent * glm::dot(normal, tangent)};
+    const auto length{glm::length(transported)};
     if (length > 1e-3f) {
-        return carried / length;
+        return transported / length;
     }
     const auto axis{std::abs(tangent.y) < 0.9f ? glm::vec3{0.f, 1.f, 0.f} : glm::vec3{0.f, 0.f, 1.f}};
     return glm::normalize(axis - tangent * glm::dot(axis, tangent));
@@ -186,7 +187,7 @@ void MoveVertices(const Rope& rope, const std::span<const glm::vec3> particles, 
         const auto length{glm::length(along)};
         // Folded onto itself there: it goes on as before.
         ring.Tangent = length > 0.f ? along / length : ring.Tangent;
-        ring.Normal = CarryAlong(ring.Normal, ring.Tangent);
+        ring.Normal = TransportNormal(ring.Normal, ring.Tangent);
         ring.Center = particles[i];
         for (auto left{EndRings}; i == 0 && left > 0; --left) {
             addRing({.Center = ring.Center, .Tangent = ring.Tangent, .Normal = ring.Normal, .Tilt = -FindTilt(left)});

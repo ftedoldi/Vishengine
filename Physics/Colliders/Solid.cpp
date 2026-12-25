@@ -10,13 +10,13 @@
 
 namespace {
 
-// From the center of a sphere every way out is as short: up, where a floor leaves room.
-constexpr glm::vec3 WayOutOfACenter{0.f, 1.f, 0.f};
+// At the center of a sphere every direction is as good: up, where a floor leaves room.
+constexpr glm::vec3 NormalAtACenter{0.f, 1.f, 0.f};
 
 // Of `to`, from the plane through the point of the mesh that is the nearest to `from`, facing `from`. Nothing near when the mesh
 // has no point within maxDistance of `from`.
 SurfaceDistance FindMeshDistance(const Solid& solid, const SolidMesh& mesh, const glm::vec3 from, const glm::vec3 to, const float maxDistance) {
-    constexpr SurfaceDistance nothingNear{.WayOut = WayOutOfACenter, .Distance = std::numeric_limits<float>::max()};
+    constexpr SurfaceDistance nothingNear{.Normal = NormalAtACenter, .Distance = std::numeric_limits<float>::max()};
     if (!mesh.Triangles || !glm::all(glm::greaterThanEqual(mesh.Scale, glm::vec3{0.f}))) {
         return nothingNear;
     }
@@ -29,8 +29,8 @@ SurfaceDistance FindMeshDistance(const Solid& solid, const SolidMesh& mesh, cons
     const auto away{from - onTheMesh};
     const auto distance{glm::length(away)};
     // It was on the surface: no side to tell, so the one its triangle faces.
-    const auto wayOut{distance > 0.f ? away / distance : solid.Rotation * found->Normal};
-    return {.WayOut = wayOut, .Distance = glm::dot(wayOut, to - onTheMesh)};
+    const auto normal{distance > 0.f ? away / distance : solid.Rotation * found->Normal};
+    return {.Normal = normal, .Distance = glm::dot(normal, to - onTheMesh)};
 }
 
 #pragma region Distances of each kind
@@ -39,7 +39,7 @@ SurfaceDistance FindDistance(const Solid& solid, const SolidSphere& sphere, cons
     const auto fromCenter{point - solid.Position};
     const auto distance{glm::length(fromCenter)};
     // An assigned 0, or a length that rounding made 0: no direction either way.
-    return {.WayOut = distance > 0.f ? fromCenter / distance : WayOutOfACenter, .Distance = distance - sphere.Radius};
+    return {.Normal = distance > 0.f ? fromCenter / distance : NormalAtACenter, .Distance = distance - sphere.Radius};
 }
 
 SurfaceDistance FindDistance(const Solid& solid, const SolidBox& box, const glm::vec3 point) {
@@ -50,13 +50,13 @@ SurfaceDistance FindDistance(const Solid& solid, const SolidBox& box, const glm:
     const auto distance{glm::length(outside)};
     if (distance > 0.f) {
         // Outside: away from the point of the box that is the nearest, on a face, an edge or a corner.
-        return {.WayOut = solid.Rotation * (glm::sign(local) * outside / distance), .Distance = distance};
+        return {.Normal = solid.Rotation * (glm::sign(local) * outside / distance), .Distance = distance};
     }
     // Inside: out of the face that is the nearest.
     const auto axis{Math::FindLargestComponent(beyond)};
-    glm::vec3 wayOut{0.f};
-    wayOut[axis] = local[axis] < 0.f ? -1.f : 1.f;
-    return {.WayOut = solid.Rotation * wayOut, .Distance = beyond[axis]};
+    glm::vec3 normal{0.f};
+    normal[axis] = local[axis] < 0.f ? -1.f : 1.f;
+    return {.Normal = solid.Rotation * normal, .Distance = beyond[axis]};
 }
 
 SurfaceDistance FindDistance(const Solid& solid, const SolidCapsule& capsule, const glm::vec3 point) {
@@ -64,8 +64,8 @@ SurfaceDistance FindDistance(const Solid& solid, const SolidCapsule& capsule, co
     const auto local{glm::conjugate(solid.Rotation) * (point - solid.Position)};
     const auto fromAxis{local - glm::vec3{0.f, glm::clamp(local.y, -capsule.HalfLength, capsule.HalfLength), 0.f}};
     const auto distance{glm::length(fromAxis)};
-    // On its axis every way out across it is as short: along its X.
-    return {.WayOut = solid.Rotation * (distance > 0.f ? fromAxis / distance : glm::vec3{1.f, 0.f, 0.f}), .Distance = distance - capsule.Radius};
+    // On its axis every direction across it is as good: along its X.
+    return {.Normal = solid.Rotation * (distance > 0.f ? fromAxis / distance : glm::vec3{1.f, 0.f, 0.f}), .Distance = distance - capsule.Radius};
 }
 
 SurfaceDistance FindDistance(const Solid& solid, const SolidMesh& mesh, const glm::vec3 point) {
@@ -74,21 +74,21 @@ SurfaceDistance FindDistance(const Solid& solid, const SolidMesh& mesh, const gl
 
 #pragma endregion
 
-#pragma region Reach of each kind
+#pragma region Bounding radius of each kind
 
-float FindShapeReach(const SolidSphere& sphere) {
+float FindShapeBoundingRadius(const SolidSphere& sphere) {
     return sphere.Radius;
 }
 
-float FindShapeReach(const SolidBox& box) {
+float FindShapeBoundingRadius(const SolidBox& box) {
     return glm::length(box.HalfExtents);
 }
 
-float FindShapeReach(const SolidCapsule& capsule) {
+float FindShapeBoundingRadius(const SolidCapsule& capsule) {
     return capsule.Radius + capsule.HalfLength;
 }
 
-float FindShapeReach(const SolidMesh& mesh) {
+float FindShapeBoundingRadius(const SolidMesh& mesh) {
     // The corner of the box of its triangles that is the furthest.
     return mesh.Triangles ? glm::length(mesh.Scale * glm::max(glm::abs(mesh.Triangles->GetLower()), glm::abs(mesh.Triangles->GetUpper()))) : 0.f;
 }
@@ -110,8 +110,8 @@ SurfaceDistance FindContact(const Solid& solid, const glm::vec3 from, const glm:
     return FindSurfaceDistance(solid, to);
 }
 
-float FindReach(const Solid& solid) {
-    return std::visit([](const auto& shape) { return FindShapeReach(shape); }, solid.Shape);
+float FindBoundingRadius(const Solid& solid) {
+    return std::visit([](const auto& shape) { return FindShapeBoundingRadius(shape); }, solid.Shape);
 }
 
 #pragma endregion

@@ -55,8 +55,8 @@ void main() {
         vec3 stopped = vec3(0.0);
         vec3 leaving = vec3(0.0);
         vec3 slidBack = vec3(0.0);
-        const ivec3 firstCell = CellOf(position - searcher.Reach);
-        const ivec3 lastCell = CellOf(position + searcher.Reach);
+        const ivec3 firstCell = CellOf(position - searcher.SearchRadius);
+        const ivec3 lastCell = CellOf(position + searcher.SearchRadius);
         for (int x = firstCell.x; x <= lastCell.x; ++x) {
             for (int y = firstCell.y; y <= lastCell.y; ++y) {
                 for (int z = firstCell.z; z <= lastCell.z; ++z) {

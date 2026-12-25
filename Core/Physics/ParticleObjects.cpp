@@ -13,7 +13,7 @@
 
 namespace {
 
-// Of what its particles may go in a step: the rest of what the entity did carries the object as a whole.
+// Of what its particles may go in a step: the rest of what the entity did teleports the object as a whole.
 constexpr float HeldTravelShare{0.25f};
 
 // How much further from its anchors than at rest a particle may be.
@@ -101,7 +101,7 @@ uint32_t ParticleObjects::FindSubsteps(const entt::registry& registry, const Phy
 }
 
 ObjectMoves ParticleObjects::FindMoves(const entt::registry& registry, const ColliderSet& colliders, const glm::vec3 origin, const uint32_t substeps) {
-    _carries.clear();
+    _teleports.clear();
     _anchorMoves.clear();
     auto held{_held.begin()};
     for (auto first{_anchors.begin()}; first != _anchors.end();) {
@@ -110,9 +110,9 @@ ObjectMoves ParticleObjects::FindMoves(const entt::registry& registry, const Col
         const auto isHeld{held != _held.end() && held->Entity == entity};
         if (registry.valid(entity) && registry.all_of<RelativeTransform>(entity)) {
             const auto world{TransformUtils::ComputeWorldTransform(registry, entity)};
-            const auto wayOut{_moveAnchors({first, last}, colliders, world, origin)};
+            const auto depenetration{_moveAnchors({first, last}, colliders, world, origin)};
             if (isHeld) {
-                _carry(*held, world.Position - origin + wayOut, world.Rotation, substeps);
+                _teleport(*held, world.Position - origin + depenetration, world.Rotation, substeps);
             }
         }
         if (isHeld) {
@@ -121,7 +121,7 @@ ObjectMoves ParticleObjects::FindMoves(const entt::registry& registry, const Col
         first = last;
     }
     assert(held == _held.end());
-    return {.Carries = _carries, .Anchors = _anchorMoves};
+    return {.Teleports = _teleports, .Anchors = _anchorMoves};
 }
 
 glm::vec3 ParticleObjects::_moveAnchors(const std::span<const Anchor> anchors, const ColliderSet& colliders, const Transform& world, const glm::vec3 origin) {
@@ -131,27 +131,27 @@ glm::vec3 ParticleObjects::_moveAnchors(const std::span<const Anchor> anchors, c
     }
     // Where their entity is, or as near as they can be out of the colliders.
     const auto radius{anchors.front().Radius};
-    const auto wayOut{radius > 0.f ? FindWayOut(colliders, _anchorTargets, radius) : glm::vec3{0.f}};
+    const auto depenetration{radius > 0.f ? FindDepenetration(colliders, _anchorTargets, radius) : glm::vec3{0.f}};
     for (auto i{0uz}; i < anchors.size(); ++i) {
-        _anchorMoves.push_back({.Particle = anchors[i].Particle, .Position = _anchorTargets[i] + wayOut});
+        _anchorMoves.push_back({.Particle = anchors[i].Particle, .Position = _anchorTargets[i] + depenetration});
     }
-    return wayOut;
+    return depenetration;
 }
 
-void ParticleObjects::_carry(HeldObject& held, const glm::vec3 position, const glm::quat rotation, const uint32_t substeps) {
+void ParticleObjects::_teleport(HeldObject& held, const glm::vec3 position, const glm::quat rotation, const uint32_t substeps) {
     const auto moved{position - held.Position};
     // What turns the entity from how it was to how it is.
-    const auto turned{glm::normalize(Math::FindTurn(held.Rotation, rotation))};
+    const auto turned{glm::normalize(Math::FindRelativeRotation(held.Rotation, rotation))};
     // How far the furthest anchor goes, at the most.
     const auto furthest{glm::length(moved) + 2.f * glm::length(glm::vec3{turned.x, turned.y, turned.z}) * held.Reach};
     const auto followed{HeldTravelShare * VE::Particle::SelfTravelShare * held.SelfDistance * static_cast<float>(substeps)};
     if (furthest > followed) {
-        // Carried as a whole by the first part; the anchors do the rest.
-        const auto carried{1.f - followed / furthest};
-        _carries.push_back({.Particles = held.Particles,
+        // Teleported as a whole by the first part; the anchors do the rest.
+        const auto teleported{1.f - followed / furthest};
+        _teleports.push_back({.Particles = held.Particles,
                             .Pivot = held.Position,
-                            .Rotation = glm::slerp(glm::quat{0.f, 0.f, 0.f, 1.f}, turned, carried),
-                            .Translation = moved * carried});
+                            .Rotation = glm::slerp(glm::quat{0.f, 0.f, 0.f, 1.f}, turned, teleported),
+                            .Translation = moved * teleported});
     }
     held.Position = position;
     held.Rotation = rotation;

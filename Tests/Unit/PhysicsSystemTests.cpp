@@ -580,7 +580,7 @@ TEST_F(PhysicsSystemTest, AnObjectWhoseDescriptionIsRemovedGoes) {
     EXPECT_NEAR(ParticlesOf(other)[0].y, 5.f, 0.5f);
 }
 
-TEST_F(PhysicsSystemTest, AClothThatIsCarriedIsMadeAgainAndForgotten) {
+TEST_F(PhysicsSystemTest, AClothThatIsTeleportedIsMadeAgainAndForgotten) {
     // Kept out of itself and held: what remembers where its entity was goes with its particles, and comes back with the new ones.
     ASSERT_TRUE(SmallCloth.CollidesWithItself);
     const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, SmallCloth)};
@@ -589,12 +589,12 @@ TEST_F(PhysicsSystemTest, AClothThatIsCarriedIsMadeAgainAndForgotten) {
     through.CollidesWithItself = false;
     PhysicsFactory::AddCloth(Registry, cloth, through);
     Run(1);
-    // Jerked by its pins, not carried: see AClothThatGoesThroughItselfIsPulledByItsPinsWhenItsEntityJumps.
+    // Jerked by its pins, not teleported: see AClothThatGoesThroughItselfIsPulledByItsPinsWhenItsEntityJumps.
     const auto lowest{ParticlesOf(cloth).back()};
     TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.f, 2.f, 30.f}});
     Run(1);
     EXPECT_LT(glm::distance(ParticlesOf(cloth).back(), lowest), 25.f);
-    // And kept out of itself again: carried.
+    // And kept out of itself again: teleported.
     PhysicsFactory::AddCloth(Registry, cloth, SmallCloth);
     Run(1);
     const auto made{ParticlesOf(cloth).back()};
@@ -619,12 +619,12 @@ float FurthestFrom(const std::span<const glm::vec3> particles, const std::span<c
 }
 
 // Where the particles would be, had they moved as a whole with their entity from one place to the other.
-std::vector<glm::vec3> Carried(const std::span<const glm::vec3> particles, const Transform& from, const Transform& to) {
-    std::vector<glm::vec3> carried{};
+std::vector<glm::vec3> Teleported(const std::span<const glm::vec3> particles, const Transform& from, const Transform& to) {
+    std::vector<glm::vec3> teleported{};
     for (const auto particle : particles) {
-        carried.push_back(to.Position + to.Rotation * (glm::conjugate(from.Rotation) * (particle - from.Position)));
+        teleported.push_back(to.Position + to.Rotation * (glm::conjugate(from.Rotation) * (particle - from.Position)));
     }
-    return carried;
+    return teleported;
 }
 
 }
@@ -639,13 +639,13 @@ TEST_F(PhysicsSystemTest, AClothKeptOutOfItselfGoesWithItsEntityThatJumpsAsItIs)
     const auto cloth{MakeCloth(ClothPlace, SmallCloth)};
     const auto twin{MakeCloth(TwinPlace, SmallCloth)};
     Run(60);
-    ASSERT_LT(FurthestFrom(ParticlesOf(cloth), Carried(ParticlesOf(twin), TwinPlace, ClothPlace)), 0.01f);
+    ASSERT_LT(FurthestFrom(ParticlesOf(cloth), Teleported(ParticlesOf(twin), TwinPlace, ClothPlace)), 0.01f);
     // Somewhere else, turned around: all at once.
     const Transform after{{3.f, 1.f, -2.f}, glm::angleAxis(glm::radians(120.f), glm::vec3{0.f, 1.f, 0.f})};
     TransformUtils::SetRelativeTransform(Registry, cloth, after);
     Run(1);
     // As its twin is, there: but for what its pins pull it by in a step, 6.25 cm at the most (threads of 12.5 cm, 10 substeps).
-    EXPECT_LT(FurthestFrom(ParticlesOf(cloth), Carried(ParticlesOf(twin), TwinPlace, after)), 0.07f);
+    EXPECT_LT(FurthestFrom(ParticlesOf(cloth), Teleported(ParticlesOf(twin), TwinPlace, after)), 0.07f);
     EXPECT_VEC3_NEAR(ParticlesOf(cloth)[0], after.Position + after.Rotation * glm::vec3(-0.5f, 0.f, 0.f), 1e-5f) << "its pin is at its entity";
     // Nothing threw it: as fast as its twin, but for the pull of its pins, which is 3.75 m/s (6.25 cm in a step).
     const auto velocities{System.GetSolver().GetVelocities()};
@@ -666,7 +666,7 @@ TEST_F(PhysicsSystemTest, AClothThatGoesThroughItselfIsPulledByItsPinsWhenItsEnt
     TransformUtils::SetRelativeTransform(Registry, cloth, after);
     Run(1);
     // Nothing limits how fast its particles go: jerked there by its threads, and not as it was.
-    EXPECT_GT(FurthestFrom(ParticlesOf(cloth), Carried(ParticlesOf(twin), TwinPlace, after)), 0.5f);
+    EXPECT_GT(FurthestFrom(ParticlesOf(cloth), Teleported(ParticlesOf(twin), TwinPlace, after)), 0.5f);
 }
 
 TEST_F(PhysicsSystemTest, AClothIsPulledByItsPinsByWhatItsEntityDoesSlowly) {
@@ -680,7 +680,7 @@ TEST_F(PhysicsSystemTest, AClothIsPulledByItsPinsByWhatItsEntityDoesSlowly) {
     Run(1);
     EXPECT_NEAR(ParticlesOf(cloth)[0].x, -0.45f, 1e-5f) << "its pin went";
     EXPECT_LT(std::abs(ahead()), 0.01f) << "its other edge has not felt it yet";
-    // Faster, 30 cm in a step: 6.25 are pulled, the rest carries all of it.
+    // Faster, 30 cm in a step: 6.25 are pulled, the rest teleports all of it.
     TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.35f, 2.f, 0.f}});
     Run(1);
     EXPECT_NEAR(ParticlesOf(cloth)[0].x, -0.15f, 1e-5f);
@@ -701,10 +701,10 @@ TEST_F(PhysicsSystemTest, AClothGoesWithItsEntityThatWasMovedWhileNoStepWasMade)
     }
     EXPECT_LT(FurthestFrom(ParticlesOf(cloth), before), 1e-6f) << "nothing moves without a step";
     Run(1);
-    EXPECT_LT(FurthestFrom(ParticlesOf(cloth), Carried(ParticlesOf(twin), TwinPlace, after)), 0.07f);
+    EXPECT_LT(FurthestFrom(ParticlesOf(cloth), Teleported(ParticlesOf(twin), TwinPlace, after)), 0.07f);
 }
 
-TEST_F(PhysicsSystemTest, MovingTheOriginDoesNotCarryTheCloths) {
+TEST_F(PhysicsSystemTest, MovingTheOriginDoesNotTeleportTheCloths) {
     const auto cloth{MakeCloth(ClothPlace, SmallCloth)};
     Run(60);
     const std::vector<glm::vec3> before(ParticlesOf(cloth).begin(), ParticlesOf(cloth).end());
@@ -754,12 +754,12 @@ TEST_F(PhysicsSystemTest, TheAnchorsOfAClothStopAtTheFloorThatItsEntityGoesUnder
     EXPECT_VEC3_NEAR(ParticlesOf(cloth)[8], glm::vec3(0.8f, 1.f, 0.f), 1e-5f);
 }
 
-TEST_F(PhysicsSystemTest, AClothWhoseEntityJumpsFarUnderAFloorIsCarriedAsFarAsTheFloor) {
+TEST_F(PhysicsSystemTest, AClothWhoseEntityJumpsFarUnderAFloorIsTeleportedAsFarAsTheFloor) {
     MakeFloor();
     ASSERT_TRUE(ThickCloth.CollidesWithItself);
     const auto cloth{MakeCloth(Transform{{0.f, 1.5f, 0.f}}, ThickCloth)};
     Run(60);
-    // 5 m under the floor, all at once: carried with its entity as far as its anchors go, which is the floor. Carried all the
+    // 5 m under the floor, all at once: teleported with its entity as far as its anchors go, which is the floor. Teleported all the
     // way and pulled back up by its anchors, it would be 5 m under it.
     TransformUtils::SetRelativeTransform(Registry, cloth, Transform{{0.f, -5.f, 0.f}});
     Run(1);
@@ -843,7 +843,7 @@ TEST_F(PhysicsSystemTest, AFloorThatRisesOverTheAnchorsOfAClothTakesThemUp) {
     }
 }
 
-TEST_F(PhysicsSystemTest, WhatTakesThePlaceOfAClothThatWasCarriedIsNot) {
+TEST_F(PhysicsSystemTest, WhatTakesThePlaceOfAClothThatWasTeleportedIsNot) {
     const auto cloth{MakeCloth(Transform{{0.f, 2.f, 0.f}}, SmallCloth)};
     Run(10);
     const auto particles{Registry.get<ParticleBody>(cloth).Particles};

@@ -24,4 +24,4 @@ struct ColliderSet {
  * \return How far to move the points, 0 when they are already out. Where the colliders leave no room, they may still be
  *  in one of them.
  */
-[[nodiscard]] glm::vec3 FindWayOut(const ColliderSet& colliders, std::span<const glm::vec3> points, float radius);
+[[nodiscard]] glm::vec3 FindDepenetration(const ColliderSet& colliders, std::span<const glm::vec3> points, float radius);

@@ -140,12 +140,12 @@ public:
     /**
      * \brief Turns the particles of an object and moves them, with their velocities: a teleport of the whole object,
      *  not a motion.
-     * \param particles The particles to carry. The fixed ones are sent somewhere after this, not before.
+     * \param particles The particles to teleport. The fixed ones are sent somewhere after this, not before.
      * \param pivot The point that the particles turn around, in the space of the solver.
      * \param rotation How the particles turn.
      * \param translation How far the particles go once they are turned, in meters.
      */
-    void CarryParticles(ParticleRange particles, glm::vec3 pivot, glm::quat rotation, glm::vec3 translation);
+    void TeleportParticles(ParticleRange particles, glm::vec3 pivot, glm::quat rotation, glm::vec3 translation);
 
     /**
      * \brief Moves all the particles and the colliders, with the places they are sent to, e.g. when the origin of the
@@ -318,7 +318,7 @@ private:
 
     GpuFixedMoves _fixedMoves;
 
-    GpuPipeline _carryShader;
+    GpuPipeline _teleportShader;
 
     GpuPipeline _integrateShader;
 

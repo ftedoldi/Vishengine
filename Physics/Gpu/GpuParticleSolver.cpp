@@ -11,8 +11,8 @@
 
 namespace {
 
-// The block PushConstants of ParticleCarry.glsl (std140): a number takes the four bytes after a vec3.
-struct CarryConstants {
+// The block PushConstants of ParticleTeleport.glsl (std140): a number takes the four bytes after a vec3.
+struct TeleportConstants {
     glm::vec3 Pivot{};
     uint32_t FirstParticle{};
     glm::vec3 Translation{};
@@ -20,8 +20,8 @@ struct CarryConstants {
     glm::quat Rotation{};
 };
 
-static_assert(offsetof(CarryConstants, FirstParticle) == 12 && offsetof(CarryConstants, Translation) == 16 &&
-              offsetof(CarryConstants, ParticleCount) == 28 && offsetof(CarryConstants, Rotation) == 32 && sizeof(CarryConstants) == 48);
+static_assert(offsetof(TeleportConstants, FirstParticle) == 12 && offsetof(TeleportConstants, Translation) == 16 &&
+              offsetof(TeleportConstants, ParticleCount) == 28 && offsetof(TeleportConstants, Rotation) == 32 && sizeof(TeleportConstants) == 48);
 
 }
 
@@ -33,7 +33,7 @@ GpuParticleSolver::GpuParticleSolver(GpuDevice& device, const std::filesystem::p
       _colliders{device},
       _contacts{device, spirvDirectory},
       _fixedMoves{device, spirvDirectory},
-      _carryShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleCarry.spv")},
+      _teleportShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleTeleport.spv")},
       _integrateShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleIntegrate.spv")},
       _velocityShader{GpuPipeline::Compute(device, spirvDirectory / "ParticleVelocities.spv")},
       _stepBuffer{device, GpuBufferUsage::Uniform, sizeof(GpuStepUniforms)} {}
@@ -143,13 +143,13 @@ void GpuParticleSolver::MoveFixedParticle(const uint32_t particle, const glm::ve
     }
 }
 
-void GpuParticleSolver::CarryParticles(const ParticleRange particles, const glm::vec3 pivot, const glm::quat rotation, const glm::vec3 translation) {
-    // The moves of the fixed ones begin where they are carried to.
+void GpuParticleSolver::TeleportParticles(const ParticleRange particles, const glm::vec3 pivot, const glm::quat rotation, const glm::vec3 translation) {
+    // The moves of the fixed ones begin where they are teleported to.
     assert(!_fixedMoves.ContainsAnyOf(particles));
     auto& commands{_device.GetCommands()};
     _particles.Bind();
-    commands.Use(_carryShader);
-    commands.SetPushConstants(CarryConstants{
+    commands.Use(_teleportShader);
+    commands.SetPushConstants(TeleportConstants{
         .Pivot = pivot, .FirstParticle = particles.First, .Translation = translation, .ParticleCount = particles.Count, .Rotation = rotation});
     _dispatch(particles.Count);
     // The fixed ones are known here without reading them back: where they are moved from.

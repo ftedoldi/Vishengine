@@ -15,7 +15,7 @@ namespace {
 
 // The angle that a rotation turns by, in radians: the short way around.
 float FindAngle(const glm::quat from, const glm::quat to) {
-    const auto turn{Math::FindTurn(from, to)};
+    const auto turn{Math::FindRelativeRotation(from, to)};
     return 2.f * std::asin(std::min(glm::length(glm::vec3{turn.x, turn.y, turn.z}), 1.f));
 }
 
@@ -43,9 +43,9 @@ void ColliderTravel::Set(const ColliderSet& starts, const ColliderSet& targets) 
         const auto& to{targets.Solids[solid]};
         if (from.Position != to.Position || from.Rotation != to.Rotation) {
             // Its center, and its furthest point around it: but a sphere that turns pushes nothing.
-            const auto reach{FindReach(to)};
-            const auto turned{std::holds_alternative<SolidSphere>(to.Shape) ? 0.f : FindAngle(from.Rotation, to.Rotation) * reach};
-            _solids.push_back({.From = from.Position, .To = to.Position, .Reach = reach, .Travel = glm::distance(from.Position, to.Position) + turned});
+            const auto boundingRadius{FindBoundingRadius(to)};
+            const auto turned{std::holds_alternative<SolidSphere>(to.Shape) ? 0.f : FindAngle(from.Rotation, to.Rotation) * boundingRadius};
+            _solids.push_back({.From = from.Position, .To = to.Position, .BoundingRadius = boundingRadius, .Travel = glm::distance(from.Position, to.Position) + turned});
         }
     }
 }
@@ -61,7 +61,7 @@ float ColliderTravel::FindNear(const glm::vec3 center, const float radius) const
         travel = std::max(travel, FindTravelAt(from, to, center) + radius * glm::distance(from.Normal, to.Normal));
     }
     for (const auto& solid : _solids) {
-        if (Math::FindDistanceToSegment(center, solid.From, solid.To) <= radius + solid.Reach) {
+        if (Math::FindDistanceToSegment(center, solid.From, solid.To) <= radius + solid.BoundingRadius) {
             travel = std::max(travel, solid.Travel);
         }
     }

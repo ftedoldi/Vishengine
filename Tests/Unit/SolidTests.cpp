@@ -30,50 +30,50 @@ constexpr Solid Slab{.Shape = SolidBox{.HalfExtents = {1.f, 0.5f, 2.f}}, .Positi
 
 TEST(Solid, TheSurfaceOfASphereIsItsRadiusFromItsCenter) {
     const auto outside{FindSurfaceDistance(UnitSphere, {1.f, 2.f, 5.f})};
-    EXPECT_VEC3_NEAR(outside.WayOut, glm::vec3(0.f, 0.f, 1.f), 1e-6f);
+    EXPECT_VEC3_NEAR(outside.Normal, glm::vec3(0.f, 0.f, 1.f), 1e-6f);
     EXPECT_NEAR(outside.Distance, 1.5f, 1e-6f);
 
     const auto inside{FindSurfaceDistance(UnitSphere, {0.9f, 2.f, 3.f})};
-    EXPECT_VEC3_NEAR(inside.WayOut, glm::vec3(-1.f, 0.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(inside.Normal, glm::vec3(-1.f, 0.f, 0.f), 1e-6f);
     EXPECT_NEAR(inside.Distance, -0.4f, 1e-6f);
 
-    // From its center every way out is as short: up.
+    // At its center every direction is as good: up.
     const auto center{FindSurfaceDistance(UnitSphere, UnitSphere.Position)};
-    EXPECT_EQ(center.WayOut, glm::vec3(0.f, 1.f, 0.f));
+    EXPECT_EQ(center.Normal, glm::vec3(0.f, 1.f, 0.f));
     EXPECT_EQ(center.Distance, -0.5f);
-    EXPECT_EQ(FindReach(UnitSphere), 0.5f);
+    EXPECT_EQ(FindBoundingRadius(UnitSphere), 0.5f);
 }
 
 TEST(Solid, OutsideABoxTheSurfaceIsItsNearestPoint) {
     // Over a face.
     const auto overAFace{FindSurfaceDistance(Slab, {1.5f, 3.f, 4.f})};
-    EXPECT_VEC3_NEAR(overAFace.WayOut, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(overAFace.Normal, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
     EXPECT_NEAR(overAFace.Distance, 0.5f, 1e-6f);
 
     // Beyond an edge: 3 along X and 4 along Y from it.
     const auto beyondAnEdge{FindSurfaceDistance(Slab, {1.f - 1.f - 3.f, 2.f + 0.5f + 4.f, 3.f})};
-    EXPECT_VEC3_NEAR(beyondAnEdge.WayOut, glm::vec3(-0.6f, 0.8f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(beyondAnEdge.Normal, glm::vec3(-0.6f, 0.8f, 0.f), 1e-6f);
     EXPECT_NEAR(beyondAnEdge.Distance, 5.f, 1e-6f);
 
     // Beyond a corner: 1, 2 and 2 from it.
     const auto beyondACorner{FindSurfaceDistance(Slab, {1.f + 1.f + 1.f, 2.f - 0.5f - 2.f, 3.f - 2.f - 2.f})};
-    EXPECT_VEC3_NEAR(beyondACorner.WayOut, glm::vec3(1.f, -2.f, -2.f) / 3.f, 1e-6f);
+    EXPECT_VEC3_NEAR(beyondACorner.Normal, glm::vec3(1.f, -2.f, -2.f) / 3.f, 1e-6f);
     EXPECT_NEAR(beyondACorner.Distance, 3.f, 1e-6f);
-    EXPECT_NEAR(FindReach(Slab), std::sqrt(1.f + 0.25f + 4.f), 1e-6f);
+    EXPECT_NEAR(FindBoundingRadius(Slab), std::sqrt(1.f + 0.25f + 4.f), 1e-6f);
 }
 
-TEST(Solid, InsideABoxTheWayOutIsThroughTheNearestFace) {
+TEST(Solid, InsideABoxTheNormalIsTheOneOfTheNearestFace) {
     // 0.1 under the top, 0.3 from a side, 1.5 from an end.
     const auto nearTheTop{FindSurfaceDistance(Slab, {1.7f, 2.4f, 3.5f})};
-    EXPECT_VEC3_NEAR(nearTheTop.WayOut, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(nearTheTop.Normal, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
     EXPECT_NEAR(nearTheTop.Distance, -0.1f, 1e-6f);
 
     const auto nearASide{FindSurfaceDistance(Slab, {0.1f, 2.f, 3.5f})};
-    EXPECT_VEC3_NEAR(nearASide.WayOut, glm::vec3(-1.f, 0.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(nearASide.Normal, glm::vec3(-1.f, 0.f, 0.f), 1e-6f);
     EXPECT_NEAR(nearASide.Distance, -0.1f, 1e-6f);
 
     const auto nearAnEnd{FindSurfaceDistance(Slab, {1.f, 2.f, 1.2f})};
-    EXPECT_VEC3_NEAR(nearAnEnd.WayOut, glm::vec3(0.f, 0.f, -1.f), 1e-6f);
+    EXPECT_VEC3_NEAR(nearAnEnd.Normal, glm::vec3(0.f, 0.f, -1.f), 1e-6f);
     EXPECT_NEAR(nearAnEnd.Distance, -0.2f, 1e-6f);
 }
 
@@ -82,13 +82,13 @@ TEST(Solid, ABoxThatIsTurnedHasItsFacesTurnedWithIt) {
     auto turned{Slab};
     turned.Rotation = glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f});
     const auto beside{FindSurfaceDistance(turned, {1.f - 2.f, 2.f, 3.f})};
-    EXPECT_VEC3_NEAR(beside.WayOut, glm::vec3(-1.f, 0.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(beside.Normal, glm::vec3(-1.f, 0.f, 0.f), 1e-6f);
     EXPECT_NEAR(beside.Distance, 1.5f, 1e-6f);
     const auto above{FindSurfaceDistance(turned, {1.f, 2.f + 3.f, 3.f})};
-    EXPECT_VEC3_NEAR(above.WayOut, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(above.Normal, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
     EXPECT_NEAR(above.Distance, 2.f, 1e-6f);
     const auto inside{FindSurfaceDistance(turned, {1.f - 0.4f, 2.f, 3.f})};
-    EXPECT_VEC3_NEAR(inside.WayOut, glm::vec3(-1.f, 0.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(inside.Normal, glm::vec3(-1.f, 0.f, 0.f), 1e-6f);
     EXPECT_NEAR(inside.Distance, -0.1f, 1e-6f);
 }
 
@@ -98,26 +98,26 @@ TEST(Solid, TheSurfaceOfACapsuleIsItsRadiusFromItsAxis) {
 
     // Beside it: away from its axis.
     const auto beside{FindSurfaceDistance(pill, {3.f, 2.4f, 3.f})};
-    EXPECT_VEC3_NEAR(beside.WayOut, glm::vec3(1.f, 0.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(beside.Normal, glm::vec3(1.f, 0.f, 0.f), 1e-6f);
     EXPECT_NEAR(beside.Distance, 1.5f, 1e-6f);
 
     // Beyond an end, over it and to its side: away from the end of its axis, which is the center of a half sphere.
     const auto over{FindSurfaceDistance(pill, {1.f, 4.5f, 3.f})};
-    EXPECT_VEC3_NEAR(over.WayOut, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(over.Normal, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
     EXPECT_NEAR(over.Distance, 1.f, 1e-6f);
     const auto underToTheSide{FindSurfaceDistance(pill, {1.f, 0.f, 4.f})};
-    EXPECT_VEC3_NEAR(underToTheSide.WayOut, glm::normalize(glm::vec3(0.f, -1.f, 1.f)), 1e-6f);
+    EXPECT_VEC3_NEAR(underToTheSide.Normal, glm::normalize(glm::vec3(0.f, -1.f, 1.f)), 1e-6f);
     EXPECT_NEAR(underToTheSide.Distance, std::sqrt(2.f) - 0.5f, 1e-6f);
 
     // Inside: out across its axis, and from its axis along its X.
     const auto inside{FindSurfaceDistance(pill, {1.f, 2.5f, 2.8f})};
-    EXPECT_VEC3_NEAR(inside.WayOut, glm::vec3(0.f, 0.f, -1.f), 1e-6f);
+    EXPECT_VEC3_NEAR(inside.Normal, glm::vec3(0.f, 0.f, -1.f), 1e-6f);
     EXPECT_NEAR(inside.Distance, -0.3f, 1e-6f);
     const auto onItsAxis{FindSurfaceDistance(pill, {1.f, 1.5f, 3.f})};
-    EXPECT_EQ(onItsAxis.WayOut, glm::vec3(1.f, 0.f, 0.f));
+    EXPECT_EQ(onItsAxis.Normal, glm::vec3(1.f, 0.f, 0.f));
     EXPECT_EQ(onItsAxis.Distance, -0.5f);
 
-    EXPECT_EQ(FindReach(pill), 1.5f);
+    EXPECT_EQ(FindBoundingRadius(pill), 1.5f);
 }
 
 TEST(Solid, ACapsuleThatIsTurnedHasItsAxisTurnedWithIt) {
@@ -126,14 +126,14 @@ TEST(Solid, ACapsuleThatIsTurnedHasItsAxisTurnedWithIt) {
                       .Position = {1.f, 2.f, 3.f},
                       .Rotation = glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f})};
     const auto over{FindSurfaceDistance(lying, {1.7f, 4.f, 3.f})};
-    EXPECT_VEC3_NEAR(over.WayOut, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(over.Normal, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
     EXPECT_NEAR(over.Distance, 1.5f, 1e-6f);
     const auto beyondItsEnd{FindSurfaceDistance(lying, {3.5f, 2.f, 3.f})};
-    EXPECT_VEC3_NEAR(beyondItsEnd.WayOut, glm::vec3(1.f, 0.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(beyondItsEnd.Normal, glm::vec3(1.f, 0.f, 0.f), 1e-6f);
     EXPECT_NEAR(beyondItsEnd.Distance, 1.f, 1e-6f);
     // On its axis: out along what its X became.
     const auto onItsAxis{FindSurfaceDistance(lying, {1.5f, 2.f, 3.f})};
-    EXPECT_VEC3_NEAR(onItsAxis.WayOut, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(onItsAxis.Normal, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
 }
 
 namespace {
@@ -151,7 +151,7 @@ TEST(Solid, AMeshHasNoInsideSoAPointIsAlwaysOutOfIt) {
     const auto floor{MakeFloor()};
     const Solid mesh{.Shape = SolidMesh{.Triangles = &floor}};
     const auto below{FindSurfaceDistance(mesh, {0.2f, -0.05f, 0.3f})};
-    EXPECT_VEC3_NEAR(below.WayOut, glm::vec3(0.f, -1.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(below.Normal, glm::vec3(0.f, -1.f, 0.f), 1e-6f);
     EXPECT_NEAR(below.Distance, 0.05f, 1e-6f);
 }
 
@@ -159,7 +159,7 @@ TEST(Solid, AParticleThatWentThroughAMeshIsOnTheSideItCameFrom) {
     const auto floor{MakeFloor()};
     const Solid mesh{.Shape = SolidMesh{.Scale = glm::vec3{2.f}, .Triangles = &floor}, .Position = {0.f, 1.f, 0.f}};
     const auto through{FindContact(mesh, {0.2f, 1.1f, 0.3f}, {0.2f, 0.95f, 0.3f}, 0.02f)};
-    EXPECT_VEC3_NEAR(through.WayOut, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(through.Normal, glm::vec3(0.f, 1.f, 0.f), 1e-6f);
     EXPECT_NEAR(through.Distance, -0.05f, 1e-6f);
 }
 
@@ -172,8 +172,8 @@ TEST(Solid, AMeshCanHaveANonUniformScale) {
     EXPECT_NEAR(FindSurfaceDistance(mesh, {0.f, 1.5f, 2.9f}).Distance, 0.5f, 1e-5f);
     const auto beside{FindSurfaceDistance(mesh, {2.5f, 1.f, 0.f})};
     EXPECT_NEAR(beside.Distance, 2.f, 1e-5f);
-    EXPECT_VEC3_NEAR(beside.WayOut, glm::vec3(1.f, 0.f, 0.f), 1e-5f);
-    EXPECT_NEAR(FindReach(mesh), glm::length(glm::vec2{3.f, 0.5f}), 1e-5f);
+    EXPECT_VEC3_NEAR(beside.Normal, glm::vec3(1.f, 0.f, 0.f), 1e-5f);
+    EXPECT_NEAR(FindBoundingRadius(mesh), glm::length(glm::vec2{3.f, 0.5f}), 1e-5f);
 }
 
 TEST(Solid, AMeshWithoutSizeAlongAnAxisIsStillASurface) {
@@ -182,15 +182,15 @@ TEST(Solid, AMeshWithoutSizeAlongAnAxisIsStillASurface) {
     const TriangleBvh triangles{cube.Vertices, cube.Indices};
     const Solid mesh{.Shape = SolidMesh{.Scale = {4.f, 0.f, 4.f}, .Triangles = &triangles}, .Position = {0.f, 1.f, 0.f}};
     // Over the middle, over the border, and beside it.
-    for (const auto& [point, distance, wayOut] : {std::tuple{glm::vec3{0.3f, 1.25f, 0.4f}, 0.25f, glm::vec3{0.f, 1.f, 0.f}},
+    for (const auto& [point, distance, normal] : {std::tuple{glm::vec3{0.3f, 1.25f, 0.4f}, 0.25f, glm::vec3{0.f, 1.f, 0.f}},
                                                   std::tuple{glm::vec3{2.f, 0.75f, 0.4f}, 0.25f, glm::vec3{0.f, -1.f, 0.f}},
                                                   std::tuple{glm::vec3{3.f, 1.f, 0.4f}, 1.f, glm::vec3{1.f, 0.f, 0.f}}}) {
         const auto found{FindSurfaceDistance(mesh, point)};
         EXPECT_NEAR(found.Distance, distance, 1e-5f);
-        EXPECT_VEC3_NEAR(found.WayOut, wayOut, 1e-5f);
+        EXPECT_VEC3_NEAR(found.Normal, normal, 1e-5f);
     }
     // Exactly on a corner, which belongs to the sides too: only the faces have a normal.
-    EXPECT_NEAR(std::abs(FindSurfaceDistance(mesh, {2.f, 1.f, 2.f}).WayOut.y), 1.f, 1e-5f);
+    EXPECT_NEAR(std::abs(FindSurfaceDistance(mesh, {2.f, 1.f, 2.f}).Normal.y), 1.f, 1e-5f);
 }
 
 TEST(Solid, AMeshIsLookedForOnlyAsFarAsTheParticleWentAndItsRadius) {
@@ -203,7 +203,7 @@ TEST(Solid, AMeshIsLookedForOnlyAsFarAsTheParticleWentAndItsRadius) {
 TEST(Solid, ASphereABoxAndACapsuleHaveTheirContactWhereTheParticleIs) {
     const auto contact{FindContact(Slab, {1.5f, 9.f, 4.f}, {1.5f, 3.f, 4.f}, 0.1f)};
     const auto distance{FindSurfaceDistance(Slab, {1.5f, 3.f, 4.f})};
-    EXPECT_EQ(contact.WayOut, distance.WayOut);
+    EXPECT_EQ(contact.Normal, distance.Normal);
     EXPECT_EQ(contact.Distance, distance.Distance);
 }
 

@@ -169,7 +169,7 @@ add_library(${PROJECT_NAME}Core STATIC
 set(SHADER_DIRECTORY ${PROJECT_SOURCE_DIR}/Shaders/GlslShaders)
 set(SPIRV_DIRECTORY ${PROJECT_BINARY_DIR}/Spirv)
 set(COMPUTE_SHADERS Particles/ParticleConstraints Particles/ParticleRegions Particles/ParticleGrid Particles/ParticleContacts
-        Particles/ParticleContactVelocities Particles/ParticleCarry Particles/ParticleAnchors Particles/ParticleIntegrate Particles/ParticleVelocities
+        Particles/ParticleContactVelocities Particles/ParticleTeleport Particles/ParticleAnchors Particles/ParticleIntegrate Particles/ParticleVelocities
         Particles/ClothVertices Particles/RopeVertices Scene/CullInstances Scene/CopyInstances)
 set(VERTEX_SHADERS Scene/SceneVertex Scene/ShadowVertex Scene/ShadowHolesVertex Scene/PickingVertex Debug/LineVertex Debug/ParticleLinesVertex Screen/FullScreenVertex)
 set(FRAGMENT_SHADERS Scene/SceneFragment Scene/SceneHolesFragment Scene/SceneBlendedFragment Scene/EmptyFragment Scene/ShadowHolesFragment Scene/PickingFragment Debug/LineFragment Debug/CullingMaskFragment

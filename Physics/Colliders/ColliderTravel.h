@@ -51,7 +51,7 @@ private:
         glm::vec3 To{};
 
         // How far from its center it reaches, and how far its furthest point goes in the step.
-        float Reach{};
+        float BoundingRadius{};
         float Travel{};
     };
 

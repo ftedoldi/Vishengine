@@ -1,4 +1,4 @@
-// The colliders of a step together: how far they go in it, and the way out of all of them.
+// The colliders of a step together: how far they go in it, and the depenetration from all of them.
 
 #include "Support/GlmTesting.h"
 
@@ -90,27 +90,27 @@ TEST(ColliderTravel, TheCollidersOfAnotherStepReplaceTheOnesBefore) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The way out of them
+// Depenetration
 // ---------------------------------------------------------------------------------------------------------------------
 
 TEST(ColliderSet, PointsThatAreOutStayWhereTheyAre) {
     const std::array planes{Floor};
     const std::array points{glm::vec3{0.f, 0.1f, 0.f}, glm::vec3{5.f, 3.f, 0.f}};
-    EXPECT_EQ(FindWayOut({.Planes = planes}, points, 0.1f), glm::vec3(0.f));
-    EXPECT_EQ(FindWayOut({}, points, 0.1f), glm::vec3(0.f));
+    EXPECT_EQ(FindDepenetration({.Planes = planes}, points, 0.1f), glm::vec3(0.f));
+    EXPECT_EQ(FindDepenetration({}, points, 0.1f), glm::vec3(0.f));
 }
 
 TEST(ColliderSet, TheDeepestPointSaysHowFarAllOfThemGo) {
     const std::array planes{Floor};
     const std::array points{glm::vec3{0.f, -1.f, 0.f}, glm::vec3{1.f, -0.2f, 0.f}, glm::vec3{2.f, 4.f, 0.f}};
-    EXPECT_VEC3_NEAR(FindWayOut({.Planes = planes}, points, 0.1f), glm::vec3(0.f, 1.1f, 0.f), 1e-6f);
+    EXPECT_VEC3_NEAR(FindDepenetration({.Planes = planes}, points, 0.1f), glm::vec3(0.f, 1.1f, 0.f), 1e-6f);
 }
 
-TEST(ColliderSet, TheWayOutOfOneColliderGoesOnOutOfTheNext) {
+TEST(ColliderSet, TheDepenetrationFromOneColliderGoesOnOutOfTheNext) {
     // Out of the floor, the point is in a box that stands on it, nearer to its side.
     const std::array planes{Floor};
     const std::array solids{MakeBox({0.f, 1.f, 0.f}, {0.5f, 1.f, 5.f})};
     const std::array points{glm::vec3{0.4f, -0.5f, 0.f}};
-    const auto wayOut{FindWayOut({.Planes = planes, .Solids = solids}, points, 0.2f)};
-    EXPECT_VEC3_NEAR(points[0] + wayOut, glm::vec3(0.7f, 0.2f, 0.f), 1e-5f);
+    const auto depenetration{FindDepenetration({.Planes = planes, .Solids = solids}, points, 0.2f)};
+    EXPECT_VEC3_NEAR(points[0] + depenetration, glm::vec3(0.7f, 0.2f, 0.f), 1e-5f);
 }

@@ -10,12 +10,12 @@ layout (local_size_x = GroupSize) in;
 
 const float HalfPi = 1.5707963267948966;
 
-// The part of a direction that is at right angles to the rope, or any such direction when there is none.
-vec3 CarryAlong(const vec3 normal, const vec3 tangent) {
-    const vec3 carried = normal - tangent * dot(normal, tangent);
-    const float carriedLength = length(carried);
-    if (carriedLength > 1e-3) {
-        return carried / carriedLength;
+// As TransportNormal() of ParticleSurfaces.cpp: parallel transport along the rope, by projection.
+vec3 TransportNormal(const vec3 normal, const vec3 tangent) {
+    const vec3 transported = normal - tangent * dot(normal, tangent);
+    const float transportedLength = length(transported);
+    if (transportedLength > 1e-3) {
+        return transported / transportedLength;
     }
     const vec3 axis = abs(tangent.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
     return normalize(axis - tangent * dot(axis, tangent));
@@ -44,7 +44,7 @@ void main() {
         const float alongLength = length(along);
         // Folded onto itself there: it goes on as before.
         tangent = alongLength > 0.0 ? along / alongLength : tangent;
-        normal = CarryAlong(normal, tangent);
+        normal = TransportNormal(normal, tangent);
 
         const vec3 center = FindDrawn(rope, particle);
         const vec3 outwards = normal * cos(angle) + cross(tangent, normal) * sin(angle);

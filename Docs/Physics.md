@@ -120,7 +120,7 @@ Two particles that crossed cannot be told from two that did not, so they are kep
 
 - no particle goes further than a fifth of that distance in a substep (`SelfTravelShare`): such a cloth falls and moves
   at a limited speed, which more substeps raise;
-- when the entity goes faster than that, it carries its object as a whole;
+- when the entity goes faster than that, the rest of its motion teleports the object as a whole;
 - when a collider goes faster than that, the step gets more substeps, up to `PhysicsSettings::MaxSubsteps`;
 - the fixed particles of an object that collides stay out of the colliders, even if its entity is in one.
 
@@ -178,8 +178,8 @@ The physics draws nothing. It says where the particles are, and others draw:
 
 - `ParticleMeshSystem` gives each cloth and each rope a mesh and moves its vertices: on the CPU for the simulation, with a
   compute shader (`ParticleVertexWriter`) for the effects. A rope is drawn as a tube around its particles
-  (`ParticleSurfaces`), whose rings each begin as near as they can to where the one before does: otherwise its sides would
-  turn around it;
+  (`ParticleSurfaces`), whose rings each begin as near as they can to where the one before does (parallel transport): otherwise
+  its sides would turn around it;
 - `LooseParticleSystem` lists a copy of a sphere for each loose particle in `MeshCopies`, which the renderer draws without an
   entity for each. The more particles an object has, the fewer triangles its spheres have;
 - the constraints, the particles that collide and the colliders are shown with debug lines, from what `PhysicsState`,

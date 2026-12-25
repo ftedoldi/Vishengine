@@ -54,7 +54,7 @@ concept SolvesParticles = requires(T& solver, const T& constSolver, const std::s
 
     // The steps.
     solver.SetSettings(settings);
-    solver.CarryParticles(particles, vector, rotation, vector);
+    solver.TeleportParticles(particles, vector, rotation, vector);
     solver.MoveFixedParticle(index, vector);
 };
 
@@ -203,8 +203,8 @@ void VE::SolverUtils::PrepareStep(Solver& solver, ParticleObjects& objects, cons
     solver.SetSettings(MakeSettings(settings, substeps));
 
     const auto moves{objects.FindMoves(registry, colliders, settings.Origin, substeps)};
-    for (const auto& [particles, pivot, rotation, translation] : moves.Carries) {
-        solver.CarryParticles(particles, pivot, rotation, translation);
+    for (const auto& [particles, pivot, rotation, translation] : moves.Teleports) {
+        solver.TeleportParticles(particles, pivot, rotation, translation);
     }
     for (const auto& [particle, position] : moves.Anchors) {
         solver.MoveFixedParticle(particle, position);

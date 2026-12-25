@@ -159,7 +159,7 @@ void ParticleSolver::MoveFixedParticle(const uint32_t particle, const glm::vec3 
     _fixedParticleMoves.push_back({.Particle = particle, .Start = _particles.Positions[particle], .Target = position});
 }
 
-void ParticleSolver::CarryParticles(const ParticleRange particles, const glm::vec3 pivot, const glm::quat rotation, const glm::vec3 translation) {
+void ParticleSolver::TeleportParticles(const ParticleRange particles, const glm::vec3 pivot, const glm::quat rotation, const glm::vec3 translation) {
     for (auto i{particles.First}; i < particles.First + particles.Count; ++i) {
         _particles.Positions[i] = pivot + rotation * (_particles.Positions[i] - pivot) + translation;
         _particles.Velocities[i] = rotation * _particles.Velocities[i];

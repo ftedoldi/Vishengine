@@ -138,7 +138,7 @@ How it works, its limits and its papers are in the physics document: read it bef
 - **Particles are not entities.** They are rows of flat arrays in a solver that does not know the scene. The object made of them is the entity, with a description; changing the object means replacing its description, which makes it again.
 - **The solvers are split by who owns which data**, in parts that do not know each other. What the two share is written once.
 - **The GPU contacts are not the CPU algorithm moved there**: the CPU solves one after the other, the GPU all at once, and is softer. They are tested against each other only where they must agree, and against the physics elsewhere.
-- **A cloth is kept from going through itself, because nothing unties it afterwards**: its speed is limited, what it cannot follow carries it as a whole, and its fixed particles stay out of colliders. The prices are known and accepted.
+- **A cloth is kept from going through itself, because nothing unties it afterwards**: its speed is limited, what it cannot follow teleports it as a whole, and its fixed particles stay out of colliders. The prices are known and accepted.
 - **Colliders are components that do not know the solvers.** Scenery is triangles, what moves is simple shapes. With thousands of them: one array for each kind, and culling.
 - **The physics does not draw, and who draws does not know the solvers**: resources written from scratch say where things are.
 - **Every property is tested against the physics it stands for** (a fall, a period, the momentum, the energy), not against numbers it once gave.

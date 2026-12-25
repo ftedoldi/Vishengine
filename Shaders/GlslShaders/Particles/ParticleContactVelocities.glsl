@@ -57,8 +57,8 @@ void main() {
             }
         } else {
             // More than are listed: looked for again, around it.
-            const ivec3 firstCell = CellOf(positionAndWeight.xyz - searcher.Reach);
-            const ivec3 lastCell = CellOf(positionAndWeight.xyz + searcher.Reach);
+            const ivec3 firstCell = CellOf(positionAndWeight.xyz - searcher.SearchRadius);
+            const ivec3 lastCell = CellOf(positionAndWeight.xyz + searcher.SearchRadius);
             for (int x = firstCell.x; x <= lastCell.x; ++x) {
                 for (int y = firstCell.y; y <= lastCell.y; ++y) {
                     for (int z = firstCell.z; z <= lastCell.z; ++z) {

@@ -403,22 +403,22 @@ TEST_F(GpuParticleSolverTest, ARopeWhoseEndIsMovedAroundMovesAsOnTheCpu) {
     EXPECT_LT(LargestDifference(), 1e-4f);
 }
 
-TEST_F(GpuParticleSolverTest, ParticlesThatAreCarriedMoveAsAWholeWithTheirVelocitiesAsOnTheCpu) {
+TEST_F(GpuParticleSolverTest, ParticlesThatAreTeleportedMoveAsAWholeWithTheirVelocitiesAsOnTheCpu) {
     SetSettings({.Gravity = glm::vec3{0.f}});
-    // Two ropes: the second one is carried, a quarter of a turn around Z about its fixed end and then 3 m along Z.
+    // Two ropes: the second one is teleported, a quarter of a turn around Z about its fixed end and then 3 m along Z.
     const auto turn{glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f})};
     OnBoth([&](auto& solver) {
         static_cast<void>(AddRope(solver, glm::vec3{0.f}, 4));
-        const auto carried{AddRope(solver, {0.f, 0.f, 1.f}, 4)};
-        solver.SetVelocity(carried.First + 4, {1.f, 0.f, 0.f});
+        const auto teleported{AddRope(solver, {0.f, 0.f, 1.f}, 4)};
+        solver.SetVelocity(teleported.First + 4, {1.f, 0.f, 0.f});
         solver.SetVelocity(2, {1.f, 0.f, 0.f});
-        solver.CarryParticles(carried, {0.f, 0.f, 1.f}, turn, {0.f, 0.f, 3.f});
+        solver.TeleportParticles(teleported, {0.f, 0.f, 1.f}, turn, {0.f, 0.f, 3.f});
     });
     EXPECT_VEC3_NEAR(Solver->ReadPositions()[5], glm::vec3(0.f, 0.f, 4.f), 1e-6f);
     EXPECT_LT(LargestDifference(), 1e-6f);
     EXPECT_VEC3_NEAR(Solver->ReadVelocities()[9], glm::vec3(0.f, 1.f, 0.f), 1e-6f) << "turned with it";
     EXPECT_VEC3_NEAR(Solver->ReadVelocities()[2], glm::vec3(1.f, 0.f, 0.f), 1e-6f) << "of the other rope";
-    // Its fixed end is moved from where it was carried to, and the rest follows as on the CPU.
+    // Its fixed end is moved from where it was teleported to, and the rest follows as on the CPU.
     for (int frame{1}; frame <= 30; ++frame) {
         OnBoth([&](auto& solver) {
             solver.MoveFixedParticle(5, {0.f, 0.01f * static_cast<float>(frame), 4.f});

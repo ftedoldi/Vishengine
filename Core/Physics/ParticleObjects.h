@@ -16,9 +16,9 @@
 #include <vector>
 
 /**
- * \brief A motion of a whole object at once: it turns around a point, then goes on.
+ * \brief A teleport of a whole object: it turns around a point, then goes on. It meets nothing on the way.
  */
-struct ObjectCarry {
+struct ObjectTeleport {
     ParticleRange Particles{};
 
     /**
@@ -45,9 +45,9 @@ struct AnchorMove {
  */
 struct ObjectMoves {
     /**
-     * \brief The objects that are carried as a whole, before the anchors move.
+     * \brief The objects that are teleported, before the anchors move.
      */
-    std::span<const ObjectCarry> Carries{};
+    std::span<const ObjectTeleport> Teleports{};
 
     std::span<const AnchorMove> Anchors{};
 };
@@ -121,7 +121,7 @@ private:
         float Radius{};
     };
 
-    // An object kept out of itself that has anchors: carried as a whole when its entity is too fast.
+    // An object kept out of itself that has anchors: teleported as a whole when its entity is too fast.
     struct HeldObject {
         entt::entity Entity{entt::null};
         ParticleRange Particles{};
@@ -148,7 +148,7 @@ private:
     [[nodiscard]] glm::vec3 _moveAnchors(std::span<const Anchor> anchors, const ColliderSet& colliders, const Transform& world, glm::vec3 origin);
 
     // position, rotation: of its entity now. What its particles can follow is left to the anchors.
-    void _carry(HeldObject& held, glm::vec3 position, glm::quat rotation, uint32_t substeps);
+    void _teleport(HeldObject& held, glm::vec3 position, glm::quat rotation, uint32_t substeps);
 
     // The ones of an object are one after the other.
     std::vector<Anchor> _anchors{};
@@ -163,7 +163,7 @@ private:
 
     std::vector<glm::vec3> _anchorTargets{};
 
-    std::vector<ObjectCarry> _carries{};
+    std::vector<ObjectTeleport> _teleports{};
 
     std::vector<AnchorMove> _anchorMoves{};
 };

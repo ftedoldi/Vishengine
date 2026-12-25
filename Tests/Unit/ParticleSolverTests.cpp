@@ -1197,7 +1197,7 @@ TEST(ParticleSolver, ALayerOfAnObjectThatIsKeptOutOfItselfLiesOnAnotherOne) {
     }
 }
 
-TEST(ParticleSolver, AnObjectKeptOutOfItselfThatIsCarriedHasNoMorePairsToCheck) {
+TEST(ParticleSolver, AnObjectKeptOutOfItselfThatIsTeleportedHasNoMorePairsToCheck) {
     // Only the pairs that are near when the step begins, within what the particles travel in it: in two layers that are 50 cm
     // apart, none of a particle of one and a particle of the other, however fast both are told to go. And of two of a layer, not
     // the ones next to each other, which go through each other.
@@ -1280,7 +1280,7 @@ TEST(ParticleSolver, WhatFallsAndIsKeptOutOfItselfStopsGettingFaster) {
     EXPECT_NEAR(solver.GetVelocities()[object.First].y, -VE::Particle::SelfTravelShare * 0.1f * 10.f / Step, 1e-3f);
 }
 
-TEST(ParticleSolver, ParticlesThatAreCarriedMoveAsAWholeWithTheirVelocities) {
+TEST(ParticleSolver, ParticlesThatAreTeleportedMoveAsAWholeWithTheirVelocities) {
     ParticleSolver solver{WithoutGravity()};
     const std::vector positions{glm::vec3{1.f, 0.f, 0.f}, glm::vec3{1.f, 1.f, 0.f}, glm::vec3{2.f, 0.f, 0.f}};
     const auto object{solver.AddParticles(positions, std::vector<float>{0.f, 1.f, 1.f})};
@@ -1289,7 +1289,7 @@ TEST(ParticleSolver, ParticlesThatAreCarriedMoveAsAWholeWithTheirVelocities) {
     solver.SetVelocity(other, {1.f, 0.f, 0.f});
     // A quarter of a turn around Z, about the first one, and then 3 m along Z.
     const auto turn{glm::angleAxis(glm::radians(90.f), glm::vec3{0.f, 0.f, 1.f})};
-    solver.CarryParticles(object, {1.f, 0.f, 0.f}, turn, {0.f, 0.f, 3.f});
+    solver.TeleportParticles(object, {1.f, 0.f, 0.f}, turn, {0.f, 0.f, 3.f});
     EXPECT_VEC3_NEAR(solver.GetPositions()[object.First], glm::vec3(1.f, 0.f, 3.f), 1e-6f);
     EXPECT_VEC3_NEAR(solver.GetPositions()[object.First + 1], glm::vec3(0.f, 0.f, 3.f), 1e-6f);
     EXPECT_VEC3_NEAR(solver.GetPositions()[object.First + 2], glm::vec3(1.f, 1.f, 3.f), 1e-6f);

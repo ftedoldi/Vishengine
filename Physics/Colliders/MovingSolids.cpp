@@ -14,7 +14,7 @@ using SolidTraits = VE::Kinematic::Traits<Solid>;
 
 // The axis that a solid turns around to go from a rotation to another, as long as the angle it turns by: the shorter way round.
 glm::vec3 TurnBetween(const glm::quat from, const glm::quat to) {
-    const auto turn{Math::FindTurn(from, to)};
+    const auto turn{Math::FindRelativeRotation(from, to)};
     const glm::vec3 axis{turn.x, turn.y, turn.z};
     const auto sine{glm::length(axis)};
     // No turn, or one so small that its axis is only rounding.

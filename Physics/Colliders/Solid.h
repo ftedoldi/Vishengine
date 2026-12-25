@@ -83,14 +83,14 @@ struct Solid {
 };
 
 /**
- * \brief How far a point is from the surface of a solid, and which way is out.
+ * \brief How far a point is from the surface of a solid, and the normal of the surface there.
  */
 struct SurfaceDistance {
     /**
      * \brief The direction out of the solid, from the point of its surface that is the nearest. Of length 1, in the
      *  space that the solid is in.
      */
-    glm::vec3 WayOut{};
+    glm::vec3 Normal{};
 
     /**
      * \brief How far the point is from there, in meters, negative inside.
@@ -105,20 +105,20 @@ struct SurfaceDistance {
  *  negative.
  * \param solid The solid.
  * \param point The point, in the same space as the solid.
- * \return The distance and the way out. The distance is the largest float for a mesh without triangles.
+ * \return The distance and the normal. The distance is the largest float for a mesh without triangles.
  */
 [[nodiscard]] SurfaceDistance FindSurfaceDistance(const Solid& solid, glm::vec3 point);
 
 /**
  * \brief Finds how far a particle that moved in a substep is from the surface of a solid. If it went through a mesh,
- *  the way out is the side it came from.
+ *  the normal is on the side it came from.
  * \param solid The solid, where it is now.
  * \param from Where the center of the particle was when the substep began, as seen from the solid: the motion of the
  *  solid is left out.
  * \param to Where the center of the particle is, in the same space as the solid.
  * \param radius The radius of the particle, in meters. A mesh is looked for no further than this plus the way of the
  *  particle.
- * \return The distance of the center and the way out. The distance is the largest float when a mesh is not near.
+ * \return The distance of the center and the normal. The distance is the largest float when a mesh is not near.
  */
 [[nodiscard]] SurfaceDistance FindContact(const Solid& solid, glm::vec3 from, glm::vec3 to, float radius);
 
@@ -127,6 +127,6 @@ struct SurfaceDistance {
  * \param solid The solid.
  * \return The distance, in meters, 0 for a mesh without triangles.
  */
-[[nodiscard]] float FindReach(const Solid& solid);
+[[nodiscard]] float FindBoundingRadius(const Solid& solid);
 
 #pragma endregion

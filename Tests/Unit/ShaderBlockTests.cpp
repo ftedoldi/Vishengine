@@ -150,7 +150,7 @@ INSTANTIATE_TEST_SUITE_P(
         BlockMember{"CopyInstances", "PushConstants", "FirstInstance", 24}, BlockMember{"CopyInstances", "PushConstants", "Count", 28},
         BlockMember{"CopyInstances", "PushConstants", "DrawableID", 32}, BlockMember{"CopyInstances", "PushConstants", "HiddenLayers", 36},
         BlockMember{"CopyInstances", "InstanceData", "HiddenLayers", 44},
-        // GpuStepUniforms, the moves of GpuFixedMoves, and CarryConstants (GpuParticleSolver.cpp).
+        // GpuStepUniforms, the moves of GpuFixedMoves, and TeleportConstants (GpuParticleSolver.cpp).
         BlockMember{"ParticleAnchors", "Step", "Gravity", 0}, BlockMember{"ParticleAnchors", "Step", "SubstepSeconds", 12},
         BlockMember{"ParticleAnchors", "Step", "ParticleCount", 16}, BlockMember{"ParticleAnchors", "Step", "MoveCount", 20},
         BlockMember{"ParticleAnchors", "Step", "PlaneCount", 24}, BlockMember{"ParticleAnchors", "Step", "SolidCount", 28},
@@ -161,9 +161,9 @@ INSTANTIATE_TEST_SUITE_P(
         BlockMember{"ParticleAnchors", "Step", "LargestRadius", 64}, BlockMember{"ParticleAnchors", "Step", "InverseRegionSize", 68},
         BlockMember{"ParticleAnchors", "Step", "StepSeconds", 72}, BlockMember{"ParticleAnchors", "Step", "StepSlack", 76},
         BlockMember{"ParticleAnchors", "FixedMove", "Start", 0}, BlockMember{"ParticleAnchors", "FixedMove", "Particle", 12},
-        BlockMember{"ParticleAnchors", "FixedMove", "Target", 16}, BlockMember{"ParticleCarry", "PushConstants", "Pivot", 0},
-        BlockMember{"ParticleCarry", "PushConstants", "FirstParticle", 12}, BlockMember{"ParticleCarry", "PushConstants", "Translation", 16},
-        BlockMember{"ParticleCarry", "PushConstants", "ParticleCount", 28}, BlockMember{"ParticleCarry", "PushConstants", "Rotation", 32},
+        BlockMember{"ParticleAnchors", "FixedMove", "Target", 16}, BlockMember{"ParticleTeleport", "PushConstants", "Pivot", 0},
+        BlockMember{"ParticleTeleport", "PushConstants", "FirstParticle", 12}, BlockMember{"ParticleTeleport", "PushConstants", "Translation", 16},
+        BlockMember{"ParticleTeleport", "PushConstants", "ParticleCount", 28}, BlockMember{"ParticleTeleport", "PushConstants", "Rotation", 32},
         // DistanceConstraint and SolveConstants (GpuConstraints.cpp).
         BlockMember{"ParticleConstraints", "DistanceConstraint", "First", 0}, BlockMember{"ParticleConstraints", "DistanceConstraint", "Second", 4},
         BlockMember{"ParticleConstraints", "DistanceConstraint", "RestLength", 8},

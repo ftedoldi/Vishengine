@@ -507,7 +507,7 @@ TEST_F(GpuPhysicsSystemTest, ARopeHangsFromItsEntityWhereverItGoes) {
 }
 
 TEST_F(GpuPhysicsSystemTest, TheEffectsFollowTheirEntitiesAlsoAfterStepsWithoutSubsteps) {
-    // Kept out of itself: it is carried as a whole when its entity jumps.
+    // Kept out of itself: it is teleported as a whole when its entity jumps.
     auto kept{SmallCloth};
     kept.CollidesWithItself = true;
     const auto cloth{MakeCloth(Transform{{3.f, 0.f, 0.f}}, kept)};
@@ -739,7 +739,7 @@ TEST_F(GpuPhysicsSystemTest, TheAnchorsOfAClothStopAtTheFloorThatItsEntityGoesUn
     EXPECT_LT(LargestShapeDifference(), 0.02f);
 }
 
-TEST_F(GpuPhysicsSystemTest, AClothCarriedUnderAFloorComesOutOfItWithoutFallingIntoItself) {
+TEST_F(GpuPhysicsSystemTest, AClothTeleportedUnderAFloorComesOutOfItWithoutFallingIntoItself) {
     MakeFloor();
     // As Cloth makes it by default, hanging 2.5 m over the floor: 21 by 21 particles, kept 10 cm apart.
     const auto cloth{MakeCloth(Transform{{0.f, 2.5f, 0.f}}, Cloth{})};
@@ -1157,8 +1157,8 @@ TEST_F(GpuPhysicsSystemTest, WhatStartsToBeDrawnIsDrawnBetweenTheLastTwoSteps) {
 // - its particles go no further than a fifth of how far they are kept in a substep (VE::Particle::SelfTravelShare). Alone:
 //   moved all at once 190 and 162 times, still knotted, and dragged 54 to 353 times, because its anchors still went as fast as
 //   its entity, and pulled it by its threads;
-// - what its entity does beyond a quarter of that carries it as a whole (ParticleObjects::_carry). With it: none, but put on
-//   the floor 80 and 426 times, carried under the floor and taken out of it in one substep, all of it on the same line. With the
+// - what its entity does beyond a quarter of that teleports it as a whole (ParticleObjects::_teleport). With it: none, but put on
+//   the floor 80 and 426 times, teleported under the floor and taken out of it in one substep, all of it on the same line. With the
 //   anchors left a half of what the particles may do instead of a quarter, dragged 0 to 8 times; with all of it, 1 to 11;
 // - out of a collider it is in, it comes as fast as it may go and no faster (PushOut() of ParticleColliders.glsl). With it: none.
 // And a fourth, found by the user with the gizmo: its entity taken slowly a meter under the floor and back, 237 and 231 times,

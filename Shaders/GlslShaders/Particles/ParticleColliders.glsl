@@ -141,7 +141,7 @@ bool FindClosestOnMesh(const int root, const vec3 scale, const vec3 point, const
     return isFound;
 }
 
-// Of a sphere, a box or a capsule, as FindSurfaceDistance() of Solid.cpp: the way out, and the distance from the surface,
+// Of a sphere, a box or a capsule, as FindSurfaceDistance() of Solid.cpp: the normal, and the distance from the surface,
 // negative inside.
 vec4 FindSurfaceDistance(const uint solid, const vec3 point) {
     const vec3 fromCenter = point - colliders[solid].xyz;
@@ -169,9 +169,9 @@ vec4 FindSurfaceDistance(const uint solid, const vec3 point) {
     }
     // Inside: out of the face that is the nearest.
     const int axis = beyond.x > beyond.y ? (beyond.x > beyond.z ? 0 : 2) : (beyond.y > beyond.z ? 1 : 2);
-    vec3 wayOut = vec3(0.0);
-    wayOut[axis] = local[axis] < 0.0 ? -1.0 : 1.0;
-    return vec4(Rotate(rotation, wayOut), beyond[axis]);
+    vec3 normal = vec3(0.0);
+    normal[axis] = local[axis] < 0.0 ? -1.0 : 1.0;
+    return vec4(Rotate(rotation, normal), beyond[axis]);
 }
 
 // As FindContact() of Solid.cpp: of a particle of this radius that went from `from` to `to` in a substep, as the solid saw it.
@@ -194,8 +194,8 @@ vec4 FindContact(const uint solid, const vec3 from, const vec3 to, const float r
     const vec3 away = from - onTheMesh;
     const float distanceAway = length(away);
     // It was on the surface: no side to tell, so the one its triangle faces.
-    const vec3 wayOut = distanceAway > 0.0 ? away / distanceAway : Rotate(rotation, triangleNormal);
-    return vec4(wayOut, dot(wayOut, to - onTheMesh));
+    const vec3 normal = distanceAway > 0.0 ? away / distanceAway : Rotate(rotation, triangleNormal);
+    return vec4(normal, dot(normal, to - onTheMesh));
 }
 
 // A collider pushes a particle out of it.

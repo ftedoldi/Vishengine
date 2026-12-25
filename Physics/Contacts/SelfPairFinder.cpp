@@ -18,20 +18,20 @@ void BuildSearch(const ParticleArrays& particles, const ParticleRange object, co
     std::ranges::iota(search.Particles, object.First);
     // How far they are kept, and how far the limit on their speed lets them go in the step.
     search.SelfDistance = particles.SelfDistances[object.First];
-    search.Reach = search.SelfDistance * (1.f + VE::Particle::SelfTravelShare * static_cast<float>(substeps));
-    search.Hash.Build(particles.Positions, search.Particles, search.Reach);
+    search.SearchRadius = search.SelfDistance * (1.f + VE::Particle::SelfTravelShare * static_cast<float>(substeps));
+    search.Hash.Build(particles.Positions, search.Particles, search.SearchRadius);
 }
 
 // Not two that nothing moves, nor the ones next to each other at rest: what links them holds them.
 bool MayComeTooClose(const ParticleArrays& particles, const SelfObjectSearch& object, const uint32_t first, const uint32_t second) {
     return particles.InverseMasses[first] + particles.InverseMasses[second] != 0.f &&
            glm::distance(particles.RestPositions[first], particles.RestPositions[second]) > object.SelfDistance * VE::Particle::NextToEachOther &&
-           glm::distance(particles.Positions[first], particles.Positions[second]) <= object.Reach;
+           glm::distance(particles.Positions[first], particles.Positions[second]) <= object.SearchRadius;
 }
 
 // The ones after the particle in the object, so that each pair is found once.
 void FindPartners(const ParticleArrays& particles, const SelfObjectSearch& object, const uint32_t particle, std::vector<ContactPair>& pairs) {
-    object.Hash.ForEachNear(particles.Positions[particle], object.Reach, [&](const uint32_t other) {
+    object.Hash.ForEachNear(particles.Positions[particle], object.SearchRadius, [&](const uint32_t other) {
         if (other > particle && MayComeTooClose(particles, object, particle, other)) {
             pairs.push_back({.First = particle, .Second = other, .Distance = object.SelfDistance});
         }

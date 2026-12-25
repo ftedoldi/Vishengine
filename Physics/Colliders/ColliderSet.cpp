@@ -7,19 +7,19 @@
 namespace {
 
 // Out of one collider, the points may be in another; and how far in they may be left, which is rounding.
-constexpr int WayOutRounds{4};
-constexpr float WayOutSlack{1e-6f};
+constexpr int DepenetrationRounds{4};
+constexpr float DepenetrationSlack{1e-6f};
 
-glm::vec3 FindWayOutOf(const Plane& plane, const std::span<const glm::vec3> points, const glm::vec3 moved, const float radius) {
+glm::vec3 FindDepenetrationOf(const Plane& plane, const std::span<const glm::vec3> points, const glm::vec3 moved, const float radius) {
     auto deepest{0.f};
     for (const auto point : points) {
         deepest = std::min(deepest, glm::dot(plane.Normal, point + moved) + plane.Distance - radius);
     }
-    return deepest < -WayOutSlack ? -deepest * plane.Normal : glm::vec3{0.f};
+    return deepest < -DepenetrationSlack ? -deepest * plane.Normal : glm::vec3{0.f};
 }
 
-// The way out of the point that is the deepest in it.
-glm::vec3 FindWayOutOf(const Solid& solid, const std::span<const glm::vec3> points, const glm::vec3 moved, const float radius) {
+// Of the point that is the deepest in it.
+glm::vec3 FindDepenetrationOf(const Solid& solid, const std::span<const glm::vec3> points, const glm::vec3 moved, const float radius) {
     auto deepest{0.f};
     glm::vec3 way{0.f};
     for (const auto point : points) {
@@ -29,25 +29,25 @@ glm::vec3 FindWayOutOf(const Solid& solid, const std::span<const glm::vec3> poin
             way = normal;
         }
     }
-    return deepest < -WayOutSlack ? -deepest * way : glm::vec3{0.f};
+    return deepest < -DepenetrationSlack ? -deepest * way : glm::vec3{0.f};
 }
 
 }
 
-glm::vec3 FindWayOut(const ColliderSet& colliders, const std::span<const glm::vec3> points, const float radius) {
-    glm::vec3 wayOut{0.f};
-    for (int round{0}; round < WayOutRounds; ++round) {
-        const auto before{wayOut};
+glm::vec3 FindDepenetration(const ColliderSet& colliders, const std::span<const glm::vec3> points, const float radius) {
+    glm::vec3 depenetration{0.f};
+    for (int round{0}; round < DepenetrationRounds; ++round) {
+        const auto before{depenetration};
         for (const auto& plane : colliders.Planes) {
-            wayOut += FindWayOutOf(plane, points, wayOut, radius);
+            depenetration += FindDepenetrationOf(plane, points, depenetration, radius);
         }
         for (const auto& solid : colliders.Solids) {
-            wayOut += FindWayOutOf(solid, points, wayOut, radius);
+            depenetration += FindDepenetrationOf(solid, points, depenetration, radius);
         }
         // Exact: nothing was added.
-        if (wayOut == before) {
+        if (depenetration == before) {
             break;
         }
     }
-    return wayOut;
+    return depenetration;
 }

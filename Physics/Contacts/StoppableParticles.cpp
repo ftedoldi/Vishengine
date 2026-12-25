@@ -28,7 +28,7 @@ bool ReachesASolid(const MovingParticle& particle, const MovingSolids& solids, c
     for (auto solid{0uz}; solid < solidsNow.size(); ++solid) {
         const auto closest{Math::FindDistanceBetweenSegments(particle.Position, particle.Motion, solidsNow[solid].Position,
                                                              targets[solid].Position - solidsNow[solid].Position)};
-        if (closest < FindReach(solidsNow[solid]) + particle.Radius + slack) {
+        if (closest < FindBoundingRadius(solidsNow[solid]) + particle.Radius + slack) {
             return true;
         }
     }

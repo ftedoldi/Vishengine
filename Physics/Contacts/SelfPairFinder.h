@@ -27,7 +27,7 @@ struct SelfObjectSearch {
     /**
      * \brief How far from each other two particles that may come too close in the step can be, in meters.
      */
-    float Reach{};
+    float SearchRadius{};
 };
 
 /**

@@ -63,7 +63,7 @@ void PhysicsSystem::Update(entt::registry& registry) {
 
     const auto steps{frameTime ? frameTime->FixedSteps : 0u};
     for (uint32_t step{0}; step < steps; ++step) {
-        // Before the previous positions are kept: what is carried is not seen on its way.
+        // Before the previous positions are kept: what is teleported is not seen on its way.
         VE::SolverUtils::PrepareStep(_solver, _objects, registry, settings, colliders.Targets);
         if (step + 1 == steps) {
             std::ranges::copy(_solver.GetPositions(), _previousPositions.begin());

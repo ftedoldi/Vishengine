@@ -62,7 +62,7 @@ struct Searcher {
     // See LinkRest.
     vec3 Rest;
     // How far from it the center of a particle that it touches can be.
-    float Reach;
+    float SearchRadius;
 };
 
 vec3 RestOf(const uint particle) {
@@ -80,7 +80,7 @@ Searcher MakeSearcher(const uint particle, const vec4 positionAndWeight, const f
     searcher.Crowding = uintBitsToFloat(links[first + LinkCrowding + ReadCrowding]);
     searcher.SelfDistance = uintBitsToFloat(links[first + LinkSelfDistance]);
     searcher.Rest = RestOf(particle);
-    searcher.Reach = max(radius + LargestRadius, searcher.SelfDistance);
+    searcher.SearchRadius = max(radius + LargestRadius, searcher.SelfDistance);
     return searcher;
 }
 
