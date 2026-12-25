@@ -146,4 +146,4 @@ Checks: >
   readability-use-anyofallof
 WarningsAsErrors: ''
 # The headers of the project, not the ones of the libraries.
-HeaderFilterRegex: 'Vishengine.(AssetStores|Benchmarks|Camera|Components|Coordinates|Core|DataStructures|Editor|Events|Game|Math|Physics|Platform|RenderingComponents|Resources|Shaders|Systems|Tests|Threading).'
+HeaderFilterRegex: 'Vishengine.(AssetStores|Benchmarks|Camera|Components|Coordinates|Core|DataStructures|Editor|Events|Game|Math|Physics|Platform|Rendering|Resources|Shaders|Systems|Tests|Threading).'

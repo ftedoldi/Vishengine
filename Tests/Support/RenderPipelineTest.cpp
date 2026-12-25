@@ -13,7 +13,7 @@
 #include "Core/Log.h"
 #include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Paths.h"
-#include "RenderingComponents/ViewImages.h"
+#include "Rendering/ViewImages.h"
 #include "Resources/ImageSettings.h"
 #include "Resources/ViewportSizes.h"
 #include "Support/LogTesting.h"

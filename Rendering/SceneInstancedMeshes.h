@@ -3,8 +3,8 @@
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
-#include "RenderingComponents/SceneData.h"
-#include "RenderingComponents/SceneDrawables.h"
+#include "Rendering/SceneData.h"
+#include "Rendering/SceneDrawables.h"
 #include "Resources/InstancedMeshes.h"
 
 #include <entt/entt.hpp>

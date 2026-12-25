@@ -6,7 +6,7 @@
 #include "Coordinates/Transform.h"
 #include "Debug/Components/DebugView.h"
 #include "Debug/Draw/DebugLines.h"
-#include "RenderingComponents/CullingCounts.h"
+#include "Rendering/CullingCounts.h"
 #include "Resources/FrameTime.h"
 #include "Resources/ImageSettings.h"
 #include "Support/GpuTest.h"

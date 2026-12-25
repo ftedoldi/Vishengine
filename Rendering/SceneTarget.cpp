@@ -1,7 +1,7 @@
 #include "SceneTarget.h"
 
 #include "Platform/Gpu/GpuCommands.h"
-#include "RenderingComponents/RenderFormats.h"
+#include "Rendering/RenderFormats.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 
 #include <array>

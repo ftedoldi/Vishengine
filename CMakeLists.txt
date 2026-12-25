@@ -106,7 +106,7 @@ file(GLOB_RECURSE PROJECT_HEADERS CONFIGURE_DEPENDS
         Math/*.h
         Physics/*.h
         Platform/*.h
-        RenderingComponents/*.h
+        Rendering/*.h
         Resources/*.h
         Shaders/*.h
         Systems/*.h
@@ -127,7 +127,7 @@ file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS
         Math/*.cpp
         Physics/*.cpp
         Platform/*.cpp
-        RenderingComponents/*.cpp
+        Rendering/*.cpp
         Resources/*.cpp
         Shaders/*.cpp
         Systems/*.cpp

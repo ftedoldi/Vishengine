@@ -2,7 +2,7 @@
 
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuSampler.h"
-#include "RenderingComponents/RenderContext.h"
+#include "Rendering/RenderContext.h"
 
 #include <entt/entt.hpp>
 

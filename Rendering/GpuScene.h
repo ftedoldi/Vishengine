@@ -7,12 +7,12 @@
 #include "DataStructures/Frustum.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
-#include "RenderingComponents/CullingCounts.h"
-#include "RenderingComponents/SceneInstancedMeshes.h"
-#include "RenderingComponents/SceneDrawables.h"
-#include "RenderingComponents/SceneDrawList.h"
-#include "RenderingComponents/SceneInstances.h"
-#include "RenderingComponents/SceneViews.h"
+#include "Rendering/CullingCounts.h"
+#include "Rendering/SceneInstancedMeshes.h"
+#include "Rendering/SceneDrawables.h"
+#include "Rendering/SceneDrawList.h"
+#include "Rendering/SceneInstances.h"
+#include "Rendering/SceneViews.h"
 
 #include <entt/entt.hpp>
 

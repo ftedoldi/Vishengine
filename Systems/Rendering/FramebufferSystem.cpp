@@ -2,7 +2,7 @@
 
 #include "Components/RenderingComponents.h"
 #include "Platform/Gpu/Framebuffer.h"
-#include "RenderingComponents/RenderPasses.h"
+#include "Rendering/RenderPasses.h"
 #include "Resources/ViewportSizes.h"
 
 void FramebufferSystem::Update(const entt::registry& registry, RenderContext& context) {

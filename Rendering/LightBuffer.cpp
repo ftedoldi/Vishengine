@@ -7,7 +7,7 @@
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuImage.h"
-#include "RenderingComponents/SceneLights.h"
+#include "Rendering/SceneLights.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 

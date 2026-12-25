@@ -6,8 +6,8 @@
 #include "Components/Transforms/WorldTransform.h"
 #include "DataStructures/Plane.h"
 #include "Platform/Gpu/GpuCommands.h"
-#include "RenderingComponents/HiddenLayers.h"
-#include "RenderingComponents/SceneData.h"
+#include "Rendering/HiddenLayers.h"
+#include "Rendering/SceneData.h"
 #include "Resources/InstancedMeshes.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 

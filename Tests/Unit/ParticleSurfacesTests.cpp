@@ -4,7 +4,7 @@
 #include "Support/GlmTesting.h"
 
 #include "Components/Physics/Rope.h"
-#include "RenderingComponents/ParticleSurfaces.h"
+#include "Rendering/ParticleSurfaces.h"
 #include "Shaders/GlslShaders/Particles/RopeConstants.h"
 
 #include <glm/geometric.hpp>

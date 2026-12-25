@@ -3,7 +3,7 @@
 #include "AssetStores/Handle.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "RenderingComponents/SceneTarget.h"
+#include "Rendering/SceneTarget.h"
 
 #include <map>
 

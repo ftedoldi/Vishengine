@@ -2,7 +2,7 @@
 
 #include "Editor/Panels/ConsolePanel.h"
 #include "Editor/Panels/ContentBrowserPanel.h"
-#include "RenderingComponents/FramebufferStore.h"
+#include "Rendering/FramebufferStore.h"
 #include "Editor/Panels/Debug/CullingPanel.h"
 #include "EditorState.h"
 #include "EditorViewports.h"

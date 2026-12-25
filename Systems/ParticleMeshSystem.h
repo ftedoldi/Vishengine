@@ -3,7 +3,7 @@
 #include "AssetStores/MaterialStore.h"
 #include "AssetStores/MeshStore.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "RenderingComponents/ParticleVertexWriter.h"
+#include "Rendering/ParticleVertexWriter.h"
 #include "Resources/DrawnParticles.h"
 #include "Resources/PhysicsEffectsState.h"
 

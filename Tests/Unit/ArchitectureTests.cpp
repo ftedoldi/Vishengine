@@ -35,7 +35,7 @@ TEST(Architecture, SystemsDoNotKnowTheUserInterfaceNorThePipeline) {
 
 TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
     const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Debug", "Events", "Math", "Physics", "Platform",
-                                  "RenderingComponents", "Resources", "Shaders", "Systems", "Threading"})};
+                                  "Rendering", "Resources", "Shaders", "Systems", "Threading"})};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
         file.Forbid(R"(#include "Editor/[^"]*")", "An application can do without the editor.");
@@ -46,7 +46,7 @@ TEST(Architecture, TheEngineDoesNotKnowTheEditor) {
 // The debug code reads what the game publishes; the game does not know it, and can do without it. See Docs/Rendering.md.
 TEST(Architecture, TheGameDoesNotKnowTheDebugCode) {
     const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "Platform",
-                                  "RenderingComponents", "Resources", "Shaders", "Systems", "Threading"})};
+                                  "Rendering", "Resources", "Shaders", "Systems", "Threading"})};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
         // What runs the pipeline puts the debug part in it.
@@ -59,7 +59,7 @@ TEST(Architecture, TheGameDoesNotKnowTheDebugCode) {
 
 TEST(Architecture, OnlyThePlatformSpeaksVulkan) {
     const std::string vulkanName{R"(\b(Vk[A-Z]\w*|VK_[A-Z0-9_]+|vk[A-Z]\w*)\b|#include [<"]vulkan/)"};
-    const auto engine{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "RenderingComponents",
+    const auto engine{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Events", "Math", "Physics", "Rendering",
                                    "Resources", "Shaders", "Systems", "Threading"})};
     ASSERT_FALSE(engine.empty());
     for (const auto& file : engine) {
@@ -134,7 +134,7 @@ TEST(Architecture, TheBuildMayBeAPartOfAnother) {
 
 TEST(Architecture, TheDocumentsThatTheCodeNamesAreThere) {
     const auto files{ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Debug", "Editor", "Events", "Math", "Physics",
-                                  "Platform", "RenderingComponents", "Resources", "Shaders", "Systems", "Tests", "Threading"})};
+                                  "Platform", "Rendering", "Resources", "Shaders", "Systems", "Tests", "Threading"})};
     ASSERT_FALSE(files.empty());
     // A comment may name a section too, before the document: "Several threads" in Docs/Physics.md.
     const std::regex reference{R"re((?:"([^"\n]+)"\s+in[\s*]+)?(Docs/\w+\.md))re"};
@@ -206,7 +206,7 @@ TEST(Architecture, TheSolverDoesNotKnowTheScene) {
 }
 
 TEST(Architecture, OnlyThePhysicsMakesTheBodies) {
-    const auto files{ReadFolders({"AssetStores", "Camera", "Core", "Editor", "RenderingComponents", "Systems"})};
+    const auto files{ReadFolders({"AssetStores", "Camera", "Core", "Editor", "Rendering", "Systems"})};
     for (const auto& file : files) {
         if (file.Path.stem() != "PhysicsSystem") {
             file.Forbid(R"(emplace\w*<\s*ParticleBody\s*>)", "Add a Rope (with PhysicsFactory): PhysicsSystem makes its particles, and their ParticleBody.");
@@ -230,7 +230,7 @@ TEST(Architecture, TheSimulationDoesNotKnowTheEffects) {
 }
 
 TEST(Architecture, VisibleObjectsAreOnlyMadeByTheirFactory) {
-    const auto files{ReadFolders({"AssetStores", "Camera", "Core", "Editor", "RenderingComponents", "Systems"})};
+    const auto files{ReadFolders({"AssetStores", "Camera", "Core", "Editor", "Rendering", "Systems"})};
     ASSERT_FALSE(files.empty());
     for (const auto& file : files) {
         if (file.Path.stem() != "MeshNodeFactory") {

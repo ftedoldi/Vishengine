@@ -65,7 +65,7 @@ group.
 |---|---|
 | `Systems/` | The systems: transforms, physics, drawing |
 | `Physics/` | The solvers of the particles, on the CPU and on the GPU. They do not know what an entity is |
-| `RenderingComponents/` | The scene as the GPU has it, and what the systems that draw have in common |
+| `Rendering/` | The scene as the GPU has it, and what the systems that draw have in common |
 | `Core/` | What makes and changes the scene: `Factories/`, `TransformUtils`, `ModelLoader`; `Physics/`, which ties the solvers to the entities; `Reflection/` and `Serialization/` |
 | `Camera/` | Makes the cameras |
 | `Debug/` | What only helps to look inside the engine: debug lines, culling view |

@@ -4,7 +4,7 @@
 #include "Editor/ImageTextures.h"
 #include "Editor/Panels/IPanel.h"
 #include "Platform/Gpu/Framebuffer.h"
-#include "RenderingComponents/FramebufferStore.h"
+#include "Rendering/FramebufferStore.h"
 
 #include "imgui.h"
 

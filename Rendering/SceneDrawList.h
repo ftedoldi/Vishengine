@@ -6,8 +6,8 @@
 #include "AssetStores/MeshStore.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "RenderingComponents/SceneData.h"
-#include "RenderingComponents/SceneDrawables.h"
+#include "Rendering/SceneData.h"
+#include "Rendering/SceneDrawables.h"
 
 #include <cstdint>
 #include <span>

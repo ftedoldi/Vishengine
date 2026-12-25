@@ -8,7 +8,7 @@
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Paths.h"
-#include "RenderingComponents/ParticleVertexWriter.h"
+#include "Rendering/ParticleVertexWriter.h"
 
 #include <entt/entt.hpp>
 

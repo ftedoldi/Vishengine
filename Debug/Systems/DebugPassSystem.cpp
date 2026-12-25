@@ -5,8 +5,8 @@
 #include "Debug/Rendering/CullingOverlayConstants.h"
 #include "Debug/Rendering/DebugPasses.h"
 #include "Platform/Gpu/Framebuffer.h"
-#include "RenderingComponents/CullingCounts.h"
-#include "RenderingComponents/RenderPasses.h"
+#include "Rendering/CullingCounts.h"
+#include "Rendering/RenderPasses.h"
 #include "Resources/FrameTime.h"
 
 #include <optional>

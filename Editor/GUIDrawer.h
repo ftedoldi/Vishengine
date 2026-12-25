@@ -5,7 +5,7 @@
 #include "Editor/ImageTextures.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuSwapchain.h"
-#include "RenderingComponents/FramebufferStore.h"
+#include "Rendering/FramebufferStore.h"
 
 #include "GLFW/glfw3.h"
 #include <entt/entt.hpp>

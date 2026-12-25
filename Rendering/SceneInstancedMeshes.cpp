@@ -1,7 +1,7 @@
 #include "SceneInstancedMeshes.h"
 
 #include "Platform/Gpu/GpuCommands.h"
-#include "RenderingComponents/HiddenLayers.h"
+#include "Rendering/HiddenLayers.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 
 #include <algorithm>

@@ -4,7 +4,7 @@
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuSampler.h"
-#include "RenderingComponents/FramebufferStore.h"
+#include "Rendering/FramebufferStore.h"
 
 #include <entt/entt.hpp>
 

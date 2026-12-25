@@ -12,7 +12,7 @@
 #include "Core/TransformUtils.h"
 #include "DataStructures/Box.h"
 #include "Math/Geometry.h"
-#include "RenderingComponents/ParticleSurfaces.h"
+#include "Rendering/ParticleSurfaces.h"
 #include "Shaders/GlslShaders/Particles/RopeConstants.h"
 
 #include <glm/common.hpp>

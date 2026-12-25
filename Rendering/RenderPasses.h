@@ -6,7 +6,7 @@
 #include "Coordinates/Transform.h"
 #include "DataStructures/Frustum.h"
 #include "Platform/Gpu/Framebuffer.h"
-#include "RenderingComponents/RenderContext.h"
+#include "Rendering/RenderContext.h"
 
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>

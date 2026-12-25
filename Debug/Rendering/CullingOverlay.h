@@ -3,8 +3,8 @@
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuSampler.h"
-#include "RenderingComponents/RenderContext.h"
-#include "RenderingComponents/RenderShaders.h"
+#include "Rendering/RenderContext.h"
+#include "Rendering/RenderShaders.h"
 
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>

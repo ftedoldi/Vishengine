@@ -10,7 +10,7 @@
 #include "Coordinates/Transform.h"
 #include "Core/App/RenderPipeline.h"
 #include "Platform/Paths.h"
-#include "RenderingComponents/RenderShaders.h"
+#include "Rendering/RenderShaders.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 #include "Support/GpuTest.h"
 #include "Support/RenderPipelineTest.h"

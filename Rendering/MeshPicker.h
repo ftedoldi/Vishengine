@@ -4,7 +4,7 @@
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuHostBuffer.h"
 #include "Platform/Gpu/GpuImage.h"
-#include "RenderingComponents/RenderContext.h"
+#include "Rendering/RenderContext.h"
 #include "Resources/MeshPicking.h"
 
 #include <optional>

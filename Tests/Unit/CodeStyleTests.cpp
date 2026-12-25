@@ -19,7 +19,7 @@ using SourceFiles::SourceFile;
 namespace {
 
 std::vector<SourceFile> ReadEngineAndEditor() {
-    return ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Debug", "Editor", "Events", "Math", "Physics", "Platform", "RenderingComponents",
+    return ReadFolders({"AssetStores", "Camera", "Components", "Coordinates", "Core", "DataStructures", "Debug", "Editor", "Events", "Math", "Physics", "Platform", "Rendering",
                         "Resources", "Shaders", "Systems", "Threading"});
 }
 
@@ -30,7 +30,7 @@ std::vector<SourceFile> ReadHeaders() {
 }
 
 // The folders whose plain comments are one or two lines too. The others get there when they are rewritten.
-const std::vector<std::string> ShortCommentFolders{"Platform", "RenderingComponents", "Physics/Gpu"};
+const std::vector<std::string> ShortCommentFolders{"Platform", "Rendering", "Physics/Gpu"};
 
 // What a brace that is still open belongs to.
 struct Scope {

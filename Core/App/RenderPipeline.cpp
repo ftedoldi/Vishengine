@@ -1,8 +1,8 @@
 #include "RenderPipeline.h"
 
 #include "Platform/Profiler.h"
-#include "RenderingComponents/CameraBuffer.h"
-#include "RenderingComponents/SceneTargets.h"
+#include "Rendering/CameraBuffer.h"
+#include "Rendering/SceneTargets.h"
 #include "ScopedTimer.h"
 #include "Systems/Rendering/FramebufferSystem.h"
 #include "Systems/Rendering/ShadowPassSystem.h"

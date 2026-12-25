@@ -2,7 +2,7 @@
 
 #include "AssetStores/Handle.h"
 #include "Editor/ImageTextures.h"
-#include "RenderingComponents/FramebufferStore.h"
+#include "Rendering/FramebufferStore.h"
 #include "Editor/EditorState.h"
 #include "IPanel.h"
 #include "Platform/Gpu/Framebuffer.h"

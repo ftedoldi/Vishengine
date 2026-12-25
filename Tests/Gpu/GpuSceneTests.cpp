@@ -26,7 +26,7 @@
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuPipeline.h"
 #include "Platform/Paths.h"
-#include "RenderingComponents/GpuScene.h"
+#include "Rendering/GpuScene.h"
 #include "Resources/InstancedMeshes.h"
 #include "Systems/TransformSystem.h"
 

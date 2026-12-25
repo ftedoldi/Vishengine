@@ -19,7 +19,7 @@
 
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
-#include "RenderingComponents/FramebufferStore.h"
+#include "Rendering/FramebufferStore.h"
 #include "AssetStores/MaterialStore.h"
 #include "AssetStores/MeshStore.h"
 #include "AssetStores/TextureStore.h"
@@ -36,7 +36,7 @@
 #include "Debug/Rendering/LineDrawer.h"
 #include "Debug/Rendering/ParticleLineDrawer.h"
 #include "Debug/Draw/ParticleLines.h"
-#include "RenderingComponents/RenderShaders.h"
+#include "Rendering/RenderShaders.h"
 #include "Systems/TransformSystem.h"
 
 #include <assimp/texture.h>

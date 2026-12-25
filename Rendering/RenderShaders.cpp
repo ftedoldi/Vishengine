@@ -1,7 +1,7 @@
 #include "RenderShaders.h"
 
 #include "AssetStores/MeshStore.h"
-#include "RenderingComponents/RenderFormats.h"
+#include "Rendering/RenderFormats.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 
 #include <cstddef>

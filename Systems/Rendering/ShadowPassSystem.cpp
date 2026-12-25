@@ -5,8 +5,8 @@
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "RenderingComponents/MaterialTextures.h"
-#include "RenderingComponents/RenderPasses.h"
+#include "Rendering/MaterialTextures.h"
+#include "Rendering/RenderPasses.h"
 
 void ShadowPassSystem::Update(const entt::registry& registry, RenderContext& context) {
     RenderPasses::ForEach(registry, context, RenderLayer::ShadowCasters, [&](const RenderPasses::DrawnView& drawn) {

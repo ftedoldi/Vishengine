@@ -12,7 +12,7 @@
 #include "Debug/Rendering/CullingOverlayConstants.h"
 #include "Editor/Components/EditorCameraTag.h"
 #include "Editor/UI/EditorTheme.h"
-#include "RenderingComponents/CullingCounts.h"
+#include "Rendering/CullingCounts.h"
 #include "Resources/ViewportSizes.h"
 
 #include <algorithm>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "RenderingComponents/RenderContext.h"
+#include "Rendering/RenderContext.h"
 
 #include <entt/entt.hpp>
 

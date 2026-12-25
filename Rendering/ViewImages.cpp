@@ -1,6 +1,6 @@
 #include "ViewImages.h"
 
-#include "RenderingComponents/RenderFormats.h"
+#include "Rendering/RenderFormats.h"
 
 namespace {
 

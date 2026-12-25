@@ -5,7 +5,7 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/Transform.h"
-#include "RenderingComponents/SceneLights.h"
+#include "Rendering/SceneLights.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 #include "Support/GlmTesting.h"
 

@@ -2,8 +2,8 @@
 
 #include "Debug/Systems/DebugPassSystem.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "RenderingComponents/RenderContext.h"
-#include "RenderingComponents/RenderShaders.h"
+#include "Rendering/RenderContext.h"
+#include "Rendering/RenderShaders.h"
 
 #include <entt/entt.hpp>
 

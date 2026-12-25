@@ -4,9 +4,9 @@
 #include "Debug/Rendering/LineDrawer.h"
 #include "Debug/Rendering/ParticleLineDrawer.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "RenderingComponents/RenderContext.h"
-#include "RenderingComponents/RenderPasses.h"
-#include "RenderingComponents/RenderShaders.h"
+#include "Rendering/RenderContext.h"
+#include "Rendering/RenderPasses.h"
+#include "Rendering/RenderShaders.h"
 
 #include <entt/entt.hpp>
 

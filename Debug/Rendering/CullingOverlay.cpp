@@ -2,9 +2,9 @@
 
 #include "AssetStores/MaterialAsset.h"
 #include "Platform/Gpu/GpuCommands.h"
-#include "RenderingComponents/MaterialTextures.h"
-#include "RenderingComponents/RenderFormats.h"
-#include "RenderingComponents/RenderPasses.h"
+#include "Rendering/MaterialTextures.h"
+#include "Rendering/RenderFormats.h"
+#include "Rendering/RenderPasses.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 
 #include <array>

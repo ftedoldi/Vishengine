@@ -3,7 +3,7 @@
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/Transform.h"
-#include "RenderingComponents/SceneTarget.h"
+#include "Rendering/SceneTarget.h"
 #include "Support/GpuTest.h"
 #include "Support/RenderPipelineTest.h"
 #include "Support/TempDirectory.h"

@@ -30,7 +30,7 @@
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Paths.h"
-#include "RenderingComponents/ParticleSurfaces.h"
+#include "Rendering/ParticleSurfaces.h"
 #include "Resources/DrawnParticles.h"
 #include "Resources/FrameTime.h"
 #include "Resources/PhysicsEffectsState.h"

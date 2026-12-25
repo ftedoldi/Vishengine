@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Platform/Gpu/GpuDevice.h"
-#include "RenderingComponents/MeshPicker.h"
-#include "RenderingComponents/RenderContext.h"
+#include "Rendering/MeshPicker.h"
+#include "Rendering/RenderContext.h"
 
 #include <entt/entt.hpp>
 

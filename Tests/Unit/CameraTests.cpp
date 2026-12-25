@@ -22,7 +22,7 @@
 #include "Components/Transforms/ViewTransform.h"
 #include "Debug/Components/DebugView.h"
 #include "Debug/Rendering/DebugPasses.h"
-#include "RenderingComponents/RenderPasses.h"
+#include "Rendering/RenderPasses.h"
 #include "Resources/ViewportSizes.h"
 #include "Systems/CameraProjectionSystem.h"
 #include "Systems/TransformSystem.h"

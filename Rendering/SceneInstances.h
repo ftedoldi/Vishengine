@@ -2,7 +2,7 @@
 
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "RenderingComponents/SceneData.h"
+#include "Rendering/SceneData.h"
 
 #include <entt/entt.hpp>
 

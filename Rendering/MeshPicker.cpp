@@ -5,8 +5,8 @@
 #include "DataStructures/Frustum.h"
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "RenderingComponents/MaterialTextures.h"
-#include "RenderingComponents/RenderFormats.h"
+#include "Rendering/MaterialTextures.h"
+#include "Rendering/RenderFormats.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 

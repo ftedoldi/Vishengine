@@ -3,7 +3,7 @@
 #include "Components/RenderingComponents.h"
 #include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
-#include "RenderingComponents/RenderPasses.h"
+#include "Rendering/RenderPasses.h"
 #include "Resources/ImageSettings.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 
