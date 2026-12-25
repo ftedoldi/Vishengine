@@ -3,7 +3,7 @@
 #include "AssetStores/AssetLibrary.h"
 #include "Debug/DebugPipeline.h"
 #include "Platform/Gpu/GpuDevice.h"
-#include "Platform/Gpu/GpuTimer.h"
+#include "Platform/Gpu/GpuProfiler.h"
 #include "Rendering/FramebufferStore.h"
 #include "Rendering/GpuScene.h"
 #include "Rendering/RenderContext.h"
@@ -53,5 +53,5 @@ private:
 
     MeshPickSystem _meshPickSystem;
 
-    GpuTimer _gpuTimer;
+    GpuProfiler _gpuProfiler;
 };

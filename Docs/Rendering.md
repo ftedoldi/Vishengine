@@ -150,9 +150,9 @@ reads it and draws. To see something new, publish it, then draw it from there.
 
 A view shows them only if its layers say so (`RenderLayer::DebugLines`, `RenderLayer::Culling`).
 
-The profiler (`PROFILE_SCOPE`, `GpuTimer`) measures the steps of the frame, and the editor shows its times. Turn
-vertical synchronization off when reading them: otherwise the wait for the display is counted in the first step that
-waits for the GPU.
+The profiler measures the steps of the frame, on the CPU (`PROFILE_SCOPE`) and on the GPU (`GpuProfiler`), and the editor
+shows its times. Turn vertical synchronization off when reading them: otherwise the wait for the display is counted in
+the first step that waits for the GPU.
 
 ## The GPU layer
 
@@ -169,7 +169,7 @@ classes of this folder.
 | `Framebuffer` | The images that a view is drawn on |
 | `GpuSwapchain` | The images of the window |
 | `GpuReadRequest` | Reads a buffer back some frames later, without waiting |
-| `GpuTimer` | Measures how long the GPU takes |
+| `GpuProfiler`, `GpuTimer` | Measure how long the GPU takes for each part of a frame |
 
 What the layer does for who uses it:
 

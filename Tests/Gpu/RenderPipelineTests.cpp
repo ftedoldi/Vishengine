@@ -554,8 +554,17 @@ TEST_F(RenderPipelineTest, GpuTimingsAreRecorded) {
         Device().FlushAndWait();
     }
     const auto& entries{Profiler::GetEntries()};
+    float sum{0.f};
+    for (const std::string_view pass : {"Shadow pass (GPU)", "Depth prepass (GPU)", "Scene pass (GPU)", "Tone mapping (GPU)", "Debug pass (GPU)"}) {
+        const auto entry{std::ranges::find(entries, pass, &ProfilerEntry::Name)};
+        ASSERT_NE(entry, entries.end()) << pass;
+        sum += entry->LastMilliseconds;
+    }
     // A string_view: C++26 no longer compares arrays, and a string literal is one.
-    EXPECT_TRUE(std::ranges::contains(entries, std::string_view{"Renderer (GPU)"}, &ProfilerEntry::Name));
+    const auto all{std::ranges::find(entries, std::string_view{"Renderer (GPU)"}, &ProfilerEntry::Name)};
+    ASSERT_NE(all, entries.end());
+    EXPECT_GT(sum, 0.f);
+    EXPECT_LE(sum, all->LastMilliseconds * 1.01f) << "the passes are inside it";
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
