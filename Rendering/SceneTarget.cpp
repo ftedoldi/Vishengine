@@ -2,6 +2,7 @@
 
 #include "Platform/Gpu/GpuCommands.h"
 #include "Rendering/RenderFormats.h"
+#include "Shaders/GlslShaders/Common/DepthRange.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 
 #include <array>
@@ -48,7 +49,7 @@ void SceneTarget::BindPrepass() const {
     auto& commands{_device.GetCommands()};
     const std::array normals{&GetNormal()};
     commands.SetRenderTarget(normals, &GetDepth());
-    commands.ClearRenderTarget({.Color = glm::vec4{0.f}, .Depth = 1.f});
+    commands.ClearRenderTarget({.Color = glm::vec4{0.f}, .Depth = VE::DepthRange::FarthestDepth});
 }
 
 void SceneTarget::BindColor() const {

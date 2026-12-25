@@ -3,6 +3,7 @@
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuImage.h"
 #include "Platform/Gpu/VulkanTypes.h"
+#include "Shaders/GlslShaders/Common/DepthRange.h"
 
 #include <vulkan/vulkan.h>
 
@@ -43,7 +44,7 @@ void GpuPlaceholders::Fill(const VkCommandBuffer commandBuffer, GpuImageLayouts&
     layouts.Transition(commandBuffer, color, VE::Vulkan::ReadLayoutOf(color.Format));
 
     const GpuImageRef& depth{_depth.Ref.Image};
-    constexpr VkClearDepthStencilValue farDepth{.depth = 1.f, .stencil = 0};
+    constexpr VkClearDepthStencilValue farDepth{.depth = VE::DepthRange::FarthestDepth, .stencil = 0};
     const VkImageSubresourceRange depthRange{WholeOf(depth)};
     layouts.Transition(commandBuffer, depth, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     vkCmdClearDepthStencilImage(commandBuffer, depth.Handle, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &farDepth, 1, &depthRange);

@@ -3,6 +3,7 @@
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuConstants.h"
 #include "Platform/Gpu/GpuRenderTarget.h"
+#include "Shaders/GlslShaders/Common/DepthRange.h"
 
 #include <algorithm>
 #include <array>
@@ -35,7 +36,7 @@ void Framebuffer::Bind() const {
         clear.Color = _spec.ClearColor;
     }
     if (_spec.DepthFormat) {
-        clear.Depth = 1.f;
+        clear.Depth = VE::DepthRange::FarthestDepth;
     }
     _device.GetCommands().ClearRenderTarget(clear);
 }

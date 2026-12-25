@@ -59,12 +59,12 @@ ShadowMaps FindShadowMaps(const entt::registry& registry, const FramebufferStore
 LightBuffer::LightBuffer(GpuDevice& device)
     : _device{device},
       // The depth is compared when it is sampled, and the result filtered over 2x2 texels (free PCF). Outside the maps everything is lit: the
-      // border is the far plane.
+      // border has the farthest depth.
       _shadowMapSampler{device.GetSampler({.MinFilter = TextureFilter::Linear,
                                            .MagFilter = TextureFilter::Linear,
                                            .WrapU = TextureWrap::ClampToBorder,
                                            .WrapV = TextureWrap::ClampToBorder,
-                                           .Border = TextureBorder::OpaqueWhite,
+                                           .Border = TextureBorder::OpaqueBlack,
                                            .Compare = true})},
       _buffer{device, GpuBufferUsage::Uniform, sizeof(VE::Scene::LightsData)} {}
 

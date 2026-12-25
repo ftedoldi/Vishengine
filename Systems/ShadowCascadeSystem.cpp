@@ -6,11 +6,12 @@
 #include "Components/Projections.h"
 #include "Components/Transforms/ViewTransform.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/ProjectionUtils.h"
 #include "Coordinates/Transform.h"
+#include "Shaders/GlslShaders/Common/DepthRange.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 
 #include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -46,7 +47,7 @@ ViewCorner FindCorner(const glm::mat4& projection) {
         const auto point{inverse * glm::vec4{1.f, 1.f, depth, 1.f}};
         return glm::vec3{point} / point.w;
     }};
-    return {.Near = unproject(0.f), .Far = unproject(1.f)};
+    return {.Near = unproject(VE::DepthRange::NearestDepth), .Far = unproject(VE::DepthRange::FarthestDepth)};
 }
 
 // Where a part of the view ends, as a distance from the camera. The one before the first ends where the view begins.
@@ -109,6 +110,6 @@ void ShadowCascadeSystem::Update(entt::registry& registry) {
         // From further towards the light, for what casts its shadow into the view from out of it.
         const auto backDistance{radius + light.ShadowRange};
         viewTransform.Value = Transform{center + rotation * glm::vec3{0.f, 0.f, backDistance}, rotation}.InvertWithoutScale();
-        projection.Matrix = glm::ortho(-radius, radius, -radius, radius, 0.f, backDistance + radius);
+        projection.Matrix = ProjectionUtils::MakeOrthographic(-radius, radius, -radius, radius, 0.f, backDistance + radius);
     });
 }

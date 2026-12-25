@@ -11,6 +11,7 @@
 #include "Core/App/RenderPipeline.h"
 #include "Platform/Paths.h"
 #include "Rendering/PipelineSet.h"
+#include "Shaders/GlslShaders/Common/DepthRange.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 #include "Support/GpuTest.h"
 #include "Support/RenderPipelineTest.h"
@@ -158,7 +159,7 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
     EXPECT_EQ(everythingRenderer.GetGpuScene().ReadVisibleEntities(0).size(), 3000u);
     const auto image{ReadPixels(Framebuffers.Get(MainView)->GetColorImage())};
     const auto shadowMap{readShadowMap()};
-    ASSERT_GT(std::ranges::count_if(shadowMap, [](const float depth) { return depth < 1.f; }), 10000) << "the test needs something in the shadow map";
+    ASSERT_GT(std::ranges::count_if(shadowMap, [](const float depth) { return depth != VE::DepthRange::FarthestDepth; }), 10000) << "the test needs something in the shadow map";
 
     std::size_t differentTexels{0};
     for (std::size_t i{0}; i < shadowMap.size(); ++i) {

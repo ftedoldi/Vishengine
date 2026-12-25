@@ -7,7 +7,7 @@
  */
 struct Projection {
     /**
-     * \brief From the space of the entity to clip space, whose depth goes from 0 to 1.
+     * \brief From the space of the entity to clip space, whose depth goes as VE::DepthRange says.
      */
     glm::mat4 Matrix{};
 };

@@ -54,6 +54,16 @@ model file sets it in the `extras` of a glTF node: `{"HiddenInLayers": "ShadowCa
 - One directional light casts shadows: the first of the scene, or another one when that goes. It shines also when there are
   too many lights.
 
+### Depth
+
+The *depth* of a pixel says how far what is there is, for the GPU to know what hides what. It is not a distance: a perspective
+makes it `near / distance`, and it is **reversed**, 1 for the nearest and 0 for the farthest. A float is finer near 0, where
+the far distances would otherwise all be squeezed together near 1: this way a millimeter is still a difference at the other end
+of a city.
+
+Every projection is made by `ProjectionUtils`, and the two ends have a name for C++ and for the shaders in
+`Common/DepthRange.h`. What reads depths uses those names: the nearer of two is the **larger**.
+
 ### The depths first
 
 What is opaque or masked is drawn twice. The **depth prepass** (`DepthPrepassSystem`) writes only how far each surface is and
@@ -191,8 +201,8 @@ Reading from the GPU makes the CPU wait for it (`GpuBuffer::Read`). For what is 
 knowing before writing Vulkan code there: `VulkanHandles.h`, whose `Unique` owns a handle and destroys it, and
 `VulkanCalls.h`, which makes an object and checks that it worked.
 
-**Coordinates.** In the space of a camera y goes up and the depth goes from 0 to 1. Images are stored from their top
-row.
+**Coordinates.** In clip space y goes up and the depth goes from 0 to 1, where 1 is the nearest. Images are stored from their
+top row.
 
 **What the GPU must have**: Vulkan 1.3 with dynamic rendering, synchronization2 and timeline semaphores, push
 descriptors, and indirect draws with several commands. `VulkanDevice.cpp` has the list, and picks the GPU.
@@ -243,6 +253,7 @@ give its resources a number in `Bindings.h`, and make its pipeline (`PipelineSet
   the transparency, and its weight (equation 8).
 - M. Pettineo, [*A Sampling of Shadow Techniques*](https://therealmjp.github.io/posts/shadow-maps/), 2013, and its sample:
   cascades that do not tremble, moving the point along the normal.
+- N. Reed, [*Depth Precision Visualized*](https://www.reedbeta.com/blog/depth-precision-visualized/), 2015: the reversed depth.
 - I. Castaño, [*Shadow Mapping Summary*](https://www.ludicon.com/castano/blog/articles/shadow-mapping-summary-part-1/), 2013:
   the filter.
 - Khronos Group, [*PBR Neutral Tone Mapper*](https://github.com/KhronosGroup/ToneMapping), 2024: the curve. Its offset in

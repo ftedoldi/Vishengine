@@ -1,6 +1,7 @@
 // How much of the light that casts the shadows reaches a point. Included after Lights.glsl. See "Shadows" in Docs/Rendering.md.
 
 #include "../Common/Bindings.h"
+#include "../Common/DepthRange.h"
 #include "../Common/SceneConstants.h"
 
 // Each compares the depths when it is read, and gives how lit the point is.
@@ -65,7 +66,7 @@ float FindLit(const vec3 position, const vec3 normal, const vec3 toLight) {
         const vec3 place = (ShadowMatrices[cascade] * vec4(position + offset, 1.0)).xyz;
         const vec2 fromCenter = abs(place.xy * 2.0 - 1.0);
         const float toBorder = 1.0 - max(fromCenter.x, fromCenter.y);
-        if (toBorder <= 0.0 || place.z >= 1.0) {
+        if (toBorder <= 0.0 || place.z <= FarthestDepth) {
             continue;
         }
         const float share = remaining * smoothstep(0.0, ShadowFade, toBorder);

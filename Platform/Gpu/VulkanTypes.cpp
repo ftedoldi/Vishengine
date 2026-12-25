@@ -128,7 +128,7 @@ VkPrimitiveTopology ToVulkan(const GpuTopology topology) {
 }
 
 VkCompareOp ToVulkan(const GpuDepthTest test) {
-    return test == GpuDepthTest::Equal ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS;
+    return test == GpuDepthTest::Equal ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_GREATER;
 }
 
 #pragma endregion

@@ -4,12 +4,14 @@
 #include "AssetStores/MeshAsset.h"
 #include "Components/Material.h"
 #include "Components/Mesh.h"
+#include "Coordinates/ProjectionUtils.h"
 #include "Coordinates/Transform.h"
 #include "Core/Log.h"
 #include "Physics/Constraints/DistanceConstraint.h"
 #include "Platform/Gpu/GpuFormat.h"
 #include "Platform/Gpu/GpuImage.h"
 #include "Platform/Gpu/GpuSampler.h"
+#include "Shaders/GlslShaders/Common/DepthRange.h"
 #include "Support/GlmTesting.h"
 #include "Support/GpuTest.h"
 #include "Support/LogTesting.h"
@@ -110,7 +112,7 @@ TEST_F(FramebufferTest, BindClearsTheDepth) {
     spec.DepthFormat = GpuFormat::Depth32;
     const Framebuffer framebuffer{Device(), spec};
     framebuffer.Bind();
-    EXPECT_THAT(ReadDepths(framebuffer.GetDepthImage()), testing::Each(1.f));
+    EXPECT_THAT(ReadDepths(framebuffer.GetDepthImage()), testing::Each(VE::DepthRange::FarthestDepth));
 }
 
 TEST_F(FramebufferTest, DepthOnlyFramebuffersCanBeBound) {
@@ -822,7 +824,7 @@ protected:
     }
 
     [[nodiscard]] LineBatch BeginBatch(const glm::vec3 color = {0.f, 1.f, 0.f}) const {
-        return Lines->BeginBatch(Camera.InvertWithoutScale(), glm::perspective(glm::radians(90.f), 1.f, 0.1f, 100.f), color);
+        return Lines->BeginBatch(Camera.InvertWithoutScale(), ProjectionUtils::MakePerspective(glm::radians(90.f), 1.f, 0.1f, 100.f), color);
     }
 
     [[nodiscard]] PixelImage Image() const { return ReadPixels(Target->GetColorImage()); }
@@ -899,7 +901,7 @@ protected:
                 .ParticleColor = {0.f, 1.f, 0.f}};
     }
 
-    void Draw(const ParticleLines& lines) const { Drawer->Draw(lines, Camera.InvertWithoutScale(), glm::perspective(glm::radians(90.f), 1.f, 0.1f, 100.f)); }
+    void Draw(const ParticleLines& lines) const { Drawer->Draw(lines, Camera.InvertWithoutScale(), ProjectionUtils::MakePerspective(glm::radians(90.f), 1.f, 0.1f, 100.f)); }
 
     [[nodiscard]] int Count(const Pixel& color) const {
         return Image().Count([&](const Pixel& pixel) { return pixel == color; });

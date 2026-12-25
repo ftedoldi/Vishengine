@@ -7,6 +7,7 @@
 #include "Platform/Gpu/GpuRenderTarget.h"
 #include "Platform/Gpu/GpuSampler.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
+#include "Shaders/GlslShaders/Common/DepthRange.h"
 #include "Support/GpuTest.h"
 
 #include <array>
@@ -33,14 +34,14 @@ constexpr GpuImageSpec DepthSpec{.Width = Size, .Height = Size, .Format = GpuFor
                                  .Usage = GpuImageUsage::DepthAttachment | GpuImageUsage::Sampled};
 
 GpuClear ClearTo(const float red, const float green, const float blue, const float alpha) {
-    return {.Color = glm::vec4{red, green, blue, alpha}, .Depth = 1.f};
+    return {.Color = glm::vec4{red, green, blue, alpha}, .Depth = VE::DepthRange::FarthestDepth};
 }
 
 }
 
 class GpuDrawTest : public GpuTest {
 protected:
-    [[nodiscard]] static GpuPipeline SolidPipeline(const bool hasDepth = false, const GpuDepthTest depthTest = GpuDepthTest::Less) {
+    [[nodiscard]] static GpuPipeline SolidPipeline(const bool hasDepth = false, const GpuDepthTest depthTest = GpuDepthTest::Greater) {
         return GpuPipeline::Graphics(Device(), ShaderFile("Fullscreen.vert.spv"), ShaderFile("SolidColor.frag.spv"),
                                      {.ColorFormats = {ColorFormat}, .DepthFormat = hasDepth ? std::optional{GpuFormat::Depth32} : std::nullopt, .DepthTest = depthTest});
     }
@@ -95,7 +96,7 @@ TEST_F(GpuDrawTest, AClearAfterAnotherAddsToIt) {
         EXPECT_EQ(texel, (Texel{0, 0, 255, 255}));
     }
     for (const float texel : ReadDepths(depth)) {
-        EXPECT_EQ(texel, 1.f);
+        EXPECT_EQ(texel, VE::DepthRange::FarthestDepth);
     }
 }
 
@@ -138,8 +139,8 @@ TEST_F(GpuDrawTest, TheDepthTestKeepsTheNearest) {
         Target(image, &depth);
         commands.ClearRenderTarget(ClearTo(0.f, 0.f, 0.f, 1.f));
         commands.Use(pipeline);
-        constexpr DrawConstants near{.Color = {0.f, 1.f, 0.f, 1.f}, .Depth = 0.25f};
-        constexpr DrawConstants far{.Color = {1.f, 0.f, 0.f, 1.f}, .Depth = 0.75f};
+        constexpr DrawConstants near{.Color = {0.f, 1.f, 0.f, 1.f}, .Depth = 0.75f};
+        constexpr DrawConstants far{.Color = {1.f, 0.f, 0.f, 1.f}, .Depth = 0.25f};
         commands.SetPushConstants(isNearFirst ? near : far);
         commands.Draw(3);
         commands.SetPushConstants(isNearFirst ? far : near);

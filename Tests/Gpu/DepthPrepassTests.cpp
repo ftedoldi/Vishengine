@@ -94,6 +94,18 @@ TEST_F(DepthPrepassTest, WhatIsCutOutShowsASurfaceOfTheSameDepth) {
     EXPECT_EQ(Render().Center(), (Pixel{255, 0, 0, 255}));
 }
 
+TEST_F(RenderPipelineTest, FarAwayTheNearerOfTwoWallsIsSeen) {
+    AddAmbientLight();
+    // The farther one is drawn last: it would be seen if they had the same depth.
+    for (const float distance : {10.f, 50.f, 95.f}) {
+        const auto near{AddQuad(Red, {0.f, 0.f, -distance}, distance)};
+        const auto far{AddQuad(Green, {0.f, 0.f, -distance - 0.001f}, distance)};
+        EXPECT_EQ(Render().Center(), (Pixel{255, 0, 0, 255})) << distance;
+        Registry.destroy(near);
+        Registry.destroy(far);
+    }
+}
+
 TEST_F(DepthPrepassTest, TheInstancesWithoutAnEntityAreLitToo) {
     AddWall(20.f);
     const auto sphere{MakeDrawable(MeshShapes::MakeSphere(1.f, 16, 8), Green)};

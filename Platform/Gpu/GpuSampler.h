@@ -46,8 +46,8 @@ struct GpuSamplerDesc {
     TextureBorder Border{TextureBorder::OpaqueBlack};
 
     /**
-     * \brief Whether reading compares: the shader gives a depth, and gets whether it is less than or equal to the one
-     *  in the image (sampler2DShadow).
+     * \brief Whether reading compares: the shader gives a depth, and gets whether it is as near as the one in the
+     *  image, or nearer (sampler2DShadow).
      */
     bool Compare{false};
 

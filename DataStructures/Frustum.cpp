@@ -23,8 +23,8 @@ Frustum FromMatrix(const glm::mat4& viewProjectionMatrix) {
         ExtractPlane(r3 - r0),  // right
         ExtractPlane(r1 + r3),  // bottom
         ExtractPlane(r3 - r1),  // top
-        ExtractPlane(r2),       // near: z from 0 to 1 in clip space
-        ExtractPlane(r3 - r2),  // far
+        ExtractPlane(r3 - r2),  // near: its depth is 1 in clip space
+        ExtractPlane(r2),       // far: its depth is 0
     }};
 }
 

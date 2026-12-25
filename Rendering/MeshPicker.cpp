@@ -7,6 +7,7 @@
 #include "Platform/Gpu/GpuDevice.h"
 #include "Rendering/MaterialTextures.h"
 #include "Rendering/RenderFormats.h"
+#include "Shaders/GlslShaders/Common/DepthRange.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -47,7 +48,7 @@ std::optional<RaycastHit> MeshPicker::Pick(RenderContext& context, const PickReq
     const std::array colors{&_identifierImage};
     commands.SetRenderTarget(colors, &_depthImage);
     // 0 means nothing.
-    commands.ClearRenderTarget({.Color = glm::vec4{0.f}, .Depth = 1.f});
+    commands.ClearRenderTarget({.Color = glm::vec4{0.f}, .Depth = VE::DepthRange::FarthestDepth});
 
     commands.Use(context.Pipelines.Picking);
     context.Camera.Set(viewTransform, pixelProjectionMatrix);

@@ -7,6 +7,7 @@
 #include "Components/Transforms/RelativeTransform.h"
 #include "Components/Transforms/TransformDirtyFlag.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Coordinates/ProjectionUtils.h"
 #include "Coordinates/Transform.h"
 #include "Core/Log.h"
 #include "DataStructures/Box.h"
@@ -352,7 +353,7 @@ TEST_F(GpuSceneTest, CullingMatchesTheCpu) {
     for (int i{0}; i < 30; ++i) {
         const glm::vec3 eye{unit(random) * 50.f, unit(random) * 50.f, unit(random) * 50.f};
         const auto view{glm::lookAt(eye, eye + glm::normalize(glm::vec3{unit(random), unit(random) * 0.8f, unit(random) + 1.2f}), glm::vec3{0.f, 1.f, 0.f})};
-        const auto projection{i % 2 == 0 ? glm::perspective(glm::radians(60.f), 1.6f, 0.1f, 120.f) : glm::ortho(-30.f, 30.f, -20.f, 20.f, 1.f, 100.f)};
+        const auto projection{i % 2 == 0 ? ProjectionUtils::MakePerspective(glm::radians(60.f), 1.6f, 0.1f, 120.f) : ProjectionUtils::MakeOrthographic(-30.f, 30.f, -20.f, 20.f, 1.f, 100.f)};
         const auto frustum{FrustumUtils::FromMatrix(projection * view)};
 
         const auto visible{Visible(frustum)};

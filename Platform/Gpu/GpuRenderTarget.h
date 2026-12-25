@@ -23,7 +23,7 @@ struct GpuClear {
     std::optional<glm::vec4> Color{};
 
     /**
-     * \brief The depth, from 0 for the nearest to 1 for the farthest.
+     * \brief The depth, as VE::DepthRange says.
      */
     std::optional<float> Depth{};
 };

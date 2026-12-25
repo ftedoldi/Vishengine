@@ -1,5 +1,6 @@
 #version 460 core
 #include "../Common/Bindings.h"
+#include "../Common/DepthRange.h"
 #include "../Common/SceneConstants.h"
 
 // The depths of the scene, one for each pixel: of the nearest sample, so that what is drawn over the image does not show at the edges of what
@@ -8,9 +9,9 @@
 layout (binding = ViewDepthBinding) uniform sampler2DMS SceneDepth;
 
 void main() {
-    float nearest = 1.0;
+    float nearest = FarthestDepth;
     for (int i = 0; i < int(SampleCount); ++i) {
-        nearest = min(nearest, texelFetch(SceneDepth, ivec2(gl_FragCoord.xy), i).r);
+        nearest = max(nearest, texelFetch(SceneDepth, ivec2(gl_FragCoord.xy), i).r);
     }
     gl_FragDepth = nearest;
 }

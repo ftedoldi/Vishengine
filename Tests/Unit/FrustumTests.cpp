@@ -1,3 +1,4 @@
+#include "Coordinates/ProjectionUtils.h"
 #include "DataStructures/Box.h"
 #include "DataStructures/Plane.h"
 #include "Support/GlmTesting.h"
@@ -98,7 +99,7 @@ TEST(Frustum, DefaultFrustumRejectsNothing) {
 TEST(Frustum, FromAnOrthographicMatrix) {
     // A box: 10 x 6 wide, from 1 to 20 units in front of (100, 0, 0).
     constexpr auto view{glm::translate(glm::mat4{1.f}, glm::vec3{-100.f, 0.f, 0.f})};
-    const auto frustum{FrustumUtils::FromMatrix(glm::ortho(-5.f, 5.f, -3.f, 3.f, 1.f, 20.f) * view)};
+    const auto frustum{FrustumUtils::FromMatrix(ProjectionUtils::MakeOrthographic(-5.f, 5.f, -3.f, 3.f, 1.f, 20.f) * view)};
     const Box volume{{95.f, -3.f, -20.f}, {105.f, 3.f, -1.f}};
     std::mt19937 random{77};
     std::uniform_real_distribution<float> x{85.f, 115.f};
@@ -116,7 +117,7 @@ TEST(Frustum, FromAnOrthographicMatrix) {
 }
 
 TEST(Frustum, FromAPerspectiveMatrix) {
-    const auto frustum{FrustumUtils::FromMatrix(glm::perspective(glm::radians(90.f), 2.f, 1.f, 100.f))};
+    const auto frustum{FrustumUtils::FromMatrix(ProjectionUtils::MakePerspective(glm::radians(90.f), 2.f, 1.f, 100.f))};
     // At distance 10 the view spans [-20, 20] x [-10, 10].
     EXPECT_TRUE(FrustumUtils::IntersectsFrustum(BoxAt({19.f, 0.f, -10.f}, 0.1f), frustum));
     EXPECT_FALSE(FrustumUtils::IntersectsFrustum(BoxAt({21.f, 0.f, -10.f}, 0.1f), frustum));

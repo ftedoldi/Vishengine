@@ -26,8 +26,8 @@ enum class Intersection { Outside, Partial, Inside };
 
 /**
  * \brief Finds the frustum of a view.
- * \param viewProjectionMatrix The matrix of the view, perspective or orthographic, to a clip space whose depth goes
- *  from 0 to 1.
+ * \param viewProjectionMatrix The matrix of the view, perspective or orthographic, to a clip space whose depth goes as
+ *  VE::DepthRange says.
  * \return The frustum, in the space that the matrix transforms from.
  */
 Frustum FromMatrix(const glm::mat4& viewProjectionMatrix);

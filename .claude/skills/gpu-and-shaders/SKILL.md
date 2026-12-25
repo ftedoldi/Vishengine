@@ -44,7 +44,7 @@ This is a record of decisions and of their reasons. It names nothing of our code
 
 ## Conventions
 
-- Depth goes from 0 to 1 and y is up. Images are stored from their top row, so nothing is flipped when it is read or shown.
+- Depth goes from 0 to 1, reversed: 1 is the nearest, so that floats tell apart what is far. Everywhere, shadow maps too, with one place that makes projections and one name for each end. y is up. Images are stored from their top row, so nothing is flipped when it is read or shown.
 - What the GPU must be able to do is checked at the start, with a clear message, not discovered at the first draw.
 - The instances are culled on the GPU and drawn indirectly, one call for each batch: the CPU does not decide object by object.
 - One pipeline does for one-sided and two-sided surfaces; which side is culled is dynamic.

@@ -42,7 +42,7 @@ struct VE_COMPONENT(.Category = VE::Reflection::ComponentCategory::Camera) Camer
      * \brief Finds how the camera projects what it sees.
      * \param aspectRatio The width of the view divided by its height, more than 0. An orthographic camera does not use
      *  it.
-     * \return The matrix from the space of the camera to clip space, whose depth goes from 0 to 1.
+     * \return The matrix from the space of the camera to clip space, whose depth goes as VE::DepthRange says.
      */
     [[nodiscard]] glm::mat4 GetProjectionMatrix(float aspectRatio) const;
 };

@@ -20,7 +20,7 @@ VE::Vulkan::Unique<VkSampler> MakeSampler(const VkDevice device, const GpuSample
         .addressModeV = ToVulkan(description.WrapV),
         .addressModeW = ToVulkan(description.WrapV),
         .compareEnable = description.Compare ? VK_TRUE : VK_FALSE,
-        .compareOp = VK_COMPARE_OP_LESS_OR_EQUAL,
+        .compareOp = VK_COMPARE_OP_GREATER_OR_EQUAL,
         .minLod = 0.f,
         .maxLod = description.UsesMipmaps ? VK_LOD_CLAMP_NONE : 0.f,
         .borderColor = ToVulkan(description.Border),

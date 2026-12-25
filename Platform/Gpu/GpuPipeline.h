@@ -53,9 +53,9 @@ enum class GpuBlending : uint8_t {
  */
 enum class GpuDepthTest : uint8_t {
     /**
-     * \brief The nearer ones.
+     * \brief The nearer ones: see VE::DepthRange.
      */
-    Less,
+    Greater,
 
     /**
      * \brief The same ones: for surfaces whose depths were drawn before.
@@ -96,7 +96,7 @@ struct GpuGraphicsState {
     /**
      * \brief What is drawn of what has an image of depths.
      */
-    GpuDepthTest DepthTest{GpuDepthTest::Less};
+    GpuDepthTest DepthTest{GpuDepthTest::Greater};
 
     /**
      * \brief What becomes of the colors that are there already, in every image of colors.
