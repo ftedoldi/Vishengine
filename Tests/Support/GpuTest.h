@@ -167,4 +167,12 @@ protected:
      * \return The depths.
      */
     [[nodiscard]] static std::vector<float> ReadDepths(const GpuImage& image);
+
+    /**
+     * \brief Reads a level of an image with one float in each texel, row after row from the first. It waits for the GPU.
+     * \param image The image to read.
+     * \param level The level, 0 for the largest one.
+     * \return The numbers.
+     */
+    [[nodiscard]] static std::vector<float> ReadLevel(const GpuImage& image, uint32_t level);
 };

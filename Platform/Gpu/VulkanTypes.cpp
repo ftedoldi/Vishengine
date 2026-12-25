@@ -27,6 +27,8 @@ VkDescriptorType DescriptorTypeOf(const uint32_t binding) {
         case GpuBindingKind::Sampler:
         case GpuBindingKind::DepthSampler:
             return VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        case GpuBindingKind::StorageImage:
+            return VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     }
     std::unreachable();
 }
@@ -63,6 +65,8 @@ VkFormat ToVulkan(const GpuFormat format) {
             return VK_FORMAT_R16G16B16A16_SFLOAT;
         case GpuFormat::R16Float:
             return VK_FORMAT_R16_SFLOAT;
+        case GpuFormat::R32Float:
+            return VK_FORMAT_R32_SFLOAT;
         case GpuFormat::R32UInt:
             return VK_FORMAT_R32_UINT;
         case GpuFormat::Depth32:
@@ -76,6 +80,7 @@ VkImageUsageFlags ToVulkan(const GpuImageUsage usage) {
     flags |= HasAny(usage, GpuImageUsage::Sampled) ? VK_IMAGE_USAGE_SAMPLED_BIT : 0;
     flags |= HasAny(usage, GpuImageUsage::ColorAttachment) ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0;
     flags |= HasAny(usage, GpuImageUsage::DepthAttachment) ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : 0;
+    flags |= HasAny(usage, GpuImageUsage::Storage) ? VK_IMAGE_USAGE_STORAGE_BIT : 0;
     return flags;
 }
 
@@ -83,7 +88,11 @@ VkImageAspectFlags AspectOf(const GpuFormat format) {
     return VE::Formats::IsDepth(format) ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
 }
 
-VkImageLayout ReadLayoutOf(const GpuFormat format) {
+VkImageLayout ReadLayoutOf(const GpuFormat format, const GpuImageUsage usage) {
+    // A level can be written while another is read: they all have the layout that does for both.
+    if (HasAny(usage, GpuImageUsage::Storage)) {
+        return VK_IMAGE_LAYOUT_GENERAL;
+    }
     return VE::Formats::IsDepth(format) ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
 

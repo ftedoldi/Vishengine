@@ -137,13 +137,14 @@ void Invalidate(const AllocatedBuffer& buffer, std::size_t offset, std::size_t b
 [[nodiscard]] UniqueImage MakeImage(VmaAllocator allocator, const GpuImageSpec& spec);
 
 /**
- * \brief Makes a view of all the levels of a 2D image. Throws when it fails.
+ * \brief Makes a view of some levels of a 2D image, one after the other. Throws when it fails.
  * \param device The Vulkan device. It outlives the view.
  * \param image The image to view. It outlives the view.
  * \param format The format of the image.
- * \param levels How many levels the image has.
+ * \param levels How many levels to view.
+ * \param firstLevel The first of them, 0 for the largest one.
  * \return The view, with its owner.
  */
-[[nodiscard]] Unique<VkImageView> MakeImageView(VkDevice device, VkImage image, GpuFormat format, uint32_t levels);
+[[nodiscard]] Unique<VkImageView> MakeImageView(VkDevice device, VkImage image, GpuFormat format, uint32_t levels, uint32_t firstLevel = 0);
 
 }

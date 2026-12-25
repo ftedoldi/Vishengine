@@ -32,6 +32,7 @@ std::string NameOf(const GpuBindingKind kind) {
         case GpuBindingKind::UniformBuffer: return "uniform block";
         case GpuBindingKind::Sampler:       return "sampler";
         case GpuBindingKind::DepthSampler:  return "sampler of depths";
+        case GpuBindingKind::StorageImage:  return "storage image";
     }
     return {};
 }
@@ -84,6 +85,17 @@ struct Resource {
     int Number{};
 };
 
+// What a uniform with a type is, or a uniform block with that name.
+GpuBindingKind KindOfUniform(const std::string& type) {
+    if (type.starts_with("image2D")) {
+        return GpuBindingKind::StorageImage;
+    }
+    if (type.starts_with("sampler")) {
+        return type.ends_with("Shadow") ? GpuBindingKind::DepthSampler : GpuBindingKind::Sampler;
+    }
+    return GpuBindingKind::UniformBuffer;
+}
+
 // The resources that the text of a shader declares with a number: layout (..., binding = N) buffer Name { or uniform Name { or uniform sampler2D name;
 std::vector<Resource> ResourcesOf(const std::string& text, const Numbers& numbers, std::vector<std::string>& problems) {
     std::vector<Resource> resources{};
@@ -99,10 +111,9 @@ std::vector<Resource> ResourcesOf(const std::string& text, const Numbers& number
         }
         const auto number{bound[1].str()};
         const auto type{match[3].str()};
-        const auto isSampler{type.starts_with("sampler")};
-        const auto samplerKind{type.ends_with("Shadow") ? GpuBindingKind::DepthSampler : GpuBindingKind::Sampler};
-        const auto kind{match[2].str() == "buffer" ? GpuBindingKind::StorageBuffer : (isSampler ? samplerKind : GpuBindingKind::UniformBuffer)};
-        const auto name{isSampler ? match[4].str() : match[3].str()};
+        const auto kind{match[2].str() == "buffer" ? GpuBindingKind::StorageBuffer : KindOfUniform(type)};
+        // The name of a block, or of an image after its type.
+        const auto name{kind == GpuBindingKind::StorageBuffer || kind == GpuBindingKind::UniformBuffer ? type : match[4].str()};
         if (const auto found{numbers.find(number)}; found != numbers.end()) {
             resources.push_back({name, kind, found->second});
         } else if (!number.empty() && std::isdigit(static_cast<unsigned char>(number.front()))) {
@@ -161,10 +172,13 @@ TEST(ShaderSources, TheKindsOfTheNumbersFollowOneAnother) {
     EXPECT_EQ(KindOf(VE::Bindings::FirstUniformBinding), GpuBindingKind::UniformBuffer);
     EXPECT_EQ(KindOf(VE::Bindings::FirstSamplerBinding), GpuBindingKind::Sampler);
     EXPECT_EQ(KindOf(VE::Bindings::FirstDepthSamplerBinding), GpuBindingKind::DepthSampler);
-    EXPECT_EQ(KindOf(VE::Bindings::BindingCount - 1), GpuBindingKind::DepthSampler);
+    EXPECT_EQ(KindOf(VE::Bindings::FirstStorageImageBinding - 1), GpuBindingKind::DepthSampler);
+    EXPECT_EQ(KindOf(VE::Bindings::FirstStorageImageBinding), GpuBindingKind::StorageImage);
+    EXPECT_EQ(KindOf(VE::Bindings::BindingCount - 1), GpuBindingKind::StorageImage);
     EXPECT_LT(VE::Bindings::FirstUniformBinding, VE::Bindings::FirstSamplerBinding);
     EXPECT_LT(VE::Bindings::FirstSamplerBinding, VE::Bindings::FirstDepthSamplerBinding);
-    EXPECT_LT(VE::Bindings::FirstDepthSamplerBinding, VE::Bindings::BindingCount);
+    EXPECT_LT(VE::Bindings::FirstDepthSamplerBinding, VE::Bindings::FirstStorageImageBinding);
+    EXPECT_LT(VE::Bindings::FirstStorageImageBinding, VE::Bindings::BindingCount);
 }
 
 TEST(ShaderSources, EveryStageOfThePipelinesIsFound) {

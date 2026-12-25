@@ -2,14 +2,23 @@
 
 #include "Core/Log.h"
 #include "Platform/Gpu/GpuCommands.h"
+#include "Platform/Gpu/GpuPipeline.h"
+#include "Platform/Gpu/GpuSampler.h"
 #include "Platform/Paths.h"
+#include "Shaders/GlslShaders/Common/Bindings.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <memory>
 #include <ostream>
 #include <string_view>
 
 namespace {
+
+// The block PushConstants of CopyLevel.comp.
+struct LevelConstants {
+    int32_t Level{};
+};
 
 bool IsGpuRequired() {
     const char* const value{std::getenv("VISHENGINE_REQUIRE_GPU")};
@@ -113,6 +122,23 @@ std::vector<float> GpuTest::ReadDepths(const GpuImage& image) {
     std::vector<float> depths(static_cast<std::size_t>(image.GetWidth()) * image.GetHeight());
     Device().GetCommands().ReadImage(image, 0, 0, image.GetWidth(), image.GetHeight(), std::as_writable_bytes(std::span{depths}));
     return depths;
+}
+
+std::vector<float> GpuTest::ReadLevel(const GpuImage& image, const uint32_t level) {
+    const auto width{std::max(1u, image.GetWidth() >> level)};
+    const auto height{std::max(1u, image.GetHeight() >> level)};
+    const GpuBuffer copy{Device(), GpuBufferUsage::Storage, std::size_t{width} * height * sizeof(float)};
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("CopyLevel.comp.spv"))};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.BindTexture(VE::Bindings::TextureDiffuseBinding, image, Device().GetSampler({.MinFilter = TextureFilter::Nearest, .MagFilter = TextureFilter::Nearest}));
+    commands.BindStorageBuffer(0, copy);
+    commands.SetPushConstants(LevelConstants{.Level = static_cast<int32_t>(level)});
+    commands.Dispatch(width, height);
+    commands.UnbindTexture(VE::Bindings::TextureDiffuseBinding);
+    std::vector<float> texels(std::size_t{width} * height);
+    copy.Read(0, texels);
+    return texels;
 }
 
 void PrintTo(const Pixel& pixel, std::ostream* const os) {

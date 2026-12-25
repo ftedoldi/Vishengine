@@ -2,7 +2,7 @@
 
 #include "Platform/Gpu/GpuBoundBuffer.h"
 #include "Platform/Gpu/GpuBuffer.h"
-#include "Platform/Gpu/GpuBufferHazards.h"
+#include "Platform/Gpu/GpuMemoryHazards.h"
 #include "Platform/Gpu/GpuConstants.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuHostBuffer.h"
@@ -29,9 +29,9 @@
  */
 struct GpuCommandStatistics {
     /**
-     * \brief The barriers between what writes buffers and what reads them.
+     * \brief The barriers between what writes the memory of the GPU and what reads it.
      */
-    uint64_t BufferBarriers{};
+    uint64_t MemoryBarriers{};
 
     /**
      * \brief The changes of the layout of an image. The ones of a single mip level are not counted.
@@ -219,6 +219,14 @@ public:
     void UnbindTexture(uint32_t binding);
 
     /**
+     * \brief Binds a level of an image that a compute shader writes. The other levels can be read at the same time.
+     * \param binding The number of Bindings.h at which the shaders find it, one of a storage image.
+     * \param image The image to bind, which is used as Storage.
+     * \param level The level, 0 for the largest one.
+     */
+    void BindStorageImage(uint32_t binding, const GpuImage& image, uint32_t level = 0);
+
+    /**
      * \brief Binds the buffer that the draws take an attribute of the vertices from.
      * \param binding The place of the attribute in the list of GpuGraphicsState.
      * \param buffer The buffer to bind.
@@ -385,6 +393,9 @@ private:
     // Before a draw or a dispatch: the pipeline in use, its push constants and its resources are in the command buffer.
     void _pushState(VkCommandBuffer commandBuffer, GpuPipelineKind kind);
 
+    // Before a dispatch: the images that it may read or write are in their layouts, with what they were to be cleared to.
+    void _prepareImages();
+
     // Before a draw: the scope of the render target is open, with what has to be said outside of it done first.
     [[nodiscard]] VkCommandBuffer _prepareToDraw();
 
@@ -400,7 +411,7 @@ private:
 
     GpuImageLayouts _layouts{};
 
-    GpuBufferHazards _hazards{};
+    GpuMemoryHazards _hazards{};
 
     GpuPlaceholders _placeholders;
 

@@ -15,8 +15,8 @@
 namespace {
 
 using VE::Bindings::KindOf;
+using VE::Gpu::ReadLayoutOf;
 using VE::Gpu::RefTo;
-using VE::Vulkan::ReadLayoutOf;
 
 // What vkCmdUpdateBuffer takes inside the command buffer: more goes through the staging memory.
 constexpr std::size_t MaxInlineUpdateBytes{8192};
@@ -136,7 +136,7 @@ void GpuCommands::GenerateMipmaps(const GpuImage& image) {
     assert(!image.IsEmpty() && !image.IsDepth());
     const VkCommandBuffer commandBuffer{_getCommandBufferFor(image)};
     const GpuImageRef ref{RefTo(image)};
-    const VkImageLayout readLayout{ReadLayoutOf(image.GetFormat())};
+    const VkImageLayout readLayout{ReadLayoutOf(ref)};
     const uint32_t lastLevel{image.GetMipLevels() - 1};
     // Each level is made from the one before, which becomes a source: the last one does not.
     _layouts.Transition(commandBuffer, ref, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
@@ -187,7 +187,7 @@ void GpuCommands::CopyToHost(const GpuImage& image, const uint32_t x, const uint
 }
 
 void GpuCommands::PrepareToSample(const GpuImage& image) {
-    _layouts.Transition(_getCommandBufferFor(image), RefTo(image), ReadLayoutOf(image.GetFormat()));
+    _layouts.Transition(_getCommandBufferFor(image), RefTo(image), ReadLayoutOf(RefTo(image)));
 }
 
 void GpuCommands::PrepareToPresent(const GpuImage& image) {
@@ -224,6 +224,11 @@ void GpuCommands::BindTexture(const uint32_t binding, const GpuImage& image, con
 
 void GpuCommands::UnbindTexture(const uint32_t binding) {
     _bindings.UnbindTexture(binding);
+}
+
+void GpuCommands::BindStorageImage(const uint32_t binding, const GpuImage& image, const uint32_t level) {
+    assert(KindOf(binding) == GpuBindingKind::StorageImage && VE::HasAny(image.GetUsage(), GpuImageUsage::Storage));
+    _bindings.BindStorageImage(binding, {.Image = RefTo(image), .LevelView = image.GetLevelView(level)});
 }
 
 void GpuCommands::BindVertexBuffer(const uint32_t binding, const GpuBuffer& buffer, const std::size_t offset) {
@@ -275,6 +280,7 @@ void GpuCommands::Dispatch(const uint32_t groupCountX, const uint32_t groupCount
         return;
     }
     assert(groupCountX <= VE::Gpu::MaxDispatchGroups && groupCountY <= VE::Gpu::MaxDispatchGroups && groupCountZ <= VE::Gpu::MaxDispatchGroups);
+    _prepareImages();
     const VkCommandBuffer commandBuffer{_getCommandBufferOutsideScope()};
     // A dispatch may read and write any buffer: it follows what was written, and what comes after follows it.
     _hazards.BeforeWrite(commandBuffer);
@@ -347,7 +353,7 @@ VkCommandBuffer GpuCommands::BeginRenderingForOthers() {
 
 GpuCommandStatistics GpuCommands::GetStatistics() const {
     return {
-        .BufferBarriers = _hazards.GetBarrierCount(),
+        .MemoryBarriers = _hazards.GetBarrierCount(),
         .ImageTransitions = _layouts.GetTransitionCount(),
         .RenderScopes = _target.GetScopeCount(),
         .StagingBytes = _staging.GetBytes(),
@@ -407,6 +413,21 @@ void GpuCommands::_pushState(const VkCommandBuffer commandBuffer, const GpuPipel
     _bindings.Push(commandBuffer, layout, kind);
 }
 
+void GpuCommands::_prepareImages() {
+    for (const GpuTextureRef& texture : _bindings.GetTextures()) {
+        if (_target.HasPendingClear() && _target.Has(texture.Image.Handle)) {
+            EndRendering();
+        }
+    }
+    const VkCommandBuffer commandBuffer{_getCommandBufferOutsideScope()};
+    for (const GpuTextureRef& texture : _bindings.GetTextures()) {
+        _layouts.Transition(commandBuffer, texture.Image, ReadLayoutOf(texture.Image));
+    }
+    for (const GpuStorageImageRef& written : _bindings.GetStorageImages()) {
+        _layouts.Transition(commandBuffer, written.Image, ReadLayoutOf(written.Image));
+    }
+}
+
 VkCommandBuffer GpuCommands::_prepareToDraw() {
     assert(!_target.IsEmpty() && _pipelines.HasPipeline(GpuPipelineKind::Graphics));
     const VkCommandBuffer commandBuffer{_getCommandBuffer()};
@@ -414,7 +435,7 @@ VkCommandBuffer GpuCommands::_prepareToDraw() {
     // Neither a layout nor a barrier is changed inside the scope. An image that is drawn on stays as the target needs it: a pipeline
     // does not sample what it draws on, even when a number still holds it.
     for (const GpuTextureRef& texture : _bindings.GetTextures()) {
-        const VkImageLayout layout{ReadLayoutOf(texture.Image.Format)};
+        const VkImageLayout layout{ReadLayoutOf(texture.Image)};
         if (_layouts.Get(texture.Image.Handle) != layout && !_target.Has(texture.Image.Handle)) {
             _target.End(commandBuffer, _layouts);
             _layouts.Transition(commandBuffer, texture.Image, layout);

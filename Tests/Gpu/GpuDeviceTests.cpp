@@ -2,12 +2,18 @@
 #include "Platform/Gpu/GpuCommands.h"
 #include "Platform/Gpu/GpuConstants.h"
 #include "Platform/Gpu/GpuDevice.h"
+#include "Platform/Gpu/GpuFormat.h"
+#include "Platform/Gpu/GpuImage.h"
 #include "Platform/Gpu/GpuPipeline.h"
+#include "Platform/Gpu/GpuSampler.h"
 #include "Platform/Gpu/GpuStagingMemory.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 #include "Support/GpuTest.h"
 
+#include <gmock/gmock.h>
+
 #include <algorithm>
+#include <array>
 #include <numeric>
 #include <span>
 #include <vector>
@@ -21,6 +27,10 @@ struct CountConstants {
 struct ScaleConstants {
     uint32_t Count{};
     uint32_t Factor{};
+};
+
+struct LevelConstants {
+    int32_t Level{};
 };
 
 std::vector<uint32_t> Iota(const uint32_t count, const uint32_t first = 0) {
@@ -201,11 +211,63 @@ TEST_F(GpuDeviceTest, EachDispatchHasABarrierBeforeIt) {
     commands.SetPushConstants(CountConstants{.Count = count});
     commands.Dispatch(1);
     // The validation layer does not see what a shader writes through its descriptors: the rule is counted here.
-    const auto barriersBefore{commands.GetStatistics().BufferBarriers};
+    const auto barriersBefore{commands.GetStatistics().MemoryBarriers};
     commands.Dispatch(1);
     commands.Dispatch(1);
-    EXPECT_EQ(commands.GetStatistics().BufferBarriers - barriersBefore, 2u);
+    EXPECT_EQ(commands.GetStatistics().MemoryBarriers - barriersBefore, 2u);
     EXPECT_EQ(ReadWords(buffer, count), Iota(count, 3));
+}
+
+TEST_F(GpuDeviceTest, AComputeShaderWritesEachLevelOfAnImageFromTheOneBefore) {
+    constexpr uint32_t width{16};
+    constexpr uint32_t height{8};
+    constexpr uint32_t levels{4};
+    const GpuImage image{Device(), {.Width = width, .Height = height, .Format = GpuFormat::R32Float, .MipLevels = levels, .Usage = GpuImageUsage::Sampled | GpuImageUsage::Storage}};
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("HalveLevel.comp.spv"))};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.BindTexture(VE::Bindings::TextureDiffuseBinding, image, Device().GetSampler({.MinFilter = TextureFilter::Nearest, .MagFilter = TextureFilter::Nearest}));
+    for (uint32_t level{0}; level < levels; ++level) {
+        commands.BindStorageImage(VE::Bindings::FirstStorageImageBinding, image, level);
+        commands.SetPushConstants(LevelConstants{.Level = static_cast<int32_t>(level)});
+        commands.Dispatch(width >> level, height >> level);
+    }
+    // The last texel of each square is the one with the largest number.
+    for (uint32_t level{0}; level < levels; ++level) {
+        const auto texels{ReadLevel(image, level)};
+        const auto side{1u << level};
+        ASSERT_EQ(texels.size(), (width >> level) * (height >> level));
+        for (std::size_t i{0}; i < texels.size(); ++i) {
+            const auto x{(i % (width >> level) + 1) * side - 1};
+            const auto y{(i / (width >> level) + 1) * side - 1};
+            EXPECT_EQ(texels[i], static_cast<float>(x + 100 * y)) << "level " << level << ", texel " << i;
+        }
+    }
+}
+
+TEST_F(GpuDeviceTest, AnImageThatIsWrittenIsReadBackAndUnboundAsAnyOther) {
+    auto pipeline{GpuPipeline::Compute(Device(), ShaderFile("HalveLevel.comp.spv"))};
+    auto& commands{Device().GetCommands()};
+    commands.Use(pipeline);
+    commands.SetPushConstants(LevelConstants{.Level = 0});
+    for (int i{0}; i < 3; ++i) {
+        // It goes while it is bound: the next one takes its place.
+        const GpuImage image{Device(), {.Width = 4, .Height = 2, .Format = GpuFormat::R32Float, .Usage = GpuImageUsage::Sampled | GpuImageUsage::Storage}};
+        commands.BindStorageImage(VE::Bindings::FirstStorageImageBinding, image);
+        commands.Dispatch(4, 2);
+        std::array<float, 8> texels{};
+        commands.ReadImage(image, 0, 0, 4, 2, std::as_writable_bytes(std::span{texels}));
+        EXPECT_THAT(texels, testing::ElementsAre(0.f, 1.f, 2.f, 3.f, 100.f, 101.f, 102.f, 103.f));
+    }
+}
+
+TEST_F(GpuDeviceTest, ADispatchReadsAnImageThatWasOnlyCleared) {
+    // No draw follows the clear: the dispatch must not come before it.
+    const GpuImage depth{Device(), {.Width = 4, .Height = 4, .Format = GpuFormat::Depth32, .Usage = GpuImageUsage::Sampled | GpuImageUsage::DepthAttachment}};
+    auto& commands{Device().GetCommands()};
+    commands.SetRenderTarget({}, &depth);
+    commands.ClearRenderTarget({.Depth = 0.25f});
+    EXPECT_THAT(ReadLevel(depth, 0), testing::Each(0.25f));
 }
 
 TEST_F(GpuDeviceTest, ADispatchReadsWhatAnUpdateWroteBeforeIt) {

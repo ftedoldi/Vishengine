@@ -26,9 +26,15 @@ const int FirstSamplerBinding = 14;
 const int FirstDepthSamplerBinding = 16;
 
 /**
- * \brief How many numbers there are. The samplers of depths have the last ones.
+ * \brief The first number of the images that a compute shader writes, one level at a time. The samplers of depths have the
+ *  numbers before it.
  */
-const int BindingCount = 20;
+const int FirstStorageImageBinding = 20;
+
+/**
+ * \brief How many numbers there are. The images that are written have the last ones.
+ */
+const int BindingCount = 22;
 
 /**
  * \brief The position and the inverse mass of each particle. From here on, the storage buffers of the shaders that

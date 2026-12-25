@@ -1,0 +1,24 @@
+#version 450
+
+layout (local_size_x = 1) in;
+
+// The numbers of TextureDiffuseBinding and of FirstStorageImageBinding in Bindings.h.
+layout (binding = 14) uniform sampler2D image;
+layout (binding = 20, r32f) uniform writeonly image2D nextLevel;
+
+layout (std140, push_constant) uniform PushConstants {
+    // The level to write. The first one is made of the places of its texels.
+    int level;
+};
+
+void main() {
+    const ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+    float value = float(texel.x + 100 * texel.y);
+    if (level > 0) {
+        value = 0.0;
+        for (int i = 0; i < 4; ++i) {
+            value = max(value, texelFetch(image, 2 * texel + ivec2(i & 1, i >> 1), level - 1).r);
+        }
+    }
+    imageStore(nextLevel, texel, vec4(value));
+}

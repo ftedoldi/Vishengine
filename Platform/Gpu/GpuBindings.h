@@ -20,6 +20,11 @@ enum class GpuBindingKind : uint8_t {
      * \brief A texture of depths, read with a comparison (sampler2DShadow).
      */
     DepthSampler,
+
+    /**
+     * \brief One level of an image, which a compute shader writes (image2D).
+     */
+    StorageImage,
 };
 
 namespace VE::Bindings {
@@ -34,7 +39,9 @@ constexpr uint32_t StorageBufferCount{FirstUniformBinding};
  */
 constexpr uint32_t BufferCount{FirstSamplerBinding};
 
-constexpr uint32_t SamplerCount{BindingCount - FirstSamplerBinding};
+constexpr uint32_t SamplerCount{FirstStorageImageBinding - FirstSamplerBinding};
+
+constexpr uint32_t StorageImageCount{BindingCount - FirstStorageImageBinding};
 
 /**
  * \brief Tells what the shaders find at a number.
@@ -59,9 +66,12 @@ constexpr GpuBindingKind VE::Bindings::KindOf(const uint32_t binding) {
     if (binding < FirstSamplerBinding) {
         return GpuBindingKind::UniformBuffer;
     }
-    return binding < FirstDepthSamplerBinding ? GpuBindingKind::Sampler : GpuBindingKind::DepthSampler;
+    if (binding < FirstStorageImageBinding) {
+        return binding < FirstDepthSamplerBinding ? GpuBindingKind::Sampler : GpuBindingKind::DepthSampler;
+    }
+    return GpuBindingKind::StorageImage;
 }
 
 constexpr bool VE::Bindings::IsSampler(const uint32_t binding) {
-    return binding >= FirstSamplerBinding;
+    return binding >= FirstSamplerBinding && binding < FirstStorageImageBinding;
 }

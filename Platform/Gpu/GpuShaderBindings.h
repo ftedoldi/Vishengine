@@ -46,6 +46,13 @@ public:
     void UnbindTexture(uint32_t binding);
 
     /**
+     * \brief Binds a level of an image that a compute shader writes.
+     * \param binding The number of Bindings.h at which the shaders find it, one of a storage image.
+     * \param image The image, and the level.
+     */
+    void BindStorageImage(uint32_t binding, const GpuStorageImageRef& image);
+
+    /**
      * \brief Binds another storage of a buffer wherever the buffer is bound.
      * \param bufferId The number that tells the buffer from every other.
      * \param storage The storage that the buffer has now.
@@ -84,6 +91,12 @@ public:
      */
     [[nodiscard]] std::span<const GpuTextureRef> GetTextures() const;
 
+    /**
+     * \brief Gives what the shaders find at the numbers of the images that they write.
+     * \return The levels, in the order of their numbers.
+     */
+    [[nodiscard]] std::span<const GpuStorageImageRef> GetStorageImages() const;
+
 private:
     void _markDirty(uint32_t binding);
 
@@ -93,6 +106,9 @@ private:
 
     // From the number FirstSamplerBinding on.
     std::array<GpuTextureRef, VE::Bindings::SamplerCount> _textures{};
+
+    // From the number FirstStorageImageBinding on.
+    std::array<GpuStorageImageRef, VE::Bindings::StorageImageCount> _storageImages{};
 
     // The numbers, as bits, that the command buffer lacks. Draws and dispatches have their own: the index is the GpuPipelineKind.
     std::array<uint32_t, 2> _dirty{};

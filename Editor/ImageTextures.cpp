@@ -15,7 +15,7 @@ ImTextureID ImageTextures::Get(const GpuImage& image) {
 
     auto& entry{_entries[image.GetId()]};
     if (entry.Set == VK_NULL_HANDLE) {
-        entry.Set = ImGui_ImplVulkan_AddTexture(image.GetView(), VE::Vulkan::ReadLayoutOf(image.GetFormat()));
+        entry.Set = ImGui_ImplVulkan_AddTexture(image.GetView(), VE::Vulkan::ReadLayoutOf(image.GetFormat(), image.GetUsage()));
     }
     entry.IsUsed = true;
     return reinterpret_cast<ImTextureID>(entry.Set);

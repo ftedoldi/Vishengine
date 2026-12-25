@@ -280,8 +280,8 @@ TEST_F(GpuDrawTest, DrawsNeedNoBarrierBetweenThemAndAWriteAfterThemDoes) {
     commands.SetPushConstants(DrawConstants{.Color = {1.f, 1.f, 1.f, 1.f}});
     // The first draw waits for the vertices to be written.
     commands.Draw(3);
-    const auto barriersBefore{commands.GetStatistics().BufferBarriers};
-    const auto barriers{[&] { return commands.GetStatistics().BufferBarriers - barriersBefore; }};
+    const auto barriersBefore{commands.GetStatistics().MemoryBarriers};
+    const auto barriers{[&] { return commands.GetStatistics().MemoryBarriers - barriersBefore; }};
     commands.Draw(3);
     commands.Draw(3);
     EXPECT_EQ(barriers(), 0u) << "draws only read";

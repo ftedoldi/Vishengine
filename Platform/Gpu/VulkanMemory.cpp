@@ -110,13 +110,13 @@ UniqueImage MakeImage(const VmaAllocator allocator, const GpuImageSpec& spec) {
     return UniqueImage{image, {.Allocator = allocator, .Allocation = allocation}};
 }
 
-Unique<VkImageView> MakeImageView(const VkDevice device, const VkImage image, const GpuFormat format, const uint32_t levels) {
+Unique<VkImageView> MakeImageView(const VkDevice device, const VkImage image, const GpuFormat format, const uint32_t levels, const uint32_t firstLevel) {
     const VkImageViewCreateInfo info{
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
         .image = image,
         .viewType = VK_IMAGE_VIEW_TYPE_2D,
         .format = ToVulkan(format),
-        .subresourceRange = {.aspectMask = AspectOf(format), .levelCount = levels, .layerCount = 1},
+        .subresourceRange = {.aspectMask = AspectOf(format), .baseMipLevel = firstLevel, .levelCount = levels, .layerCount = 1},
     };
     return Create("vkCreateImageView", vkCreateImageView, device, info);
 }

@@ -1,4 +1,4 @@
-#include "GpuBufferHazards.h"
+#include "GpuMemoryHazards.h"
 
 #include "Platform/Gpu/VulkanBarriers.h"
 
@@ -15,41 +15,41 @@ constexpr VkPipelineStageFlags2 ReadingStages{VK_PIPELINE_STAGE_2_VERTEX_INPUT_B
                                                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT |
                                                VK_PIPELINE_STAGE_2_TRANSFER_BIT};
 
-constexpr VkAccessFlags2 DrawReads{VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_UNIFORM_READ_BIT | VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT |
+constexpr VkAccessFlags2 DrawReads{VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_UNIFORM_READ_BIT | VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT |
                                     VK_ACCESS_2_INDEX_READ_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT};
 
 }
 
-void GpuBufferHazards::BeforeRead(const VkCommandBuffer commandBuffer) {
+void GpuMemoryHazards::BeforeRead(const VkCommandBuffer commandBuffer) {
     if (_hasPendingWrites) {
         _recordBarrier(commandBuffer);
     }
 }
 
-void GpuBufferHazards::BeforeWrite(const VkCommandBuffer commandBuffer) {
+void GpuMemoryHazards::BeforeWrite(const VkCommandBuffer commandBuffer) {
     if (_hasPendingWrites || _hasPendingReads) {
         _recordBarrier(commandBuffer);
     }
 }
 
-void GpuBufferHazards::AfterRead() {
+void GpuMemoryHazards::AfterRead() {
     _hasPendingReads = true;
 }
 
-void GpuBufferHazards::AfterWrite() {
+void GpuMemoryHazards::AfterWrite() {
     _hasPendingWrites = true;
 }
 
-bool GpuBufferHazards::HasPendingWrites() const {
+bool GpuMemoryHazards::HasPendingWrites() const {
     return _hasPendingWrites;
 }
 
-uint64_t GpuBufferHazards::GetBarrierCount() const {
+uint64_t GpuMemoryHazards::GetBarrierCount() const {
     return _barrierCount;
 }
 
-void GpuBufferHazards::_recordBarrier(const VkCommandBuffer commandBuffer) {
-    // What comes after may use a buffer in any way: everything waits.
+void GpuMemoryHazards::_recordBarrier(const VkCommandBuffer commandBuffer) {
+    // What comes after may use the memory in any way: everything waits.
     VE::Vulkan::RecordBarrier(commandBuffer, VkMemoryBarrier2{
                                                  .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
                                                  .srcStageMask = (_hasPendingWrites ? WritingStages : 0) | (_hasPendingReads ? ReadingStages : 0),

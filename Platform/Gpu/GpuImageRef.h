@@ -15,6 +15,7 @@ struct GpuImageRef {
     VkImageView View{};
     GpuFormat Format{GpuFormat::RGBA8};
     uint32_t MipLevels{1};
+    GpuImageUsage Usage{GpuImageUsage::Sampled};
 };
 
 /**
@@ -25,6 +26,14 @@ struct GpuTextureRef {
     VkSampler Sampler{};
 };
 
+/**
+ * \brief One level of an image, which a compute shader writes. It owns nothing.
+ */
+struct GpuStorageImageRef {
+    GpuImageRef Image{};
+    VkImageView LevelView{};
+};
+
 namespace VE::Gpu {
 
 /**
@@ -33,5 +42,12 @@ namespace VE::Gpu {
  * \return The description, valid until the image is destroyed.
  */
 [[nodiscard]] GpuImageRef RefTo(const GpuImage& image);
+
+/**
+ * \brief Tells the layout in which the shaders read an image.
+ * \param image The image.
+ * \return The layout.
+ */
+[[nodiscard]] VkImageLayout ReadLayoutOf(const GpuImageRef& image);
 
 }

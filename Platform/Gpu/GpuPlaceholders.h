@@ -9,7 +9,7 @@
 
 /**
  * \brief What the numbers of the shaders hold while nothing is bound to them: a buffer of zeros, a white texel, a far
- *  depth.
+ *  depth, a texel to write.
  */
 class GpuPlaceholders {
 public:
@@ -53,12 +53,18 @@ public:
      */
     [[nodiscard]] GpuTextureRef GetDepth() const;
 
+    /**
+     * \brief Gives the texel that can be written, and is never read.
+     * \return The only level of its image.
+     */
+    [[nodiscard]] GpuStorageImageRef GetStorageImage() const;
+
 #pragma endregion
 
 private:
     // An image of one texel.
     struct Texel {
-        Texel(GpuDevice& device, GpuFormat format, const GpuSamplerDesc& sampler);
+        Texel(GpuDevice& device, GpuFormat format, GpuImageUsage usage, const GpuSamplerDesc& sampler);
 
         VE::Vulkan::UniqueImage Image{};
         VE::Vulkan::Unique<VkImageView> View{};
@@ -70,6 +76,8 @@ private:
     Texel _color;
 
     Texel _depth;
+
+    Texel _storageImage;
 
     bool _isFilled{false};
 };

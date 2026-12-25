@@ -37,6 +37,11 @@ enum class GpuFormat : uint8_t {
     R16Float,
 
     /**
+     * \brief One float of 32 bits, that a compute shader can write.
+     */
+    R32Float,
+
+    /**
      * \brief One unsigned integer of 32 bits.
      */
     R32UInt,

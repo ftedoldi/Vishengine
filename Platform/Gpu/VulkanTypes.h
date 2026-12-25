@@ -71,9 +71,10 @@ constexpr VkShaderStageFlags AllShaderStages{VK_SHADER_STAGE_COMPUTE_BIT | VK_SH
 /**
  * \brief Tells the layout in which the shaders read an image.
  * \param format The format of the image.
- * \return The layout for an image of this format.
+ * \param usage What the image is used for.
+ * \return The layout for such an image.
  */
-[[nodiscard]] VkImageLayout ReadLayoutOf(GpuFormat format);
+[[nodiscard]] VkImageLayout ReadLayoutOf(GpuFormat format, GpuImageUsage usage);
 
 #pragma endregion
 

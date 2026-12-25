@@ -2,7 +2,22 @@
 
 #include "Platform/Gpu/GpuCommands.h"
 
+#include <cassert>
 #include <utility>
+
+namespace {
+
+std::vector<VE::Vulkan::Unique<VkImageView>> MakeLevelViews(const VkDevice device, const VkImage image, const GpuImageSpec& spec) {
+    std::vector<VE::Vulkan::Unique<VkImageView>> views{};
+    if (VE::HasAny(spec.Usage, GpuImageUsage::Storage)) {
+        for (uint32_t level{0}; level < spec.MipLevels; ++level) {
+            views.push_back(VE::Vulkan::MakeImageView(device, image, spec.Format, 1, level));
+        }
+    }
+    return views;
+}
+
+}
 
 GpuImage::GpuImage(GpuDevice& device, const GpuImageSpec& spec) : GpuImage{device, spec, VE::Vulkan::MakeImage(device.GetAllocator(), spec)} {}
 
@@ -11,7 +26,8 @@ GpuImage::GpuImage(GpuDevice& device, const GpuImageSpec& spec, VE::Vulkan::Uniq
       _id{device.MakeId()},
       _spec{spec},
       _image{std::move(image)},
-      _view{VE::Vulkan::MakeImageView(device.GetDevice(), _image.get(), spec.Format, spec.MipLevels)} {}
+      _view{VE::Vulkan::MakeImageView(device.GetDevice(), _image.get(), spec.Format, spec.MipLevels)},
+      _levelViews{MakeLevelViews(device.GetDevice(), _image.get(), spec)} {}
 
 GpuImage GpuImage::Wrap(GpuDevice& device, const VkImage image, const GpuImageSpec& spec) {
     // Without the allocator: the owner of the image destroys it.
@@ -27,7 +43,8 @@ GpuImage::GpuImage(GpuImage&& other) noexcept
       _id{std::exchange(other._id, 0)},
       _spec{other._spec},
       _image{std::move(other._image)},
-      _view{std::move(other._view)} {}
+      _view{std::move(other._view)},
+      _levelViews{std::move(other._levelViews)} {}
 
 GpuImage& GpuImage::operator=(GpuImage&& other) noexcept {
     if (this != &other) {
@@ -37,6 +54,7 @@ GpuImage& GpuImage::operator=(GpuImage&& other) noexcept {
         _spec = other._spec;
         _image = std::move(other._image);
         _view = std::move(other._view);
+        _levelViews = std::move(other._levelViews);
     }
     return *this;
 }
@@ -55,8 +73,17 @@ VkImageView GpuImage::GetView() const {
     return _view.get();
 }
 
+VkImageView GpuImage::GetLevelView(const uint32_t level) const {
+    assert(level < _levelViews.size() && "only an image that shaders write has a view of each level");
+    return _levelViews[level].get();
+}
+
 GpuFormat GpuImage::GetFormat() const {
     return _spec.Format;
+}
+
+GpuImageUsage GpuImage::GetUsage() const {
+    return _spec.Usage;
 }
 
 uint32_t GpuImage::GetWidth() const {
@@ -94,6 +121,10 @@ void GpuImage::_release() {
     commands.Unbind(*this);
     commands.Discard(*this);
     _device->KeepUntilDone(std::move(_view));
+    for (auto& view : _levelViews) {
+        _device->KeepUntilDone(std::move(view));
+    }
+    _levelViews.clear();
     _device->KeepUntilDone(std::move(_image));
     _device = nullptr;
     _id = 0;

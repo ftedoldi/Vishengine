@@ -6,6 +6,7 @@
 #include "Platform/Gpu/VulkanMemory.h"
 
 #include <cstdint>
+#include <vector>
 
 /**
  * \brief What an image is used for. Any image can also be copied from and to.
@@ -14,6 +15,11 @@ enum class GpuImageUsage : uint32_t {
     Sampled = 1,
     ColorAttachment = 2,
     DepthAttachment = 4,
+
+    /**
+     * \brief A compute shader writes it, one level at a time: see GpuCommands::BindStorageImage().
+     */
+    Storage = 8,
 };
 
 template<>
@@ -103,10 +109,23 @@ public:
     [[nodiscard]] VkImageView GetView() const;
 
     /**
+     * \brief Gives the view of one level of an image that is used as Storage.
+     * \param level The level, 0 for the largest one.
+     * \return The handle.
+     */
+    [[nodiscard]] VkImageView GetLevelView(uint32_t level) const;
+
+    /**
      * \brief Tells what the texels of the image hold.
      * \return The format of the image.
      */
     [[nodiscard]] GpuFormat GetFormat() const;
+
+    /**
+     * \brief Tells what the image is used for.
+     * \return The uses, as the description says.
+     */
+    [[nodiscard]] GpuImageUsage GetUsage() const;
 
     /**
      * \brief Tells how wide the image is.
@@ -161,4 +180,7 @@ private:
     VE::Vulkan::UniqueImage _image{};
 
     VE::Vulkan::Unique<VkImageView> _view{};
+
+    // Of each level. None when the image is not written by shaders.
+    std::vector<VE::Vulkan::Unique<VkImageView>> _levelViews{};
 };

@@ -115,7 +115,7 @@ void GpuRenderTarget::End(const VkCommandBuffer commandBuffer, GpuImageLayouts& 
     _isOpen = false;
     const auto leaveReadable{[&](const Image& image) {
         if (image.IsSampled) {
-            layouts.Transition(commandBuffer, image.Ref, VE::Vulkan::ReadLayoutOf(image.Ref.Format));
+            layouts.Transition(commandBuffer, image.Ref, VE::Gpu::ReadLayoutOf(image.Ref));
         }
     }};
     std::ranges::for_each(_getColors(), leaveReadable);

@@ -185,7 +185,7 @@ What the layer does for who uses it:
 
 - **Order.** The commands of the GPU run at the same time unless something keeps them apart. `GpuCommands` knows what
   was written and read, and puts the *barriers*, which make a command wait for another, where they are needed
-  (`GpuBufferHazards`, `GpuImageLayouts`).
+  (`GpuMemoryHazards`, `GpuImageLayouts`).
 - **Life.** The CPU records a frame while the GPU still draws the one before: two frames are *in flight*. What is
   destroyed is kept until the GPU has finished the commands that may use it (`GpuRetirementQueue`). Each group of
   commands sent has a number, the *serial*, which says when that is.
@@ -222,7 +222,7 @@ programs load the result from the folder `Spirv/` beside them. The name says wha
 `SceneVertex`, `SceneFragment`.
 
 - **The numbers of the resources** are constants of `Common/Bindings.h`, which the shaders and C++ both include. Each
-  kind has its range: storage buffers, uniform blocks, samplers.
+  kind has its range: storage buffers, uniform blocks, samplers, images that a compute shader writes.
 - **Constants for both languages** are in headers written as C++, which GLSL reads through `Common/CppWords.h`.
 - **Values that change at every dispatch or draw** are push constants, a struct of 128 bytes at most
   (`GpuCommands::SetPushConstants`). The C++ struct has the same layout as the block of the shader, and a test compares
