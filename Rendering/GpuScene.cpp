@@ -82,6 +82,10 @@ void GpuScene::Update(const GpuPipeline& instancingPipeline) {
     _drawList.Update(_drawables.GetAll(), _meshes, _materials);
 }
 
+std::size_t GpuScene::PrepareView(const Handle<Framebuffer> output) {
+    return _views.Prepare(output);
+}
+
 std::size_t GpuScene::AcquireView() {
     return _views.Acquire();
 }

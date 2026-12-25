@@ -410,6 +410,25 @@ TEST_F(GpuSceneTest, EveryViewHasItsOwnResult) {
     EXPECT_THAT(Scene->ReadVisibleEntities(7), IsEmpty()) << "never culled";
 }
 
+TEST_F(GpuSceneTest, WhatIsShownSomewhereIsTheSameViewInEveryFrame) {
+    constexpr Handle<Framebuffer> first{3, 1};
+    constexpr Handle<Framebuffer> second{0, 1};
+    Scene->Update(*InstancingPipeline);
+    const auto firstView{Scene->PrepareView(first)};
+    const auto temporary{Scene->AcquireView()};
+    const auto secondView{Scene->PrepareView(second)};
+    const auto otherTemporary{Scene->AcquireView()};
+    EXPECT_EQ(std::set({firstView, temporary, secondView, otherTemporary}).size(), 4u);
+    for (int frame{0}; frame < 3; ++frame) {
+        Scene->Update(*InstancingPipeline);
+        // In any order. The temporary ones are used again, and are never one of the others.
+        EXPECT_EQ(Scene->PrepareView(second), secondView);
+        EXPECT_EQ(Scene->AcquireView(), temporary);
+        EXPECT_EQ(Scene->PrepareView(first), firstView);
+        EXPECT_EQ(Scene->AcquireView(), otherTemporary);
+    }
+}
+
 TEST_F(GpuSceneTest, CullingTwiceDoesNotAccumulate) {
     const auto entity{AddInstance(MakeMesh())};
     for (int i{0}; i < 3; ++i) {

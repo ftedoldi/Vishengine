@@ -81,13 +81,20 @@ void ForEach(const entt::registry& registry, const RenderContext& context, Rende
 [[nodiscard]] Frustum GetCullingFrustum(const entt::registry& registry, const View& view);
 
 /**
- * \brief Makes the next draws be of what a layer draws in the frustum of a view.
+ * \brief Finds what a layer draws in the frustum of a view, and makes the next draws be of it.
  * \param registry The registry of the scene.
  * \param context What the rendering systems share. Its scene is up to date: see GpuScene::Update().
  * \param view The view. Its viewpoint is one: see IsViewpoint().
  * \param layer The layer that is drawn. What is hidden in it, by a HiddenInLayers, is left out.
  */
 void CullAndBind(const entt::registry& registry, RenderContext& context, const View& view, RenderLayer layer);
+
+/**
+ * \brief Makes the next draws be of what CullAndBind() found in this frame for a view.
+ * \param context What the rendering systems share.
+ * \param view The view.
+ */
+void BindCulled(RenderContext& context, const View& view);
 
 #pragma endregion
 

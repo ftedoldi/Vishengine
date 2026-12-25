@@ -1,10 +1,12 @@
 #pragma once
 
+#include "AssetStores/Handle.h"
 #include "AssetStores/MaterialAsset.h"
 #include "AssetStores/MaterialStore.h"
 #include "AssetStores/MeshStore.h"
 #include "Components/RenderingComponents.h"
 #include "DataStructures/Frustum.h"
+#include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuPipeline.h"
 #include "Rendering/CullingCounts.h"
@@ -57,8 +59,15 @@ public:
     void Update(const GpuPipeline& instancingPipeline);
 
     /**
-     * \brief Gives a view that has not been used yet since the last Update().
-     * \return The number of the view. They are numbered from 0.
+     * \brief Gives the view that is shown in a framebuffer, which is the same in every frame.
+     * \param output The handle to the framebuffer.
+     * \return The number of the view.
+     */
+    [[nodiscard]] std::size_t PrepareView(Handle<Framebuffer> output);
+
+    /**
+     * \brief Gives a view for something that is done once, until the next Update().
+     * \return The number of the view, which nobody else has.
      */
     [[nodiscard]] std::size_t AcquireView();
 

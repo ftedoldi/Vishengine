@@ -39,7 +39,8 @@ ScenePassSystem::ScenePassSystem(GpuDevice& device)
 void ScenePassSystem::Update(const entt::registry& registry, RenderContext& context) {
     auto& commands{context.Device.GetCommands()};
     RenderPasses::ForEach(registry, context, RenderLayer::SceneMeshes, [&](const RenderPasses::DrawnView& drawn) {
-        RenderPasses::CullAndBind(registry, context, drawn.View, RenderLayer::SceneMeshes);
+        // What the prepass drew, and the blended surfaces, which it left.
+        RenderPasses::BindCulled(context, drawn.View);
         auto& sceneTarget{context.Targets.Prepare(drawn.View.Output, drawn.Output)};
         sceneTarget.BindColor();
         context.Camera.Set(drawn.ViewTransform, drawn.ProjectionMatrix);

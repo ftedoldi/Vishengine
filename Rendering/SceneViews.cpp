@@ -11,16 +11,25 @@ void SceneViews::FreeAll() {
     _acquiredCount = 0;
 }
 
+std::size_t SceneViews::Prepare(const Handle<Framebuffer> output) {
+    const auto [shown, isNew]{_shown.try_emplace(output, _views.size())};
+    if (isNew) {
+        _makeUpTo(shown->second);
+    }
+    return shown->second;
+}
+
 std::size_t SceneViews::Acquire() {
-    return _acquiredCount++;
+    if (_acquiredCount == _temporary.size()) {
+        _temporary.push_back(_views.size());
+        _makeUpTo(_temporary.back());
+    }
+    return _temporary[_acquiredCount++];
 }
 
 CulledView& SceneViews::BeginCulling(const std::size_t view, const RenderLayer layer) {
     _drawn.reset();
-    while (_views.size() <= view) {
-        _views.push_back({.Commands = GpuBuffer{_device, GpuBufferUsage::Storage | GpuBufferUsage::Indirect},
-                          .VisibleInstances = GpuBuffer{_device, GpuBufferUsage::Storage}});
-    }
+    _makeUpTo(view);
     _views[view].LayerBit = uint32_t{1} << std::to_underlying(layer);
     return _views[view];
 }
@@ -45,3 +54,10 @@ const CulledView* SceneViews::Find(const std::size_t view) const {
 }
 
 #pragma endregion
+
+void SceneViews::_makeUpTo(const std::size_t view) {
+    while (_views.size() <= view) {
+        _views.push_back({.Commands = GpuBuffer{_device, GpuBufferUsage::Storage | GpuBufferUsage::Indirect},
+                          .VisibleInstances = GpuBuffer{_device, GpuBufferUsage::Storage}});
+    }
+}

@@ -52,6 +52,16 @@ void UndoScale(const glm::vec3 scale, const std::span<glm::vec3> vertices, const
     }
 }
 
+// The boxes of the vertices written on the GPU some frames ago, now that it has made them.
+void TakeBounds(entt::registry& registry, ParticleVertexWriter& writer) {
+    for (const auto& [entity, bounds] : writer.TakeBounds()) {
+        if (registry.valid(entity) && registry.all_of<ParticleMesh>(entity)) {
+            // What the editor selects and frames it by.
+            registry.emplace_or_replace<BoundingBox>(entity, bounds);
+        }
+    }
+}
+
 #pragma region What the shaders read of an object
 
 void Describe(WrittenObject& object, const Cloth& cloth) { object.Columns = cloth.Segments.x + 1; }
@@ -160,7 +170,7 @@ void ParticleMeshSystem::_move(entt::registry& registry, const DrawnParticles& d
 template<typename EntityView>
 void ParticleMeshSystem::_moveEffects(entt::registry& registry, const EntityView& objects, const PhysicsEffectsState& effects, ParticleVertexWriter& writer) {
     // Before the vertices of this frame are written: the boxes are the ones of the objects of an earlier frame.
-    _takeBounds(registry, writer);
+    TakeBounds(registry, writer);
 
     _effects.clear();
     _effectEntities.clear();
@@ -195,13 +205,4 @@ void ParticleMeshSystem::_moveEffects(entt::registry& registry, const EntityView
     writer.Write(_effects, _effectEntities, invocationCount,
                  {.Positions = *effects.PositionBuffer, .PreviousPositions = *effects.PreviousPositionBuffer, .Alpha = effects.Alpha},
                  {.Positions = _meshes.GetPositionBuffer(), .Normals = _meshes.GetNormalBuffer(), .MeshBounds = _meshes.GetBoundsBuffer()});
-}
-
-void ParticleMeshSystem::_takeBounds(entt::registry& registry, ParticleVertexWriter& writer) {
-    for (const auto& [entity, bounds] : writer.TakeBounds()) {
-        if (registry.valid(entity) && registry.all_of<ParticleMesh>(entity)) {
-            // What the editor selects and frames it by.
-            registry.emplace_or_replace<BoundingBox>(entity, bounds);
-        }
-    }
 }

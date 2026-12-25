@@ -67,7 +67,9 @@ void DebugPassSystem::_drawCullingOverlay(entt::registry& registry, RenderContex
     context.Scene.Cull(keptView, VE::DebugPasses::GetShownCullingFrustum(registry, drawn.Entity, drawn.View), RenderLayer::Culling, context.Pipelines.Culling);
     context.Scene.BindForDrawing(keptView);
     _cullingOverlay.AddToMask(context, VE::Culling::KeptColor);
-    RenderPasses::CullAndBind(registry, context, drawn.View, RenderLayer::Culling);
+    const auto shownView{context.Scene.AcquireView()};
+    context.Scene.Cull(shownView, RenderPasses::GetCullingFrustum(registry, drawn.View), RenderLayer::Culling, context.Pipelines.Culling);
+    context.Scene.BindForDrawing(shownView);
     _cullingOverlay.AddToMask(context, VE::Culling::CulledColor);
     _cullingOverlay.Draw(drawn.Output);
     registry.ctx().emplace<CullingCounts>() = context.Scene.ReadCullingCounts(keptView);

@@ -57,9 +57,6 @@ private:
     template<typename EntityView>
     void _moveEffects(entt::registry& registry, const EntityView& objects, const PhysicsEffectsState& effects, ParticleVertexWriter& writer);
 
-    // The boxes of the vertices written on the GPU some frames ago, now that it has made them.
-    void _takeBounds(entt::registry& registry, ParticleVertexWriter& writer);
-
     MeshStore& _meshes;
 
     MaterialStore& _materials;

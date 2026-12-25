@@ -35,7 +35,8 @@ draw. `ViewFactory` makes them.
   makes instances of them. From there on they are culled, drawn and picked as anything else;
 - `SceneDrawables`: the different pairs of a mesh and a material. Entities with the same pair are drawn together;
 - `SceneDrawList`: a draw command for each pair, grouped in a *batch* for each material;
-- `SceneViews`: what the culling found for each view.
+- `SceneViews`: what the culling found for each view. A view that is shown in a framebuffer keeps what it has from a frame to
+  the next.
 
 The vertices of all the meshes are in the same few buffers (`MeshStore`), so a batch is one call that draws many
 different meshes. The box that holds each mesh is beside them. A compute shader can move the vertices of a mesh, as for the

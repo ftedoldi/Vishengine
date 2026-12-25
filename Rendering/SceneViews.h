@@ -1,11 +1,14 @@
 #pragma once
 
+#include "AssetStores/Handle.h"
 #include "Components/RenderingComponents.h"
+#include "Platform/Gpu/Framebuffer.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -30,7 +33,8 @@ struct CulledView {
 };
 
 /**
- * \brief The views that a scene is drawn in, by number, and which one is being drawn.
+ * \brief The views that a scene is drawn in, by number, and which one is being drawn. The ones that are shown somewhere are
+ *  the same in every frame, the others are used again for something else.
  */
 class SceneViews {
 public:
@@ -43,13 +47,20 @@ public:
 #pragma region Frame
 
     /**
-     * \brief Makes all the numbers free again, for another frame. The views stay, with what they have.
+     * \brief Makes the numbers that Acquire() gave free again, for another frame.
      */
     void FreeAll();
 
     /**
-     * \brief Gives a number that is free.
-     * \return The number of the view. They are numbered from 0.
+     * \brief Gives the number of the view that is shown in a framebuffer. The view keeps what it has from a frame to the next.
+     * \param output The handle to the framebuffer.
+     * \return The number of the view, the same at every call.
+     */
+    [[nodiscard]] std::size_t Prepare(Handle<Framebuffer> output);
+
+    /**
+     * \brief Gives a view for something that is done once, until FreeAll().
+     * \return The number of the view, which nobody else has.
      */
     [[nodiscard]] std::size_t Acquire();
 
@@ -89,12 +100,21 @@ public:
 #pragma endregion
 
 private:
+    // Makes the views up to a number.
+    void _makeUpTo(std::size_t view);
+
     GpuDevice& _device;
 
     std::vector<CulledView> _views{};
 
-    // None when no view is being drawn.
-    std::optional<std::size_t> _drawn{};
+    // The ones that are shown in a framebuffer.
+    std::map<Handle<Framebuffer>, std::size_t> _shown{};
+
+    // The others, of which the first _acquiredCount are taken.
+    std::vector<std::size_t> _temporary{};
 
     std::size_t _acquiredCount{0};
+
+    // None when no view is being drawn.
+    std::optional<std::size_t> _drawn{};
 };
