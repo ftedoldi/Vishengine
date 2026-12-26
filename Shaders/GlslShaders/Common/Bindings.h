@@ -235,6 +235,11 @@ const int IrradianceCoefficientBinding = 0;
 const int StepBinding = 10;
 
 /**
+ * \brief The fog of the scene: see Fog.glsl. It shares its number with the step of the particles, which no shader that draws reads.
+ */
+const int FogBinding = StepBinding;
+
+/**
  * \brief The matrices of the camera that draws.
  */
 const int CameraBinding = 11;

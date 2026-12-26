@@ -1,5 +1,5 @@
 #version 460 core
-#include "../Common/Camera.glsl"
+#include "SkyFog.glsl"
 #include "SkyRadiance.glsl"
 
 // The sky, where a view has nothing in front of it.
@@ -18,5 +18,6 @@ vec3 FindViewDirection(const vec2 clip) {
 
 void main() {
     // The rows of an image go down.
-    FragColor = vec4(FindSkyRadiance(FindViewDirection(vec2(2.0, -2.0) * TexCoords + vec2(-1.0, 1.0))), 1.0);
+    const vec3 direction = FindViewDirection(vec2(2.0, -2.0) * TexCoords + vec2(-1.0, 1.0));
+    FragColor = vec4(ApplyFogToSky(FindSkyRadiance(direction), direction), 1.0);
 }

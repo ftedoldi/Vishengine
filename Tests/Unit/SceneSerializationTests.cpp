@@ -27,6 +27,7 @@
 #include "Core/Serialization/SceneReader.h"
 #include "Core/Serialization/SceneWriter.h"
 #include "Core/TransformUtils.h"
+#include "Resources/FogSettings.h"
 #include "Resources/ImageSettings.h"
 #include "Resources/PhysicsSettings.h"
 #include "Resources/SkySettings.h"
@@ -539,6 +540,15 @@ TEST_F(SceneSerializationTest, TheSkyComesBack) {
     EXPECT_EQ(settings.Kind, SkyKind::Atmosphere);
     EXPECT_EQ(settings.Color, glm::vec3(0.1f, 0.2f, 0.3f));
     EXPECT_EQ(settings.Haze, 4.f);
+}
+
+TEST_F(SceneSerializationTest, TheFogComesBack) {
+    Scene.ctx().emplace<FogSettings>(FogSettings{.Density = 0.02f, .Height = -3.f, .HeightFalloff = 0.1f});
+    const auto& settings{Loaded.ctx().emplace<FogSettings>()};
+    Read(Write());
+    EXPECT_EQ(settings.Density, 0.02f);
+    EXPECT_EQ(settings.Height, -3.f);
+    EXPECT_EQ(settings.HeightFalloff, 0.1f);
 }
 
 TEST_F(SceneSerializationTest, ASceneWithoutSettingsHasTheDefaultOnes) {

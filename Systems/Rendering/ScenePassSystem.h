@@ -2,17 +2,19 @@
 
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuSampler.h"
+#include "Rendering/FogBuffer.h"
 #include "Rendering/LightBuffer.h"
 #include "Rendering/RenderContext.h"
 
 #include <entt/entt.hpp>
 
 /**
- * \brief Draws the scene with its materials and its lights, where its depths are drawn already, and the sky behind it.
+ * \brief Draws the scene with its materials and its lights, where its depths are drawn already, the sky behind it, and the
+ *  fog in between.
  */
 // reads: View, ViewTransform, Projection, WorldTransform, PointLight, LightCone, DirectionalLight,
 //        ShadowCascade, Framebuffer (GPU, the shadow maps), GpuScene (GPU), Sky (GPU),
-//        SkySettings (resource)
+//        SkySettings (resource), FogSettings (resource)
 // writes: SceneTarget (GPU)
 class ScenePassSystem {
 public:
@@ -34,4 +36,6 @@ private:
     GpuSampler _layerSampler{};
 
     LightBuffer _lights;
+
+    FogBuffer _fog;
 };

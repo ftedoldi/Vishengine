@@ -29,12 +29,13 @@ public:
     void Update(const SkyData& sky, const PipelineSet& pipelines);
 
     /**
-     * \brief Binds the ambient light, which the shaders of the scene read.
+     * \brief Binds the light that comes from the sky, which the shaders of the scene read: from each direction, and from all.
      */
-    void BindIrradiance() const;
+    void BindLight() const;
 
     /**
-     * \brief Draws the sky on the render target, where the depths are the farthest. The camera is the one of the view.
+     * \brief Draws the sky on the render target, where the depths are the farthest. The camera and the fog are the ones
+     *  of the view, and the light of the sky is bound.
      * \param pipelines The pipelines to draw it with.
      */
     void Draw(const PipelineSet& pipelines) const;

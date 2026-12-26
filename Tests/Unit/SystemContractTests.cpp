@@ -52,7 +52,7 @@ const std::map<std::string, Access>& KnownHelpers() {
         {"RenderPasses::DrawVisibleDepths", {{"View", "ViewTransform", "Projection", "GpuScene", "CullingSettings"}, {}}},
         {"RenderPasses::IsViewpoint", {{"ViewTransform", "Projection"}, {}}},
         {"Set",
-         {{"PointLight", "LightCone", "DirectionalLight", "WorldTransform", "ShadowCascade", "View", "ViewTransform", "Projection", "Framebuffer", "SkySettings"},
+         {{"PointLight", "LightCone", "DirectionalLight", "WorldTransform", "ShadowCascade", "View", "ViewTransform", "Projection", "Framebuffer", "SkySettings", "FogSettings"},
           {}}},
         {"VE::Scene::FindSun", {{"ShadowCascade", "DirectionalLight", "WorldTransform"}, {}}},
         {"Gather",

@@ -24,6 +24,7 @@
 #include "Debug/Draw/DebugShowFlags.h"
 #include "Resources/DisplaySettings.h"
 #include "Resources/FrameTime.h"
+#include "Resources/FogSettings.h"
 #include "Resources/ImageSettings.h"
 #include "Resources/InputState.h"
 #include "Resources/InstancedMeshes.h"
@@ -253,6 +254,7 @@ void Engine::_initResources() {
     context.emplace<PhysicsSettings>();
     context.emplace<ImageSettings>();
     context.emplace<SkySettings>();
+    context.emplace<FogSettings>();
     context.emplace<DisplaySettings>();
     context.emplace<InputState>();
     context.emplace<ViewportSizes>();

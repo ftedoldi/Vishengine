@@ -52,8 +52,10 @@ void Sky::Update(const SkyData& sky, const PipelineSet& pipelines) {
     commands.Dispatch(1);
 }
 
-void Sky::BindIrradiance() const {
-    _device.GetCommands().BindUniformBuffer(VE::Bindings::IrradianceBinding, _irradiance);
+void Sky::BindLight() const {
+    auto& commands{_device.GetCommands()};
+    commands.BindTexture(VE::Bindings::EnvironmentMapBinding, _environmentMap, _device.GetSampler({}));
+    commands.BindUniformBuffer(VE::Bindings::IrradianceBinding, _irradiance);
 }
 
 void Sky::Draw(const PipelineSet& pipelines) const {

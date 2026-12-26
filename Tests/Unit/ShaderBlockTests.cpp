@@ -128,7 +128,9 @@ INSTANTIATE_TEST_SUITE_P(
         BlockMember{"SceneFragment", "PointLight", "Specular", 32}, BlockMember{"SceneFragment", "PointLight", "Quadratic", 44},
         BlockMember{"SceneFragment", "PointLight", "Direction", 48}, BlockMember{"SceneFragment", "PointLight", "ConeCosine", 60},
         BlockMember{"SceneFragment", "PointLight", "ConeSharpness", 64},
-        // SkyData (Sky.h).
+        // FogData (FogBuffer.cpp).
+        BlockMember{"SceneFragment", "Fog", "FogDensity", 0}, BlockMember{"SceneFragment", "Fog", "FogHeight", 4}, BlockMember{"SceneFragment", "Fog", "FogHeightFalloff", 8},
+        // SkyData (SkyData.h).
         BlockMember{"SkyFragment", "PushConstants", "SkyColor", 0}, BlockMember{"SkyFragment", "PushConstants", "SkyKind", 12},
         BlockMember{"SkyFragment", "PushConstants", "SunIrradiance", 16}, BlockMember{"SkyFragment", "PushConstants", "Haze", 28},
         BlockMember{"SkyFragment", "PushConstants", "ToSun", 32}, BlockMember{"SkyFragment", "PushConstants", "GroundAlbedo", 48},

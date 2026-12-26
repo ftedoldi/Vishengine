@@ -5,6 +5,7 @@
 #include "../Common/Lights.glsl"
 #include "../Common/SceneConstants.h"
 #include "../Common/SceneMaterials.glsl"
+#include "../Sky/Fog.glsl"
 #include "../Sky/Irradiance.glsl"
 #include "Shadows.glsl"
 
@@ -60,7 +61,7 @@ vec3 ShadeAmbient(const Surface surface, const vec3 worldNormal) {
     return FindIrradiance(worldNormal) * surface.Diffuse;
 }
 
-// The light that a surface of a color sends to the view.
+// The light that comes to the view from a surface of a color.
 vec3 Shade(const vec3 diffuse) {
     const Material material = materials[MaterialIndex];
     // The back of a triangle is only drawn for a two-sided material: it is lit from its own side.
@@ -78,5 +79,7 @@ vec3 Shade(const vec3 diffuse) {
     for (int i = 0; i < PointLightCount; ++i) {
         result += ShadePoint(surface, PointLights[i]);
     }
-    return result;
+    // The rays of an orthographic camera do not meet: each begins beside it.
+    const vec3 fromCamera = toWorld * (Projection[3][3] == 0.0 ? FragViewPosition : vec3(0.0, 0.0, FragViewPosition.z));
+    return ApplyFog(result, FragWorldPosition.y - fromCamera.y, fromCamera);
 }

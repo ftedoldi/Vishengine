@@ -1,4 +1,5 @@
 #version 460 core
+#include "SkyFog.glsl"
 #include "SkyRadiance.glsl"
 #include "Sunlight.glsl"
 
@@ -15,5 +16,5 @@ void main() {
     const vec3 direction = normalize(Direction);
     // The irradiance of the sun comes from the few directions of its disk.
     const vec3 disk = SunIrradiance * FindSunlight(GroundRadius + ViewerHeight, direction.y) / (Pi * SunRadius * SunRadius);
-    FragColor = vec4(min(FindSkyRadiance(direction) + disk, vec3(BrightestLight)), 1.0);
+    FragColor = vec4(min(ApplyFogToSky(FindSkyRadiance(direction) + disk, direction), vec3(BrightestLight)), 1.0);
 }

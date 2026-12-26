@@ -107,6 +107,19 @@ view shows the sky only with `RenderLayer::Sky`, and is lit by it all the same.
 
 The light of the sky reaches every surface, also in a closed room: nothing says yet what a roof hides.
 
+### Fog
+
+`FogSettings` says how thick the fog is at a height, and how fast it thins out above. How much light is left after a way through
+such a fog has an exact formula (`Sky/Fog.glsl`), so nothing is added up step by step.
+
+What the fog takes away it gives back with the color of the sky behind it, from the environment map: far things melt into the
+horizon, and the fog is bright around the sun. There is no color to choose: it changes with the sky.
+
+It is computed in the shader that lights each surface, not over the finished image: so each of several sheets of glass has the fog
+that is in front of it, and the edges stay smooth. The sky and the sun have fog in front of them too.
+
+The fog does not know what is in the shadow: there are no shafts of light.
+
 ### Depth
 
 The *depth* of a pixel says how far what is there is, for the GPU to know what hides what. It is not a distance: a perspective
@@ -318,6 +331,8 @@ give its resources a number in `Bindings.h`, and make its pipeline (`PipelineSet
   Maps*](https://cseweb.ucsd.edu/~ravir/papers/envmap/envmap.pdf), 2001: the nine numbers of the light of the sky.
 - S. Hillaire, [*A Scalable and Production Ready Sky and Atmosphere Rendering
   Technique*](https://sebh.github.io/publications/egsr2020.pdf), 2020: the air, and its tables.
+- I. Quilez, [*Better Fog*](https://iquilezles.org/articles/fog/), after C. Wenzel: the fog that thins out with the height. RTR,
+  14.2.1.
 - N. Reed, [*Depth Precision Visualized*](https://www.reedbeta.com/blog/depth-precision-visualized/), 2015: the reversed depth.
 - I. Castaño, [*Shadow Mapping Summary*](https://www.ludicon.com/castano/blog/articles/shadow-mapping-summary-part-1/), 2013:
   the filter.

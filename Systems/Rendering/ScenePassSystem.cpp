@@ -34,7 +34,7 @@ void DrawBlended(const RenderContext& context, SceneTarget& target, const GpuSam
 }
 
 ScenePassSystem::ScenePassSystem(GpuDevice& device)
-    : _layerSampler{device.GetSampler({.MinFilter = TextureFilter::Nearest, .MagFilter = TextureFilter::Nearest})}, _lights{device} {}
+    : _layerSampler{device.GetSampler({.MinFilter = TextureFilter::Nearest, .MagFilter = TextureFilter::Nearest})}, _lights{device}, _fog{device} {}
 
 void ScenePassSystem::Update(const entt::registry& registry, RenderContext& context) {
     auto& commands{context.Device.GetCommands()};
@@ -45,7 +45,8 @@ void ScenePassSystem::Update(const entt::registry& registry, RenderContext& cont
         sceneTarget.BindColor();
         context.Camera.Set(drawn.ViewTransform, drawn.ProjectionMatrix);
         _lights.Set(registry, context.Framebuffers, drawn.ViewTransform);
-        context.Sky.BindIrradiance();
+        _fog.Set(registry);
+        context.Sky.BindLight();
 
         const auto bindTextures{[&](const MaterialAsset& material) { VE::MaterialTextures::BindAll(commands, material, context.Assets.Textures); }};
         commands.Use(context.Pipelines.Scene);

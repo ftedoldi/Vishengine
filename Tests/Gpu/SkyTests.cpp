@@ -14,6 +14,7 @@
 #include "Rendering/SceneLights.h"
 #include "Rendering/Sky.h"
 #include "Rendering/SkyData.h"
+#include "Resources/FogSettings.h"
 #include "Resources/SkySettings.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 #include "Shaders/GlslShaders/Common/ComputeGroups.h"
@@ -332,4 +333,131 @@ TEST_F(SkyTest, AnOrthographicCameraSeesOneColorAndNoSun) {
     // But for the noise of a step.
     EXPECT_EQ(image.Count([&](const Pixel& pixel) { return std::abs(pixel.R - image.Center().R) <= 1 && std::abs(pixel.B - image.Center().B) <= 1; }), ViewSize * ViewSize);
     EXPECT_GT(image.Center().B, 0);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fog
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// How much of the light is left after a way through the fog, added up step by step.
+float AddUpFog(const FogSettings& fog, const glm::vec3 from, const glm::vec3 to) {
+    constexpr int steps{20000};
+    double depth{0.};
+    for (int i{0}; i < steps; ++i) {
+        const float height{glm::mix(from.y, to.y, (static_cast<float>(i) + 0.5f) / steps)};
+        depth += std::exp(-static_cast<double>(fog.HeightFalloff) * (height - fog.Height));
+    }
+    return static_cast<float>(std::exp(-depth * fog.Density * glm::distance(from, to) / steps));
+}
+
+class FogTest : public SkyTest {
+protected:
+    void LookAlong(const glm::vec3 position, const glm::vec3 direction) {
+        Registry.get<RelativeTransform>(CameraEntity).Value = Transform{position, glm::quatLookAt(glm::normalize(direction), glm::vec3{0.f, 1.f, 0.f})};
+        Registry.emplace_or_replace<TransformDirtyFlag>(CameraEntity);
+    }
+
+    // It faces the camera, and is lit from there.
+    entt::entity AddWall(const glm::vec4 color, const float distance, const float size = 1.f) {
+        const auto& camera{Registry.get<RelativeTransform>(CameraEntity).Value};
+        return AddQuadAt(color, Transform{camera.Position + camera.Rotation * glm::vec3{0.f, 0.f, -distance}, camera.Rotation, size});
+    }
+
+    entt::entity AddQuadAt(const glm::vec4 color, const Transform& transform) { return AddInstance(MakeQuadMesh(color), transform); }
+};
+
+}
+
+TEST_F(FogTest, ItAgreesWithASumAlongTheRay) {
+    // Without a sky the fog has no light of its own: what is seen is what is left of the one of the wall.
+    SetSky(glm::vec3{0.f});
+    const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f})};
+    const std::array fogs{FogSettings{.Density = 0.01f}, FogSettings{.Density = 0.02f, .Height = 2.f, .HeightFalloff = 0.1f}, FogSettings{.Density = 0.05f, .Height = -20.f, .HeightFalloff = 0.05f},
+                          FogSettings{.Density = 0.01f, .Height = 0.f, .HeightFalloff = 1e-5f}};
+    const std::array directions{glm::vec3{0.f, 0.f, -1.f}, glm::vec3{0.f, 0.5f, -1.f}, glm::vec3{1.f, -0.5f, 0.f}, glm::vec3{0.f, 1e-3f, 1.f}};
+    for (const auto& fog : fogs) {
+        Registry.ctx().insert_or_assign(fog);
+        for (const auto& direction : directions) {
+            for (const float distance : {5.f, 90.f}) {
+                const glm::vec3 camera{3.f, 7.f, -2.f};
+                LookAlong(camera, direction);
+                Point(light, direction);
+                const auto wall{AddWall(White, distance, 0.5f * distance)};
+                // The middle pixel begins at the axis of the camera: what it shows is half a pixel aside.
+                const float aside{distance / static_cast<float>(ViewSize)};
+                const auto seen{camera + Registry.get<RelativeTransform>(CameraEntity).Value.Rotation * glm::vec3{aside, aside, -distance}};
+                const auto expected{PixelOf(AddUpFog(fog, camera, seen))};
+                EXPECT_NEAR(Render().Center().R, expected, 1.5f) << fog.Density << " " << fog.HeightFalloff << ", up " << direction.y << ", " << distance << " m";
+                Registry.destroy(wall);
+            }
+        }
+    }
+}
+
+TEST_F(FogTest, WhatIsFarMeltsIntoTheSkyBehindIt) {
+    Registry.ctx().insert_or_assign(SkySettings{.Kind = SkyKind::Atmosphere});
+    Registry.ctx().insert_or_assign(FogSettings{.Density = 0.1f});
+    ShowSky();
+    const auto sun{AddDirectionalLight({-0.3f, -0.4f, -1.f}, glm::vec3{1.f})};
+    AddShadows(sun);
+    LookAlong({0.f, 1.f, 0.f}, {0.f, 0.f, -1.f});
+    // A black wall over the left half, up and down.
+    AddQuadAt({0.f, 0.f, 0.f, 1.f}, Transform{{-90.f, 1.f, -90.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 90.f});
+    const auto image{Render()};
+    for (const int row : {4, 20, ViewSize / 2, ViewSize - 5}) {
+        const auto wall{image.At(ViewSize / 2 - 3, row)};
+        const auto sky{image.At(ViewSize / 2 + 2, row)};
+        EXPECT_GT(sky.B, 60) << row;
+        EXPECT_NEAR(wall.R, sky.R, 3) << row;
+        EXPECT_NEAR(wall.G, sky.G, 3) << row;
+        EXPECT_NEAR(wall.B, sky.B, 3) << row;
+    }
+}
+
+TEST_F(FogTest, TheGlassHasItsOwnPartOfIt) {
+    SetSky(glm::vec3{0.f});
+    const FogSettings fog{.Density = 0.05f};
+    Registry.ctx().insert_or_assign(fog);
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f});
+    AddQuad({0.f, 1.f, 0.f, 1.f}, {0.f, 0.f, -20.f}, 10.f);
+    AddInstance({MakeQuadMesh(White).Mesh, {Assets->Materials.Add({.ColorDiffuse = {1.f, 0.f, 0.f, 0.25f}, .IsBlended = true})}}, Transform{{0.f, 0.f, -4.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 3.f});
+    const auto pixel{Render().Center()};
+    EXPECT_NEAR(pixel.R, PixelOf(0.25f * AddUpFog(fog, {}, {0.f, 0.f, -4.f})), 2);
+    EXPECT_NEAR(pixel.G, PixelOf(0.75f * AddUpFog(fog, {}, {0.f, 0.f, -20.f})), 2);
+}
+
+TEST_F(FogTest, ItHidesTheSunAndTheSkyIsStillThere) {
+    Registry.ctx().insert_or_assign(SkySettings{.Kind = SkyKind::Atmosphere});
+    ShowSky();
+    const auto sun{AddDirectionalLight({0.f, -0.5f, 1.f}, glm::vec3{1.f})};
+    AddShadows(sun);
+    LookAlong({}, {0.f, 0.5f, -1.f});
+    Registry.replace<Projection>(CameraEntity, ProjectionUtils::MakePerspective(glm::radians(5.f), 1.f, 0.1f, 100.f));
+    const auto isWhite{[](const Pixel& pixel) { return pixel == Pixel{255, 255, 255, 255}; }};
+    EXPECT_TRUE(isWhite(Render().Center()));
+    // A layer 20 meters high: the way up through it is short.
+    Registry.ctx().insert_or_assign(FogSettings{.Density = 0.001f, .HeightFalloff = 0.05f});
+    EXPECT_TRUE(isWhite(Render().Center())) << "through a thin fog";
+    Registry.ctx().insert_or_assign(FogSettings{.Density = 1.f, .HeightFalloff = 0.05f});
+    const auto thick{Render().Center()};
+    EXPECT_FALSE(isWhite(thick));
+    EXPECT_GT(thick.B, 60);
+}
+
+TEST_F(FogTest, AnOrthographicCameraSeesItAsDeepAsItIs) {
+    SetSky(glm::vec3{0.f});
+    const FogSettings fog{.Density = 0.05f, .HeightFalloff = 0.2f};
+    Registry.ctx().insert_or_assign(fog);
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f});
+    Registry.replace<Projection>(CameraEntity, ProjectionUtils::MakeOrthographic(-8.f, 8.f, -8.f, 8.f, 0.1f, 100.f));
+    AddQuad(White, {0.f, 0.f, -30.f}, 20.f);
+    const auto image{Render()};
+    constexpr int middle{ViewSize / 2};
+    for (const int row : {4, middle, ViewSize - 5}) {
+        const float height{16.f * (static_cast<float>(row) + 0.5f) / static_cast<float>(ViewSize) - 8.f};
+        const auto pixel{image.At(middle, row)};
+        EXPECT_NEAR(pixel.R, PixelOf(AddUpFog(fog, {0.f, height, 0.f}, {0.f, height, -30.f})), 2.f) << row;
+    }
 }
