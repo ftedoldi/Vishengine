@@ -306,6 +306,22 @@ const int CullingMaskBinding = TextureDiffuseBinding;
 const int CullingHaloBinding = TextureSpecularBinding;
 
 /**
+ * \brief How much of the light is left on its way through the air. The tables of the atmosphere share their numbers with the
+ *  textures of a material, and are read by the shaders of the sky.
+ */
+const int TransmittanceBinding = 14;
+
+/**
+ * \brief The light that was scattered more than once in the air.
+ */
+const int MultipleScatteringBinding = 15;
+
+/**
+ * \brief The light that comes from each direction of an atmosphere.
+ */
+const int SkyViewBinding = 16;
+
+/**
  * \brief The light that comes from each direction: see Sky in Rendering/Sky.h. From here on, the cube maps.
  */
 const int EnvironmentMapBinding = 22;
@@ -340,6 +356,11 @@ const int DepthPyramidLevelBinding = 28;
  * \brief The environment map that is made. It shares its number with the levels of the pyramids.
  */
 const int EnvironmentMapLevelBinding = DepthPyramidLevelBinding;
+
+/**
+ * \brief The table of the atmosphere that is made. It shares its number with the levels of the pyramids.
+ */
+const int SkyTableLevelBinding = DepthPyramidLevelBinding;
 
 #ifdef __cplusplus
 }

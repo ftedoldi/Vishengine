@@ -1,6 +1,6 @@
 #version 460 core
 #include "../Common/Camera.glsl"
-#include "Sky.glsl"
+#include "SkyRadiance.glsl"
 
 // The sky, where a view has nothing in front of it.
 

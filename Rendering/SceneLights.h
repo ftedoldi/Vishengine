@@ -11,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 /**
  * \brief What the shaders read of the lights, with the same layout as in Lights.glsl (std140): in the space of the view that
@@ -107,6 +108,28 @@ struct CastShadows {
      */
     glm::vec4 TexelSizes{};
 };
+
+/**
+ * \brief The sun of a scene, for its sky.
+ */
+struct SunLight {
+    /**
+     * \brief Where it is, of length 1.
+     */
+    glm::vec3 ToSun{};
+
+    /**
+     * \brief The light that a white surface sends which faces it, linear.
+     */
+    glm::vec3 Color{};
+};
+
+/**
+ * \brief Finds the sun of a scene: the directional light that casts the shadows.
+ * \param registry The registry of the scene.
+ * \return The sun, or none when no light has shadow maps.
+ */
+[[nodiscard]] std::optional<SunLight> FindSun(const entt::registry& registry);
 
 /**
  * \brief Finds the lights of a scene as a view sees them. When they are too many some are left out, but never the one that

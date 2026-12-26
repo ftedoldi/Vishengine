@@ -120,7 +120,7 @@ entt::entity RenderPipelineTest::AddDirectionalLight(const glm::vec3 direction, 
 }
 
 void RenderPipelineTest::SetSky(const glm::vec3 color) {
-    Registry.ctx().insert_or_assign(SkySettings{.Color = color});
+    Registry.ctx().insert_or_assign(SkySettings{.Kind = SkyKind::Color, .Color = color});
 }
 
 void RenderPipelineTest::AddAmbientLight() {

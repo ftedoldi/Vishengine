@@ -86,6 +86,13 @@ struct PipelineSet {
     GpuPipeline ReduceDepthSamples;
 
     /**
+     * \brief For AtmosphereTables: the three tables, each made from the ones before.
+     */
+    GpuPipeline WriteTransmittance;
+    GpuPipeline WriteMultipleScattering;
+    GpuPipeline WriteSkyView;
+
+    /**
      * \brief For Sky: the light that comes from each direction.
      */
     GpuPipeline WriteEnvironmentMap;

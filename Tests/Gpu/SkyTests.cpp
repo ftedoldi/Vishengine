@@ -7,7 +7,9 @@
 #include "Platform/Gpu/GpuImage.h"
 #include "Platform/Gpu/GpuPipeline.h"
 #include "Platform/Gpu/GpuSampler.h"
+#include "Rendering/SceneLights.h"
 #include "Rendering/Sky.h"
+#include "Rendering/SkyData.h"
 #include "Resources/SkySettings.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 #include "Shaders/GlslShaders/Common/ComputeGroups.h"
@@ -21,9 +23,12 @@
 #include <gmock/gmock.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <numbers>
+#include <span>
 #include <vector>
 
 namespace {
@@ -31,16 +36,48 @@ namespace {
 using VE::Environment::CoefficientCount;
 using VE::Environment::MapSize;
 
+// The block PushConstants of ReadDirections.comp.
+struct LevelConstants {
+    int32_t Level{};
+};
+
 class SkyTest : public RenderPipelineTest {
 protected:
     void ShowSky() { Registry.get<View>(ViewEntity).Layers.Add(RenderLayer::Sky); }
 
-    std::vector<glm::vec4> ReadCoefficients(const GpuBuffer& buffer) {
-        std::vector<glm::vec4> coefficients(CoefficientCount);
-        buffer.Read(0, coefficients);
-        return coefficients;
+    // The light that comes from some directions.
+    static std::vector<glm::vec4> ReadSky(const Sky& sky, const std::span<const glm::vec3> directions) {
+        std::vector<glm::vec4> values{};
+        for (const auto& direction : directions) {
+            values.emplace_back(direction, 0.f);
+        }
+        GpuBuffer buffer{Device(), GpuBufferUsage::Storage};
+        buffer.SetData(values);
+        auto read{GpuPipeline::Compute(Device(), ShaderFile("ReadDirections.comp.spv"))};
+        auto& commands{Device().GetCommands()};
+        commands.Use(read);
+        commands.SetPushConstants(LevelConstants{});
+        commands.BindTexture(VE::Bindings::EnvironmentMapBinding, sky.GetEnvironmentMap(), Device().GetSampler({}));
+        commands.BindStorageBuffer(0, buffer);
+        commands.Dispatch(static_cast<uint32_t>(values.size()));
+        buffer.Read(0, values);
+        return values;
     }
 };
+
+// The height above the horizon and how far around from +X, in degrees.
+glm::vec3 DirectionAt(const float height, const float around) {
+    const float up{glm::radians(height)};
+    const float turn{glm::radians(around)};
+    return {std::cos(up) * std::cos(turn), std::sin(up), std::cos(up) * std::sin(turn)};
+}
+
+// Of a white sun, as bright as white when it is overhead.
+SkyData AtmosphereWithSun(const glm::vec3 toSun) {
+    auto sky{MakeSkyData({.Kind = SkyKind::Atmosphere}, VE::Scene::SunLight{.ToSun = toSun, .Color = glm::vec3{1.f}})};
+    sky.GroundAlbedo = glm::vec3{0.3f};
+    return sky;
+}
 
 // As FindIrradiance() of Irradiance.glsl.
 glm::vec3 FindIrradiance(const std::vector<glm::vec4>& c, const glm::vec3 n) {
@@ -141,7 +178,8 @@ TEST_F(SkyTest, TheCoefficientsGiveTheLightThatASurfaceTakesFromAllAround) {
     commands.BindTexture(VE::Bindings::EnvironmentMapBinding, map, Device().GetSampler({}));
     commands.BindStorageBuffer(VE::Bindings::IrradianceCoefficientBinding, coefficients);
     commands.Dispatch(1);
-    const auto found{ReadCoefficients(coefficients)};
+    std::vector<glm::vec4> found(CoefficientCount);
+    coefficients.Read(0, found);
 
     const auto directions{SpreadDirections(20000)};
     for (const auto& normal : SpreadDirections(60)) {
@@ -162,12 +200,83 @@ TEST_F(SkyTest, TheCoefficientsGiveTheLightThatASurfaceTakesFromAllAround) {
 TEST_F(SkyTest, NothingIsMadeAgainWhenNothingChanges) {
     Sky sky{Device()};
     // Each dispatch waits for what was written before it.
-    const auto isMade{[&](const SkySettings& settings) {
+    const auto isMade{[&](const SkyData& data) {
         const auto before{Device().GetCommands().GetStatistics().MemoryBarriers};
-        sky.Update(settings, *Pipelines);
+        sky.Update(data, *Pipelines);
         return Device().GetCommands().GetStatistics().MemoryBarriers > before;
     }};
-    EXPECT_TRUE(isMade({.Color = glm::vec3{0.5f}}));
-    EXPECT_FALSE(isMade({.Color = glm::vec3{0.5f}}));
-    EXPECT_TRUE(isMade({.Color = glm::vec3{0.6f}}));
+    const VE::Scene::SunLight high{.ToSun = {0.f, 1.f, 0.f}, .Color = glm::vec3{1.f}};
+    const VE::Scene::SunLight low{.ToSun = {1.f, 0.f, 0.f}, .Color = glm::vec3{1.f}};
+    const SkySettings gray{.Kind = SkyKind::Color, .Color = glm::vec3{0.5f}};
+    EXPECT_TRUE(isMade(MakeSkyData(gray, high)));
+    EXPECT_FALSE(isMade(MakeSkyData(gray, low))) << "a sky of one color has no sun";
+    EXPECT_TRUE(isMade(MakeSkyData({.Kind = SkyKind::Atmosphere}, high)));
+    EXPECT_FALSE(isMade(MakeSkyData({.Kind = SkyKind::Atmosphere}, high)));
+    EXPECT_TRUE(isMade(MakeSkyData({.Kind = SkyKind::Atmosphere}, low)));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The atmosphere
+// ---------------------------------------------------------------------------------------------------------------------
+
+TEST_F(SkyTest, TheAtmosphereAgreesWithAComputationWithoutTables) {
+    // The same model, added up on the CPU with more and shorter steps and without tables: straight up, 20 degrees high away from the sun and
+    // at its side, near the horizon, towards the sun and above it, and down at the ground.
+    const std::array directions{DirectionAt(90.f, 0.f), DirectionAt(20.f, 180.f), DirectionAt(20.f, 90.f), DirectionAt(5.f, 120.f), DirectionAt(45.f, 40.f), DirectionAt(-40.f, 30.f)};
+    struct Expected {
+        float SunHeight{};
+        std::array<glm::vec3, 6> Light{};
+    };
+    const std::array suns{
+        Expected{60.f, {{{0.0255f, 0.0565f, 0.1451f}, {0.0445f, 0.1011f, 0.2445f}, {0.0461f, 0.1044f, 0.2511f}, {0.1262f, 0.2390f, 0.4075f}, {0.0369f, 0.0796f, 0.1970f}, {0.2569f, 0.2538f, 0.2489f}}}},
+        Expected{10.f, {{{0.0098f, 0.0200f, 0.0483f}, {0.0410f, 0.0765f, 0.1475f}, {0.0261f, 0.0501f, 0.1035f}, {0.0841f, 0.1283f, 0.1599f}, {0.0185f, 0.0358f, 0.0795f}, {0.0388f, 0.0272f, 0.0151f}}}},
+        Expected{0.f, {{{0.0041f, 0.0043f, 0.0084f}, {0.0185f, 0.0158f, 0.0214f}, {0.0109f, 0.0104f, 0.0162f}, {0.0308f, 0.0179f, 0.0124f}, {0.0073f, 0.0074f, 0.0133f}, {0.f, 0.f, 0.f}}}}};
+    Sky sky{Device()};
+    for (const auto& [sunHeight, light] : suns) {
+        sky.Update(AtmosphereWithSun(DirectionAt(sunHeight, 0.f)), *Pipelines);
+        const auto found{ReadSky(sky, directions)};
+        for (std::size_t i{0}; i < directions.size(); ++i) {
+            for (int channel{0}; channel < 3; ++channel) {
+                EXPECT_NEAR(found[i][channel], light[i][channel], 0.05f * light[i][channel] + 0.0005f) << "sun at " << sunHeight << ", direction " << i << ", channel " << channel;
+            }
+        }
+    }
+}
+
+TEST_F(SkyTest, TheSkyTurnsWithTheSun) {
+    Sky sky{Device()};
+    const auto readAround{[&](const float around) {
+        sky.Update(AtmosphereWithSun(DirectionAt(15.f, around)), *Pipelines);
+        return ReadSky(sky, std::array{DirectionAt(20.f, around + 30.f), DirectionAt(20.f, around - 30.f), DirectionAt(10.f, around + 170.f)});
+    }};
+    const auto first{readAround(0.f)};
+    for (const float around : {50.f, 135.f, 270.f}) {
+        const auto turned{readAround(around)};
+        for (std::size_t i{0}; i < first.size(); ++i) {
+            EXPECT_LT(glm::distance(turned[i], first[i]), 0.01f * glm::length(first[i])) << around << " " << i;
+        }
+    }
+}
+
+TEST_F(SkyTest, WithoutASunAnAtmosphereIsDark) {
+    Registry.ctx().insert_or_assign(SkySettings{.Kind = SkyKind::Atmosphere});
+    ShowSky();
+    AddQuad(White, {0.f, 0.f, -4.f});
+    EXPECT_EQ(Render().Count([](const Pixel& pixel) { return pixel == Pixel{0, 0, 0, 255}; }), ViewSize * ViewSize);
+}
+
+TEST_F(SkyTest, TheLightThatCastsTheShadowsIsTheSun) {
+    Registry.ctx().insert_or_assign(SkySettings{.Kind = SkyKind::Atmosphere});
+    ShowSky();
+    const auto sun{AddDirectionalLight({0.f, -1.f, 0.f}, glm::vec3{1.f})};
+    AddShadows(sun);
+    const auto noon{Render()};
+    const auto blue{noon.At(ViewSize / 2, ViewSize - 5)};
+    EXPECT_GT(blue.B, blue.G + 20);
+    EXPECT_GT(blue.G, blue.R + 20);
+    Point(sun, {0.f, -0.05f, 1.f});
+    const auto evening{Render()};
+    const auto red{evening.At(ViewSize / 2, ViewSize / 2 + 6)};
+    EXPECT_GT(red.R, red.B) << "towards the sun that sets";
+    EXPECT_LT(evening.At(ViewSize / 2, ViewSize - 5).B, blue.B);
 }

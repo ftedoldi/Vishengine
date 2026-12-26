@@ -5,9 +5,9 @@
 #include <entt/entt.hpp>
 
 /**
- * \brief Brings the sky on the GPU up to date with its settings. Without them there is no sky, and no light from it.
+ * \brief Brings the sky on the GPU up to date with its settings and with the sun. Without settings there is no light from it.
  */
-// reads: SkySettings (resource)
+// reads: SkySettings (resource), ShadowCascade, DirectionalLight, WorldTransform
 // writes: Sky (GPU)
 namespace SkySystem {
 

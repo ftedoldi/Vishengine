@@ -3,25 +3,11 @@
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuImage.h"
+#include "Rendering/AtmosphereTables.h"
 #include "Rendering/PipelineSet.h"
-#include "Resources/SkySettings.h"
-
-#include <glm/vec3.hpp>
+#include "Rendering/SkyData.h"
 
 #include <optional>
-
-/**
- * \brief What the shaders are told of the sky: the block PushConstants of Sky.glsl.
- */
-struct SkyData {
-    /**
-     * \brief The light that comes from every direction, linear.
-     */
-    glm::vec3 Color{};
-    float Padding{};
-
-    bool operator==(const SkyData&) const = default;
-};
 
 /**
  * \brief The sky on the GPU: the light that comes from each direction, and how much of it a surface takes. Whoever uses them
@@ -37,10 +23,10 @@ public:
 
     /**
      * \brief Brings the sky up to date. When nothing changed it does nothing.
-     * \param settings What the sky is.
+     * \param sky What the sky is.
      * \param pipelines The pipelines to make it with.
      */
-    void Update(const SkySettings& settings, const PipelineSet& pipelines);
+    void Update(const SkyData& sky, const PipelineSet& pipelines);
 
     /**
      * \brief Binds the ambient light, which the shaders of the scene read.
@@ -48,10 +34,10 @@ public:
     void BindIrradiance() const;
 
     /**
-     * \brief Gives what the shaders that draw the sky are told.
-     * \return Their push constants.
+     * \brief Draws the sky on the render target, where the depths are the farthest. The camera is the one of the view.
+     * \param pipelines The pipelines to draw it with.
      */
-    [[nodiscard]] const SkyData& GetData() const;
+    void Draw(const PipelineSet& pipelines) const;
 
     /**
      * \brief Gives the light that comes from each direction, without the disk of the sun.
@@ -60,7 +46,11 @@ public:
     [[nodiscard]] const GpuImage& GetEnvironmentMap() const;
 
 private:
+    void _bindTables() const;
+
     GpuDevice& _device;
+
+    AtmosphereTables _atmosphere;
 
     GpuImage _environmentMap;
 

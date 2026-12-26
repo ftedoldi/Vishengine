@@ -82,7 +82,16 @@ would cost more than it saves, and is not done. `CullingSettings` turns it off, 
 A scene has one sky (`SkySettings`, saved with it), and the sky does two things: it is what is seen where nothing else is, and
 it is a light that comes from all around. The other lights have no ambient light of their own.
 
-What the sky is made of is known in one place, `FindSkyRadiance` in `Sky/Sky.glsl`: *how much light comes from a direction*.
+`SkyKind::Color` sends the same light from everywhere. `SkyKind::Atmosphere` is the air of the Earth lit by the sun, which is
+the directional light that casts the shadows: turn it, and it is noon, sunset or night. The air sends the blue of the light
+around more than the red, so the sky is blue, and the sun is red when its light comes through a lot of air. `Haze` is how much
+dust there is.
+
+What the sky is made of is known in one place, `FindSkyRadiance` in `Sky/SkyRadiance.glsl`: *how much light comes from a
+direction*. For an atmosphere it reads the last of three small tables (`AtmosphereTables`), which compute shaders make one from
+the other: how much light is left after a way through the air, the light that was scattered more than once, and the light that
+comes from each direction to somebody near the ground.
+
 `Sky` keeps on the GPU what is made from it, and who uses the light of the sky reads only that:
 
 - the **environment map**, a small cube map with the light from each direction;
@@ -306,6 +315,8 @@ give its resources a number in `Bindings.h`, and make its pipeline (`PipelineSet
   cascades that do not tremble, moving the point along the normal.
 - R. Ramamoorthi and P. Hanrahan, [*An Efficient Representation for Irradiance Environment
   Maps*](https://cseweb.ucsd.edu/~ravir/papers/envmap/envmap.pdf), 2001: the nine numbers of the light of the sky.
+- S. Hillaire, [*A Scalable and Production Ready Sky and Atmosphere Rendering
+  Technique*](https://sebh.github.io/publications/egsr2020.pdf), 2020: the air, and its tables.
 - N. Reed, [*Depth Precision Visualized*](https://www.reedbeta.com/blog/depth-precision-visualized/), 2015: the reversed depth.
 - I. Castaño, [*Shadow Mapping Summary*](https://www.ludicon.com/castano/blog/articles/shadow-mapping-summary-part-1/), 2013:
   the filter.

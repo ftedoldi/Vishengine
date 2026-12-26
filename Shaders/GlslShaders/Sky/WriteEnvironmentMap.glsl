@@ -3,7 +3,7 @@
 #include "../Common/ComputeGroups.h"
 #include "../Common/CubeMap.glsl"
 #include "EnvironmentConstants.h"
-#include "Sky.glsl"
+#include "SkyRadiance.glsl"
 
 // Writes the light that comes from each direction in the environment map: an invocation for each texel, on every side.
 

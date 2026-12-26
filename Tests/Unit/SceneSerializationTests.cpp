@@ -533,10 +533,12 @@ TEST_F(SceneSerializationTest, HowTheLightBecomesAnImageComesBack) {
 }
 
 TEST_F(SceneSerializationTest, TheSkyComesBack) {
-    Scene.ctx().emplace<SkySettings>(SkySettings{.Color = {0.1f, 0.2f, 0.3f}});
+    Scene.ctx().emplace<SkySettings>(SkySettings{.Kind = SkyKind::Atmosphere, .Color = {0.1f, 0.2f, 0.3f}, .Haze = 4.f});
     const auto& settings{Loaded.ctx().emplace<SkySettings>()};
     Read(Write());
+    EXPECT_EQ(settings.Kind, SkyKind::Atmosphere);
     EXPECT_EQ(settings.Color, glm::vec3(0.1f, 0.2f, 0.3f));
+    EXPECT_EQ(settings.Haze, 4.f);
 }
 
 TEST_F(SceneSerializationTest, ASceneWithoutSettingsHasTheDefaultOnes) {

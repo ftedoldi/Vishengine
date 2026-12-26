@@ -3,6 +3,7 @@
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/LightCone.h"
 #include "Components/Lights/PointLight.h"
+#include "Components/Lights/ShadowCascade.h"
 #include "Components/Transforms/WorldTransform.h"
 
 #include <glm/glm.hpp>
@@ -33,6 +34,21 @@ void LimitToCone(PointLightData& light, const LightCone& cone, const glm::vec3 d
     light.ConeSharpness = 1.f / std::max(innerCosine - light.ConeCosine, 1e-4f);
 }
 
+}
+
+std::optional<VE::Scene::SunLight> VE::Scene::FindSun(const entt::registry& registry) {
+    const auto cascades{registry.view<const ShadowCascade>()};
+    if (cascades.empty()) {
+        return std::nullopt;
+    }
+    // They are all of the same light.
+    const auto entity{cascades.get<const ShadowCascade>(cascades.front()).Light};
+    if (!registry.valid(entity) || !registry.all_of<DirectionalLight, WorldTransform>(entity)) {
+        return std::nullopt;
+    }
+    const auto& light{registry.get<const DirectionalLight>(entity)};
+    return SunLight{.ToSun = glm::normalize(registry.get<const WorldTransform>(entity).Value.Rotation * glm::vec3{0.f, 0.f, 1.f}),
+                    .Color = ToLight(light.Diffuse, light.Intensity)};
 }
 
 VE::Scene::LightsData VE::Scene::FindLights(const entt::registry& registry, const Transform& viewTransform, const CastShadows& shadows) {

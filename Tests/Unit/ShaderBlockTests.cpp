@@ -129,7 +129,9 @@ INSTANTIATE_TEST_SUITE_P(
         BlockMember{"SceneFragment", "PointLight", "Direction", 48}, BlockMember{"SceneFragment", "PointLight", "ConeCosine", 60},
         BlockMember{"SceneFragment", "PointLight", "ConeSharpness", 64},
         // SkyData (Sky.h).
-        BlockMember{"SkyFragment", "PushConstants", "SkyColor", 0}, BlockMember{"WriteEnvironmentMap", "PushConstants", "SkyColor", 0},
+        BlockMember{"SkyFragment", "PushConstants", "SkyColor", 0}, BlockMember{"SkyFragment", "PushConstants", "SkyKind", 12},
+        BlockMember{"SkyFragment", "PushConstants", "SunIrradiance", 16}, BlockMember{"SkyFragment", "PushConstants", "Haze", 28},
+        BlockMember{"SkyFragment", "PushConstants", "ToSun", 32}, BlockMember{"SkyFragment", "PushConstants", "GroundAlbedo", 48},
         // MaterialData, InstanceData, DrawableInfo, DrawCommand and CullConstants (GpuScene.cpp).
         BlockMember{"SceneFragment", "Material", "DiffuseColor", 0}, BlockMember{"SceneFragment", "Material", "SpecularColor", 16},
         BlockMember{"SceneFragment", "Material", "HasTextureDiffuse", 28}, BlockMember{"SceneFragment", "Material", "HasTextureSpecular", 32},

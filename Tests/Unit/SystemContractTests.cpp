@@ -54,6 +54,7 @@ const std::map<std::string, Access>& KnownHelpers() {
         {"Set",
          {{"PointLight", "LightCone", "DirectionalLight", "WorldTransform", "ShadowCascade", "View", "ViewTransform", "Projection", "Framebuffer"},
           {}}},
+        {"VE::Scene::FindSun", {{"ShadowCascade", "DirectionalLight", "WorldTransform"}, {}}},
         {"Gather",
          {{"PlaneCollider", "SphereCollider", "BoxCollider", "CapsuleCollider", "MeshCollider", "MeshNode", "Mesh", "RelativeTransform", "Relationship"}, {}}},
         {"VE::SolverUtils::ForEachNewObject", {{"Rope", "Cloth", "LooseParticles", "RelativeTransform", "Relationship"}, {}}},
