@@ -84,14 +84,19 @@ void Invalidate(const AllocatedBuffer& buffer, const std::size_t offset, const s
     Check(vmaInvalidateAllocation(memory.Allocator, memory.Allocation, offset, bytes), "vmaInvalidateAllocation");
 }
 
+uint32_t LayersOf(const GpuImageSpec& spec) {
+    return spec.IsCube ? 6 : 1;
+}
+
 UniqueImage MakeImage(const VmaAllocator allocator, const GpuImageSpec& spec) {
     const VkImageCreateInfo imageInfo{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .flags = spec.IsCube ? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) : 0u,
         .imageType = VK_IMAGE_TYPE_2D,
         .format = ToVulkan(spec.Format),
         .extent = {spec.Width, spec.Height, 1},
         .mipLevels = spec.MipLevels,
-        .arrayLayers = 1,
+        .arrayLayers = LayersOf(spec),
         .samples = static_cast<VkSampleCountFlagBits>(spec.Samples),
         .tiling = VK_IMAGE_TILING_OPTIMAL,
         .usage = ToVulkan(spec.Usage),
@@ -110,13 +115,13 @@ UniqueImage MakeImage(const VmaAllocator allocator, const GpuImageSpec& spec) {
     return UniqueImage{image, {.Allocator = allocator, .Allocation = allocation}};
 }
 
-Unique<VkImageView> MakeImageView(const VkDevice device, const VkImage image, const GpuFormat format, const uint32_t levels, const uint32_t firstLevel) {
+Unique<VkImageView> MakeImageView(const VkDevice device, const VkImage image, const GpuImageSpec& spec, const uint32_t levels, const uint32_t firstLevel) {
     const VkImageViewCreateInfo info{
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
         .image = image,
-        .viewType = VK_IMAGE_VIEW_TYPE_2D,
-        .format = ToVulkan(format),
-        .subresourceRange = {.aspectMask = AspectOf(format), .baseMipLevel = firstLevel, .levelCount = levels, .layerCount = 1},
+        .viewType = spec.IsCube ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D,
+        .format = ToVulkan(spec.Format),
+        .subresourceRange = {.aspectMask = AspectOf(spec.Format), .baseMipLevel = firstLevel, .levelCount = levels, .layerCount = LayersOf(spec)},
     };
     return Create("vkCreateImageView", vkCreateImageView, device, info);
 }

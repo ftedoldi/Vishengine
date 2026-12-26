@@ -1,0 +1,13 @@
+#version 450
+#include "Bindings.h"
+#include "CubeMap.glsl"
+
+layout (local_size_x = 1) in;
+
+layout (binding = FirstStorageImageBinding, rgba16f) uniform writeonly imageCube cubeMap;
+
+// Each texel is the direction that it is read with. An invocation for each, on every side.
+void main() {
+    const ivec3 texel = ivec3(gl_GlobalInvocationID);
+    imageStore(cubeMap, texel, vec4(normalize(FindCubeDirection(texel, imageSize(cubeMap).x)), 1.0));
+}

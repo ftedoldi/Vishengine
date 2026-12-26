@@ -129,6 +129,13 @@ void Flush(const AllocatedBuffer& buffer, std::size_t offset, std::size_t bytes)
 void Invalidate(const AllocatedBuffer& buffer, std::size_t offset, std::size_t bytes);
 
 /**
+ * \brief Tells how many images of the same size an image is made of.
+ * \param spec What the image is like.
+ * \return 6 for a cube map, or 1.
+ */
+[[nodiscard]] uint32_t LayersOf(const GpuImageSpec& spec);
+
+/**
  * \brief Makes an image with its memory, whose contents are undefined. Throws when it fails.
  * \param allocator The allocator of the memory. It outlives the image.
  * \param spec What the image is like.
@@ -137,14 +144,14 @@ void Invalidate(const AllocatedBuffer& buffer, std::size_t offset, std::size_t b
 [[nodiscard]] UniqueImage MakeImage(VmaAllocator allocator, const GpuImageSpec& spec);
 
 /**
- * \brief Makes a view of some levels of a 2D image, one after the other. Throws when it fails.
+ * \brief Makes a view of some levels of an image, one after the other. Throws when it fails.
  * \param device The Vulkan device. It outlives the view.
  * \param image The image to view. It outlives the view.
- * \param format The format of the image.
+ * \param spec What the image is like: the view of a cube map has all its sides.
  * \param levels How many levels to view.
  * \param firstLevel The first of them, 0 for the largest one.
  * \return The view, with its owner.
  */
-[[nodiscard]] Unique<VkImageView> MakeImageView(VkDevice device, VkImage image, GpuFormat format, uint32_t levels, uint32_t firstLevel = 0);
+[[nodiscard]] Unique<VkImageView> MakeImageView(VkDevice device, VkImage image, const GpuImageSpec& spec, uint32_t levels, uint32_t firstLevel = 0);
 
 }

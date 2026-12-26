@@ -1,0 +1,20 @@
+#version 450
+#include "Bindings.h"
+
+layout (local_size_x = 1) in;
+
+layout (binding = FirstCubeSamplerBinding) uniform samplerCube cubeMap;
+
+// A direction for each invocation, and then what the cube map has there.
+layout (std430, binding = 0) buffer Values {
+    vec4 values[];
+};
+
+layout (std140, push_constant) uniform PushConstants {
+    int level;
+};
+
+void main() {
+    const uint index = gl_GlobalInvocationID.x;
+    values[index] = textureLod(cubeMap, values[index].xyz, float(level));
+}

@@ -219,6 +219,7 @@ void GpuCommands::BindUniformBuffer(const uint32_t binding, const GpuBuffer& buf
 void GpuCommands::BindTexture(const uint32_t binding, const GpuImage& image, const GpuSampler sampler) {
     assert(!image.IsEmpty());
     assert((KindOf(binding) != GpuBindingKind::DepthSampler || image.IsDepth()) && "a sampler that compares reads a depth image");
+    assert((KindOf(binding) == GpuBindingKind::CubeSampler) == (image.GetLayers() > 1) && "a cube map has numbers of its own");
     _bindings.BindTexture(binding, {.Image = RefTo(image), .Sampler = sampler.GetHandle()});
 }
 

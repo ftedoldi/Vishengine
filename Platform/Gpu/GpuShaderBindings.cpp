@@ -17,7 +17,14 @@ constexpr uint32_t AllBindings{(1u << BindingCount) - 1};
 static_assert(BindingCount < 32, "the bindings that are to be pushed are the bits of a uint32_t");
 
 GpuTextureRef PlaceholderOf(const GpuPlaceholders& placeholders, const uint32_t binding) {
-    return VE::Bindings::KindOf(binding) == GpuBindingKind::DepthSampler ? placeholders.GetDepth() : placeholders.GetColor();
+    switch (VE::Bindings::KindOf(binding)) {
+        case GpuBindingKind::CubeSampler:
+            return placeholders.GetCubeMap();
+        case GpuBindingKind::DepthSampler:
+            return placeholders.GetDepth();
+        default:
+            return placeholders.GetColor();
+    }
 }
 
 VkDescriptorBufferInfo Describe(const GpuBoundBuffer& buffer) {

@@ -31,6 +31,7 @@ std::string NameOf(const GpuBindingKind kind) {
         case GpuBindingKind::StorageBuffer: return "storage buffer";
         case GpuBindingKind::UniformBuffer: return "uniform block";
         case GpuBindingKind::Sampler:       return "sampler";
+        case GpuBindingKind::CubeSampler:   return "sampler of a cube map";
         case GpuBindingKind::DepthSampler:  return "sampler of depths";
         case GpuBindingKind::StorageImage:  return "storage image";
     }
@@ -87,8 +88,11 @@ struct Resource {
 
 // What a uniform with a type is, or a uniform block with that name.
 GpuBindingKind KindOfUniform(const std::string& type) {
-    if (type.starts_with("image2D")) {
+    if (type.starts_with("image")) {
         return GpuBindingKind::StorageImage;
+    }
+    if (type == "samplerCube") {
+        return GpuBindingKind::CubeSampler;
     }
     if (type.starts_with("sampler")) {
         return type.ends_with("Shadow") ? GpuBindingKind::DepthSampler : GpuBindingKind::Sampler;
@@ -171,12 +175,16 @@ TEST(ShaderSources, TheKindsOfTheNumbersFollowOneAnother) {
     EXPECT_EQ(KindOf(VE::Bindings::FirstUniformBinding - 1), GpuBindingKind::StorageBuffer);
     EXPECT_EQ(KindOf(VE::Bindings::FirstUniformBinding), GpuBindingKind::UniformBuffer);
     EXPECT_EQ(KindOf(VE::Bindings::FirstSamplerBinding), GpuBindingKind::Sampler);
+    EXPECT_EQ(KindOf(VE::Bindings::FirstCubeSamplerBinding - 1), GpuBindingKind::Sampler);
+    EXPECT_EQ(KindOf(VE::Bindings::FirstCubeSamplerBinding), GpuBindingKind::CubeSampler);
+    EXPECT_EQ(KindOf(VE::Bindings::FirstDepthSamplerBinding - 1), GpuBindingKind::CubeSampler);
     EXPECT_EQ(KindOf(VE::Bindings::FirstDepthSamplerBinding), GpuBindingKind::DepthSampler);
     EXPECT_EQ(KindOf(VE::Bindings::FirstStorageImageBinding - 1), GpuBindingKind::DepthSampler);
     EXPECT_EQ(KindOf(VE::Bindings::FirstStorageImageBinding), GpuBindingKind::StorageImage);
     EXPECT_EQ(KindOf(VE::Bindings::BindingCount - 1), GpuBindingKind::StorageImage);
     EXPECT_LT(VE::Bindings::FirstUniformBinding, VE::Bindings::FirstSamplerBinding);
-    EXPECT_LT(VE::Bindings::FirstSamplerBinding, VE::Bindings::FirstDepthSamplerBinding);
+    EXPECT_LT(VE::Bindings::FirstSamplerBinding, VE::Bindings::FirstCubeSamplerBinding);
+    EXPECT_LT(VE::Bindings::FirstCubeSamplerBinding, VE::Bindings::FirstDepthSamplerBinding);
     EXPECT_LT(VE::Bindings::FirstDepthSamplerBinding, VE::Bindings::FirstStorageImageBinding);
     EXPECT_LT(VE::Bindings::FirstStorageImageBinding, VE::Bindings::BindingCount);
 }

@@ -65,7 +65,7 @@ void VE::Gpu::RecordLayoutChange(const VkCommandBuffer commandBuffer, const GpuI
                                                  .subresourceRange = {.aspectMask = VE::Vulkan::AspectOf(image.Format),
                                                                       .baseMipLevel = firstLevel,
                                                                       .levelCount = levels,
-                                                                      .layerCount = 1},
+                                                                      .layerCount = image.Layers},
                                              });
 }
 

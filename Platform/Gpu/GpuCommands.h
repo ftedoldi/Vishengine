@@ -206,20 +206,22 @@ public:
     /**
      * \brief Binds an image that the shaders read.
      * \param binding The number of Bindings.h at which the shaders find it, one of a sampler.
-     * \param image The image to bind: one of depths where the shaders read a shadow map.
+     * \param image The image to bind: one of depths where the shaders read a shadow map, a
+     *  cube map where they read one.
      * \param sampler How the shaders read the image.
      */
     void BindTexture(uint32_t binding, const GpuImage& image, GpuSampler sampler);
 
     /**
-     * \brief Unbinds the image at a number. The shaders read white there, or that everything is lit where a shadow map
-     *  would be.
+     * \brief Unbinds the image at a number. The shaders read white there, or black where a cube map would be, or that
+     *  everything is lit where a shadow map would be.
      * \param binding A number of Bindings.h, one of a sampler.
      */
     void UnbindTexture(uint32_t binding);
 
     /**
-     * \brief Binds a level of an image that a compute shader writes. The other levels can be read at the same time.
+     * \brief Binds a level of an image that a compute shader writes: all the sides of it, for a cube map. The other levels can
+     *  be read at the same time.
      * \param binding The number of Bindings.h at which the shaders find it, one of a storage image.
      * \param image The image to bind, which is used as Storage.
      * \param level The level, 0 for the largest one.

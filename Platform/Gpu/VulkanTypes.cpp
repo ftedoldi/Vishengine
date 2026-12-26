@@ -25,6 +25,7 @@ VkDescriptorType DescriptorTypeOf(const uint32_t binding) {
         case GpuBindingKind::UniformBuffer:
             return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         case GpuBindingKind::Sampler:
+        case GpuBindingKind::CubeSampler:
         case GpuBindingKind::DepthSampler:
             return VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         case GpuBindingKind::StorageImage:

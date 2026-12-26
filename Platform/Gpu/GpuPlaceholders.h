@@ -2,6 +2,7 @@
 
 #include "Platform/Gpu/GpuDevice.h"
 #include "Platform/Gpu/GpuFormat.h"
+#include "Platform/Gpu/GpuImage.h"
 #include "Platform/Gpu/GpuImageLayouts.h"
 #include "Platform/Gpu/GpuImageRef.h"
 #include "Platform/Gpu/GpuSampler.h"
@@ -48,6 +49,12 @@ public:
     [[nodiscard]] GpuTextureRef GetColor() const;
 
     /**
+     * \brief Gives the cube map that is black in every direction.
+     * \return The image, with a sampler.
+     */
+    [[nodiscard]] GpuTextureRef GetCubeMap() const;
+
+    /**
      * \brief Gives the texel with the farthest depth.
      * \return The image, with a sampler that compares as the one of a shadow map does.
      */
@@ -62,9 +69,9 @@ public:
 #pragma endregion
 
 private:
-    // An image of one texel.
+    // An image of one texel, or one for each side of a cube map.
     struct Texel {
-        Texel(GpuDevice& device, GpuFormat format, GpuImageUsage usage, const GpuSamplerDesc& sampler);
+        Texel(GpuDevice& device, const GpuImageSpec& spec, const GpuSamplerDesc& sampler);
 
         VE::Vulkan::UniqueImage Image{};
         VE::Vulkan::Unique<VkImageView> View{};
@@ -74,6 +81,8 @@ private:
     VE::Vulkan::AllocatedBuffer _buffer;
 
     Texel _color;
+
+    Texel _cubeMap;
 
     Texel _depth;
 

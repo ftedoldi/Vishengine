@@ -11,7 +11,7 @@ std::vector<VE::Vulkan::Unique<VkImageView>> MakeLevelViews(const VkDevice devic
     std::vector<VE::Vulkan::Unique<VkImageView>> views{};
     if (VE::HasAny(spec.Usage, GpuImageUsage::Storage)) {
         for (uint32_t level{0}; level < spec.MipLevels; ++level) {
-            views.push_back(VE::Vulkan::MakeImageView(device, image, spec.Format, 1, level));
+            views.push_back(VE::Vulkan::MakeImageView(device, image, spec, 1, level));
         }
     }
     return views;
@@ -26,7 +26,7 @@ GpuImage::GpuImage(GpuDevice& device, const GpuImageSpec& spec, VE::Vulkan::Uniq
       _id{device.MakeId()},
       _spec{spec},
       _image{std::move(image)},
-      _view{VE::Vulkan::MakeImageView(device.GetDevice(), _image.get(), spec.Format, spec.MipLevels)},
+      _view{VE::Vulkan::MakeImageView(device.GetDevice(), _image.get(), spec, spec.MipLevels)},
       _levelViews{MakeLevelViews(device.GetDevice(), _image.get(), spec)} {}
 
 GpuImage GpuImage::Wrap(GpuDevice& device, const VkImage image, const GpuImageSpec& spec) {
@@ -84,6 +84,10 @@ GpuFormat GpuImage::GetFormat() const {
 
 GpuImageUsage GpuImage::GetUsage() const {
     return _spec.Usage;
+}
+
+uint32_t GpuImage::GetLayers() const {
+    return VE::Vulkan::LayersOf(_spec);
 }
 
 uint32_t GpuImage::GetWidth() const {

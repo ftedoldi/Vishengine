@@ -10,11 +10,15 @@
 #include "Shaders/GlslShaders/Common/Bindings.h"
 #include "Support/GpuTest.h"
 
+#include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 #include <gmock/gmock.h>
 
 #include <algorithm>
 #include <array>
 #include <numeric>
+#include <random>
 #include <span>
 #include <vector>
 
@@ -259,6 +263,46 @@ TEST_F(GpuDeviceTest, AnImageThatIsWrittenIsReadBackAndUnboundAsAnyOther) {
         commands.ReadImage(image, 0, 0, 4, 2, std::as_writable_bytes(std::span{texels}));
         EXPECT_THAT(texels, testing::ElementsAre(0.f, 1.f, 2.f, 3.f, 100.f, 101.f, 102.f, 103.f));
     }
+}
+
+TEST_F(GpuDeviceTest, ACubeMapIsWrittenByComputeAndReadByDirection) {
+    constexpr uint32_t size{32};
+    const GpuImage cubeMap{Device(), {.Width = size, .Height = size, .Format = GpuFormat::RGBA16Float, .MipLevels = 2, .Usage = GpuImageUsage::Sampled | GpuImageUsage::Storage, .IsCube = true}};
+    auto write{GpuPipeline::Compute(Device(), ShaderFile("WriteDirections.comp.spv"))};
+    auto read{GpuPipeline::Compute(Device(), ShaderFile("ReadDirections.comp.spv"))};
+    auto& commands{Device().GetCommands()};
+    commands.Use(write);
+    for (uint32_t level{0}; level < 2; ++level) {
+        commands.BindStorageImage(VE::Bindings::FirstStorageImageBinding, cubeMap, level);
+        commands.Dispatch(size >> level, size >> level, 6);
+    }
+    std::mt19937 random{7};
+    std::normal_distribution<float> component{};
+    std::vector<glm::vec4> directions{{1.f, 0.f, 0.f, 0.f}, {-1.f, 0.f, 0.f, 0.f}, {0.f, 1.f, 0.f, 0.f}, {0.f, -1.f, 0.f, 0.f}, {0.f, 0.f, 1.f, 0.f}, {0.f, 0.f, -1.f, 0.f}};
+    while (directions.size() < 200) {
+        directions.emplace_back(glm::normalize(glm::vec3{component(random), component(random), component(random)}), 0.f);
+    }
+    const auto look{[&](const int32_t level) {
+        GpuBuffer values{Device(), GpuBufferUsage::Storage};
+        values.SetData(directions);
+        commands.BindStorageBuffer(0, values);
+        commands.SetPushConstants(LevelConstants{.Level = level});
+        commands.Dispatch(static_cast<uint32_t>(directions.size()));
+        std::vector<glm::vec4> found(directions.size());
+        values.Read(0, found);
+        return found;
+    }};
+    commands.Use(read);
+    commands.BindTexture(VE::Bindings::FirstCubeSamplerBinding, cubeMap, Device().GetSampler({.UsesMipmaps = true}));
+    for (int32_t level{0}; level < 2; ++level) {
+        const auto found{look(level)};
+        for (std::size_t i{0}; i < found.size(); ++i) {
+            // Between two texels it is the mean of their directions: the larger they are, the further it is.
+            EXPECT_LT(glm::distance(glm::vec3{found[i]}, glm::vec3{directions[i]}), level == 0 ? 0.01f : 0.02f) << "level " << level << ", direction " << i;
+        }
+    }
+    commands.UnbindTexture(VE::Bindings::FirstCubeSamplerBinding);
+    EXPECT_THAT(look(0), testing::Each(glm::vec4{0.f})) << "without one, no light comes from anywhere";
 }
 
 TEST_F(GpuDeviceTest, ADispatchReadsAnImageThatWasOnlyCleared) {

@@ -21,20 +21,26 @@ const int FirstUniformBinding = 10;
 const int FirstSamplerBinding = 14;
 
 /**
- * \brief The first number of the samplers of depths, which compare. The samplers of colors have the numbers before it.
+ * \brief The first number of the samplers of cube maps, which are read by direction. The samplers of colors have the numbers
+ *  before it.
  */
-const int FirstDepthSamplerBinding = 16;
+const int FirstCubeSamplerBinding = 22;
+
+/**
+ * \brief The first number of the samplers of depths, which compare. The samplers of cube maps have the numbers before it.
+ */
+const int FirstDepthSamplerBinding = 24;
 
 /**
  * \brief The first number of the images that a compute shader writes, one level at a time. The samplers of depths have the
  *  numbers before it.
  */
-const int FirstStorageImageBinding = 20;
+const int FirstStorageImageBinding = 28;
 
 /**
  * \brief How many numbers there are. The images that are written have the last ones.
  */
-const int BindingCount = 22;
+const int BindingCount = 30;
 
 /**
  * \brief The position and the inverse mass of each particle. From here on, the storage buffers of the shaders that
@@ -293,27 +299,27 @@ const int CullingHaloBinding = TextureSpecularBinding;
  * \brief The depths of the scene as the light that casts the shadows sees them, around what is near the camera. The
  *  maps of what is further have the next numbers.
  */
-const int ShadowMapBinding = 16;
+const int ShadowMapBinding = 24;
 
 /**
  * \brief The shadow map of the second part of the view.
  */
-const int SecondShadowMapBinding = 17;
+const int SecondShadowMapBinding = 25;
 
 /**
  * \brief The shadow map of the third part of the view.
  */
-const int ThirdShadowMapBinding = 18;
+const int ThirdShadowMapBinding = 26;
 
 /**
  * \brief The shadow map of the last part of the view.
  */
-const int FourthShadowMapBinding = 19;
+const int FourthShadowMapBinding = 27;
 
 /**
  * \brief The level of a pyramid of DepthPyramids that is made. From here on, the images that a compute shader writes.
  */
-const int DepthPyramidLevelBinding = 20;
+const int DepthPyramidLevelBinding = 28;
 
 #ifdef __cplusplus
 }

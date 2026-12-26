@@ -17,12 +17,17 @@ enum class GpuBindingKind : uint8_t {
     Sampler,
 
     /**
+     * \brief A texture with six sides, read by direction (samplerCube).
+     */
+    CubeSampler,
+
+    /**
      * \brief A texture of depths, read with a comparison (sampler2DShadow).
      */
     DepthSampler,
 
     /**
-     * \brief One level of an image, which a compute shader writes (image2D).
+     * \brief One level of an image, which a compute shader writes (image2D, imageCube).
      */
     StorageImage,
 };
@@ -53,7 +58,7 @@ constexpr uint32_t StorageImageCount{BindingCount - FirstStorageImageBinding};
 /**
  * \brief Tells whether the shaders find a texture at a number.
  * \param binding A number of Bindings.h.
- * \return Whether the number is of a sampler, of colors or of depths.
+ * \return Whether the number is of a sampler: of colors, of a cube map or of depths.
  */
 [[nodiscard]] constexpr bool IsSampler(uint32_t binding);
 
@@ -66,10 +71,13 @@ constexpr GpuBindingKind VE::Bindings::KindOf(const uint32_t binding) {
     if (binding < FirstSamplerBinding) {
         return GpuBindingKind::UniformBuffer;
     }
-    if (binding < FirstStorageImageBinding) {
-        return binding < FirstDepthSamplerBinding ? GpuBindingKind::Sampler : GpuBindingKind::DepthSampler;
+    if (binding < FirstCubeSamplerBinding) {
+        return GpuBindingKind::Sampler;
     }
-    return GpuBindingKind::StorageImage;
+    if (binding < FirstDepthSamplerBinding) {
+        return GpuBindingKind::CubeSampler;
+    }
+    return binding < FirstStorageImageBinding ? GpuBindingKind::DepthSampler : GpuBindingKind::StorageImage;
 }
 
 constexpr bool VE::Bindings::IsSampler(const uint32_t binding) {

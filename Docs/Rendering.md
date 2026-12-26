@@ -246,7 +246,8 @@ programs load the result from the folder `Spirv/` beside them. The name says wha
 `SceneVertex`, `SceneFragment`.
 
 - **The numbers of the resources** are constants of `Common/Bindings.h`, which the shaders and C++ both include. Each
-  kind has its range: storage buffers, uniform blocks, samplers, images that a compute shader writes.
+  kind has its range: storage buffers, uniform blocks, samplers (of colors, of cube maps, of depths), images that a
+  compute shader writes.
 - **Constants for both languages** are in headers written as C++, which GLSL reads through `Common/CppWords.h`.
 - **Values that change at every dispatch or draw** are push constants, a struct of 128 bytes at most
   (`GpuCommands::SetPushConstants`). The C++ struct has the same layout as the block of the shader, and a test compares

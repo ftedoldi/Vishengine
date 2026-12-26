@@ -53,10 +53,15 @@ struct GpuImageSpec {
      *  has one level.
      */
     uint32_t Samples{1};
+
+    /**
+     * \brief Whether it is a cube map: six square images, one for each side of a cube, that the shaders read by direction.
+     */
+    bool IsCube{false};
 };
 
 /**
- * \brief A 2D image of the GPU. One made by default holds none.
+ * \brief A 2D image of the GPU, or a cube map. One made by default holds none.
  */
 class GpuImage {
 public:
@@ -132,6 +137,12 @@ public:
      * \return The width of the first level, in texels.
      */
     [[nodiscard]] uint32_t GetWidth() const;
+
+    /**
+     * \brief Tells how many images of the same size it is made of.
+     * \return 6 for a cube map, or 1.
+     */
+    [[nodiscard]] uint32_t GetLayers() const;
 
     /**
      * \brief Tells how high the image is.

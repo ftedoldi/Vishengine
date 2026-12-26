@@ -15,6 +15,7 @@ struct GpuImageRef {
     VkImageView View{};
     GpuFormat Format{GpuFormat::RGBA8};
     uint32_t MipLevels{1};
+    uint32_t Layers{1};
     GpuImageUsage Usage{GpuImageUsage::Sampled};
 };
 
