@@ -5,6 +5,8 @@
 #include "Components/Lights/PointLight.h"
 #include "Components/Lights/ShadowCascade.h"
 #include "Components/Transforms/WorldTransform.h"
+#include "Rendering/SkyData.h"
+#include "Resources/SkySettings.h"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/color_space.hpp>
@@ -24,6 +26,11 @@ glm::vec3 ToLight(const glm::vec3 color, const float intensity) {
 // Where a light with the rotation of its entity shines, as the view sees it: along its -Z.
 glm::vec3 FindDirection(const Transform& viewTransform, const Transform& light) {
     return viewTransform.Rotation * (light.Rotation * glm::vec3{0.f, 0.f, -1.f});
+}
+
+// Of length 1, in the world.
+glm::vec3 FindToSun(const Transform& light) {
+    return glm::normalize(light.Rotation * glm::vec3{0.f, 0.f, 1.f});
 }
 
 void LimitToCone(PointLightData& light, const LightCone& cone, const glm::vec3 direction) {
@@ -47,7 +54,7 @@ std::optional<VE::Scene::SunLight> VE::Scene::FindSun(const entt::registry& regi
         return std::nullopt;
     }
     const auto& light{registry.get<const DirectionalLight>(entity)};
-    return SunLight{.ToSun = glm::normalize(registry.get<const WorldTransform>(entity).Value.Rotation * glm::vec3{0.f, 0.f, 1.f}),
+    return SunLight{.ToSun = FindToSun(registry.get<const WorldTransform>(entity).Value),
                     .Color = ToLight(light.Diffuse, light.Intensity)};
 }
 
@@ -78,6 +85,13 @@ VE::Scene::LightsData VE::Scene::FindLights(const entt::registry& registry, cons
     if (directionalLights.contains(shadows.Light)) {
         lights.ShadowLightIndex = 0;
         addDirectional(shadows.Light);
+        // It is the sun.
+        if (const auto* const sky{registry.ctx().find<const SkySettings>()}) {
+            const auto& worldTransform{directionalLights.get<const WorldTransform>(shadows.Light)};
+            const auto tint{FindSunTint(*sky, FindToSun(worldTransform.Value).y)};
+            lights.DirectionalLights[0].Diffuse *= tint;
+            lights.DirectionalLights[0].Specular *= tint;
+        }
     }
     for (const auto entity : directionalLights) {
         if (directionalCount == MaxDirectionalLights) {

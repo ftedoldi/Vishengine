@@ -76,6 +76,16 @@ constexpr float OzoneHalfWidth = 15.0f;
 constexpr float ViewerHeight = 0.05f;
 
 /**
+ * \brief How large the disk of the sun is as it is seen from the Earth: the angle from its center to its border, in radians.
+ */
+constexpr float SunRadius = 0.00465f;
+
+/**
+ * \brief How many triangles the disk of the sun is made of.
+ */
+constexpr int SunSliceCount = 32;
+
+/**
  * \brief The size of the table of what is left of the light, for a height and a direction.
  */
 constexpr uint32_t TransmittanceWidth = 256;

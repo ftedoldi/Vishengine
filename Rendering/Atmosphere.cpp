@@ -11,9 +11,6 @@ namespace {
 
 using namespace VE::Atmosphere;
 
-// Of the sun as it is seen from the Earth.
-constexpr float SunRadius{0.00465f};
-
 // How much of the light a kilometer of air takes away. As FindMedium() of Atmosphere.glsl.
 glm::vec3 FindExtinction(const float height, const float haze) {
     const auto rayleigh{glm::vec3{RayleighRed, RayleighGreen, RayleighBlue} * std::exp(-height / RayleighHeight)};

@@ -20,3 +20,10 @@ SkyData MakeSkyData(const SkySettings& settings, const std::optional<VE::Scene::
     }
     return sky;
 }
+
+glm::vec3 FindSunTint(const SkySettings& settings, const float sunCosine) {
+    if (settings.Kind == SkyKind::Color) {
+        return glm::vec3{1.f};
+    }
+    return VE::Atmosphere::FindTransmittance(sunCosine, settings.Haze) / VE::Atmosphere::FindTransmittance(1.f, settings.Haze);
+}

@@ -51,6 +51,11 @@ struct PipelineSet {
     GpuPipeline Sky;
 
     /**
+     * \brief Draws the disk of the sun over the sky.
+     */
+    GpuPipeline Sun;
+
+    /**
      * \brief For ToneMappingSystem: the light of a view as the image that is shown.
      */
     GpuPipeline ToneMapping;

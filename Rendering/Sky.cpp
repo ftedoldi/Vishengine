@@ -6,6 +6,7 @@
 #include "Rendering/RenderPasses.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 #include "Shaders/GlslShaders/Common/ComputeGroups.h"
+#include "Shaders/GlslShaders/Sky/AtmosphereConstants.h"
 #include "Shaders/GlslShaders/Sky/EnvironmentConstants.h"
 #include "Shaders/GlslShaders/Sky/SkyKinds.h"
 
@@ -64,6 +65,11 @@ void Sky::Draw(const PipelineSet& pipelines) const {
     commands.Use(pipelines.Sky);
     commands.SetPushConstants(*_data);
     commands.Draw(RenderPasses::FullScreenVertices);
+    if (_data->Kind == VE::SkyKinds::AtmosphereSky) {
+        commands.Use(pipelines.Sun);
+        commands.SetPushConstants(*_data);
+        commands.Draw(3 * VE::Atmosphere::SunSliceCount);
+    }
 }
 
 const GpuImage& Sky::GetEnvironmentMap() const {

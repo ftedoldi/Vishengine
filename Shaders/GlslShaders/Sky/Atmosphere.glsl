@@ -1,9 +1,13 @@
+#ifndef VE_ATMOSPHERE_GLSL
+#define VE_ATMOSPHERE_GLSL
+
 // The air, and the tables that are made from it: what is left of the light on its way (WriteTransmittance.glsl), the light that was scattered
 // more than once (WriteMultipleScattering.glsl), and the light that comes from each direction (WriteSkyView.glsl). S. Hillaire, "A Scalable and
 // Production Ready Sky and Atmosphere Rendering Technique", 2020. A place is known by its distance from the center of the planet, and a
 // direction by the cosine of its angle from the vertical. The distances are in kilometers.
 
 #include "../Common/Bindings.h"
+#include "../Common/DepthRange.h"
 #include "AtmosphereConstants.h"
 #include "Sky.glsl"
 
@@ -114,3 +118,5 @@ vec2 FindSkyViewRay(const vec2 place) {
     const float angle = isGround ? horizon + fromHorizon * (Pi - horizon) : horizon - fromHorizon * horizon;
     return vec2(cos(angle), 1.0 - 2.0 * inside.x * inside.x);
 }
+
+#endif

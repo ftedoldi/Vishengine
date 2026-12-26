@@ -26,7 +26,7 @@ enum class SkyKind : uint8_t {
  */
 struct SkySettings {
     VE_FIELD(.Tooltip = "One color, or the air of the Earth lit by the directional light that casts the shadows")
-    SkyKind Kind{SkyKind::Color};
+    SkyKind Kind{SkyKind::Atmosphere};
 
     /**
      * \brief Of a sky of one color: the light that comes from every direction, as a display shows it, from 0 to 1, and not linear.

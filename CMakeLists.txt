@@ -172,10 +172,11 @@ set(COMPUTE_SHADERS Particles/ParticleConstraints Particles/ParticleRegions Part
         Particles/ParticleContactVelocities Particles/ParticleTeleport Particles/ParticleFixedMoves Particles/ParticleIntegrate Particles/ParticleVelocities
         Particles/ClothVertices Particles/RopeVertices Particles/StoreBounds Scene/CullInstances Scene/WriteInstances Screen/ReduceDepth Screen/ReduceDepthSamples
         Sky/WriteEnvironmentMap Sky/ProjectIrradiance Sky/WriteTransmittance Sky/WriteMultipleScattering Sky/WriteSkyView)
-set(VERTEX_SHADERS Scene/DepthPrepassVertex Scene/SceneVertex Scene/ShadowVertex Scene/ShadowMaskedVertex Scene/PickingVertex Debug/LineVertex Debug/ParticleLinesVertex Screen/FullScreenVertex)
+set(VERTEX_SHADERS Scene/DepthPrepassVertex Scene/SceneVertex Scene/ShadowVertex Scene/ShadowMaskedVertex Scene/PickingVertex Debug/LineVertex Debug/ParticleLinesVertex Screen/FullScreenVertex
+        Sky/SunVertex)
 set(FRAGMENT_SHADERS Scene/DepthPrepassFragment Scene/DepthPrepassMaskedFragment Scene/SceneFragment Scene/SceneMaskedFragment Scene/SceneBlendedFragment Scene/EmptyFragment Scene/ShadowMaskedFragment Scene/PickingFragment Debug/LineFragment Debug/CullingMaskFragment
         Debug/CullingOverlayFragment Screen/GaussianBlurFragment Screen/ToneMappingFragment
-        Screen/CompositeBlendedFragment Screen/ViewDepthFragment Sky/SkyFragment)
+        Screen/CompositeBlendedFragment Screen/ViewDepthFragment Sky/SkyFragment Sky/SunFragment)
 foreach(stageName compute vertex fragment)
     string(TOUPPER ${stageName} stageUpper)
     foreach(shaderFile ${${stageUpper}_SHADERS})

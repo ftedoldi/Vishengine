@@ -3,9 +3,11 @@
 #include "Components/Lights/DirectionalLight.h"
 #include "Components/Lights/LightCone.h"
 #include "Components/Lights/PointLight.h"
+#include "Components/Lights/ShadowCascade.h"
 #include "Components/Transforms/WorldTransform.h"
 #include "Coordinates/Transform.h"
 #include "Rendering/SceneLights.h"
+#include "Resources/SkySettings.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 #include "Support/GlmTesting.h"
 
@@ -106,6 +108,41 @@ TEST_F(SceneLightsTest, TheColorsAreLinearAndTimesTheIntensity) {
     EXPECT_VEC3_NEAR(lights.PointLights[0].Diffuse, glm::vec3{10.f}, 1e-4f);
     // Half of white, as a display shows it, is 21% of its light.
     EXPECT_NEAR(lights.DirectionalLights[0].Diffuse.r, 2.f * 0.214f, 1e-3f);
+}
+
+TEST_F(SceneLightsTest, TheSunIsRedderAndFainterWhenItIsLow) {
+    const auto sun{AddSun(0.f)};
+    Registry.get<DirectionalLight>(sun).Diffuse = glm::vec3{1.f};
+    const auto shine{[&](const float height, const entt::entity shadows) {
+        // It shines along its -Z.
+        Registry.get<WorldTransform>(sun).Value.Rotation = glm::angleAxis(glm::radians(-height), glm::vec3{1.f, 0.f, 0.f});
+        return FindLights(Registry, Transform{}, {.Light = shadows}).DirectionalLights[0].Diffuse;
+    }};
+    Registry.ctx().emplace<SkySettings>(SkySettings{.Kind = SkyKind::Atmosphere});
+    EXPECT_VEC3_NEAR(shine(90.f, sun), glm::vec3{1.f}, 1e-4f);
+    const auto low{shine(5.f, sun)};
+    EXPECT_LT(low.r, 0.8f);
+    EXPECT_LT(low.b, 0.3f * low.r);
+    EXPECT_VEC3_NEAR(shine(-5.f, sun), glm::vec3{0.f}, 1e-6f);
+    EXPECT_VEC3_NEAR(shine(5.f, entt::null), glm::vec3{1.f}, 1e-4f) << "another light is not the sun";
+    Registry.ctx().get<SkySettings>().Kind = SkyKind::Color;
+    EXPECT_VEC3_NEAR(shine(5.f, sun), glm::vec3{1.f}, 1e-4f) << "there is no air";
+}
+
+TEST_F(SceneLightsTest, TheSunOfTheSkyIsTheLightWithTheShadows) {
+    EXPECT_FALSE(VE::Scene::FindSun(Registry));
+    AddSun(1.f);
+    EXPECT_FALSE(VE::Scene::FindSun(Registry)) << "none has shadow maps";
+    const auto entity{AddSun(0.5f)};
+    Registry.get<DirectionalLight>(entity).Intensity = 2.f;
+    Registry.get<WorldTransform>(entity).Value.Rotation = glm::angleAxis(glm::radians(-90.f), glm::vec3{1.f, 0.f, 0.f});
+    Registry.emplace<ShadowCascade>(Registry.create(), ShadowCascade{.Light = entity});
+    const auto sun{VE::Scene::FindSun(Registry)};
+    ASSERT_TRUE(sun);
+    EXPECT_VEC3_NEAR(sun->ToSun, glm::vec3(0.f, 1.f, 0.f), 1e-5f);
+    EXPECT_NEAR(sun->Color.r, 2.f * 0.214f, 1e-3f);
+    Registry.destroy(entity);
+    EXPECT_FALSE(VE::Scene::FindSun(Registry)) << "it is gone, and its maps go at the next frame";
 }
 
 TEST_F(SceneLightsTest, OnlyALightWithAConeHasOne) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Coordinates/Transform.h"
+#include "Rendering/SunLight.h"
 #include "Shaders/GlslShaders/Common/SceneConstants.h"
 
 #include <entt/entt.hpp>
@@ -110,21 +111,6 @@ struct CastShadows {
 };
 
 /**
- * \brief The sun of a scene, for its sky.
- */
-struct SunLight {
-    /**
-     * \brief Where it is, of length 1.
-     */
-    glm::vec3 ToSun{};
-
-    /**
-     * \brief The light that a white surface sends which faces it, linear.
-     */
-    glm::vec3 Color{};
-};
-
-/**
  * \brief Finds the sun of a scene: the directional light that casts the shadows.
  * \param registry The registry of the scene.
  * \return The sun, or none when no light has shadow maps.
@@ -132,8 +118,8 @@ struct SunLight {
 [[nodiscard]] std::optional<SunLight> FindSun(const entt::registry& registry);
 
 /**
- * \brief Finds the lights of a scene as a view sees them. When they are too many some are left out, but never the one that
- *  casts the shadows.
+ * \brief Finds the lights of a scene as a view sees them, the sun as the air leaves it. When they are too many some are left
+ *  out, but never the one that casts the shadows.
  * \param registry The registry of the scene.
  * \param viewTransform From the world to the view.
  * \param shadows The shadows of the scene.

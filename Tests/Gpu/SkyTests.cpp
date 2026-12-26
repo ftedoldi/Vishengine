@@ -1,6 +1,10 @@
 // Checks what is behind the scene, and the light that comes from it.
 
+#include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
+#include "Components/Transforms/RelativeTransform.h"
+#include "Components/Transforms/TransformDirtyFlag.h"
+#include "Coordinates/ProjectionUtils.h"
 #include "Coordinates/Transform.h"
 #include "Platform/Gpu/GpuBuffer.h"
 #include "Platform/Gpu/GpuCommands.h"
@@ -13,6 +17,7 @@
 #include "Resources/SkySettings.h"
 #include "Shaders/GlslShaders/Common/Bindings.h"
 #include "Shaders/GlslShaders/Common/ComputeGroups.h"
+#include "Shaders/GlslShaders/Sky/AtmosphereConstants.h"
 #include "Shaders/GlslShaders/Sky/EnvironmentConstants.h"
 #include "Support/GpuTest.h"
 #include "Support/RenderPipelineTest.h"
@@ -27,6 +32,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <numbers>
 #include <span>
 #include <vector>
@@ -279,4 +285,51 @@ TEST_F(SkyTest, TheLightThatCastsTheShadowsIsTheSun) {
     const auto red{evening.At(ViewSize / 2, ViewSize / 2 + 6)};
     EXPECT_GT(red.R, red.B) << "towards the sun that sets";
     EXPECT_LT(evening.At(ViewSize / 2, ViewSize - 5).B, blue.B);
+}
+
+TEST_F(SkyTest, TheDiskOfTheSunIsWhereItIsAndAsLargeAsItIs) {
+    Registry.ctx().insert_or_assign(SkySettings{.Kind = SkyKind::Atmosphere});
+    ShowSky();
+    const auto sun{AddDirectionalLight({0.f, 0.f, 1.f}, glm::vec3{1.f})};
+    AddShadows(sun);
+    // The camera looks along -Z: 5 degrees are 64 pixels.
+    const Transform up{{}, glm::angleAxis(glm::radians(30.f), glm::vec3{1.f, 0.f, 0.f})};
+    Registry.get<RelativeTransform>(CameraEntity).Value = up;
+    Registry.emplace_or_replace<TransformDirtyFlag>(CameraEntity);
+    Registry.replace<Projection>(CameraEntity, ProjectionUtils::MakePerspective(glm::radians(5.f), 1.f, 0.1f, 100.f));
+    Point(sun, up.Rotation * glm::vec3{0.f, 0.f, 1.f});
+    const auto isDisk{[](const Pixel& pixel) { return pixel == Pixel{255, 255, 255, 255}; }};
+    const auto image{Render()};
+    EXPECT_TRUE(isDisk(image.Center()));
+    // A disk of 0.53 degrees.
+    const auto radius{glm::degrees(VE::Atmosphere::SunRadius) * static_cast<float>(ViewSize) / 5.f};
+    EXPECT_NEAR(image.Count(isDisk), std::numbers::pi_v<float> * radius * radius, 12.f);
+    EXPECT_FALSE(isDisk(image.At(ViewSize / 2 + 8, ViewSize / 2)));
+    // It leaves nothing behind for what is drawn after it: the back of a quad is still not drawn.
+    const auto back{AddInstance(MakeQuadMesh(Red), Transform{up.Rotation * glm::vec3{0.f, 0.f, -50.f}, up.Rotation * glm::angleAxis(glm::radians(180.f), glm::vec3{0.f, 1.f, 0.f})})};
+    Render();
+    EXPECT_EQ(Render().Count(isDisk), image.Count(isDisk));
+    Registry.destroy(back);
+
+    // It is behind everything.
+    const auto quad{AddInstance(MakeQuadMesh(Red), Transform{up.Rotation * glm::vec3{0.f, 0.f, -50.f}, up.Rotation})};
+    EXPECT_EQ(Render().Count(isDisk), 0);
+    Registry.destroy(quad);
+    // Below the horizon there is none.
+    Registry.get<RelativeTransform>(CameraEntity).Value.Rotation = glm::quat{0.f, 0.f, 0.f, 1.f};
+    Registry.emplace_or_replace<TransformDirtyFlag>(CameraEntity);
+    Point(sun, {0.f, std::sin(glm::radians(1.f)), std::cos(glm::radians(1.f))});
+    EXPECT_EQ(Render().Count(isDisk), 0);
+}
+
+TEST_F(SkyTest, AnOrthographicCameraSeesOneColorAndNoSun) {
+    Registry.ctx().insert_or_assign(SkySettings{.Kind = SkyKind::Atmosphere});
+    ShowSky();
+    const auto sun{AddDirectionalLight({0.f, -0.5f, 1.f}, glm::vec3{1.f})};
+    AddShadows(sun);
+    Registry.replace<Projection>(CameraEntity, ProjectionUtils::MakeOrthographic(-1.f, 1.f, -1.f, 1.f, 0.1f, 100.f));
+    const auto image{Render()};
+    // But for the noise of a step.
+    EXPECT_EQ(image.Count([&](const Pixel& pixel) { return std::abs(pixel.R - image.Center().R) <= 1 && std::abs(pixel.B - image.Center().B) <= 1; }), ViewSize * ViewSize);
+    EXPECT_GT(image.Center().B, 0);
 }

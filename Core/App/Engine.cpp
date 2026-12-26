@@ -288,7 +288,7 @@ void Engine::_addDefaultLights() {
     _registry.emplace<Name>(dirLightEntity, "Directional Light");
     LightFactory::AddDirectionalLight(_registry, dirLightEntity);
     auto& dirLight{_registry.get<DirectionalLight>(dirLightEntity)};
-    dirLight.Diffuse = {0.5, 0.5, 0.5};
+    dirLight.Diffuse = glm::vec3{1.f};
     dirLight.Specular = {1.f, 1.f, 1.f};
 }
 

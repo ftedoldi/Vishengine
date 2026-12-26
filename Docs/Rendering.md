@@ -85,7 +85,7 @@ it is a light that comes from all around. The other lights have no ambient light
 `SkyKind::Color` sends the same light from everywhere. `SkyKind::Atmosphere` is the air of the Earth lit by the sun, which is
 the directional light that casts the shadows: turn it, and it is noon, sunset or night. The air sends the blue of the light
 around more than the red, so the sky is blue, and the sun is red when its light comes through a lot of air. `Haze` is how much
-dust there is.
+dust there is. The light of the sun on the scene changes with it: its color is the one that it has when it is overhead.
 
 What the sky is made of is known in one place, `FindSkyRadiance` in `Sky/SkyRadiance.glsl`: *how much light comes from a
 direction*. For an atmosphere it reads the last of three small tables (`AtmosphereTables`), which compute shaders make one from
@@ -101,8 +101,9 @@ comes from each direction to somebody near the ground.
 
 Both are made again only when the sky changes. A new kind of sky is a new answer of `FindSkyRadiance`: nothing else changes.
 
-The sky is drawn after the opaque surfaces and before the blended ones, where the depth is still the farthest. A view shows it
-only with `RenderLayer::Sky`, and is lit by it all the same.
+The sky is drawn after the opaque surfaces and before the blended ones, where the depth is still the farthest, then the disk of
+the sun over it. The disk is not in the environment map: its light is the one of the directional light, and would count twice. A
+view shows the sky only with `RenderLayer::Sky`, and is lit by it all the same.
 
 The light of the sky reaches every surface, also in a closed room: nothing says yet what a roof hides.
 

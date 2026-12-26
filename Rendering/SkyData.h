@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Rendering/SceneLights.h"
+#include "Rendering/SunLight.h"
 #include "Resources/SkySettings.h"
 
 #include <glm/vec3.hpp>
@@ -58,3 +58,11 @@ static_assert(offsetof(SkyData, Kind) == 12 && offsetof(SkyData, SunIrradiance) 
  * \return The data, which are the same as long as the sky is.
  */
 [[nodiscard]] SkyData MakeSkyData(const SkySettings& settings, const std::optional<VE::Scene::SunLight>& sun);
+
+/**
+ * \brief Finds what the air does to the light of the sun on the ground: under a low sun it is redder and fainter.
+ * \param settings What the sky is.
+ * \param sunCosine The cosine of the angle between the sun and the vertical: 1 when it is overhead.
+ * \return What to multiply its light by: 1 when it is overhead, and always for a sky of one color.
+ */
+[[nodiscard]] glm::vec3 FindSunTint(const SkySettings& settings, float sunCosine);
