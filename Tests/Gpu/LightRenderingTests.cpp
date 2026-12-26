@@ -180,6 +180,22 @@ TEST_F(RenderPipelineTest, AStopOfExposureDoublesTheLight) {
     }
 }
 
+TEST_F(RenderPipelineTest, AColorBetweenTwoStepsOfTheImageHasSomePixelsOfBoth) {
+    AddAmbientLight();
+    const auto quad{MakeQuadMesh(White)};
+    AddInstance(quad, Transform{{0.f, 0.f, -1.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 2.f});
+    for (const float wanted : {60.f, 60.25f, 60.5f, 60.9f, 200.4f, 254.7f, 255.f}) {
+        Assets->Materials.Update(quad.Material.Value, {.ColorDiffuse = glm::vec4{glm::vec3{LightOf(wanted / 255.f)}, 1.f}});
+        const auto image{Render()};
+        double sum{0.};
+        for (const auto& pixel : image.Pixels) {
+            sum += pixel.R;
+            ASSERT_LT(std::abs(static_cast<float>(pixel.R) - wanted), 1.f) << wanted;
+        }
+        EXPECT_NEAR(sum / static_cast<double>(image.Pixels.size()), wanted, 0.1) << wanted;
+    }
+}
+
 TEST_F(RenderPipelineTest, TheIntensityOfALightMultipliesItsColors) {
     AddQuad(White, {0.f, 0.f, -2.f});
     auto& light{Registry.get<DirectionalLight>(AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.2f}, glm::vec3{0.f}))};

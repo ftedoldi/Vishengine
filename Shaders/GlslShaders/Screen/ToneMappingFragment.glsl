@@ -19,6 +19,9 @@ layout (std140, push_constant) uniform PushConstants {
 // Below it the colors are as they were computed.
 const float ShoulderStart = 0.8;
 
+// How large the noise is, in steps of the image. Less than one: a color that is a step stays, though the 16 bits of the light have rounded it.
+const float NoiseSize = 0.85;
+
 // How fast what is too bright loses its color.
 const float Desaturation = 0.15;
 
@@ -46,6 +49,18 @@ vec3 Show(const vec3 light) {
     return min(RollsOff != 0u ? RollOff(exposed) : exposed, vec3(1.0));
 }
 
+// A number for each pixel, from 0 to 1, whose mean over the ones around it is nearly the same everywhere: the interleaved gradient noise of
+// J. Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare", 2014.
+float FindNoise(const vec2 pixel) {
+    return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+}
+
+// The color between two of the steps of 8 bits that the image has becomes some pixels of one and some of the other: a slow gradient has no
+// bands. RTR, 4th edition, 23.6.
+vec3 Dither(const vec3 encoded) {
+    return encoded + NoiseSize * (FindNoise(gl_FragCoord.xy) - 0.5) / 255.0;
+}
+
 void main() {
     // The mean of the samples of the pixel, of what is shown and not of the light: next to a very bright one the others would not count, and
     // the edge would have a step again.
@@ -53,5 +68,5 @@ void main() {
     for (int i = 0; i < int(SampleCount); ++i) {
         shown += Show(texelFetch(SceneColor, ivec2(gl_FragCoord.xy), i).rgb);
     }
-    FragColor = vec4(Encode(shown / float(SampleCount)), 1.0);
+    FragColor = vec4(Dither(Encode(shown / float(SampleCount))), 1.0);
 }

@@ -142,7 +142,8 @@ numbers for the dark ones. Light can only be added and multiplied when it is not
 - **The scene is drawn as light**, in an image of 16-bit floats that has no upper limit: a light with an `Intensity` of 10
   is ten times as bright.
 - **`ToneMappingSystem` makes the image.** It multiplies the light by the exposure, brings what is too bright into what a
-  display can show, and encodes the result.
+  display can show, and encodes the result. An image has 256 steps for each color, and a slow gradient would show them as
+  bands: a noise smaller than a step mixes the two nearest ones (*dithering*).
 
 `ImageSettings`, in the *Scene Settings* of the editor, has the exposure and the curve. `ToneMapping::Neutral` leaves the
 colors as they are up to 80% of white, and rolls off the brighter ones without changing their hue. `ToneMapping::None`
