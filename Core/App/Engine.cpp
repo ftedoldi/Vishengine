@@ -289,9 +289,6 @@ void Engine::_addDefaultLights() {
     const auto dirLightEntity{_registry.create()};
     _registry.emplace<Name>(dirLightEntity, "Directional Light");
     LightFactory::AddDirectionalLight(_registry, dirLightEntity);
-    auto& dirLight{_registry.get<DirectionalLight>(dirLightEntity)};
-    dirLight.Diffuse = glm::vec3{1.f};
-    dirLight.Specular = {1.f, 1.f, 1.f};
 }
 
 void Engine::_finishScene(const std::span<const entt::entity> oldEntities) {

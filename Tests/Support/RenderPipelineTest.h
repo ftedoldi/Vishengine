@@ -107,7 +107,7 @@ protected:
     void Point(entt::entity light, glm::vec3 direction);
 
     /**
-     * \brief Adds a directional light.
+     * \brief Adds a directional light without highlights.
      * \param direction Where it shines, of any length.
      * \param diffuse Its diffuse color.
      * \return The entity.

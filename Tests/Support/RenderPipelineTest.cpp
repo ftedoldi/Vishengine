@@ -115,7 +115,9 @@ entt::entity RenderPipelineTest::AddDirectionalLight(const glm::vec3 direction, 
     const auto entity{Registry.create()};
     LightFactory::AddDirectionalLight(Registry, entity);
     Point(entity, direction);
-    Registry.get<DirectionalLight>(entity).Diffuse = diffuse;
+    auto& light{Registry.get<DirectionalLight>(entity)};
+    light.Diffuse = diffuse;
+    light.Specular = glm::vec3{0.f};
     return entity;
 }
 

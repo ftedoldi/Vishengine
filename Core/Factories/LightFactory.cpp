@@ -35,7 +35,9 @@ void AddSpotLight(entt::registry& registry, const entt::entity entity) {
 }
 
 void AddDirectionalLight(entt::registry& registry, const entt::entity entity) {
-    registry.emplace_or_replace<DirectionalLight>(entity);
+    auto& light{registry.emplace_or_replace<DirectionalLight>(entity)};
+    light.Diffuse = glm::vec3{1.f};
+    light.Specular = glm::vec3{1.f};
 
     // Tilted mostly downwards, so shadows have a visible length.
     TransformUtils::AddTransform(registry, entity, Transform{glm::vec3{0.f}, CoordUtils::MakeRotation({.Pitch = -60.f})});

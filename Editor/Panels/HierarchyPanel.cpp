@@ -145,9 +145,6 @@ void DrawCreateMenuItems(entt::registry& registry) {
         const auto entity{registry.create()};
         registry.emplace<Name>(entity, "Directional Light");
         LightFactory::AddDirectionalLight(registry, entity);
-        auto& light{registry.get<DirectionalLight>(entity)};
-        light.Diffuse = glm::vec3{0.5f};
-        light.Specular = glm::vec3{0.5f};
         EditorSelection::Select(registry, entity);
     }
     if (ImGui::MenuItem("Camera")) {
