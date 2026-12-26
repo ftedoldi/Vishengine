@@ -22,7 +22,6 @@ void AddPointLight(entt::registry& registry, const entt::entity entity) {
     auto& light{registry.emplace_or_replace<PointLight>(entity)};
     light.Diffuse = glm::vec3{1.f};
     light.Specular = glm::vec3{1.f};
-    light.Ambient = glm::vec3{0.05f};
 
     static_cast<void>(registry.get_or_emplace<BoundingBox>(entity, Box{glm::vec3{-0.15f}, glm::vec3{0.15f}}));
     TransformUtils::AddTransform(registry, entity);

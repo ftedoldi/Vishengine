@@ -17,9 +17,6 @@ struct VE_COMPONENT(.Category = VE::Reflection::ComponentCategory::Light) PointL
     VE_FIELD(.IsColor = true)
     glm::vec3 Specular{};
 
-    VE_FIELD(.IsColor = true)
-    glm::vec3 Ambient{};
-
     /**
      * \brief How many times the light shines as its colors say: more than 1 for one that is brighter than white.
      */

@@ -29,6 +29,7 @@
 #include "Core/TransformUtils.h"
 #include "Resources/ImageSettings.h"
 #include "Resources/PhysicsSettings.h"
+#include "Resources/SkySettings.h"
 #include "Support/GlmTesting.h"
 #include "Support/LogTesting.h"
 #include "Support/TempDirectory.h"
@@ -529,6 +530,13 @@ TEST_F(SceneSerializationTest, HowTheLightBecomesAnImageComesBack) {
     Read(Write());
     EXPECT_EQ(settings.Exposure, -1.5f);
     EXPECT_EQ(settings.Curve, ToneMapping::None);
+}
+
+TEST_F(SceneSerializationTest, TheSkyComesBack) {
+    Scene.ctx().emplace<SkySettings>(SkySettings{.Color = {0.1f, 0.2f, 0.3f}});
+    const auto& settings{Loaded.ctx().emplace<SkySettings>()};
+    Read(Write());
+    EXPECT_EQ(settings.Color, glm::vec3(0.1f, 0.2f, 0.3f));
 }
 
 TEST_F(SceneSerializationTest, ASceneWithoutSettingsHasTheDefaultOnes) {

@@ -1,0 +1,15 @@
+#version 450
+#include "Bindings.h"
+#include "CubeMap.glsl"
+
+layout (local_size_x = 8, local_size_y = 8) in;
+
+layout (binding = EnvironmentMapLevelBinding, rgba16f) uniform writeonly imageCube environmentMap;
+
+// A sky that is not the same everywhere: LightFrom() in SkyTests.cpp is the same.
+void main() {
+    const ivec3 texel = ivec3(gl_GlobalInvocationID);
+    const vec3 direction = normalize(FindCubeDirection(texel, imageSize(environmentMap).x));
+    const float glow = pow(max(dot(direction, normalize(vec3(1.0, 1.0, -2.0))), 0.0), 6.0);
+    imageStore(environmentMap, texel, vec4(max(direction.y, 0.0), 0.5 + 0.5 * direction.x, 4.0 * glow, 1.0));
+}

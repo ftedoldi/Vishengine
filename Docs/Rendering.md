@@ -18,10 +18,11 @@ draw. `ViewFactory` makes them.
 | 2 | `GpuScene::Update` | What changed in the registry goes to the GPU |
 | 3 | `ShadowPassSystem` | Draws the depth of the scene as the light that casts shadows sees it |
 | 4 | `DepthPrepassSystem` | Draws the depths and the normals of the scene, without its light |
-| 5 | `ScenePassSystem` | Draws the scene with its materials and its lights: the result is light, not colors yet |
-| 6 | `ToneMappingSystem` | Makes the image that is shown from the light, with smooth edges |
-| 7 | `DebugPipeline` | Draws the debug layers over the image |
-| 8 | `MeshPickSystem` | Finds the mesh in a pixel, when somebody asked |
+| 5 | `SkySystem` | Finds the light that comes from the sky, when it changed |
+| 6 | `ScenePassSystem` | Draws the scene with its materials and its lights, and the sky behind: the result is light, not colors yet |
+| 7 | `ToneMappingSystem` | Makes the image that is shown from the light, with smooth edges |
+| 8 | `DebugPipeline` | Draws the debug layers over the image |
+| 9 | `MeshPickSystem` | Finds the mesh in a pixel, when somebody asked |
 
 `Game` then copies its view on the image of the window; the editor shows the views in its panels.
 
@@ -75,6 +76,26 @@ would cost more than it saves, and is not done. `CullingSettings` turns it off, 
   not shine. A point light with a `LightCone` is a spot light: it shines only around the -Z of its entity.
 - One directional light casts shadows: the first of the scene, or another one when that goes. It shines also when there are
   too many lights.
+
+### The sky
+
+A scene has one sky (`SkySettings`, saved with it), and the sky does two things: it is what is seen where nothing else is, and
+it is a light that comes from all around. The other lights have no ambient light of their own.
+
+What the sky is made of is known in one place, `FindSkyRadiance` in `Sky/Sky.glsl`: *how much light comes from a direction*.
+`Sky` keeps on the GPU what is made from it, and who uses the light of the sky reads only that:
+
+- the **environment map**, a small cube map with the light from each direction;
+- the **irradiance**, how much light a surface takes from all of them together. It changes so slowly with the direction that the
+  surface faces that nine numbers for each color hold it (*spherical harmonics*), and a shader finds it with a short
+  polynomial (`Sky/Irradiance.glsl`).
+
+Both are made again only when the sky changes. A new kind of sky is a new answer of `FindSkyRadiance`: nothing else changes.
+
+The sky is drawn after the opaque surfaces and before the blended ones, where the depth is still the farthest. A view shows it
+only with `RenderLayer::Sky`, and is lit by it all the same.
+
+The light of the sky reaches every surface, also in a closed room: nothing says yet what a roof hides.
 
 ### Depth
 
@@ -275,7 +296,7 @@ give its resources a number in `Bindings.h`, and make its pipeline (`PipelineSet
 
 - T. Akenine-Möller and others, *Real-Time Rendering*, 4th edition, 2018: multisampling (5.4.2), display encoding
   (5.6), alpha to coverage (6.6), shadow maps and cascades (7.4), filtering them (7.5), tone mapping (8.2.2), drawing the
-  depths first (18.4.5), what is hidden (19.7.2).
+  depths first (18.4.5), what is hidden (19.7.2), light from the environment (10.4 to 10.6), noise against bands (23.6).
 - M. McGuire and L. Bavoil, [*Weighted Blended Order-Independent Transparency*](https://jcgt.org/published/0002/02/09/), 2013:
   the transparency, and its weight (equation 8).
 - U. Haar and S. Aaltonen, [*GPU-Driven Rendering
@@ -283,6 +304,8 @@ give its resources a number in `Bindings.h`, and make its pipeline (`PipelineSet
   the two phases. A. Kapoulkine, [niagara](https://github.com/zeux/niagara): keeping what was visible for each instance.
 - M. Pettineo, [*A Sampling of Shadow Techniques*](https://therealmjp.github.io/posts/shadow-maps/), 2013, and its sample:
   cascades that do not tremble, moving the point along the normal.
+- R. Ramamoorthi and P. Hanrahan, [*An Efficient Representation for Irradiance Environment
+  Maps*](https://cseweb.ucsd.edu/~ravir/papers/envmap/envmap.pdf), 2001: the nine numbers of the light of the sky.
 - N. Reed, [*Depth Precision Visualized*](https://www.reedbeta.com/blog/depth-precision-visualized/), 2015: the reversed depth.
 - I. Castaño, [*Shadow Mapping Summary*](https://www.ludicon.com/castano/blog/articles/shadow-mapping-summary-part-1/), 2013:
   the filter.

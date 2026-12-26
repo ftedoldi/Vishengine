@@ -24,12 +24,10 @@ namespace VE::Scene {
 struct DirectionalLightData {
     glm::vec3 Direction{};
     float Padding0{};
-    glm::vec3 Ambient{};
-    float Padding1{};
     glm::vec3 Diffuse{};
-    float Padding2{};
+    float Padding1{};
     glm::vec3 Specular{};
-    float Padding3{};
+    float Padding2{};
 };
 
 /**
@@ -38,16 +36,10 @@ struct DirectionalLightData {
 struct PointLightData {
     glm::vec3 Position{};
     float Constant{};
-    glm::vec3 Ambient{};
-    float Linear{};
     glm::vec3 Diffuse{};
-    float Quadratic{};
+    float Linear{};
     glm::vec3 Specular{};
-
-    /**
-     * \brief How fast it fades at the border of its cone: 1 over the difference of the cosines of the two angles.
-     */
-    float ConeSharpness{1.f};
+    float Quadratic{};
 
     /**
      * \brief Where its cone points. Without a length for a light that shines everywhere.
@@ -58,6 +50,12 @@ struct PointLightData {
      * \brief The cosine of the angle where its cone ends, -1 for a light that shines everywhere.
      */
     float ConeCosine{-1.f};
+
+    /**
+     * \brief How fast it fades at the border of its cone: 1 over the difference of the cosines of the two angles.
+     */
+    float ConeSharpness{1.f};
+    glm::vec3 Padding{};
 };
 
 /**
@@ -85,9 +83,9 @@ struct LightsData {
     int32_t Padding{};
 };
 
-static_assert(sizeof(DirectionalLightData) == 64 && sizeof(PointLightData) == 80, "A light must match its std140 layout in Lights.glsl");
-static_assert(offsetof(LightsData, DirectionalLights) == 256 && offsetof(LightsData, PointLights) == 512 &&
-                  offsetof(LightsData, ShadowTexelSizes) == 1792 && offsetof(LightsData, DirectionalLightCount) == 1808,
+static_assert(sizeof(DirectionalLightData) == 48 && sizeof(PointLightData) == 80, "A light must match its std140 layout in Lights.glsl");
+static_assert(offsetof(LightsData, DirectionalLights) == 256 && offsetof(LightsData, PointLights) == 448 &&
+                  offsetof(LightsData, ShadowTexelSizes) == 1728 && offsetof(LightsData, DirectionalLightCount) == 1744,
               "LightsData must match its std140 layout in Lights.glsl");
 
 /**

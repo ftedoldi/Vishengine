@@ -7,27 +7,27 @@
 struct DirectionalLight {
     vec3 Direction;
     float Padding0;
-    vec3 Ambient;
-    float Padding1;
     vec3 Diffuse;
-    float Padding2;
+    float Padding1;
     vec3 Specular;
-    float Padding3;
+    float Padding2;
 };
 
 struct PointLight {
     vec3 Position;
     float Constant;
-    vec3 Ambient;
-    float Linear;
     vec3 Diffuse;
-    float Quadratic;
+    float Linear;
     vec3 Specular;
-    // How fast it fades at the border of its cone: 1 over the difference of the cosines of the two angles.
-    float ConeSharpness;
+    float Quadratic;
     // Where its cone points, and the cosine of the outer angle. A light that shines everywhere has no direction, and -1.
     vec3 Direction;
     float ConeCosine;
+    // How fast it fades at the border of its cone: 1 over the difference of the cosines of the two angles.
+    float ConeSharpness;
+    float Padding0;
+    float Padding1;
+    float Padding2;
 };
 
 layout (std140, binding = LightsBinding) uniform Lights {

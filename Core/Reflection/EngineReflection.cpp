@@ -22,6 +22,7 @@
 #include "Core/Reflection/TransformReflection.h"
 #include "Resources/ImageSettings.h"
 #include "Resources/PhysicsSettings.h"
+#include "Resources/SkySettings.h"
 
 #include <entt/entt.hpp>
 
@@ -158,6 +159,7 @@ namespace VE::Reflection {
 
 void RegisterEngineComponents() {
     RegisterSettings<ImageSettings>();
+    RegisterSettings<SkySettings>();
     RegisterSettings<PhysicsSettings>();
     RegisterComponent<Name>();
     RegisterTransform();

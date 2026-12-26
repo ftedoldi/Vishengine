@@ -8,10 +8,10 @@
 #include <entt/entt.hpp>
 
 /**
- * \brief Draws the scene with its materials and its lights, where its depths are drawn already.
+ * \brief Draws the scene with its materials and its lights, where its depths are drawn already, and the sky behind it.
  */
 // reads: View, ViewTransform, Projection, WorldTransform, PointLight, LightCone, DirectionalLight,
-//        ShadowCascade, Framebuffer (GPU, the shadow maps), GpuScene (GPU)
+//        ShadowCascade, Framebuffer (GPU, the shadow maps), GpuScene (GPU), Sky (GPU)
 // writes: SceneTarget (GPU)
 class ScenePassSystem {
 public:

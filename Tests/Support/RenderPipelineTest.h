@@ -109,14 +109,19 @@ protected:
     /**
      * \brief Adds a directional light.
      * \param direction Where it shines, of any length.
-     * \param ambient Its ambient color.
      * \param diffuse Its diffuse color.
      * \return The entity.
      */
-    entt::entity AddDirectionalLight(glm::vec3 direction, glm::vec3 ambient, glm::vec3 diffuse);
+    entt::entity AddDirectionalLight(glm::vec3 direction, glm::vec3 diffuse);
 
     /**
-     * \brief Shows the materials with their plain color.
+     * \brief Makes the same light come from every direction. The views do not show the sky: they have no layer for it.
+     * \param color The color of the sky, as a display shows it.
+     */
+    void SetSky(glm::vec3 color);
+
+    /**
+     * \brief Shows the materials with their plain color: the sky is white.
      */
     void AddAmbientLight();
 

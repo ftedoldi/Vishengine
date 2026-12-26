@@ -15,6 +15,7 @@
 #include "Platform/Paths.h"
 #include "Rendering/ViewImages.h"
 #include "Resources/ImageSettings.h"
+#include "Resources/SkySettings.h"
 #include "Resources/ViewportSizes.h"
 #include "Support/LogTesting.h"
 #include "Support/SceneTesting.h"
@@ -110,18 +111,20 @@ void RenderPipelineTest::Point(const entt::entity light, const glm::vec3 directi
     Registry.emplace_or_replace<TransformDirtyFlag>(light);
 }
 
-entt::entity RenderPipelineTest::AddDirectionalLight(const glm::vec3 direction, const glm::vec3 ambient, const glm::vec3 diffuse) {
+entt::entity RenderPipelineTest::AddDirectionalLight(const glm::vec3 direction, const glm::vec3 diffuse) {
     const auto entity{Registry.create()};
     LightFactory::AddDirectionalLight(Registry, entity);
     Point(entity, direction);
-    auto& light{Registry.get<DirectionalLight>(entity)};
-    light.Ambient = ambient;
-    light.Diffuse = diffuse;
+    Registry.get<DirectionalLight>(entity).Diffuse = diffuse;
     return entity;
 }
 
+void RenderPipelineTest::SetSky(const glm::vec3 color) {
+    Registry.ctx().insert_or_assign(SkySettings{.Color = color});
+}
+
 void RenderPipelineTest::AddAmbientLight() {
-    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f}, glm::vec3{0.f});
+    SetSky(glm::vec3{1.f});
 }
 
 entt::entity RenderPipelineTest::AddPointLight(const glm::vec3 position, const glm::vec3 diffuse) {

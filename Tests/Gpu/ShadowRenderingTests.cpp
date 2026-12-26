@@ -39,7 +39,7 @@ protected:
         if (IsSkipped()) {
             return;
         }
-        Light = AddDirectionalLight({1.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
+        Light = AddDirectionalLight({1.f, 0.f, -1.f}, glm::vec3{1.f});
         AddShadows(Light);
         AddQuad(White, {0.f, 0.f, -10.f}, 10.f);
     }
@@ -68,7 +68,7 @@ TEST_F(ShadowTest, AnOccluderCastsItsShadow) {
 TEST_F(ShadowTest, AmongTooManyLightsTheOneWithTheShadowsStays) {
     // Black, and added after it.
     for (uint32_t i{0}; i < VE::Scene::MaxDirectionalLights; ++i) {
-        AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{0.f});
+        AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f});
     }
     AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
     const auto image{Render()};
@@ -114,7 +114,7 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
     std::uniform_real_distribution<float> position{-150.f, 150.f};
     std::uniform_real_distribution<float> unit{-1.f, 1.f};
     auto& settings{Registry.get<DirectionalLight>(Light)};
-    settings.Ambient = glm::vec3{0.3f};
+    SetSky(glm::vec3{0.3f});
     settings.ShadowRange = 40.f + 40.f * std::abs(unit(random));
     const auto randomRotation{[&] {
         return glm::normalize(glm::angleAxis(glm::radians(180.f * unit(random)), glm::vec3{0.f, 1.f, 0.f}) *
@@ -175,14 +175,14 @@ TEST_P(CullingEquivalenceTest, GivesTheSameResultAsDrawingEverything) {
 
 INSTANTIATE_TEST_SUITE_P(RandomScenes, CullingEquivalenceTest, testing::Range(0, 20));
 
-TEST_F(ShadowTest, AmbientLightReachesTheShadows) {
-    Registry.get<DirectionalLight>(Light).Ambient = glm::vec3{0.2f};
+TEST_F(ShadowTest, TheLightOfTheSkyReachesTheShadows) {
+    SetSky(glm::vec3{0.2f});
     AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
     EXPECT_NEAR(Render().Center().R, 51, 4);
 }
 
 TEST_F(ShadowTest, OtherLightsAreNotShadowed) {
-    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, {0.f, 0.5f, 0.f});
+    AddDirectionalLight({0.f, 0.f, -1.f}, {0.f, 0.5f, 0.f});
     AddQuad(White, {-5.f, 0.f, -5.f}, 1.5f);
     const auto pixel{Render().Center()};
     EXPECT_LT(pixel.R, 10);
@@ -233,7 +233,7 @@ TEST_F(ShadowTest, TheShadowOfAThingBeginsWhereItTouches) {
     // A box on a floor, lit from the left and from above: the floor on its right is in the shadow from the edge of the box on.
     RemoveShadows();
     Registry.destroy(Light);
-    const auto sun{AddDirectionalLight({1.f, -1.f, 0.f}, glm::vec3{0.f}, glm::vec3{1.f})};
+    const auto sun{AddDirectionalLight({1.f, -1.f, 0.f}, glm::vec3{1.f})};
     AddShadows(sun);
     const auto down{glm::angleAxis(glm::radians(-90.f), glm::vec3{1.f, 0.f, 0.f})};
     AddInstance(MakeQuadMesh(White), Transform{{0.f, -2.f, -6.f}, down, 6.f});

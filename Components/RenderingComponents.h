@@ -25,6 +25,11 @@ enum class RenderLayer : uint8_t {
      */
     Culling,
     DebugLines,
+
+    /**
+     * \brief What is behind the scene. A view without it has a plain background, and the light of the sky all the same.
+     */
+    Sky,
 };
 
 /**

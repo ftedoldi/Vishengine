@@ -16,7 +16,8 @@ constexpr std::array NamedLayers{NamedLayer{"SceneMeshes", RenderLayer::SceneMes
                                  NamedLayer{"Culling", RenderLayer::Culling},
                                  // As it was called before: the models that were made then still have it.
                                  NamedLayer{"DebugFrustumIntersections", RenderLayer::Culling},
-                                 NamedLayer{"DebugLines", RenderLayer::DebugLines}};
+                                 NamedLayer{"DebugLines", RenderLayer::DebugLines},
+                                 NamedLayer{"Sky", RenderLayer::Sky}};
 
 }
 

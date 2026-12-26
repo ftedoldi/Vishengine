@@ -9,6 +9,7 @@ entt::entity ViewFactory::CreateView(entt::registry& registry, const entt::entit
                                      const std::initializer_list<RenderLayer> otherLayers) {
     auto layers{RenderLayers::Of(otherLayers)};
     layers.Add(RenderLayer::SceneMeshes);
+    layers.Add(RenderLayer::Sky);
 
     const auto entity{registry.create()};
     registry.emplace<View>(entity, View{.Output = output, .Viewpoint = viewpoint, .Layers = layers});

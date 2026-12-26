@@ -34,6 +34,7 @@
 #include "Resources/PhysicsSettings.h"
 #include "Resources/PhysicsState.h"
 #include "Resources/SimulationSettings.h"
+#include "Resources/SkySettings.h"
 #include "Resources/TransformChanges.h"
 #include "Resources/ViewportSizes.h"
 #include "ScopedTimer.h"
@@ -251,6 +252,7 @@ void Engine::_initResources() {
     context.emplace<SimulationSettings>();
     context.emplace<PhysicsSettings>();
     context.emplace<ImageSettings>();
+    context.emplace<SkySettings>();
     context.emplace<DisplaySettings>();
     context.emplace<InputState>();
     context.emplace<ViewportSizes>();
@@ -280,14 +282,12 @@ void Engine::_addDefaultLights() {
     const auto pointLightEntity{_registry.create()};
     _registry.emplace<Name>(pointLightEntity, "Point Light");
     LightFactory::AddPointLight(_registry, pointLightEntity);
-    _registry.get<PointLight>(pointLightEntity).Ambient = glm::vec3{0.2f};
     TransformUtils::SetRelativeTransform(_registry, pointLightEntity, Transform{{0.f, 6.f, 0.f}});
 
     const auto dirLightEntity{_registry.create()};
     _registry.emplace<Name>(dirLightEntity, "Directional Light");
     LightFactory::AddDirectionalLight(_registry, dirLightEntity);
     auto& dirLight{_registry.get<DirectionalLight>(dirLightEntity)};
-    dirLight.Ambient = {.6f, .6f, .6f};
     dirLight.Diffuse = {0.5, 0.5, 0.5};
     dirLight.Specular = {1.f, 1.f, 1.f};
 }

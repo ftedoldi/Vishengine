@@ -46,6 +46,11 @@ struct PipelineSet {
     GpuPipeline Picking;
 
     /**
+     * \brief Draws the sky where the prepass drew nothing.
+     */
+    GpuPipeline Sky;
+
+    /**
      * \brief For ToneMappingSystem: the light of a view as the image that is shown.
      */
     GpuPipeline ToneMapping;
@@ -79,6 +84,16 @@ struct PipelineSet {
      * \brief For DepthPyramids: the first level from the depths of a scene.
      */
     GpuPipeline ReduceDepthSamples;
+
+    /**
+     * \brief For Sky: the light that comes from each direction.
+     */
+    GpuPipeline WriteEnvironmentMap;
+
+    /**
+     * \brief For Sky too: the ambient light, from the light of each direction.
+     */
+    GpuPipeline ProjectIrradiance;
 
     /**
      * \brief Writes the instances of InstancedMeshes whose positions are on the GPU among the ones of the scene.

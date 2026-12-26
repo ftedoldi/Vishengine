@@ -3,10 +3,12 @@
 #include "Rendering/CameraBuffer.h"
 #include "Rendering/DepthPyramids.h"
 #include "Rendering/SceneTargets.h"
+#include "Rendering/Sky.h"
 #include "ScopedTimer.h"
 #include "Systems/Rendering/DepthPrepassSystem.h"
 #include "Systems/Rendering/FramebufferSystem.h"
 #include "Systems/Rendering/ShadowPassSystem.h"
+#include "Systems/Rendering/SkySystem.h"
 
 RenderPipeline::RenderPipeline(entt::registry& registry,
                                GpuDevice& device,
@@ -14,7 +16,7 @@ RenderPipeline::RenderPipeline(entt::registry& registry,
                                const PipelineSet& pipelines,
                                FramebufferStore& framebuffers)
     : _context{device, assets, pipelines, framebuffers, {registry, device, assets.Meshes, assets.Materials}, CameraBuffer{device}, SceneTargets{device},
-               DepthPyramids{device}},
+               DepthPyramids{device}, Sky{device}},
       _scenePassSystem{device},
       _toneMappingSystem{device},
       _debugPipeline{device, pipelines},
@@ -39,7 +41,12 @@ void RenderPipeline::Update(entt::registry& registry) {
         const auto pass{_gpuProfiler.Measure("Depth prepass (GPU)")};
         DepthPrepassSystem::Update(registry, _context);
     }
-    // After Shadow: the shadow maps. After Depth prepass: only what it drew is lit.
+    {
+        PROFILE_SCOPE("Sky (CPU)");
+        const auto pass{_gpuProfiler.Measure("Sky (GPU)")};
+        SkySystem::Update(registry, _context);
+    }
+    // After Shadow: the shadow maps. After Depth prepass: only what it drew is lit. After Sky: the light that comes from it.
     {
         PROFILE_SCOPE("Scene pass (CPU)");
         const auto pass{_gpuProfiler.Measure("Scene pass (GPU)")};

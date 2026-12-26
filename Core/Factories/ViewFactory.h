@@ -14,7 +14,7 @@ namespace ViewFactory {
 #pragma region Views
 
 /**
- * \brief Makes a view, which draws the lit scene in every frame.
+ * \brief Makes a view, which draws the lit scene and the sky behind it in every frame.
  * \param registry The registry of the scene.
  * \param viewpoint The entity the scene is seen from: a camera.
  * \param output The framebuffer to draw on.

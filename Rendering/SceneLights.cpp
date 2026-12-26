@@ -44,9 +44,8 @@ VE::Scene::LightsData VE::Scene::FindLights(const entt::registry& registry, cons
         }
         auto& pointLight{lights.PointLights[pointCount++]};
         pointLight = {.Position = viewTransform.TransformPosition(worldTransform.Value.Position), .Constant = light.Constant,
-                      .Ambient = ToLight(light.Ambient, light.Intensity), .Linear = light.Linear,
-                      .Diffuse = ToLight(light.Diffuse, light.Intensity), .Quadratic = light.Quadratic,
-                      .Specular = ToLight(light.Specular, light.Intensity)};
+                      .Diffuse = ToLight(light.Diffuse, light.Intensity), .Linear = light.Linear,
+                      .Specular = ToLight(light.Specular, light.Intensity), .Quadratic = light.Quadratic};
         if (const auto* const cone{registry.try_get<const LightCone>(entity)}) {
             LimitToCone(pointLight, *cone, FindDirection(viewTransform, worldTransform.Value));
         }
@@ -56,7 +55,6 @@ VE::Scene::LightsData VE::Scene::FindLights(const entt::registry& registry, cons
     const auto addDirectional{[&](const entt::entity entity) {
         const auto [light, worldTransform]{directionalLights.get(entity)};
         lights.DirectionalLights[directionalCount++] = {.Direction = FindDirection(viewTransform, worldTransform.Value),
-                                                        .Ambient = ToLight(light.Ambient, light.Intensity),
                                                         .Diffuse = ToLight(light.Diffuse, light.Intensity),
                                                         .Specular = ToLight(light.Specular, light.Intensity)};
     }};

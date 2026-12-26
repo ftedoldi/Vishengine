@@ -55,7 +55,7 @@ TEST_F(RenderPipelineTest, TheEdgesOfAMeshAreSmooth) {
 
 TEST_F(RenderPipelineTest, TheEdgesOfWhatIsVeryBrightAreSmoothToo) {
     // A hundred times as bright as white. A mean of the light would be white with a single sample.
-    Registry.get<DirectionalLight>(AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f}, glm::vec3{0.f})).Intensity = 100.f;
+    Registry.get<DirectionalLight>(AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f})).Intensity = 100.f;
     AddInstance(MakeQuadMesh(Red), Transform{{0.f, 0.f, -2.f}, glm::angleAxis(glm::radians(10.f), glm::vec3{0.f, 0.f, 1.f})});
     const auto steps{CountSteps(Render())};
     for (const auto step : {1, 2, 3}) {
@@ -104,7 +104,7 @@ protected:
         RenderPipelineTest::SetUp();
         if (!IsSkipped()) {
             // The light of a surface is its color.
-            Sun = AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f}, glm::vec3{0.f});
+            Sun = AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f});
         }
     }
 

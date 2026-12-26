@@ -8,6 +8,7 @@
 #include "GpuScene.h"
 #include "PipelineSet.h"
 #include "SceneTargets.h"
+#include "Sky.h"
 
 /**
  * \brief What the rendering systems share on the GPU. What it knows of the scene comes from the registry.
@@ -25,4 +26,6 @@ struct RenderContext {
     SceneTargets Targets;
 
     DepthPyramids Pyramids;
+
+    Sky Sky;
 };

@@ -118,6 +118,9 @@ Access FindAccesses(std::string code, Names& unknownCalls) {
     if (code.contains("context.Targets.Find(")) {
         access.Reads.insert("SceneTarget");
     }
+    if (code.contains("context.Sky.")) {
+        (code.contains("context.Sky.Update(") ? access.Writes : access.Reads).insert("Sky");
+    }
     if (code.contains("context.Targets.Prepare(")) {
         access.Writes.insert("SceneTarget");
     }

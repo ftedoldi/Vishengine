@@ -5,6 +5,7 @@
 #include "../Common/Lights.glsl"
 #include "../Common/SceneConstants.h"
 #include "../Common/SceneMaterials.glsl"
+#include "../Sky/Irradiance.glsl"
 #include "Shadows.glsl"
 
 layout (location = 0) in vec2 TexCoord;
@@ -41,7 +42,7 @@ vec3 BlinnPhong(const Surface surface, const vec3 toLight, const vec3 lightDiffu
 
 // lit: how much of the light reaches the surface, from 0 in the shadow to 1.
 vec3 ShadeDirectional(const Surface surface, const DirectionalLight light, const float lit) {
-    return light.Ambient * surface.Diffuse + lit * BlinnPhong(surface, normalize(-light.Direction), light.Diffuse, light.Specular);
+    return lit * BlinnPhong(surface, normalize(-light.Direction), light.Diffuse, light.Specular);
 }
 
 vec3 ShadePoint(const Surface surface, const PointLight light) {
@@ -51,7 +52,12 @@ vec3 ShadePoint(const Surface surface, const PointLight light) {
     const float fading = 1.0 / (light.Constant + light.Linear * away + light.Quadratic * (away * away));
     // Real-Time Rendering, 4th edition, equation 5.18.
     const float inCone = clamp((dot(-direction, light.Direction) - light.ConeCosine) * light.ConeSharpness, 0.0, 1.0);
-    return (light.Ambient * surface.Diffuse + BlinnPhong(surface, direction, light.Diffuse, light.Specular)) * fading * smoothstep(0.0, 1.0, inCone);
+    return BlinnPhong(surface, direction, light.Diffuse, light.Specular) * fading * smoothstep(0.0, 1.0, inCone);
+}
+
+// The light that a surface sends to the view of what comes to it from the sky.
+vec3 ShadeAmbient(const Surface surface, const vec3 worldNormal) {
+    return FindIrradiance(worldNormal) * surface.Diffuse;
 }
 
 // The light that a surface of a color sends to the view.
@@ -61,11 +67,12 @@ vec3 Shade(const vec3 diffuse) {
     const Surface surface = Surface(diffuse, material.HasTextureSpecular != 0u ? texture(TextureSpecular0, TexCoord).rgb : material.SpecularColor,
                                     normalize(gl_FrontFacing ? NormalViewDirection : -NormalViewDirection), normalize(-FragViewPosition));
 
-    // The shadows are in the world, the rest in the space of the view, which is only turned and moved.
+    // The sky and the shadows are in the world, the rest in the space of the view, which is only turned and moved.
     const mat3 toWorld = transpose(mat3(View));
-    vec3 result = vec3(0.0);
+    const vec3 worldNormal = toWorld * surface.Normal;
+    vec3 result = ShadeAmbient(surface, worldNormal);
     for (int i = 0; i < DirLightCount; ++i) {
-        const float lit = i == ShadowLightIndex ? FindLit(FragWorldPosition, toWorld * surface.Normal, toWorld * normalize(-DirLights[i].Direction)) : 1.0;
+        const float lit = i == ShadowLightIndex ? FindLit(FragWorldPosition, worldNormal, toWorld * normalize(-DirLights[i].Direction)) : 1.0;
         result += ShadeDirectional(surface, DirLights[i], lit);
     }
     for (int i = 0; i < PointLightCount; ++i) {

@@ -30,7 +30,7 @@ TEST_F(RenderPipelineTest, WithoutLightsMeshesAreBlack) {
 
 TEST_F(RenderPipelineTest, DirectionalLightDependsOnTheAngle) {
     AddQuad(White, {0.f, 0.f, -2.f});
-    const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f})};
+    const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f})};
     EXPECT_NEAR(Render().Center().R, 255, 2) << "perpendicular";
 
     Point(light, {1.f, 0.f, -1.f});
@@ -42,7 +42,7 @@ TEST_F(RenderPipelineTest, DirectionalLightDependsOnTheAngle) {
 
 TEST_F(RenderPipelineTest, DirectionalLightDoesNotDependOnTheCamera) {
     AddQuad(White, {0.f, 0.f, -2.f});
-    AddDirectionalLight({1.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
+    AddDirectionalLight({1.f, 0.f, -1.f}, glm::vec3{1.f});
     // The camera moves around the quad, but keeps looking at it.
     auto& camera{Registry.get<RelativeTransform>(CameraEntity).Value};
     camera.Position = {1.f, 0.f, -1.f};
@@ -51,9 +51,10 @@ TEST_F(RenderPipelineTest, DirectionalLightDoesNotDependOnTheCamera) {
     EXPECT_NEAR(Render().Center().R, PixelOf(std::numbers::sqrt2_v<float> / 2.f), 2);
 }
 
-TEST_F(RenderPipelineTest, AmbientLightIsAddedToTheDiffuseLight) {
+TEST_F(RenderPipelineTest, TheLightOfTheSkyIsAddedToTheOthers) {
     AddQuad(White, {0.f, 0.f, -2.f});
-    AddDirectionalLight({0.f, 0.f, -1.f}, {0.2f, 0.f, 0.f}, {0.2f, 0.4f, 0.f});
+    SetSky({0.2f, 0.f, 0.f});
+    AddDirectionalLight({0.f, 0.f, -1.f}, {0.2f, 0.4f, 0.f});
     const auto pixel{Render().Center()};
     EXPECT_NEAR(pixel.R, PixelOf(2.f * LightOf(0.2f)), 2);
     EXPECT_NEAR(pixel.G, 102, 2);
@@ -62,15 +63,15 @@ TEST_F(RenderPipelineTest, AmbientLightIsAddedToTheDiffuseLight) {
 
 TEST_F(RenderPipelineTest, SeveralDirectionalLightsAreAdded) {
     AddQuad(White, {0.f, 0.f, -2.f});
-    AddDirectionalLight({0.f, 0.f, -1.f}, {0.f, 0.f, 0.f}, {1.f, 0.f, 0.f});
-    AddDirectionalLight({0.f, 0.f, -1.f}, {0.f, 0.f, 0.f}, {0.f, 1.f, 0.f});
+    AddDirectionalLight({0.f, 0.f, -1.f}, {1.f, 0.f, 0.f});
+    AddDirectionalLight({0.f, 0.f, -1.f}, {0.f, 1.f, 0.f});
     EXPECT_EQ(Render().Center(), (Pixel{255, 255, 0, 255}));
 }
 
 TEST_F(RenderPipelineTest, MoreLightsThanTheShaderSupportsAreAccepted) {
     AddQuad(White, {0.f, 0.f, -2.f});
     for (int i{0}; i < 10; ++i) {
-        AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.05f}, glm::vec3{0.f});
+        AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.05f});
     }
     for (int i{0}; i < 40; ++i) {
         AddPointLight({0.f, 0.f, 50.f}, glm::vec3{0.f});
@@ -113,7 +114,7 @@ TEST_F(RenderPipelineTest, SpecularHighlights) {
     material.ColorSpecular = glm::vec3{1.f};
     Assets->Materials.Update(mesh.Material.Value, material);
     AddInstance(mesh, Transform{{0.f, 0.f, -10.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 10.f});
-    const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f})};
+    const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f})};
     Registry.get<DirectionalLight>(light).Specular = glm::vec3{1.f};
     const auto image{Render()};
     EXPECT_GT(image.Center().R, 240) << "the light is reflected straight into the camera";
@@ -151,9 +152,9 @@ TEST_F(RenderPipelineTest, ASpotLightShinesOnlyInItsCone) {
 
 TEST_F(RenderPipelineTest, LightsAreAddedAsLightAndNotAsColors) {
     AddQuad(White, {0.f, 0.f, -2.f});
-    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{0.5f});
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.5f});
     EXPECT_NEAR(Render().Center().R, 127, 2) << "one light is as its color says";
-    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{0.5f});
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.5f});
     EXPECT_NEAR(Render().Center().R, PixelOf(2.f * LightOf(0.5f)), 2) << "two halves of what a display shows are not all of it";
 }
 
@@ -181,7 +182,7 @@ TEST_F(RenderPipelineTest, AStopOfExposureDoublesTheLight) {
 }
 
 TEST_F(RenderPipelineTest, AColorBetweenTwoStepsOfTheImageHasSomePixelsOfBoth) {
-    AddAmbientLight();
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f});
     const auto quad{MakeQuadMesh(White)};
     AddInstance(quad, Transform{{0.f, 0.f, -1.f}, glm::quat{0.f, 0.f, 0.f, 1.f}, 2.f});
     for (const float wanted : {60.f, 60.25f, 60.5f, 60.9f, 200.4f, 254.7f, 255.f}) {
@@ -198,7 +199,7 @@ TEST_F(RenderPipelineTest, AColorBetweenTwoStepsOfTheImageHasSomePixelsOfBoth) {
 
 TEST_F(RenderPipelineTest, TheIntensityOfALightMultipliesItsColors) {
     AddQuad(White, {0.f, 0.f, -2.f});
-    auto& light{Registry.get<DirectionalLight>(AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.2f}, glm::vec3{0.f}))};
+    auto& light{Registry.get<DirectionalLight>(AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.2f}))};
     light.Intensity = 3.f;
     EXPECT_NEAR(Render().Center().R, PixelOf(3.f * LightOf(0.2f)), 2);
 }
@@ -213,7 +214,7 @@ TEST_F(RenderPipelineTest, TheCurveLeavesTheColorsThatADisplayShows) {
 
 TEST_F(RenderPipelineTest, TheCurveKeepsTheHueOfABrightLight) {
     AddQuad(glm::vec4{0.4f, 0.2f, 0.1f, 1.f}, {0.f, 0.f, -2.f});
-    Registry.get<DirectionalLight>(AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f}, glm::vec3{0.f})).Intensity = 10.f;
+    Registry.get<DirectionalLight>(AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f})).Intensity = 10.f;
     EXPECT_EQ(Render().Center(), (Pixel{255, 255, 255, 255})) << "cut";
 
     Registry.ctx().get<ImageSettings>().Curve = ToneMapping::Neutral;

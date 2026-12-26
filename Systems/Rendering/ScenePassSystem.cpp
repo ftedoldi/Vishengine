@@ -31,6 +31,14 @@ void DrawBlended(const RenderContext& context, SceneTarget& target, const GpuSam
     commands.UnbindTexture(VE::Bindings::AccumulatedWeightBinding);
 }
 
+// Where the opaque surfaces have left nothing.
+void DrawSky(const RenderContext& context) {
+    auto& commands{context.Device.GetCommands()};
+    commands.Use(context.Pipelines.Sky);
+    commands.SetPushConstants(context.Sky.GetData());
+    commands.Draw(RenderPasses::FullScreenVertices);
+}
+
 }
 
 ScenePassSystem::ScenePassSystem(GpuDevice& device)
@@ -45,12 +53,16 @@ void ScenePassSystem::Update(const entt::registry& registry, RenderContext& cont
         sceneTarget.BindColor();
         context.Camera.Set(drawn.ViewTransform, drawn.ProjectionMatrix);
         _lights.Set(registry, context.Framebuffers, drawn.ViewTransform);
+        context.Sky.BindIrradiance();
 
         const auto bindTextures{[&](const MaterialAsset& material) { VE::MaterialTextures::BindAll(commands, material, context.Assets.Textures); }};
         commands.Use(context.Pipelines.Scene);
         context.Scene.DrawBatches(AlphaMode::Opaque, bindTextures);
         commands.Use(context.Pipelines.SceneMasked);
         context.Scene.DrawBatches(AlphaMode::Mask, bindTextures);
+        if (drawn.View.Layers.Contains(RenderLayer::Sky)) {
+            DrawSky(context);
+        }
         if (context.Scene.Has(AlphaMode::Blend)) {
             DrawBlended(context, sceneTarget, _layerSampler);
         }

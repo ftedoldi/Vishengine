@@ -225,6 +225,11 @@ const int InstancePositionBinding = SceneVisibleInstanceBinding;
 const int InstancePreviousPositionBinding = SceneDrawableInfoBinding;
 
 /**
+ * \brief The coefficients of the ambient light that ProjectIrradiance.glsl finds.
+ */
+const int IrradianceCoefficientBinding = 0;
+
+/**
  * \brief The values of a step of the physics. From here on, the uniform blocks. The push constants have no number.
  */
 const int StepBinding = 10;
@@ -238,6 +243,11 @@ const int CameraBinding = 11;
  * \brief The lights of the scene, in the space of the view.
  */
 const int LightsBinding = 12;
+
+/**
+ * \brief The coefficients of the ambient light: see Irradiance.glsl.
+ */
+const int IrradianceBinding = 13;
 
 /**
  * \brief The colors of a material. From here on, the samplers.
@@ -296,6 +306,11 @@ const int CullingMaskBinding = TextureDiffuseBinding;
 const int CullingHaloBinding = TextureSpecularBinding;
 
 /**
+ * \brief The light that comes from each direction: see Sky in Rendering/Sky.h. From here on, the cube maps.
+ */
+const int EnvironmentMapBinding = 22;
+
+/**
  * \brief The depths of the scene as the light that casts the shadows sees them, around what is near the camera. The
  *  maps of what is further have the next numbers.
  */
@@ -320,6 +335,11 @@ const int FourthShadowMapBinding = 27;
  * \brief The level of a pyramid of DepthPyramids that is made. From here on, the images that a compute shader writes.
  */
 const int DepthPyramidLevelBinding = 28;
+
+/**
+ * \brief The environment map that is made. It shares its number with the levels of the pyramids.
+ */
+const int EnvironmentMapLevelBinding = DepthPyramidLevelBinding;
 
 #ifdef __cplusplus
 }

@@ -91,7 +91,7 @@ TEST_F(RenderPipelineTest, ANonUniformScaleIsAppliedAlongEachAxis) {
 }
 
 TEST_F(RenderPipelineTest, UnderANonUniformScaleTheNormalsStayPerpendicular) {
-    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f});
     // A slope of 45 degrees. Twice as high, it faces the light more: 2 along Z for each 1 along Y.
     const auto normal{glm::normalize(glm::vec3{0.f, 1.f, 1.f})};
     const auto slope{MakeDrawable(RawMeshData{.Vertices = {{-1.f, -1.f, 1.f}, {1.f, -1.f, 1.f}, {1.f, 1.f, -1.f}, {-1.f, 1.f, -1.f}},
@@ -106,7 +106,7 @@ TEST_F(RenderPipelineTest, UnderANonUniformScaleTheNormalsStayPerpendicular) {
 }
 
 TEST_F(RenderPipelineTest, AMeshWithoutSizeAlongAnAxisIsLitAsAFlatOne) {
-    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f});
     // A disc that faces the camera: around its border the normals of the sphere have nothing along the axis that is gone. Exactly, as in the
     // file of a model: a little less than nothing would face the other way.
     auto sphere{MeshShapes::MakeSphere(1.f, 16, 8)};
@@ -182,7 +182,7 @@ TEST_F(RenderPipelineTest, MeshesAddedAfterOthersWereDeletedAreDrawn) {
 
 TEST_F(RenderPipelineTest, TheGeometryBuffersCanGrowBetweenFrames) {
     // The color depends on the normals, and on the texture coordinates for the textured quad.
-    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f});
     AddQuad(Red, {-2.f, 0.f, -4.f});
     Render();
     RawMeshData large{};
@@ -280,7 +280,7 @@ TEST_F(RenderPipelineTest, TheInstanceBufferGrows) {
 
 TEST_F(RenderPipelineTest, TheInstanceBufferCanGrowBetweenTwoPasses) {
     AddAmbientLight();
-    const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{0.f})};
+    const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f})};
     AddShadows(light);
     const auto mesh{MakeQuadMesh(Red)};
     AddInstance(mesh, Transform{{0.f, 0.f, -2.f}});
@@ -384,7 +384,7 @@ TEST_F(RenderPipelineTest, ATwoSidedMaterialIsSeenAndPickedFromBehind) {
 
 TEST_F(RenderPipelineTest, TheBackOfATwoSidedMaterialIsLitFromItsOwnSide) {
     // The light goes the way the camera looks: it shines on what the camera sees, front or back.
-    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{0.f}, glm::vec3{1.f});
+    AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f});
     const auto sheet{MakeQuadMesh(Green)};
     Assets->Materials.Update(sheet.Material.Value, {.ColorDiffuse = Green, .IsTwoSided = true});
     AddInstance(sheet, Transform{{-2.f, 0.f, -4.f}});

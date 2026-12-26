@@ -41,7 +41,9 @@ PipelineSet::PipelineSet(GpuDevice& device, const std::filesystem::path& spirvDi
                                         {.VertexBuffers = MeshBuffers(2), .DepthFormat = Depth})},
       Picking{GpuPipeline::Graphics(device, spirvDirectory / "PickingVertex.spv", spirvDirectory / "PickingFragment.spv",
                                     {.VertexBuffers = MeshBuffers(2), .ColorFormats = {Identifier}, .DepthFormat = Depth})},
-      // Three vertices that cover the image, without buffers of vertices.
+      // Three vertices that cover the image, without buffers of vertices. They have the farthest depth, the one that is there where nothing is.
+      Sky{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "SkyFragment.spv",
+                                {.ColorFormats = {HdrColor}, .DepthFormat = Depth, .DepthTest = GpuDepthTest::Equal, .WritesDepth = false, .Samples = SampleCount})},
       ToneMapping{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "ToneMappingFragment.spv", {.ColorFormats = {Color}})},
       ViewDepth{GpuPipeline::Graphics(device, spirvDirectory / "FullScreenVertex.spv", spirvDirectory / "ViewDepthFragment.spv", {.DepthFormat = Depth})},
       SceneBlended{GpuPipeline::Graphics(device, spirvDirectory / "SceneVertex.spv", spirvDirectory / "SceneBlendedFragment.spv",
@@ -52,6 +54,8 @@ PipelineSet::PipelineSet(GpuDevice& device, const std::filesystem::path& spirvDi
       Culling{GpuPipeline::Compute(device, cullingShader.empty() ? spirvDirectory / "CullInstances.spv" : cullingShader)},
       ReduceDepth{GpuPipeline::Compute(device, spirvDirectory / "ReduceDepth.spv")},
       ReduceDepthSamples{GpuPipeline::Compute(device, spirvDirectory / "ReduceDepthSamples.spv")},
+      WriteEnvironmentMap{GpuPipeline::Compute(device, spirvDirectory / "WriteEnvironmentMap.spv")},
+      ProjectIrradiance{GpuPipeline::Compute(device, spirvDirectory / "ProjectIrradiance.spv")},
       Instancing{GpuPipeline::Compute(device, spirvDirectory / "WriteInstances.spv")},
       Lines{GpuPipeline::Graphics(device, spirvDirectory / "LineVertex.spv", spirvDirectory / "LineFragment.spv",
                                   {.VertexBuffers = {GpuVertexFormat::Float3}, .Topology = GpuTopology::Lines, .ColorFormats = {Color}, .DepthFormat = Depth})},
