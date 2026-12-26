@@ -1,3 +1,6 @@
+#ifndef VE_IRRADIANCE_GLSL
+#define VE_IRRADIANCE_GLSL
+
 // The light that a surface takes from the sky, for each direction that it faces: nine coefficients of spherical harmonics,
 // made by ProjectIrradiance.glsl. R. Ramamoorthi and P. Hanrahan, "An Efficient Representation for Irradiance Environment Maps", 2001; RTR, 4th
 // edition, 10.6.1.
@@ -17,3 +20,10 @@ vec3 FindIrradiance(const vec3 n) {
                    Coefficients[8].rgb * (n.x * n.x - n.y * n.y),
                vec3(0.0));
 }
+
+// The mean of the light that comes from all the directions.
+vec3 FindMeanRadiance() {
+    return Coefficients[0].rgb;
+}
+
+#endif

@@ -1,5 +1,6 @@
 // Checks what is behind the scene, and the light that comes from it.
 
+#include "Camera/CameraFactory.h"
 #include "Components/Projections.h"
 #include "Components/RenderingComponents.h"
 #include "Components/Transforms/RelativeTransform.h"
@@ -52,6 +53,19 @@ class SkyTest : public RenderPipelineTest {
 protected:
     void ShowSky() { Registry.get<View>(ViewEntity).Layers.Add(RenderLayer::Sky); }
 
+    // What the engine makes of an environment map.
+    std::vector<glm::vec4> FindCoefficients(const GpuImage& environmentMap) {
+        const GpuBuffer buffer{Device(), GpuBufferUsage::Storage, CoefficientCount * sizeof(glm::vec4)};
+        auto& commands{Device().GetCommands()};
+        commands.Use(Pipelines->ProjectIrradiance);
+        commands.BindTexture(VE::Bindings::EnvironmentMapBinding, environmentMap, Device().GetSampler({}));
+        commands.BindStorageBuffer(VE::Bindings::IrradianceCoefficientBinding, buffer);
+        commands.Dispatch(1);
+        std::vector<glm::vec4> coefficients(CoefficientCount);
+        buffer.Read(0, coefficients);
+        return coefficients;
+    }
+
     // The light that comes from some directions.
     static std::vector<glm::vec4> ReadSky(const Sky& sky, const std::span<const glm::vec3> directions) {
         std::vector<glm::vec4> values{};
@@ -98,6 +112,16 @@ glm::vec3 LightFrom(const glm::vec3 direction) {
     return {std::max(direction.y, 0.f), 0.5f + 0.5f * direction.x, 4.f * glow};
 }
 
+// What a white surface sends of the light that comes from some directions, spread evenly. Each is a part of the 4 pi of the sphere, and what
+// is sent is the irradiance divided by pi.
+glm::vec3 AddUpIrradiance(const std::span<const glm::vec3> directions, const std::span<const glm::vec4> light, const glm::vec3 normal) {
+    glm::vec3 sum{0.f};
+    for (std::size_t i{0}; i < directions.size(); ++i) {
+        sum += std::max(glm::dot(normal, directions[i]), 0.f) * glm::vec3{light[i]};
+    }
+    return 4.f * sum / static_cast<float>(directions.size());
+}
+
 // Directions that are spread evenly.
 std::vector<glm::vec3> SpreadDirections(const int count) {
     std::vector<glm::vec3> directions{};
@@ -130,6 +154,37 @@ TEST_F(SkyTest, ItIsSeenWhereNothingElseIs) {
     EXPECT_EQ(lit.Center(), (Pixel{255, 255, 255, 255}));
     EXPECT_EQ(lit.At(4, 4), sky);
     EXPECT_EQ(lit.Count([&](const Pixel& pixel) { return pixel == sky; }), image.Width * image.Height * 15 / 16);
+}
+
+TEST_F(SkyTest, TheEdgesInFrontOfItAreSmooth) {
+    SetSky(glm::vec3{1.f});
+    ShowSky();
+    // Black, and tilted, so that its edges cross the pixels.
+    AddInstance(MakeQuadMesh({0.f, 0.f, 0.f, 1.f}), Transform{{0.f, 0.f, -2.f}, glm::angleAxis(glm::radians(10.f), glm::vec3{0.f, 0.f, 1.f})});
+    const auto image{Render()};
+    EXPECT_EQ(image.Center(), (Pixel{0, 0, 0, 255}));
+    for (const float part : {0.25f, 0.5f, 0.75f}) {
+        EXPECT_GT(image.Count([&](const Pixel& pixel) { return std::abs(static_cast<float>(pixel.R) - PixelOf(part)) < 2.f; }), 10) << part;
+    }
+}
+
+TEST_F(SkyTest, EachViewSeesItFromItsOwnCamera) {
+    Registry.ctx().insert_or_assign(SkySettings{.Kind = SkyKind::Atmosphere});
+    ShowSky();
+    const auto sun{AddDirectionalLight({0.f, -1.f, 0.f}, glm::vec3{1.f})};
+    AddShadows(sun);
+    const auto alone{Render()};
+    // Another one, of another size, that looks straight up.
+    const auto other{CameraFactory::CreateGameCamera(Registry, {0.f, 0.f, 0.f}, {.FovDegrees = 40.f, .NearPlaneZDistance = 0.1f, .FarPlaneZDistance = 100.f}, 1.f)};
+    Registry.get<RelativeTransform>(other).Value.Rotation = glm::angleAxis(glm::radians(80.f), glm::vec3{1.f, 0.f, 0.f});
+    Registry.emplace_or_replace<TransformDirtyFlag>(other);
+    Registry.get<View>(AddView(other, DebugOutput, RenderLayer::SceneMeshes)).Layers.Add(RenderLayer::Sky);
+    ResizeViewport(DebugOutput, {120, 90});
+    const auto up{Render(DebugOutput)};
+    EXPECT_EQ(up.Width, 120);
+    EXPECT_GT(up.At(4, 4).B, up.At(4, 4).R + 40) << "blue all over";
+    EXPECT_GT(up.At(115, 85).B, up.At(115, 85).R + 40);
+    EXPECT_EQ(Render().Pixels, alone.Pixels) << "the first one sees what it saw";
 }
 
 TEST_F(SkyTest, ItIsSeenBehindTheGlass) {
@@ -175,32 +230,39 @@ TEST_F(SkyTest, OneColorLightsEverySideTheSame) {
 
 TEST_F(SkyTest, TheCoefficientsGiveTheLightThatASurfaceTakesFromAllAround) {
     const GpuImage map{Device(), {.Width = MapSize, .Height = MapSize, .Format = GpuFormat::RGBA16Float, .Usage = GpuImageUsage::Sampled | GpuImageUsage::Storage, .IsCube = true}};
-    const GpuBuffer coefficients{Device(), GpuBufferUsage::Storage, CoefficientCount * sizeof(glm::vec4)};
     auto write{GpuPipeline::Compute(Device(), ShaderFile("WriteEnvironment.comp.spv"))};
     auto& commands{Device().GetCommands()};
     commands.Use(write);
     commands.BindStorageImage(VE::Bindings::EnvironmentMapLevelBinding, map);
     commands.Dispatch(MapSize / VE::Compute::ImageGroupSize, MapSize / VE::Compute::ImageGroupSize, 6);
-    commands.Use(Pipelines->ProjectIrradiance);
-    commands.BindTexture(VE::Bindings::EnvironmentMapBinding, map, Device().GetSampler({}));
-    commands.BindStorageBuffer(VE::Bindings::IrradianceCoefficientBinding, coefficients);
-    commands.Dispatch(1);
-    std::vector<glm::vec4> found(CoefficientCount);
-    coefficients.Read(0, found);
-
+    const auto coefficients{FindCoefficients(map)};
     const auto directions{SpreadDirections(20000)};
+    std::vector<glm::vec4> light{};
+    light.reserve(directions.size());
+    for (const auto& direction : directions) {
+        light.emplace_back(LightFrom(direction), 0.f);
+    }
     for (const auto& normal : SpreadDirections(60)) {
-        glm::vec3 sum{0.f};
-        for (const auto& direction : directions) {
-            sum += std::max(glm::dot(normal, direction), 0.f) * LightFrom(direction);
+        // Of a light that is up to 4: nine numbers do not follow it exactly.
+        EXPECT_LT(glm::length(FindIrradiance(coefficients, normal) - AddUpIrradiance(directions, light, normal)), 0.05f) << normal.x << " " << normal.y << " " << normal.z;
+    }
+}
+
+TEST_F(SkyTest, TheCoefficientsOfAnAtmosphereAreRightFromNoonToSunset) {
+    Sky sky{Device()};
+    const auto directions{SpreadDirections(20000)};
+    for (const float sunHeight : {90.f, 60.f, 10.f, 0.f}) {
+        sky.Update(AtmosphereWithSun(DirectionAt(sunHeight, 0.f)), *Pipelines);
+        const auto coefficients{FindCoefficients(sky.GetEnvironmentMap())};
+        const auto light{ReadSky(sky, directions)};
+        float error{0.f};
+        float mean{0.f};
+        for (const auto& normal : SpreadDirections(60)) {
+            const auto expected{AddUpIrradiance(directions, light, normal)};
+            error += glm::length(FindIrradiance(coefficients, normal) - expected);
+            mean += glm::length(expected);
         }
-        // Each direction is a part of the 4 pi of the sphere, and a white surface sends the irradiance divided by pi.
-        const auto expected{4.f * sum / static_cast<float>(directions.size())};
-        const auto irradiance{FindIrradiance(found, normal)};
-        for (int channel{0}; channel < 3; ++channel) {
-            // Of a light that is up to 4: nine numbers do not follow it exactly.
-            EXPECT_NEAR(irradiance[channel], expected[channel], 0.03f) << "channel " << channel << ", normal " << normal.x << " " << normal.y << " " << normal.z;
-        }
+        EXPECT_LT(error, 0.02f * mean) << "sun at " << sunHeight;
     }
 }
 
@@ -375,7 +437,9 @@ TEST_F(FogTest, ItAgreesWithASumAlongTheRay) {
     SetSky(glm::vec3{0.f});
     const auto light{AddDirectionalLight({0.f, 0.f, -1.f}, glm::vec3{1.f})};
     const std::array fogs{FogSettings{.Density = 0.01f}, FogSettings{.Density = 0.02f, .Height = 2.f, .HeightFalloff = 0.1f}, FogSettings{.Density = 0.05f, .Height = -20.f, .HeightFalloff = 0.05f},
-                          FogSettings{.Density = 0.01f, .Height = 0.f, .HeightFalloff = 1e-5f}};
+                          FogSettings{.Density = 0.01f, .Height = 0.f, .HeightFalloff = 1e-5f},
+                          // More than a float can hold at both ends, and a camera so high above it that there is none.
+                          FogSettings{.Density = 0.01f, .Height = 60.f, .HeightFalloff = 10.f}, FogSettings{.Density = 0.01f, .Height = -35.f, .HeightFalloff = 3.f}};
     const std::array directions{glm::vec3{0.f, 0.f, -1.f}, glm::vec3{0.f, 0.5f, -1.f}, glm::vec3{1.f, -0.5f, 0.f}, glm::vec3{0.f, 1e-3f, 1.f}};
     for (const auto& fog : fogs) {
         Registry.ctx().insert_or_assign(fog);
@@ -413,6 +477,25 @@ TEST_F(FogTest, WhatIsFarMeltsIntoTheSkyBehindIt) {
         EXPECT_NEAR(wall.R, sky.R, 3) << row;
         EXPECT_NEAR(wall.G, sky.G, 3) << row;
         EXPECT_NEAR(wall.B, sky.B, 3) << row;
+    }
+}
+
+TEST_F(FogTest, SeenFromAboveItHasNoSpotUnderTheCamera) {
+    Registry.ctx().insert_or_assign(SkySettings{.Kind = SkyKind::Atmosphere});
+    Registry.ctx().insert_or_assign(FogSettings{.Density = 1.f});
+    ShowSky();
+    const auto sun{AddDirectionalLight({-0.6f, -1.f, 0.f}, glm::vec3{1.f})};
+    AddShadows(sun);
+    LookAlong({}, {0.f, 0.f, -1.f});
+    const auto horizon{Render().Center()};
+    LookAlong({}, {0.f, -1.f, 1e-3f});
+    const auto image{Render()};
+    // As bright as the sky around, not as dark as the one above the camera.
+    EXPECT_GT(image.Center().R, horizon.R / 2);
+    // It changes little by little.
+    for (int i{1}; i < ViewSize; ++i) {
+        EXPECT_LT(std::abs(image.At(i, ViewSize / 2).R - image.At(i - 1, ViewSize / 2).R), 8) << i;
+        EXPECT_LT(std::abs(image.At(ViewSize / 2, i).R - image.At(ViewSize / 2, i - 1).R), 8) << i;
     }
 }
 

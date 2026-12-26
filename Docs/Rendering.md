@@ -113,7 +113,8 @@ The light of the sky reaches every surface, also in a closed room: nothing says 
 such a fog has an exact formula (`Sky/Fog.glsl`), so nothing is added up step by step.
 
 What the fog takes away it gives back with the color of the sky behind it, from the environment map: far things melt into the
-horizon, and the fog is bright around the sun. There is no color to choose: it changes with the sky.
+horizon, and the fog is bright around the sun. Seen from above it has the mean of all the light around. There is no color to
+choose: it changes with the sky.
 
 It is computed in the shader that lights each surface, not over the finished image: so each of several sheets of glass has the fog
 that is in front of it, and the edges stay smooth. The sky and the sun have fog in front of them too.
