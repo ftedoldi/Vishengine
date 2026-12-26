@@ -51,6 +51,10 @@ This is a record of decisions and of their reasons. It names nothing of our code
 - **What is opaque is drawn twice: the depths first, then the light** only where the depth is the one that is there. By itself this costs more than it saves. It stays because what needs the depths before the light stands on it.
 - **What is hidden is found in two phases, on the GPU, in the same frame**: what was visible in the last frame is drawn, then everything is tested against the depths that are there. The last frame only guesses, so nothing appears late. Do not replace it with the depths of the last frame alone.
 - **Not for the shadow maps**: tried, right, and slower in every real view. And not with few instances. The switch to turn it off stays, to compare.
+- **The sky is one light with one meaning**: how much comes from each direction, without the sun, which is a light of its own. Every kind of sky answers that in one function, and leaves the same two things: a small cube map, and nine numbers of spherical harmonics for the ambient light. Who uses the light of the sky never knows what kind it is. No other light has an ambient light.
+- **The fog is computed where a surface is lit**, not over the finished image: glass and edges get their own part. Its color is the one of the sky behind, not one to choose.
+- Nothing under a roof is darker for it yet. No number to hide that: the true answer comes later, in the one function that gives the ambient light.
+- The finished image has a noise smaller than a step of its 8 bits, or a sky has bands. A color that is a step must stay as it is: the tests count on it.
 - The box of a mesh that the GPU deforms is written by the shader that deforms it, and read in the same frame. The CPU never waits for it.
 - One pipeline does for one-sided and two-sided surfaces; which side is culled is dynamic.
 

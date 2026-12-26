@@ -6,8 +6,9 @@ game can have one of its own with its components and its systems in it: see [Gam
 ## Using it
 
 The window has the **Hierarchy** (the tree of the scene), the **Scene** viewport, the **Inspector** (the components of
-the selected entity, with the **Scene Settings** in a tab behind it), the **Console** (the log) and the **Content
-Browser** (the folder `Assets/`). Panels can be closed and moved; *View > Reset Layout* puts them back.
+the selected entity, with the **Scene Settings** in a tab behind it: the sky, the fog, the exposure, the physics), the
+**Console** (the log) and the **Content Browser** (the folder `Assets/`). Panels can be closed and moved; *View > Reset
+Layout* puts them back.
 
 | To | Do |
 |---|---|
