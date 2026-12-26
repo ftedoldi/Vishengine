@@ -21,12 +21,12 @@ glm::vec3 FindExtinction(const float height, const float haze) {
 
 // The part of the disk of the sun that is above the horizon.
 float FindVisiblePart(const float sunCosine) {
-    return glm::smoothstep(-SunRadius, SunRadius, sunCosine);
+    return glm::smoothstep(-SunAngularRadius, SunAngularRadius, sunCosine);
 }
 
 }
 
-glm::vec3 VE::Atmosphere::FindTransmittance(const float sunCosine, const float haze) {
+glm::vec3 VE::Atmosphere::FindTransmittanceToSun(const float sunCosine, const float haze) {
     // Below the horizon only what is left of the disk shines, through the longest way.
     const auto cosine{std::max(sunCosine, 0.f)};
     constexpr float radius{GroundRadius + ViewerHeight};

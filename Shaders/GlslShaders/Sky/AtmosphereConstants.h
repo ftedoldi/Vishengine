@@ -78,7 +78,7 @@ constexpr float ViewerHeight = 0.05f;
 /**
  * \brief How large the disk of the sun is as it is seen from the Earth: the angle from its center to its border, in radians.
  */
-constexpr float SunRadius = 0.00465f;
+constexpr float SunAngularRadius = 0.00465f;
 
 /**
  * \brief How many triangles the disk of the sun is made of.

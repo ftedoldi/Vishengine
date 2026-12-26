@@ -303,7 +303,7 @@ TEST_F(SkyTest, TheDiskOfTheSunIsWhereItIsAndAsLargeAsItIs) {
     const auto image{Render()};
     EXPECT_TRUE(isDisk(image.Center()));
     // A disk of 0.53 degrees.
-    const auto radius{glm::degrees(VE::Atmosphere::SunRadius) * static_cast<float>(ViewSize) / 5.f};
+    const auto radius{glm::degrees(VE::Atmosphere::SunAngularRadius) * static_cast<float>(ViewSize) / 5.f};
     EXPECT_NEAR(image.Count(isDisk), std::numbers::pi_v<float> * radius * radius, 12.f);
     EXPECT_FALSE(isDisk(image.At(ViewSize / 2 + 8, ViewSize / 2)));
     // It leaves nothing behind for what is drawn after it: the back of a quad is still not drawn.

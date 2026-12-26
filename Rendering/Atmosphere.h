@@ -13,6 +13,6 @@ namespace VE::Atmosphere {
  * \param haze How much dust there is in the air: 1 on a clear day.
  * \return The part of each color that is left, from 0 to 1. It goes to 0 while the sun sets.
  */
-[[nodiscard]] glm::vec3 FindTransmittance(float sunCosine, float haze);
+[[nodiscard]] glm::vec3 FindTransmittanceToSun(float sunCosine, float haze);
 
 }

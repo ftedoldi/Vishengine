@@ -15,6 +15,6 @@ const float BrightestLight = 65000.0;
 void main() {
     const vec3 direction = normalize(Direction);
     // The irradiance of the sun comes from the few directions of its disk.
-    const vec3 disk = SunIrradiance * FindSunlight(GroundRadius + ViewerHeight, direction.y) / (Pi * SunRadius * SunRadius);
+    const vec3 disk = SunIrradiance * FindSunlight(GroundRadius + ViewerHeight, direction.y) / (Pi * SunAngularRadius * SunAngularRadius);
     FragColor = vec4(min(ApplyFogToSky(FindSkyRadiance(direction) + disk, direction), vec3(BrightestLight)), 1.0);
 }

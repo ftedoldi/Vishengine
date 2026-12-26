@@ -15,7 +15,7 @@ vec3 FindCorner(const int vertex) {
     }
     const float turn = 2.0 * Pi * float(vertex / 3 + corner - 1) / float(SunSliceCount);
     const vec3 aside = normalize(cross(ToSun, abs(ToSun.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-    return SunRadius * (cos(turn) * aside + sin(turn) * cross(aside, ToSun));
+    return SunAngularRadius * (cos(turn) * aside + sin(turn) * cross(aside, ToSun));
 }
 
 void main() {
